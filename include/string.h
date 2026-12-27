@@ -22,9 +22,7 @@ char * strncpy(char * dest,const char *src,int count);
 
 char * strstr(const char * s1,const char * s2);
 
-char * strpbrk(const char * cs,const char * ct);
 
-char * strsep(char **s, const char *ct);
 
 int strncmp(const char * cs,const char * ct,size_t count);
 
@@ -34,7 +32,6 @@ int strcmp(const char* s1,const char* s2);
 
 char *strrchr0(char *string, char ch);
 
-void chrreplace(char *string, char search, char ch);
 
 void *memmove(void *dest, const void *src, size_t count);
 

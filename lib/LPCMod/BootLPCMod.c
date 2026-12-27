@@ -192,7 +192,6 @@ void switchBootBank(FlashBank bank) {
     // Only send command if XBlast compatible device is found
     if (isXBlastCompatible()) {
         unsigned char resultBank = bank;
-        // currentFlashBank = NOBNKID;         //We won't be coming back from this!
         if (bank > BOOTFROMTSOP) // We're asked to boot from XBlast's flash
         {
             resultBank |= A19controlModBoot; // Apply custom A19 control (if need be).

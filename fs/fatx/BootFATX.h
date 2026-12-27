@@ -176,7 +176,6 @@ typedef struct
 } XboxPartitionTable;
 
 // Partition Table
-void           PrintFATXPartitionTable(const unsigned char driveId);
 void           FATXSetBRFR(const unsigned char driveId);
 bool           FATXCheckMBR(const unsigned char driveId);
 void           FATXSetMBR(const unsigned char driveId, const XboxPartitionTable *p_table);
@@ -209,8 +208,6 @@ bool           FATXWriteFile(FATXPartition *partition, int folderCluster, char *
 
 // Others
 int            FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf);
-void           DumpFATXTree(FATXPartition *partition);
-void           _DumpFATXTree(FATXPartition *partition, int clusterId, int nesting);
 bool           LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData);
 uint32_t       getNextClusterInChain(FATXPartition *partition, const int clusterId);
 

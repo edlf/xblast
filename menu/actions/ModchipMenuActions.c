@@ -80,35 +80,6 @@ void incrementActiveBank(void *itemStr) {
     return;
 }
 
-void decrementAltBank(void *itemStr) {
-    switch (LPCmodSettings.OSsettings.altBank) {
-    case BNKOS:
-        if (LPCmodSettings.OSsettings.TSOPcontrol) // TSOP is split
-        {
-            LPCmodSettings.OSsettings.altBank = BNKTSOPSPLIT1;
-        } else {
-            LPCmodSettings.OSsettings.altBank = BNKFULLTSOP;
-        }
-        break;
-    case BNK512:
-        LPCmodSettings.OSsettings.altBank = BNKOS;
-        break;
-    case BNK256:
-        LPCmodSettings.OSsettings.altBank = BNK512;
-        break;
-    case BNKTSOPSPLIT0:
-    case BNKFULLTSOP:
-        LPCmodSettings.OSsettings.altBank = BNK256;
-        break;
-    case BNKTSOPSPLIT1:
-        LPCmodSettings.OSsettings.altBank = BNKTSOPSPLIT0;
-        break;
-    }
-
-    sprintf(itemStr, "%s", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
-    return;
-}
-
 
 void incrementAltBank(void *itemStr) {
     switch (LPCmodSettings.OSsettings.altBank) {
@@ -166,7 +137,6 @@ void resetSettings(void *ignored) {
     if (ConfirmDialog("Confirm reset XBlast OS settings?", 1)) {
         return;
     }
-    // initialLPCModOSBoot(&LPCmodSettings);
     populateSettingsStructWithDefault(&LPCmodSettings);
     SlowReboot(NULL);
 }

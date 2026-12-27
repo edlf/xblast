@@ -101,7 +101,6 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
             for (i = 0; i < NBTXTPARAMS; i++) {
                 settingLoaded[i] = false;
             }
-            // partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
             if (LoadFATXFile(partition, (char *)cfgFileName, &fileinfo)) {
                 while (stringStopPtr < fileinfo.fileSize && cromwellLoop()) {                             // We stay in file
                     while (stringStopPtr < fileinfo.fileSize && fileinfo.buffer[stringStopPtr] != '\n') { // While we don't hit a new line and still in file
@@ -127,7 +126,6 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
                     // Manually append terminating character at the end of the string
                     compareBuf[lineLength] = '\0';
                     // if(compareBuf[0] != '\0')
-                    // printk("\n       %s", compareBuf); //debug, print the whole file line by line.
                     while (compareBuf[valueStartPtr] != '=' && valueStartPtr < 100 && compareBuf[valueStartPtr] != '\n' && compareBuf[valueStartPtr] != '\0') { // Search for '=' character.
                         valueStartPtr++;
                     }

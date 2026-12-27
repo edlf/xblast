@@ -44,21 +44,8 @@ int         tolower(int ch) {
 
 unsigned int MemoryManagerStartAddress = 0;
 
-int          MemoryManagerGetFree(void) {
-
-    unsigned char *memsmall   = (void *)MemoryManagerStartAddress;
-    int            freeblocks = 0;
-    int            counter;
-    for (counter = 0; counter < 0x400; counter++) {
-        if (memsmall[counter] == 0x0)
-            freeblocks++;
-    }
-    return freeblocks;
-}
-
 void MemoryManagementInitialization(void *pvStartAddress, unsigned int dwTotalMemoryAllocLength) {
     unsigned char *mem        = pvStartAddress;
-    // if (dwTotalMemoryAllocLength!=0x1000000) return 1;
 
     MemoryManagerStartAddress = (unsigned int)pvStartAddress;
 
@@ -113,9 +100,7 @@ void *t_malloc(size_t size) {
         for (counter = 1; counter + needsectory <= MEMORY_CLUSTER_COUNT; counter++) {
             unsigned int foundstart;
 
-            // printf("Need Sectors %x\n",needsectory);
-
-            foundstart  = 1;
+            foundstart = 1;
             for (blockcount = 0; blockcount < needsectory; blockcount++) {
                 if (memsmall[counter + blockcount] != 0) {
                     foundstart = 0;
@@ -125,7 +110,6 @@ void *t_malloc(size_t size) {
 
             if (foundstart == 1) {
                 // We found a free sector
-                // printf("Found Sectors Start %x\n",counter);
                 memset(&memsmall[counter], 0xFF, needsectory);
                 memsmall[counter]                   = 0xBB;
                 memsmall[counter + 1]               = 0xCC;
@@ -154,7 +138,6 @@ void t_free(void *ptr) {
     if ((temp & 0xffffc000) == temp) {
         // Allignement OK
         temp = temp / 0x4000;
-        // printf("Free %x\n",temp);
 
         if (memsmall[temp] == 0xAA) {
             // Found Small Block, free it
@@ -178,7 +161,6 @@ void t_free(void *ptr) {
         if (memcmp(&memsmall[temp], &dummy, 3) == 0) {
             unsigned int counter;
             // Found 64 K block, free it
-            // printf("Found Big block %x\n",temp);
             ptr = NULL;
             for (counter = temp; counter < MEMORY_CLUSTER_COUNT - 1; counter++) {
                 if ((memsmall[counter] == 0xCC) && (memsmall[counter + 1] == 0xBB)) {

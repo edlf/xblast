@@ -80,7 +80,6 @@ int                                           BootIdeInit(void);
 
 int                                           DriveSecurityChange(unsigned uIoBase, const int driveId, ide_command_t ide_cmd, unsigned char *password);
 int                                           CalculateDrivePassword(const int driveId, unsigned char *key, unsigned char *eepromPtr);
-bool                                          driveMasterPasswordUnlock(unsigned uIoBase, const int driveId, const char *master_password);
 
 int                                           BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t block, int byte_offset, int n_bytes);
 int                                           BootIdeReadData(unsigned uIoBase, void *buf, size_t size);

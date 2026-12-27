@@ -12,7 +12,6 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 
 void SetWidescreen(void *);
-// void SetVideoStandard(void *);
 void incrementVideoStandard(void *itemStr);
 void decrementVideoStandard(void *itemStr);
 

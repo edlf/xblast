@@ -1,8 +1,11 @@
 # Runs parts of the firmware on the PC, against a fake Xbox. Use "make test" from the main folder.
 # DEBUG=1 and the other options of the main Makefile are used here too.
 
+# Remembers the headers each file uses. -MP: a deleted header isn't an error.
+DEPEND := -MMD -MP
+
 # A folder for each set of options
-BUILD := $(TOPDIR)/obj/tests-$(shell echo '$(CFLAGS)' | cksum | cut -d' ' -f1)
+BUILD := $(TOPDIR)/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
 TESTS := tests fakes fakeFlash testCrypto testEeprom testFatx testFiles testFlash testMenus testScripts testSettings
 
@@ -51,7 +54,7 @@ $(BUILD)/host.o: host.c host.h Makefile | $(BUILD)
 	@$(CC) -m32 -fno-pie -O1 -g -Wall -Werror $(SANITIZE) -c $< -o $@
 
 $(BUILD)/%.o: %.c Makefile | $(BUILD)
-	@$(CC) $(TEST_CFLAGS) -MMD -c $< -o $@
+	@$(CC) $(TEST_CFLAGS) $(DEPEND) -c $< -o $@
 
 $(BUILD):
 	@mkdir -p $@

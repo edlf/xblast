@@ -216,29 +216,6 @@ bool LoadFATXFile(FATXPartition *partition, char *filename, FATXFILEINFO *filein
     return false;
 }
 
-void PrintFATXPartitionTable(const unsigned char driveId) {
-    FATXPartition *partition = NULL;
-    FATXFILEINFO   fileinfo;
-
-    VIDEO_ATTR = 0xffe8e8e8;
-    printk("FATX Partition Table:\n");
-    memset(&fileinfo, 0, sizeof(FATXFILEINFO));
-
-    if (hasFATXSignature(driveId, SECTOR_SYSTEM)) {
-        VIDEO_ATTR = 0xffe8e8e8;
-        printk("Partition SYSTEM\n");
-        partition = OpenFATXPartition(driveId, SECTOR_SYSTEM, SYSTEM_SIZE);
-        if (partition == NULL) {
-            VIDEO_ATTR = 0xffe8e8e8;
-            printk("PrintFAXPartitionTable : error on opening STORE\n");
-        } else {
-            DumpFATXTree(partition);
-        }
-    }
-
-    VIDEO_ATTR = 0xffc8c8c8;
-}
-
 bool hasFATXSignature(const unsigned char driveId, const uint64_t block) {
     unsigned char ba[512];
 
@@ -420,113 +397,6 @@ FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter) {
     return OpenFATXPartition(driveId, SECTOR_EXTEND, (totalSectors - SECTOR_EXTEND) * 512);
 }
 
-void DumpFATXTree(FATXPartition *partition) {
-    // OK, start off the recursion at the root FAT
-    _DumpFATXTree(partition, FATX_ROOT_FAT_CLUSTER, 0);
-}
-
-void _DumpFATXTree(FATXPartition *partition, int clusterId, int nesting) {
-    int            endOfDirectory;
-    unsigned char *curEntry;
-    unsigned char  clusterData[partition->clusterSize];
-    int            i;
-    char           filename[50];
-    uint32_t       filenameSize;
-    uint32_t       fileSize;
-    uint32_t       entryClusterId;
-    unsigned char  flags;
-    char           flagsStr[5];
-
-    // OK, output all the directory entries
-    endOfDirectory = 0;
-    while (clusterId != -1) {
-        LoadFATXCluster(partition, clusterId, clusterData);
-
-        // loop through it, outputing entries
-        for (i = 0; i < partition->clusterSize / FATX_DIRECTORYENTRY_SIZE; i++) {
-            // work out the currentEntry
-            curEntry = clusterData + (i * FATX_DIRECTORYENTRY_SIZE);
-
-            // first of all, check that it isn't an end of directory marker
-            if (checkForLastDirectoryEntry(curEntry)) {
-                endOfDirectory = 1;
-                break;
-            }
-
-            // get the filename size
-            filenameSize = curEntry[0];
-
-            // check if file is deleted
-            if (filenameSize == 0xE5) {
-                continue;
-            }
-
-            // check size is OK
-            if ((filenameSize < 1) || (filenameSize > FATX_FILENAME_MAX)) {
-                VIDEO_ATTR = 0xffe8e8e8;
-                printk("_DumpFATXTree : Invalid filename size: %i\n", filenameSize);
-            }
-
-            // extract the filename
-            memset(filename, 0, 50);
-            memcpy(filename, curEntry + 2, filenameSize);
-            filename[filenameSize] = 0;
-
-            // get rest of data
-            flags                  = curEntry[1];
-            entryClusterId         = *((uint32_t *)(curEntry + 0x2c));
-            fileSize               = *((uint32_t *)(curEntry + 0x30));
-
-            // wipe fileSize
-            if (flags & FATX_FILEATTR_DIRECTORY) {
-                fileSize = 0;
-            }
-
-            // zap flagsStr
-            strcpy(flagsStr, "    ");
-
-            // work out other flags
-            if (flags & FATX_FILEATTR_READONLY) {
-                flagsStr[0] = 'R';
-            }
-            if (flags & FATX_FILEATTR_HIDDEN) {
-                flagsStr[1] = 'H';
-            }
-            if (flags & FATX_FILEATTR_SYSTEM) {
-                flagsStr[2] = 'S';
-            }
-            if (flags & FATX_FILEATTR_ARCHIVE) {
-                flagsStr[3] = 'A';
-            }
-
-            // check we don't have any unknown flags
-            /*
-                        if (flags & 0xc8) {
-                            VIDEO_ATTR=0xffe8e8e8;
-                            printk("WARNING: file %s has unknown flags %x\n", filename, flags);
-                        }
-            */
-
-            VIDEO_ATTR = 0xffe8e8e8;
-            printk("/%s  [%s] (SZ:%i CL%x))\n", filename, flagsStr,
-                   fileSize, entryClusterId);
-
-            // If it is a sub-directory, recurse
-            /*
-            if (flags & FATX_FILEATTR_DIRECTORY) {
-                _DumpFATXTree(partition, entryClusterId, nesting+1);
-            }
-            */
-            // have we hit the end of the directory yet?
-        }
-
-        if (endOfDirectory) {
-            break;
-        }
-        clusterId = getNextClusterInChain(partition, clusterId);
-    }
-}
-
 bool FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo) {
     unsigned char  clusterData[partition->clusterSize];
     int            fileSize = fileinfo->fileSize;
@@ -560,8 +430,6 @@ bool FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo) {
 #ifdef FATX_INFO
         printk("Hit end of cluster chain before file size was zero\n");
 #endif
-        // free(fileinfo->buffer);
-        // fileinfo->buffer = NULL;
         return false;
     }
     return true;
@@ -811,7 +679,6 @@ bool LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsign
 int FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf) {
     int byte_read = 0;
 
-    // printk("rawread: sector=0x%X, byte_offset=0x%X, len=%d\n", sector, byte_offset, byte_len);
 
     sector += byte_offset / 512;
     byte_offset %= 512;
@@ -824,13 +691,11 @@ int FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offs
         }
 
         if (byte_offset) {
-            // unsigned char ba[512];
             if (BootIdeReadSector(driveId, buf, sector, 0, 512)) {
                 VIDEO_ATTR = 0xffe8e8e8;
                 printk("Unable to get first sector\n");
                 return false;
             }
-            // memcpy(buf, &ba[byte_offset], nThisTime-byte_offset);
             buf += nThisTime - byte_offset;
             byte_len -= nThisTime - byte_offset;
             byte_read += nThisTime - byte_offset;
@@ -1539,7 +1404,6 @@ void FATXFormatDriveE(const unsigned char driveId, const bool verbose) {
     if (verbose)
         printk("\n\n           Finalizing, creating directories.   ");
     // Root Dir (from 512*2456 = 0x133000 to 0x1d000 = 512*232)
-    // memset(buffer,0xff,512);
     // Format 6 first clusters
     ptrBuffer = (unsigned char *)malloc(224 * 512); // chainmap buffer. Length is of a single MULTIPLE WRITE ATA command.
     memset(ptrBuffer, 0x00, 512 * 224);
@@ -1551,7 +1415,6 @@ void FATXFormatDriveE(const unsigned char driveId, const bool verbose) {
     }
     free(ptrBuffer);
 
-    // memset(buffer,0x00,512);
     // TDATA Dir points to Cluster 2
     FATXCreateDirectoryEntry(buffer, "TDATA", 0, 2);
     // UDATA Dir points to Cluster 4

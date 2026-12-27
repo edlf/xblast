@@ -159,9 +159,6 @@ extern void BootResetAction(void) {
 
     A19controlModBoot = BNKFULLTSOP; // Start assuming no control over A19 line.
 
-    // Set to NULL as it's not used yet.
-    // gobalGenericPtr = NULL;
-
     xF70ELPCRegister  = 0x03;                      // Assume no control over the banks but we are booting from bank3
     x00FFLPCRegister  = ReadFromIO(XODUS_CONTROL); // Read A15 and D0 states.
                                                    // Should return 0x04 on normal boot, 0x08 on TSOP recovery.
@@ -203,7 +200,6 @@ extern void BootResetAction(void) {
     BootInterruptsWriteIdt();
 
     // initialize the PCI devices
-    // bprintf("BOOT: starting PCI init\n\r");
     BootPciPeripheralInitialization();
 
 
@@ -247,18 +243,6 @@ extern void BootResetAction(void) {
         fFirstBoot = true;
         LEDFirstBoot(NULL);
     }
-
-#if 0
-    /* We'll be doing it invariably berfore the 750ms delay instead...*/
-    if(EjectButtonPressed == 0 && LPCmodSettings.OSsettings.Quickboot)
-    {
-        if(isXBE() == false)
-        {
-            setLED("rrrr");       //Signal the user to press Eject button to avoid Quickboot.
-        }
-    }
-#endif
-
 
     if (isXBE() && isXBlastOnLPC() == false) // If coming from XBE and no XBlast Mod is detected
     {
@@ -306,7 +290,6 @@ extern void BootResetAction(void) {
     display_cpuid_update_microcode();
     // We Enable The CPU Cache
     cache_enable();
-    // setup_ioapic();
 
     identifyXboxHardware();
 
@@ -402,10 +385,6 @@ extern void BootResetAction(void) {
 #ifndef SILENT_MODE
     VIDEO_ATTR = 0xffc8c8c8;
     printk("           Initializing IDE Controller\n");
-#endif
-// BootIdeWaitNotBusy(0x1f0);
-// wait_ms(100);
-#ifndef SILENT_MODE
     printk("           Ready\n");
 #endif
 
@@ -492,7 +471,6 @@ extern void BootResetAction(void) {
             if (tsaHarddiskInfo[i].m_enumDriveType != EDT_XBOXFS) {
                 debugSPIPrint(DEBUG_BOOT_LOG, "No FATX detected on %s HDD.\n", i ? "Slave" : "Master");
                 // We save the complete framebuffer to memory (we restore at exit)
-                // videosavepage = malloc(FB_SIZE);
                 memcpy(videosavepage, (void *)FB_START, FB_SIZE);
                 char ConfirmDialogString[50];
                 sprintf(ConfirmDialogString, "Format new drive (%s)?", i ? "slave" : "master");
@@ -514,12 +492,10 @@ extern void BootResetAction(void) {
                     debugSPIPrint(DEBUG_BOOT_LOG, "HDD format done.\n");
                 }
                 memcpy((void *)FB_START, videosavepage, FB_SIZE);
-                // free(videosavepage);
             }
         }
     }
 
-    // printk("i2C=%d SMC=%d, IDE=%d, tick=%d una=%d unb=%d\n", nCountI2cinterrupts, nCountInterruptsSmc, nCountInterruptsIde, BIOS_TICK_COUNT, nCountUnusedInterrupts, nCountUnusedInterruptsPic2);
     IconMenuInit();
     debugSPIPrint(DEBUG_BOOT_LOG, "Starting IconMenu.\n");
     while (IconMenu()) {

@@ -20,8 +20,6 @@ void ResetDrawChildTextMenu(TEXTMENU *menu);
 void DrawLargeHDDTextMenu(unsigned char drive);
 
 void SetWidescreen(void *);
-void SetVideoStandard(void *);
-void SetLEDColor(void *);
 
 void freeTextMenuAllocMem(TEXTMENU *menu);
 

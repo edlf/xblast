@@ -1,4 +1,4 @@
 
-O_TARGET := cputools.o microcode.o ioapic.o
+O_TARGET := cputools.o microcode.o
 
 include $(TOPDIR)/Rules.make

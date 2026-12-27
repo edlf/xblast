@@ -56,60 +56,6 @@ void BootEepromCompareAndWriteEEPROM(EEPROMDATA *realeeprom) {
     }
 }
 
-void BootEepromPrintInfo() {
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("\n           MAC : ");
-    VIDEO_ATTR = 0xffc8c800;
-    printk("%02X%02X%02X%02X%02X%02X  ",
-           eeprom.MACAddress[0], eeprom.MACAddress[1], eeprom.MACAddress[2],
-           eeprom.MACAddress[3], eeprom.MACAddress[4], eeprom.MACAddress[5]);
-
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("Vid: ");
-    VIDEO_ATTR = 0xffc8c800;
-
-    switch (*((EEPROM_VideoStandard *)&eeprom.VideoStandard)) {
-    case EEPROM_VideoStandardInvalid:
-        printk(Gameregiontext[EEPROM_XBERegionInvalid]);
-        break;
-    case EEPROM_VideoStandardNTSC_M:
-        printk(Gameregiontext[EEPROM_XBERegionNorthAmerica]);
-        break;
-    case EEPROM_VideoStandardNTSC_J:
-        printk(Gameregiontext[EEPROM_XBERegionJapan]);
-        break;
-    case EEPROM_VideoStandardPAL_I:
-        printk(Gameregiontext[EEPROM_XBERegionEuropeAustralia]);
-        break;
-    default:
-        printk("%08X", (int)*((EEPROM_VideoStandard *)&eeprom.VideoStandard));
-        break;
-    }
-
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("  Serial: ");
-    VIDEO_ATTR = 0xffc8c800;
-
-    {
-        char sz[13];
-        memcpy(sz, &eeprom.SerialNumber[0], 12);
-        sz[12] = '\0';
-        printk(" %s", sz);
-    }
-
-    printk("\n");
-    VIDEO_ATTR = 0xffc8c8c8;
-}
-
-void BootEepromWriteEntireEEPROM(void) {
-    int            i;
-    unsigned char *pb = (unsigned char *)&eeprom;
-
-    for (i = 0; i < sizeof(EEPROMDATA); i++) {
-        WriteToSMBus(0x54, i, 1, pb[i]);
-    }
-}
-
 /* The EepromCRC algorithm was obtained from the XKUtils 0.2 source released by
  * TeamAssembly under the GNU GPL.
  * Specifically, from XKCRC.cpp
@@ -279,7 +225,6 @@ EEPROM_EncryptVersion decryptEEPROMData(unsigned char *eepromPtr, unsigned char 
 
         // decrypt data (from eeprom) with generated key
         rc4_crypt(&baEepromDataLocalCopy[20], 28, &RC4_key); // confounder, HDDkey and game region decryption in single block
-        // rc4_crypt(&baEepromDataLocalCopy[28],20,&RC4_key);        //"real" data
 
         // Calculate the Confirm-Hash
         HMAC_hdd_calculation(counter, baDataHashConfirm, &baEepromDataLocalCopy[20], 8, &baEepromDataLocalCopy[28], 20, NULL);
@@ -340,10 +285,6 @@ const EEPROMDATA *getRecoveryImage(void) {
     case XboxMotherboardRevision_1_2:
     case XboxMotherboardRevision_1_4:
         return EEPROMimg11;
-        /*    case REV1_2:
-                return EEPROMimg12;
-            case REV1_4:
-                return EEPROMimg14;*/
     case XboxMotherboardRevision_1_6:
         return EEPROMimg16;
     default:

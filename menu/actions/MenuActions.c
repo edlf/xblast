@@ -23,7 +23,6 @@ void AdvancedMenu(void *textmenu) {
 void DrawChildTextMenu(void *menu) {
     TEXTMENU *menuPtr = (TEXTMENU *)menu;
     TextMenu(menuPtr, menuPtr->firstMenuItem);
-    // freeTextMenuAllocMem(menuPtr);
 }
 
 void ResetDrawChildTextMenu(TEXTMENU *menu) {

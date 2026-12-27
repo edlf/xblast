@@ -37,12 +37,6 @@ void displayEditEEPROMBuffer(void *ignored) {
     for (i = 0; i < 8; i++) {
         printk(" %02X", decryptedWholeBuffer[20 + i]);
     }
-    /*
-        printk("\n           Encrypted HDDKey:");
-        for(i = 0; i < 16; i++){
-            printk(" %02X", editeeprom->HDDKkey[i]);
-        }
-    */
     printk("\n           Decrypted HDDKey:");
     for (i = 0; i < 16; i++) {
         printk(" %02X", decryptedWholeBuffer[28 + i]);

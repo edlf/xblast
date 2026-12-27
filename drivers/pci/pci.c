@@ -87,11 +87,6 @@ uint32_t PciWriteDword(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_o
 #define RTC_CONTROL     RTC_REG_B
 #define RTC_INTR_FLAGS  RTC_REG_C
 
-/* On PCs, the checksum is built only over bytes 16..45 */
-#define PC_CKS_RANGE_START 16
-#define PC_CKS_RANGE_END   45
-#define PC_CKS_LOC         46
-
 #define RTC_RATE_1024HZ         0x06
 #define RTC_REF_CLCK_32KHZ      0x20
 #define RTC_FREQ_SELECT_DEFAULT (RTC_REF_CLCK_32KHZ | RTC_RATE_1024HZ)
@@ -107,39 +102,6 @@ uint8_t CMOS_READ(const uint8_t addr) {
 void CMOS_WRITE(const uint8_t val, const uint8_t addr) {
     IoOutputByte(0x70, addr);
     IoOutputByte(0x71, val);
-}
-
-void BiosCmosWrite(const uint8_t bAds, const uint8_t bData) {
-    IoOutputByte(0x70, bAds);
-    IoOutputByte(0x71, bData);
-
-    IoOutputByte(0x72, bAds);
-    IoOutputByte(0x73, bData);
-}
-
-uint8_t BiosCmosRead(const uint8_t bAds) {
-    IoOutputByte(0x72, bAds);
-    return IoInputByte(0x73);
-}
-
-int rtc_checksum_valid(int range_start, int range_end, int cks_loc) {
-    unsigned sum = 0;
-    for (int i = range_start; i <= range_end; i++) {
-        sum += CMOS_READ(i);
-    }
-    sum              = (~sum) & 0x0ffff;
-    unsigned old_sum = ((CMOS_READ(cks_loc) << 8) | CMOS_READ(cks_loc + 1)) & 0x0ffff;
-    return sum == old_sum;
-}
-
-void rtc_set_checksum(int range_start, int range_end, int cks_loc) {
-    unsigned sum = 0;
-    for (int i = range_start; i <= range_end; i++) {
-        sum += CMOS_READ(i);
-    }
-    sum = ~(sum & 0x0ffff);
-    CMOS_WRITE(((sum >> 8) & 0x0ff), cks_loc);
-    CMOS_WRITE(((sum >> 0) & 0x0ff), cks_loc + 1);
 }
 
 // LPC code from cromwell
@@ -187,46 +149,12 @@ void LpcSetSerialState(const int enable) {
     LpcWriteRegister(0x30, enable ? 0x01 : 0x00);
 }
 
-int LpcGetSerialIRQState(void) {
-    // Select serial device
-    LpcWriteRegister(0x07, 0x04);
-
-    // Check whether device has interrupt enabled
-    return !!(LpcReadRegister(0x70) & 0x0F);
-}
-
 void LpcSetSerialIRQState(const int enable) {
     // Select serial device
     LpcWriteRegister(0x07, 0x04);
 
     // Enable device interrupt
     LpcWriteRegister(0x70, enable ? SERIAL_IRQ : 0x00);
-}
-
-void serial_putchar(const char ch) {
-    /* Wait for THRE (bit 5) to be high */
-    while ((IoInputByte(SERIAL_PORT + SERIAL_LSR) & (1 << 5)) == 0)
-        ;
-    IoOutputByte(SERIAL_PORT + SERIAL_THR, ch);
-
-    if (ch == '\n') {
-        /* Also send carriage return to the terminal */
-        serial_putchar('\r');
-    }
-}
-
-void bprintf(const char *fmt, ...) {
-    va_list args;
-    char    buf[256] = {0};
-
-    va_start(args, fmt);
-    // TODO: it should be vsnprintf...
-    vsprintf(buf, fmt, args);
-    va_end(args);
-
-    for (int i = 0; i < strlen(buf); i++) {
-        serial_putchar(buf[i]);
-    }
 }
 
 void BootAGPBUSInitialization(void) {
@@ -375,9 +303,6 @@ void BootPciPeripheralInitialization(void) {
     /* Setup the frequency it operates at */
     CMOS_WRITE(RTC_FREQ_SELECT_DEFAULT, RTC_FREQ_SELECT);
 
-    /* Make certain we have a valid checksum */
-    // rtc_set_checksum(PC_CKS_RANGE_START,
-    // PC_CKS_RANGE_END,PC_CKS_LOC);
     /* Clear any pending interrupts */
     (void)CMOS_READ(RTC_INTR_FLAGS);
 

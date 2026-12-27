@@ -413,12 +413,6 @@ bool Flash_LoadXBlastOSSettings(_LPCmodSettings *input) {
                 returnValue = true;
             }
         }
-#if 0
-        else
-        {
-            // migrate settings to current version
-        }
-#endif
     }
 
     if (returnValue == false) {
@@ -660,11 +654,6 @@ static FlashErrorcodes validateOSImage(const unsigned char *inBuf, unsigned int 
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Detected device not XBlast Mod compatible. Aborting.\n");
         return FlashErrorcodes_InvalidUpdateFile;
     }
-
-    // if(crc32buf(biosBuffer,XBlastOSSaveSettingsOffsetInFlash) != *(unsigned int *)&biosBuffer[0x3FDFC])
-    //{
-    // return FlashErrorcodes_CRCMismatch;
-    //}
 
     debugSPIPrint(DEBUG_FLASH_DRIVER, "BiosIdentifier Header v%u.\n", biosID->HeaderVersion);
     if (biosID->HeaderVersion == HeaderVersionV2) {

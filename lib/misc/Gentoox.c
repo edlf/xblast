@@ -33,38 +33,6 @@ void inputLED(void) {
     setLED("oxox");
 }
 
-void goodLED(void) {
-    setLED("gxgx");
-}
-
-void importantLED(void) {
-    setLED("roro");
-}
-
-void downloadingLED(void) {
-    setLED("ogrr");
-}
-
-void uberLED(void) {
-    setLED("rxrx");
-}
-
-void highLED(void) {
-    setLED("rrrr");
-}
-
-void midLED(void) {
-    setLED("ooox");
-}
-
-void lowLED(void) {
-    setLED("gggg");
-}
-
-void orangeLED(void) {
-    setLED("oooo");
-}
-
 void dots(void) {
     wait_ms(100);
     printk(".");

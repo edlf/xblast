@@ -19,7 +19,6 @@
 
 volatile int        nCountI2cinterrupts, nCountUnusedInterrupts, nCountUnusedInterruptsPic2, nCountInterruptsSmc, nCountInterruptsIde;
 volatile TRAY_STATE traystate;
-unsigned int        wait_ms_time;
 
 volatile int        nInteruptable = 0;
 
@@ -29,7 +28,6 @@ extern void         IntHandlerI2C(void);
 extern void         IntHandlerSmc(void);
 extern void         IntHandlerIde(void);
 extern void         IntHandlerUnused(void);
-// extern void IntHandlerUnusedPic2(void);
 
 extern void         IntHandler1(void);
 extern void         IntHandler2(void);
@@ -184,8 +182,6 @@ void IntHandlerCSmc(void) {
     temp = IoInputWord(0x8000);
     if (temp != 0x0) {
         IoOutputWord(0x8000, temp);
-        // printk("System Timer wants to sleep we kill him");
-        // return;
     }
 
     bStatus = I2CTransmitByteGetReturn(0x10, 0x11); // Query PIC for interrupt reason
@@ -255,7 +251,6 @@ void IntHandlerCSmc(void) {
             case 4: // AV CABLE HAS BEEN UNPLUGGED
                 debugSPIPrintInt("SMC Interrupt %d: AV cable unplugged\n", nCountInterruptsSmc);
                 VIDEO_AV_MODE = 0xff;
-                // vmode.m_bAvPack=0xff;
                 break;
 
             case 5: // BUTTON PRESSED REQUESTING TRAY OPEN
@@ -303,9 +298,7 @@ void IntHandlerUnusedC(void) {
         return;
     }
     debugSPIPrintInt("Unhandled Interrupt\n");
-    // printk("Unhandled Interrupt");
     nCountUnusedInterrupts++;
-    // while(1) ;
 }
 
 
@@ -408,7 +401,6 @@ void IntHandler15C(void) {
     debugSPIPrintInt("Unhandled Interrupt 15\n");
 }
 
-// void IntHandlerException0C(void) {    debugSPIPrintInt("CPU Exc: Divide by Zero\n");    while(1) ; }
 void IntHandlerException0C(void) {
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Divide by Zero\n");
 }
@@ -447,7 +439,6 @@ void IntHandlerException6C(void) {
         ;
 }
 
-// void IntHandlerException7C(void) {    debugSPIPrintInt("CPU Exc: Coprocessor Absent\n");    while(1) ; }
 void IntHandlerException7C(void) {
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Coprocessor Absent\n");
 }
@@ -456,7 +447,6 @@ void IntHandlerException8C(void) {
     while (1)
         ;
 }
-// void IntHandlerException9C(void) {    debugSPIPrint(DEBUG_EXCEPTIONS,"CPU Exc: Copro Seg Overrun\n");    while(1) ; }
 void IntHandlerException9C(void) {
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Copro Seg Overrun\n");
 }

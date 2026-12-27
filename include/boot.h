@@ -52,8 +52,6 @@ static inline double max (double a, double b)
 #include "iso_fs.h"
 #include "BootVideo.h"
 
-#define ASSERT(exp) { if(!(exp)) { bprintf("Assert failed file " __FILE__ " line %d\n", __LINE__); } }
-
 extern volatile CURRENT_VIDEO_MODE_DETAILS vmode;
 extern unsigned int video_encoder;
 
@@ -72,12 +70,6 @@ extern unsigned char VIDEO_AV_MODE ;
 
 /////////////////////////////////
 // Superfunky i386 internal structures
-
-typedef struct gdt_t {
-        unsigned short       m_wSize __attribute__ ((packed));
-        unsigned long m_dwBase32 __attribute__ ((packed));
-        unsigned short       m_wDummy __attribute__ ((packed));
-} ts_descriptor_pointer;
 
 typedef struct {  // inside an 8-byte protected mode interrupt vector
     unsigned short m_wHandlerHighAddressLow16;
@@ -162,17 +154,14 @@ enum {
 */
 
 static __inline void IoOutputByte(unsigned short wAds, unsigned char bValue) {
-//    __asm__  ("                 out    %%al,%%dx" : : "edx" (dwAds), "al" (bValue)  );
     __asm__ __volatile__ ("outb %b0,%w1": :"a" (bValue), "Nd" (wAds));
 }
 
 static __inline void IoOutputWord(unsigned short wAds, unsigned short wValue) {
-//    __asm__  ("     out    %%ax,%%dx    " : : "edx" (dwAds), "ax" (wValue)  );
     __asm__ __volatile__ ("outw %0,%w1": :"a" (wValue), "Nd" (wAds));
     }
 
 static __inline void IoOutputDword(unsigned short wAds, unsigned int dwValue) {
-//    __asm__  ("     out    %%eax,%%dx    " : : "edx" (dwAds), "ax" (wValue)  );
     __asm__ __volatile__ ("outl %0,%w1": :"a" (dwValue), "Nd" (wAds));
 }
 
@@ -214,44 +203,16 @@ void BootPciInterruptEnable(void);
     // boot process
 int BootPerformPicChallengeResponseAction(void);
 
-typedef struct _LIST_ENTRY {
-    struct _LIST_ENTRY *m_plistentryNext;
-    struct _LIST_ENTRY *m_plistentryPrevious;
-} LIST_ENTRY;
-
-void ListEntryInsertAfterCurrent(LIST_ENTRY *plistentryCurrent, LIST_ENTRY *plistentryNew);
-void ListEntryRemove(LIST_ENTRY *plistentryCurrent);
-
-////////// BootPerformXCodeActions.c
-
-int BootPerformXCodeActions(void);
-
 #include "BootEEPROM.h"
-#include "BootParser.h"
-
-////////// BootStartBios.c
-
-void StartBios(CONFIGENTRY *config,int nActivePartition, int nFATXPresent,int bootfrom);
-int BootMenu(CONFIGENTRY *config,int nDrive,int nActivePartition, int nFATXPresent);
 
 ////////// BootResetActions.c
-void ClearIDT (void);
 void BootResetAction(void);
-void BootCpuCache(bool fEnable) ;
-void BiosCmosWrite(unsigned char bAds, unsigned char bData);
-unsigned char BiosCmosRead(unsigned char bAds);
 
 
 ///////// BootPciPeripheralInitialization.c
 void BootPciPeripheralInitialization(void);
 void BootAGPBUSInitialization(void);
 void BootDetectMemorySize(void);
-extern void    ReadPCIByte(unsigned int bus, unsigned int dev, unsigned intfunc,     unsigned int reg_off, unsigned char *pbyteval);
-extern void    WritePCIByte(unsigned int bus, unsigned int dev, unsigned int func,    unsigned int reg_off, unsigned char byteval);
-extern void    ReadPCIDword(unsigned int bus, unsigned int dev, unsigned int func,    unsigned int reg_off, unsigned int *pdwordval);
-extern void    WritePCIDword(unsigned int bus, unsigned int dev, unsigned int func,        unsigned int reg_off, unsigned int dwordval);
-extern void    ReadPCIBlock(unsigned int bus, unsigned int dev, unsigned int func,        unsigned int reg_off, unsigned char *buf,    unsigned int nbytes);
-extern void    WritePCIBlock(unsigned int bus, unsigned int dev, unsigned int func,     unsigned int reg_off, unsigned char *buf, unsigned int nbytes);
 
 void PciWriteByte (unsigned int bus, unsigned int dev, unsigned int func,
         unsigned int reg_off, unsigned char byteval);
@@ -267,10 +228,7 @@ int BootIdeReadSector(const int nDriveIndex, void * pbBuffer, const uint64_t blo
 int BootIdeAtapiAdditionalSenseCode(const int nDrive, unsigned char * pba, int nLengthMaxReturn);
 int BootIdeSetTransferMode(const int nIndexDrive, const int nMode);
 int BootIdeSetMultimodeSectors(const unsigned char nIndexDrive, unsigned char nbSectors);
-//int BootIdeSetPIOMode(unsigned char nIndexDrive, unsigned short cycleTime);
 int BootIdeWaitNotBusy(unsigned uIoBase);
-bool BootIdeAtapiReportFriendlyError(const int nDriveIndex, char * szErrorReturn, int nMaxLengthError);
-void BootIdeAtapiPrintkFriendlyError(const int nDriveIndex);
 
 ///////// BootUSB.c
 
@@ -310,6 +268,5 @@ void setLED(char *pattern);
 
 //Global for convenience.
 extern unsigned char *videosavepage;
-//void * gobalGenericPtr;
 
 #endif // _Boot_H_

@@ -19,8 +19,6 @@ extern void cpuid(int op, unsigned int *eax, unsigned int *ebx, unsigned int *ec
 extern void intel_interrupts_on() {
     unsigned long low, high;
 
-    // printk("Disabling local apic...");
-
     /* this is so interrupts work. This is very limited scope --
      * linux will do better later, we hope ...
      */
@@ -33,7 +31,6 @@ extern void cache_disable(void) {
     unsigned int tmp;
 
     /* Disable cache */
-    // printk("Disable Cache\n");
 
     /* Write back the cache and flush TLB */
     asm volatile("movl  %%cr0, %0\n\t"
@@ -51,8 +48,6 @@ extern void cache_enable(void) {
                  "andl  $0x9fffffff, %0\n\t"
                  "movl  %0, %%cr0\n\t"
                  : "=r"(tmp) : : "memory");
-
-    // printk("Enable Cache\n");
 }
 
 

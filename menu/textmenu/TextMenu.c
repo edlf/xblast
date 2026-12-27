@@ -174,7 +174,6 @@ void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUIT
     VIDEO_CURSOR_POSY += 20;
 
     // Draw the menu items
-    // VIDEO_CURSOR_POSX=150;
 
     // If we were moving up, the
 

@@ -25,7 +25,6 @@
 #ifndef encoder_h
 #define encoder_h
 
-// #include <linux/xboxfbctl.h>
 #include "VideoInitialization.h"
 #include "boot.h"
 

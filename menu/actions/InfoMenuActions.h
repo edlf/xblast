@@ -10,7 +10,4 @@
  ***************************************************************************/
 
 void ShowInfo(void *whatever);
-#if 0
-void ShowUncommittedChanges(void *whatever);
-#endif
 #endif

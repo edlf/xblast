@@ -5,7 +5,6 @@
  */
 
 #include "boot.h"
-// #include "shared.h"
 #include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "BootIde.h"
@@ -91,22 +90,6 @@ typedef struct {
 
 #define IDE_DEFAULT_COMMAND {0xFFu, 0x01, 0x00, 0x0000, IDE_DH_DEFAULT | IDE_DH_SLAVE, 0x00, 0x00, 0x0000}
 
-const char *const szaSenseKeys[] = {
-    "No Sense",
-    "Recovered Error",
-    "Not Ready",
-    "Medium Error",
-    "Hardware Error",
-    "Illegal request",
-    "Unit Attention",
-    "Data Protect",
-    "Reserved 8",
-    "Reserved 9",
-    "Reserved 0xa",
-    "Aborted Command",
-    "Miscompare",
-    "Reserved 0xf"};
-
 tsHarddiskInfo tsaHarddiskInfo[2];
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -128,7 +111,6 @@ int            BootIdeWaitNotBusy(unsigned uIoBase) {
 
 int BootIdeWaitDataReady(unsigned uIoBase) {
     int i = 0x800000;
-    // wait_us(1);
 
     // Assuming that the while assertion, i decrementing and if condition assertion all
     // take only a single cycle per operation(very unlikely), it would take around 34ms
@@ -173,7 +155,6 @@ int BootIdeIssueAtaCommand(
 
     /* 48-bit LBA */
     /* this won't hurt for non 48-bit LBA commands since we re-write these registers below */
-    // debugSPIPrint(DEBUG_IDE_DRIVER,"Issuing ATA command.\n");
     IoOutputByte(IDE_REG_SECTOR_COUNT(uIoBase), params->m_bCountSectorExt);
     IoOutputByte(IDE_REG_SECTOR_NUMBER(uIoBase), params->m_bSectorExt);
     IoOutputByte(IDE_REG_CYLINDER_LSB(uIoBase), params->m_wCylinderExt & 0xFF);
@@ -187,11 +168,9 @@ int BootIdeIssueAtaCommand(
     IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), params->m_bDrivehead);          // DEVICE REG
 
     IoOutputByte(IDE_REG_COMMAND(uIoBase), command); // COMMAND REG
-    // wait_us(1);
 
     n = BootIdeWaitNotBusy(uIoBase);
     if (n) {
-        // printk("\n      error on BootIdeIssueAtaCommand wait 3: ret=%d, error %02X\n", n, IoInputByte(IDE_REG_ERROR(uIoBase)));
         debugSPIPrint(DEBUG_IDE_DRIVER, "Error on BootIdeIssueAtaCommand wait 2: ret=%d, error %02X\n", n, IoInputByte(IDE_REG_ERROR(uIoBase)));
         return n;
     }
@@ -828,93 +807,6 @@ int CalculateDrivePassword(const int driveId, unsigned char *key, unsigned char 
     return 0;
 }
 
-bool driveMasterPasswordUnlock(unsigned uIoBase, const int driveId, const char *master_password) {
-    char               ide_cmd_data[2 + 512];
-    char               baBuffer[512];
-    unsigned short    *drive_info = (unsigned short *)baBuffer;
-    tsIdeCommandParams tsicp      = IDE_DEFAULT_COMMAND;
-    debugSPIPrint(DEBUG_IDE_DRIVER, "Trying master password unlock on drive %u\n", driveId);
-
-    // IDE_CMD_SECURITY_UNLOCK
-    if (BootIdeWaitNotBusy(uIoBase)) {
-        // printk("  %d:  Not Ready\n", driveId);
-        return false;
-    }
-    tsicp.m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(driveId);
-
-    memset(ide_cmd_data, 0x00, 512);
-    // Set master password flag
-    ide_cmd_data[0] |= 0x01;
-
-    debugSPIPrint(DEBUG_IDE_DRIVER, "Master password is: %s\n", master_password);
-    memcpy(&ide_cmd_data[2], master_password, strlen(master_password));
-
-    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_SECURITY_UNLOCK, &tsicp, false))
-        return 1;
-
-    BootIdeWaitDataReady(uIoBase);
-    BootIdeWriteData(uIoBase, ide_cmd_data, IDE_SECTOR_SIZE);
-
-    if (BootIdeWaitNotBusy(uIoBase)) {
-        return false;
-    }
-
-
-    // check that we are unlocked
-    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_IDENTIFY, &tsicp, false)) {
-        return false;
-    }
-    BootIdeWaitDataReady(uIoBase);
-    if (BootIdeReadData(uIoBase, baBuffer, IDE_SECTOR_SIZE)) {
-        return false;
-    }
-
-    tsaHarddiskInfo[driveId].m_securitySettings  = drive_info[128];
-    tsaHarddiskInfo[driveId].m_masterPassSupport = drive_info[92];
-    if ((drive_info[128] & 0x0004) == 0x0004) // Drive in locked status, not good...
-    {
-        printk("\n              Unlock ATA command using Master Password failed.");
-        return false;
-    }
-
-
-    // IDE_CMD_SECURITY_DISABLE
-    if (BootIdeWaitNotBusy(uIoBase)) {
-        // printk("  %d:  Not Ready\n", driveId);
-        return false;
-    }
-
-    // ide_cmd_data's content is the same for both commands so we'll just reuse it to disable lock.
-    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_SECURITY_DISABLE, &tsicp, false))
-        return 1;
-
-    BootIdeWaitDataReady(uIoBase);
-    BootIdeWriteData(uIoBase, ide_cmd_data, IDE_SECTOR_SIZE);
-
-    if (BootIdeWaitNotBusy(uIoBase)) {
-        return false;
-    }
-    // check that we are unlocked
-    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_IDENTIFY, &tsicp, false)) {
-        return false;
-    }
-    BootIdeWaitDataReady(uIoBase);
-    if (BootIdeReadData(uIoBase, baBuffer, IDE_SECTOR_SIZE)) {
-        return false;
-    }
-
-    tsaHarddiskInfo[driveId].m_securitySettings  = drive_info[128];
-    tsaHarddiskInfo[driveId].m_masterPassSupport = drive_info[92];
-    if ((drive_info[128] & 0x0002) == 0x0002) // Drive security is still enabled.
-    {
-        printk("\n              Security Disable ATA command using Master Password failed.");
-        return false;
-    }
-    // Success, surely.
-
-    return true;
-}
-
 
 /////////////////////////////////////////////////
 // BootIdeInit
@@ -992,7 +884,6 @@ int BootIdeAtapiAdditionalSenseCode(const int nDriveIndex, unsigned char *pba, i
         return 4;
     }
 
-    // memset(&ba[0], 0, 12);
     memset(ba, 0, sizeof(ba));
     ba[0] = 0x03;
     ba[4] = 0xfe;
@@ -1009,26 +900,6 @@ int BootIdeAtapiAdditionalSenseCode(const int nDriveIndex, unsigned char *pba, i
     BootIdeReadData(uIoBase, pba, nReturn);
 
     return nReturn;
-}
-
-bool BootIdeAtapiReportFriendlyError(const int nDriveIndex, char *szErrorReturn, int nMaxLengthError) {
-    unsigned char ba[2048];
-    char          szError[512];
-    int           nReturn;
-    bool          f = true;
-
-    memset(ba, 0, sizeof(ba));
-    nReturn = BootIdeAtapiAdditionalSenseCode(nDriveIndex, ba, sizeof(ba));
-    if (nReturn < 12) {
-        sprintf(szError, "Unable to get Sense Code\n");
-        f = false;
-    } else {
-        sprintf(szError, "Sense key 0x%02X (%s), ASC=0x%02X, qualifier=0x%02X\n", ba[2] & 0x0f, szaSenseKeys[ba[2] & 0x0f], ba[12], ba[13]);
-        VideoDumpAddressAndData(0, ba, nReturn);
-    }
-
-    strncpy(szErrorReturn, szError, nMaxLengthError);
-    return f;
 }
 
 /////////////////////////////////////////////////
@@ -1069,13 +940,9 @@ static int BootIdeReadSectorOnce(const int nDriveIndex, void *pbBuffer, const ui
         int           nReturn;
 
         IoInputByte(IDE_REG_STATUS(uIoBase));
-        if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 1) {                                                 // sticky error
-            if (IoInputByte(IDE_REG_ERROR(uIoBase)) & 0x20) {                                           // needs attention
-                if (BootIdeAtapiAdditionalSenseCode(nDriveIndex, senseData, sizeof(senseData)) < 12) { // needed as it clears NEED ATTENTION
-                                                                                   //                    printk("BootIdeReadSector sees unit needs attention but failed giving it\n");
-                } else {
-                    // printk("BootIdeReadSector sees unit needs attention, gave it, current Error=%02X\n", IoInputByte(IDE_REG_ERROR(uIoBase)));
-                }
+        if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 1) {                                     // sticky error
+            if (IoInputByte(IDE_REG_ERROR(uIoBase)) & 0x20) {                               // needs attention
+                BootIdeAtapiAdditionalSenseCode(nDriveIndex, senseData, sizeof(senseData)); // clears NEED ATTENTION
             }
         }
 
@@ -1264,16 +1131,6 @@ int BootIdeWriteSector(const int nDriveIndex, const void *pbBuffer, const uint64
         printk("\n                 BootIdeWriteSector: write sector failed. %u retry left.", retry);
         status = BootIdeWriteSector(nDriveIndex, pbBuffer, block, retry); // Retry one more time.
     }
-    /*
-        //Some drives requires a CACHE_FLUSH command being sent after each write command. We do it just to be sure.
-        //So issue command. BSY has been cleared in BootIdeWriteData function
-        tsicp = IDE_DEFAULT_COMMAND;
-        //tsicp.m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nDriveIndex);
-        if(tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal >= 0x10000000)        //LBA48 drive
-            BootIdeIssueAtaCommand(uIoBase, IDE_CMD_CACHE_FLUSH_EXT, &tsicp);
-        else
-            BootIdeIssueAtaCommand(uIoBase, IDE_CMD_CACHE_FLUSH, &tsicp);
-    */
     return status;
 }
 
@@ -1381,19 +1238,6 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint
         status = BootIdeWriteData(uIoBase, (unsigned char *)pbBuffer + bufferPtr, partialBlock * IDE_SECTOR_SIZE); // Size in bytes here.
     }
 
-    /*
-        //Send FLUSH CACHE (0xE7)
-        //debugSPIPrint(DEBUG_IDE_DRIVER,"Sending FLUSH CACHE\n");
-        ideWriteCommand = IDE_CMD_CACHE_FLUSH;
-        tsicp.m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nDriveIndex);
-        IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
-        if(BootIdeIssueAtaCommand(uIoBase, ideWriteCommand, &tsicp))
-        {
-            printk("\n                      ide error %02X...\n", IoInputByte(IDE_REG_ERROR(uIoBase)));
-            return 1;
-        }
-        //debugSPIPrint(DEBUG_IDE_DRIVER,"FLUSH CACHE done\n");
-    */
 
     if (retry > 0) {
         retry -= 1;
@@ -1490,41 +1334,6 @@ int BootIdeSetMultimodeSectors(unsigned char nIndexDrive, unsigned char nbSector
     return 0; // No error.
 }
 
-/*
-//Set fastest PIO mode supported by HDD. Will probably be Mode4 since it was officially inserted in
-//ATA-2 specs in 1996.
-int BootIdeSetPIOMode(unsigned char nIndexDrive, unsigned short cycleTime){
-    tsIdeCommandParams tsicp = IDE_DEFAULT_COMMAND;
-    unsigned int uIoBase = tsaHarddiskInfo[nIndexDrive].m_fwPortBase;
-
-    tsicp.m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(0);
-    IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
-    BootIdeWaitNotBusy(uIoBase);
-    IoOutputByte(IDE_REG_FEATURE(uIoBase), 0x03);       //Set transfer mode sub-command
-
-    //Depending on PIO cycle time value returned by IDENTIFY command, we select a PIO mode.
-    //Can be from 0 to 4. One thing important is that bit3 must be set to 1(0x08).
-    //Bits 2 to 0 select the PIO mode.
-    if(cycleTime <= 120)        //Mode4
-        tsicp.m_bCountSector = 0x0C;
-    else if(cycleTime <= 180)   //Mode3
-        tsicp.m_bCountSector = 0x0B;
-    else if(cycleTime <= 240)   //Mode2
-        tsicp.m_bCountSector = 0x0A;
-    else if(cycleTime <= 383)   //Mode1
-        tsicp.m_bCountSector = 0x09;
-    else                        //Mode0
-        tsicp.m_bCountSector = 0x08;
-
-    if(BootIdeIssueAtaCommand(uIoBase, IDE_CMD_SET_FEATURES, &tsicp)){
-        return 1;
-    }
-
-    BootIdeWaitNotBusy(uIoBase);
-
-    return 0;                   //No error.
-}
-*/
 
 // Send SMART commands. Specify input command by smart_cmd.
 // Return true if error.

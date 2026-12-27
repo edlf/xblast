@@ -97,11 +97,6 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
 
     // Seeking icon with desired bankID value must be done when both firstVisibleIcon and selectedIcon are NULL.
     // This way, seeking desired icon will only occur at initial draw.
-    /*
-        if (firstVisibleIcon==NULL) firstVisibleIcon = firstIcon;
-        if (selectedIcon==NULL) selectedIcon = firstIcon;
-        iconPtr = firstVisibleIcon;
-    */
     // At boot only.
     if (selectedIcon == NULL) {
         switch (LPCmodSettings.OSsettings.activeBank) {
@@ -229,7 +224,6 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
 
     // If there is an icon off screen to the left, draw this icon.
     if (firstVisibleIcon->previousIcon != NULL) {
-        // opaqueness = TRANSPARENTNESS;
         opaqueness = SELECTED;
         BootVideoJpegBlitBlend(
             (unsigned char *)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (50)) * 4),
@@ -243,7 +237,6 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
 
     // If there is an icon off screen to the right, draw this icon.
     if (lastVisibleIcon->nextIcon != NULL) {
-        // opaqueness = TRANSPARENTNESS;
         opaqueness = SELECTED;
         BootVideoJpegBlitBlend(
             (unsigned char *)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (510)) * 4),
@@ -297,7 +290,6 @@ bool IconMenu(void) {
     nTempCursorY       = vmode.height - 80;
 
     // We save the complete framebuffer to memory (we restore at exit)
-    // videosavepage = malloc(FB_SIZE);
     memcpy(videosavepage, (void *)FB_START, FB_SIZE);
 
     VIDEO_CURSOR_POSX = ((252 + nModeDependentOffset) << 2);

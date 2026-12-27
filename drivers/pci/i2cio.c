@@ -117,13 +117,7 @@ int ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, co
             b = IoInputByte(I2C_IO_BASE + 0);
         }
 
-        if (b & 0x24) {
-            // printf("I2CTransmitByteGetReturn error %x\n", b);
-        }
-
-        if (!(b & 0x10)) {
-            // printf("I2CTransmitByteGetReturn no complete, retry\n");
-        } else {
+        if (b & 0x10) {
             switch (Size) {
             case 4:
                 IoInputByte(I2C_IO_BASE + 6);
@@ -169,11 +163,6 @@ int I2CTransmitWord(const unsigned char bPicAddressI2cFormat, const unsigned sho
 
 int I2CWriteBytetoRegister(const unsigned char bPicAddressI2cFormat, const unsigned char bRegister, const unsigned char wDataToWrite) {
     return WriteToSMBus(bPicAddressI2cFormat, bRegister, 1, (wDataToWrite & 0xff));
-}
-
-void I2CModifyBits(const unsigned char bAds, const unsigned char bReg, const unsigned char bData, const unsigned char bMask) {
-    unsigned char b = I2CTransmitByteGetReturn(0x45, bReg) & (~bMask);
-    I2CTransmitWord(0x45, (bReg << 8) | ((bData)&bMask) | b);
 }
 
 // ----------------------------  PIC challenge/response -----------------------------------------------------------
@@ -235,12 +224,7 @@ bool I2CGetTemperature(int *pnLocalTemp, int *pExternalTemp) {
         }
     }
 
-
-    // Check for bus error - 1.6 xboxes have no readable
-    // temperature sensors.
-    // if (*pnLocalTemp==ERR_I2C_ERROR_BUS ||
-    //         *pExternalTemp==ERR_I2C_ERROR_BUS)
-    //             return false;
+    // 1.6 xboxes have no readable temperature sensors.
     return true;
 }
 
@@ -270,7 +254,6 @@ void I2CPowerOff(void) {
 }
 
 unsigned char I2CGetFanSpeed(void) {
-    // ReadfromSMBus(0x10, 0x10, 1, (unsigned int *)&temp);
     return (I2CTransmitByteGetReturn(0x10, 0x10) << 1);
 }
 

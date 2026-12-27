@@ -14,10 +14,6 @@
  ***************************************************************************/
 
 
-#ifdef JUSTVIDEO
-#include <math.h>
-#include <stdio.h>
-#endif
 #include "VideoInitialization.h"
 #include "lib/LPCMod/xblastDebug.h"
 #include <boot.h>
@@ -176,13 +172,6 @@ void SetGPURegister(const GPU_PARAMETER *gpu, volatile unsigned char *pbRegs) {
     }
     NvSetCrtc(pbRegs, 0x1a, b);
     // Overflow bits
-    /*
-    b = ((hTotal   & 0x040) >> 2)
-        | ((vDisplay & 0x400) >> 7)
-        | ((vStart   & 0x400) >> 8)
-        | ((vDisplay & 0x400) >> 9)
-        | ((vTotal   & 0x400) >> 10);
-    */
     b = (((gpu->nvhtotal / 8 - 5) & 0x040) >> 2) | (((gpu->yres - 1) & 0x400) >> 7) | ((gpu->crtcvstart & 0x400) >> 8) | (((gpu->yres - 1) & 0x400) >> 9) | ((gpu->crtcvtotal & 0x400) >> 10);
     NvSetCrtc(pbRegs, 0x25, b);
 

@@ -20,7 +20,6 @@ typedef struct {
 
 int BootVideoOverlayString(unsigned int * pdwaTopLeftDestination, unsigned int m_dwCountBytesPerLineDestination, RGBA rgbaOpaqueness, const char * szString);
 void BootVideoChunkedPrint(const char * szBuffer);
-int VideoDumpAddressAndData(unsigned int dwAds, const unsigned char * baData, unsigned int dwCountBytesUsable);
 unsigned int BootVideoGetStringTotalWidth(const char * szc);
 void BootVideoClearScreen(JPEG * pJpeg, int nStartLine, int nEndLine);
 
@@ -45,15 +44,12 @@ bool BootVideoJpegUnpackAsRgb(
 	int size
 );
 
-void BootVideoEnableOutput(unsigned char bAvPack);
-unsigned char * BootVideoGetPointerToEffectiveJpegTopLeft(JPEG * pJpeg);
 void BootVideoChunkedPrint(const char * szBuffer);
 
 // Helpers
 const char *VideoEncoderName(void);
 const char *AvCableName(void);
 
-extern unsigned char baBackdrop[60*72*4];
 extern JPEG jpegBackdrop;
 
 #endif /* #ifndef video_h */

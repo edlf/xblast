@@ -10,7 +10,6 @@
  *                                                                         *
  ***************************************************************************/
 
-// #include "2bconsts.h"
 #include "cromwell_types.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -58,8 +57,6 @@ static __inline unsigned short IoInputWord(unsigned short wAds) {
 
 // boot process
 int                   BootPerformPicChallengeResponseAction(void);
-// LED control (see associated enum above)
-// int I2cSetFrontpanelLed(unsigned char b);
 
 ////////// BootResetActions.c
 

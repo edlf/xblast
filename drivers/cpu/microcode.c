@@ -1084,9 +1084,6 @@ void display_cpuid_update_microcode(void) {
         pf = 1 << ((val[1] >> 18) & 7);
     }
 
-    // printk("\n\n");
-    // printk("\n\n\n\n          microcode_info: sig = 0x%08X pf=0x%08X rev = 0x%08X\n",sig, pf, rev);
-    // printk("          x86_model = 0x%04X x86_family = 0x%04X\n",x86_model, x86_family);
 
     m = (struct microcode *)microcode_updates;
 
@@ -1096,9 +1093,6 @@ void display_cpuid_update_microcode(void) {
             wrmsr(0x79, (unsigned int)&m[i].bits, 0);
             __asm__ __volatile__("cpuid" : : : "ax", "bx", "cx", "dx");
             rdmsr(0x8B, val[0], val[1]);
-            // printk("microcode updated from revision %d to %d\n", rev, val[1]);
-            //  found = 1;
         }
     }
-    // if (found == 0) printk("No Valid Microcode Update for this processor found\n")
 }

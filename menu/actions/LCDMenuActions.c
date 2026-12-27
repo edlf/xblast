@@ -86,9 +86,6 @@ void editCustomString0(void *whatever) {
     if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[0] != SCRIPT_OWNER) {
         xLCD.PrintLine[0](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString0);
     }
-    // else{
-    //     xLCD.ClearLine(line);
-    // }
 }
 
 void editCustomString1(void *whatever) {
@@ -101,9 +98,6 @@ void editCustomString1(void *whatever) {
     if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[1] != SCRIPT_OWNER) {
         xLCD.PrintLine[1](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString1);
     }
-    // else{
-    //     xLCD.ClearLine(line);
-    // }
 }
 
 void editCustomString2(void *whatever) {
@@ -116,9 +110,6 @@ void editCustomString2(void *whatever) {
     if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[2] != SCRIPT_OWNER) {
         xLCD.PrintLine[2](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString2);
     }
-    // else{
-    //     xLCD.ClearLine(line);
-    // }
 }
 
 void editCustomString3(void *whatever) {
@@ -128,9 +119,6 @@ void editCustomString3(void *whatever) {
     if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[3] != SCRIPT_OWNER) {
         xLCD.PrintLine[3](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString3);
     }
-    // else{
-    //     xLCD.ClearLine(line);
-    // }
 }
 
 void LCDDecreaseNbLines(void *itemStr) {

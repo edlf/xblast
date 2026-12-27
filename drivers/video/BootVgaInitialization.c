@@ -536,12 +536,6 @@ static inline void unlockCrtNv(RIVA_HW_INST *riva, int head) {
 }
 
 
-// static inline void lockCrtNv (RIVA_HW_INST *riva, int head)
-//{
-//     writeCrtNv (riva, head, 0x1f, 0x99); /* lock extended registers */
-// }
-
-
 static void writeCrtNv(RIVA_HW_INST *riva, int head, int reg, unsigned char val) {
     VGA_WR08(riva->PCIO, CRT_INDEX(head), reg);
     VGA_WR08(riva->PCIO, CRT_DATA(head), val);

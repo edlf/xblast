@@ -74,31 +74,6 @@ char *strstr(const char *s1, const char *s2) {
     return NULL;
 }
 
-char *strpbrk(const char *cs, const char *ct) {
-    const char *sc1, *sc2;
-
-    for (sc1 = cs; *sc1 != '\0'; ++sc1) {
-        for (sc2 = ct; *sc2 != '\0'; ++sc2) {
-            if (*sc1 == *sc2)
-                return (char *)sc1;
-        }
-    }
-    return NULL;
-}
-
-char *strsep(char **s, const char *ct) {
-    char *sbegin = *s, *end;
-
-    if (sbegin == NULL)
-        return NULL;
-
-    end = strpbrk(sbegin, ct);
-    if (end)
-        *end++ = '\0';
-    *s = end;
-    return sbegin;
-}
-
 int strncmp(const char *cs, const char *ct, size_t count) {
     register int __res;
     int          d0, d1, d2;
@@ -149,17 +124,6 @@ char *strrchr0(char *string, char ch) {
         }
     }
     return NULL;
-}
-
-void chrreplace(char *string, char search, char ch) {
-    char *ptr = string;
-    while (*ptr != 0) {
-        if (*ptr == search) {
-            *ptr = ch;
-        } else {
-            ptr++;
-        }
-    }
 }
 
 /* Shamelessly copied from linux-2.6.15.1/lib/string.c */

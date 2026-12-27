@@ -267,8 +267,6 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
         strncpy(compareBuf, (char *)&file[stringStartPtr], tempCounter);
         // Manually append terminating character at the end of the string
         compareBuf[tempCounter] = '\0';
-        // if(compareBuf[0] != '\0')
-        //     printk("\n       %s", compareBuf); //debug, print the whole file line by line.
 
         stringStartPtr          = ++stringStopPtr; // Prepare to move on to next line.
 
@@ -673,7 +671,6 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
 
 
 endExecution:
-    // printk("\n     endExecution reached");
     // Text of the last line that was executed
     for (i = 0; i < 5; i++) {
         if (argumentList[i].type == ARGTYPE_STRING) {
@@ -714,7 +711,6 @@ endExecution:
 }
 
 static bool ifFunction(int param1, unsigned char op, int param2) {
-    // printk("\n     if function called : %u %u %u",param1, op, param2);
     switch (op) {
     case OPTYPE_EQ_EQ: //==
         return (param1 == param2);
@@ -746,7 +742,6 @@ bool variableFunction(char *name, int initValue, _variableList *variableList, bo
     int            i;
     char          *tempName = (char *)name;
 
-    // printk("\n     variable function called : %s = %u",name, initValue);
 
     if (variableList->first == NULL) { // No entry in list yet
         newEntry            = (variableEntry *)malloc(sizeof(variableEntry));
@@ -798,8 +793,6 @@ void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *
             strncpy(compareBuf, (char *)&file[stringStartPtr], lineLength);
             // Manually append terminating character at the end of the string
             compareBuf[lineLength] = '\0';
-            // if(compareBuf[0] != '\0')
-            // printk("\n       %s", compareBuf); //debug, print the whole file line by line.
 
             if (compareBuf[0] == '$') { // Label detected.
                 addNewLabel(labelList, compareBuf, stringStartPtr);
@@ -1104,18 +1097,6 @@ int decodeArgument(char *inputArg, int *outNum, char **string, _variableList *va
             else
                 break;
         }
-        /*
-                //Negative number?
-                if(inputArg[0] == '-')
-                    i = 1;
-                else
-                    i = 0;
-
-                if(inputArg[i] >= '0' && inputArg[i] <= '9'){
-                    *outNum = atoi(&inputArg[i]);
-                    return ARGTYPE_NUMERIC;
-                }
-        */
         // Is it a number?
         if ((inputArg[0] >= '0' && inputArg[0] <= '9') || (inputArg[0] == '0' && inputArg[1] == 'x') || (inputArg[0] == '-')) {
             *outNum = strtol(inputArg, NULL, 0);

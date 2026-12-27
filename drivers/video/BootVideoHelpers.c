@@ -73,11 +73,6 @@ unsigned int BootVideoGetStringTotalWidth(const char *szc) {
     return nWidth;
 }
 
-// convert pixel count to size of memory in bytes required to hold it, given the character height
-unsigned int BootVideoFontWidthToBitmapBytecount(unsigned int uiWidth) {
-    return (uiWidth << 2) * FONT_HEIGHT;
-}
-
 void BootVideoJpegBlitBlend(
     unsigned char *pDst,
     unsigned int   dst_width,
@@ -313,44 +308,6 @@ void BootVideoClearScreen(JPEG *pJpeg, int nStartLine, int nEndLine) {
     }
 }
 
-int VideoDumpAddressAndData(unsigned int dwAds, const unsigned char *baData, unsigned int dwCountBytesUsable) { // returns bytes used
-    while (dwCountBytesUsable) {
-        unsigned int dw = (dwAds & 0xfffffff0);
-        char         szAscii[17];
-        char         sz[256];
-        int          n      = sprintf(sz, "%08X: ", dw);
-        int          nBytes = 0;
-
-        szAscii[16]         = '\0';
-        while (nBytes < 16) {
-            if ((dw < dwAds) || (dwCountBytesUsable == 0)) {
-                n += sprintf(&sz[n], "   ");
-                szAscii[nBytes] = ' ';
-            } else {
-                unsigned char b = *baData++;
-                n += sprintf(&sz[n], "%02X ", b);
-                if ((b < 32) || (b > 126))
-                    szAscii[nBytes] = '.';
-                else
-                    szAscii[nBytes] = b;
-                dwCountBytesUsable--;
-            }
-            nBytes++;
-            if (nBytes == 8)
-                n += sprintf(&sz[n], ": ");
-            dw++;
-        }
-        n += sprintf(&sz[n], "   ");
-        n += sprintf(&sz[n], "%s", szAscii);
-        sz[n++] = '\n';
-        sz[n++] = '\0';
-
-        printk(sz, n);
-
-        dwAds = dw;
-    }
-    return 1;
-}
 void BootVideoChunkedPrint(const char *szBuffer) {
     int           n       = 0;
     int           nDone   = 0;
@@ -385,18 +342,7 @@ void BootVideoChunkedPrint(const char *szBuffer) {
     }
 }
 
-int console_putchar(int c) {
-    char buf[2];
-    buf[0] = (char)c;
-    buf[1] = 0;
-    BootVideoChunkedPrint(buf);
-    return (int)buf[0];
-}
-
 // Fix for BSD
 #ifdef putchar
 #undef putchar
 #endif
-int putchar(int c) {
-    return console_putchar(c);
-}

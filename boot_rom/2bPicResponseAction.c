@@ -44,12 +44,7 @@ int            I2CTransmitWord(unsigned char bPicAddressI2cFormat, unsigned shor
                 b = IoInputByte(I2C_IO_BASE + 0);
             }
 
-            if (b & 0x24) {
-                // bprintf("I2CTransmitWord error %x\n", b);
-            }
-            if ((b & 0x10) == false) {
-                // bprintf("I2CTransmitWord no complete, retry\n");
-            } else {
+            if (b & 0x10) {
                 return ERR_SUCCESS;
             }
         }

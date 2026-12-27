@@ -180,8 +180,6 @@ void enableWebupdate(void *whatever) {
     printk("\n\n");
     VIDEO_ATTR = 0xffc8c8c8;
 
-    // initialiseNetwork ();
-    // webUpdate ();
 #endif
 }
 
