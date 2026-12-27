@@ -201,9 +201,11 @@ void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
     firstVisibleMenuItem = menu->firstMenuItem;
     TextMenuDraw(menu, firstVisibleMenuItem, selectedMenuItem);
 
+    repeat_xpad_stop();
+
     // Main menu event loop.
     while (cromwellLoop()) {
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_UP) == 1) {
+        if (repeat_xpad_BUTTON(TRIGGER_XPAD_PAD_UP) == 1) {
             oldTemp = temp;
             temp    = 0;
             if (oldTemp != 0) {
@@ -218,7 +220,7 @@ void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
                 selectedMenuItem = selectedMenuItem->previousMenuItem;
                 TextMenuDraw(menu, firstVisibleMenuItem, selectedMenuItem);
             }
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 1) {
+        } else if (repeat_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 1) {
             oldTemp = temp;
             temp    = 0;
             if (oldTemp != 0) {
@@ -257,6 +259,7 @@ void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
                 BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
                 VIDEO_ATTR = 0xffffff;
                 selectedMenuItem->functionPtr(selectedMenuItem->functionDataPtr);
+                repeat_xpad_stop();
             }
             // Clear the screen again
             BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);

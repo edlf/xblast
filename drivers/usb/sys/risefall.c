@@ -164,6 +164,65 @@ int risefall_xpad_BUTTON(unsigned char selected_Button) {
     return 0;
 }
 
+// Directional pad or a keyboard key mapped to the same button
+static bool direction_held(unsigned char button) {
+    for (int n = 0; n < sizeof(keyboard_buttons) / sizeof(keyboard_buttons[0]); n++) {
+        if (keyboard_buttons[n].button == button && UsbKeyBoardIsKeyHeld(keyboard_buttons[n].key)) {
+            return true;
+        }
+    }
+
+    switch (button) {
+        case TRIGGER_XPAD_PAD_UP:
+            return (XPAD_current[0].pad & XPAD_PAD_UP) != 0;
+        case TRIGGER_XPAD_PAD_DOWN:
+            return (XPAD_current[0].pad & XPAD_PAD_DOWN) != 0;
+        case TRIGGER_XPAD_PAD_LEFT:
+            return (XPAD_current[0].pad & XPAD_PAD_LEFT) != 0;
+        case TRIGGER_XPAD_PAD_RIGHT:
+            return (XPAD_current[0].pad & XPAD_PAD_RIGHT) != 0;
+    }
+    return false;
+}
+
+#define REPEAT_DELAY_MS    400 // Before the first repeat
+#define REPEAT_INTERVAL_MS 80  // Between the next ones
+#define REPEAT_NO_BUTTON   0xff
+
+static unsigned char repeat_button = REPEAT_NO_BUTTON;
+static unsigned int repeat_time;
+static unsigned int repeat_wait;
+
+// Same as risefall_xpad_BUTTON, but keeps returning 1 at regular intervals while a direction is held
+int repeat_xpad_BUTTON(unsigned char selected_Button) {
+    if (risefall_xpad_BUTTON(selected_Button) == 1) {
+        repeat_button = selected_Button;
+        repeat_time = getMS();
+        repeat_wait = REPEAT_DELAY_MS;
+        return 1;
+    }
+
+    if (repeat_button != selected_Button) {
+        return 0;
+    }
+    if (!direction_held(selected_Button)) {
+        repeat_button = REPEAT_NO_BUTTON;
+        return 0;
+    }
+    if (getElapsedTimeSince(repeat_time) < repeat_wait) {
+        return 0;
+    }
+
+    repeat_time = getMS();
+    repeat_wait = REPEAT_INTERVAL_MS;
+    return 1;
+}
+
+// The button has to be pressed again before it repeats. Call it when changing screen.
+void repeat_xpad_stop(void) {
+    repeat_button = REPEAT_NO_BUTTON;
+}
+
 // Useful for Start and Back button
 int risefall_xpad_STATE(unsigned char selected_Button) {
     if (keyboard_pressed(keyboard_states, sizeof(keyboard_states) / sizeof(keyboard_states[0]), selected_Button)) {

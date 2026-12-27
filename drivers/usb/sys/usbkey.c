@@ -36,6 +36,9 @@ struct usb_kbd_info {
 static volatile unsigned char pending_key;
 static volatile unsigned int pending_key_time;
 
+/* Keys down in the last report received */
+static volatile unsigned char held_keys[KBD_NUM_KEYS];
+
 unsigned char UsbKeyBoardPeekKey(void) {
     if (pending_key && getElapsedTimeSince(pending_key_time) > KBD_EVENT_LIFETIME_MS) {
         pending_key = 0;
@@ -46,6 +49,22 @@ unsigned char UsbKeyBoardPeekKey(void) {
 
 void UsbKeyBoardConsumeKey(void) {
     pending_key = 0;
+}
+
+bool UsbKeyBoardIsKeyHeld(unsigned char key) {
+    for (int i = 0; i < KBD_NUM_KEYS; i++) {
+        if (key && held_keys[i] == key) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static void usb_kbd_set_held_keys(const unsigned char *keys) {
+    for (int i = 0; i < KBD_NUM_KEYS; i++) {
+        held_keys[i] = keys ? keys[i] : 0;
+    }
 }
 
 static void usb_kbd_process_report(struct usb_kbd_info *kbd, int length) {
@@ -84,6 +103,7 @@ static void usb_kbd_process_report(struct usb_kbd_info *kbd, int length) {
     }
 
     memcpy(kbd->keys, keys, sizeof(kbd->keys));
+    usb_kbd_set_held_keys(keys);
 }
 
 static void usb_kbd_irq(struct urb *urb, struct pt_regs *regs) {
@@ -184,6 +204,7 @@ static void usb_kbd_disconnect(struct usb_interface *intf) {
     usb_free_urb(usbk->urb);
     kfree(usbk);
     pending_key = 0;
+    usb_kbd_set_held_keys(NULL);
 }
 
 static struct usb_device_id usb_kbd_id_table [] = {
@@ -201,6 +222,7 @@ static struct usb_driver usb_kbd_driver = {
 
 void UsbKeyBoardInit(void) {
     pending_key = 0;
+    usb_kbd_set_held_keys(NULL);
     usbprintk("Keyboard probe %p ", usb_kbd_probe);
     if (usb_register(&usb_kbd_driver) < 0) {
         err("Unable to register Keyboard driver");
