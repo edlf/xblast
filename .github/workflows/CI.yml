@@ -39,3 +39,16 @@ jobs:
           output/XBlast OS habibi.xbe
           output/XBlast OS.bin
         tag_name: ${{ steps.build_tag.outputs.BUILD_TAG }}
+    - name: Delete Old Releases
+      if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        KEEP_RELEASES: 5
+      shell: bash
+      run: |
+        # Only automated build-* releases are pruned, other releases are left alone
+        gh release list --limit 1000 --json tagName,publishedAt \
+          --jq '[.[] | select(.tagName | startswith("build-"))] | sort_by(.publishedAt) | reverse | .[env.KEEP_RELEASES | tonumber:] | .[].tagName' |
+        while read -r tag; do
+          gh release delete "$tag" --yes --cleanup-tag || echo "::warning::Could not delete release $tag"
+        done
