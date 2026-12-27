@@ -908,7 +908,8 @@ int BootIdeInit(void) {
             BootIdeWaitDataReady(uIoBase);
             debugSPIPrint(DEBUG_IDE_DRIVER, "Read data back from Master drive\n");
             if (!BootIdeReadData(uIoBase, (unsigned char *)&waBuffer[0], IDE_SECTOR_SIZE)) {
-                if (((waBuffer[93] & 0xc000) != 0) && ((waBuffer[93] & 0x8000) == 0) && ((waBuffer[93] & 0xe000) != 0x6000)) {
+                // Word 93: bits 15:14 = 01 means the word is valid, bit 13 = 1 means 80-conductor cable detected.
+                if ((waBuffer[93] & 0xe000) == 0x6000) {
                     debugSPIPrint(DEBUG_IDE_DRIVER, "Detected 80-conductors IDE cable\n");
                     tsaHarddiskInfo[0].m_bCableConductors = 80;
                 }
