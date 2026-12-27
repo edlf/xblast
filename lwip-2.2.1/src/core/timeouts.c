@@ -266,6 +266,13 @@ void sys_timeouts_init(void)
   size_t i;
   /* XBlast calls lwip_init() again every time the network is started. Forget the timers
      of the previous run, they would all be scheduled twice. */
+#if MEMP_MEM_MALLOC
+  while (next_timeout != NULL) {
+    struct sys_timeo *old_timeout = next_timeout;
+    next_timeout = old_timeout->next;
+    memp_free(MEMP_SYS_TIMEOUT, old_timeout);
+  }
+#endif /* MEMP_MEM_MALLOC */
   next_timeout = NULL;
 #if LWIP_TCP
   tcpip_tcp_timer_active = 0;

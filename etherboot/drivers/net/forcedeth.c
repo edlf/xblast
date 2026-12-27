@@ -236,6 +236,8 @@ enum {
 #define NV_RX_FRAMINGERR	(1<<13)
 #define NV_RX_ERROR		(1<<14)
 #define NV_RX_AVAIL		(1<<15)
+/* ERROR4 (length mismatch) and FRAMINGERR are soft errors */
+#define NV_RX_DROP_MASK		(NV_RX_ERROR1|NV_RX_ERROR2|NV_RX_ERROR3|NV_RX_CRCERR|NV_RX_OVERFLOW)
 
 /* Miscelaneous hardware related defines: */
 #define NV_PCI_REGSZ		0x270
@@ -263,8 +265,9 @@ enum {
 #define NV_WATCHDOG_TIMEO	(5*HZ)
 #define DEFAULT_MTU		1500	/* also maximum supported, at least for now */
 
-#define RX_RING		4
-#define TX_RING		2
+/* must be powers of 2 */
+#define RX_RING		16
+#define TX_RING		8
 
 /*
  * If your nic mysteriously hangs then try to reduce the limits
@@ -279,6 +282,9 @@ enum {
 #define RX_NIC_BUFSIZE		(DEFAULT_MTU + 64)
 /* even more slack */
 #define RX_ALLOC_BUFSIZE	(DEFAULT_MTU + 128)
+
+/* currticks() runs at 3579545 Hz. Twice per second. */
+#define LINK_CHECK_TICKS	(3579545 / 2)
 
 #define OOM_REFILL	(1+HZ/20)
 #define POLL_WAIT	(1+HZ/100)
@@ -694,6 +700,15 @@ static void txrx_reset(struct nic *nic __unused)
 	pci_push(base);
 }
 
+/* Give one descriptor (back) to the nic. */
+static void refill_rx_desc(int i)
+{
+	rx_ring[i].PacketBuffer = virt_to_le32desc(&rxb[i * RX_NIC_BUFSIZE]);
+	rx_ring[i].Length = cpu_to_le16(RX_NIC_BUFSIZE);
+	wmb();
+	rx_ring[i].Flags = cpu_to_le16(NV_RX_AVAIL);
+}
+
 /*
  * alloc_rx: fill rx ring entries.
  * Return 1 if the allocations for the skbs failed and the
@@ -705,12 +720,7 @@ static int alloc_rx(struct nic *nic __unused)
 	int i;
 	//while (np->cur_rx != refill_rx) {
 	for (i = 0; i < RX_RING; i++) {
-		//int nr = refill_rx % RX_RING;
-		rx_ring[i].PacketBuffer =
-		    virt_to_le32desc(&rxb[i * RX_NIC_BUFSIZE]);
-		rx_ring[i].Length = cpu_to_le16(RX_NIC_BUFSIZE);
-		wmb();
-		rx_ring[i].Flags = cpu_to_le16(NV_RX_AVAIL);
+		refill_rx_desc(i);
 		      dprintf(("alloc_rx: Packet  %d marked as Available\n",
 		   refill_rx));
 		refill_rx++;
@@ -721,16 +731,17 @@ static int alloc_rx(struct nic *nic __unused)
 	return 0;
 }
 
+/* Returns 1 when the link is up. While it is still down or negotiating, current settings
+ * are kept: check_link() tries again later.
+ */
 static int update_linkspeed(struct nic *nic)
 {
 	int adv, lpa;
 	u32 newls;
 	int newdup = np->duplex;
-	u32 mii_status;
-	int retval = 0;
+	int mii_status;
 	u32 phyreg;
 	u8 *base = (u8 *) BASE;
-	int i;
 
 	/* BMSR_LSTATUS is latched, read it twice:
 	 * we want the current value.
@@ -738,35 +749,9 @@ static int update_linkspeed(struct nic *nic)
 	mii_rw(nic, np->phyaddr, MII_BMSR, MII_READ);
 	mii_status = mii_rw(nic, np->phyaddr, MII_BMSR, MII_READ);
 
-#if 1
-	//yhlu
-	for(i=0;i<30;i++) {
-		mii_status = mii_rw(nic, np->phyaddr, MII_BMSR, MII_READ);
-		if((mii_status & BMSR_LSTATUS) && (mii_status & BMSR_ANEGCOMPLETE)) break;
-		udelay(100000);
-	}
-#endif
-
-	if (!(mii_status & BMSR_LSTATUS)) {
-		printf
-		    ("no link detected by phy - falling back to 10HD.\n");
-		newls = NVREG_LINKSPEED_FORCE | NVREG_LINKSPEED_10;
-		newdup = 0;
-		retval = 0;
-		goto set_speed;
-	}
-
-	/* check auto negotiation is complete */
-	if (!(mii_status & BMSR_ANEGCOMPLETE)) {
-		/* still in autonegotiation - configure nic for 10 MBit HD and wait. */
-		newls = NVREG_LINKSPEED_FORCE | NVREG_LINKSPEED_10;
-		newdup = 0;
-		retval = 0;
-		printf("autoneg not completed - falling back to 10HD.\n");
-		goto set_speed;
-	}
-
-	retval = 1;
+	if (mii_status < 0 || !(mii_status & BMSR_LSTATUS) ||
+	    !(mii_status & BMSR_ANEGCOMPLETE))
+		return 0;
 
 	adv = mii_rw(nic, np->phyaddr, MII_ADVERTISE, MII_READ);
 	lpa = mii_rw(nic, np->phyaddr, MII_LPA, MII_READ);
@@ -788,21 +773,20 @@ static int update_linkspeed(struct nic *nic)
 		newls = NVREG_LINKSPEED_FORCE | NVREG_LINKSPEED_10;
 		newdup = 0;
 	} else {
-		printf("bad ability %hX - falling back to 10HD.", lpa);
+		dprintf(("bad ability %hX - falling back to 10HD.", lpa));
 		newls = NVREG_LINKSPEED_FORCE | NVREG_LINKSPEED_10;
 		newdup = 0;
 	}
 
-      set_speed:
 	if (np->duplex == newdup && np->linkspeed == newls)
-		return retval;
+		return 1;
 
 	dprintf(("changing link setting from %d/%s to %d/%s.\n",
 	       np->linkspeed, np->duplex ? "Full-Duplex": "Half-Duplex", newls, newdup ? "Full-Duplex": "Half-Duplex"));
 
+	stop_rx();
 	np->duplex = newdup;
 	np->linkspeed = newls;
-
 
 	phyreg = readl(base + NvRegPhyInterface);
 	phyreg &= ~(PHY_HALF | PHY_100 | PHY_1000);
@@ -817,12 +801,25 @@ static int update_linkspeed(struct nic *nic)
 	writel(NVREG_MISC1_FORCE | (np->duplex ? 0 : NVREG_MISC1_HD),
 	       base + NvRegMisc1);
 	pci_push(base);
-	writel(np->linkspeed, base + NvRegLinkSpeed);
-	pci_push(base);
+	start_rx(nic);
 
-	return retval;
+	return 1;
 }
 
+/* Interrupts are not used, so this has to be called regularly. The link can take more than
+ * 3 seconds to come up, and the cable can be moved to another switch.
+ */
+static void check_link(struct nic *nic)
+{
+	static unsigned long last_check = 0;
+	extern unsigned long currticks(void);
+	unsigned long now = currticks();
+
+	if (now - last_check < LINK_CHECK_TICKS)
+		return;
+	last_check = now;
+	update_linkspeed(nic);
+}
 
 
 static int init_ring(struct nic *nic)
@@ -1021,7 +1018,12 @@ static int forcedeth_reset(struct nic *nic)
 		writel(NVREG_MIISTAT_MASK, base + NvRegMIIStatus);
 		dprintf(("startup: got 0x%hX.\n", miistat));
 	}
-	ret = update_linkspeed(nic);
+	for (i = 0; i < 30; i++) {
+		ret = update_linkspeed(nic);
+		if (ret)
+			break;
+		udelay(100000);
+	}
 
 	//start_rx(nic);
 	start_tx(nic);
@@ -1029,7 +1031,7 @@ static int forcedeth_reset(struct nic *nic)
 	if (ret) {
 		//Start Connection netif_carrier_on(dev);
 	} else {
-		printf("no link during initialization.\n");
+		printf("no link yet, is the cable connected?\n");
 	}
 
 	return ret;
@@ -1044,16 +1046,32 @@ static int forcedeth_poll(struct nic *nic)
 	/* nic->packet should contain data on return */
 	/* nic->packetlen should contain length of data */
 
-	struct ring_desc *prd;
+	volatile struct ring_desc *prd;
 	int len;
-	int i;
+	int i, n;
+	u16 flags;
 
-	i = np->cur_rx % RX_RING;
-	prd = &rx_ring[i];
+	check_link(nic);
 
-	if (prd->Flags & cpu_to_le16(NV_RX_DESCRIPTORVALID)) {
+	for (n = 0; n < RX_RING; n++) {
+		i = np->cur_rx % RX_RING;
+		prd = &rx_ring[i];
+
+		flags = le16_to_cpu(prd->Flags);
+		if (flags & NV_RX_AVAIL)
+			return 0;	/* still owned by the nic */
+
+		/* Only this descriptor goes back to the nic. The next ones may already
+		 * contain other packets. */
+		np->cur_rx++;
+		if (!(flags & NV_RX_DESCRIPTORVALID) ||
+		    ((flags & NV_RX_ERROR) && (flags & NV_RX_DROP_MASK))) {
+			refill_rx_desc(i);
+			continue;
+		}
+
 		/* got a valid packet - forward it to the network core */
-		len = cpu_to_le16(prd->Length);
+		len = le16_to_cpu(prd->Length);
 		/* Receive buffers are larger than nic->packet. */
 		if (len > ETH_FRAME_LEN)
 			len = ETH_FRAME_LEN;
@@ -1062,9 +1080,7 @@ static int forcedeth_poll(struct nic *nic)
 		memcpy(nic->packet, rxb +
 		       (i * RX_NIC_BUFSIZE), nic->packetlen);
 
-		wmb();
-		np->cur_rx++;
-		alloc_rx(nic);
+		refill_rx_desc(i);
 		dprintf(("incoming packet\n"));
 		return 1;
 	}
@@ -1085,11 +1101,16 @@ static void forcedeth_transmit(struct nic *nic, const char *d,	/* Destination */
 	u16 nstype;
 	//u16 status;
 	u8 *base = (u8 *) BASE;
-	int nr;
+	int nr, i;
 
 	dprintf(("ETH transmit\n"));
 
 	nr = np->next_tx % TX_RING;
+
+	/* Every descriptor in use? Wait until the nic is done with the oldest one. */
+	for (i = 0; i < 200 && (((volatile struct ring_desc *) tx_ring)[nr].Flags &
+				cpu_to_le16(NV_TX_VALID)); i++)
+		udelay(10);
 
 	/* point to the current txb incase multiple tx_rings are used */
 	ptxb = txb + (nr * RX_NIC_BUFSIZE);

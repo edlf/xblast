@@ -49,6 +49,7 @@
 #include "lwip/pbuf.h"
 #include "lwip/init.h"
 #include "lwip/stats.h"
+#include "lwip/sys.h"
 #include "lwip/snmp.h"
 #include "netif/etharp.h"
 #include "netif/ppp/pppoe.h"
@@ -93,6 +94,10 @@ NetworkState currentNetworkState = NetworkState_Idle;
 static struct ip4_addr ipaddr, netmask, gw;
 static struct netif *netif = NULL;
 static int divisor = 0;
+static u32_t shutdownStartTime;
+
+/* Time given to the browser to receive the end of the last page */
+#define SERVER_SHUTDOWN_TIMEOUT_MS 1000
 
 void eth_transmit(const char *d, unsigned int t, unsigned int s, const void *p);
 int eth_poll_into(char *buf, int *len);
@@ -430,6 +435,25 @@ int ebd_wait(u16_t time)
     return 0; // not finished
 }
 
+static bool quitRequested(void)
+{
+    if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1)
+    {
+        netFlashOver = true;
+        currentWebServerOp = WebServerOps_NoOp; //Don't attempt to flash anything
+        return true;
+    }
+
+    return false;
+}
+
+static void startServerShutdown(void)
+{
+    shutdownStartTime = sys_now();
+    currentNetworkState = NetworkState_ServerShuttingDown;
+    debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerShuttingDown\n");
+}
+
 void run_lwip(void)
 {
 
@@ -471,6 +495,7 @@ void run_lwip(void)
             printk("\n            Starting DHCP. ");
             dhcp_start(netif);
             cromwellSuccess();
+            printk("\n            Press B or Back to cancel.");
             printk("\n            Acquiring IP address. ");
             currentNetworkState = NetworkState_DHCPStart;
             debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_DHCPStart\n");
@@ -502,6 +527,12 @@ void run_lwip(void)
         break;
     case NetworkState_DHCPStart:
         ethernetif_input(netif);
+
+        if (quitRequested())
+        {
+            startServerShutdown();
+            break;
+        }
 
         if (ebd_wait(TCP_TMR_INTERVAL))
         {
@@ -558,18 +589,21 @@ void run_lwip(void)
     case NetworkState_ServerRunning:
         ethernetif_input(netif);
 
-        if(risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
-            netFlashOver = true;
-            currentWebServerOp = WebServerOps_NoOp; //Don't attempt to flash anything
-        }
+        quitRequested();
 
         if (netFlashOver == true)
         {
-            currentNetworkState = NetworkState_ServerShuttingDown;
-            debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerShuttingDown\n");
+            startServerShutdown();
         }
         break;
     case NetworkState_ServerShuttingDown:
+        // dhcp_stop() releases the address, which resets the connections that are still open.
+        ethernetif_input(netif);
+        if (tcp_active_pcbs != NULL && sys_now() - shutdownStartTime < SERVER_SHUTDOWN_TIMEOUT_MS)
+        {
+            break;
+        }
+
         dhcp_stop(netif);
         currentNetworkState = NetworkState_Cleanup;
         debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_Cleanup\n");
@@ -598,6 +632,12 @@ void run_lwip(void)
 
 void startNetFlash(WebServerOps flashType)
 {
+    if (currentNetworkState != NetworkState_Idle && netif != NULL)
+    {
+        // Previous session is not completely stopped yet.
+        dhcp_stop(netif);
+    }
+
     currentWebServerOp = flashType;
     // Init a couple of Lwip globals because they seem to assume declared pointers are set to NULL by default.
     // From tcp.c

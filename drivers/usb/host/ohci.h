@@ -384,9 +384,8 @@ struct ohci_hcd {
 
 
 
-#ifndef DEBUG
+/* The debug files are for sysfs, which only exists in Linux */
 #define STUB_DEBUG_FILES
-#endif    /* DEBUG */
 
 #define ohci_dbg(ohci, fmt, args...) \
     dev_dbg ((ohci)->hcd.controller , fmt , ## args )

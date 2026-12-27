@@ -1,3 +1,4 @@
+#include "etherboot_config.h"
 #if !defined(PCI_H) && defined(CONFIG_PCI)
 #define PCI_H
 

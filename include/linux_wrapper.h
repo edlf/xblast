@@ -518,7 +518,7 @@ void my_wait_for_completion(struct completion*);
 #include "lib/LPCMod/xblastDebug.h"
 #ifdef DEBUG_MODE
 #define dev_printk(lvl,x,f,arg...) usbSPIPrint(f, ## arg)
-#define dev_dbg(x,f,arg...) usbSPIPrint(f, ## arg)
+#define dev_dbg(x,f,arg...) do {(void) (x); usbSPIPrint(f, ## arg);} while (0)
 #define dev_info(x,f,arg...) usbSPIPrint(f,## arg)
 #define dev_warn(x,f,arg...) usbSPIPrint(f,## arg)
 #define dev_err(x,f,arg...) usbSPIPrint(f,## arg)

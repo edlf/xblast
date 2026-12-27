@@ -1,6 +1,8 @@
 #ifndef DEV_H
 #define DEV_H
 
+/* CONFIG_PCI changes the layout of struct dev and struct nic. Every file must see it. */
+#include "etherboot_config.h"
 #include "osdep.h"
 #include "pci.h"
 

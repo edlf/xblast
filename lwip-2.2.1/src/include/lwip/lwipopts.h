@@ -195,5 +195,9 @@ a lot of data that needs to be copied, this should be set high. */
 #define LWIP_HTTPD_MAX_REQUEST_URI_LEN  0
 #define LWIP_HTTPD_SSI_INCLUDE_TAG      0
 #define HTTPD_USE_MEM_POOL              1
+/* Browsers send 500 to 1000 bytes of headers, in packets of TCP_MSS bytes. The request is
+   dropped without an answer when it does not fit. */
+#define LWIP_HTTPD_REQ_QUEUELEN         64
+#define LWIP_HTTPD_MAX_REQ_LENGTH       4096
 #define HTTPD_SERVER_AGENT "XBlast OS (https://bitbucket.org/psyko_chewbacca/lpcmod_os)"
 #endif /* __LWIPOPTS_H__ */

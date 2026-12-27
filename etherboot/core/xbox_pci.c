@@ -120,12 +120,11 @@ void scan_pci_bus(int type, struct pci_device *dev) {
             class = (l >> 8) & 0xffffff;
 #if DEBUG
             {
-                int i;
                 dprintf(("%hx:%hx.%hx [%hX/%hX]\n",
                          bus, PCI_SLOT(devfn), PCI_FUNC(devfn),
                          vendor, device));
 #if DEBUG > 1
-                for (i = 0; i < 256; i++) {
+                for (int i = 0; i < 256; i++) {
                     unsigned char byte;
                     if ((i & 0xf) == 0) {
                         dprintf(("%hhx: ", i));
