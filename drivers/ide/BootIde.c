@@ -327,16 +327,19 @@ int BootIdeIssueAtapiPacketCommandAndPacket(const int nDriveIndex, unsigned char
 /* -------------------------------------------------------------------------------- */
 
 
+// Word 76: SATA capabilities, unused on IDE drives.
+static bool isSATADrive(const unsigned short *drive_info) {
+    return drive_info[76] != 0x0000 && drive_info[76] != 0xffff;
+}
+
 // Number of conductors of the IDE cable according to one drive: 40, 80 or 0 if the drive can't tell.
 static unsigned char getCableConductors(const unsigned short *drive_info) {
-    const bool isSATA = drive_info[76] != 0x0000 && drive_info[76] != 0xffff; // SATA capabilities, unused on IDE drives
-
     // Word 93: bits 15:14 = 01 means the word is valid, bit 13 = 1 means 80-conductor cable detected.
     if ((drive_info[93] & 0xe000) == 0x6000) {
         return 80;
     }
     // A SATA drive behind an adapter isn't connected to the IDE cable, so it can't know that it has 40 conductors.
-    if ((drive_info[93] & 0xe000) == 0x4000 && !isSATA) {
+    if ((drive_info[93] & 0xe000) == 0x4000 && !isSATADrive(drive_info)) {
         return 40;
     }
     return 0;
@@ -427,6 +430,7 @@ int BootIdeDriveInit(unsigned uIoBase, const int nIndexDrive) {
     tsaHarddiskInfo[nIndexDrive].m_wCountSectorsPerTrack = drive_info[6];
     tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal   = *((unsigned int *)&(drive_info[60])); // 28 bit sector
     tsaHarddiskInfo[nIndexDrive].m_wAtaRevisionSupported = drive_info[88];
+    tsaHarddiskInfo[nIndexDrive].m_fSATA                 = isSATADrive(drive_info);
     tsaHarddiskInfo[nIndexDrive].m_bCableConductors      = getCableConductors(drive_info);
     debugSPIPrint(DEBUG_IDE_DRIVER, "Cable detection: word 93=%04X, word 76=%04X, conductors=%u\n", drive_info[93], drive_info[76], tsaHarddiskInfo[nIndexDrive].m_bCableConductors);
 

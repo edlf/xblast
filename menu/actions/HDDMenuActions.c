@@ -328,6 +328,7 @@ void DisplayHDDInfo(void *driveId) {
     } else {
         printk("\n           # conductors : Unknown");
     }
+    printk("\n           Type : %s", tsaHarddiskInfo[nIndexDrive].m_fSATA ? "SATA" : "IDE");
     printk("\n           Lock Status : %s ", ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0002) == 0x0002) ? "Locked" : "Unlocked");
 
     UIFooter();
