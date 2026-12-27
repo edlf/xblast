@@ -210,6 +210,9 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
             hdtv_mode = HDTV_720p;
         }*/
 
+        // Make sure the GPU scans out progressive, whatever ran before us may have left interlace on
+        writeCrtNv(&riva, 0, 0x39, 0xff);
+
         // Settings for 720x480@60Hz (480p)
         pvmode->width            = 720;
         pvmode->height           = 480;
@@ -221,6 +224,10 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
              *  the HDTV api doesn't allow for it right now. */
             gpu.nvhtotal = 779;
             gpu.nvvtotal = 524;
+        } else if (video_encoder == ENCODER_CONEXANT) {
+            /* 480p is 858x525, the GPU registers take total - 1 */
+            gpu.nvhtotal = 858 - 1;
+            gpu.nvvtotal = 525 - 1;
         } else {
             /* HDTV uses hardcoded settings for these - these are the
              * correct ones for 480p */
@@ -374,6 +381,11 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
                     break;
                 }
                 wait_us_blocking(500);
+            }
+
+            // Let the encoder clock settle before the timing reset (75 ms per datasheet table E-2)
+            if (av_type == AV_HDTV) {
+                wait_ms_blocking(75);
             }
 
             // Timing Reset
