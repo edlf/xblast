@@ -100,6 +100,7 @@ Notable feature available on both versions are:
 * Flash LPC/TSOP with image from HDD/CD/HTTP (limited to current bank on non XBlast mod). Images can be anywhere on C:, E:, F: or G:
 * Save the BIOS in LPC/TSOP flash to `E:\XBlast\bios` (limited to current bank on non XBlast mod)
 * Save the EEPROM to `E:\XBlast\eeproms`, restore it from a file anywhere on C:, E:, F: or G:
+* Run a script, or save it to flash, from a file anywhere on C:, E:, F: or G:
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
 
 Notable features only available in BIOS version

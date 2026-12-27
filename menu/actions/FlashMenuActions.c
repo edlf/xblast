@@ -37,6 +37,7 @@ static void flashLoadedFile(unsigned char *buffer, const uint32_t size) {
 #ifdef FLASH
     FlashFileFromBuffer(buffer, size, 1); // 1 to display confirmDialog
 #endif
+    free(buffer);
 }
 
 static const FileBrowserType biosBrowser = {

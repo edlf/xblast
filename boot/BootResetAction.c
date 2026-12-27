@@ -143,7 +143,6 @@ extern void BootResetAction(void) {
     bool           fFirstBoot   = false; // Flag to indicate first boot since flash update
     int            nTempCursorX = 0, nTempCursorY = 0;
     int            i, returnValue                 = 255;
-    unsigned char  tempFanSpeed = 20;
     int            res, dcluster;
     FATXPartition *partition;
     FATXFILEINFO   fileinfo;
@@ -263,14 +262,7 @@ extern void BootResetAction(void) {
 
     if (isXBE() && isXBlastOnLPC() == false) // If coming from XBE and no XBlast Mod is detected
     {
-        tempFanSpeed = I2CGetFanSpeed();
-        if (tempFanSpeed < 10) {
-            tempFanSpeed = 10;
-        } else if (tempFanSpeed > 100) {
-            tempFanSpeed = 100;
-        }
-
-        LPCmodSettings.OSsettings.fanSpeed = tempFanSpeed; // Get previously set fan speed
+        followSMCFanSpeed(); // Get previously set fan speed
     } else {
         // Make sure fan speed is always within normal values.
         if (LPCmodSettings.OSsettings.fanSpeed < 10) {

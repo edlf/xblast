@@ -9,6 +9,7 @@
 #include "LEDMenuActions.h"
 #include "boot.h"
 #include "config.h"
+#include "i2c.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
 #include "string.h"
@@ -185,6 +186,28 @@ const char *getSpecialSettingString(unsigned char SpecialSettingindex, unsigned 
     }
 
     return NULL;
+}
+
+// Without a modchip there is no saved fan speed, and the SMC can change the speed by itself at any time.
+// Until the user picks one, use the current speed as the original value too, so it doesn't count as a change.
+void followSMCFanSpeed(void) {
+    unsigned char fanSpeed;
+
+    if (isXBE() == false || isXBlastOnLPC()) {
+        return; // The saved speed is used
+    }
+    if (LPCmodSettings.OSsettings.fanSpeed != LPCmodSettingsOrigFromFlash.OSsettings.fanSpeed) {
+        return; // Set by the user
+    }
+
+    fanSpeed = I2CGetFanSpeed();
+    if (fanSpeed < 10) {
+        fanSpeed = 10;
+    } else if (fanSpeed > 100) {
+        fanSpeed = 100;
+    }
+    LPCmodSettings.OSsettings.fanSpeed              = fanSpeed;
+    LPCmodSettingsOrigFromFlash.OSsettings.fanSpeed = fanSpeed;
 }
 
 bool emergencyRecoverSettings(void) {

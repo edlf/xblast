@@ -18,4 +18,6 @@ const char *getSpecialSettingString(unsigned char SpecialSettingindex, unsigned 
 
 bool        emergencyRecoverSettings(void);
 
+void        followSMCFanSpeed(void);
+
 #endif /* XBLASTSETTINGS_H_ */

@@ -101,8 +101,15 @@ TEXTMENU *generateMenuEntries(void) {
                     debugSPIPrint(DEBUG_GENERAL_UI, "%s%s\n", currentEEPROMChangeEntry->label, currentEEPROMChangeEntry->changeString);
                     itemPtr = malloc(sizeof(TEXTMENUITEM));
                     memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-                    sprintf(itemPtr->szCaption, "%s", currentEEPROMChangeEntry->label);
-                    sprintf(itemPtr->szParameter, "%s", currentEEPROMChangeEntry->changeString);
+                    if (currentEEPROMChangeEntry->eepromModItem == EEPROMModItem_HDDKkey) {
+                        // Both keys on the same line are wider than a 640 pixels screen.
+                        const char *newKey = strstr(currentEEPROMChangeEntry->changeString, "-> ") + 3;
+                        sprintf(itemPtr->szCaption, "%s%.*s\n               ", currentEEPROMChangeEntry->label, newKey - currentEEPROMChangeEntry->changeString, currentEEPROMChangeEntry->changeString);
+                        sprintf(itemPtr->szParameter, "%s", newKey);
+                    } else {
+                        sprintf(itemPtr->szCaption, "%s", currentEEPROMChangeEntry->label);
+                        sprintf(itemPtr->szParameter, "%s", currentEEPROMChangeEntry->changeString);
+                    }
 #ifdef DEV_FEATURES
                     itemPtr->functionPtr        = revertEEPROMChange;
                     EEPROMChangeRevert_t *param = malloc(sizeof(EEPROMChangeRevert_t));

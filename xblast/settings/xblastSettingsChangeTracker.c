@@ -29,7 +29,9 @@ void                 settingsTrackerInit(void) {
 unsigned char LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList *output) {
     int                      numberOfChanges = 0;
     OSSettingsChangeEntry_t *currentChangeEntry;
-    output->changeCount = 0;
+    if (output != NULL) { // Not needed to only count the changes
+        output->changeCount = 0;
+    }
 
     unsigned char      i, j;
     _settingsPtrStruct originalSettingsPtrStruct;

@@ -42,7 +42,7 @@ TEXTMENU *TextMenuInit(void) {
     // SYSTEM SETTINGS MENU
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
     strcpy(itemPtr->szCaption, "System settings");
-    itemPtr->functionPtr     = DrawChildTextMenu;
+    itemPtr->functionPtr     = openSystemMenu;
     itemPtr->functionDataPtr = SystemMenuInit();
     TextMenuAddItem(menuPtr, itemPtr);
 

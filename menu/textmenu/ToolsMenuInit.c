@@ -146,8 +146,7 @@ TEXTMENU *ToolsMenuInit(void) {
 
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
     strcpy(itemPtr->szCaption, "XBlast scripts");
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = XBlastScriptMenuInit();
+    itemPtr->functionPtr = XBlastScriptMenuDynamic;
     TextMenuAddItem(menuPtr, itemPtr);
 
 #ifdef DEV_FEATURES
@@ -161,7 +160,8 @@ TEXTMENU *ToolsMenuInit(void) {
     }
 #endif
 
-    if (EepromSanityCheck(&LPCmodSettings.bakeeprom) == EEPROM_EncryptInvalid) {
+    // The backup entries don't exist without a modchip to save to.
+    if (saveEEPROMPtr != NULL && EepromSanityCheck(&LPCmodSettings.bakeeprom) == EEPROM_EncryptInvalid) {
         saveEEPROMPtr->nextMenuItem     = editEEPROMPtr;
         editEEPROMPtr->previousMenuItem = saveEEPROMPtr;
     }

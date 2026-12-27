@@ -199,7 +199,6 @@ bool           FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo
 
 // File/folder OPs
 bool           LoadFATXFile(FATXPartition *partition, char *filename, FATXFILEINFO *fileinfo);
-int            FATXListDir(FATXPartition *partition, int clusterId, char **res, int reslen, char *prefix);
 int            FATXReadDir(FATXPartition *partition, uint32_t clusterId, DirEntry *entries, int maxEntries);
 int            FATXFindDir(FATXPartition *partition, int clusterId, char *dir);
 int            FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);

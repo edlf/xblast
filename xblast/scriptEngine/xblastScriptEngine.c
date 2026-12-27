@@ -1102,6 +1102,7 @@ bool updateVariable(char *name, int value, _variableList *variableList) {
     return true;
 }
 
+// Remove comments and spaces. file is replaced by a new buffer. Returns its size, or 0 if there is nothing to run.
 int trimScript(unsigned char **file, unsigned int fileSize) {
     int  newSize = 0, stringStartPtr = 0, stringStopPtr = 0;
     bool CRdetected;
@@ -1132,24 +1133,23 @@ int trimScript(unsigned char **file, unsigned int fileSize) {
             continue;
         }
 
-        CRdetected = (*file)[stringStopPtr - 1] == '\r' ? 1 : 0; // Dos formatted line?
-        linePtr    = stringStartPtr;
+        CRdetected          = (*file)[stringStopPtr - 1] == '\r' ? 1 : 0; // Dos formatted line?
+        linePtr             = stringStartPtr;
 
         // We now have a complete line, that is not a comment, without leading space or tab and Carriage return character marked if present.
         // We need to remove all space characters
 
-        // If first element of list is already present
-        if (firstSegment != NULL) {
-            currentSegment->nextSegment = (segment *)malloc(sizeof(segment));
-            // Move on the the next (empty) element
-            currentSegment              = currentSegment->nextSegment;
-            currentSegment->nextSegment = NULL;
-        } else {
-            // Create first element and point to it.
-            firstSegment              = (segment *)malloc(sizeof(segment));
-            firstSegment->nextSegment = NULL;
-            currentSegment            = firstSegment;
+        segment *newSegment = (segment *)malloc(sizeof(segment));
+        if (newSegment == NULL) {
+            goto freeSegments; // Too many lines, newSize is still 0
         }
+        newSegment->nextSegment = NULL;
+        if (firstSegment != NULL) {
+            currentSegment->nextSegment = newSegment;
+        } else {
+            firstSegment = newSegment;
+        }
+        currentSegment   = newSegment;
 
         // It's a new line
         tempPtr          = 0;
@@ -1201,7 +1201,11 @@ int trimScript(unsigned char **file, unsigned int fileSize) {
 
     // we know the new size of the buffer.
     free(*file);
-    *file          = (unsigned char *)malloc(newSize);
+    *file = (unsigned char *)malloc(newSize);
+    if (*file == NULL) {
+        newSize = 0;
+        goto freeSegments;
+    }
 
     // Move back to the start of the list.
     currentSegment = firstSegment;
@@ -1219,7 +1223,7 @@ int trimScript(unsigned char **file, unsigned int fileSize) {
         currentSegment = currentSegment->nextSegment;
     }
 
-    // Just to get in the loop
+freeSegments:
     currentSegment = firstSegment;
     // Delete malloc list elements
     while (currentSegment != NULL) {

@@ -25,13 +25,14 @@ TEXTMENU *ModchipMenuInit(void);
 TEXTMENU *NetworkMenuInit(void);
 TEXTMENU *ResetMenuInit(void);
 TEXTMENU *SystemMenuInit(void);
+void      openSystemMenu(void *menu);
 TEXTMENU *TextMenuInit(void);
 TEXTMENU *ToolsMenuInit(void);
 TEXTMENU *VideoMenuInit(void);
-TEXTMENU *XBlastScriptMenuInit(void);
 
 // Generated on the fly. Must free any alloc on exit.
 void UncommittedChangesMenuDynamic(void *unused);
+void XBlastScriptMenuDynamic(void *unused);
 void TSOPBankSelectMenuDynamic(void *bank);
 void BankSelectDynamic(void *bank);
 void LargeHDDMenuDynamic(void *drive);

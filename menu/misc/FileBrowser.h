@@ -18,7 +18,7 @@ typedef struct {
     char *title;     // For error messages
     char *emptyText; // Shown for a folder without folders or matching files
     bool (*isMatchingSize)(uint32_t size);
-    // Called with the content of the selected file. The browser frees the buffer.
+    // Called with the content of the selected file. Has to free the buffer.
     void (*useFile)(unsigned char *buffer, uint32_t size);
 } FileBrowserType;
 

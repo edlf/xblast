@@ -44,7 +44,7 @@ static const char *const SettingChangeLabel[EEPROMModItem_Count] = {
     "VideoFormat=",
     "Enable480p=",
     "Enable720p=",
-    "Enable71080i",
+    "Enable1080i=",
     "DVDZone=",
 };
 

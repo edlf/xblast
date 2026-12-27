@@ -128,9 +128,9 @@ static void openFile(void *data) {
     if (loaded) {
         browsedType->useFile(buffer, file->size);
     } else {
+        free(buffer);
         showMessage("Unable to read this file.");
     }
-    free(buffer);
 }
 
 static void openFolder(void *entry);

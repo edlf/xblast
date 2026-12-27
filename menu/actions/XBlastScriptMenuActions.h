@@ -13,9 +13,9 @@
 #include <stdbool.h>
 
 bool loadScriptFromHDD(char *filename, FATXFILEINFO *fileinfo);
-void loadRunScript(void *fname);
+void runScriptFromHDD(void *ignored);
 
-void saveScriptToFlash(void *fname);
+void saveScriptToFlash(void *ignored);
 void loadScriptFromFlash(void *ignored);
 void toggleRunBootScript(void *itemStr);
 void toggleRunBankScript(void *itemStr);

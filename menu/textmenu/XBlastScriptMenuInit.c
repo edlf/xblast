@@ -7,22 +7,19 @@
  *                                                                         *
  ***************************************************************************/
 
-#include "BootFATX.h"
 #include "BootIde.h"
 #include "MenuInits.h"
 #include "XBlastScriptMenuActions.h"
 #include "boot.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
-#include "memory_layout.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 
-TEXTMENU *RunScriptMenuInit(void);
-TEXTMENU *SaveScriptMenuInit(void);
 
-
-TEXTMENU *XBlastScriptMenuInit(void) {
+// Some entries depend on the script saved in flash.
+void XBlastScriptMenuDynamic(void *unused) {
+    const bool    hasHDD = tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0;
     TEXTMENUITEM *itemPtr;
     TEXTMENU     *menuPtr;
 
@@ -30,26 +27,26 @@ TEXTMENU *XBlastScriptMenuInit(void) {
     strcpy(menuPtr->szCaption, "XBlast scripts");
 
     // Run Script.
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Run script from HDD");
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = RunScriptMenuInit();
-    TextMenuAddItem(menuPtr, itemPtr);
+    if (hasHDD) {
+        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+        strcpy(itemPtr->szCaption, "Run script from HDD");
+        itemPtr->functionPtr = runScriptFromHDD;
+        TextMenuAddItem(menuPtr, itemPtr);
+    }
 
     // Save script to flash.
     if (isXBE() == false || isXBlastOnLPC()) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Save script to flash");
-        itemPtr->functionPtr     = DrawChildTextMenu;
-        itemPtr->functionDataPtr = SaveScriptMenuInit();
-        TextMenuAddItem(menuPtr, itemPtr);
+        if (hasHDD) {
+            itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+            strcpy(itemPtr->szCaption, "Save script to flash");
+            itemPtr->functionPtr = saveScriptToFlash;
+            TextMenuAddItem(menuPtr, itemPtr);
+        }
 
         if (LPCmodSettings.flashScript.scriptSize > 0) {
-            itemPtr = malloc(sizeof(TEXTMENUITEM));
-            memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-            strcpy(itemPtr->szCaption, "Save script to flash");
-            itemPtr->functionPtr     = deleteFlashScriptFromFlash;
-            itemPtr->functionDataPtr = NULL;
+            itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+            strcpy(itemPtr->szCaption, "Delete script from flash");
+            itemPtr->functionPtr = deleteFlashScriptFromFlash;
             TextMenuAddItem(menuPtr, itemPtr);
         }
     }
@@ -87,191 +84,5 @@ TEXTMENU *XBlastScriptMenuInit(void) {
     itemPtr->functionRightDataPtr = itemPtr->szParameter;
     TextMenuAddItem(menuPtr, itemPtr);
 
-    return menuPtr;
-}
-
-TEXTMENU *RunScriptMenuInit(void) {
-    TEXTMENUITEM  *itemPtr;
-    TEXTMENU      *menuPtr;
-    FATXFILEINFO   fileinfo;
-    FATXPartition *partition;
-
-    char          *fnames[FATX_MAX_FILES_FOLDER] = {NULL}; // Because Each dir can have up to 4096 files when not in root of partition.
-    short          n = 0, i = 0;
-    int            bioses = 0;
-    int            res;
-    int            dcluster;
-    char          *path = "\\XBlast\\scripts\\"; // And we're not in root.
-    char           fullPath[25];
-    char          *fullPathptr = fullPath;
-    memset(fullPath, 0, sizeof(char) * 25);
-
-    // Generate the menu title.
-    strcpy(fullPath, "'C:");
-    fullPathptr += 3;
-    strcpy(fullPathptr, path);
-    fullPathptr += strlen(path);
-    strcpy(fullPathptr, "'");
-    fullPathptr = NULL;
-
-    // Only supports script file fetch from Master HDD.
-    partition   = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
-
-    menuPtr     = (TEXTMENU *)malloc(sizeof(TEXTMENU));
-    memset(menuPtr, 0, sizeof(TEXTMENU));
-
-    strcpy(menuPtr->szCaption, fullPath);
-
-    if (partition != NULL) {
-        dcluster = FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
-
-        if ((dcluster != -1) && (dcluster != 1)) {
-            dcluster = FATXFindDir(partition, dcluster, "scripts");
-        }
-
-        if ((dcluster != -1) && (dcluster != 1)) {
-            n = FATXListDir(partition, dcluster, &fnames[0], 4096, path);
-            for (i = 0; i < n; i++) {
-                // Check the file.
-                res = FATXFindFile(partition, fnames[i], FATX_ROOT_FAT_CLUSTER, &fileinfo);
-
-                if ((res) && (fileinfo.fileSize)) {
-                    // If it's a (readable) file - i.e. not a directory.
-                    // AND it's filesize is at least 1 byte.
-                    itemPtr = malloc(sizeof(TEXTMENUITEM));
-                    memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-                    sprintf(itemPtr->szCaption, "%s", fnames[i] + strlen(path));
-                    itemPtr->functionPtr     = loadRunScript;
-                    itemPtr->functionDataPtr = fnames[i]; // allocating char* pointer contained in char **fnames so char **fnames can be destroyed
-                    TextMenuAddItem(menuPtr, itemPtr);
-                    bioses++;
-                }
-            }
-            if (n < 1) {
-                // If there were no directories and no files.
-                itemPtr = malloc(sizeof(TEXTMENUITEM));
-                memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-                sprintf(itemPtr->szCaption, "No files in %s.", fullPath);
-                itemPtr->functionPtr = NULL;
-                TextMenuAddItem(menuPtr, itemPtr);
-            } else if (bioses == 0) {
-                // If there were directories, but no files.
-                itemPtr = malloc(sizeof(TEXTMENUITEM));
-                memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-                sprintf(itemPtr->szCaption, "No script in %s.", fullPath);
-                itemPtr->functionPtr = NULL;
-                TextMenuAddItem(menuPtr, itemPtr);
-            }
-        } else {
-            // If C:\BIOS doesnt exist.
-            itemPtr = malloc(sizeof(TEXTMENUITEM));
-            memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-            sprintf(itemPtr->szCaption, "%s does not exist.", fullPath);
-            itemPtr->functionPtr = NULL;
-            TextMenuAddItem(menuPtr, itemPtr);
-        }
-        CloseFATXPartition(partition);
-    } else {
-        // If the partition couldn't be opened at all.
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "Error reading C:\\ partition.");
-        itemPtr->functionPtr = NULL;
-        TextMenuAddItem(menuPtr, itemPtr);
-    }
-
-    return menuPtr;
-}
-
-TEXTMENU *SaveScriptMenuInit(void) {
-    TEXTMENUITEM  *itemPtr;
-    TEXTMENU      *menuPtr;
-    FATXFILEINFO   fileinfo;
-    FATXPartition *partition;
-
-    char          *fnames[FATX_MAX_FILES_FOLDER] = {NULL}; // Because Each dir can have up to 4096 files when not in root of partition.
-    short          n = 0, i = 0;
-    int            bioses = 0;
-    int            res;
-    int            dcluster;
-    char          *path = "\\XBlast\\scripts\\"; // And we're not in root.
-    char           fullPath[25];
-    char          *fullPathptr = fullPath;
-    memset(fullPath, 0, sizeof(char) * 25);
-
-    // Generate the menu title.
-    strcpy(fullPath, "'C:");
-    fullPathptr += 3;
-    strcpy(fullPathptr, path);
-    fullPathptr += strlen(path);
-    strcpy(fullPathptr, "'");
-    fullPathptr = NULL;
-
-    // Only supports BIOS file fetch from Master HDD.
-    partition   = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
-
-    menuPtr     = (TEXTMENU *)malloc(sizeof(TEXTMENU));
-    memset(menuPtr, 0, sizeof(TEXTMENU));
-
-    strcpy(menuPtr->szCaption, fullPath);
-
-    if (partition != NULL) {
-        dcluster = FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
-        if ((dcluster != -1) && (dcluster != 1)) {
-            dcluster = FATXFindDir(partition, dcluster, "scripts");
-        }
-
-        if ((dcluster != -1) && (dcluster != 1)) {
-            n = FATXListDir(partition, dcluster, &fnames[0], 4096, path);
-
-            for (i = 0; i < n; i++) {
-                // Check the file.
-                res = FATXFindFile(partition, fnames[i], FATX_ROOT_FAT_CLUSTER, &fileinfo);
-
-                if ((res) && (fileinfo.fileSize)) {
-                    // If it's a (readable) file - i.e. not a directory.
-                    // AND it's filesize is at least 1 byte.
-                    itemPtr = malloc(sizeof(TEXTMENUITEM));
-                    memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-                    sprintf(itemPtr->szCaption, "%s", fnames[i] + strlen(path));
-                    itemPtr->functionPtr     = saveScriptToFlash;
-                    itemPtr->functionDataPtr = fnames[i]; // allocating char* pointer contained in char **fnames so char **fnames can be destroyed
-                    TextMenuAddItem(menuPtr, itemPtr);
-                    bioses++;
-                }
-            }
-
-            if (n < 1) {
-                // If there were no directories and no files.
-                itemPtr = malloc(sizeof(TEXTMENUITEM));
-                memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-                sprintf(itemPtr->szCaption, "No files in %s.", fullPath);
-                itemPtr->functionPtr = NULL;
-                TextMenuAddItem(menuPtr, itemPtr);
-            } else if (bioses == 0) {
-                // If there were directories, but no files.
-                itemPtr = malloc(sizeof(TEXTMENUITEM));
-                memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-                sprintf(itemPtr->szCaption, "No script in %s.", fullPath);
-                itemPtr->functionPtr = NULL;
-                TextMenuAddItem(menuPtr, itemPtr);
-            }
-        } else {
-            // If C:\BIOS doesnt exist.
-            itemPtr = malloc(sizeof(TEXTMENUITEM));
-            memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-            sprintf(itemPtr->szCaption, "%s does not exist.", fullPath);
-            itemPtr->functionPtr = NULL;
-            TextMenuAddItem(menuPtr, itemPtr);
-        }
-
-        CloseFATXPartition(partition);
-    } else {
-        // If the partition couldn't be opened at all.
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "Error reading C:\\ partition.");
-        itemPtr->functionPtr = NULL;
-        TextMenuAddItem(menuPtr, itemPtr);
-    }
-
-    return menuPtr;
+    ResetDrawChildTextMenu(menuPtr);
 }

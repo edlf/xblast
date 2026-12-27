@@ -15,8 +15,11 @@
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/settings/xblastSettings.h"
 
-TEXTMENU *SystemMenuInit(void) {
+static char *fanSpeedText;
+
+TEXTMENU    *SystemMenuInit(void) {
     TEXTMENUITEM *itemPtr;
     TEXTMENU     *menuPtr;
 
@@ -49,7 +52,7 @@ TEXTMENU *SystemMenuInit(void) {
     // FAN SPEED
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
     strcpy(itemPtr->szCaption, "Fan speed : ");
-    sprintf(itemPtr->szParameter, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
+    fanSpeedText                  = itemPtr->szParameter; // Filled when the menu is opened
     itemPtr->functionPtr          = NULL;
     itemPtr->functionDataPtr      = NULL;
     itemPtr->functionLeftPtr      = decrementFanSpeed;
@@ -103,4 +106,11 @@ TEXTMENU *SystemMenuInit(void) {
     TextMenuAddItem(menuPtr, itemPtr);
 
     return menuPtr;
+}
+
+// The fan speed may have changed since the menu was built.
+void openSystemMenu(void *menu) {
+    followSMCFanSpeed();
+    sprintf(fanSpeedText, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
+    DrawChildTextMenu(menu);
 }

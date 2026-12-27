@@ -14,10 +14,13 @@
 #include "lib/cromwell/cromString.h"
 #include "lpcmod_v1.h"
 #include "memory_layout.h"
+#include "menu/misc/FileBrowser.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 #include "xblast/settings/xblastSettingsDefs.h"
+
+#define SCRIPT_FILE_MAX_SIZE (64 * 1024) // Bigger files are not scripts, don't list them
 
 bool loadScriptFromHDD(char *filename, FATXFILEINFO *fileinfo) {
     int            res;
@@ -39,58 +42,68 @@ bool loadScriptFromHDD(char *filename, FATXFILEINFO *fileinfo) {
     return true;
 }
 
-void loadRunScript(void *fname) {
-    FATXFILEINFO fileinfo;
-    if (loadScriptFromHDD(fname, &fileinfo)) {
-        if (fileinfo.fileSize > 0) {
-            UiHeader("Running script...");
-            printk("\n           Press both triggers, Start and White buttons at the same time to force quit.");
-            runScript(fileinfo.buffer, fileinfo.fileSize, 0, NULL); // No param for now
-        } else {
-            UiHeader("Cannot run script.");
-            printk("\n           Error reading script from HDD.");
-        }
-        free(fileinfo.buffer);
-    }
-
-    UIFooter();
-
-    return;
+static bool isScriptSize(const uint32_t size) {
+    return size > 0 && size <= SCRIPT_FILE_MAX_SIZE;
 }
 
+static void runScriptFile(unsigned char *buffer, uint32_t size) {
+    size = trimScript(&buffer, size);
 
-void saveScriptToFlash(void *fname) {
-    FATXFILEINFO fileinfo;
-    unsigned int compareSize = LPCmodSettings.flashScript.scriptSize;
-
-    if (loadScriptFromHDD(fname, &fileinfo)) {
-        if (fileinfo.fileSize <= ScriptSavedInFlashMaxSizeInBytes) {
-            if (LPCmodSettings.flashScript.scriptSize > fileinfo.fileSize) {
-                compareSize = fileinfo.fileSize;
-            }
-
-            if (LPCmodSettings.flashScript.scriptSize != fileinfo.fileSize ||
-                memcmp(LPCmodSettings.flashScript.scriptData, fileinfo.buffer, compareSize) == true) {
-                LPCmodSettings.flashScript.scriptSize = fileinfo.fileSize;
-                memcpy(LPCmodSettings.flashScript.scriptData, fileinfo.buffer, fileinfo.fileSize);
-                UiHeader("Saved boot script to flash.");
-
-                printk("\n           Script occupies %u bytes of %u bytes available.", LPCmodSettings.flashScript.scriptSize, ScriptSavedInFlashMaxSizeInBytes);
-            } else {
-                UiHeader("Boot script already saved.");
-
-                printk("\n           Selected script file is already present in flash.");
-            }
-        } else {
-            UiHeader("Cannot save boot script.");
-            printk("\n           Script size is too big for flash space left available.");
-            printk("\n           Script requires %u bytes and only %u bytes are available.", fileinfo.fileSize, ScriptSavedInFlashMaxSizeInBytes);
-        }
-        free(fileinfo.buffer);
+    if (size > 0) {
+        UiHeader("Running script...");
+        printk("\n           Press both triggers, Start and White buttons at the same time to force quit.");
+        runScript(buffer, size, 0, NULL); // No param for now
+    } else {
+        UiHeader("Cannot run script.");
+        printk("\n           Nothing to run in this file.");
     }
+    free(buffer);
     UIFooter();
+}
 
-    return;
+static void saveScriptFile(unsigned char *buffer, uint32_t size) {
+    size = trimScript(&buffer, size);
+
+    if (size == 0) {
+        UiHeader("Cannot save boot script.");
+        printk("\n           Nothing to run in this file.");
+    } else if (size > ScriptSavedInFlashMaxSizeInBytes) {
+        UiHeader("Cannot save boot script.");
+        printk("\n           Script size is too big for flash space left available.");
+        printk("\n           Script requires %u bytes and only %u bytes are available.", size, ScriptSavedInFlashMaxSizeInBytes);
+    } else if (LPCmodSettings.flashScript.scriptSize == size && memcmp(LPCmodSettings.flashScript.scriptData, buffer, size) == 0) {
+        UiHeader("Boot script already saved.");
+        printk("\n           Selected script file is already present in flash.");
+    } else {
+        LPCmodSettings.flashScript.scriptSize = size;
+        memcpy(LPCmodSettings.flashScript.scriptData, buffer, size);
+        UiHeader("Saved boot script to flash.");
+        printk("\n           Script occupies %u bytes of %u bytes available.", size, ScriptSavedInFlashMaxSizeInBytes);
+    }
+    free(buffer);
+    UIFooter();
+}
+
+void runScriptFromHDD(void *ignored) {
+    static const FileBrowserType runBrowser = {
+        .title          = "Run script",
+        .emptyText      = "No scripts or folders.",
+        .isMatchingSize = isScriptSize,
+        .useFile        = runScriptFile,
+    };
+
+    browseHDDFiles(&runBrowser);
+}
+
+void saveScriptToFlash(void *ignored) {
+    static const FileBrowserType saveBrowser = {
+        .title          = "Save script to flash",
+        .emptyText      = "No scripts or folders.",
+        .isMatchingSize = isScriptSize,
+        .useFile        = saveScriptFile,
+    };
+
+    browseHDDFiles(&saveBrowser);
 }
 
 void loadScriptFromFlash(void *ignored) {
@@ -146,4 +159,6 @@ void toggleRunBankScript(void *itemStr) {
 
 void deleteFlashScriptFromFlash(void *ignored) {
     LPCmodSettings.flashScript.scriptSize = 0;
+    UiHeader("Boot script deleted from flash.");
+    UIFooter();
 }

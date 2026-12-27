@@ -381,8 +381,8 @@ unsigned char generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out) {
             if (origHDDKey[i] != HDDKey[i]) {
                 if (genStrings) {
                     for (stringLength = 0; stringLength < 16; stringLength++) {
-                        sprintf(&origTempItemString[i << 1], "%02X", origHDDKey[i]);
-                        sprintf(&tempItemString[i << 1], "%02X", HDDKey[i]);
+                        sprintf(&origTempItemString[stringLength << 1], "%02X", origHDDKey[stringLength]);
+                        sprintf(&tempItemString[stringLength << 1], "%02X", HDDKey[stringLength]);
                     }
 
                     currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
@@ -422,7 +422,7 @@ unsigned char generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out) {
                     currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
                     currentChangeEntry->eepromModItem = EEPROMModItem_SerialNumber;
                     currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", origTempItemString, tempItemString);
+                    sprintf(currentChangeEntry->changeString, "\"%.12s\" -> \"%.12s\"", origEeprom.SerialNumber, eeprom.SerialNumber);
 
                     putNewChangeInList(&eepromChangeList, currentChangeEntry);
                 }
