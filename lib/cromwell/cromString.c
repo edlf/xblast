@@ -60,7 +60,7 @@ unsigned int centerPrintK(int XPos, int YPos, const char *szFormat, ...) {
             if (szBuffer[i] == '\n' || szBuffer[i] == '\0') {
                 singleLineLength = i - startPos >= (SingleLineMaxLength - 1) ? (SingleLineMaxLength - 2) : i - startPos + 1;
                 strncpy(singleLine, szBuffer + startPos, singleLineLength);
-                singleLine[singleLineLength + 1] = '\0';
+                singleLine[singleLineLength]     = '\0';
                 unsigned int offset              = (BootVideoGetStringTotalWidth(singleLine) / 2);
                 VIDEO_CURSOR_POSX                = (XPos - offset) * 4;
                 BootVideoChunkedPrint(singleLine);

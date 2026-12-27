@@ -26,7 +26,9 @@ unsigned char  x00FFLPCRegister;
 
 bool           TSOPRecoveryMode;
 
-FlashBank      currentFlashBank;
+FlashBank      currentFlashBank; // Bank selected in the flash menu. Not always the active one, see selectFlashBank().
+// Register value that gives back the TSOP bank the console booted from. NoBank as long as we didn't drive the A19 line.
+static FlashBank TSOPBootBank = FlashBank_NoBank;
 unsigned char  A19controlModBoot;
 
 _GenPurposeIOs GenPurposeIOs;
@@ -150,15 +152,41 @@ int LPCMod_ReadJPGFromHDD(const char *jpgFilename) {
     return 0;
 }
 
+// Select the bank to flash. The hardware is only switched to it while flashing.
+void selectFlashBank(FlashBank bank) {
+    if (isXBlastCompatible()) {
+        currentFlashBank = bank;
+    }
+}
+
 // Use this function only for in OS operations.
 void switchOSBank(FlashBank bank) {
     // Only send command if XBlast compatible device is found
     if (isXBlastOnLPC()) {
-        currentFlashBank = bank;
         xF70ELPCRegister = bank;
         WriteToIO(XBLAST_CONTROL, bank); // switch to proper bank
                                          // Send OSBNKCTRLBIT when toggling a bank other than BNKOS.
+    } else if (isXBlastOnTSOP()) {
+        // Never write a modchip bank here, it would take the TSOP off the bus.
+        if (bank == FlashBank_OSBank) {
+            // Back to the bank we booted from.
+            if (TSOPBootBank != FlashBank_NoBank) {
+                driveTSOPBank(TSOPBootBank);
+            }
+        }
     }
+}
+
+// Drive (or release with FlashBank_FullTSOPBank) the A19 line of the TSOP. Only when running from TSOP.
+void driveTSOPBank(FlashBank bank) {
+    if (isXBlastOnTSOP()) {
+        WriteToIO(XBLAST_CONTROL, bank);
+    }
+}
+
+// Tell switchOSBank(FlashBank_OSBank) what to restore after driving the A19 line.
+void setTSOPBootBank(FlashBank bank) {
+    TSOPBootBank = bank;
 }
 
 // Use this function only when you're about to boot into another bank.

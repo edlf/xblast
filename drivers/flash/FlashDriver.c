@@ -48,6 +48,7 @@ static FlashTask             currentFlashTask;
 static EraseSequenceMethod   eraseSequenceMethod;
 static unsigned int          eraseBusyCount;
 static bool                  firstEraseTry;
+static bool                  chipEraseAllowed;
 
 
 static FlashErrorcodes       Flash_WriteBios(const unsigned char *buf, unsigned int size, unsigned int offset, FlashBank flashBank);
@@ -163,6 +164,12 @@ void Flash_executeFlashFSM(void) {
                     FlashLowLevel_InititiateBlockErase(startingOffset + currentAddr);
                     break;
                 case EraseSequenceMethod_Chip:
+                    if (chipEraseAllowed == false) {
+                        debugSPIPrint(DEBUG_FLASH_DRIVER, "Halt erase. Chip erase would wipe the other banks.\n");
+                        currentFlashOp = FlashOp_Error;
+                        flashErrorCode = FlashErrorcodes_FailedErase;
+                        return;
+                    }
                     debugSPIPrint(DEBUG_FLASH_DRIVER, "Chip erase\n");
                     FlashLowLevel_InititiateChipErase();
                     break;
@@ -248,9 +255,13 @@ void Flash_freeFlashFSM(void) {
 }
 
 void Flash_forceUserAbort(void) {
+    Flash_forceError(FlashErrorcodes_UserAbort);
+}
+
+void Flash_forceError(FlashErrorcodes errorCode) {
     currentFlashTask = FlashTask_WriteBios;
     currentFlashOp   = FlashOp_Error;
-    flashErrorCode   = FlashErrorcodes_UserAbort;
+    flashErrorCode   = errorCode;
 }
 
 FlashProgress Flash_getProgress(void) {
@@ -346,12 +357,18 @@ FlashProgress Flash_XBlastOSBankFlash(const unsigned char *inBuf, unsigned int s
             injectSettingsInBuf(getXBlastOSSettingStartingOffset(getBiosIdentifierFromBuffer(biosBuffer, biosBufferSize)));
         }
     }
+    if (flashErrorCode != FlashErrorcodes_NoError && currentFlashOp == FlashOp_Idle) {
+        Flash_forceError(flashErrorCode);
+    }
 
     return Flash_getProgress();
 }
 
 FlashProgress Flash_XBlastUserBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset, FlashBank bank) {
     flashErrorCode = Flash_WriteBios(inBuf, size, offset, bank);
+    if (flashErrorCode != FlashErrorcodes_NoError && currentFlashOp == FlashOp_Idle) {
+        Flash_forceError(flashErrorCode);
+    }
 
     return Flash_getProgress();
 }
@@ -452,6 +469,7 @@ bool bootReadXBlastOSSettings(void) {
 FlashProgress Flash_SaveXBlastOSSettings(void) {
     if (currentFlashOp == FlashOp_Idle) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Flash FSM idle.\n");
+        currentFlashTask = FlashTask_WriteSettings; // Also needed to report the errors below.
         if (FlashLowLevel_ReadDevice()) {
             startingOffset = getXBlastOSSettingStartingOffset(getBiosIdentifierFromFlash());
 
@@ -459,10 +477,10 @@ FlashProgress Flash_SaveXBlastOSSettings(void) {
                 eraseSequenceMethod = EraseSequenceMethod_Sector;
                 eraseBusyCount      = 0;
                 firstEraseTry       = true;
+                chipEraseAllowed    = true;
                 biosBufferSize      = getEraseMethodSize();
 
                 currentFlashOp      = FlashOp_PendingOp;
-                currentFlashTask    = FlashTask_WriteSettings;
 
                 debugSPIPrint(DEBUG_FLASH_DRIVER, "WriteSettings param set.\n");
             } else {
@@ -491,6 +509,7 @@ static FlashErrorcodes Flash_WriteBios(const unsigned char *buf, unsigned int si
                 eraseSequenceMethod = EraseSequenceMethod_Sector;
                 eraseBusyCount      = 0;
                 firstEraseTry       = true;
+                chipEraseAllowed    = getBankSize(flashBank) == flashDevice.flashType.m_dwLengthInBytes;
 
                 currentFlashOp      = FlashOp_PendingOp;
                 currentFlashTask    = FlashTask_WriteBios;
@@ -504,10 +523,73 @@ static FlashErrorcodes Flash_WriteBios(const unsigned char *buf, unsigned int si
             }
             return flashErrorCode;
         }
+        debugSPIPrint(DEBUG_FLASH_DRIVER, "Error! No known flash device. Write protected?\n");
+        return isXecuter3() ? FlashErrorcodes_WriteProtect : FlashErrorcodes_UnknownFlash;
     }
     debugSPIPrint(DEBUG_FLASH_DRIVER, "Error! Flash FSM **NOT** idle.\n");
 
     return FlashErrorcodes_UndefinedError;
+}
+
+// Compare what is currently mapped at offset with the first 512KB of biosBuffer
+static bool sameAsBiosBuffer(unsigned int offset) {
+    for (unsigned int i = 0; i < ImageSize512KB; i++) {
+        if (FlashLowLevel_ReadByte(offset + i) != biosBuffer[i]) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+FlashErrorcodes Flash_checkTSOPBanks(FlashBank target, bool *verified) {
+    bool sameAsBank0, sameAsBank1, isDriven;
+
+    *verified = false;
+
+    if (currentFlashOp != FlashOp_Idle || (target != FlashBank_SplitTSOP0Bank && target != FlashBank_SplitTSOP1Bank)) {
+        return FlashErrorcodes_BankSwitchFailed;
+    }
+    if (FlashLowLevel_ReadDevice() == false) {
+        return FlashErrorcodes_UnknownFlash;
+    }
+    if (flashDevice.flashType.m_dwLengthInBytes != ImageSize1024KB) {
+        return FlashErrorcodes_BankSwitchFailed;
+    }
+
+    // Remember what is visible now, then look at both banks.
+    LPCMod_ReadIO(NULL);
+    isDriven = GenPurposeIOs.A19BufEn;
+    for (unsigned int i = 0; i < ImageSize512KB; i++) {
+        biosBuffer[i] = FlashLowLevel_ReadByte(i);
+    }
+    driveTSOPBank(FlashBank_SplitTSOP0Bank);
+    sameAsBank0 = sameAsBiosBuffer(0);
+    driveTSOPBank(FlashBank_SplitTSOP1Bank);
+    sameAsBank1 = sameAsBiosBuffer(0);
+
+    if (isDriven == false) {
+        setTSOPBootBank(FlashBank_FullTSOPBank); // Leave the A19 line alone once done
+    } else if (sameAsBank0 && sameAsBank1) {
+        // Any of the two is fine now. After flashing, the other bank is the one that still has what we booted from.
+        setTSOPBootBank(target == FlashBank_SplitTSOP0Bank ? FlashBank_SplitTSOP1Bank : FlashBank_SplitTSOP0Bank);
+    } else {
+        setTSOPBootBank(sameAsBank1 ? FlashBank_SplitTSOP1Bank : FlashBank_SplitTSOP0Bank);
+    }
+    switchOSBank(FlashBank_OSBank);
+
+    debugSPIPrint(DEBUG_FLASH_DRIVER, "TSOP banks. driven=%u  same as bank0=%u  bank1=%u\n", isDriven, sameAsBank0, sameAsBank1);
+
+    if (sameAsBank0 == false && sameAsBank1 == false) {
+        return FlashErrorcodes_BankSwitchFailed;
+    }
+    if (sameAsBank0 && sameAsBank1) {
+        // Same content in both banks, or the A19 line doesn't follow. It surely doesn't if the upper half of the chip is different.
+        return sameAsBiosBuffer(ImageSize512KB) ? FlashErrorcodes_NoError : FlashErrorcodes_BankSwitchFailed;
+    }
+
+    *verified = true;
+    return FlashErrorcodes_NoError;
 }
 
 static FlashErrorcodes checkImageSize(unsigned int size, FlashBank flashBank) {

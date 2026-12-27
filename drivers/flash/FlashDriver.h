@@ -40,6 +40,13 @@ void                  Flash_freeFlashFSM(void);
 
 void                  Flash_forceUserAbort(void);
 
+// Put a write job in error, for the UI to report it
+void                  Flash_forceError(FlashErrorcodes errorCode);
+
+// Check that the split TSOP banks can be selected. To call before flashing one of them.
+// verified is false when both banks have the same content, there is no way to tell in that case.
+FlashErrorcodes       Flash_checkTSOPBanks(FlashBank target, bool *verified);
+
 FlashProgress         Flash_getProgress(void);
 
 // Read flash device info. Returns immediately

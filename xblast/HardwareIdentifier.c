@@ -34,16 +34,19 @@ static const char             *xbox_mb_rev[8] =
 void identifyModchipHardware(void) {
     const OBJECT_FLASH *bootFlash = NULL;
     fSpecialEdition               = 0;
+    currentFlashBank              = FlashBank_OSBank; // Until one is selected in the flash menu
 
-    fHasHardware                  = LPCMod_HW_rev(); // Will output 0xff if no supported modchip detected.
+    // Check which flash chip is detected by system.
+    // Has to be done before fHasHardware is set. Otherwise the modchip's OS bank gets selected even if we booted
+    // from TSOP, and the state of the A19 line is lost.
+    Flash_ReadDeviceInfo(&bootFlash);
+
+    fHasHardware = LPCMod_HW_rev(); // Will output 0xff if no supported modchip detected.
 
     if (fHasHardware == 0xff) {
         fHasHardware = SYSCON_ID_UNKNOWN;
     }
     debugSPIPrint(DEBUG_HW_ID, "Modchip hardware ID is: 0x%04X\n", fHasHardware);
-
-    // Check which flash chip is detected by system.
-    Flash_ReadDeviceInfo(&bootFlash);
 
     switch (fHasHardware) {
     case SYSCON_ID_V1:
@@ -57,7 +60,7 @@ void identifyModchipHardware(void) {
         fHasHardware    = SYSCON_ID_V1;
     nextStepXBLASTV1:
 
-        if (bootFlash->flashType.m_bManufacturerId == 0xbf && bootFlash->flashType.m_bDeviceId == 0x5b) { // If we detected a SST49LF080A
+        if (bootFlash != NULL && bootFlash->flashType.m_bManufacturerId == 0xbf && bootFlash->flashType.m_bDeviceId == 0x5b) { // If we detected a SST49LF080A
             debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 flash chip detected. We booted from LPC indeed.\n");
             // Make sure we'll be reading from OS Bank
             switchOSBank(FlashBank_OSBank);
@@ -74,7 +77,7 @@ void identifyModchipHardware(void) {
     case SYSCON_ID_XT:
         debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast detected on LPC bus.\n");
 
-        if (bootFlash->flashType.m_bManufacturerId == 0xbf && bootFlash->flashType.m_bDeviceId == 0x5b) { // If we detected a SST49LF080A
+        if (bootFlash != NULL && bootFlash->flashType.m_bManufacturerId == 0xbf && bootFlash->flashType.m_bDeviceId == 0x5b) { // If we detected a SST49LF080A
             debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast flash chip detected. We booted from LPC indeed.\n");
             // Make sure we'll be reading from OS Bank
             switchOSBank(FlashBank_OSBank);
@@ -102,8 +105,7 @@ void identifyModchipHardware(void) {
             fHasHardware = 0; // Unknown device, set to 0 to indicate no known hardware.
         }
 
-        currentFlashBank = FlashBank_OSBank; // Make sure the system knows we're on the right bank.
-        TSOPRecoveryMode = 0;                // Whatever happens, it's not possible to recover TSOP on other modchips.
+        TSOPRecoveryMode = 0; // Whatever happens, it's not possible to recover TSOP on other modchips.
         break;
     }
 }

@@ -51,6 +51,7 @@ typedef enum {
     FlashErrorcodes_MD5Mismatch,
     FlashErrorcodes_FlashContentError,
     FlashErrorcodes_DowngradeWarning,
+    FlashErrorcodes_BankSwitchFailed,
     FlashErrorcodes_UndefinedError
 } FlashErrorcodes;
 

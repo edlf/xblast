@@ -104,7 +104,7 @@ void BankSelectDynamic(void *bank) {
             target = FlashBank_NoBank;
         }
 
-        switchOSBank(target);
+        selectFlashBank(target);
 
     } else if (isXBlastOnLPC()) {
         if (target == FlashBank_OSBank) {
@@ -118,7 +118,7 @@ void BankSelectDynamic(void *bank) {
             target = FlashBank_NoBank;
         }
 
-        switchOSBank(target);
+        selectFlashBank(target);
     } else if (isXBlastOnTSOP()) {
         if (LPCmodSettings.OSsettings.TSOPcontrol) {
             if (target == FlashBank_SplitTSOP0Bank) {
@@ -130,10 +130,10 @@ void BankSelectDynamic(void *bank) {
                 target = FlashBank_NoBank;
             }
 
-            switchOSBank(target);
+            selectFlashBank(target);
         } else {
             strcpy(menuPtr->szCaption, "Flash menu : TSOP");
-            switchOSBank(FlashBank_FullTSOPBank); // Release everything.
+            selectFlashBank(FlashBank_FullTSOPBank);
         }
     } else {
         strcpy(menuPtr->szCaption, "Flash menu : Unknown device");

@@ -29,6 +29,7 @@
 
 static void          BootFlashUserInterface(FlashOp ee, unsigned int dwPos, unsigned int dwExtent);
 static void          setBiosJob(const unsigned char *data, unsigned int size, bool askConfirm);
+static void          setTSOPJob(const unsigned char *data, unsigned int size);
 static bool          FlashPrintResult(void);
 static void          blockExecuteFlashJob(void);
 
@@ -170,6 +171,9 @@ static bool FlashPrintResult(void) {
             sprintf(string, "%s", "Active flash bank does not contain XBlast OS image.\n           Not saving.");
             isError = true;
             break;
+        case FlashErrorcodes_BankSwitchFailed:
+            sprintf(string, "%s", "Cannot switch TSOP banks. Nothing was flashed.");
+            break;
         case FlashErrorcodes_UndefinedError:
         default:
             sprintf(string, "Unknown error! Congrats, you're not supposed to be here. code = %d\n", res);
@@ -231,6 +235,8 @@ static void setBiosJob(const unsigned char *data, unsigned int size, bool askCon
     flashProgress.flashErrorCode = FlashErrorcodes_UserAbort;
     flashProgress.currentFlashOp = FlashOp_Error;
     char *stringTemp;
+
+    mustRestart = false;
 
     // Check bios data for obvious issues
     bool  pass = true;
@@ -309,20 +315,66 @@ static void setBiosJob(const unsigned char *data, unsigned int size, bool askCon
             }
 
             if (askConfirm == false || ConfirmDialog(stringTemp, 1) == false) {
+                switchOSBank(currentFlashBank); // Goes back to the OS bank once done
                 flashProgress = Flash_XBlastUserBankFlash(data, size, 0, currentFlashBank);
             } else {
                 Flash_forceUserAbort();
             }
         }
+    } else if (isXBlastOnTSOP()) {
+        setTSOPJob(data, size);
     } else // If no XBlast mod
     {
-        if (askConfirm == false || ConfirmDialog("Confirm flash active bank?", 1) == false) {
+        // This can be the TSOP. Always ask, a failed flash could leave the console unable to boot.
+        if (ConfirmDialog("Confirm flash active bank?", 1) == false) {
             mustRestart   = true;
             flashProgress = Flash_SimpleBIOSBankFlash(data, size, 0);
         } else {
             Flash_forceUserAbort();
         }
     }
+}
+
+// Running from TSOP with a XBlast mod installed. Always ask for confirmation.
+static void setTSOPJob(const unsigned char *data, unsigned int size) {
+    FlashBank target   = FlashBank_FullTSOPBank;
+    char     *question = "Confirm TSOP (whole)?";
+
+    if (LPCmodSettings.OSsettings.TSOPcontrol) {
+        bool verified;
+        target = currentFlashBank;
+
+        printk("\n               Checking TSOP banks...");
+        FlashErrorcodes result = Flash_checkTSOPBanks(target, &verified);
+        if (result != FlashErrorcodes_NoError) {
+            Flash_forceError(result);
+            return;
+        }
+
+        if (verified == false && ConfirmDialog("Both TSOP banks are the same.\n\2Can't check bank switching.\n\2BIOS in use may be replaced!", 1)) {
+            Flash_forceUserAbort();
+            return;
+        }
+        question = (target == FlashBank_SplitTSOP0Bank) ? "Confirm TSOP bank0(512KB)?" : "Confirm TSOP bank1(512KB)?";
+    } else {
+        LPCMod_ReadIO(NULL);
+        if (GenPurposeIOs.A19BufEn) {
+            setTSOPBootBank(FlashBank_FullTSOPBank); // Still split from boot. Release it to reach the whole chip.
+        }
+    }
+
+    if (ConfirmDialog(question, 1)) {
+        Flash_forceUserAbort();
+        return;
+    }
+
+    mustRestart = true;
+    if (target == FlashBank_FullTSOPBank) {
+        switchOSBank(FlashBank_OSBank);
+    } else {
+        driveTSOPBank(target);
+    }
+    Flash_XBlastUserBankFlash(data, size, 0, target);
 }
 
 static void blockExecuteFlashJob(void) {

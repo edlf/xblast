@@ -52,8 +52,11 @@ void                  LPCMod_WriteGenPurposeIOs(void);
 
 void                  quickboot(unsigned char bank);
 
+void                  selectFlashBank(FlashBank bank);
 void                  switchOSBank(FlashBank bank);
 void                  switchBootBank(FlashBank bank);
+void                  driveTSOPBank(FlashBank bank);
+void                  setTSOPBootBank(FlashBank bank);
 
 void                  WriteToIO(unsigned short address, unsigned char data);
 unsigned char         ReadFromIO(unsigned short address);
