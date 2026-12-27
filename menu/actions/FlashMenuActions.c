@@ -7,8 +7,6 @@
  *                                                                         *
  ***************************************************************************/
 #include "FlashMenuActions.h"
-#include "BootFATX.h"
-#include "BootIde.h"
 #include "FlashDriver.h"
 #include "FlashUi.h"
 #include "Gentoox.h"
@@ -17,129 +15,134 @@
 #include "TextMenu.h"
 #include "WebServerOps.h"
 #include "boot.h"
-#include "i2c.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
-#include "lib/time/timeManagement.h"
 #include "lpcmod_v1.h"
 #include "memory_layout.h"
+#include "menu/misc/DumpFile.h"
+#include "menu/misc/FileBrowser.h"
+#include "menu/misc/ProgressBar.h"
 #include "string.h"
 #include "video.h"
+#include "xblast/HardwareIdentifier.h"
 
 extern int  etherboot(void);
 
-static bool waitForDisc(const int cdromId, ISODisc *disc, int attempts) {
-    while (attempts-- > 0) {
-        if (ISOOpenDisc(cdromId, disc)) {
-            return true;
-        }
-        wait_ms(250);
-    }
-    return false;
+static bool isBiosSize(const uint32_t size) {
+    return size == 256 * 1024 || size == 512 * 1024 || size == 1024 * 1024;
 }
 
-// Ask for a disc if there isn't one that can be read in the drive.
-bool openFlashDisc(const int cdromId, ISODisc *disc) {
-    bool found;
+static void flashLoadedFile(unsigned char *buffer, const uint32_t size) {
+#ifdef FLASH
+    FlashFileFromBuffer(buffer, size, 1); // 1 to display confirmDialog
+#endif
+}
 
-    busyLED();
-    UiHeader("CD");
+static const FileBrowserType biosBrowser = {
+    .title          = "Flash menu",
+    .emptyText      = "No BIOS files or folders.",
+    .isMatchingSize = isBiosSize,
+    .useFile        = flashLoadedFile,
+};
 
-    // See if we already have a CDROM in the drive
-    // Try for 4 seconds - takes a while to 'spin up'.
-    I2CTransmitWord(0x10, 0x0c01); // close DVD tray
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("\n           Checking disc");
-    dots();
-    found = waitForDisc(cdromId, disc, 16);
+void flashFromHDD(void *unused) {
+    browseHDDFiles(&biosBrowser);
+}
 
-    if (!found) {
-        // Needs to be changed for non-xbox drives, which don't have an eject line
-        // Need to send ATA eject command.
-        I2CTransmitWord(0x10, 0x0c00); // eject DVD tray
-        cromwellWarning();
-        VIDEO_ATTR = 0xffeeeeff;
-        printk("\n           Please insert a data disc, then press 'A' (keyboard: Enter).\n           Press 'B' to cancel (keyboard: Esc).\n");
-        inputLED();
+void flashFromCD(void *cdromId) {
+    browseCDFiles(&biosBrowser, *(int *)cdromId);
+}
 
-        wait_ms(1000); // Wait for DVD to become responsive to inject command
-
-        while (cromwellLoop()) {
-            // Make button 'A' close the DVD tray
-            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) {
-                I2CTransmitWord(0x10, 0x0c01);
-                // May as well break here too incase the drive is
-                // a non-standard Xbox drive and can't report whether the
-                // tray is closing or not.
-                wait_ms(500);
-                break;
-            }
-
-            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
-                I2CTransmitWord(0x10, 0x0c01);
-                initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+// Make a bank readable. Flash_freeFlashFSM() goes back to the one in use.
+static bool switchToBank(const FlashBank bank) {
+    if (isXBlastOnLPC()) {
+        if (bank == FlashBank_NoBank) {
+            return false; // This value would mute the modchip
+        }
+        switchOSBank(bank);
+    } else if (isXBlastOnTSOP()) {
+        LPCMod_ReadIO(NULL);
+        if (bank != FlashBank_FullTSOPBank || GenPurposeIOs.A19BufEn) {
+            // Also finds out which bank to go back to.
+            bool verified;
+            if (Flash_checkTSOPBanks(bank == FlashBank_FullTSOPBank ? FlashBank_SplitTSOP0Bank : bank, &verified) != FlashErrorcodes_NoError) {
                 return false;
             }
-
-            // If the drive is closing, exit the loop.  This accounts
-            // for people pushing the drive shut or even pressing the eject
-            // button.
-            if (DVD_TRAY_STATE == DVD_CLOSING) {
-                wait_ms(500);
-                break;
-            }
-            wait_ms(10);
-        }
-
-        busyLED();
-        VIDEO_ATTR = 0xffc8c8c8;
-        printk("\n           Checking disc");
-        dots();
-        found = waitForDisc(cdromId, disc, 48);
-
-        if (!found) {
-            cromwellError();
-            printk("\n\n           No readable data disc found.\n");
-            FlashFooter();
-            return false;
+            driveTSOPBank(bank);
         }
     }
-
-    initialSetLED(LPCmodSettings.OSsettings.LEDColor);
     return true;
 }
 
-// Takes care of freeing buffer.
-static void flashLoadedFile(unsigned char *buffer, const uint32_t size, const bool loaded) {
-#ifdef FLASH
-    if (loaded) {
-        FlashFileFromBuffer(buffer, size, 1); // 1 to display confirmDialog
+// Returns the size of the bank, or 0 if it fails.
+static unsigned int readBank(const FlashBank bank, const unsigned char **data) {
+    FlashProgress progress;
+    unsigned int  size        = 0;
+    unsigned char lastPercent = 0;
+
+    if (Flash_getProgress().currentFlashOp != FlashOp_Idle || switchToBank(bank) == false) {
+        return 0;
+    }
+
+    progress = Flash_ReadBIOSBank(bank);
+    while (progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error) {
+        cromwellLoop();
+        for (int i = 0; i < 1024; i++) { // Each call reads a single byte at most
+            Flash_executeFlashFSM();
+        }
+        progress = Flash_getProgress();
+        if (progress.currentFlashOp == FlashOp_ReadInProgress && progress.progressInPercent != lastPercent) {
+            lastPercent = progress.progressInPercent;
+            DisplayProgressBar(lastPercent, 100, 0xffff00ff);
+        }
+    }
+    if (progress.currentFlashOp == FlashOp_Completed) {
+        size = getBiosBuffer(data);
+    }
+
+    Flash_freeFlashFSM();
+    return size;
+}
+
+static const char *getDumpName(const FlashBank bank) {
+    switch (bank) {
+    case FlashBank_512Bank:
+        return "bank0";
+    case FlashBank_256Bank:
+        return "bank1";
+    case FlashBank_OSBank:
+        return "bank2";
+    case FlashBank_FullTSOPBank:
+        return "tsop";
+    case FlashBank_SplitTSOP0Bank:
+        return "tsop0";
+    case FlashBank_SplitTSOP1Bank:
+        return "tsop1";
+    default:
+        return "bios";
+    }
+}
+
+void dumpBankToHDD(void *bank) {
+    const FlashBank      source = *(FlashBank *)bank;
+    const unsigned char *data;
+    unsigned int         size;
+
+    busyLED();
+    UiHeader("Dump BIOS to HDD");
+    VIDEO_ATTR = 0xffc8c8c8;
+    printk("\n           Reading flash...");
+    size = readBank(source, &data);
+    initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+
+    if (size != 0) {
+        saveDumpToHDD("bios", getDumpName(source), data, size);
     } else {
-        printk("\n\n\n\n\n           Loading BIOS failed");
-        dots();
-        cromwellError();
+        UiHeader("Error!!!");
+        printk("\n           Unable to read this bank.");
         UIFooter();
     }
-#endif
-    free(buffer);
-}
-
-void FlashBiosFromHDD(FATXPartition *partition, const DirEntry *file) {
-    FATXFILEINFO fileinfo;
-
-    memset(&fileinfo, 0, sizeof(fileinfo));
-    fileinfo.clusterId = file->start;
-    fileinfo.fileSize  = file->size;
-    fileinfo.buffer    = malloc(file->size);
-
-    flashLoadedFile(fileinfo.buffer, file->size, fileinfo.buffer != NULL && FATXLoadFromDisk(partition, &fileinfo));
-}
-
-void FlashBiosFromCD(const ISODisc *disc, const DirEntry *file) {
-    unsigned char *buffer = malloc(file->size);
-
-    flashLoadedFile(buffer, file->size, buffer != NULL && ISOReadFile(disc, file, buffer));
 }
 
 void enableNetflash(void *flashType) {

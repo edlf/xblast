@@ -7,13 +7,18 @@
  *                                                                         *
  ***************************************************************************/
 
+#include "FileBrowser.h"
 #include "BootFATX.h"
-#include "BootIde.h"
-#include "FlashMenuActions.h"
+#include "Gentoox.h"
+#include "LEDMenuActions.h"
 #include "MenuActions.h"
-#include "MenuInits.h"
 #include "boot.h"
 #include "cromwell.h"
+#include "i2c.h"
+#include "iso_fs.h"
+#include "lib/LPCMod/BootLPCMod.h"
+#include "lib/cromwell/cromSystem.h"
+#include "lib/time/timeManagement.h"
 #include "sortHelpers.h"
 #include "string.h"
 #include "video.h"
@@ -21,12 +26,13 @@
 #define MAX_ENTRIES 4096
 
 // Partition or disc, and folder currently shown. Only one can be browsed at a time.
-static FATXPartition *browsedPartition;
-static ISODisc       *browsedDisc;
-static char           browsedPath[256];
+static const FileBrowserType *browsedType;
+static FATXPartition         *browsedPartition;
+static ISODisc               *browsedDisc;
+static char                   browsedPath[256];
 
-static void           showMessage(const char *message) {
-    UiHeader("Flash menu");
+static void                   showMessage(const char *message) {
+    UiHeader(browsedType->title);
     printk("\n           %s\n", message);
     UIFooter();
 }
@@ -84,10 +90,6 @@ static void sortEntries(DirEntry *entries, int count) {
     }
 }
 
-static bool isBiosSize(uint32_t size) {
-    return size == 256 * 1024 || size == 512 * 1024 || size == 1024 * 1024;
-}
-
 // Also tells the user if it isn't.
 static bool isDiscStillThere(void) {
     if (browsedDisc != NULL && ISOIsSameDisc(browsedDisc) == false) {
@@ -97,16 +99,38 @@ static bool isDiscStillThere(void) {
     return true;
 }
 
-static void openFile(void *entry) {
+static void openFile(void *data) {
+    const DirEntry *file = data;
+    unsigned char  *buffer;
+    bool            loaded;
+
     if (isDiscStillThere() == false) {
         return;
     }
 
-    if (browsedDisc != NULL) {
-        FlashBiosFromCD(browsedDisc, entry);
-    } else {
-        FlashBiosFromHDD(browsedPartition, entry);
+    buffer = malloc(file->size);
+    if (buffer == NULL) {
+        showMessage("Not enough memory.");
+        return;
     }
+
+    if (browsedDisc != NULL) {
+        loaded = ISOReadFile(browsedDisc, file, buffer);
+    } else {
+        FATXFILEINFO fileinfo;
+        memset(&fileinfo, 0, sizeof(fileinfo));
+        fileinfo.clusterId = file->start;
+        fileinfo.fileSize  = file->size;
+        fileinfo.buffer    = buffer;
+        loaded             = FATXLoadFromDisk(browsedPartition, &fileinfo);
+    }
+
+    if (loaded) {
+        browsedType->useFile(buffer, file->size);
+    } else {
+        showMessage("Unable to read this file.");
+    }
+    free(buffer);
 }
 
 static void openFolder(void *entry);
@@ -139,9 +163,9 @@ static void browseFolder(const DirEntry *folder) {
         return;
     }
 
-    // Only keep folders and what can be a BIOS.
+    // Only keep folders and what can be used.
     for (int i = 0; i < count; i++) {
-        if (entries[i].isDirectory || isBiosSize(entries[i].size)) {
+        if (entries[i].isDirectory || browsedType->isMatchingSize(entries[i].size)) {
             entries[kept++] = entries[i];
         }
     }
@@ -171,7 +195,7 @@ static void browseFolder(const DirEntry *folder) {
         items[i].nextMenuItem     = (i < kept - 1) ? &items[i + 1] : NULL;
     }
     if (kept == 0) {
-        strcpy(items[0].szCaption, "No BIOS files or folders.");
+        strcpy(items[0].szCaption, browsedType->emptyText);
     }
 
     TextMenu(&menu, menu.firstMenuItem);
@@ -218,11 +242,11 @@ static void addDrive(TEXTMENU *menu, const char *caption) {
     TextMenuAddItem(menu, itemPtr);
 }
 
-// Only supports BIOS file fetch from Master HDD.
-void HDDFlashMenuDynamic(void *unused) {
+void browseHDDFiles(const FileBrowserType *type) {
     TEXTMENU      *menuPtr = calloc(1, sizeof(TEXTMENU));
     FATXPartition *partition;
 
+    browsedType = type;
     strcpy(menuPtr->szCaption, "HDD : select drive");
 
     addDrive(menuPtr, "C:");
@@ -243,14 +267,97 @@ void HDDFlashMenuDynamic(void *unused) {
     ResetDrawChildTextMenu(menuPtr);
 }
 
-void CDFlashMenuDynamic(void *cdromId) {
+static bool waitForDisc(const int cdromId, ISODisc *disc, int attempts) {
+    while (attempts-- > 0) {
+        if (ISOOpenDisc(cdromId, disc)) {
+            return true;
+        }
+        wait_ms(250);
+    }
+    return false;
+}
+
+// Ask for a disc if there isn't one that can be read in the drive.
+static bool openDisc(const int cdromId, ISODisc *disc) {
+    bool found;
+
+    busyLED();
+    UiHeader("CD");
+
+    // See if we already have a CDROM in the drive
+    // Try for 4 seconds - takes a while to 'spin up'.
+    I2CTransmitWord(0x10, 0x0c01); // close DVD tray
+    VIDEO_ATTR = 0xffc8c8c8;
+    printk("\n           Checking disc");
+    dots();
+    found = waitForDisc(cdromId, disc, 16);
+
+    if (!found) {
+        // Needs to be changed for non-xbox drives, which don't have an eject line
+        // Need to send ATA eject command.
+        I2CTransmitWord(0x10, 0x0c00); // eject DVD tray
+        cromwellWarning();
+        VIDEO_ATTR = 0xffeeeeff;
+        printk("\n           Please insert a data disc, then press 'A' (keyboard: Enter).\n           Press 'B' to cancel (keyboard: Esc).\n");
+        inputLED();
+
+        wait_ms(1000); // Wait for DVD to become responsive to inject command
+
+        while (cromwellLoop()) {
+            // Make button 'A' close the DVD tray
+            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) {
+                I2CTransmitWord(0x10, 0x0c01);
+                // May as well break here too incase the drive is
+                // a non-standard Xbox drive and can't report whether the
+                // tray is closing or not.
+                wait_ms(500);
+                break;
+            }
+
+            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
+                I2CTransmitWord(0x10, 0x0c01);
+                initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+                return false;
+            }
+
+            // If the drive is closing, exit the loop.  This accounts
+            // for people pushing the drive shut or even pressing the eject
+            // button.
+            if (DVD_TRAY_STATE == DVD_CLOSING) {
+                wait_ms(500);
+                break;
+            }
+            wait_ms(10);
+        }
+
+        busyLED();
+        VIDEO_ATTR = 0xffc8c8c8;
+        printk("\n           Checking disc");
+        dots();
+        found = waitForDisc(cdromId, disc, 48);
+
+        if (!found) {
+            cromwellError();
+            printk("\n\n           No readable data disc found.\n");
+            UIFooter();
+            initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+            return false;
+        }
+    }
+
+    initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+    return true;
+}
+
+void browseCDFiles(const FileBrowserType *type, const int cdromId) {
+    browsedType = type;
     browsedDisc = malloc(sizeof(ISODisc));
     if (browsedDisc == NULL) {
         showMessage("Not enough memory.");
         return;
     }
 
-    if (openFlashDisc(*(int *)cdromId, browsedDisc)) {
+    if (openDisc(cdromId, browsedDisc)) {
         strcpy(browsedPath, "CD:\\");
         browseFolder(&browsedDisc->root);
     }

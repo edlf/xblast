@@ -22,7 +22,7 @@ bool bruteForceFixEEprom(void);
 void confirmSaveToEEPROMChip(void *ignored);
 void editMACAddress(void *ignored);
 
-void restoreEEPROMFromFile(void *fname);
+void restoreEEPROMFromFile(void *unused);
 
 int  updateEEPROMEditBufferFromInputBuffer(unsigned char *buffer, unsigned int size, bool verbose);
 

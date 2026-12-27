@@ -52,9 +52,9 @@ FlashProgress         Flash_getProgress(void);
 // Read flash device info. Returns immediately
 FlashProgress         Flash_ReadDeviceInfo(const OBJECT_FLASH **const output);
 
-// Initiates a read operation. Call regularly after to get operation state
+// Initiates a read operation of the bank, that must already be selected. Call regularly after to get operation state
 FlashProgress         Flash_ReadBIOSBank(FlashBank bank);
-// Call once read is over
+// Call once read is over, before Flash_freeFlashFSM(). The buffer stays valid until the next flash operation.
 unsigned int          getBiosBuffer(const unsigned char **const output);
 
 // Write calls

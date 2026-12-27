@@ -19,6 +19,7 @@
 #include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
 #include "menu/misc/ConfirmDialog.h"
+#include "menu/misc/DumpFile.h"
 #include "menu/misc/ProgressBar.h"
 #include "string.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
@@ -81,6 +82,11 @@ void eraseEEPromFromFlash(void *ignored) {
     UIFooter();
 }
 #endif
+
+// What is in the chip, without the changes that aren't saved yet.
+void dumpEEPROMToHDD(void *ignored) {
+    saveDumpToHDD("eeproms", "eeprom", (const unsigned char *)&origEeprom, sizeof(EEPROMDATA));
+}
 
 void warningDisplayEepromEditMenu(void *ignored) {
     if (ConfirmDialog("Use these tools at your own risk!", 1)) {

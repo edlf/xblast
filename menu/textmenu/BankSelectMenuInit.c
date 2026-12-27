@@ -133,7 +133,8 @@ void BankSelectDynamic(void *bank) {
             selectFlashBank(target);
         } else {
             strcpy(menuPtr->szCaption, "Flash menu : TSOP");
-            selectFlashBank(FlashBank_FullTSOPBank);
+            target = FlashBank_FullTSOPBank;
+            selectFlashBank(target);
         }
     } else {
         strcpy(menuPtr->szCaption, "Flash menu : Unknown device");
@@ -144,7 +145,7 @@ void BankSelectDynamic(void *bank) {
     if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
         itemPtr = calloc(1, sizeof(TEXTMENUITEM));
         sprintf(itemPtr->szCaption, "HDD");
-        itemPtr->functionPtr = HDDFlashMenuDynamic;
+        itemPtr->functionPtr = flashFromHDD;
         TextMenuAddItem(menuPtr, itemPtr);
     }
 
@@ -162,7 +163,7 @@ void BankSelectDynamic(void *bank) {
         if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi) {
             itemPtr = calloc(1, sizeof(TEXTMENUITEM));
             sprintf(itemPtr->szCaption, "CD");
-            itemPtr->functionPtr             = CDFlashMenuDynamic;
+            itemPtr->functionPtr             = flashFromCD;
             itemPtr->functionDataPtr         = malloc(sizeof(int));
             *(int *)itemPtr->functionDataPtr = i;
             itemPtr->dataPtrAlloc            = true;
@@ -178,6 +179,17 @@ void BankSelectDynamic(void *bank) {
     itemPtr->functionDataPtr = NULL;
     TextMenuAddItem(menuPtr, itemPtr);
 #endif
+
+    // The other way around: flash to file.
+    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
+        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+        strcpy(itemPtr->szCaption, "Dump BIOS to HDD");
+        itemPtr->functionPtr                   = dumpBankToHDD;
+        itemPtr->functionDataPtr               = malloc(sizeof(FlashBank));
+        *(FlashBank *)itemPtr->functionDataPtr = target;
+        itemPtr->dataPtrAlloc                  = true;
+        TextMenuAddItem(menuPtr, itemPtr);
+    }
 
     ResetDrawChildTextMenu(menuPtr);
 }

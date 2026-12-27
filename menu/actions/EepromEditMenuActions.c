@@ -7,7 +7,6 @@
  *                                                                         *
  ***************************************************************************/
 #include "EepromEditMenuActions.h"
-#include "BootFATX.h"
 #include "MenuActions.h"
 #include "ToolsMenuActions.h"
 #include "boot.h"
@@ -15,6 +14,7 @@
 #include "lib/cromwell/cromString.h"
 #include "lpcmod_v1.h"
 #include "menu/misc/ConfirmDialog.h"
+#include "menu/misc/FileBrowser.h"
 #include "menu/misc/OnScreenKeyboard.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
@@ -211,23 +211,25 @@ void editMACAddress(void *ignored) {
     }
 }
 
-void restoreEEPROMFromFile(void *fname) {
-    int            res;
-    FATXFILEINFO   fileinfo;
-    FATXPartition *partition;
+static bool isEEPROMSize(const uint32_t size) {
+    return size == sizeof(EEPROMDATA);
+}
 
-    partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
-
-    res       = LoadFATXFile(partition, fname, &fileinfo);
-    CloseFATXPartition(partition);
-    UiHeader("Load EEPROM image from HDD");
-    if (res) {
-        updateEEPROMEditBufferFromInputBuffer(fileinfo.buffer, fileinfo.fileSize, true);
-        free(fileinfo.buffer);
-    } else {
-        printk("\n\n           Error!\n           File read error.");
-    }
+static void useEEPROMFile(unsigned char *buffer, const uint32_t size) {
+    UiHeader("Load EEPROM image from file");
+    updateEEPROMEditBufferFromInputBuffer(buffer, size, true);
     UIFooter();
+}
+
+void restoreEEPROMFromFile(void *unused) {
+    static const FileBrowserType eepromBrowser = {
+        .title          = "Restore EEPROM",
+        .emptyText      = "No EEPROM files or folders.",
+        .isMatchingSize = isEEPROMSize,
+        .useFile        = useEEPROMFile,
+    };
+
+    browseHDDFiles(&eepromBrowser);
 }
 
 int updateEEPROMEditBufferFromInputBuffer(unsigned char *buffer, unsigned int size, bool verbose) {

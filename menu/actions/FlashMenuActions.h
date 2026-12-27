@@ -7,12 +7,9 @@
  *                                                                         *
  ***************************************************************************/
 
-#include "BootFATX.h"
-#include "iso_fs.h"
-
-bool openFlashDisc(const int cdromId, ISODisc *disc);
-void FlashBiosFromHDD(FATXPartition *partition, const DirEntry *file);
-void FlashBiosFromCD(const ISODisc *disc, const DirEntry *file);
+void flashFromHDD(void *unused);
+void flashFromCD(void *cdromId);
+void dumpBankToHDD(void *bank);
 
 void enableNetflash(void *flashType);
 void enableWebupdate(void *whatever);

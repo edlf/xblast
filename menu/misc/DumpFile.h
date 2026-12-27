@@ -1,0 +1,16 @@
+/***************************************************************************
+ *                                                                         *
+ *   This program is free software; you can redistribute it and/or modify  *
+ *   it under the terms of the GNU General Public License as published by  *
+ *   the Free Software Foundation; either version 2 of the License, or     *
+ *   (at your option) any later version.                                   *
+ *                                                                         *
+ ***************************************************************************/
+
+#ifndef MENU_MISC_DUMPFILE_H_
+#define MENU_MISC_DUMPFILE_H_
+
+// Save data as E:\XBlast\<folder>\<name>_<number>.bin and show the result. Existing files are never replaced.
+void saveDumpToHDD(char *folder, const char *name, const unsigned char *data, const unsigned int size);
+
+#endif /* MENU_MISC_DUMPFILE_H_ */

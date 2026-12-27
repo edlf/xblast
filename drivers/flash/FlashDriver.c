@@ -49,12 +49,14 @@ static EraseSequenceMethod   eraseSequenceMethod;
 static unsigned int          eraseBusyCount;
 static bool                  firstEraseTry;
 static bool                  chipEraseAllowed;
+static bool                  readSizeIsGuess; // Unknown flash device. Mirrored copies are removed once read.
 
 
 static FlashErrorcodes       Flash_WriteBios(const unsigned char *buf, unsigned int size, unsigned int offset, FlashBank flashBank);
 static unsigned int          getBankSize(FlashBank flashBank);
 static FlashErrorcodes       checkImageSize(unsigned int size, FlashBank flashBank);
 static void                  mirrorimage(FlashBank flashBank);
+static void                  removeMirroredCopies(void);
 static FlashErrorcodes       validateOSImage(const unsigned char *inBuf, unsigned int size);
 static void                  evaluateReadBackRange(void);
 static struct BiosIdentifier getBiosIdentifierFromBuffer(const unsigned char *buf, unsigned int size);
@@ -222,6 +224,9 @@ void Flash_executeFlashFSM(void) {
                 currentAddr = 0;
                 if (currentFlashTask == FlashTask_ReadBios) {
                     debugSPIPrint(DEBUG_FLASH_DRIVER, "Read BIOS completed.\n");
+                    if (readSizeIsGuess) {
+                        removeMirroredCopies();
+                    }
                     currentFlashOp = FlashOp_Completed;
                 } else if (currentFlashTask == FlashTask_ReadSettings) {
                     debugSPIPrint(DEBUG_FLASH_DRIVER, "Read Settings completed.\n");
@@ -312,28 +317,15 @@ FlashProgress Flash_ReadDeviceInfo(const OBJECT_FLASH **const output) {
 FlashProgress Flash_ReadBIOSBank(FlashBank bank) {
     if (currentFlashOp == FlashOp_Idle) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Flash FSM idle.\n");
-        if (FlashLowLevel_ReadDevice()) {
-            currentFlashOp   = FlashOp_PendingOp;
-            currentFlashTask = FlashTask_ReadBios;
+        // A write protected device can't be identified, but it can be read.
+        const bool isKnown   = FlashLowLevel_ReadDevice();
+        const bool wholeChip = bank == FlashBank_FullTSOPBank || bank == FlashBank_NoBank;
 
-
-            // TODO: BFD - correct read size for XBlast bank sizes.
-            switch (bank) {
-            case FlashBank_OSBank:
-            case FlashBank_256Bank:
-                biosBufferSize = ImageSize256KB;
-                break;
-            case FlashBank_512Bank:
-            case FlashBank_SplitTSOP0Bank:
-            case FlashBank_SplitTSOP1Bank:
-                biosBufferSize = ImageSize512KB;
-                break;
-            default:
-                biosBufferSize = flashDevice.flashType.m_dwLengthInBytes;
-                break;
-            }
-            startingOffset = 0;
-        }
+        readSizeIsGuess      = wholeChip && isKnown == false;
+        biosBufferSize       = readSizeIsGuess ? sizeof(biosBuffer) : getBankSize(bank);
+        startingOffset       = 0;
+        currentFlashOp       = FlashOp_PendingOp;
+        currentFlashTask     = FlashTask_ReadBios;
     }
 
     return Flash_getProgress();
@@ -639,6 +631,13 @@ static void mirrorimage(FlashBank flashBank) {
         memcpy(biosBuffer + biosBufferSize, biosBuffer, biosBufferSize);
         biosBufferSize += biosBufferSize;
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Mirroring image to fill size. NewSize=%u\n", biosBufferSize);
+    }
+}
+
+// A small chip shows up several times in the 1MB that was read. Only keep what is unique.
+static void removeMirroredCopies(void) {
+    while (biosBufferSize > ImageSize256KB && memcmp(biosBuffer, biosBuffer + biosBufferSize / 2, biosBufferSize / 2) == 0) {
+        biosBufferSize /= 2;
     }
 }
 

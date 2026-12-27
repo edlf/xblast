@@ -89,6 +89,11 @@ bool FlashLowLevel_ReadDevice(void) {
         } else {
             // Tried both method. No device found.
             debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Device not found...\n");
+            // It can still be read. Leave ID mode, and don't keep the 28xxx protocol: on a write protected chip,
+            // the status it reads is BIOS data and the device could look busy forever.
+            is28xxxProtocol = false;
+            _29xxxResetFlashICStateMachine();
+            _28xxxResetFlashICStateMachine();
             return false;
         }
     }
