@@ -282,7 +282,7 @@ struct http_state {
 #endif /* LWIP_HTTPD_POST_MANUAL_WND */
 #endif /* LWIP_HTTPD_SUPPORT_POST*/
 
-  s8_t boundaryKey[70];
+  s8_t boundaryKey[73]; /* "--", up to 70 characters and the terminator */
 
   u8_t * post_data_start;
   u32_t post_data_len;
@@ -2681,6 +2681,13 @@ err_t httpd_post_begin(void *connection, const char *uri, const char *http_reque
     bool beginKey = false;
     u16_t i;
 
+    if(content_len < 0 || (unsigned int)content_len > sizeof(postBuf))
+    {
+        LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("POST data too big: %u bytes\n", content_len));
+        strcpy(response_uri, "/fail.html");
+        return ERR_VAL;
+    }
+
     for(i = 0; i < http_request_len; i++)
     {
         if(beginKey == false)
@@ -2699,7 +2706,7 @@ err_t httpd_post_begin(void *connection, const char *uri, const char *http_reque
         else
         {
             char temp = http_request[i];
-            if(isdigit(temp) || isalpha(temp) || temp == '-')
+            if((isdigit(temp) || isalpha(temp) || temp == '-') && keyLength < sizeof(boundaryKey) - 1)
             {
                 boundaryKey[keyLength++] = http_request[i];
             }
@@ -2712,7 +2719,7 @@ err_t httpd_post_begin(void *connection, const char *uri, const char *http_reque
     boundaryKey[keyLength] = '\0';
 
 
-    memset(hs->boundaryKey, 0x00, 70);
+    memset(hs->boundaryKey, 0x00, sizeof(hs->boundaryKey));
     if(boundaryKey > 0)
     {
         strcpy((char*) hs->boundaryKey, "--");
@@ -2741,6 +2748,12 @@ err_t httpd_post_receive_data(void *connection, struct pbuf *p)
 
     while(q != NULL)
     {
+      if(q->len > sizeof(postBuf) - hs->post_data_len)
+      {
+          /* More than what Content-Length announced */
+          pbuf_free(p);
+          return ERR_VAL;
+      }
       MEMCPY(hs->post_data_start + hs->post_data_len, q->payload, q->len);
       LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Receiving POST data. PBUF contains %u bytes\n", q->len));
       hs->post_data_len += q->len;
@@ -2789,7 +2802,11 @@ void httpd_post_finished(void *connection, char *response_uri, u16_t response_ur
 
     if (hs->post_data_start != NULL)
     {
-        for(i = 0; i < (hs->post_data_len - strlen((char*) hs->boundaryKey)); i++)
+        /* Without a complete body (connection lost) there is nothing to look for */
+        const unsigned int boundaryLength = strlen((char*) hs->boundaryKey);
+        const unsigned int searchLength = (boundaryLength > 0 && hs->post_data_len > boundaryLength) ? hs->post_data_len - boundaryLength : 0;
+
+        for(i = 0; i < searchLength; i++)
         {
             boundaryDetected = false;
             if(strncmp((char*) hs->post_data_start + i, (char*) hs->boundaryKey, strlen((char*) hs->boundaryKey)) == false)
@@ -2839,7 +2856,7 @@ void httpd_post_finished(void *connection, char *response_uri, u16_t response_ur
             case BufParseState_GetBiosName:
                 if(boundaryDetected)
                  {
-                    if(strncmp((char*) hs->post_data_start + (i - strlen((char*) hs->boundaryKey) - 1), CRLF, strlen(CRLF)) == false)
+                    if(biosNameSize >= strlen(CRLF) && strncmp((char*) hs->post_data_start + (i - strlen((char*) hs->boundaryKey) - 1), CRLF, strlen(CRLF)) == false)
                     {
                         biosNameSize -= strlen(CRLF);
                     }
@@ -2952,7 +2969,7 @@ void httpd_post_finished(void *connection, char *response_uri, u16_t response_ur
             killHttpd = true;
             break;
         case WebServerOps_HDD1Lock:
-            if(hs->post_data_len != 256)
+            if(biosSize != 256)
             {
                 invalidFile = true;
                 break;

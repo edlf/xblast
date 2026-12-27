@@ -72,7 +72,7 @@ bool editIPfield(unsigned char *addr) {
     bool result = false;
 
     sprintf(tempStringIP, "%u.%u.%u.%u", addr[0], addr[1], addr[2], addr[3]);
-    OnScreenKeyboard(tempStringIP, 16, 3, IP_KEYPAD);
+    OnScreenKeyboard(tempStringIP, sizeof(tempStringIP) - 1, 3, IP_KEYPAD);
     result = assertCorrectIPString(addr, tempStringIP);
 
     return result;
@@ -92,6 +92,9 @@ bool assertCorrectIPString(unsigned char *out, char *in) {
     unsigned char byteOffset = 0, cursorPos = 0, tempAddr[4], countDots = 0, lastDotPos;
     bool          result = false; // Assume not OK.
     while (in[cursorPos] != '\0') {
+        if (byteOffset >= 4 && in[cursorPos] == '.') { // Too many fields
+            return false;
+        }
 
         if (cursorPos == 0 && in[cursorPos] != '.') // First byte doesn't have a '.' in before.
             tempAddr[byteOffset++] = (unsigned char)myAtoi(in);

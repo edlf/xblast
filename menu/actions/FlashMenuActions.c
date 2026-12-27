@@ -36,6 +36,9 @@ int        BootLoadFlashCD(const int cdromId) {
     int            imageFound = 0;
     unsigned char *fileBuf;
     fileBuf = (unsigned char *)malloc(1024 * 1024);
+    if (fileBuf == NULL) {
+        return 0;
+    }
     memset(fileBuf, 0x0, 1024 * 1024);
 
     // See if we already have a CDROM in the drive
@@ -109,6 +112,7 @@ int        BootLoadFlashCD(const int cdromId) {
         cromwellError();
         printk("\n\n           Could not find the image.bin file.\n");
         FlashFooter();
+        free(fileBuf);
         return 0;
     }
 
@@ -120,28 +124,34 @@ int        BootLoadFlashCD(const int cdromId) {
     // Read in a full 1MB bios (read will be truncated if the file is not this big).
     imageSize = BootIso9660GetFile(cdromId, "/image.bin", fileBuf, 1024 * 1024);
 
-    if (imageSize < 0) { // It's not there
+    if (imageSize <= 0) { // It's not there, or not readable
         cromwellWarning();
         printk("           image.bin not found on CD.\n");
         wait_ms(2000);
         inputLED();
+        free(fileBuf);
         return 0;
     }
 
     FlashFileFromBuffer(fileBuf, imageSize, 1);
+    free(fileBuf);
     return 0;
 }
 
 void FlashBiosFromHDD(void *fname) {
 #ifdef FLASH
+    const unsigned int maxBiosSize = 1024 * 1024;
     int            res;
     unsigned char *fileBuf;
     FATXFILEINFO   fileinfo;
     FATXPartition *partition;
 
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
-    fileBuf   = (unsigned char *)malloc(1024 * 1024); // 1MB buffer(max BIOS size)
-    memset(fileBuf, 0x00, 1024 * 1024);               // Fill with 0.
+    fileBuf   = (unsigned char *)malloc(maxBiosSize); // 1MB buffer(max BIOS size)
+    if (fileBuf == NULL) {
+        goto jumpToEnd;
+    }
+    memset(fileBuf, 0x00, maxBiosSize);               // Fill with 0.
 
     // res = LoadFATXFilefixed(partition, fname, &fileinfo, (char*)0x100000);
     res = LoadFATXFile(partition, fname, &fileinfo);
@@ -149,6 +159,16 @@ void FlashBiosFromHDD(void *fname) {
         printk("\n\n\n\n\n           Loading BIOS failed");
         dots();
         cromwellError();
+        free(fileBuf);
+        goto jumpToEnd;
+    }
+    if (fileinfo.fileSize > maxBiosSize) {
+        printk("\n\n\n\n\n           BIOS file is too big, maximum is 1MB");
+        dots();
+        cromwellError();
+        free(fileinfo.buffer);
+        free(fileBuf);
+        UIFooter();
         goto jumpToEnd;
     }
     memcpy(fileBuf, fileinfo.buffer, fileinfo.fileSize);

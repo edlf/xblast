@@ -405,7 +405,7 @@ unsigned char generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out) {
                 currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
                 currentChangeEntry->eepromModItem = EEPROMModItem_XBERegion;
                 currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", Gameregiontext[origGameRegion], Gameregiontext[gameRegion]);
+                sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", getGameRegionText(origGameRegion), getGameRegionText(gameRegion));
 
                 putNewChangeInList(&eepromChangeList, currentChangeEntry);
             }
@@ -543,7 +543,7 @@ unsigned char generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out) {
                     currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
                     currentChangeEntry->eepromModItem = EEPROMModItem_DVDPlaybackKitZone;
                     currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", DVDregiontext[origEeprom.DVDPlaybackKitZone[0]], DVDregiontext[eeprom.DVDPlaybackKitZone[0]]);
+                    sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", getDVDRegionText(origEeprom.DVDPlaybackKitZone[0]), getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
 
                     putNewChangeInList(&eepromChangeList, currentChangeEntry);
                 }
@@ -586,10 +586,17 @@ static void putNewChangeInList(EEPROMChangeList *list, EEPROMChangeEntry_t *chan
 }
 
 const char *getGameRegionText(EEPROM_XBERegion gameRegion) {
+    // The value may come straight from a blank or corrupt EEPROM
+    if ((unsigned int)gameRegion >= sizeof(Gameregiontext) / sizeof(Gameregiontext[0])) {
+        return Gameregiontext[EEPROM_XBERegionInvalid];
+    }
     return Gameregiontext[gameRegion];
 }
 
 const char *getDVDRegionText(EEPROM_DVDRegion dvdRegion) {
+    if ((unsigned int)dvdRegion >= sizeof(DVDregiontext) / sizeof(DVDregiontext[0])) {
+        return "Unknown";
+    }
     return DVDregiontext[dvdRegion];
 }
 

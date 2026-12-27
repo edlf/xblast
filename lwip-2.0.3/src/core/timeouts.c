@@ -175,6 +175,12 @@ cyclic_timer(void *arg)
 void sys_timeouts_init(void)
 {
   size_t i;
+  /* XBlast calls lwip_init() again every time the network is started. memp_init() just
+     took back all the entries of the previous list. */
+  next_timeout = NULL;
+#if LWIP_TCP
+  tcpip_tcp_timer_active = 0;
+#endif /* LWIP_TCP */
   /* tcp_tmr() at index 0 is started on demand */
   for (i = (LWIP_TCP ? 1 : 0); i < LWIP_ARRAYSIZE(lwip_cyclic_timers); i++) {
     /* we have to cast via size_t to get rid of const warning

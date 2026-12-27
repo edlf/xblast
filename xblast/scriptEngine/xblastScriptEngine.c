@@ -164,7 +164,7 @@ int  decodeArgument(char *inputArg, int *outNum, char **string, _variableList *v
 
 void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *param) {
     int               i, j;
-    int               arithAccumulator;
+    int               arithAccumulator = 0;
     bool              accumulatorInUse;
     int               arithOpInLine;
     _labelList        labelList;
@@ -187,7 +187,7 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
     } argumentList[5];
 #define MAXINSTRUCTIONLENGTH 100
     char compareBuf[MAXINSTRUCTIONLENGTH]; // 100 character long seems acceptable
-    char tempBuf[50];
+    char tempBuf[MAXINSTRUCTIONLENGTH]; // An argument can be as long as the line
 
     for (i = 0; i < 5; i++) {
         argumentList[i].exist = false;
@@ -273,6 +273,7 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                 free(argumentList[i].text);
                 argumentList[i].text = NULL;
             }
+            argumentList[i].type = ARGTYPE_UNKNOWN;
         }
         tempPtr = 0;
 
@@ -324,7 +325,7 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                 if (argumentList[i].type == ARGTYPE_FUNCTION) { // positive match with a functionCall
                     switch (argumentList[i].value) {
                     case FUNCTION_IF:
-                        if (!argumentList[i + 1].exist || !argumentList[i + 2].exist || !argumentList[i + 3].exist) {
+                        if (i > 1 || !argumentList[i + 1].exist || !argumentList[i + 2].exist || !argumentList[i + 3].exist) {
                             // printf("\nRuntime execution error. Missing argument in IF statement!");
                             goto endExecution;
                         }
@@ -336,6 +337,9 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                                 if (ifEntry->next != NULL)
                                     ifEntry = ifEntry->next;
                             }
+                        }
+                        if (ifEntry == NULL) {
+                            goto endExecution;
                         }
                         ifEntry->validAssertion = ifFunction(argumentList[i + 1].value, argumentList[i + 2].value, argumentList[i + 3].value); // Will be 1 if IF condition is valid.
                         if (!ifEntry->validAssertion) {                                                                                        // Condition in IF statement was not met
@@ -361,12 +365,19 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                                     ifEntry = ifEntry->next;
                             }
                         }
+                        if (ifEntry == NULL) {
+                            goto endExecution;
+                        }
                         if (ifEntry->validAssertion) {
                             stringStartPtr = ifEntry->endifPosition; // Go to ENDIF
                             stringStopPtr  = stringStartPtr;
                         }
                         break;
                     case FUNCTION_ENDIF:
+                        ifEntry = ifStatementList.first;
+                        if (ifEntry == NULL) {
+                            goto endExecution;
+                        }
                         for (j = 0; j < ifStatementList.count; j++) {
                             if (ifEntry->endifPosition == stringStartPtr) {
                                 break;
@@ -378,7 +389,7 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                         ifEntry->validAssertion = false;
                         break;
                     case FUNCTION_GOTO:
-                        if (i == 0 && argumentList[1].exist) {
+                        if (i == 0 && argumentList[1].exist && argumentList[1].text != NULL) {
                             labelEntry = labelList.first;
                             for (j = 0; j < labelList.count; j++) {
                                 if (!strcmp(argumentList[1].text, labelEntry->name)) {
@@ -481,7 +492,7 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                         //}
                         break;
                     case FUNCTION_VAR:
-                        if (i == 0 && argumentList[1].exist) {
+                        if (i == 0 && argumentList[1].exist && argumentList[1].text != NULL) {
                             if (argumentList[3].exist) {
                                 variableFunction(argumentList[1].text, argumentList[3].value, &variableList, false);
                                 // printf("\nNew variable: %s = %u", argumentList[1].text, argumentList[3].value);
@@ -562,9 +573,15 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                                     arithAccumulator *= argumentList[i].value;
                                     break;
                                 case OPTYPE_DIVIDE:
+                                    if (arithAccumulator == 0) { // The CPU exception would hang the console
+                                        goto endExecution;
+                                    }
                                     arithAccumulator = argumentList[i].value / arithAccumulator;
                                     break;
                                 case OPTYPE_MOD:
+                                    if (arithAccumulator == 0) {
+                                        goto endExecution;
+                                    }
                                     arithAccumulator = argumentList[i].value % arithAccumulator;
                                     break;
                                 case OPTYPE_SHIFTUP:
@@ -598,9 +615,15 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                                 arithAccumulator *= argumentList[i].value;
                                 break;
                             case OPTYPE_DIVIDE:
+                                if (argumentList[i].value == 0) {
+                                    goto endExecution;
+                                }
                                 arithAccumulator /= argumentList[i].value;
                                 break;
                             case OPTYPE_MOD:
+                                if (arithAccumulator == 0) {
+                                    goto endExecution;
+                                }
                                 arithAccumulator = argumentList[i].value % arithAccumulator;
                                 break;
                             case OPTYPE_SHIFTUP:
@@ -627,6 +650,13 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
 
 endExecution:
     // printk("\n     endExecution reached");
+    // Text of the last line that was executed
+    for (i = 0; i < 5; i++) {
+        if (argumentList[i].type == ARGTYPE_STRING) {
+            free(argumentList[i].text);
+        }
+    }
+
     // Flush Variable list
     for (i = 0; i < variableList.count; i++) {
         if (variableList.first == NULL)
@@ -727,7 +757,7 @@ bool variableFunction(char *name, int initValue, _variableList *variableList, bo
 }
 
 void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *labelList) {
-    int  stringStartPtr = 0, stringStopPtr = 0;
+    int  stringStartPtr = 0, stringStopPtr = 0, lineLength;
     char compareBuf[100];
     while (stringStopPtr < fileSize) {                                    // We stay in file
         while (file[stringStopPtr] != '\n' && stringStopPtr < fileSize) { // While we don't hit a new line and still in file
@@ -736,9 +766,13 @@ void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *
         if (file[stringStartPtr] == '$') { // Label identifier detected
             // stringStartPtr is now a beginning of the line and stringStopPtr is at the end of it.
             // Copy line in compareBuf.
-            strncpy(compareBuf, (char *)&file[stringStartPtr], stringStopPtr - stringStartPtr);
+            lineLength = stringStopPtr - stringStartPtr;
+            if (lineLength > sizeof(compareBuf) - 1) {
+                lineLength = sizeof(compareBuf) - 1;
+            }
+            strncpy(compareBuf, (char *)&file[stringStartPtr], lineLength);
             // Manually append terminating character at the end of the string
-            compareBuf[stringStopPtr - stringStartPtr] = '\0';
+            compareBuf[lineLength] = '\0';
             // if(compareBuf[0] != '\0')
             // printk("\n       %s", compareBuf); //debug, print the whole file line by line.
 
@@ -752,7 +786,7 @@ void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *
 
 bool parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifStatementList *ifStatementList) {
     int               stringStartPtr = 0, stringStopPtr = 0, stringTempPtr;
-    char              compareBuf[6];
+    char              compareBuf[7]; // 6 characters + terminator
     ifStatementEntry *newEntry;
     while (stringStopPtr < fileSize) {                                    // We stay in file
         while (file[stringStopPtr] != '\n' && stringStopPtr < fileSize) { // While we don't hit a new line and still in file
@@ -1078,7 +1112,7 @@ int trimScript(unsigned char **file, unsigned int fileSize) {
     // Linked list of individual lines of text without space,
     // terminating with either new line character or terminating character for last line.
     typedef struct segment {
-        char            lineBuf[100];
+        char            lineBuf[MAXINSTRUCTIONLENGTH + 1];
         struct segment *nextSegment;
     } segment;
 
@@ -1121,7 +1155,8 @@ int trimScript(unsigned char **file, unsigned int fileSize) {
         tempPtr          = 0;
         insideTextString = false;
         // While we don't hit end of line or comment identifier
-        while (linePtr < (stringStopPtr - CRdetected) && (*file)[linePtr] != '#') {
+        // Lines of MAXINSTRUCTIONLENGTH characters and up are refused by runScript, no need to keep the rest.
+        while (linePtr < (stringStopPtr - CRdetected) && (*file)[linePtr] != '#' && tempPtr < MAXINSTRUCTIONLENGTH) {
             if ((*file)[linePtr] == '\"')
                 insideTextString = !insideTextString;
             if (((*file)[linePtr] != ' ' && (*file)[linePtr] != '\t') || insideTextString) {
@@ -1138,6 +1173,11 @@ int trimScript(unsigned char **file, unsigned int fileSize) {
         currentSegment->lineBuf[tempPtr] = '\n';
         // Move on to new line in the original buffer.
         stringStartPtr                   = ++stringStopPtr;
+    }
+
+    // Nothing but comments and empty lines
+    if (firstSegment == NULL) {
+        return 0;
     }
 
     // All lines of the files have been copied in linked list

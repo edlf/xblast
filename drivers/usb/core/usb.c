@@ -348,7 +348,6 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id)
             //usbprintk("ProductID mismatch: Listed Product:0x%04X  Device Product:0x%04X\n", id->idProduct, dev->descriptor.idProduct);
             continue;
         }
-#if 0
         /* No need to test id->bcdDevice_lo != 0, since 0 is never
            greater than any unsigned number. */
         if ((id->match_flags & USB_DEVICE_ID_MATCH_DEV_LO) &&
@@ -382,13 +381,11 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id)
         if ((id->match_flags & USB_DEVICE_ID_MATCH_INT_PROTOCOL) &&
             (id->bInterfaceProtocol != intf->desc.bInterfaceProtocol))
             continue;
-#endif
         usbprintk("Proper USB device found. Name : %s\n", dev->dev.name);
         return id;
     }
     usbprintk("USB named \"%s\" not found... Vendor:0x%04X  Product:0x%04X\n", dev->dev.name, dev->descriptor.idVendor, dev->descriptor.idProduct);
 
-    (void) intf;
     return NULL;
 }
 
@@ -573,6 +570,8 @@ static int usb_hotplug (struct device *dev, char **envp,
 
 #endif    /* CONFIG_HOTPLUG */
 
+static void usb_release_dev(struct device *dev);
+
 /**
  * usb_alloc_dev - allocate a usb device structure (usbcore-internal)
  * @parent: hub to which device is connected
@@ -595,6 +594,7 @@ struct usb_device *usb_alloc_dev(struct usb_device *parent, struct usb_bus *bus)
     memset(dev, 0, sizeof(*dev));
 
     device_initialize(&dev->dev);
+    dev->dev.release = usb_release_dev;
     dev->state = USB_STATE_ATTACHED;
 
     usb_bus_get(bus);
@@ -904,9 +904,7 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
     dev->dev.parent = parent;
     dev->dev.driver = &usb_generic_driver;
     dev->dev.bus = &usb_bus_type;
-    dev->dev.release = usb_release_dev;
     dev->dev.driver_data = &usb_generic_driver_data;
-    usb_get_dev(dev);
     if (dev->dev.bus_id[0] == 0)
         sprintf (&dev->dev.bus_id[0], "%d-%s",
              dev->bus->busnum, dev->devpath);
@@ -943,7 +941,7 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
             err = usb_set_address(dev);
             if (err >= 0)
                 break;
-            wait_ms(200);
+            wait_ms_blocking(200);
         }
         if (err < 0) {
             dev_err(&dev->dev, "USB device not accepting new address=%d (error=%d)\n",
@@ -954,13 +952,13 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
             return 1;
         }
 
-        wait_ms(10);    /* Let the SET_ADDRESS settle */
+        wait_ms_blocking(10);    /* Let the SET_ADDRESS settle */
 
         /* high and low speed devices don't need this... */
         err = usb_get_descriptor(dev, USB_DT_DEVICE, 0, &dev->descriptor, 8);
         if (err >= 8)
             break;
-        wait_ms(100);
+        wait_ms_blocking(100);
     }
 
     if (err < 8) {
@@ -1022,9 +1020,11 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
         usb_show_string(dev, "SerialNumber", dev->descriptor.iSerialNumber);
 #endif
     /* put into sysfs, with device and config specific files */
+    usb_get_dev(dev);    /* released by device_unregister() */
     err = device_add (&dev->dev);
     if (err)
     {
+        usb_put_dev(dev);
         usbprintk("Error during device_add\n");
         return err;
     }

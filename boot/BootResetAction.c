@@ -441,8 +441,10 @@ extern void BootResetAction(void) {
 
             if (isXBE() && isXBlastOnLPC() == false) {
                 debugSPIPrint(DEBUG_BOOT_LOG, "Trying to load settings from cfg file on HDD.\n");
-                _LPCmodSettings tempLPCmodSettings;
-                returnValue = LPCMod_ReadCFGFromHDD(&tempLPCmodSettings, &settingsPtrStruct);
+                _LPCmodSettings    tempLPCmodSettings;
+                _settingsPtrStruct tempSettingsPtrStruct;
+                setCFGFileTransferPtr(&tempLPCmodSettings, &tempSettingsPtrStruct);
+                returnValue = LPCMod_ReadCFGFromHDD(&tempLPCmodSettings, &tempSettingsPtrStruct);
                 if (returnValue == 0) {
                     importNewSettingsFromCFGLoad(&tempLPCmodSettings);
 

@@ -274,6 +274,7 @@ void BootIdeAtapiPrintkFriendlyError(const int nDriveIndex);
 void BootStopUSB(void);
 void BootStartUSB(void);
 void USBGetEvents(void);
+void USBPoll(void);
 
 #include "xpad.h"
 

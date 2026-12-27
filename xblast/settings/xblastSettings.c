@@ -14,8 +14,7 @@
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 
-#define HDD4780_DEFAULT_NBLINES  4
-#define HDD4780_DEFAULT_LINELGTH 20
+#include "xblastSettingsDefs.h"
 
 #define DEFAULT_FANSPEED 20
 

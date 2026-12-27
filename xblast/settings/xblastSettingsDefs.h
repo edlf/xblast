@@ -8,6 +8,9 @@
 #ifndef XBLASTSETTINGSDEFS_H_
 #define XBLASTSETTINGSDEFS_H_
 
+#define HDD4780_DEFAULT_NBLINES  4
+#define HDD4780_DEFAULT_LINELGTH 20
+
 #include "XBlastSettingsDefs_V1.h"
 
 // Current settings version

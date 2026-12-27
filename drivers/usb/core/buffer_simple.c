@@ -27,7 +27,14 @@ void *hcd_buffer_alloc (
         dma_addr_t              *dma
 )
 {
-    return kmalloc(size,0);
+    void *addr = kmalloc(size,0);
+
+    /* Callers use URB_NO_DMA_MAP with this address. The hub status transfer
+     * has no buffer at all, and always fails, if it isn't filled in.
+     */
+    *dma = ((unsigned int)addr) & 0xfffffff;
+
+    return addr;
 }
 /*------------------------------------------------------------------------*/ 
 void hcd_buffer_free (

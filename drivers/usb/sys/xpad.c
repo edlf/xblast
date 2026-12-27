@@ -31,9 +31,9 @@ int xpad_num=0;
 /*------------------------------------------------------------------------*/
 static void xpad_irq(struct urb *urb, struct pt_regs *regs)
 {
-    struct xpad_info *xpi = urb->context;
     unsigned char* data= urb->transfer_buffer;
 
+//    struct xpad_info *xpi = urb->context;
 //    struct xpad_data *xp=&XPAD_current[xpi->num];
 //    struct xpad_data *xpo=&XPAD_last[xpi->num];
 
@@ -44,8 +44,18 @@ static void xpad_irq(struct urb *urb, struct pt_regs *regs)
     struct xpad_data *xp=&XPAD_current[0];
     struct xpad_data *xpo=&XPAD_last[0];
 
-    if (xpi->num<0 || xpi->num>3) {
-        return;
+    switch (urb->status) {
+        case 0:
+            break;
+        case -ENOENT:
+        case -ECONNRESET:
+        case -ESHUTDOWN:
+            /* Unlinked, the controller is going away */
+            return;
+        default:
+            /* Transfer error, there is no new data */
+            usb_submit_urb(urb,GFP_ATOMIC);
+            return;
     }
 
     memcpy(xpo,xp,sizeof(struct xpad_data));
@@ -76,6 +86,10 @@ static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id
     struct xpad_info *xpi;
     usbprintk("entering xpad_probe\n");
 
+    if (intf->altsetting[0].desc.bNumEndpoints < 1) {
+        return -ENODEV;
+    }
+
     xpi=kmalloc(sizeof(struct xpad_info), GFP_KERNEL);
     if (!xpi) {
         return -1;
@@ -83,6 +97,7 @@ static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id
 
     urb=usb_alloc_urb(0,0);
     if (!urb) {
+        kfree(xpi);
         return -1;
     }
 
@@ -107,7 +122,7 @@ static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id
 
         usb_bulk_msg(udev, usb_sndbulkpipe(udev,2),
             data1, 6, &dummy, 500);
-        wait_ms(500);
+        wait_ms_blocking(500);
         usb_bulk_msg(udev, usb_sndbulkpipe(udev,2),
             data2, 6, &dummy, 500);
     }
@@ -122,6 +137,8 @@ static void xpad_disconnect(struct usb_interface *intf)
     usb_unlink_urb(xpi->urb);
     usb_free_urb(xpi->urb);
     kfree(xpi);
+    /* Release anything that was held, all the controllers share this entry */
+    memset(&XPAD_current[0], 0, sizeof(struct xpad_data));
     xpad_num--;
 }
 /*------------------------------------------------------------------------*/

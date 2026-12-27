@@ -145,7 +145,14 @@ int UnlockHDD(int nIndexDrive, bool verbose, unsigned char *eepromPtr, bool inte
         }
     }
 
-    CalculateDrivePassword(nIndexDrive, userPassword, eepromPtr);
+    memset(userPassword, 0, sizeof(userPassword));
+    if (CalculateDrivePassword(nIndexDrive, userPassword, eepromPtr)) {
+        printk("\n\n\n\n\n           Unable to calculate drive password - eeprom corrupt?");
+        // The master password sequence below doesn't depend on it.
+        if (!internalEEPROM || (tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0004) == 0) {
+            goto endExec;
+        }
+    }
     userPassword[20] = '\0';
 
     // HDD security has been disable (ie already have access?)
@@ -177,7 +184,7 @@ int UnlockHDD(int nIndexDrive, bool verbose, unsigned char *eepromPtr, bool inte
         printk("\n\n           Unlock drive failed.");
         printk("\n           Password used was:");
 
-        for (i = 0; i < strlen((char *)userPassword); i++) {
+        for (i = 0; i < 20; i++) {
             printk(" %02X", userPassword[i]);
         }
         result = -1;

@@ -62,6 +62,7 @@ const char hexKeypad[HexKeypadNumberOfRows][HexKeypadNumberOfColumns] =
         {'D', 'E', 'F', '0'}
 };
 
+// maxLength doesn't include the terminating character. "string" must be at least 1 byte longer.
 void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line, unsigned char kbType) {
     bool          exit       = false;
     unsigned char cursorposX = 0;
@@ -75,7 +76,7 @@ void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
     char          ipFieldLength, dotCount;            // Assume IP string is properly constructed.
     char          limitFieldString[4] = {0, 0, 0, 0}; // To check if user enters a number bigger than 255 in IP Keypad.
     // Array of function pointers to let "line" value decide which function needs to be called.
-    char          oldString[20];
+    char          oldString[32];
 
     sprintf(oldString, "%s", string); // Copy input string in case user cancels.
     textpos = strlen(string);         // Place cursor at end of entering string.
@@ -167,9 +168,8 @@ void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
 
         if (risefall_xpad_STATE(XPAD_STATE_START)) // Accept
         {
-            if (textpos < maxLength)
-                string[textpos] = '\0';
-            exit = true;
+            string[textpos] = '\0';
+            exit            = true;
         }
 
         if (kbType != IP_KEYPAD && kbType != HEX_KEYPAD) {
@@ -186,6 +186,7 @@ void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
                 if (textpos < maxLength) {
                     string[textpos] = ' '; // Add space character
                     textpos += 1;          // Move cursor one position to the right
+                    string[textpos] = '\0';
                     refresh = true;
                 }
             }
@@ -221,7 +222,7 @@ void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
                                 if (string[textpos - 2] != '.') // IP field already contains 2 digits, we're currently adding another so total length will be 3.
                                 {
                                     ipFieldLength++;
-                                    if (textpos > 3) {
+                                    if (textpos > 2) {
                                         if (string[textpos - 3] != '.') // IP field already contains 3 digits max digit per field. Useful only for last IP field.
                                         {
                                             ipFieldLength++;
@@ -282,8 +283,9 @@ void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
             }
 
             if (charAccepted) {
-                if (textpos < maxLength - 1) {
-                    textpos += 1;
+                textpos += 1;
+                if (kbType != IP_KEYPAD) { // Already done for IP strings
+                    string[textpos] = '\0';
                 }
                 if (string[textpos] == '.' && kbType == IP_KEYPAD) // Moving cursor forward, we stumbled on a dot. just skip to next digit.
                 {

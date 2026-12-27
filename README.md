@@ -7,7 +7,7 @@ This has been modified to build on newer gcc versions and some fixes from cromwe
 
 ### Notes
 * LBA48 support, can format big HDDs (takes a while). No backup partition table yet though
-* Enabled keyboard support (currently disabled till it works on 1.0)
+* Enabled keyboard support. Arrows: move, Enter/A: A, Esc/Backspace/B: B, X/Space: X, Y/Tab: Y, K: Black, W: White, PgUp/PgDn: triggers, F1/S: Start, F2/Esc: Back
 * Enabled DVD playback remote support
 * Sends YUV over the GPU bus to match stock behavior. This fixes the funky colors with digital hdmi mods
 * Uses [arith64](https://github.com/glitchub/arith64/) and some iPXE code to circumvent gcc shenaningans
@@ -59,7 +59,7 @@ These are the normal tests available via the Tools menu in Xblast OS. RAM chip b
 
 x86 or x86_64 Linux system with gcc installed
 
-ia32 compatiblity layer packages must also be installed on x86_64 systems
+ia32 compatiblity layer packages must also be installed on x86_64 systems (on Debian and Ubuntu: `sudo apt install gcc-multilib`). Without them the build stops with "bits/libc-header-start.h: No such file or directory"
 
 Currently building successfully with gcc-9.
 

@@ -1054,6 +1054,9 @@ static int forcedeth_poll(struct nic *nic)
 	if (prd->Flags & cpu_to_le16(NV_RX_DESCRIPTORVALID)) {
 		/* got a valid packet - forward it to the network core */
 		len = cpu_to_le16(prd->Length);
+		/* Receive buffers are larger than nic->packet. */
+		if (len > ETH_FRAME_LEN)
+			len = ETH_FRAME_LEN;
 		nic->packetlen = len;
 		//hex_dump(rxb + (i * RX_NIC_BUFSIZE), len);
 		memcpy(nic->packet, rxb +

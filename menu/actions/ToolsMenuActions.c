@@ -266,11 +266,14 @@ void saveXBlastcfg(void *ignored) {
 void loadXBlastcfg(void *ignored) {
     int             result;
     _LPCmodSettings tempSettings;
+    _settingsPtrStruct tempSettingsPtrStruct;
     if (ConfirmDialog("Restore settings from \"xblast.cfg\"?", 1)) {
         UiHeader("Loading from C:\\xblast.cfg aborted.");
         result = 1;
     } else {
-        result = LPCMod_ReadCFGFromHDD(&tempSettings, &settingsPtrStruct);
+        // Settings read from the file must go in tempSettings, not in the current settings.
+        setCFGFileTransferPtr(&tempSettings, &tempSettingsPtrStruct);
+        result = LPCMod_ReadCFGFromHDD(&tempSettings, &tempSettingsPtrStruct);
     }
 
     if (result == 0) {
@@ -366,6 +369,14 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {
     if (cancelChanges == false) {
         memcpy(&eeprom, eepromPtr, sizeof(EEPROMDATA));
 
+        UiHeader("Saved EEPROM image");
+        printk("\n\n           Modified buffer has been saved to main EEPROM buffer.\n           Pressing \'B\' will program EEPROM chip and restart the console.\n           Pressing Power button will cancel EEPROM chip write.\n\n\n");
+        UIFooter();
+
+        // The new HDDKey must be in the chip before drives are locked with it. The other way around, powering
+        // off at the prompt above would leave drives locked with a key that's stored nowhere.
+        assertWriteEEPROM();
+
         for (i = 0; i < 2; i++) // Probe 2 possible drives
         {
             if (unlockConfirm[i] == 1) {
@@ -373,10 +384,8 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {
                 LockHDD(i, 0, (unsigned char *)&eeprom); // 0 is for silent mode.
             }
         }
-        UiHeader("Saved EEPROM image");
-        printk("\n\n           Modified buffer has been saved to main EEPROM buffer.\n           Pressing \'B\' will program EEPROM chip and restart the console.\n           Pressing Power button will cancel EEPROM chip write.\n\n\n");
-        UIFooter();
-        SlowReboot(NULL); // This function will take care of saving eeprom image to chip.
+        SlowReboot(NULL);
+        SlowRebootNoSave(NULL); // Settings weren't saved. EEPROM is already written, restart anyway.
         while (1)
             ;
         return false;

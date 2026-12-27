@@ -848,8 +848,12 @@ static struct td *dl_reverse_done_list (struct ohci_hcd *ohci)
 
 
 
-/* wrap-aware logic stolen from <linux/jiffies.h> */
-#define tick_before(t1,t2) ((((s16)(t1))-((s16)(t2))) < 0)
+/* wrap-aware logic stolen from <linux/jiffies.h>
+ * The difference must be truncated to 16 bits. Otherwise an ED unlinked when
+ * the frame number wraps stays there for another 65 seconds, long after the
+ * caller gave up waiting and released the memory.
+ */
+#define tick_before(t1,t2) (((s16)((t1)-(t2))) < 0)
 
 /* there are some urbs/eds to unlink; called in_irq(), with HCD locked */
 static void
@@ -1005,9 +1009,14 @@ dl_done_list (struct ohci_hcd *ohci, struct td *td, struct pt_regs *regs)
               spin_lock (&ohci->lock);
           }
 
-        /* clean schedule:  unlink EDs that are no longer busy */
-        if (list_empty (&ed->td_list))
-            ed_deschedule (ohci, ed);
+        /* clean schedule:  unlink EDs that are no longer busy.
+         * One being unlinked already left the schedule, doing it again
+         * could drop the other control endpoints from the HC's list.
+         */
+        if (list_empty (&ed->td_list)) {
+            if (ed->state == ED_OPER)
+                ed_deschedule (ohci, ed);
+        }
         /* ... reenabling halted EDs only after fault cleanup */
         else if (!(ed->hwINFO & ED_DEQUEUE)) {
             td = list_entry (ed->td_list.next, struct td, td_list);

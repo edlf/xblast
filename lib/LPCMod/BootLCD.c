@@ -46,7 +46,19 @@ void  BootLCDInit(void) {
     xLCD.ClearLine    = WriteLCDClearLine;
 }
 
+// These come from flash or from xblast.cfg. Everything here assumes they are sane,
+// a length of 0 would even cause a division by zero.
+static void validateLCDSettings(void) {
+    if (LPCmodSettings.LCDsettings.lineLength < 8 || LPCmodSettings.LCDsettings.lineLength > 20) {
+        LPCmodSettings.LCDsettings.lineLength = HDD4780_DEFAULT_LINELGTH;
+    }
+    if (LPCmodSettings.LCDsettings.nbLines < 1 || LPCmodSettings.LCDsettings.nbLines > 4) {
+        LPCmodSettings.LCDsettings.nbLines = HDD4780_DEFAULT_NBLINES;
+    }
+}
+
 void BootLCDSwitchType(void) {
+    validateLCDSettings();
     xLCD.LineSize = LPCmodSettings.LCDsettings.lineLength; // Defaults to 4 lines LCDs
     xLCD.nbLines  = LPCmodSettings.LCDsettings.nbLines;    // Defaults to 20 chars/line
 
@@ -97,6 +109,7 @@ void setLCDBacklight(unsigned char value) {
 }
 
 void assertInitLCD(void) {
+    validateLCDSettings();
     LCDRingBufferInit();
 
     if (LPCmodSettings.LCDsettings.enable5V == 1 && xLCD.enable != 1) // Display should be ON but is not initialized.
@@ -174,7 +187,7 @@ void WriteLCDIO(unsigned char data, unsigned char RS, unsigned short wait) {
 
 void WriteLCDLine0(bool centered, char *lineText) {
     int  i;
-    char LineBuffer[LPCmodSettings.LCDsettings.lineLength + 1]; // For the escape character at the end.
+    char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
 
     if (xLCD.enable != 1)
         return;
@@ -197,7 +210,7 @@ void WriteLCDLine0(bool centered, char *lineText) {
 
 void WriteLCDLine1(bool centered, char *lineText) {
     int  i;
-    char LineBuffer[LPCmodSettings.LCDsettings.lineLength + 1]; // For the escape character at the end.
+    char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
 
     if (xLCD.enable != 1 || xLCD.nbLines <= 1)
         return;
@@ -220,7 +233,7 @@ void WriteLCDLine1(bool centered, char *lineText) {
 
 void WriteLCDLine2(bool centered, char *lineText) {
     int  i;
-    char LineBuffer[LPCmodSettings.LCDsettings.lineLength + 1]; // For the escape character at the end.
+    char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
 
     if (xLCD.enable != 1 || xLCD.nbLines <= 2)
         return;
@@ -242,7 +255,7 @@ void WriteLCDLine2(bool centered, char *lineText) {
 
 void WriteLCDLine3(bool centered, char *lineText) {
     int  i;
-    char LineBuffer[LPCmodSettings.LCDsettings.lineLength + 1]; // For the escape character at the end.
+    char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
 
     if (xLCD.enable != 1 || xLCD.nbLines <= 2)
         return;

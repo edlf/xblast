@@ -121,9 +121,8 @@ int my_kernel_thread(int (*handler)(void*), void* parm, int flags)
 /* calls probe function for hotplug (which does device matching), this is the
 only link between usbcore and the registered device drivers! */
 int my_device_add(struct device *dev) {
-    int n,found=0;
-//    printk("drv_num %i %p %p\n",drvs_num,m_drivers[0]->probe,m_drivers[1]->probe);
-    usbprintk("drv_num %i %p %p\n",drvs_num,m_drivers[0]->probe,m_drivers[1]->probe);
+    int n;
+    usbprintk("drv_num %i\n",drvs_num);
     if (dev->driver) {
         if (dev->driver->probe) {
         	usbprintk("Probing\n");
@@ -131,19 +130,20 @@ int my_device_add(struct device *dev) {
         }
     } else {
     	usbprintk("No driver...\n");
+        /* The first driver to accept the device owns it. Offering it to others
+         * afterwards would let them overwrite the private data of the owner. */
         for(n=0;n<drvs_num;n++) {
-            if (m_drivers[n]->probe) {
-                dev->driver=m_drivers[n];
-//                printk("probe%i %p ",n,m_drivers[n]->probe);
-                if (m_drivers[n]->probe(dev) == 0) {
-//                    return 0;
-                    found=1;
-                }
+            if (!m_drivers[n]->probe) {
+                continue;
             }
-        }
+            if (dev->bus && dev->bus->match && !dev->bus->match(dev, m_drivers[n])) {
+                continue;
+            }
 
-        if (found) {
-            return 0;
+            dev->driver=m_drivers[n];
+            if (m_drivers[n]->probe(dev) == 0) {
+                return 0;
+            }
         }
     }
     dev->driver=NULL;
@@ -164,14 +164,25 @@ int my_device_unregister(struct device *dev) {
     if (dev->driver && dev->driver->remove) {
         dev->driver->remove(dev);
     }
+    my_put_device(dev);
     return 0;
 }
 
 struct device *my_get_device(struct device *dev) {
-    return NULL;
+    if (dev) {
+        dev->refcount++;
+    }
+    return dev;
+}
+
+void my_put_device(struct device *dev) {
+    if (dev && --dev->refcount == 0 && dev->release) {
+        dev->release(dev);
+    }
 }
 
 void my_device_initialize(struct device *dev) {
+    dev->refcount=1;
 }
 
 void my_wake_up(void* p) {
@@ -193,7 +204,7 @@ int my_schedule_timeout(int x) {
         if (need_wakeup) {
             break;
         }
-        wait_ms(wait);
+        wait_ms_blocking(wait);
         inc_jiffies(wait);
         x-=wait;
     }
@@ -212,7 +223,7 @@ void my_wait_for_completion(struct completion *x) {
         handle_irqs(-1);
 
 #endif
-        wait_ms(10);
+        wait_ms_blocking(10);
         n--;
     }
 //    printk("wait for completion done %i\n",x->done);
@@ -252,6 +263,11 @@ int my_request_irq(unsigned int irq,
 
 int my_free_irq(int irq, void* p)
 {
-    /* No free... */
+    int n;
+    for(n=0;n<num_irqs;n++) {
+        if (reg_irqs[n].irq==irq && reg_irqs[n].data==p) {
+            reg_irqs[n].handler=NULL;
+        }
+    }
     return 0;
 }

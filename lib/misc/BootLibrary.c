@@ -17,6 +17,21 @@
 
 inline void BootPciInterruptEnable() { __asm__ __volatile__("sti"); }
 
+// Interrupt handlers allocate memory too. Don't enable interrupts for a caller
+// that had them disabled.
+static inline unsigned int disableInterrupts(void) {
+    unsigned int flags;
+    __asm__ __volatile__("pushfl; popl %0; cli" : "=rm"(flags) : : "memory");
+    return flags;
+}
+
+static inline void restoreInterrupts(unsigned int flags) {
+    __asm__ __volatile__("pushl %0; popfl" : : "rm"(flags) : "memory", "cc");
+}
+
+#define MEMORY_CLUSTER_COUNT 0x400
+#define MEMORY_BLOCK_MAGIC   0x1234567
+
 
 int         tolower(int ch) {
     if ((unsigned int)(ch - 'A') < 26u)
@@ -77,7 +92,7 @@ void *t_malloc(size_t size) {
 
     // this is for 64 kbyte allocations (also quick)
     if (size < (0x10000 + 1)) {
-        for (counter = 1; counter < 0x400; counter++) {
+        for (counter = 1; counter <= MEMORY_CLUSTER_COUNT - 4; counter++) {
             if (memcmp(&memsmall[counter], &dummy, 4) == 0) {
                 dummy = 0xB8BADCFE;
                 memcpy(&memsmall[counter], &dummy, 4);
@@ -90,12 +105,13 @@ void *t_malloc(size_t size) {
 
     if (size < (5 * 1024 * 1024 + 1)) {
 
-        for (counter = 1; counter < 0x400; counter++) {
-            unsigned int needsectory;
-            unsigned int foundstart;
+        unsigned int needsectory;
 
-            temp        = (size & 0xffffc000) + 0x4000;
-            needsectory = temp / 0x4000;
+        temp        = (size & 0xffffc000) + 0x4000;
+        needsectory = temp / 0x4000;
+
+        for (counter = 1; counter + needsectory <= MEMORY_CLUSTER_COUNT; counter++) {
+            unsigned int foundstart;
 
             // printf("Need Sectors %x\n",needsectory);
 
@@ -157,13 +173,14 @@ void t_free(void *ptr) {
         }
 
 
+        // Only 3 bytes, the 4th one is already the end marker for 5 cluster blocks
         dummy = 0xFFFFCCBB;
-        if (memcmp(&memsmall[temp], &dummy, 4) == 0) {
+        if (memcmp(&memsmall[temp], &dummy, 3) == 0) {
             unsigned int counter;
             // Found 64 K block, free it
             // printf("Found Big block %x\n",temp);
             ptr = NULL;
-            for (counter = temp; counter < 0x400; counter++) {
+            for (counter = temp; counter < MEMORY_CLUSTER_COUNT - 1; counter++) {
                 if ((memsmall[counter] == 0xCC) && (memsmall[counter + 1] == 0xBB)) {
                     // End detected
                     memsmall[counter]     = 0;
@@ -184,11 +201,19 @@ void *malloc(size_t size) {
     unsigned char *tempmalloc;
     unsigned int  *tempmalloc1;
     unsigned int  *tempmalloc2;
-    __asm__ __volatile__("cli");
+    unsigned int   flags;
 
-    temp        = (size + 0x200) & 0xffFFff00;
+    temp = (size + 0x200) & 0xffFFff00;
+    if (temp < size) {
+        return NULL;
+    }
 
-    tempmalloc  = t_malloc(temp);
+    flags      = disableInterrupts();
+    tempmalloc = t_malloc(temp);
+    if (tempmalloc == NULL) {
+        restoreInterrupts(flags);
+        return NULL;
+    }
     tempmalloc2 = (unsigned int *)tempmalloc;
 
     tempmalloc  = (unsigned char *)((unsigned int)(tempmalloc + 0x100) & 0xffFFff00);
@@ -196,15 +221,23 @@ void *malloc(size_t size) {
     tempmalloc1--;
     tempmalloc1--;
     tempmalloc1[0] = (unsigned int)tempmalloc2;
-    tempmalloc1[1] = 0x1234567;
-    BootPciInterruptEnable();
+    tempmalloc1[1] = MEMORY_BLOCK_MAGIC;
+    restoreInterrupts(flags);
 
     return tempmalloc;
 }
 
 void *calloc(size_t __nmemb, size_t __size) {
-    void *ptr = malloc(__nmemb * __size);
-    memset(ptr, 0x00, __nmemb * __size);
+    void *ptr;
+
+    if (__size && __nmemb > (size_t)-1 / __size) {
+        return NULL;
+    }
+
+    ptr = malloc(__nmemb * __size);
+    if (ptr) {
+        memset(ptr, 0x00, __nmemb * __size);
+    }
 
     return ptr;
 }
@@ -212,18 +245,17 @@ void *calloc(size_t __nmemb, size_t __size) {
 void free(void *ptr) {
 
     unsigned int *tempmalloc1;
-    __asm__ __volatile__("cli");
+    unsigned int  flags;
 
     if (ptr == NULL)
         return;
 
+    flags       = disableInterrupts();
     tempmalloc1 = ptr;
     tempmalloc1 -= 2;
-    ptr = (unsigned int *)tempmalloc1[0];
-    if (tempmalloc1[1] != 0x1234567) {
-        BootPciInterruptEnable();
-        return;
+    if (tempmalloc1[1] == MEMORY_BLOCK_MAGIC) {
+        tempmalloc1[1] = 0; // Freeing it twice must not free the next owner's block
+        t_free((void *)tempmalloc1[0]);
     }
-    t_free(ptr);
-    BootPciInterruptEnable();
+    restoreInterrupts(flags);
 }

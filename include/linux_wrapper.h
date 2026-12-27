@@ -113,6 +113,7 @@ struct device {
     struct device *parent;
     struct list_head driver_list;
     void    (*release)(struct device * dev);
+    int refcount;
 };
 struct class_device{int a;};
 struct semaphore{int a;};
@@ -367,7 +368,6 @@ struct usbdevfs_hub_portinfo
 /* driver */
 
 #define driver_unregister(a)    do {} while(0)
-#define put_device(a)           do {} while(0)
 
 
 /* PCI */
@@ -565,12 +565,15 @@ extern struct list_head interrupt_list;
 /*------------------------------------------------------------------------*/
 void usb_hcd_pci_remove (struct pci_dev *dev);
 
-#define my_wait_ms(x) wait_ms(x)
+/* Never use wait_ms() in the USB code. It runs in interrupt context, where
+ * wait_ms() may wait forever for the timer interrupt and reenters whatever
+ * cromwellLoop() was doing (LwIP for example). */
+#define my_wait_ms(x) wait_ms_blocking(x)
 
-#define my_udelay(x) wait_ms(x)
+#define my_udelay(x) wait_ms_blocking(x)
 #define udelay(x) my_udelay(x)
 
-#define my_mdelay(x) wait_ms(1 + (x/1000));
+#define my_mdelay(x) wait_ms_blocking(1 + (x/1000));
 #define mdelay(x) my_mdelay(x);
 
 #define pci_find_slot(a,b) my_pci_find_slot(a,b)
@@ -642,6 +645,9 @@ void my_device_initialize(struct device *dev);
 
 #define get_device(x) my_get_device(x)
 struct device *my_get_device(struct device *dev);
+
+#define put_device(x) my_put_device(x)
+void my_put_device(struct device *dev);
 
 #define device_add(x) my_device_add(x)
 int my_device_add(struct device *dev);

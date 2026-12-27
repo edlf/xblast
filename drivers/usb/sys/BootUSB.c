@@ -39,7 +39,53 @@ struct pci_dev xx_ohci_dev={
     .flags = {}
 };
 
+/*
+ * The stack is not reentrant: enumerating a device means waiting for transfers
+ * and modifying lists shared with everything else. The USB interrupt must not
+ * get in while the main loop is doing that.
+ *
+ * It is also set while USB is not running. An interrupt coming in after
+ * BootStopUSB would otherwise use freed memory.
+ */
+static volatile bool usb_busy = true;
+static bool usb_started = false;
+
+#define USB_POLL_INTERVAL_MS 100
+
+#define PIC1_MASK_PORT 0x21
+#define PIC1_USB_IRQ   (1 << 1)
+
+/* USB events happening in the meantime are kept pending by the PIC */
+static unsigned char usb_enter(void) {
+    unsigned char mask;
+
+    usb_busy = true;
+    mask = IoInputByte(PIC1_MASK_PORT);
+    IoOutputByte(PIC1_MASK_PORT, mask | PIC1_USB_IRQ);
+    return mask;
+}
+
+static void usb_leave(unsigned char mask) {
+    usb_busy = false;
+    IoOutputByte(PIC1_MASK_PORT, mask);
+}
+
+/* Completed transfers and root hub status only, this never waits */
+static void usb_process_transfers(void) {
+    inc_jiffies(1);
+    do_all_timers();
+    handle_irqs(-1);
+}
+
+/* Also handles devices being plugged and unplugged, which can take a while */
+static void usb_process_events(void) {
+    usb_process_transfers();
+    hub_thread_handler(NULL);
+}
+
 void BootStartUSB(void) {
+    const unsigned char mask = usb_enter();
+
     nousb=0;
 
     init_wrapper();
@@ -49,32 +95,68 @@ void BootStartUSB(void) {
 
     XPADInit();
     XRemoteInit();
-    // Broken for 1.0
-    // UsbKeyBoardInit();
+    UsbKeyBoardInit();
 
     for(int n=0; n < 30; n++) {
-        USBGetEvents();
-        wait_ms(1);
+        usb_process_events();
+        wait_ms_blocking(1);
     }
+
+    usb_started = true;
+    usb_leave(mask);
 }
 
+/* Called from the USB interrupt */
 void USBGetEvents(void) {
-    inc_jiffies(1);
-    do_all_timers();
-    hub_thread_handler(NULL);
-    handle_irqs(-1);
+    unsigned char mask;
+
+    if (usb_busy) {
+        return;
+    }
+
+    mask = usb_enter();
+    usb_process_transfers();
+    usb_leave(mask);
+}
+
+/* Called from the main loop. The controller only raises an interrupt when a
+ * transfer completes, so a device plugged in while nothing else is active
+ * would never be noticed by relying on interrupts alone. */
+void USBPoll(void) {
+    static unsigned int last_poll = 0;
+    unsigned char mask;
+
+    if (usb_busy || getElapsedTimeSince(last_poll) < USB_POLL_INTERVAL_MS) {
+        return;
+    }
+
+    last_poll = getMS();
+    mask = usb_enter();
+    usb_process_events();
+    usb_leave(mask);
 }
 
 void BootStopUSB(void) {
+    unsigned char mask;
+
+    if (!usb_started) {
+        return;
+    }
+    usb_started = false;
+    mask = usb_enter();
+
     XPADRemove();
     XRemoteRemove();
-    // UsbKeyBoardRemove();
+    UsbKeyBoardRemove();
 
     for(int n = 0; n < 100; n++) {
-        USBGetEvents();
-        wait_ms(1);
+        usb_process_events();
+        wait_ms_blocking(1);
     }
 
     module_exit_usb_exit();
     usb_hcd_pci_remove(&xx_ohci_dev);
+
+    /* usb_busy stays set, there is nothing left to process events for */
+    IoOutputByte(PIC1_MASK_PORT, mask);
 }

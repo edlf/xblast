@@ -4,6 +4,7 @@ bin/
 image/
 obj/
 xbe/
+xbedump/xbe
 
 boot_eth/ethboot
 boot_vml/disk/vmlboot

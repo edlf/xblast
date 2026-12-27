@@ -82,6 +82,9 @@ unsigned int postProcessBufSize;
 
 #define LINK_SPEED_OF_YOUR_NETIF_IN_BPS 100000000
 
+/* Ethernet header (14) + 1500 bytes of data, with some margin */
+#define ETHERNETIF_FRAME_SIZE 1536
+
 /* Define those to better describe your network interface. */
 #define IFNAME0 'e'
 #define IFNAME1 'b'
@@ -178,10 +181,15 @@ low_level_output(struct netif *netif, struct pbuf *p)
 #if 0
     struct ethernetif *ethernetif = netif->state;
 #endif
-    char buf[1500];
+    char buf[ETHERNETIF_FRAME_SIZE];
     char *bufptr;
     struct eth_hdr *h;
     struct pbuf *q;
+
+    if (p->tot_len > sizeof(buf))
+    {
+        return ERR_BUF;
+    }
 
     MIB2_STATS_NETIF_ADD(netif, ifoutoctets, p->tot_len);
     if (((u8_t *)p->payload)[0] & 1)
@@ -237,7 +245,7 @@ low_level_input(struct netif *netif)
 {
     struct pbuf *p, *q;
     char *bufptr;
-    char buf[1500];
+    char buf[ETHERNETIF_FRAME_SIZE];
     int len;
 
     /* Obtain the size of the packet and put it into the "len"
@@ -626,6 +634,10 @@ bool newPostProcessData(WebServerOps op, const unsigned char *buf, unsigned int 
     }
 
     postProcessBuf = malloc(size);
+    if (postProcessBuf == NULL)
+    {
+        return false;
+    }
     memcpy(postProcessBuf, buf, size);
     postProcessBufSize = size;
 

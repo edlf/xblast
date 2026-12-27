@@ -132,28 +132,30 @@ unsigned long read_file(int driveId, struct iso_directory_record *dir_read, unsi
     if (max_bytes_to_read > *((unsigned int *)(dir_read->size))) {
         read_size = *(unsigned long *)dir_read->size;
     } else
-        read_size = *(unsigned long *)max_bytes_to_read;
+        read_size = max_bytes_to_read;
 
     bytes_read = read_size;
-
-    if (read_size <= ISO_BLOCKSIZE) {
-        read_size = ISO_BLOCKSIZE;
-    } else {
-        read_size += (ISO_BLOCKSIZE - (read_size % ISO_BLOCKSIZE));
-    }
 
     // printk("         read_file sector %d %d\n", offset, read_size);
     // printk("         read %d\n", bytes_read);
 
-    for (i = 0; i < (read_size >> ISOFS_BLOCK_BITS); i++) {
+    if (!tmpbuff) {
+        return 0;
+    }
+
+    for (i = 0; read_size > 0; i++) {
+        const unsigned long chunk = (read_size < ISO_BLOCKSIZE) ? read_size : ISO_BLOCKSIZE;
+
         memset(tmpbuff, 0x0, ISO_BLOCKSIZE);
-        BootIdeReadSector(driveId, tmpbuff, offset, 0, ISO_BLOCKSIZE);
-        offset++;
-        if (((i + 1) * ISO_BLOCKSIZE) > read_size) {
-            memcpy(&buffer[i * ISO_BLOCKSIZE], tmpbuff, (i * ISO_BLOCKSIZE) - read_size);
-        } else {
-            memcpy(&buffer[i * ISO_BLOCKSIZE], tmpbuff, ISO_BLOCKSIZE);
+        if (BootIdeReadSector(driveId, tmpbuff, offset, 0, ISO_BLOCKSIZE)) {
+            // Never report a partially read file as good, it could end up in flash.
+            free(tmpbuff);
+            return 0;
         }
+        offset++;
+        // Never write past what was asked for, that's the size of the buffer.
+        memcpy(&buffer[i * ISO_BLOCKSIZE], tmpbuff, chunk);
+        read_size -= chunk;
     }
     free(tmpbuff);
 
@@ -182,7 +184,10 @@ int BootIso9660GetFile(int driveId, char *szcPath, unsigned char *pbaFile, unsig
     offset = read_dir(driveId, rootd, szcPath, "", dir);
 
     if (offset > 0) {
-        return read_file(driveId, dir, pbaFile, dwFileLengthMax);
+        offset = read_file(driveId, dir, pbaFile, dwFileLengthMax);
+        free(pvd);
+        free(dir);
+        return offset;
     } else {
         // Not found
         free(pvd);

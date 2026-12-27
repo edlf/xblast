@@ -493,6 +493,7 @@ int BootIdeDriveInit(unsigned uIoBase, const int nIndexDrive) {
             if ((drive_info[128] & 0x0004) == 0x0004) // Drive in locked status
             {
                 char userPassword[21];
+                memset(userPassword, 0, sizeof(userPassword));
                 CalculateDrivePassword(nIndexDrive, (unsigned char *)userPassword, (unsigned char *)&eeprom);
                 userPassword[20] = '\0';
                 debugSPIPrint(DEBUG_IDE_DRIVER, "Drive requires SECURITY_UNLOCK\n");
@@ -1010,7 +1011,9 @@ bool BootIdeAtapiReportFriendlyError(const int nDriveIndex, char *szErrorReturn,
 // knows if it should use ATA or ATAPI according to HDD or DVD
 // This is the main function for reading things from a drive
 
-int BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t block, int byte_offset, int n_bytes) {
+#define IDE_READ_DATA_FAILED 2 // The command was accepted but the data didn't come
+
+static int BootIdeReadSectorOnce(const int nDriveIndex, void *pbBuffer, const uint64_t block, int byte_offset, int n_bytes) {
     tsIdeCommandParams tsicp = IDE_DEFAULT_COMMAND;
     unsigned           uIoBase;
     unsigned char      baBufferSector[IDE_SECTOR_SIZE];
@@ -1035,12 +1038,13 @@ int BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t bloc
     if (tsaHarddiskInfo[nDriveIndex].m_fAtapi) {
         // CD - DVD ROM
         unsigned char ba[12];
+        unsigned char senseData[256];
         int           nReturn;
 
         IoInputByte(IDE_REG_STATUS(uIoBase));
-        if (IoInputByte(IDE_REG_STATUS(uIoBase) & 1)) {                            // sticky error
-            if (IoInputByte(IDE_REG_ERROR(uIoBase) & 0x20)) {                      // needs attention
-                if (BootIdeAtapiAdditionalSenseCode(nDriveIndex, ba, 2048) < 12) { // needed as it clears NEED ATTENTION
+        if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 1) {                                                 // sticky error
+            if (IoInputByte(IDE_REG_ERROR(uIoBase)) & 0x20) {                                           // needs attention
+                if (BootIdeAtapiAdditionalSenseCode(nDriveIndex, senseData, sizeof(senseData)) < 12) { // needed as it clears NEED ATTENTION
                                                                                    //                    printk("BootIdeReadSector sees unit needs attention but failed giving it\n");
                 } else {
                     // printk("BootIdeReadSector sees unit needs attention, gave it, current Error=%02X\n", IoInputByte(IDE_REG_ERROR(uIoBase)));
@@ -1075,17 +1079,7 @@ int BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t bloc
             nReturn = 2048;
         }
         status = BootIdeReadData(uIoBase, pbBuffer, nReturn);
-        if (status != 0) {
-            while (1) {
-                // XXX: Reduce wait delay length?
-                wait_ms(50);
-                status = BootIdeReadData(uIoBase, pbBuffer, nReturn);
-                if (status == 0) {
-                    break;
-                }
-            }
-        }
-        return 0;
+        return status ? IDE_READ_DATA_FAILED : 0;
     }
 
     if (tsaHarddiskInfo[nDriveIndex].m_wCountHeads > 8) {
@@ -1136,34 +1130,28 @@ int BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t bloc
         status = BootIdeReadData(uIoBase, baBufferSector, IDE_SECTOR_SIZE);
         if (status == 0) {
             memcpy(pbBuffer, baBufferSector + byte_offset, n_bytes);
-        } else {
-            // UPS, it failed, but we are brutal, we try again ....
-            while (1) {
-                // XXX: Reduce wait delay length?
-                wait_ms(50);
-                status = BootIdeReadData(uIoBase, baBufferSector, IDE_SECTOR_SIZE);
-                if (status == 0) {
-                    memcpy(pbBuffer, baBufferSector + byte_offset, n_bytes);
-                    break;
-                }
-            }
         }
-
     } else {
         status = BootIdeReadData(uIoBase, pbBuffer, IDE_SECTOR_SIZE);
-        if (status != 0) {
-            // UPS, it failed, but we are brutal, we try again ....
-            while (1) {
-                // XXX: Reduce wait delay length?
-                wait_ms(50);
-                status = BootIdeReadData(uIoBase, pbBuffer, IDE_SECTOR_SIZE);
-                if (status == 0) {
-                    break;
-                }
-            }
+    }
+    return status ? IDE_READ_DATA_FAILED : 0;
+}
+
+int BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t block, int byte_offset, int n_bytes) {
+    int status;
+
+    // The drive won't send the data of a failed command later on, the whole command has to be sent again.
+    // Give up at some point, the sector may just be unreadable.
+    for (int attempt = 0; attempt < 5; attempt++) {
+        if (attempt > 0) {
+            wait_ms(50);
+        }
+        status = BootIdeReadSectorOnce(nDriveIndex, pbBuffer, block, byte_offset, n_bytes);
+        if (status != IDE_READ_DATA_FAILED) {
+            break;
         }
     }
-    return 0;
+    return status;
 }
 
 /* -------------------------------------------------------------------------------- */
@@ -1280,7 +1268,7 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint
     tsIdeCommandParams tsicp        = IDE_DEFAULT_COMMAND;
     unsigned short     remainingLen = (len == 0) ? 256 : (len > 256) ? 256
                                                                      : len;                  // Set remainingLen to 256 if len == 0.
-    unsigned char      partialBlock = len % tsaHarddiskInfo[nDriveIndex].m_maxBlockTransfer; // Size in sector of partial block.
+    unsigned char      partialBlock;                                                         // Size in sector of partial block.
     unsigned           uIoBase;
     unsigned int       track, bufferPtr = 0;
     int                status          = 0;
@@ -1289,6 +1277,15 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint
     if (!tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
         return 4;
     }
+
+    if (tsaHarddiskInfo[nDriveIndex].m_maxBlockTransfer == 0) {
+        // Drive doesn't support WRITE MULTIPLE
+        for (track = 0; track < remainingLen && status == 0; track++) {
+            status = BootIdeWriteSector(nDriveIndex, (const unsigned char *)pbBuffer + track * IDE_SECTOR_SIZE, startLBA + track, retry);
+        }
+        return status;
+    }
+    partialBlock       = remainingLen % tsaHarddiskInfo[nDriveIndex].m_maxBlockTransfer;
 
     uIoBase            = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
 
@@ -1306,11 +1303,11 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint
         IoOutputByte(IDE_REG_CONTROL(uIoBase), 0x02);
     }
 
-    tsicp.m_bCountSector = len; // 0 = 256 sectors.
+    tsicp.m_bCountSector = remainingLen & 0xff; // 0 = 256 sectors.
 
     if ((startLBA + len) >= 0x10000000) {
         /* 48-bit LBA access required for this block */
-        tsicp.m_bCountSectorExt = 0;
+        tsicp.m_bCountSectorExt = remainingLen >> 8;         // The count is 16 bits wide here, 0 = 65536 sectors.
         tsicp.m_wCylinderExt    = (startLBA >> 32) & 0xffff; /* 47:32 */
         tsicp.m_bSectorExt      = (startLBA >> 24) & 0xff;   /* 31:24 */
         tsicp.m_wCylinder       = (startLBA >> 8) & 0xffff;  /* 23:8 */
@@ -1411,7 +1408,7 @@ int BootIdeSetMultimodeSectors(unsigned char nIndexDrive, unsigned char nbSector
     unsigned char      buffer[512];
     unsigned short    *ptr = (unsigned short *)buffer;
 
-    tsicp.m_bDrivehead     = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(0);
+    tsicp.m_bDrivehead     = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nIndexDrive);
     IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
     BootIdeWaitNotBusy(uIoBase);
 
@@ -1565,6 +1562,7 @@ int HDD_SECURITY_SendATACommand(int nIndexDrive, ide_command_t ATACommand, char 
     unsigned short    *drive_info = (unsigned short *)baBuffer;
     tsIdeCommandParams tsicp      = IDE_DEFAULT_COMMAND;
     unsigned short     uIoBase    = tsaHarddiskInfo[nIndexDrive].m_fwPortBase;
+    unsigned int       passwordLength = 20;
 
     BootIdeWaitNotBusy(uIoBase);
 
@@ -1578,7 +1576,14 @@ int HDD_SECURITY_SendATACommand(int nIndexDrive, ide_command_t ATACommand, char 
         ide_cmd_data[0] |= 0x01;
     }
 
-    memcpy(&ide_cmd_data[2], password, strlen(password));
+    // Master passwords are text. The user password is a 20 byte hash that can contain zeros.
+    if (masterPassword) {
+        passwordLength = strlen(password);
+        if (passwordLength > 32) {
+            passwordLength = 32;
+        }
+    }
+    memcpy(&ide_cmd_data[2], password, passwordLength);
 
     if (masterPassword && tsaHarddiskInfo[nIndexDrive].m_masterPassSupport != 0xFFFF && ATACommand == IDE_CMD_SECURITY_SET_PASSWORD) {
         ide_cmd_data[34] = 1;

@@ -136,6 +136,12 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
             }
             break;
         }
+        // The active bank has no icon, "hide TSOP" is set for example.
+        if (firstVisibleIcon == NULL || selectedIcon == NULL) {
+            firstVisibleIcon = firstIcon;
+            selectedIcon     = firstIcon;
+        }
+        lastVisibleIcon = firstVisibleIcon;
         if (firstVisibleIcon->nextIcon != NULL) {
             lastVisibleIcon = firstVisibleIcon->nextIcon;
         }
@@ -275,7 +281,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
 bool IconMenu(void) {
     unsigned int COUNT_start;
     int          oldIconTimeRemain = 0;
-    char         bankString[20];
+    char         bankString[21];
 
     extern int   nTempCursorMbrX, nTempCursorMbrY;
     int          nTempCursorResumeX, nTempCursorResumeY;

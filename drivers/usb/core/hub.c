@@ -989,7 +989,10 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
         if (!usb_new_device(dev, &hub->dev))
             goto done;
 
-        /* Free the configuration if there was an error */
+        /* Free the endpoint used to talk to the device and the
+         * configuration if there was an error */
+        if (hub->bus->op->disable)
+            hub->bus->op->disable(dev, 0);
         usb_put_dev(dev);
 
         /* Switch to a long reset time */
@@ -1280,7 +1283,7 @@ int usb_physical_reset_device(struct usb_device *dev)
     }
 
     /* Let the SET_ADDRESS settle */
-    wait_ms(10);
+    wait_ms_blocking(10);
 
     up(&usb_address0_sem);
 

@@ -82,6 +82,7 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
     unsigned char  i;
     bool           settingLoaded[NBTXTPARAMS];
     int            stringStartPtr = 0, stringStopPtr = 0, valueStartPtr = 0;
+    int            lineLength;
     bool           CRdetected;
     unsigned char  textStringCopyLength;
 
@@ -115,11 +116,17 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
 
                     // stringStartPtr is now a beginning of the line and stringStopPtr is at the end of it.
                     valueStartPtr = 0;
-                    CRdetected    = fileinfo.buffer[stringStopPtr - 1] == '\r' ? 1 : 0; // Dos formatted line?
+                    CRdetected    = stringStopPtr > stringStartPtr && fileinfo.buffer[stringStopPtr - 1] == '\r' ? 1 : 0; // Dos formatted line?
                     // Copy line in compareBuf.
-                    strncpy(compareBuf, (char *)&fileinfo.buffer[stringStartPtr], stringStopPtr - CRdetected - stringStartPtr);
+                    lineLength = stringStopPtr - CRdetected - stringStartPtr;
+                    if (lineLength < 0) {
+                        lineLength = 0;
+                    } else if (lineLength > sizeof(compareBuf) - 1) {
+                        lineLength = sizeof(compareBuf) - 1; // Longer than any valid setting, ignore the rest.
+                    }
+                    memcpy(compareBuf, &fileinfo.buffer[stringStartPtr], lineLength);
                     // Manually append terminating character at the end of the string
-                    compareBuf[stringStopPtr - CRdetected - stringStartPtr] = '\0';
+                    compareBuf[lineLength] = '\0';
                     // if(compareBuf[0] != '\0')
                     // printk("\n       %s", compareBuf); //debug, print the whole file line by line.
                     while (compareBuf[valueStartPtr] != '=' && valueStartPtr < 100 && compareBuf[valueStartPtr] != '\n' && compareBuf[valueStartPtr] != '\0') { // Search for '=' character.

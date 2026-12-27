@@ -1,49 +1,72 @@
 #include "../usb_wrapper.h"
 #include "config.h"
 #include "xremote.h"
+#include "usbkey.h"
 
 // This is for the Xpad
 extern unsigned char xpad_button_history[7];
 extern unsigned char xpad_state_history;
 
-// This is for the Keyboard
-extern unsigned int current_keyboard_key;
+// This is for the Keyboard. A key can be listed for more than one button, the
+// first button to be polled gets it.
+struct keyboard_mapping {
+    unsigned char key; // HID usage
+    unsigned char button;
+};
 
-int risefall_xpad_BUTTON(unsigned char selected_Button) {
-    // USB keyboard section
-    int match=0;
-    if (current_keyboard_key!=0) {
-        switch (selected_Button) {
-            case TRIGGER_XPAD_KEY_A :
-                   if (current_keyboard_key == 0x28) match=1;
-                break;
-            case TRIGGER_XPAD_KEY_B :
-                   if (current_keyboard_key == 0x29) match=1;
-                break;
-            case TRIGGER_XPAD_PAD_UP :
-                if (current_keyboard_key == 0x52) match=1;
-                break;
-            case TRIGGER_XPAD_PAD_DOWN :
-                   if (current_keyboard_key == 0x51) match=1;
-                break;
-            case TRIGGER_XPAD_PAD_LEFT :
-                   if (current_keyboard_key == 0x50) match=1;
-                break;
-            case TRIGGER_XPAD_PAD_RIGHT :
-                   if (current_keyboard_key == 0x4f) match=1;
-                break;
-        }
+static const struct keyboard_mapping keyboard_buttons[] = {
+    {0x28, TRIGGER_XPAD_KEY_A},         // Enter
+    {0x58, TRIGGER_XPAD_KEY_A},         // Keypad Enter
+    {0x04, TRIGGER_XPAD_KEY_A},         // A
+    {0x29, TRIGGER_XPAD_KEY_B},         // Escape
+    {0x2a, TRIGGER_XPAD_KEY_B},         // Backspace
+    {0x05, TRIGGER_XPAD_KEY_B},         // B
+    {0x1b, TRIGGER_XPAD_KEY_X},         // X
+    {0x2c, TRIGGER_XPAD_KEY_X},         // Space
+    {0x1c, TRIGGER_XPAD_KEY_Y},         // Y
+    {0x2b, TRIGGER_XPAD_KEY_Y},         // Tab
+    {0x0e, TRIGGER_XPAD_KEY_BLACK},     // K
+    {0x1a, TRIGGER_XPAD_KEY_WHITE},     // W
+    {0x52, TRIGGER_XPAD_PAD_UP},        // Arrows
+    {0x51, TRIGGER_XPAD_PAD_DOWN},
+    {0x50, TRIGGER_XPAD_PAD_LEFT},
+    {0x4f, TRIGGER_XPAD_PAD_RIGHT},
+    {0x4b, TRIGGER_XPAD_TRIGGER_RIGHT}, // Page Up
+    {0x4e, TRIGGER_XPAD_TRIGGER_LEFT},  // Page Down
+};
 
-        if (match) {
-            // A match occurred, so the event has now been processed
-            // Clear it, and return success
-            current_keyboard_key=0;
+static const struct keyboard_mapping keyboard_states[] = {
+    {0x3a, XPAD_STATE_START},           // F1
+    {0x16, XPAD_STATE_START},           // S
+    {0x3b, XPAD_STATE_BACK},            // F2
+    {0x29, XPAD_STATE_BACK},            // Escape
+};
+
+static int keyboard_pressed(const struct keyboard_mapping *map, int count, unsigned char button) {
+    const unsigned char key = UsbKeyBoardPeekKey();
+
+    if (key == 0) {
+        return 0;
+    }
+
+    for (int n = 0; n < count; n++) {
+        if (map[n].key == key && map[n].button == button) {
+            // The event has now been processed
+            UsbKeyBoardConsumeKey();
             return 1;
         }
     }
+    return 0;
+}
+
+int risefall_xpad_BUTTON(unsigned char selected_Button) {
+    // USB keyboard section
+    if (keyboard_pressed(keyboard_buttons, sizeof(keyboard_buttons) / sizeof(keyboard_buttons[0]), selected_Button)) {
+        return 1;
+    }
 
     // Xbox IR remote section
-    match=0;
+    int match=0;
     if (!remotekeyIsRepeat) {
         /* We only grab the key event when the button is first pressed.
          * If it's being held down, we ignore the multiple events this
@@ -143,6 +166,10 @@ int risefall_xpad_BUTTON(unsigned char selected_Button) {
 
 // Useful for Start and Back button
 int risefall_xpad_STATE(unsigned char selected_Button) {
+    if (keyboard_pressed(keyboard_states, sizeof(keyboard_states) / sizeof(keyboard_states[0]), selected_Button)) {
+        return 1;
+    }
+
     if((XPAD_current[0].state == selected_Button) && (xpad_state_history != selected_Button)){
         xpad_state_history = selected_Button;
         return 1;

@@ -149,7 +149,7 @@ void editMACAddress(void *ignored) {
             editeeprom->MACAddress[0], editeeprom->MACAddress[1], editeeprom->MACAddress[2],
             editeeprom->MACAddress[3], editeeprom->MACAddress[4], editeeprom->MACAddress[5]);
 
-    OnScreenKeyboard(macString, 13, 3, HEX_KEYPAD); // Function will add terminating character.
+    OnScreenKeyboard(macString, sizeof(macString) - 1, 3, HEX_KEYPAD); // Function will add terminating character.
 
     if (strlen(macString) == 12) {
         for (i = 0; i < 6; i++) {

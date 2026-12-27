@@ -1211,7 +1211,8 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
     unsigned char    buffer[512], headerBuf[0x1000];
     unsigned int     i;
     unsigned char   *ptrBuffer;
-    uint32_t         counter, chainmapSize = 0;
+    uint64_t         counter;
+    uint32_t         chainmapSize = 0, firstWriteSize;
     PARTITIONHEADER *header;
 
     VIDEO_ATTR              = 0xffd8d8d8;
@@ -1222,7 +1223,8 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
         FATXSetBRFR(driveId);
     }
 
-    const unsigned int clusterSize = CalculateClusterSize(lbaSize);
+    // CalculateClusterSize() returns KB, everything here is in 512-byte sectors.
+    const unsigned int clusterSize = CalculateClusterSize(lbaSize) * 2;
 
     // Calculate size of FAT, in number of 512-byte sectors.
     chainmapSize                   = (lbaSize / clusterSize);                            // Divide total of sectors(512 bytes) by number of sector contained in a cluster
@@ -1251,9 +1253,9 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
     mbr->TableEntries[partition].Flags    = PE_PARTFLAGS_IN_USE;
     mbr->TableEntries[partition].LBAStart = (uint32_t)(lbaStart & LBA_LOWER_BITS);
     ;
-    mbr->TableEntries[partition].LBAStart_high = (uint16_t)((lbaStart >> 32) && LBA_HIGHER_BITS);
+    mbr->TableEntries[partition].LBAStart_high = (uint16_t)((lbaStart >> 32) & LBA_HIGHER_BITS);
     mbr->TableEntries[partition].LBASize       = (uint32_t)(lbaSize & LBA_LOWER_BITS);
-    mbr->TableEntries[partition].LBASize_high  = (uint16_t)((lbaSize >> 32) && LBA_HIGHER_BITS);
+    mbr->TableEntries[partition].LBASize_high  = (uint16_t)((lbaSize >> 32) & LBA_HIGHER_BITS);
     FATXSetMBR(driveId, mbr);
     cromwellSuccess();
 
@@ -1272,19 +1274,10 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
     ptrBuffer = (unsigned char *)malloc(256 * 512); // chainmap buffer. Length is of a single MULTIPLE WRITE ATA command.
     memset(ptrBuffer, 0x0, 512 * 256);
 
-    if ((chainmapSize % 256) == 0) { // If we'll only issue WRITE MULTIPLE ATA commands with full 256 sectors writes.
-                                     // We'll put the initial clusters reservation right now.
-        ptrBuffer[0] = 0xf8;         // First cluster is 0xFFFFFFF8 in 4 byte mode cluster.
-        ptrBuffer[1] = 0xff;
-        ptrBuffer[3] = 0xff;
-        ptrBuffer[4] = 0xff;
-        // FATX16 stops there. Only 2-byte entries in cluster chain
-        if (lbaSize >= FATX16_MAXLBA) {
-            ptrBuffer[5] = 0xff;
-            ptrBuffer[6] = 0xff;
-            ptrBuffer[7] = 0xff;
-            ptrBuffer[8] = 0xff;
-        }
+    // The first write holds the initial cluster entries. It takes what remains so all the others are 256 sectors long.
+    firstWriteSize = chainmapSize % 256;
+    if (firstWriteSize == 0 && chainmapSize != 0) {
+        firstWriteSize = 256;
     }
 
     memset(buffer, 0xff, 512); // Killer buffer.
@@ -1294,7 +1287,7 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
     // 4KB so 8*512 bytes sectors.
     for (counter = lbaStart; counter < (lbaStart + 8); counter++) {
         if (BootIdeWriteSector(driveId, buffer, counter, DEFAULT_WRITE_RETRY)) {
-            printk("\n           Write error, sector %u   ", counter);
+            printk("\n           Write error, sector %u   ", (uint32_t)counter);
             cromwellWarning();
             return;
         }
@@ -1302,7 +1295,7 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
 
     // Write Partition info on first sector. last seven sectors of the first 0x1000 are already 0xff anyway.
     if (BootIdeWriteSector(driveId, headerBuf, lbaStart, DEFAULT_WRITE_RETRY)) { // Partition header write.
-        printk("\n           Write error, sector %u   ", lbaStart);
+        printk("\n           Write error, sector %u   ", (uint32_t)lbaStart);
         cromwellWarning();
         return;
     }
@@ -1312,19 +1305,18 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
     printk("\n\n           Writing Cluster Chain map.   ");
 
 
-    for (i = 0; i < (chainmapSize >> 8); i++) { // Must be done multiple times as WRITE MULTIPLE will only take buffers of 256 sectors long.
+    for (i = 0; i < ((chainmapSize - firstWriteSize) >> 8); i++) { // Must be done multiple times as WRITE MULTIPLE will only take buffers of 256 sectors long.
                                                 // In fact, the number of time chainmapSize can fit 256.
         // Start by writing 0 everywhere, skip the first 144 sectors to write 9*256 sectors up to the end,
         // Reuse n times memory allocated (all set to 0x00) of 256*512 bytes in size in the event (chainmapSize % 256) != 0.
-        // If (chainmapSize % 256) == 0, start of buffer contains initial chainmap initialization.
-        if (BootIdeWriteMultiple(driveId, ptrBuffer, lbaStart + 8 + (chainmapSize % 256) + (i << 8), 256, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
+        if (BootIdeWriteMultiple(driveId, ptrBuffer, lbaStart + 8 + firstWriteSize + (i << 8), 256, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
             printk("\n           Write error, Cluster Chainmap   ");                                                              // Length for E: drive is fixed at 2448 sectors
             cromwellWarning();
             return;
         }
     }
 
-    if (chainmapSize % 256) { // If there's a partial WRITE MULTIPLE COMMAND to be issued.
+    if (firstWriteSize) {
         if (lbaSize >= FATX16_MAXLBA) {
             memset(ptrBuffer, 0xff, 4 * 2); // FATX32 partition, cluster entry is Dword-sized
         } else {
@@ -1333,7 +1325,7 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
         ptrBuffer[0] = 0xf8; // FATX16 partitions, cluster entry is word-sized
 
         // One last time for the first 144 sectors, with initial cluster entries.
-        if (BootIdeWriteMultiple(driveId, ptrBuffer, lbaStart + 8, (chainmapSize % 256), DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
+        if (BootIdeWriteMultiple(driveId, ptrBuffer, lbaStart + 8, firstWriteSize, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
             printk("\n           Write error, Cluster Chainmap   ");                                             // Length for E: drive is fixed at 2448 sectors
             cromwellWarning();
             return;
@@ -1349,10 +1341,15 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
     ptrBuffer = (unsigned char *)malloc(clusterSize * 2 * 512); // 2 first clusters.
     memset(ptrBuffer, 0xff, 512 * clusterSize * 2);
 
-    if (BootIdeWriteMultiple(driveId, ptrBuffer, lbaStart + 8 + chainmapSize, clusterSize * 2, DEFAULT_WRITE_RETRY)) { // Format 6 first clusters.
-        printk("\n           Write error, Clusters 0 to 1   ");                                                        // Length is fixed at 192 sectors
-        cromwellWarning();
-        return;
+    // Up to 256 sectors per command, that's less than 2 clusters on huge partitions.
+    for (i = 0; i < clusterSize * 2; i += 256) {
+        const unsigned int remaining = clusterSize * 2 - i;
+
+        if (BootIdeWriteMultiple(driveId, ptrBuffer + i * 512, lbaStart + 8 + chainmapSize + i, remaining < 256 ? remaining : 256, DEFAULT_WRITE_RETRY)) {
+            printk("\n           Write error, Clusters 0 to 1   ");
+            cromwellWarning();
+            return;
+        }
     }
 
     free(ptrBuffer);

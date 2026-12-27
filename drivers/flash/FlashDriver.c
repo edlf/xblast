@@ -51,7 +51,8 @@ static bool                  firstEraseTry;
 
 
 static FlashErrorcodes       Flash_WriteBios(const unsigned char *buf, unsigned int size, unsigned int offset, FlashBank flashBank);
-static FlashErrorcodes       checkImageSize(unsigned int size);
+static unsigned int          getBankSize(FlashBank flashBank);
+static FlashErrorcodes       checkImageSize(unsigned int size, FlashBank flashBank);
 static void                  mirrorimage(FlashBank flashBank);
 static FlashErrorcodes       validateOSImage(const unsigned char *inBuf, unsigned int size);
 static void                  evaluateReadBackRange(void);
@@ -484,7 +485,7 @@ static FlashErrorcodes Flash_WriteBios(const unsigned char *buf, unsigned int si
     if (currentFlashOp == FlashOp_Idle) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Flash FSM idle.\n");
         if (FlashLowLevel_ReadDevice()) {
-            flashErrorCode = checkImageSize(size);
+            flashErrorCode = checkImageSize(size, flashBank);
 
             if (flashErrorCode == FlashErrorcodes_NoError) {
                 eraseSequenceMethod = EraseSequenceMethod_Sector;
@@ -509,10 +510,14 @@ static FlashErrorcodes Flash_WriteBios(const unsigned char *buf, unsigned int si
     return FlashErrorcodes_UndefinedError;
 }
 
-static FlashErrorcodes checkImageSize(unsigned int size) {
-    FlashErrorcodes returnValue = FlashErrorcodes_FileSizeError;
-    if (size > 0 && size <= flashDevice.flashType.m_dwLengthInBytes) {
-        if (size % ImageSize256KB == 0) {
+static FlashErrorcodes checkImageSize(unsigned int size, FlashBank flashBank) {
+    const unsigned int targetSize  = getBankSize(flashBank);
+    FlashErrorcodes    returnValue = FlashErrorcodes_FileSizeError;
+
+    if (size > 0 && size <= targetSize && targetSize <= sizeof(biosBuffer) &&
+        targetSize <= flashDevice.flashType.m_dwLengthInBytes) {
+        // The image is mirrored by doubling it until the bank is full. It has to fit exactly.
+        if (size % ImageSize256KB == 0 && targetSize % size == 0) {
             returnValue = FlashErrorcodes_NoError;
         }
     }
@@ -520,7 +525,7 @@ static FlashErrorcodes checkImageSize(unsigned int size) {
     return returnValue;
 }
 
-static void mirrorimage(FlashBank flashBank) {
+static unsigned int getBankSize(FlashBank flashBank) {
     unsigned int targetSize = ImageSize256KB;
 
     switch (flashBank) {
@@ -541,6 +546,12 @@ static void mirrorimage(FlashBank flashBank) {
         targetSize = flashDevice.flashType.m_dwLengthInBytes;
         break;
     }
+
+    return targetSize;
+}
+
+static void mirrorimage(FlashBank flashBank) {
+    const unsigned int targetSize = getBankSize(flashBank);
 
     while (biosBufferSize < targetSize) {
         memcpy(biosBuffer + biosBufferSize, biosBuffer, biosBufferSize);
@@ -678,7 +689,11 @@ static unsigned int getXBlastOSSettingStartingOffset(struct BiosIdentifier biosI
                 else if (settingsOffset < (3 * FlashBlockSize_64KB)) {
                     settingsOffset = 3 * FlashBlockSize_64KB;
                 } else {
-                    settingsOffset = (settingsOffset + FlashSectorSize_4KB - 1) % ((unsigned int)(FlashSectorSize_4KB));
+                    // Next 4KB sector after the BIOS. No setting save if there is no room left before the BiosIdentifier.
+                    settingsOffset = (settingsOffset + FlashSectorSize_4KB - 1) & ~((unsigned int)FlashSectorSize_4KB - 1);
+                    if (settingsOffset + sizeof(_LPCmodSettings) > ImageSize256KB - sizeof(struct BiosIdentifier)) {
+                        settingsOffset = 0;
+                    }
                 }
             }
         }

@@ -52,7 +52,17 @@ struct xremote_info  {
  *  All other bits are unknown / now required.
  */
 static void xremote_irq(struct urb *urb, struct pt_regs *regs) {
+    switch (urb->status) {
+        case -ENOENT:
+        case -ECONNRESET:
+        case -ESHUTDOWN:
+            /* Unlinked, the receiver is going away */
+            return;
+    }
+
     if (urb->status || (urb->actual_length < 6)) {
+        /* Nothing usable, wait for the next one */
+        usb_submit_urb(urb,GFP_ATOMIC);
         return;
     }
 
@@ -78,11 +88,16 @@ static int xremote_probe(struct usb_interface *intf, const struct usb_device_id 
     struct usb_endpoint_descriptor *ep_irq_in;
     struct xremote_info *xri;
 
+    if (intf->altsetting[0].desc.bNumEndpoints < 1) return -ENODEV;
+
     xri=(struct xremote_info *)kmalloc(sizeof(struct xremote_info),0);
     if (!xri) return -1;
 
     urb=usb_alloc_urb(0,0);
-    if (!urb) return -1;
+    if (!urb) {
+        kfree(xri);
+        return -1;
+    }
 
     xri->urb=urb;
 
