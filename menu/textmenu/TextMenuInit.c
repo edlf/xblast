@@ -18,124 +18,35 @@
 #include "xblast/HardwareIdentifier.h"
 
 TEXTMENU *TextMenuInit(void) {
+    TEXTMENU *menuPtr = newTextMenu("XBlast Mod settings");
 
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
-
-    // Create the root menu - MANDATORY
-    menuPtr = malloc(sizeof(TEXTMENU));
-    memset(menuPtr, 0x00, sizeof(TEXTMENU)); // Sets timeout and visibleCount to 0.
-    strcpy(menuPtr->szCaption, "XBlast Mod settings");
-    menuPtr->firstMenuItem = NULL;
-
-
-    if (isXBlastCompatible()) // No need to display this menu if no modchip is present.
-    {
-        // XBlast(modchip) SETTINGS MENU
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "XBlast settings");
-        itemPtr->functionPtr     = DrawChildTextMenu;
-        itemPtr->functionDataPtr = ModchipMenuInit();
-        TextMenuAddItem(menuPtr, itemPtr);
+    if (isXBlastCompatible()) { // No need to display this menu if no modchip is present.
+        addMenuItem(menuPtr, "XBlast settings", DrawChildTextMenu, ModchipMenuInit());
     }
-
-    // SYSTEM SETTINGS MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "System settings");
-    itemPtr->functionPtr     = openSystemMenu;
-    itemPtr->functionDataPtr = SystemMenuInit();
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    if (isLCDSupported()) // No need to display this menu if no modchip is present.
-    {                     // LCD is supported on SmartXX & X3 chips.
-        // LCD SETTINGS MENU
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "LCD settings");
-        itemPtr->functionPtr     = DrawChildTextMenu;
-        itemPtr->functionDataPtr = LCDMenuInit();
-        TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "System settings", openSystemMenu, SystemMenuInit());
+    if (isLCDSupported()) { // LCD is supported on SmartXX & X3 chips.
+        addMenuItem(menuPtr, "LCD settings", DrawChildTextMenu, LCDMenuInit());
     }
-
-    // TOOLS MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Tools");
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = ToolsMenuInit();
-    TextMenuAddItem(menuPtr, itemPtr);
-
+    addMenuItem(menuPtr, "Tools", DrawChildTextMenu, ToolsMenuInit());
 
 #ifdef FLASH
-    if (isXBlastOnTSOP()) {
-        // FLASH MENU
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Flash menu");
-        if (LPCmodSettings.OSsettings.TSOPcontrol) {
-            itemPtr->functionPtr = TSOPBankSelectMenuDynamic;
-        } else {
-            itemPtr->functionPtr                   = BankSelectDynamic;
-            itemPtr->functionDataPtr               = malloc(sizeof(FlashBank));
-            *(FlashBank *)itemPtr->functionDataPtr = FlashBank_NoBank;
-            itemPtr->dataPtrAlloc                  = true;
-        }
-        TextMenuAddItem(menuPtr, itemPtr);
-    } else if (isXBlastOnLPC()) {
-        // FLASH MENU
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Flash menu");
-        itemPtr->functionPtr     = DrawChildTextMenu;
-        itemPtr->functionDataPtr = BankSelectMenuInit();
-        TextMenuAddItem(menuPtr, itemPtr);
+    if (isXBlastOnLPC()) {
+        addMenuItem(menuPtr, "Flash menu", DrawChildTextMenu, BankSelectMenuInit());
+    } else if (isXBlastOnTSOP() && LPCmodSettings.OSsettings.TSOPcontrol) {
+        addMenuItem(menuPtr, "Flash menu", TSOPBankSelectMenuDynamic, NULL);
     } else {
-        // FLASH MENU. Shown when no XBlast modchip is detected.
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Flash menu");
-        itemPtr->functionPtr                   = BankSelectDynamic;
-        itemPtr->functionDataPtr               = malloc(sizeof(FlashBank));
-        *(FlashBank *)itemPtr->functionDataPtr = FlashBank_NoBank;
-        itemPtr->dataPtrAlloc                  = true;
-        TextMenuAddItem(menuPtr, itemPtr);
+        // Nothing to select. Also shown when no XBlast modchip is detected.
+        addMenuItemWithValue(menuPtr, "Flash menu", BankSelectDynamic, FlashBank_NoBank);
     }
 #endif
 
-    // HDD MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "HDD menu");
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = HDDMenuInit();
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // CD MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "CD menu");
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = CDMenuInit();
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // Xbox information
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Xbox information");
-    itemPtr->functionPtr = ShowInfo;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // Uncommitted changes
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Uncommitted change(s)");
-    itemPtr->functionPtr = UncommittedChangesMenuDynamic;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // Power Menu
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Power menu");
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = ResetMenuInit();
-    TextMenuAddItem(menuPtr, itemPtr);
-
+    addMenuItem(menuPtr, "HDD menu", DrawChildTextMenu, HDDMenuInit());
+    addMenuItem(menuPtr, "CD menu", DrawChildTextMenu, CDMenuInit());
+    addMenuItem(menuPtr, "Xbox information", ShowInfo, NULL);
+    addMenuItem(menuPtr, "Uncommitted change(s)", UncommittedChangesMenuDynamic, NULL);
+    addMenuItem(menuPtr, "Power menu", DrawChildTextMenu, ResetMenuInit());
     if (isXBE()) {
-        // Return to dashboard
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Return to dashboard");
-        itemPtr->functionPtr = ReturnToDashboard;
-        TextMenuAddItem(menuPtr, itemPtr);
+        addMenuItem(menuPtr, "Return to dashboard", ReturnToDashboard, NULL);
     }
 
     return menuPtr;

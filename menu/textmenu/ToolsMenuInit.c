@@ -18,146 +18,60 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 
 
-TEXTMENU *ToolsMenuInit(void) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
+static const char *getForcedBankText(void) {
+    switch (A19controlModBoot) {
+    case BNKTSOPSPLIT0:
+        return "Bank0";
+    case BNKTSOPSPLIT1:
+        return "Bank1";
+    default:
+        return "No";
+    }
+}
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "Tools");
+TEXTMENU *ToolsMenuInit(void) {
+    TEXTMENU *menuPtr = newTextMenu("Tools");
 
     if (isXBE() == false || isXBlastOnLPC()) {
-        // Save EEPROM data to flash
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "Save EEPROM to modchip");
-        itemPtr->functionPtr = saveEEPromToFlash;
-        TextMenuAddItem(menuPtr, itemPtr);
-        saveEEPROMPtr = itemPtr;
-
-        // Restore EEPROM data from flash
-        itemPtr       = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Restore EEPROM from modchip");
-        itemPtr->functionPtr     = restoreEEPromFromFlash;
-        itemPtr->functionDataPtr = NULL;
-        TextMenuAddItem(menuPtr, itemPtr);
-        restoreEEPROMPtr = itemPtr;
-
+        saveEEPROMPtr    = addMenuItem(menuPtr, "Save EEPROM to modchip", saveEEPromToFlash, NULL);
+        restoreEEPROMPtr = addMenuItem(menuPtr, "Restore EEPROM from modchip", restoreEEPromFromFlash, NULL);
 #ifdef DEV_FEATURES
-        // Erase EEPROM data from flash
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Erase EEPROM from modchip");
-        itemPtr->functionPtr     = eraseEEPromFromFlash;
-        itemPtr->functionDataPtr = NULL;
-        TextMenuAddItem(menuPtr, itemPtr);
-        eraseEEPROMPtr = itemPtr;
+        eraseEEPROMPtr = addMenuItem(menuPtr, "Erase EEPROM from modchip", eraseEEPromFromFlash, NULL);
 #endif
     }
 
     // Dangerous stuff is going on in there.
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Edit EEPROM content");
-    itemPtr->functionPtr     = warningDisplayEepromEditMenu;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-    editEEPROMPtr = itemPtr;
+    editEEPROMPtr = addMenuItem(menuPtr, "Edit EEPROM content", warningDisplayEepromEditMenu, NULL);
 
     // Not before the entry above, its links are changed when there is no EEPROM backup on the modchip.
     if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Dump EEPROM to HDD");
-        itemPtr->functionPtr = dumpEEPROMToHDD;
-        TextMenuAddItem(menuPtr, itemPtr);
+        addMenuItem(menuPtr, "Dump EEPROM to HDD", dumpEEPROMToHDD, NULL);
     }
 
     // Wipe EEPROM section that holds non-vital data.
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Reset system settings");
-    itemPtr->functionPtr     = wipeEEPromUserSettings;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "Reset system settings", wipeEEPromUserSettings, NULL);
 
-    // Full memory test
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Full RAM test (needs reboot)");
-    itemPtr->functionPtr     = showFullRamTest;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "Full RAM test (needs reboot)", showFullRamTest, NULL);
+    addMenuItem(menuPtr, "128MB RAM test", showMemTest, NULL);
+    addMenuItem(menuPtr, "256MB RAM test", showMemTest256, NULL);
 
-    // 128MB MEMORY TEST
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "128MB RAM test");
-    itemPtr->functionPtr     = showMemTest;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // 256MB MEMORY TEST
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "256MB RAM test");
-    itemPtr->functionPtr     = showMemTest256;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    if (isTSOPSplitCapable() &&                // Don't show this when Xbox motherboard is not 1.0/1.1.
-        LPCmodSettings.OSsettings.TSOPcontrol) // Don't show if TSOP split is not enabled.
-    {
-        // TSOP split manual control
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "TSOP recover force bank : ");
-        if (A19controlModBoot == BNKTSOPSPLIT0)
-            sprintf(itemPtr->szParameter, "%s", "Bank0");
-        else if (A19controlModBoot == BNKTSOPSPLIT1)
-            sprintf(itemPtr->szParameter, "%s", "Bank1");
-        else
-            sprintf(itemPtr->szParameter, "%s", "No");
-        itemPtr->functionPtr          = nextA19controlModBootValue;
-        itemPtr->functionDataPtr      = itemPtr->szParameter;
-        itemPtr->functionLeftPtr      = prevA19controlModBootValue;
-        itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-        itemPtr->functionRightPtr     = nextA19controlModBootValue;
-        itemPtr->functionRightDataPtr = itemPtr->szParameter;
-        TextMenuAddItem(menuPtr, itemPtr);
+    // Don't show this when Xbox motherboard is not 1.0/1.1 or TSOP split is not enabled.
+    if (isTSOPSplitCapable() && LPCmodSettings.OSsettings.TSOPcontrol) {
+        addMenuSetting(menuPtr, "TSOP recover force bank : ", getForcedBankText(), nextA19controlModBootValue, prevA19controlModBootValue, nextA19controlModBootValue);
     }
-/*
-  //TSOP recovery entries. Do not show if already in TSOP recovery
-  if((isXBE() == false || fHasHardware == SYSCON_ID_V1) && !TSOPRecoveryMode) {
-    //TSOP recovery
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "TSOP Recovery");
-    itemPtr->functionPtr=TSOPRecoveryReboot;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-  }
-*/
+    /*
+    // TSOP recovery entries. Do not show if already in TSOP recovery
+    if ((isXBE() == false || fHasHardware == SYSCON_ID_V1) && !TSOPRecoveryMode) {
+        addMenuItem(menuPtr, "TSOP Recovery", TSOPRecoveryReboot, NULL);
+    }
+    */
 #ifdef DEV_FEATURES
-    {
-        // Save xblast.cfg
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Save C:\\xblast.cfg");
-        itemPtr->functionPtr     = saveXBlastcfg;
-        itemPtr->functionDataPtr = NULL;
-        TextMenuAddItem(menuPtr, itemPtr);
-    }
+    addMenuItem(menuPtr, "Save C:\\xblast.cfg", saveXBlastcfg, NULL);
 #endif
-    // Load xblast.cfg
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Load C:\\xblast.cfg");
-    itemPtr->functionPtr     = loadXBlastcfg;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "XBlast scripts");
-    itemPtr->functionPtr = XBlastScriptMenuDynamic;
-    TextMenuAddItem(menuPtr, itemPtr);
-
+    addMenuItem(menuPtr, "Load C:\\xblast.cfg", loadXBlastcfg, NULL);
+    addMenuItem(menuPtr, "XBlast scripts", XBlastScriptMenuDynamic, NULL);
 #ifdef DEV_FEATURES
-    {
-        // Developers tools
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Developer tools");
-        itemPtr->functionPtr     = DrawChildTextMenu;
-        itemPtr->functionDataPtr = DeveloperMenuInit();
-        TextMenuAddItem(menuPtr, itemPtr);
-    }
+    addMenuItem(menuPtr, "Developer tools", DrawChildTextMenu, DeveloperMenuInit());
 #endif
 
     // The backup entries don't exist without a modchip to save to.

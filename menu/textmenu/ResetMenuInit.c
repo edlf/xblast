@@ -13,55 +13,19 @@
 #include "string.h"
 
 TEXTMENU *ResetMenuInit(void) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
+    TEXTMENU *menuPtr = newTextMenu("Power Menu");
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "Power Menu");
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Reboot");
-    itemPtr->functionPtr     = SlowReboot;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "Reboot", SlowReboot, NULL);
 #ifdef DEV_FEATURES
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Reboot (fast)");
-    itemPtr->functionPtr     = QuickReboot;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "Reboot (fast)", QuickReboot, NULL);
 #endif
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Power off");
-    itemPtr->functionPtr     = PowerOff;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Reboot without saving");
-    itemPtr->functionPtr     = SlowRebootNoSave;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "Power off", PowerOff, NULL);
+    addMenuItem(menuPtr, "Reboot without saving", SlowRebootNoSave, NULL);
 #ifdef DEV_FEATURES
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Reboot without saving(fast)");
-    itemPtr->functionPtr     = QuickRebootNoSave;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "Reboot without saving (fast)", QuickRebootNoSave, NULL);
 #endif
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Power offwithout saving");
-    itemPtr->functionPtr     = PowerOffNoSave;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Restart XBlast OS");
-    itemPtr->functionPtr     = Restart_Xblast;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "Power off without saving", PowerOffNoSave, NULL);
+    addMenuItem(menuPtr, "Restart XBlast OS", Restart_Xblast, NULL);
 
     return menuPtr;
 }

@@ -20,90 +20,22 @@
 static char *fanSpeedText;
 
 TEXTMENU    *SystemMenuInit(void) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
-
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "System settings");
+    TEXTMENU *menuPtr = newTextMenu("System settings");
 
     if (fSpecialEdition == SYSCON_ID_V1_PRE_EDITION) {
-        // BACKGROUND COLOR SETTINGS MENU
-        itemPtr = malloc(sizeof(TEXTMENUITEM));
-        memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Background color : ");
-        bgColorString(itemPtr->szParameter);
-        itemPtr->functionPtr          = NULL;
-        itemPtr->functionDataPtr      = NULL;
-        itemPtr->functionLeftPtr      = toggleBGColor;
-        itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-        itemPtr->functionRightPtr     = toggleBGColor;
-        itemPtr->functionRightDataPtr = itemPtr->szParameter;
-        TextMenuAddItem(menuPtr, itemPtr);
+        char color[MENUCAPTIONSIZE + 1];
+
+        bgColorString(color);
+        addMenuSetting(menuPtr, "Background color : ", color, NULL, toggleBGColor, toggleBGColor);
     }
 
-    // LED SETTINGS MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "LED");
-    itemPtr->szParameter[0]  = 0;
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = LEDMenuInit();
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // FAN SPEED
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Fan speed : ");
-    fanSpeedText                  = itemPtr->szParameter; // Filled when the menu is opened
-    itemPtr->functionPtr          = NULL;
-    itemPtr->functionDataPtr      = NULL;
-    itemPtr->functionLeftPtr      = decrementFanSpeed;
-    itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-    itemPtr->functionRightPtr     = incrementFanSpeed;
-    itemPtr->functionRightDataPtr = itemPtr->szParameter;
-    itemPtr->functionLTPtr        = decrementFanSpeed;
-    itemPtr->functionLTDataPtr    = itemPtr->szParameter;
-    itemPtr->functionRTPtr        = incrementFanSpeed;
-    itemPtr->functionRTDataPtr    = itemPtr->szParameter;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // VIDEO SETTINGS MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Video settings");
-    itemPtr->szParameter[0]  = 0;
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = VideoMenuInit();
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // VIDEO SETTINGS MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Network settings");
-    itemPtr->szParameter[0]  = 0;
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = NetworkMenuInit();
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // DVD REGION SETTINGS MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "DVD region : ");
-    sprintf(itemPtr->szParameter, "%s", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
-    itemPtr->functionPtr          = NULL;
-    itemPtr->functionDataPtr      = NULL;
-    itemPtr->functionLeftPtr      = decrementDVDRegion;
-    itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-    itemPtr->functionRightPtr     = incrementDVDRegion;
-    itemPtr->functionRightDataPtr = itemPtr->szParameter;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // GAME REGION SETTINGS MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Game region : ");
-    sprintf(itemPtr->szParameter, "%s", getGameRegionText(getGameRegionValue(&eeprom)));
-    itemPtr->functionPtr          = NULL;
-    itemPtr->functionDataPtr      = NULL;
-    itemPtr->functionLeftPtr      = decrementGameRegion;
-    itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-    itemPtr->functionRightPtr     = incrementGameRegion;
-    itemPtr->functionRightDataPtr = itemPtr->szParameter;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "LED", DrawChildTextMenu, LEDMenuInit());
+    // Filled when the menu is opened
+    fanSpeedText = addMenuSlider(menuPtr, "Fan speed : ", "", decrementFanSpeed, incrementFanSpeed)->szParameter;
+    addMenuItem(menuPtr, "Video settings", DrawChildTextMenu, VideoMenuInit());
+    addMenuItem(menuPtr, "Network settings", DrawChildTextMenu, NetworkMenuInit());
+    addMenuSetting(menuPtr, "DVD region : ", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]), NULL, decrementDVDRegion, incrementDVDRegion);
+    addMenuSetting(menuPtr, "Game region : ", getGameRegionText(getGameRegionValue(&eeprom)), NULL, decrementGameRegion, incrementGameRegion);
 
     return menuPtr;
 }

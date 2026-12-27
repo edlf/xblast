@@ -361,6 +361,12 @@ void importNewSettingsFromCFGLoad(_LPCmodSettings *newSettings) {
 
     memcpy(&LPCmodSettings, newSettings, sizeof(_LPCmodSettings));
 
+    // The file can hold anything, never stop the fan.
+    if (LPCmodSettings.OSsettings.fanSpeed < 10) {
+        LPCmodSettings.OSsettings.fanSpeed = 10;
+    } else if (LPCmodSettings.OSsettings.fanSpeed > 100) {
+        LPCmodSettings.OSsettings.fanSpeed = 100;
+    }
     I2CSetFanSpeed(LPCmodSettings.OSsettings.fanSpeed);
     initialSetLED(LPCmodSettings.OSsettings.LEDColor);
     // Stuff to do right after loading persistent settings from file.

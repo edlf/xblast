@@ -600,7 +600,7 @@ void ReadSMARTValues(void *customString) {
         memset(thresholds, 0, sizeof(thresholds));
     }
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
+    menuPtr = newTextMenu("");
     sprintf(menuPtr->szCaption, "S.M.A.R.T. values : %s", nIndexDrive ? "Slave" : "Master");
     menuPtr->smallChars   = true;
     menuPtr->visibleCount = 20;
@@ -626,17 +626,14 @@ void ReadSMARTValues(void *customString) {
         }
 
         printSMARTRawValue(raw, &attributes[i]);
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+        itemPtr = addMenuItem(menuPtr, "", NULL, NULL);
         sprintf(itemPtr->szCaption, "%02X\t%s", attributes[i].id, getSMARTAttributeName(attributes[i].id));
         sprintf(itemPtr->szParameter, "\t%u\t%u\t%u\t%s", attributes[i].value, attributes[i].worst, threshold, raw);
         itemPtr->isWarning = threshold != 0 && attributes[i].value <= threshold;
-        TextMenuAddItem(menuPtr, itemPtr);
     }
 
     if (menuPtr->firstMenuItem == NULL) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "No values.");
-        TextMenuAddItem(menuPtr, itemPtr);
+        addMenuItem(menuPtr, "No values.", NULL, NULL);
     }
 
     ResetDrawChildTextMenu(menuPtr);

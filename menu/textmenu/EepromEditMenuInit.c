@@ -16,74 +16,19 @@
 #include "string.h"
 
 TEXTMENU *eepromEditMenuDynamic(void) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
+    TEXTMENU *menuPtr = newTextMenu("Edit EEPROM content");
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "Edit EEPROM content");
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Show edited EEPROM image content");
-    itemPtr->functionPtr     = displayEditEEPROMBuffer;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-    /*
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Edit HDD password");
-        itemPtr->functionPtr=NULL;
-        itemPtr->functionDataPtr = NULL;
-        TextMenuAddItem(menuPtr, itemPtr);
-
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Edit Serial number");
-        itemPtr->functionPtr=NULL;
-        itemPtr->functionDataPtr = NULL;
-        TextMenuAddItem(menuPtr, itemPtr);
-    */
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Edit MAC address");
-    itemPtr->functionPtr     = editMACAddress;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-    /*
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Edit Online key");
-        itemPtr->functionPtr=NULL;
-        itemPtr->functionDataPtr = NULL;
-        TextMenuAddItem(menuPtr, itemPtr);
-    */
+    addMenuItem(menuPtr, "Show edited EEPROM image content", displayEditEEPROMBuffer, NULL);
+    // Not done: "Edit HDD password", "Edit Serial number"
+    addMenuItem(menuPtr, "Edit MAC address", editMACAddress, NULL);
+    // Not done: "Edit Online key"
     if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Restore from file");
-        itemPtr->functionPtr = restoreEEPROMFromFile;
-        TextMenuAddItem(menuPtr, itemPtr);
+        addMenuItem(menuPtr, "Restore from file", restoreEEPROMFromFile, NULL);
     }
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Restore from network");
-    itemPtr->functionPtr                      = enableNetflash;
-    itemPtr->functionDataPtr                  = malloc(sizeof(WebServerOps));
-    *(WebServerOps *)itemPtr->functionDataPtr = WebServerOps_EEPROMFlash;
-    itemPtr->dataPtrAlloc                     = true;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Brute Force Fix EEPROM");
-    itemPtr->functionPtr     = bruteForceFixDisplayresult;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Last resort recovery");
-    itemPtr->functionPtr     = LastResortRecovery;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Save to EEPROM and reboot");
-    itemPtr->functionPtr     = confirmSaveToEEPROMChip;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItemWithValue(menuPtr, "Restore from network", enableNetflash, WebServerOps_EEPROMFlash);
+    addMenuItem(menuPtr, "Brute Force Fix EEPROM", bruteForceFixDisplayresult, NULL);
+    addMenuItem(menuPtr, "Last resort recovery", LastResortRecovery, NULL);
+    addMenuItem(menuPtr, "Save to EEPROM and reboot", confirmSaveToEEPROMChip, NULL);
 
     return menuPtr;
 }

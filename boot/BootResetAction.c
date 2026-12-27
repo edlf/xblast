@@ -276,7 +276,8 @@ extern void BootResetAction(void) {
 
     if (isPureXBlast() && isXBlastOnTSOP()) {
         // LPCmodSettings.OSsettings.TSOPcontrol = (ReadFromIO(XODUS_CONTROL) & 0x20) >> 5;     //A19ctrl maps to bit5
-        LPCmodSettings.OSsettings.TSOPcontrol = (unsigned char)GenPurposeIOs.A19BufEn;
+        LPCmodSettings.OSsettings.TSOPcontrol              = (unsigned char)GenPurposeIOs.A19BufEn;
+        LPCmodSettingsOrigFromFlash.OSsettings.TSOPcontrol = LPCmodSettings.OSsettings.TSOPcontrol; // Not a user change
         debugSPIPrint(DEBUG_BOOT_LOG, "Buffer enable for A19 control : %sabled.\n", GenPurposeIOs.A19BufEn ? "En" : "Dis");
     }
 
@@ -330,7 +331,9 @@ extern void BootResetAction(void) {
 
 
     if (isTSOPSplitCapable() == false) {
-        LPCmodSettings.OSsettings.TSOPcontrol = 0; // Make sure to not show split TSOP options. Useful if modchip was moved from 1 console to another.
+        // Make sure to not show split TSOP options. Useful if modchip was moved from 1 console to another.
+        LPCmodSettings.OSsettings.TSOPcontrol              = 0;
+        LPCmodSettingsOrigFromFlash.OSsettings.TSOPcontrol = 0; // Not a user change
     }
 
     // Load up some more custom settings right before booting to OS.
@@ -411,8 +414,7 @@ extern void BootResetAction(void) {
     BootIdeInit();
     debugSPIPrint(DEBUG_BOOT_LOG, "IDE init done.\n");
 
-    // Load settings from xblast.cfg file if no settings were detected.
-    // But first do we have a HDD on Master?
+    // Load images and settings from the HDD. But first do we have a HDD on Master?
     if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == false) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Master HDD exist.\n");
         if (fFirstBoot == false) {
@@ -425,44 +427,48 @@ extern void BootResetAction(void) {
                 debugSPIPrint(DEBUG_BOOT_LOG, "\"backdrop.jpg\" loaded. Repainting.\n");
                 printMainMenuHeader();
             }
+        }
 
-            if (isXBE() && isXBlastOnLPC() == false) {
-                debugSPIPrint(DEBUG_BOOT_LOG, "Trying to load settings from cfg file on HDD.\n");
-                _LPCmodSettings    tempLPCmodSettings;
-                _settingsPtrStruct tempSettingsPtrStruct;
-                setCFGFileTransferPtr(&tempLPCmodSettings, &tempSettingsPtrStruct);
-                returnValue = LPCMod_ReadCFGFromHDD(&tempLPCmodSettings, &tempSettingsPtrStruct);
-                if (returnValue == 0) {
-                    importNewSettingsFromCFGLoad(&tempLPCmodSettings);
+        // Without a modchip there are no settings in flash, whatever fFirstBoot says.
+        if (isXBE() && isXBlastOnLPC() == false) {
+            debugSPIPrint(DEBUG_BOOT_LOG, "Trying to load settings from cfg file on HDD.\n");
+            _LPCmodSettings    tempLPCmodSettings;
+            _settingsPtrStruct tempSettingsPtrStruct;
+            setCFGFileTransferPtr(&tempLPCmodSettings, &tempSettingsPtrStruct);
+            returnValue = LPCMod_ReadCFGFromHDD(&tempLPCmodSettings, &tempSettingsPtrStruct);
+            if (returnValue == 0) {
+                importNewSettingsFromCFGLoad(&tempLPCmodSettings);
 
-                    partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
-                    if (partition != NULL) {
-                        dcluster = FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
-                        if ((dcluster != -1) && (dcluster != 1)) {
-                            dcluster = FATXFindDir(partition, dcluster, "scripts");
-                        }
-                        if ((dcluster != -1) && (dcluster != 1)) {
-                            res = FATXFindFile(partition, "bank.script", dcluster, &fileinfo);
-                            if (res == 0 || fileinfo.fileSize == 0) {
-                                LPCmodSettings.OSsettings.runBankScript = 0;
-                            }
-                            res = FATXFindFile(partition, "boot.script", dcluster, &fileinfo);
-                            if (res == 0 || fileinfo.fileSize == 0) {
-                                LPCmodSettings.OSsettings.runBootScript = 0;
-                            }
-                        }
-                        CloseFATXPartition(partition);
+                partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
+                if (partition != NULL) {
+                    dcluster = FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
+                    if ((dcluster != -1) && (dcluster != 1)) {
+                        dcluster = FATXFindDir(partition, dcluster, "scripts");
                     }
-                    // bootScriptSize should not have changed if we're here.
-                    if (LPCmodSettings.OSsettings.runBootScript && LPCmodSettings.flashScript.scriptSize == 0) {
-                        debugSPIPrint(DEBUG_BOOT_LOG, "Running boot script.\n");
-                        if (loadScriptFromHDD("\\XBlast\\scripts\\boot.script", &fileinfo)) {
-                            i = BNKOS;
-                            runScript(fileinfo.buffer, fileinfo.fileSize, 1, &i);
-                            free(fileinfo.buffer);
+                    if ((dcluster != -1) && (dcluster != 1)) {
+                        res = FATXFindFile(partition, "bank.script", dcluster, &fileinfo);
+                        if (res == 0 || fileinfo.fileSize == 0) {
+                            LPCmodSettings.OSsettings.runBankScript = 0;
                         }
-                        debugSPIPrint(DEBUG_BOOT_LOG, "Boot script execution done.\n");
+                        res = FATXFindFile(partition, "boot.script", dcluster, &fileinfo);
+                        if (res == 0 || fileinfo.fileSize == 0) {
+                            LPCmodSettings.OSsettings.runBootScript = 0;
+                        }
                     }
+                    CloseFATXPartition(partition);
+                }
+                // That's what is saved. Only what the user changes from now on is uncommitted.
+                memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(LPCmodSettings));
+
+                // bootScriptSize should not have changed if we're here.
+                if (LPCmodSettings.OSsettings.runBootScript && LPCmodSettings.flashScript.scriptSize == 0) {
+                    debugSPIPrint(DEBUG_BOOT_LOG, "Running boot script.\n");
+                    if (loadScriptFromHDD("\\XBlast\\scripts\\boot.script", &fileinfo)) {
+                        i = BNKOS;
+                        runScript(fileinfo.buffer, fileinfo.fileSize, 1, &i);
+                        free(fileinfo.buffer);
+                    }
+                    debugSPIPrint(DEBUG_BOOT_LOG, "Boot script execution done.\n");
                 }
             }
         }

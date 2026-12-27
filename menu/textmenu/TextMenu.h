@@ -72,9 +72,21 @@ typedef struct TEXTMENU {
     const char           *columnTitles;
 } TEXTMENU;
 
-extern char bypassConfirmDialog[50];
+extern char   bypassConfirmDialog[50];
 
-void        TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem);
-void        textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
-void        TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
+TEXTMENU     *newTextMenu(const char *caption);
+void          TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem);
+
+// These create an entry at the end of the menu. It's returned for anything else that needs to be set.
+TEXTMENUITEM *addMenuItem(TEXTMENU *menu, const char *caption, void (*function)(void *), void *data);
+// function gets a pointer to a copy of value, freed with the menu.
+TEXTMENUITEM *addMenuItemWithValue(TEXTMENU *menu, const char *caption, void (*function)(void *), int value);
+// value is shown after the caption. The functions get its text, to update it. select can be NULL.
+TEXTMENUITEM *addMenuSetting(TEXTMENU *menu, const char *caption, const char *value, void (*select)(void *), void (*left)(void *), void (*right)(void *));
+// Same, going left and right also works with the triggers.
+TEXTMENUITEM *addMenuSlider(TEXTMENU *menu, const char *caption, const char *value, void (*left)(void *), void (*right)(void *));
+// Yes/No setting
+TEXTMENUITEM *addMenuToggle(TEXTMENU *menu, const char *caption, bool enabled, void (*toggle)(void *));
+void          textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
+void          TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
 #endif

@@ -10,11 +10,13 @@
 
 #include "TextMenu.h"
 
-TEXTMENU *generateMenuEntries(void);
+extern bool changeReverted;
 
-void      revertOSChange(void *customSruct);
-void      revertBootScriptChange(void *menuPtr);
-void      revertBackupEEPROMChange(void *menuPtr);
-void      revertEEPROMChange(void *customStruct);
+TEXTMENU   *generateMenuEntries(void);
+
+void        revertOSChange(void *change);
+void        revertBootScriptChange(void *ignored);
+void        revertBackupEEPROMChange(void *ignored);
+void        revertEEPROMChange(void *change);
 
 #endif /* UNCOMMITTEDCHANGESMENUACTIONS_H_ */

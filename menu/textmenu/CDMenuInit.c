@@ -14,23 +14,10 @@
 #include "string.h"
 
 TEXTMENU *CDMenuInit(void) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
+    TEXTMENU *menuPtr = newTextMenu("CD Menu");
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "CD Menu");
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Eject CD");
-    itemPtr->functionPtr     = CDEject;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Inject CD");
-    itemPtr->functionPtr     = CDInject;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "Eject CD", CDEject, NULL);
+    addMenuItem(menuPtr, "Inject CD", CDInject, NULL);
 
     return menuPtr;
 }

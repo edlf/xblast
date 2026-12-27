@@ -16,7 +16,8 @@
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 
 void UncommittedChangesMenuDynamic(void *nothing) {
-    TEXTMENU *menuPtr = generateMenuEntries();
-
-    ResetDrawChildTextMenu(menuPtr);
+    do {
+        changeReverted = false;
+        ResetDrawChildTextMenu(generateMenuEntries());
+    } while (changeReverted);
 }

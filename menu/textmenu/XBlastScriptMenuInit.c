@@ -19,70 +19,28 @@
 
 // Some entries depend on the script saved in flash.
 void XBlastScriptMenuDynamic(void *unused) {
-    const bool    hasHDD = tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0;
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
+    const bool hasHDD    = tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0;
+    const bool hasScript = LPCmodSettings.flashScript.scriptSize > 0;
+    const bool canSave   = isXBE() == false || isXBlastOnLPC();
+    TEXTMENU  *menuPtr   = newTextMenu("XBlast scripts");
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "XBlast scripts");
-
-    // Run Script.
     if (hasHDD) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Run script from HDD");
-        itemPtr->functionPtr = runScriptFromHDD;
-        TextMenuAddItem(menuPtr, itemPtr);
+        addMenuItem(menuPtr, "Run script from HDD", runScriptFromHDD, NULL);
     }
-
-    // Save script to flash.
-    if (isXBE() == false || isXBlastOnLPC()) {
-        if (hasHDD) {
-            itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-            strcpy(itemPtr->szCaption, "Save script to flash");
-            itemPtr->functionPtr = saveScriptToFlash;
-            TextMenuAddItem(menuPtr, itemPtr);
-        }
-
-        if (LPCmodSettings.flashScript.scriptSize > 0) {
-            itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-            strcpy(itemPtr->szCaption, "Delete script from flash");
-            itemPtr->functionPtr = deleteFlashScriptFromFlash;
-            TextMenuAddItem(menuPtr, itemPtr);
-        }
+    if (canSave && hasHDD) {
+        addMenuItem(menuPtr, "Save script to flash", saveScriptToFlash, NULL);
     }
-
-    // Load script from flash.
-    if (LPCmodSettings.flashScript.scriptSize > 0) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Run script from flash");
-        itemPtr->functionPtr = loadScriptFromFlash;
-        TextMenuAddItem(menuPtr, itemPtr);
+    if (canSave && hasScript) {
+        addMenuItem(menuPtr, "Delete script from flash", deleteFlashScriptFromFlash, NULL);
     }
-
+    if (hasScript) {
+        addMenuItem(menuPtr, "Run script from flash", loadScriptFromFlash, NULL);
+    }
     // No need to show this item if there's no way to persist setting.
-    if (isXBE() == false || isXBlastOnLPC()) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Enable Boot script : ");
-        sprintf(itemPtr->szParameter, "%s", LPCmodSettings.OSsettings.runBootScript ? "Yes" : "No");
-        itemPtr->functionPtr          = toggleRunBootScript;
-        itemPtr->functionDataPtr      = itemPtr->szParameter;
-        itemPtr->functionLeftPtr      = toggleRunBootScript;
-        itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-        itemPtr->functionRightPtr     = toggleRunBootScript;
-        itemPtr->functionRightDataPtr = itemPtr->szParameter;
-        TextMenuAddItem(menuPtr, itemPtr);
+    if (canSave) {
+        addMenuToggle(menuPtr, "Enable Boot script : ", LPCmodSettings.OSsettings.runBootScript, toggleRunBootScript);
     }
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Enable Bank script : ");
-    sprintf(itemPtr->szParameter, "%s", LPCmodSettings.OSsettings.runBankScript ? "Yes" : "No");
-    itemPtr->functionPtr          = toggleRunBankScript;
-    itemPtr->functionDataPtr      = itemPtr->szParameter;
-    itemPtr->functionLeftPtr      = toggleRunBankScript;
-    itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-    itemPtr->functionRightPtr     = toggleRunBankScript;
-    itemPtr->functionRightDataPtr = itemPtr->szParameter;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuToggle(menuPtr, "Enable Bank script : ", LPCmodSettings.OSsettings.runBankScript, toggleRunBankScript);
 
     ResetDrawChildTextMenu(menuPtr);
 }

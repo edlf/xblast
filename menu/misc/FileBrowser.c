@@ -234,20 +234,14 @@ static void openDrive(void *letter) {
 }
 
 static void addDrive(TEXTMENU *menu, const char *caption) {
-    TEXTMENUITEM *itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-
-    strcpy(itemPtr->szCaption, caption);
-    itemPtr->functionPtr     = openDrive;
-    itemPtr->functionDataPtr = (void *)caption; // Starts with the drive letter
-    TextMenuAddItem(menu, itemPtr);
+    addMenuItem(menu, caption, openDrive, (void *)caption); // Starts with the drive letter
 }
 
 void browseHDDFiles(const FileBrowserType *type) {
-    TEXTMENU      *menuPtr = calloc(1, sizeof(TEXTMENU));
+    TEXTMENU      *menuPtr = newTextMenu("HDD : select drive");
     FATXPartition *partition;
 
     browsedType = type;
-    strcpy(menuPtr->szCaption, "HDD : select drive");
 
     addDrive(menuPtr, "C:");
     addDrive(menuPtr, "E:");

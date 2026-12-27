@@ -15,100 +15,23 @@
 #include "xblast/HardwareIdentifier.h"
 
 TEXTMENU *VideoMenuInit(void) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
+    TEXTMENU              *menuPtr = newTextMenu("Video Settings Menu");
+    const unsigned char    flags   = eeprom.VideoFlags[2];
+    EEPROM_VidScreenFormat format  = EEPROM_VidScreenFullScreen;
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "Video Settings Menu");
-
-    // itemPtr = malloc(sizeof(TEXTMENUITEM));
-    // memset(itemPtr,0x00,sizeof(TEXTMENUITEM));
-    // if(((unsigned char *)&eeprom)[0x96]&0x01) {
-    //     strcpy(itemPtr->szCaption, "Display Size: Widescreen");
-    // }
-    // else {
-    //     strcpy(itemPtr->szCaption, "Display Size: Normal");
-    // }
-    // itemPtr->functionPtr=SetWidescreen;
-    // itemPtr->functionDataPtr = itemPtr->szCaption;
-    // TextMenuAddItem(menuPtr, itemPtr);
-
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "TV Standard : ");
-    sprintf(itemPtr->szParameter, "%s", getVideoStandardText(*((EEPROM_VideoStandard *)&eeprom.VideoStandard)));
-    itemPtr->functionPtr          = incrementVideoStandard;
-    itemPtr->functionDataPtr      = itemPtr->szParameter;
-    itemPtr->functionLeftPtr      = decrementVideoStandard;
-    itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-    itemPtr->functionRightPtr     = incrementVideoStandard;
-    itemPtr->functionRightDataPtr = itemPtr->szParameter;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // VIDEO FORMAT SETTINGS MENU
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Video format : ");
-    EEPROM_VidScreenFormat format;
-    if (eeprom.VideoFlags[2] & EEPROM_VidScreenWidescreen) {
+    if (flags & EEPROM_VidScreenWidescreen) {
         format = EEPROM_VidScreenWidescreen;
-    } else if (eeprom.VideoFlags[2] & EEPROM_VidScreenLetterbox) {
+    } else if (flags & EEPROM_VidScreenLetterbox) {
         format = EEPROM_VidScreenLetterbox;
-    } else {
-        format = EEPROM_VidScreenFullScreen;
     }
-    sprintf(itemPtr->szParameter, "%s", getScreenFormatText(format));
-    itemPtr->functionPtr          = incrementVideoformat;
-    itemPtr->functionDataPtr      = itemPtr->szParameter;
-    itemPtr->functionLeftPtr      = decrementVideoformat;
-    itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-    itemPtr->functionRightPtr     = incrementVideoformat;
-    itemPtr->functionRightDataPtr = itemPtr->szParameter;
-    TextMenuAddItem(menuPtr, itemPtr);
 
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Enable 480p : ");
-    sprintf(itemPtr->szParameter, "%s", (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable480p) ? "Yes" : "No");
-    itemPtr->functionPtr          = toggle480p;
-    itemPtr->functionDataPtr      = itemPtr->szParameter;
-    itemPtr->functionLeftPtr      = toggle480p;
-    itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-    itemPtr->functionRightPtr     = toggle480p;
-    itemPtr->functionRightDataPtr = itemPtr->szParameter;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Enable 720p : ");
-    sprintf(itemPtr->szParameter, "%s", (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) ? "Yes" : "No");
-    itemPtr->functionPtr          = toggle720p;
-    itemPtr->functionDataPtr      = itemPtr->szParameter;
-    itemPtr->functionLeftPtr      = toggle720p;
-    itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-    itemPtr->functionRightPtr     = toggle720p;
-    itemPtr->functionRightDataPtr = itemPtr->szParameter;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Enable 1080i : ");
-    sprintf(itemPtr->szParameter, "%s", (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable1080i) ? "Yes" : "No");
-    itemPtr->functionPtr          = toggle1080i;
-    itemPtr->functionDataPtr      = itemPtr->szParameter;
-    itemPtr->functionLeftPtr      = toggle1080i;
-    itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-    itemPtr->functionRightPtr     = toggle1080i;
-    itemPtr->functionRightDataPtr = itemPtr->szParameter;
-    TextMenuAddItem(menuPtr, itemPtr);
-
+    addMenuSetting(menuPtr, "TV Standard : ", getVideoStandardText(*((EEPROM_VideoStandard *)&eeprom.VideoStandard)), incrementVideoStandard, decrementVideoStandard, incrementVideoStandard);
+    addMenuSetting(menuPtr, "Video format : ", getScreenFormatText(format), incrementVideoformat, decrementVideoformat, incrementVideoformat);
+    addMenuToggle(menuPtr, "Enable 480p : ", flags & EEPROM_VidResolutionEnable480p, toggle480p);
+    addMenuToggle(menuPtr, "Enable 720p : ", flags & EEPROM_VidResolutionEnable720p, toggle720p);
+    addMenuToggle(menuPtr, "Enable 1080i : ", flags & EEPROM_VidResolutionEnable1080i, toggle1080i);
     if (isFrostySupport()) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Enable VGA : ");
-        sprintf(itemPtr->szParameter, "%s", LPCmodSettings.OSsettings.enableVGA ? "Yes" : "No");
-        itemPtr->functionPtr          = toggleVGA;
-        itemPtr->functionDataPtr      = itemPtr->szParameter;
-        itemPtr->functionLeftPtr      = toggleVGA;
-        itemPtr->functionLeftDataPtr  = itemPtr->szParameter;
-        itemPtr->functionRightPtr     = toggleVGA;
-        itemPtr->functionRightDataPtr = itemPtr->szParameter;
-        TextMenuAddItem(menuPtr, itemPtr);
+        addMenuToggle(menuPtr, "Enable VGA : ", LPCmodSettings.OSsettings.enableVGA, toggleVGA);
     }
 
     return menuPtr;

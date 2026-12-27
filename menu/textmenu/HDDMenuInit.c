@@ -14,39 +14,35 @@
 #include "boot.h"
 #include "string.h"
 
-void      HDDOperationsMenuDynamic(void *drive);
-void      HDDSMARTOperationsMenuDynamic(void *drive);
-void      HDDFormatMenuDynamic(void *drive);
-void      HDDLockUnlockMenuDynamic(void *drive);
+void               HDDOperationsMenuDynamic(void *drive);
+void               HDDSMARTOperationsMenuDynamic(void *drive);
+void               HDDFormatMenuDynamic(void *drive);
+void               HDDLockUnlockMenuDynamic(void *drive);
+
+static const char *getDriveText(unsigned char drive) {
+    return drive ? "Slave" : "Master";
+}
+
+static TEXTMENU *newDriveMenu(const char *caption, unsigned char drive) {
+    TEXTMENU *menuPtr = newTextMenu("");
+
+    sprintf(menuPtr->szCaption, "%s : %s", caption, getDriveText(drive));
+    return menuPtr;
+}
 
 TEXTMENU *HDDMenuInit(void) {
-    TEXTMENUITEM *itemPtr = NULL;
-    TEXTMENU     *menuPtr;
-    int           i = 0;
+    TEXTMENU *menuPtr = newTextMenu("HDD Menu");
 
-    menuPtr         = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "HDD Menu");
-
-    for (i = 0; i < 2; ++i) {
+    for (int i = 0; i < 2; ++i) {
+        // If it's not ATAPI, it must be IDE
         if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi == 0) {
-            // If it's not ATAPI, it must be IDE
-            // Add menu entry for corresponding HDD
-            itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-            sprintf(itemPtr->szCaption, "%s", i ? "Slave" : "Master");
-            sprintf(itemPtr->szParameter, "%s", " HDD");
-            itemPtr->functionPtr                       = HDDOperationsMenuDynamic;
-            itemPtr->functionDataPtr                   = malloc(sizeof(unsigned char));
-            *(unsigned char *)itemPtr->functionDataPtr = i;
-            itemPtr->dataPtrAlloc                      = true;
-            TextMenuAddItem(menuPtr, itemPtr);
+            TEXTMENUITEM *itemPtr = addMenuItemWithValue(menuPtr, getDriveText(i), HDDOperationsMenuDynamic, i);
+            strcpy(itemPtr->szParameter, " HDD");
         }
     }
 
-    if (itemPtr == NULL) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "No Hard Drive");
-        itemPtr->noSelect = NOSELECTERROR;
-        TextMenuAddItem(menuPtr, itemPtr);
+    if (menuPtr->firstMenuItem == NULL) {
+        addMenuItem(menuPtr, "No Hard Drive", NULL, NULL)->noSelect = NOSELECTERROR;
     }
 
     return menuPtr;
@@ -54,261 +50,111 @@ TEXTMENU *HDDMenuInit(void) {
 
 
 void HDDOperationsMenuDynamic(void *drive) {
-    TEXTMENUITEM  *itemPtr;
-    TEXTMENU      *menuPtr;
-    unsigned char *nDriveIndex = malloc(sizeof(unsigned char));
-    *nDriveIndex               = *(unsigned char *)drive;
+    const unsigned char nDriveIndex = *(unsigned char *)drive;
+    TEXTMENU           *menuPtr     = newTextMenu("");
 
-    menuPtr                    = calloc(1, sizeof(TEXTMENU));
-
-    sprintf(menuPtr->szCaption, "%s HDD", *nDriveIndex ? "Slave" : "Master");
+    sprintf(menuPtr->szCaption, "%s HDD", getDriveText(nDriveIndex));
 
     // Drive Security feature supported.
-    if ((tsaHarddiskInfo[*nDriveIndex].m_securitySettings & 0x0001) == 0x0001) {
-        // HDD Lock/Unlock menu
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "Lock/Unlock menu");
-        itemPtr->functionPtr     = HDDLockUnlockMenuDynamic;
-        itemPtr->functionDataPtr = nDriveIndex;
-        TextMenuAddItem(menuPtr, itemPtr);
+    if ((tsaHarddiskInfo[nDriveIndex].m_securitySettings & 0x0001) == 0x0001) {
+        addMenuItemWithValue(menuPtr, "Lock/Unlock menu", HDDLockUnlockMenuDynamic, nDriveIndex);
     }
-
-    // HDD info
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "HDD info");
-    itemPtr->functionPtr     = DisplayHDDInfo;
-    itemPtr->functionDataPtr = nDriveIndex;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // Partition info
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Partition info");
-    itemPtr->functionPtr     = DisplayPartitionInfo;
-    itemPtr->functionDataPtr = nDriveIndex;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    if (tsaHarddiskInfo[*nDriveIndex].m_fHasSMARTcapabilities) {
-        // S.M.A.R.T. menu
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "S.M.A.R.T. menu");
-        itemPtr->functionPtr     = HDDSMARTOperationsMenuDynamic;
-        itemPtr->functionDataPtr = nDriveIndex;
-        TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItemWithValue(menuPtr, "HDD info", DisplayHDDInfo, nDriveIndex);
+    addMenuItemWithValue(menuPtr, "Partition info", DisplayPartitionInfo, nDriveIndex);
+    if (tsaHarddiskInfo[nDriveIndex].m_fHasSMARTcapabilities) {
+        addMenuItemWithValue(menuPtr, "S.M.A.R.T. menu", HDDSMARTOperationsMenuDynamic, nDriveIndex);
     }
-
-    // Format menu
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Partition format menu");
-    itemPtr->functionPtr     = HDDFormatMenuDynamic;
-    itemPtr->functionDataPtr = nDriveIndex;
-    itemPtr->dataPtrAlloc    = true; // Signal only once as allocated mem is shared on all entries.
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItemWithValue(menuPtr, "Partition format menu", HDDFormatMenuDynamic, nDriveIndex);
 
     ResetDrawChildTextMenu(menuPtr);
 }
 
 
 void LargeHDDMenuDynamic(void *drive) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
-    unsigned char nDriveIndex    = *(unsigned char *)drive;
+    const unsigned char nDriveIndex    = *(unsigned char *)drive;
+    TEXTMENU           *menuPtr        = newDriveMenu("Large HDD format options", nDriveIndex);
 
     // Amount of free sectors after standard partitions
-    uint64_t      nExtendSectors = tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal - SECTOR_EXTEND;
-
-    menuPtr                      = calloc(1, sizeof(TEXTMENU));
-    sprintf(menuPtr->szCaption, "Large HDD format options : %s", nDriveIndex ? "Slave" : "Master");
+    const uint64_t      nExtendSectors = tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal - SECTOR_EXTEND;
 
     // If lbacount is not too high to waste space because F: can't get bigger.
     if (nExtendSectors > (SECTORS_SYSTEM + SECTORS_SYSTEM)) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "F: take all, no G:");
-        itemPtr->functionPtr                       = FormatDriveFG;
-        itemPtr->functionDataPtr                   = malloc(sizeof(unsigned char));
-        *(unsigned char *)itemPtr->functionDataPtr = nDriveIndex | F_NOG;
-        itemPtr->dataPtrAlloc                      = true;
-        TextMenuAddItem(menuPtr, itemPtr);
+        addMenuItemWithValue(menuPtr, "F: take all, no G:", FormatDriveFG, nDriveIndex | F_NOG);
     }
 
     // If we have more than 127GB
     if (nExtendSectors > LBASIZE_137GB) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "F:, G: Split evenly");
-        itemPtr->functionPtr                       = FormatDriveFG;
-        itemPtr->functionDataPtr                   = malloc(sizeof(unsigned char));
-        *(unsigned char *)itemPtr->functionDataPtr = nDriveIndex | F_GEQUAL;
-        itemPtr->dataPtrAlloc                      = true;
-        TextMenuAddItem(menuPtr, itemPtr);
+        addMenuItemWithValue(menuPtr, "F:, G: Split evenly", FormatDriveFG, nDriveIndex | F_GEQUAL);
     }
 
     // if lbacount is high enough to create G: partition with a LBA28 capped F: for old bioses
-    if ((nExtendSectors > (LBASIZE_137GB + SECTORS_SYSTEM))) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "F: = 120GB, G: takes the rest (legacy)");
-        itemPtr->functionPtr                       = FormatDriveFG;
-        itemPtr->functionDataPtr                   = malloc(sizeof(unsigned char));
-        *(unsigned char *)itemPtr->functionDataPtr = nDriveIndex | F137_G;
-        itemPtr->dataPtrAlloc                      = true;
-        TextMenuAddItem(menuPtr, itemPtr);
+    if (nExtendSectors > (LBASIZE_137GB + SECTORS_SYSTEM)) {
+        addMenuItemWithValue(menuPtr, "F: = 120GB, G: takes the rest (legacy)", FormatDriveFG, nDriveIndex | F137_G);
     }
 
     ResetDrawChildTextMenu(menuPtr);
 }
 
 void HDDSMARTOperationsMenuDynamic(void *drive) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
-    unsigned char nDriveIndex = *(unsigned char *)drive;
+    const unsigned char     nDriveIndex  = *(unsigned char *)drive;
+    TEXTMENU               *menuPtr      = newDriveMenu("S.M.A.R.T. menu", nDriveIndex);
+    LockUnlockCommonParams *customStruct = malloc(sizeof(LockUnlockCommonParams)); // Shared by all entries.
+    TEXTMENUITEM           *itemPtr;
 
-    menuPtr                   = calloc(1, sizeof(TEXTMENU));
-    sprintf(menuPtr->szCaption, "S.M.A.R.T. menu : %s", nDriveIndex ? "Slave" : "Master");
+    customStruct->driveIndex = nDriveIndex;
 
-    // Shared by all entries.
-    LockUnlockCommonParams *customStruct = malloc(sizeof(LockUnlockCommonParams));
-    customStruct->driveIndex             = nDriveIndex;
+    addMenuItem(menuPtr, "Read S.M.A.R.T. status", CheckSMARTRETURNSTATUS, customStruct);
+    addMenuItem(menuPtr, "Read S.M.A.R.T. values", ReadSMARTValues, customStruct);
 
-    // SMART status
-    itemPtr                              = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Read S.M.A.R.T. status");
-    itemPtr->functionPtr     = CheckSMARTRETURNSTATUS;
-    itemPtr->functionDataPtr = customStruct;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // SMART values
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Read S.M.A.R.T. values");
-    itemPtr->functionPtr     = ReadSMARTValues;
-    itemPtr->functionDataPtr = customStruct;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // SMART Enable/Disable
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    if (tsaHarddiskInfo[nDriveIndex].m_fSMARTEnabled) {
-        sprintf(itemPtr->szCaption, "Disable");
-    } else {
-        sprintf(itemPtr->szCaption, "Enable");
-    }
-    sprintf(itemPtr->szParameter, " S.M.A.R.T.");
-    customStruct->string1    = itemPtr->szCaption;
-    itemPtr->functionPtr     = AssertSMARTEnableDisable;
-    itemPtr->functionDataPtr = customStruct;
-    itemPtr->dataPtrAlloc    = true; // Signal only once since it's the same struct for all entries.
-    TextMenuAddItem(menuPtr, itemPtr);
+    itemPtr = addMenuItem(menuPtr, tsaHarddiskInfo[nDriveIndex].m_fSMARTEnabled ? "Disable" : "Enable", AssertSMARTEnableDisable, customStruct);
+    strcpy(itemPtr->szParameter, " S.M.A.R.T.");
+    customStruct->string1 = itemPtr->szCaption;
+    itemPtr->dataPtrAlloc = true; // Signal only once since it's the same struct for all entries.
 
     ResetDrawChildTextMenu(menuPtr);
 }
 
 void HDDFormatMenuDynamic(void *drive) {
-    TEXTMENUITEM  *itemPtr;
-    TEXTMENU      *menuPtr;
-    unsigned char *nDriveIndex = malloc(sizeof(unsigned char));
-    *nDriveIndex               = *(unsigned char *)drive;
-
-    menuPtr                    = calloc(1, sizeof(TEXTMENU));
-    sprintf(menuPtr->szCaption, "Partition format menu : %s", *nDriveIndex ? "Slave" : "Master");
+    const unsigned char nDriveIndex = *(unsigned char *)drive;
+    TEXTMENU           *menuPtr     = newDriveMenu("Partition format menu", nDriveIndex);
 
     // MBR contains standard basic partition entries
-    if (tsaHarddiskInfo[*nDriveIndex].m_fHasPartitionTable != -1) {
-        // FORMAT C: drive
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "Format C drive");
-        itemPtr->functionPtr     = FormatDriveC;
-        itemPtr->functionDataPtr = nDriveIndex;
-        itemPtr->dataPtrAlloc    = true;
-        TextMenuAddItem(menuPtr, itemPtr);
-
-        // FORMAT E: drive
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "Format E drive");
-        itemPtr->functionPtr     = FormatDriveE;
-        itemPtr->functionDataPtr = nDriveIndex;
-        itemPtr->dataPtrAlloc    = true;
-        TextMenuAddItem(menuPtr, itemPtr);
-
-        // FORMAT X:, Y: and Z: drives.
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "Format cache drives");
-        itemPtr->functionPtr     = FormatCacheDrives;
-        itemPtr->functionDataPtr = nDriveIndex;
-        itemPtr->dataPtrAlloc    = true;
-        TextMenuAddItem(menuPtr, itemPtr);
+    if (tsaHarddiskInfo[nDriveIndex].m_fHasPartitionTable != -1) {
+        addMenuItemWithValue(menuPtr, "Format C drive", FormatDriveC, nDriveIndex);
+        addMenuItemWithValue(menuPtr, "Format E drive", FormatDriveE, nDriveIndex);
+        addMenuItemWithValue(menuPtr, "Format cache drives", FormatCacheDrives, nDriveIndex);
 
         // If there's enough sectors to make F and/or G drive(s).
-        if (tsaHarddiskInfo[*nDriveIndex].m_dwCountSectorsTotal >= (SECTOR_EXTEND + SECTORS_SYSTEM)) {
-            // Format Larger drives option menu.
-            itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-            sprintf(itemPtr->szCaption, "Large HDD format");
-            itemPtr->functionPtr     = LargeHDDMenuDynamic;
-            itemPtr->functionDataPtr = nDriveIndex;
-            itemPtr->dataPtrAlloc    = true;
-            TextMenuAddItem(menuPtr, itemPtr);
+        if (tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal >= (SECTOR_EXTEND + SECTORS_SYSTEM)) {
+            addMenuItemWithValue(menuPtr, "Large HDD format", LargeHDDMenuDynamic, nDriveIndex);
         }
     } else {
-        // Print message.
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "Unsupported partition scheme...");
-        itemPtr->functionPtr     = NULL;
-        itemPtr->functionDataPtr = NULL;
-        itemPtr->noSelect        = NOSELECTERROR;
-        TextMenuAddItem(menuPtr, itemPtr);
-
-        // Print message.
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "XBlast OS will not format this HDD!");
-        itemPtr->functionPtr     = NULL;
-        itemPtr->functionDataPtr = NULL;
-        itemPtr->noSelect        = NOSELECTERROR;
-        TextMenuAddItem(menuPtr, itemPtr);
+        addMenuItem(menuPtr, "Unsupported partition scheme...", NULL, NULL)->noSelect     = NOSELECTERROR;
+        addMenuItem(menuPtr, "XBlast OS will not format this HDD!", NULL, NULL)->noSelect = NOSELECTERROR;
     }
 
     ResetDrawChildTextMenu(menuPtr);
 }
 
 void HDDLockUnlockMenuDynamic(void *drive) {
+    const unsigned char     nDriveIndex = *(unsigned char *)drive;
+    const char             *action      = (tsaHarddiskInfo[nDriveIndex].m_securitySettings & 0x0002) ? "Unl" : "L"; // Followed by "ock"
+    TEXTMENU               *menuPtr     = newDriveMenu("Lock/Unlock menu", nDriveIndex);
+    LockUnlockCommonParams *inputParam  = malloc(sizeof(LockUnlockCommonParams)); // Shared by all entries.
     TEXTMENUITEM           *itemPtr;
-    TEXTMENU               *menuPtr;
-    LockUnlockCommonParams *inputParam = malloc(sizeof(LockUnlockCommonParams));
-    inputParam->driveIndex             = *(unsigned char *)drive;
 
-    menuPtr                            = calloc(1, sizeof(TEXTMENU));
-    sprintf(menuPtr->szCaption, "Lock/Unlock menu : %s", inputParam->driveIndex ? "Slave" : "Master");
+    inputParam->driveIndex = nDriveIndex;
 
-    // This drive is locked - produce an unlock menu
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    if ((tsaHarddiskInfo[inputParam->driveIndex].m_securitySettings & 0x0002) == 0x0002) {
-        sprintf(itemPtr->szCaption, "Unl");
-    } else {
-        sprintf(itemPtr->szCaption, "L");
-    }
+    itemPtr                = addMenuItem(menuPtr, action, AssertLockUnlock, inputParam);
+    strcpy(itemPtr->szParameter, "ock HDD");
     inputParam->string1 = itemPtr->szCaption;
 
-    sprintf(itemPtr->szParameter, "ock HDD");
-    itemPtr->functionPtr     = AssertLockUnlock;
-    itemPtr->functionDataPtr = inputParam;
-    TextMenuAddItem(menuPtr, itemPtr);
+    itemPtr             = addMenuItem(menuPtr, action, AssertLockUnlockFromNetwork, inputParam);
+    strcpy(itemPtr->szParameter, "ock HDD from network");
+    inputParam->string2   = itemPtr->szCaption;
 
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    if ((tsaHarddiskInfo[inputParam->driveIndex].m_securitySettings & 0x0002) == 0x0002) {
-        sprintf(itemPtr->szCaption, "Unl");
-    } else {
-        sprintf(itemPtr->szCaption, "L");
-    }
-    inputParam->string2 = itemPtr->szCaption;
-
-    sprintf(itemPtr->szParameter, "ock HDD from network");
-    itemPtr->functionPtr     = AssertLockUnlockFromNetwork;
-    itemPtr->functionDataPtr = inputParam;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-
-    // Add a 'display password' menu
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Display HDD password");
-    itemPtr->functionPtr     = DisplayHDDPassword;
-    itemPtr->functionDataPtr = inputParam;
-    itemPtr->dataPtrAlloc    = true; // Signal only once as allocated mem is shared on all entries.
-    TextMenuAddItem(menuPtr, itemPtr);
+    itemPtr               = addMenuItem(menuPtr, "Display HDD password", DisplayHDDPassword, inputParam);
+    itemPtr->dataPtrAlloc = true; // Signal only once as allocated mem is shared on all entries.
 
     ResetDrawChildTextMenu(menuPtr);
 }

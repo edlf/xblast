@@ -46,6 +46,7 @@ static const char *const SettingChangeLabel[EEPROMModItem_Count] = {
     "Enable720p=",
     "Enable1080i=",
     "DVDZone=",
+    "SystemSettings=",
 };
 
 #endif /* LIB_EEPROM_EEPROMSTRINGS_H_ */

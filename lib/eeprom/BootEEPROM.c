@@ -19,6 +19,7 @@
 #include "stdlib.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include <stddef.h>
 
 EEPROMDATA       eeprom;
 EEPROMDATA       origEeprom; // Populated at boot and nowhere else.
@@ -467,6 +468,14 @@ unsigned char generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out) {
     if (tempChecksum3 != tempOrigChecksum3) // Change in either Video format and/or DVD region
     {
         if (tempChecksum3 == 0xFFFFFFFF && tempOrigChecksum3 != 0xFFFFFFFF) {
+            if (genStrings) {
+                currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
+                currentChangeEntry->eepromModItem = EEPROMModItem_UserSettings;
+                currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
+                strcpy(currentChangeEntry->changeString, "\"Saved\" -> \"Reset\"");
+
+                putNewChangeInList(&eepromChangeList, currentChangeEntry);
+            }
             nbChanges += 1;
         } else {
             // List individual changes
@@ -567,6 +576,72 @@ void cleanEEPROMSettingsChangeListStruct(EEPROMChangeList *input) {
 
     input->changeCount      = 0;
     input->firstChangeEntry = NULL;
+}
+
+// Offset is from the start of the EEPROM
+static void revertEncryptedField(const unsigned int offset, const unsigned int length) {
+    unsigned char               current[0x30], original[0x30];
+    const EEPROM_EncryptVersion version = decryptEEPROMData((unsigned char *)&eeprom, current);
+
+    if (version == EEPROM_EncryptInvalid || decryptEEPROMData((unsigned char *)&origEeprom, original) == EEPROM_EncryptInvalid) {
+        memcpy(&eeprom, &origEeprom, sizeof(current)); // Fields can't be separated
+        return;
+    }
+
+    memcpy(&current[offset], &original[offset], length);
+    encryptEEPROMData(current, &eeprom, version);
+}
+
+static void revertVideoFlags(const unsigned char mask) {
+    eeprom.VideoFlags[2] = (eeprom.VideoFlags[2] & ~mask) | (origEeprom.VideoFlags[2] & mask);
+}
+
+// Go back to the value read at boot
+void revertEEPROMItem(EEPROMModItem item) {
+    switch (item) {
+    case EEPROMModItem_HDDKkey:
+        revertEncryptedField(offsetof(EEPROMDATA, HDDKkey), sizeof(eeprom.HDDKkey));
+        return;
+    case EEPROMModItem_XBERegion:
+        revertEncryptedField(offsetof(EEPROMDATA, XBERegion), sizeof(eeprom.XBERegion));
+        return;
+    case EEPROMModItem_SerialNumber:
+        memcpy(eeprom.SerialNumber, origEeprom.SerialNumber, sizeof(eeprom.SerialNumber));
+        break;
+    case EEPROMModItem_MACAddress:
+        memcpy(eeprom.MACAddress, origEeprom.MACAddress, sizeof(eeprom.MACAddress));
+        break;
+    case EEPROMModItem_VideoStandard:
+        memcpy(eeprom.VideoStandard, origEeprom.VideoStandard, sizeof(eeprom.VideoStandard));
+        break;
+    case EEPROMModItem_VideoFlags_Format:
+        revertVideoFlags(EEPROM_VidScreenWidescreen | EEPROM_VidScreenLetterbox);
+        break;
+    case EEPROMModItem_VideoFlags_480p:
+        revertVideoFlags(EEPROM_VidResolutionEnable480p);
+        break;
+    case EEPROMModItem_VideoFlags_720p:
+        revertVideoFlags(EEPROM_VidResolutionEnable720p);
+        break;
+    case EEPROMModItem_VideoFlags_1080i:
+        revertVideoFlags(EEPROM_VidResolutionEnable1080i);
+        break;
+    case EEPROMModItem_DVDPlaybackKitZone:
+        memcpy(eeprom.DVDPlaybackKitZone, origEeprom.DVDPlaybackKitZone, sizeof(eeprom.DVDPlaybackKitZone));
+        break;
+    case EEPROMModItem_UserSettings:
+        memcpy(eeprom.Checksum3, origEeprom.Checksum3, 4);
+        memcpy(eeprom.TimeZoneBias, origEeprom.TimeZoneBias, 0x5b);
+        return;
+    default:
+        return;
+    }
+
+    if (item < EEPROMModItem_VideoFlags_Format) {
+        EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
+    } else {
+        EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    }
 }
 
 static void putNewChangeInList(EEPROMChangeList *list, EEPROMChangeEntry_t *change) {

@@ -48,6 +48,64 @@ void         TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem) {
     newMenuItem->previousMenuItem = currentMenuItem;
 }
 
+TEXTMENU *newTextMenu(const char *caption) {
+    TEXTMENU *menu = calloc(1, sizeof(TEXTMENU));
+
+    strncpy(menu->szCaption, caption, MENUCAPTIONSIZE);
+    return menu;
+}
+
+TEXTMENUITEM *addMenuItem(TEXTMENU *menu, const char *caption, void (*function)(void *), void *data) {
+    TEXTMENUITEM *item = calloc(1, sizeof(TEXTMENUITEM));
+
+    strncpy(item->szCaption, caption, MENUCAPTIONSIZE);
+    item->functionPtr     = function;
+    item->functionDataPtr = data;
+    TextMenuAddItem(menu, item);
+    return item;
+}
+
+TEXTMENUITEM *addMenuItemWithValue(TEXTMENU *menu, const char *caption, void (*function)(void *), int value) {
+    int          *data = malloc(sizeof(int));
+    TEXTMENUITEM *item = addMenuItem(menu, caption, function, data);
+
+    *data              = value;
+    item->dataPtrAlloc = true;
+    return item;
+}
+
+TEXTMENUITEM *addMenuSetting(TEXTMENU *menu, const char *caption, const char *value, void (*select)(void *), void (*left)(void *), void (*right)(void *)) {
+    TEXTMENUITEM *item = addMenuItem(menu, caption, select, NULL);
+
+    strncpy(item->szParameter, value, MENUCAPTIONSIZE);
+    if (select != NULL) {
+        item->functionDataPtr = item->szParameter;
+    }
+    if (left != NULL) {
+        item->functionLeftPtr     = left;
+        item->functionLeftDataPtr = item->szParameter;
+    }
+    if (right != NULL) {
+        item->functionRightPtr     = right;
+        item->functionRightDataPtr = item->szParameter;
+    }
+    return item;
+}
+
+TEXTMENUITEM *addMenuSlider(TEXTMENU *menu, const char *caption, const char *value, void (*left)(void *), void (*right)(void *)) {
+    TEXTMENUITEM *item      = addMenuSetting(menu, caption, value, NULL, left, right);
+
+    item->functionLTPtr     = left;
+    item->functionLTDataPtr = item->szParameter;
+    item->functionRTPtr     = right;
+    item->functionRTDataPtr = item->szParameter;
+    return item;
+}
+
+TEXTMENUITEM *addMenuToggle(TEXTMENU *menu, const char *caption, bool enabled, void (*toggle)(void *)) {
+    return addMenuSetting(menu, caption, enabled ? "Yes" : "No", toggle, toggle, toggle);
+}
+
 // Draw one line of a table, text gets split at each tab
 static void drawTableRow(const TEXTMENU *menu, const char *text) {
     const unsigned int posY = VIDEO_CURSOR_POSY;
@@ -186,6 +244,11 @@ void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUIT
 }
 
 void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
+    if (menu->firstMenuItem == NULL) { // Nothing to show or select
+        breakOutOfMenu = 0;
+        return;
+    }
+
     temp = menu->timeout;
     unsigned int COUNT_start;
     COUNT_start = getMS();

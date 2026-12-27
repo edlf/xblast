@@ -13,37 +13,18 @@
 #include "string.h"
 #include "xblast/settings/xblastSettings.h"
 
+static void addColor(TEXTMENU *menu, unsigned char color, void (*function)(void *)) {
+    addMenuItem(menu, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_LEDColor, color), function, NULL);
+}
+
 TEXTMENU *LEDMenuInit(void) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
+    TEXTMENU *menuPtr = newTextMenu("LED menu");
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "LED menu");
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_LEDColor, LED_GREEN));
-    itemPtr->functionPtr = LEDGreen;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_LEDColor, LED_RED));
-    itemPtr->functionPtr = LEDRed;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_LEDColor, LED_ORANGE));
-    itemPtr->functionPtr = LEDOrange;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_LEDColor, LED_CYCLE));
-    itemPtr->functionPtr = LEDCycle;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_LEDColor, LED_OFF));
-    itemPtr->functionPtr = LEDOff;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addColor(menuPtr, LED_GREEN, LEDGreen);
+    addColor(menuPtr, LED_RED, LEDRed);
+    addColor(menuPtr, LED_ORANGE, LEDOrange);
+    addColor(menuPtr, LED_CYCLE, LEDCycle);
+    addColor(menuPtr, LED_OFF, LEDOff);
 
     return menuPtr;
 }

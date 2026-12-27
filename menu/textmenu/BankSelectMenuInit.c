@@ -20,77 +20,28 @@
 
 
 TEXTMENU *BankSelectMenuInit(void) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
+    TEXTMENU *menuPtr = newTextMenu("Select flash bank");
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "Select flash bank");
-
-    // Bank0 (512KB)
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Bank0 (512KB)");
-    itemPtr->functionPtr                   = BankSelectDynamic;
-    itemPtr->functionDataPtr               = malloc(sizeof(FlashBank));
-    *(FlashBank *)itemPtr->functionDataPtr = FlashBank_512Bank;
-    itemPtr->dataPtrAlloc                  = true;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // Bank1 (256KB)
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Bank1 (256KB)");
-    itemPtr->functionPtr                   = BankSelectDynamic;
-    itemPtr->functionDataPtr               = malloc(sizeof(FlashBank));
-    *(FlashBank *)itemPtr->functionDataPtr = FlashBank_256Bank;
-    itemPtr->dataPtrAlloc                  = true;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // Bank2 (OS)
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Bank2 (OS)");
-    itemPtr->functionPtr                   = BankSelectDynamic;
-    itemPtr->functionDataPtr               = malloc(sizeof(FlashBank));
-    *(FlashBank *)itemPtr->functionDataPtr = FlashBank_OSBank;
-    itemPtr->dataPtrAlloc                  = true;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItemWithValue(menuPtr, "Bank0 (512KB)", BankSelectDynamic, FlashBank_512Bank);
+    addMenuItemWithValue(menuPtr, "Bank1 (256KB)", BankSelectDynamic, FlashBank_256Bank);
+    addMenuItemWithValue(menuPtr, "Bank2 (OS)", BankSelectDynamic, FlashBank_OSBank);
 
     return menuPtr;
 }
 
 void TSOPBankSelectMenuDynamic(void *bank) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
+    TEXTMENU *menuPtr = newTextMenu("Select TSOP flash bank");
 
-    menuPtr = calloc(1, sizeof(TEXTMENU));
-    strcpy(menuPtr->szCaption, "Select TSOP flash bank");
-
-    // Bank0
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "TSOP bank0");
-    itemPtr->functionPtr                   = BankSelectDynamic;
-    itemPtr->functionDataPtr               = malloc(sizeof(FlashBank));
-    *(FlashBank *)itemPtr->functionDataPtr = FlashBank_SplitTSOP0Bank;
-    itemPtr->dataPtrAlloc                  = true;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // Bank1
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "TSOP bank1");
-    itemPtr->functionPtr                   = BankSelectDynamic;
-    itemPtr->functionDataPtr               = malloc(sizeof(FlashBank));
-    *(FlashBank *)itemPtr->functionDataPtr = FlashBank_SplitTSOP1Bank;
-    itemPtr->dataPtrAlloc                  = true;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItemWithValue(menuPtr, "TSOP bank0", BankSelectDynamic, FlashBank_SplitTSOP0Bank);
+    addMenuItemWithValue(menuPtr, "TSOP bank1", BankSelectDynamic, FlashBank_SplitTSOP1Bank);
 
     ResetDrawChildTextMenu(menuPtr);
 }
 
 void BankSelectDynamic(void *bank) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr;
-    int           i      = 0;
-    FlashBank     target = *(FlashBank *)bank;
-
-    menuPtr              = calloc(1, sizeof(TEXTMENU));
+    const bool hasHDD  = tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0; // Only Master HDD is supported here.
+    FlashBank  target  = *(FlashBank *)bank;
+    TEXTMENU  *menuPtr = newTextMenu("");
 
     if (TSOPRecoveryMode) {
         if (target == FlashBank_FullTSOPBank) {
@@ -141,54 +92,23 @@ void BankSelectDynamic(void *bank) {
         target = FlashBank_NoBank;
     }
 
-    // Only Master HDD will be supported here.
-    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "HDD");
-        itemPtr->functionPtr = flashFromHDD;
-        TextMenuAddItem(menuPtr, itemPtr);
+    if (hasHDD) {
+        addMenuItem(menuPtr, "HDD", flashFromHDD, NULL);
     }
-
 #ifdef LWIP
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Network");
-    itemPtr->functionPtr                      = enableNetflash;
-    itemPtr->functionDataPtr                  = malloc(sizeof(WebServerOps));
-    *(WebServerOps *)itemPtr->functionDataPtr = WebServerOps_BIOSFlash;
-    itemPtr->dataPtrAlloc                     = true;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItemWithValue(menuPtr, "Network", enableNetflash, WebServerOps_BIOSFlash);
 #endif
-
-    for (i = 0; i < 2; ++i) {
+    for (int i = 0; i < 2; ++i) {
         if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi) {
-            itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-            sprintf(itemPtr->szCaption, "CD");
-            itemPtr->functionPtr             = flashFromCD;
-            itemPtr->functionDataPtr         = malloc(sizeof(int));
-            *(int *)itemPtr->functionDataPtr = i;
-            itemPtr->dataPtrAlloc            = true;
-            TextMenuAddItem(menuPtr, itemPtr);
+            addMenuItemWithValue(menuPtr, "CD", flashFromCD, i);
         }
     }
-
 #if defined(LWIP) && defined(DEV_FEATURES)
-    itemPtr = malloc(sizeof(TEXTMENUITEM));
-    memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Web Update");
-    itemPtr->functionPtr     = enableWebupdate;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
+    addMenuItem(menuPtr, "Web Update", enableWebupdate, NULL);
 #endif
-
     // The other way around: flash to file.
-    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        strcpy(itemPtr->szCaption, "Dump BIOS to HDD");
-        itemPtr->functionPtr                   = dumpBankToHDD;
-        itemPtr->functionDataPtr               = malloc(sizeof(FlashBank));
-        *(FlashBank *)itemPtr->functionDataPtr = target;
-        itemPtr->dataPtrAlloc                  = true;
-        TextMenuAddItem(menuPtr, itemPtr);
+    if (hasHDD) {
+        addMenuItemWithValue(menuPtr, "Dump BIOS to HDD", dumpBankToHDD, target);
     }
 
     ResetDrawChildTextMenu(menuPtr);

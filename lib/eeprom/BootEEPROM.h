@@ -135,6 +135,7 @@ typedef enum {
     EEPROMModItem_VideoFlags_720p,
     EEPROMModItem_VideoFlags_1080i,
     EEPROMModItem_DVDPlaybackKitZone,
+    EEPROMModItem_UserSettings, // All of the checksum3 section was reset
     // Helper
     EEPROMModItem_Count
 } EEPROMModItem;
@@ -175,6 +176,7 @@ void                    encryptEEPROMData(unsigned char decryptedInput[0x30], EE
 const EEPROMDATA       *getRecoveryImage(void);
 unsigned char           generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out);
 void                    cleanEEPROMSettingsChangeListStruct(EEPROMChangeList *input);
+void                    revertEEPROMItem(EEPROMModItem item);
 
 void                    assertWriteEEPROM(void);
 int                     getGameRegionValue(EEPROMDATA *eepromPtr);
