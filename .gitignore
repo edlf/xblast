@@ -1,9 +1,8 @@
 *.o
 
 bin/
-image/
 obj/
-xbe/
+output/
 xbedump/xbe
 
 boot_eth/ethboot

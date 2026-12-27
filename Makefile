@@ -261,19 +261,16 @@ clean:
 	rm -f $(TOPDIR)/obj/*.bin
 	rm -f $(TOPDIR)/obj/*.elf
 	rm -f $(TOPDIR)/obj/*.map
-	rm -f $(TOPDIR)/image/*.bin
-	rm -f $(TOPDIR)/image/*.xbe
-	rm -f $(TOPDIR)/xbe/*.xbe $(TOPDIR)/xbe/*.bin
-	rm -f $(TOPDIR)/xbe/*.elf
-	rm -f $(TOPDIR)/image/*.bin
+	rm -f $(TOPDIR)/obj/*.xbe
+	rm -f $(TOPDIR)/output/*.bin
+	rm -f $(TOPDIR)/output/*.xbe
 	rm -f $(TOPDIR)/bin/imagebld*
 	rm -f $(TOPDIR)/bin/crcbin*
 	rm -f $(TOPDIR)/bin/scriptChecker*
 	rm -f $(TOPDIR)/bin/makefsdata
 	rm -f $(TOPDIR)/$(LWIPFOLDER)/src/apps/http/fsdata.c
 	rm -f boot_eth/ethboot
-	mkdir -p $(TOPDIR)/xbe
-	mkdir -p $(TOPDIR)/image
+	mkdir -p $(TOPDIR)/output
 	mkdir -p $(TOPDIR)/obj
 	mkdir -p $(TOPDIR)/bin
 	$(MAKE) -C $(TOPDIR)/xbedump clean
@@ -285,7 +282,7 @@ obj/image-crom.bin: cromsubdirs
 
 xromwell.xbe: xbeboot
 	${LD} -o $(TOPDIR)/obj/xbeboot.elf ${OBJECTS-XBE} ${LDFLAGS-XBEBOOT}
-	${OBJCOPY} --output-target=binary --strip-all $(TOPDIR)/obj/xbeboot.elf $(TOPDIR)/xbe/XBlast\ OS.xbe
+	${OBJCOPY} --output-target=binary --strip-all $(TOPDIR)/obj/xbeboot.elf $(TOPDIR)/obj/xbeboot.xbe
 
 xbeboot:
 	$(CC) ${CFLAGS} -c -o ${OBJECTS-XBE} boot_xbe/xbeboot.S
@@ -318,18 +315,21 @@ scriptchecker:
 	mkdir -p bin
 	gcc -g -Wall -Werror -fsanitize=address -DSCRIPTCHECKER -Ipc_tools/scriptChecker -idirafter include -o bin/scriptChecker $(SCRIPTCHECKER)
 
-imagecompress: obj/image-crom.bin bin/imagebld
+# Only finished files go to output/
+imagecompress: obj/image-crom.bin bin/imagebld xromwell.xbe
 	cp obj/image-crom.bin obj/c
 	gzip -9 obj/c
-	bin/imagebld -xbe xbe/XBlast\ OS.xbe obj/image-crom.bin
+	bin/imagebld -xbe obj/xbeboot.xbe obj/image-crom.bin
+	mv obj/xbeboot.xbe output/XBlast\ OS.xbe
 
 habibi: imagecompress bin/xbedump
-	bin/xbedump $(TOPDIR)/xbe/XBlast\ OS.xbe -habibi
-	mv $(TOPDIR)/out.xbe $(TOPDIR)/xbe/XBlast\ OS\ habibi.xbe
+	bin/xbedump $(TOPDIR)/output/XBlast\ OS.xbe -habibi
+	mv $(TOPDIR)/out.xbe $(TOPDIR)/output/XBlast\ OS\ habibi.xbe
 
 256KBBinGen: imagecompress crcbin cromwell.bin
-	bin/imagebld -rom obj/2blimage.bin obj/c.gz image/cromwell.bin
-	bin/crcbin image/cromwell.bin image/crcwell.bin
+	bin/imagebld -rom obj/2blimage.bin obj/c.gz obj/XBlast\ OS.bin
+	bin/crcbin obj/XBlast\ OS.bin obj/XBlast\ OS.bin
+	mv obj/XBlast\ OS.bin output/XBlast\ OS.bin
 
 makefsdata: clean
 	gcc -I"$(TOPDIR)/$(LWIPFOLDER)" -I"$(TOPDIR)/$(LWIPFOLDER)/src/include" -I"$(TOPDIR)" -Og -Wall -c -o "obj/makefsdata.o" "$(TOPDIR)/$(LWIPFOLDER)/src/apps/http/makefsdata/makefsdata.c"

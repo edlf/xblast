@@ -79,6 +79,14 @@ Currently building successfully with gcc-9.
 
 Windows users can use WSL.
 
+### Building ###
+
+Run `make`. The finished files are in `output/`:
+
+* `XBlast OS.xbe`: starts on an already modded Xbox
+* `XBlast OS habibi.xbe`: the same, signed with the habibi key
+* `XBlast OS.bin`: 256KB BIOS image to flash
+
 ### Tests ###
 
 `make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, EEPROM, settings, scripts, flashing and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.
