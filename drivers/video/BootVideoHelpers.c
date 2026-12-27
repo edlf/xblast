@@ -29,6 +29,8 @@ int sprintf(char *buf, const char *fmt, ...);
 #include <stdarg.h>
 
 #define WIDTH_SPACE_PIXELS 5
+#define BACKDROP_WIDTH     1024
+#define BACKDROP_HEIGHT    768
 // TODO: define
 #define UndefinedHorizontalOffsetInPixels 0
 
@@ -117,7 +119,31 @@ void BootVideoJpegBlitBlend(
     }
 }
 
-// usable for direct write or for prebuffered write
+// returns the backdrop pixel (3 bytes, R G B) sitting behind a framebuffer address,
+// or NULL if the backdrop isn't on screen there, in which case the background is black
+static const unsigned char *BootVideoGetBackdropBehind(const unsigned char *pbDest, unsigned int dwBytesPerLine, unsigned int nWidth, unsigned int nHeight) {
+    unsigned int nOffset = (unsigned int)pbDest - FB_START;
+    unsigned int x, y;
+
+    // Same condition as BootVideoClearScreen, nothing is drawn until icons are loaded
+    if (jpegBackdrop.pData == NULL || jpegBackdrop.pBackdrop == NULL || dwBytesPerLine == 0)
+        return NULL;
+
+    x = (nOffset % dwBytesPerLine) >> 2;
+    y = nOffset / dwBytesPerLine;
+    if ((x + nWidth) > BACKDROP_WIDTH || y >= BACKDROP_HEIGHT || (y + nHeight) > BACKDROP_HEIGHT)
+        return NULL;
+
+    return jpegBackdrop.pBackdrop + (y * BACKDROP_WIDTH + x) * 3;
+}
+
+// mix a colour component over the background, bCoverage goes from 0 to 15
+static unsigned char BootVideoBlendComponent(unsigned int bCoverage, unsigned int bColour, unsigned int bBack) {
+    return (unsigned char)((bCoverage * bColour + (15 - bCoverage) * bBack + 7) / 15);
+}
+
+// Glyph edges are blended with the backdrop and not with what's in the framebuffer. Menus redraw
+// text over itself, blending with the framebuffer would leave traces of the previous colour.
 // returns width of character in pixels
 // RGBA .. full-on RED is opaque --> 0xFF0000FF <-- red
 
@@ -132,8 +158,9 @@ int BootVideoOverlayCharacter(
         // nOpaquenessMultiplied,
         // nTransparentnessMultiplied
         ;
-    unsigned char  b = 0, b1; // *pbColour=(unsigned char *)&rgbaColourAndOpaqueness;
-    unsigned char *pbaDestStart;
+    unsigned char        b = 0, b1; // *pbColour=(unsigned char *)&rgbaColourAndOpaqueness;
+    unsigned char       *pbaDestStart;
+    const unsigned char *pbaBackStart;
 
     // we only have glyphs for 0x21 through 0x7e inclusive
 
@@ -166,6 +193,7 @@ int BootVideoOverlayCharacter(
     // nWidth=300;
 
     pbaDestStart = ((unsigned char *)pdwaTopLeftDestination);
+    pbaBackStart = BootVideoGetBackdropBehind(pbaDestStart, m_dwCountBytesPerLineDestination, nWidth, nHeight);
 
     for (y = 0; y < nHeight; y++) {
         unsigned char *pbaDest = pbaDestStart;
@@ -187,13 +215,13 @@ int BootVideoOverlayCharacter(
             }
 
             if (b1) {
-                *pbaDest = (unsigned char)((b1 * (rgbaColourAndOpaqueness & 0xff)) >> 4);
-                pbaDest++;
-                *pbaDest = (unsigned char)((b1 * ((rgbaColourAndOpaqueness >> 8) & 0xff)) >> 4);
-                pbaDest++;
-                *pbaDest = (unsigned char)((b1 * ((rgbaColourAndOpaqueness >> 16) & 0xff)) >> 4);
-                pbaDest++;
-                *pbaDest++ = 0xff;
+                const unsigned char *pbaBack = pbaBackStart ? pbaBackStart + n * 3 : NULL;
+
+                // Framebuffer is B G R X, backdrop is R G B
+                *pbaDest++                   = BootVideoBlendComponent(b1, rgbaColourAndOpaqueness & 0xff, pbaBack ? pbaBack[2] : 0);
+                *pbaDest++                   = BootVideoBlendComponent(b1, (rgbaColourAndOpaqueness >> 8) & 0xff, pbaBack ? pbaBack[1] : 0);
+                *pbaDest++                   = BootVideoBlendComponent(b1, (rgbaColourAndOpaqueness >> 16) & 0xff, pbaBack ? pbaBack[0] : 0);
+                *pbaDest++                   = 0xff;
             } else {
                 pbaDest += 4;
             }
@@ -205,12 +233,14 @@ int BootVideoOverlayCharacter(
             nStart += uiPixelsX;
         }
         pbaDestStart += m_dwCountBytesPerLineDestination;
+        if (pbaBackStart) {
+            pbaBackStart += BACKDROP_WIDTH * 3;
+        }
     }
 
     return nWidth;
 }
 
-// usable for direct write or for prebuffered write
 // returns width of string in pixels
 
 int BootVideoOverlayString(unsigned int *pdwaTopLeftDestination, unsigned int m_dwCountBytesPerLineDestination, RGBA rgbaOpaqueness, const char *szString) {

@@ -52,7 +52,7 @@ void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUIT
     TEXTMENUITEM *item = NULL;
     int           menucount;
 
-    VIDEO_CURSOR_POSX = 75;
+    VIDEO_CURSOR_POSX = 19 << 2; // In bytes, must be a multiple of 4 or colours get shifted
     VIDEO_CURSOR_POSY = 45;
 
     // Draw the menu title.
