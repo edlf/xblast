@@ -11,6 +11,9 @@
 #include "FlashUi.h"
 #include "boot.h"
 #include "i2c.h"
+#include "lib/LPCMod/BootLPCMod.h"
+#include "xblast/HardwareIdentifier.h"
+#include "xblast/PowerManagement.h"
 
 void SlowReboot(void *ignored) {
     if (SaveXBlastOSSettings()) {
@@ -43,6 +46,23 @@ void SlowRebootNoSave(void *ignored) {
 void QuickRebootNoSave(void *ignored) {
     BootStopUSB();
     I2CRebootQuick();
+}
+
+// Only makes sense when started from the XBE. The kernel is gone by now, so reboot into the BIOS we came from.
+void ReturnToDashboard(void *ignored) {
+    if (canPowerDown() && SaveXBlastOSSettings()) {
+        assertWriteEEPROM();
+        BootStopUSB();
+
+        if (isXBlastOnLPC()) {
+            // The modchip is on the XBlast OS bank since boot. The XBE can only have been started from one of the 2 others.
+            switchBootBank(LPCmodSettings.OSsettings.activeBank == BNK256 ? BNK256 : BNK512);
+        }
+
+        // Kernel scratch register: 0x04 = skip boot animation, 0x08 = run dashboard even if there's a disc.
+        I2CTransmitWord(0x10, 0x1b0c);
+        I2CRebootQuick();
+    }
 }
 
 void PowerOffNoSave(void *ignored) {

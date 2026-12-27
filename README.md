@@ -107,6 +107,10 @@ Notable features only available in BIOS version
 * LCD ouput supported on all SmartXX/Xecuter3 and XBlast mod
 * Save OS settings and backup eeprom to flash (not supported on SmartXX)
 
+Notable features only available in XBE version
+
+* Return to dashboard (fast reboot into the BIOS, skips the boot animation)
+
 Notable features only available on XBlast mod
 
 * Control multiple flash banks

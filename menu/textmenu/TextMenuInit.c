@@ -9,6 +9,7 @@
 
 #include "InfoMenuActions.h"
 #include "MenuInits.h"
+#include "ResetMenuActions.h"
 #include "VideoInitialization.h"
 #include "config.h"
 #include "lib/LPCMod/BootLPCMod.h"
@@ -128,6 +129,14 @@ TEXTMENU *TextMenuInit(void) {
     itemPtr->functionPtr     = DrawChildTextMenu;
     itemPtr->functionDataPtr = ResetMenuInit();
     TextMenuAddItem(menuPtr, itemPtr);
+
+    if (isXBE()) {
+        // Return to dashboard
+        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+        strcpy(itemPtr->szCaption, "Return to dashboard");
+        itemPtr->functionPtr = ReturnToDashboard;
+        TextMenuAddItem(menuPtr, itemPtr);
+    }
 
     return menuPtr;
 }

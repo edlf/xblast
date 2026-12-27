@@ -89,12 +89,12 @@ void bruteForceFixDisplayresult(void *ignored) {
     UiHeader("Brute Force Fix EEPROM");
     eepromVersion = decryptEEPROMData((unsigned char *)editeeprom, NULL);
 
-    if (eepromVersion < EEPROM_EncryptV1_0 && eepromVersion > EEPROM_EncryptV1_6) {
+    if (eepromVersion < EEPROM_EncryptV1_0 || eepromVersion > EEPROM_EncryptV1_6) {
         if (bruteForceFixEEprom()) {
             // success
             printk("\n\n           Successfully fixed!\n\n\n");
         } else {
-            printk("\n\n           EEPROM could be fixed...\n           Use \"Last resort recovery\" feature or try something else.\n\n\n");
+            printk("\n\n           EEPROM could not be fixed...\n           Use \"Last resort recovery\" feature or try something else.\n\n\n");
         }
     } else {
         printk("\n\n           Brute force fix not useful here.\n           Aborting.\n\n\n");
