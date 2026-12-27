@@ -15,7 +15,7 @@ TSOPCTRL := 0
 
 # Generates VGA enabled by default image. Does not override existing setting in flash.
 VGA := 0
-LWIPFOLDER := lwip-2.0.3
+LWIPFOLDER := lwip-2.2.1
 
 # Changed from the default of 0x3000 to allow for more xcodes and flash code
 INCLUDE_ALL = -DBL_END_ADDR=0x3600 -DBUILD_RAMTEST=$(BUILD_RAMTEST) -DRAMTEST_256MB=$(RAMTEST_256MB)
@@ -43,7 +43,6 @@ INCLUDE = \
 	-I$(TOPDIR)/startuploader \
 	-I$(TOPDIR)/$(LWIPFOLDER) \
 	-I$(TOPDIR)/$(LWIPFOLDER)/src/include \
-	-I$(TOPDIR)/$(LWIPFOLDER)/src/include/ipv4 \
 	-I$(TOPDIR)/$(LWIPFOLDER)/src/include/lwip/apps
 
 #These are intended to be non-overridable.
@@ -217,7 +216,7 @@ OBJECTS-CROM += $(TOPDIR)/obj/forcedeth.o
 OBJECTS-CROM += $(TOPDIR)/obj/xbox_pci.o
 OBJECTS-CROM += $(TOPDIR)/obj/etherboot_config.o
 
-OBJECTS-LWIP = $(addprefix $(TOPDIR)/obj/,def.o err.o ethernetif.o inet_chksum.o init.o mem.o memp.o netif.o pbuf.o raw.o stats.o sys.o tcp.o tcp_in.o tcp_out.o timeouts.o udp.o dhcp.o icmp.o ip4.o ip4_addr.o ip4_frag.o etharp.o fs.o httpd.o ethernet.o ip.o)
+OBJECTS-LWIP = $(addprefix $(TOPDIR)/obj/,def.o err.o ethernetif.o inet_chksum.o init.o mem.o memp.o netif.o pbuf.o raw.o stats.o sys.o tcp.o tcp_in.o tcp_out.o timeouts.o udp.o acd.o dhcp.o icmp.o ip4.o ip4_addr.o ip4_frag.o etharp.o fs.o httpd.o ethernet.o ip.o)
 
 
 OBJECTS-CROM += $(OBJECTS-LWIP)
@@ -268,7 +267,7 @@ clean:
 	rm -f $(TOPDIR)/bin/crcbin*
 	rm -f $(TOPDIR)/bin/scriptChecker*
 	rm -f $(TOPDIR)/bin/makefsdata
-	rm -f $(TOPDIR)/$(LWIPFOLDER)/src/apps/httpd/fsdata.c
+	rm -f $(TOPDIR)/$(LWIPFOLDER)/src/apps/http/fsdata.c
 	rm -f boot_eth/ethboot
 	mkdir -p $(TOPDIR)/xbe
 	mkdir -p $(TOPDIR)/image
@@ -330,7 +329,7 @@ habibi: imagecompress bin/xbedump
 	bin/crcbin image/cromwell.bin image/crcwell.bin
 
 makefsdata: clean
-	gcc -I"$(TOPDIR)/$(LWIPFOLDER)" -I"$(TOPDIR)/$(LWIPFOLDER)/src/include" -I"$(TOPDIR)" -Og -Wall -c -o "obj/makefsdata.o" "$(TOPDIR)/$(LWIPFOLDER)/src/apps/httpd/makefsdata/makefsdata.c"
+	gcc -I"$(TOPDIR)/$(LWIPFOLDER)" -I"$(TOPDIR)/$(LWIPFOLDER)/src/include" -I"$(TOPDIR)" -Og -Wall -c -o "obj/makefsdata.o" "$(TOPDIR)/$(LWIPFOLDER)/src/apps/http/makefsdata/makefsdata.c"
 	gcc -o bin/makefsdata obj/makefsdata.o
-	bin/makefsdata "$(TOPDIR)/$(LWIPFOLDER)/src/apps/httpd/fs" -e -nossi
-	mv fsdata.c "$(TOPDIR)/$(LWIPFOLDER)/src/apps/httpd/fsdata.c"
+	bin/makefsdata "$(TOPDIR)/$(LWIPFOLDER)/src/apps/http/fs" -e -nossi
+	mv fsdata.c "$(TOPDIR)/$(LWIPFOLDER)/src/apps/http/fsdata.c"

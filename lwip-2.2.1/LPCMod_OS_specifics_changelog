@@ -1,0 +1,20 @@
+Differences with the official lwIP 2.2.1 sources.
+
+Files that are not part of lwIP:
+- Makefile in each folder that is built
+- arch/cc.h, arch/perf.h, arch/sys_arch.h
+- ethernetif.c, WebServerOps.h
+- src/include/lwip/lwipopts.h: every option that differs from the lwIP defaults is set there.
+  opt.h and httpd_opts.h are not modified.
+- src/apps/http/fs/*.html
+- src/apps/http/fsdata.c is generated from these html files by makefsdata during the build.
+
+Modified files:
+[src/core/timeouts.c]
+sys_timeouts_init() forgets the timers of the previous run, because lwip_init() is called every
+time the network is started.
+[src/apps/http/httpd.c]
+Served page depends on currentWebServerOp, handling of the uploaded files (httpd_post_*) added.
+Compare with the original file to list all changes.
+
+Not included: contrib folder, src/apps/http/fs example pages.
