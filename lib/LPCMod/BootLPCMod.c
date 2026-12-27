@@ -126,7 +126,8 @@ void quickboot(unsigned char bank) {
 int LPCMod_ReadJPGFromHDD(const char *jpgFilename) {
     FATXFILEINFO   fileinfo;
     FATXPartition *partition;
-    int            res = false;
+    int            res    = false;
+    int            result = -1;
     int            dcluster;
 
 
@@ -139,17 +140,14 @@ int LPCMod_ReadJPGFromHDD(const char *jpgFilename) {
         if (LoadFATXFile(partition, (char *)jpgFilename, &fileinfo)) {
             if (res && fileinfo.fileSize) { // File exist and is loaded.
                 BootVideoJpegUnpackAsRgb(fileinfo.buffer, &jpegBackdrop, fileinfo.fileSize);
-                free(fileinfo.buffer);
-            } else {
-                return -1;
+                result = 0;
             }
-        } else
-            return -1;
+            free(fileinfo.buffer);
+        }
         CloseFATXPartition(partition);
-    } else
-        return -1;
+    }
 
-    return 0;
+    return result;
 }
 
 // Select the bank to flash. The hardware is only switched to it while flashing.

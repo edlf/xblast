@@ -219,6 +219,7 @@ void restoreEEPROMFromFile(void *fname) {
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
 
     res       = LoadFATXFile(partition, fname, &fileinfo);
+    CloseFATXPartition(partition);
     UiHeader("Load EEPROM image from HDD");
     if (res) {
         updateEEPROMEditBufferFromInputBuffer(fileinfo.buffer, fileinfo.fileSize, true);

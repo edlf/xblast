@@ -87,6 +87,7 @@ int                                           BootIdeReadData(unsigned uIoBase, 
 
 int                                           BootIdeWriteSector(const int nDriveIndex, const void *pbBuffer, const uint64_t block, unsigned char retry);
 int                                           BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint64_t startLBA, unsigned short len, unsigned char retry);
+int                                           BootIdeFlushCache(const int nDriveIndex);
 
 bool                                          driveToggleSMARTFeature(const int nDriveIndex, unsigned short smart_cmd);
 int                                           driveSMARTRETURNSTATUS(const int nDriveIndex);

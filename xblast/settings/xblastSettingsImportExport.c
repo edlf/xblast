@@ -19,7 +19,6 @@
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
-#include "menu/misc/ConfirmDialog.h"
 #include "stdlib.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
@@ -208,10 +207,12 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
                 free(fileinfo.buffer);
             } // if(LoadFATXFilefixed (partition, (char *)cfgFileName, &fileinfo, fileBuf))
             else {
+                CloseFATXPartition(partition);
                 return 4; // Cannot open file.
             }
         } // if(res)
         else {
+            CloseFATXPartition(partition);
             return 3; // Cannot file file in cluster chain map.
         }
         CloseFATXPartition(partition);
@@ -221,56 +222,89 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
     return 0; // Everything went fine.
 }
 
+// Text of the settings that aren't a number, as LPCMod_ReadCFGFromHDD reads it. NULL if the value has no text.
+static const char *getSpecialCaseCFGText(const int setting, const unsigned char value) {
+    switch (setting) {
+    case SpecialSettingsPtrArrayIndexName_ActiveBank:
+    case SpecialSettingsPtrArrayIndexName_AltBank:
+        switch (value) {
+        case BNK512:
+            return "BNK512";
+        case BNK256:
+            return "BNK256";
+        case BNKTSOPSPLIT0:
+            return "BNKTSOPSPLIT0";
+        case BNKTSOPSPLIT1:
+            return "BNKTSOPSPLIT1";
+        case BNKFULLTSOP:
+            return "BNKFULLTSOP";
+        case BNKOS:
+            return "BNKOS";
+        }
+        break;
+    case SpecialSettingsPtrArrayIndexName_LEDColor:
+        switch (value) {
+        case LED_OFF:
+            return "Off";
+        case LED_GREEN:
+            return "Green";
+        case LED_RED:
+            return "Red";
+        case LED_ORANGE:
+            return "Orange";
+        case LED_CYCLE:
+            return "Cycle";
+        }
+        break;
+    case SpecialSettingsPtrArrayIndexName_LCDType:
+        switch (value) {
+        case LCDTYPE_HD44780:
+            return "HD44780";
+        case LCDTYPE_KS0073:
+            return "KS0073";
+        }
+        break;
+    }
+    return NULL;
+}
+
+// Write the current settings to xblast.cfg, in the XBlast folder of C:. Returns 0 if it worked.
 int LPCMod_SaveCFGToHDD(void) {
-    FATXFILEINFO   fileinfo;
-    FATXPartition *partition;
-    int            res = false;
-    char          *filebuf;
-    char           tempString[22];
-    unsigned int   cursorpos;
-    int            dcluster, i;
-    const char    *cfgFileName = "\\XBlast\\xblast.cfg";
+    _settingsPtrStruct settings;
+    FATXPartition     *partition;
+    char               text[NBTXTPARAMS * 48]; // The longest line is 36 characters
+    char              *cursor = text;
+    int                folderCluster;
+    bool               written;
 
-    partition                  = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
+    setCFGFileTransferPtr(&LPCmodSettings, &settings);
 
-    if (partition != NULL) {
-        dcluster = FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
-        if ((dcluster != -1) && (dcluster != 1)) {
-            res = FATXFindFile(partition, (char *)cfgFileName, dcluster, &fileinfo);
-        }
-        if (res) { // File already exist
-            if (ConfirmDialog("Overwrite C:\\XBlast\\xblast.cfg?", 1)) {
-                CloseFATXPartition(partition);
-                UiHeader("Saving to C:\\XBlast\\xblast.cfg aborted.");
-                cromwellWarning();
-                UIFooter();
-                initialSetLED(LPCmodSettings.OSsettings.LEDColor);
-                return 1;
+    for (int i = 0; i < NBTXTPARAMS; i++) {
+        if (i < IPTEXTPARAMGROUP) {
+            cursor += sprintf(cursor, "%s%u\n", xblastcfgstrings[i], *settings.settingsPtrArray[i]);
+        } else if (i < TEXTPARAMGROUP) {
+            const unsigned char *ip = settings.IPsettingsPtrArray[i - IPTEXTPARAMGROUP];
+            cursor += sprintf(cursor, "%s%u.%u.%u.%u\n", xblastcfgstrings[i], ip[0], ip[1], ip[2], ip[3]);
+        } else if (i < SPECIALPARAMGROUP) {
+            cursor += sprintf(cursor, "%s%.20s\n", xblastcfgstrings[i], settings.textSettingsPtrArray[i - TEXTPARAMGROUP]);
+        } else {
+            const char *value = getSpecialCaseCFGText(i - SPECIALPARAMGROUP, *settings.specialCasePtrArray[i - SPECIALPARAMGROUP]);
+            if (value != NULL) { // Loading keeps the current value of a setting that isn't in the file
+                cursor += sprintf(cursor, "%s%s\n", xblastcfgstrings[i], value);
             }
-            filebuf = (char *)malloc(FATX16CLUSTERSIZE);
-            memset(filebuf, 0x00, FATX16CLUSTERSIZE);
-            for (i = 0; i < NBTXTPARAMS; i++) {
-                cursorpos = 0;
-                strcpy(&filebuf[cursorpos], xblastcfgstrings[i]);
-                cursorpos += strlen(xblastcfgstrings[i]);
-                // New line inserted in.
-                cursorpos += strlen(tempString);
-                strncpy(&filebuf[cursorpos], tempString, strlen(tempString)); // Skip terminating character.
-                // filebuf[cursorpos] = 0x0A;
-                // cursorpos += 1;
-            }
-            filebuf[cursorpos] = 0; // Terminating character at the end of file.
-            free(filebuf);
         }
-        UiHeader("Saved settings to C:\\XBlast\\xblast.cfg");
-
-        CloseFATXPartition(partition);
-    } else {
-        UiHeader("Error opening partition. Drive formatted?");
     }
 
-    UIFooter();
-    return 0;
+    partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
+    if (partition == NULL) {
+        return 2; // Cannot open partition.
+    }
+
+    folderCluster = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
+    written       = folderCluster != -1 && FATXWriteFile(partition, folderCluster, "xblast.cfg", (unsigned char *)text, cursor - text);
+    CloseFATXPartition(partition);
+
+    return written ? 0 : 5; // Cannot write file.
 }
 
 void setCFGFileTransferPtr(_LPCmodSettings *tempLPCmodSettings, _settingsPtrStruct *settingsStruct) {

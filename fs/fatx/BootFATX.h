@@ -205,6 +205,8 @@ int            FATXFindDir(FATXPartition *partition, int clusterId, char *dir);
 int            FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
 int            _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
 void           FATXCreateDirectoryEntry(unsigned char *buffer, char *entryName, unsigned int entryNumber, uint32_t cluster);
+int            FATXMakeDir(FATXPartition *partition, int parentCluster, char *name);
+bool           FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, const unsigned char *data, uint32_t size);
 
 // Others
 int            FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf);

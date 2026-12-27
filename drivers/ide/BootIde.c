@@ -1380,6 +1380,28 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint
     return status;
 }
 
+// Wait until everything written so far is on the disk, not just in the drive's cache. Returns 0 if it is.
+int BootIdeFlushCache(const int nDriveIndex) {
+    tsIdeCommandParams tsicp = IDE_DEFAULT_COMMAND;
+    ide_command_t      command;
+    unsigned           uIoBase;
+
+    if (nDriveIndex < 0 || nDriveIndex >= 2 || !tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
+        return 4;
+    }
+
+    uIoBase            = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
+    command            = tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal >= 0x10000000 ? IDE_CMD_CACHE_FLUSH_EXT : IDE_CMD_CACHE_FLUSH;
+    tsicp.m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nDriveIndex);
+    IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
+
+    if (BootIdeIssueAtaCommand(uIoBase, command, &tsicp, false)) {
+        // Command aborted: the drive is too old to know it. There's nothing more to do then.
+        return (IoInputByte(IDE_REG_ERROR(uIoBase)) & 0x04) ? 0 : 1;
+    }
+    return 0;
+}
+
 int BootIdeSetTransferMode(const int nIndexDrive, const int nMode) {
     tsIdeCommandParams tsicp   = IDE_DEFAULT_COMMAND;
     unsigned int       uIoBase = tsaHarddiskInfo[nIndexDrive].m_fwPortBase;

@@ -450,11 +450,11 @@ extern void BootResetAction(void) {
                             dcluster = FATXFindDir(partition, dcluster, "scripts");
                         }
                         if ((dcluster != -1) && (dcluster != 1)) {
-                            res = FATXFindFile(partition, "bank.script", FATX_ROOT_FAT_CLUSTER, &fileinfo);
+                            res = FATXFindFile(partition, "bank.script", dcluster, &fileinfo);
                             if (res == 0 || fileinfo.fileSize == 0) {
                                 LPCmodSettings.OSsettings.runBankScript = 0;
                             }
-                            res = FATXFindFile(partition, "boot.script", FATX_ROOT_FAT_CLUSTER, &fileinfo);
+                            res = FATXFindFile(partition, "boot.script", dcluster, &fileinfo);
                             if (res == 0 || fileinfo.fileSize == 0) {
                                 LPCmodSettings.OSsettings.runBootScript = 0;
                             }
@@ -467,6 +467,7 @@ extern void BootResetAction(void) {
                         if (loadScriptFromHDD("\\XBlast\\scripts\\boot.script", &fileinfo)) {
                             i = BNKOS;
                             runScript(fileinfo.buffer, fileinfo.fileSize, 1, &i);
+                            free(fileinfo.buffer);
                         }
                         debugSPIPrint(DEBUG_BOOT_LOG, "Boot script execution done.\n");
                     }

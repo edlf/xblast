@@ -118,9 +118,29 @@ void TSOPRecoveryReboot(void *ignored){
     while(1);
 }
 */
+#ifdef DEV_FEATURES
 void saveXBlastcfg(void *ignored) {
-    LPCMod_SaveCFGToHDD();
+    if (ConfirmDialog("Write C:\\XBlast\\xblast.cfg?", 1)) {
+        return;
+    }
+
+    switch (LPCMod_SaveCFGToHDD()) {
+    case 0:
+        UiHeader("Success.");
+        printk("\n           Settings saved to \"C:\\XBlast\\xblast.cfg\".");
+        break;
+    case 2:
+        UiHeader("Error!!!");
+        printk("\n           Unable to open partition. Is drive formatted?");
+        break;
+    default:
+        UiHeader("Error!!!");
+        printk("\n           Unable to write \"C:\\XBlast\\xblast.cfg\". Is drive full?");
+        break;
+    }
+    UIFooter();
 }
+#endif
 
 void loadXBlastcfg(void *ignored) {
     int             result;

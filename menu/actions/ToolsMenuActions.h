@@ -22,7 +22,9 @@ void                 wipeEEPromUserSettings(void *ignored);
 
 // void TSOPRecoveryReboot(void *ignored);
 
+#ifdef DEV_FEATURES
 void                 saveXBlastcfg(void *ignored);
+#endif
 void                 loadXBlastcfg(void *ignored);
 
 void                 prevA19controlModBootValue(void *itemPtr);
