@@ -31,9 +31,6 @@ SECTIONS {
 		*(.rodata.cst4);
 		*(.rodata.cst8);
 		*(.rodata.cst16);
-		_start_backdrop = .;
-		*(.backdrop);
-		_end_backdrop = .;
 		_start_pcrombios = .;
 		*(.pcrombios);
 		_end_pcrombios = .;

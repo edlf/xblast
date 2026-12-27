@@ -383,13 +383,8 @@ extern void BootResetAction(void) {
         debugSPIPrint(DEBUG_BOOT_LOG, "First boot so no script or bank loading before going to OS at least once.\n");
     }
 
-    if (BootVideoInitJPEGBackdropBuffer(&jpegBackdrop)) { // decode and malloc backdrop bitmap
-        extern int _start_backdrop;
-        extern int _end_backdrop;
-        BootVideoJpegUnpackAsRgb(
-            (unsigned char *)&_start_backdrop,
-            &jpegBackdrop,
-            _end_backdrop - _start_backdrop);
+    if (BootVideoInitJPEGBackdropBuffer(&jpegBackdrop)) { // malloc backdrop bitmap
+        BootVideoLoadDefaultIcons(&jpegBackdrop);
     }
     // paint the backdrop
     debugSPIPrint(DEBUG_BOOT_LOG, "Print Main Menu header.\n");

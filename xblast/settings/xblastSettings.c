@@ -136,7 +136,7 @@ void LPCMod_LCDBankString(char *string, unsigned char bankID) {
         }
         break;
     default:
-        sprintf(string, "%s", "Settings");
+        sprintf(string, "%s", "Menu");
         break;
     }
 }

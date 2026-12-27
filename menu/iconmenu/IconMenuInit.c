@@ -68,7 +68,7 @@ void IconMenuInit(void) {
 
     advancedMenuIcon                                          = (ICON *)malloc(sizeof(ICON));
     advancedMenuIcon->iconSlot                                = ICON_SOURCE_SLOT2;
-    advancedMenuIcon->szCaption                               = "Settings";
+    advancedMenuIcon->szCaption                               = "Menu";
     advancedMenuIcon->bankID                                  = NOBNKID;
     advancedMenuIcon->functionPtr                             = AdvancedMenu;
     advancedMenuIcon->functionDataPtr                         = TextMenuInit();

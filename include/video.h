@@ -37,6 +37,8 @@ void BootVideoJpegBlitBlend(
 
 bool BootVideoInitJPEGBackdropBuffer(JPEG * pJpeg);
 
+bool BootVideoLoadDefaultIcons(JPEG * pJpeg);
+
 bool BootVideoJpegUnpackAsRgb(
     unsigned char *pbaJpegFileImage,
     JPEG * pJpeg,

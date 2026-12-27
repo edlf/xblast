@@ -16,6 +16,7 @@ int sprintf(char *buf, const char *fmt, ...);
 
 #include "boot.h"
 #include "cromwell.h"
+#include "defaulticons.h"
 #include "fontvga.h" // brings in font struct
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
@@ -207,6 +208,39 @@ bool BootVideoInitJPEGBackdropBuffer(JPEG *pJpeg) {
             *(pJpeg->pBackdrop + i + 2) = 0x53;
         }
         break;
+    }
+
+    return true;
+}
+
+// Expand the built-in icons to the same format as the ones loaded from a JPEG
+bool BootVideoLoadDefaultIcons(JPEG *pJpeg) {
+    const int      nWidth = DEFAULT_ICON_COUNT * ICON_WIDTH;
+    unsigned char *pDst   = malloc(3 * nWidth * ICON_HEIGHT);
+    int            x, y, i;
+
+    if (pDst == NULL)
+        return false;
+
+    if (pJpeg->pData != NULL)
+        free(pJpeg->pData);
+    pJpeg->pData     = pDst;
+    pJpeg->iconCount = DEFAULT_ICON_COUNT;
+
+    for (y = 0; y < ICON_HEIGHT; y++) {
+        for (x = 0; x < nWidth; x++) {
+            const char symbol = defaultIcons[x / ICON_WIDTH][y * DEFAULT_ICON_SIZE / ICON_HEIGHT][(x % ICON_WIDTH) * DEFAULT_ICON_SIZE / ICON_WIDTH];
+
+            for (i = 0; i < sizeof(defaultIconColors) / sizeof(defaultIconColors[0]); i++) {
+                if (defaultIconColors[i].symbol == symbol) {
+                    pDst[0] = defaultIconColors[i].red;
+                    pDst[1] = defaultIconColors[i].green;
+                    pDst[2] = defaultIconColors[i].blue;
+                    break;
+                }
+            }
+            pDst += 3;
+        }
     }
 
     return true;

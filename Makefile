@@ -220,8 +220,6 @@ OBJECTS-LWIP = $(addprefix $(TOPDIR)/obj/,def.o err.o ethernetif.o inet_chksum.o
 
 OBJECTS-CROM += $(OBJECTS-LWIP)
 
-RESOURCES = $(TOPDIR)/obj/backdrop.elf
-
 export INCLUDE
 export TOPDIR
 
@@ -230,7 +228,7 @@ BOOT_ETH_SUBDIRS = ethsubdirs
 .PHONY: all clean
 
 all: makefsdata
-	@$(MAKE) --no-print-directory resources $(BOOT_ETH_SUBDIRS) cromsubdirs xbeboot xromwell.xbe $(BOOT_ETH_DIR) obj/image-crom.bin cromwell.bin imagecompress habibi 256KBBinGen crcbin INCLUDE_ALL="$(INCLUDE_ALL)"
+	@$(MAKE) --no-print-directory $(BOOT_ETH_SUBDIRS) cromsubdirs xbeboot xromwell.xbe $(BOOT_ETH_DIR) obj/image-crom.bin cromwell.bin imagecompress habibi 256KBBinGen crcbin INCLUDE_ALL="$(INCLUDE_ALL)"
 
 ethsubdirs: $(patsubst %, _dir_%, $(ETH_SUBDIRS))
 $(patsubst %, _dir_%, $(ETH_SUBDIRS)) : dummy
@@ -245,10 +243,6 @@ $(patsubst %, _dir_%, boot_rom) : dummy
 	$(MAKE) CFLAGS="$(2BL_CFLAGS) $(INCLUDE)" -C $(patsubst _dir_%, %, $@) INCLUDE_ALL="$(INCLUDE_ALL)"
 
 dummy:
-
-resources:
-	# Background
-	${LD} -r --oformat elf32-i386 -o $(TOPDIR)/obj/backdrop.elf -T $(TOPDIR)/scripts/backdrop.ld -b binary $(TOPDIR)/pics/backdrop.jpg
 
 clean:
 	find . \( -name '*.[oas]' -o -name core -o -name '.*.flags' \) -type f -print \
@@ -275,8 +269,8 @@ clean:
 	$(MAKE) -C $(TOPDIR)/xbedump clean
 	rm -f $(TOPDIR)/out.xbe
 
-obj/image-crom.bin: cromsubdirs resources
-	${LD} -o obj/image-crom.elf ${OBJECTS-CROM} ${RESOURCES} ${LDFLAGS-ROM} -Map $(TOPDIR)/obj/image-crom.map
+obj/image-crom.bin: cromsubdirs
+	${LD} -o obj/image-crom.elf ${OBJECTS-CROM} ${LDFLAGS-ROM} -Map $(TOPDIR)/obj/image-crom.map
 	${OBJCOPY} --output-target=binary --strip-all obj/image-crom.elf $@
 
 xromwell.xbe: xbeboot
