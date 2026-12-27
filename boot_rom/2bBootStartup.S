@@ -936,15 +936,15 @@ flash_code:
 		LFSR_STEP()
 
 		cmp %ecx, 4(%ebx)
-		jne bad_result
+		jne bad_result_word1
 		LFSR_STEP()
 
 		cmp %ecx, 8(%ebx)
-		jne bad_result
+		jne bad_result_word2
 		LFSR_STEP()
 
 		cmp %ecx, 12(%ebx)
-		jne bad_result
+		jne bad_result_word3
 		LFSR_STEP()
 
 		//next_addr:
@@ -993,15 +993,15 @@ flash_code:
 		LFSR_STEP()
 
 		cmp %ecx, 4(%ebx)
-		jne bad_result
+		jne bad_result_word1
 		LFSR_STEP()
 
 		cmp %ecx, 8(%ebx)
-		jne bad_result
+		jne bad_result_word2
 		LFSR_STEP()
 
 		cmp %ecx, 12(%ebx)
-		jne bad_result
+		jne bad_result_word3
 		LFSR_STEP()
 
 		//next_addr:
@@ -1050,15 +1050,15 @@ flash_code:
 		LFSR_STEP()
 
 		cmp %ecx, 4(%ebx)
-		jne bad_result
+		jne bad_result_word1
 		LFSR_STEP()
 
 		cmp %ecx, 8(%ebx)
-		jne bad_result
+		jne bad_result_word2
 		LFSR_STEP()
 
 		cmp %ecx, 12(%ebx)
-		jne bad_result
+		jne bad_result_word3
 		LFSR_STEP()
 
 		//next_addr:
@@ -1107,15 +1107,15 @@ flash_code:
 		LFSR_STEP()
 
 		cmp %ecx, 4(%ebx)
-		jne bad_result
+		jne bad_result_word1
 		LFSR_STEP()
 
 		cmp %ecx, 8(%ebx)
-		jne bad_result
+		jne bad_result_word2
 		LFSR_STEP()
 
 		cmp %ecx, 12(%ebx)
-		jne bad_result
+		jne bad_result_word3
 		LFSR_STEP()
 
 		//next_addr:
@@ -1131,6 +1131,13 @@ flash_code:
 	CALL_CUSTOM(smbus_send)
 	jmp infloop
 
+	//ebx points at the first word of the group. Move it to the word that failed
+bad_result_word3:
+	add $4, %ebx
+bad_result_word2:
+	add $4, %ebx
+bad_result_word1:
+	add $4, %ebx
 bad_result:
 	//Report error
 	//Save ebx
@@ -1171,6 +1178,7 @@ bad_result:
 	CALL_CUSTOM(smbus_send)
 
 	//Actual data
+	movl %esp, %ebx //The address was shifted out while sending it
 	mov (%ebx), %ebx
 	mov $0x8F, %ah
 	mov %bl, %al

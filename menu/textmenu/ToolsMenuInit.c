@@ -8,6 +8,7 @@
  ***************************************************************************/
 
 #include "MenuInits.h"
+#include "RamTestMenuActions.h"
 #include "ToolsMenuActions.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
@@ -62,6 +63,13 @@ TEXTMENU *ToolsMenuInit(void) {
     itemPtr       = calloc(1, sizeof(TEXTMENUITEM));
     strcpy(itemPtr->szCaption, "Reset system settings");
     itemPtr->functionPtr     = wipeEEPromUserSettings;
+    itemPtr->functionDataPtr = NULL;
+    TextMenuAddItem(menuPtr, itemPtr);
+
+    // Full memory test
+    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+    strcpy(itemPtr->szCaption, "Full RAM test (needs reboot)");
+    itemPtr->functionPtr     = showFullRamTest;
     itemPtr->functionDataPtr = NULL;
     TextMenuAddItem(menuPtr, itemPtr);
 

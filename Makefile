@@ -55,7 +55,7 @@ CFLAGS = $(INCLUDE_ALL) -Os -march=pentium3 -m32 -Werror -Wstrict-prototypes -Wr
 LD      = ${PREFIX}ld
 OBJCOPY = ${PREFIX}objcopy
 
-export CC
+export CC LD OBJCOPY
 
 TOPDIR  := $(shell /bin/pwd)
 SUBDIRS	= fs drivers lib boot menu $(LWIPFOLDER) xblast
@@ -146,6 +146,7 @@ OBJECTS-CROM += $(TOPDIR)/obj/HDDMenuActions.o
 OBJECTS-CROM += $(TOPDIR)/obj/CDMenuActions.o
 OBJECTS-CROM += $(TOPDIR)/obj/LEDMenuActions.o
 OBJECTS-CROM += $(TOPDIR)/obj/ToolsMenuActions.o
+OBJECTS-CROM += $(TOPDIR)/obj/RamTestMenuActions.o
 OBJECTS-CROM += $(TOPDIR)/obj/OnScreenKeyboard.o
 OBJECTS-CROM += $(TOPDIR)/obj/ModchipMenuActions.o
 OBJECTS-CROM += $(TOPDIR)/obj/LCDMenuActions.o
@@ -186,6 +187,9 @@ OBJECTS-CROM += $(TOPDIR)/obj/xblastSettingsDefs.o
 OBJECTS-CROM += $(TOPDIR)/obj/xblastSettingsImportExport.o
 OBJECTS-CROM += $(TOPDIR)/obj/PowerManagement.o
 OBJECTS-CROM += $(TOPDIR)/obj/HardwareIdentifier.o
+# RAM test
+OBJECTS-CROM += $(TOPDIR)/obj/ramtestEngine.o
+OBJECTS-CROM += $(TOPDIR)/obj/ramtestBlob.o
 # Arith64
 OBJECTS-CROM += $(TOPDIR)/obj/arith64.o
 
