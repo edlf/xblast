@@ -6,6 +6,10 @@
 
 typedef unsigned long RGBA; // LSB=R -> MSB = A
 
+// The backdrop buffer has to cover the widest and tallest video modes
+#define BACKDROP_WIDTH  1280
+#define BACKDROP_HEIGHT 768
+
 // video helpers
 typedef struct {
     unsigned char * pData;

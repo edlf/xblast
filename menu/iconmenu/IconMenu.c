@@ -221,7 +221,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
             &jpegBackdrop, // source jpeg object
             (unsigned char *)(jpegBackdrop.pData + (iconPtr->iconSlot * 3)),
             0xff00ff | (((unsigned int)opaqueness) << 24),
-            (unsigned char *)(jpegBackdrop.pBackdrop + ((1024 * (nYOffset - 74)) + tempX) * 3),
+            (unsigned char *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + tempX) * 3),
             ICON_WIDTH, ICON_HEIGHT);
         lastVisibleIcon = iconPtr;
         iconPtr         = iconPtr->nextIcon;
@@ -237,7 +237,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
             &jpegBackdrop, // source jpeg object
             (unsigned char *)(jpegBackdrop.pData),
             0xff00ff | (((unsigned int)opaqueness) << 24),
-            (unsigned char *)(jpegBackdrop.pBackdrop + ((1024 * (nYOffset - 74)) + nXOffset + (50)) * 3),
+            (unsigned char *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (50)) * 3),
             ICON_WIDTH, ICON_HEIGHT);
     }
 
@@ -251,7 +251,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
             &jpegBackdrop, // source jpeg object
             (unsigned char *)(jpegBackdrop.pData + (ICON_WIDTH * 3)),
             0xff00ff | (((unsigned int)opaqueness) << 24),
-            (unsigned char *)(jpegBackdrop.pBackdrop + ((1024 * (nYOffset - 74)) + nXOffset + (510)) * 3),
+            (unsigned char *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (510)) * 3),
             ICON_WIDTH, ICON_HEIGHT);
     }
 

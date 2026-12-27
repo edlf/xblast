@@ -101,8 +101,8 @@ void SetGPURegister(const GPU_PARAMETER *gpu, volatile unsigned char *pbRegs) {
     *((volatile unsigned int *)&pbRegs[0x680834]) = 0;
     // NVHSYNCSTART
     *((volatile unsigned int *)&pbRegs[0x68082c]) = gpu->nvhstart;
-    // NVHSYNCEND = NVHSYNCSTART + 32
-    *((volatile unsigned int *)&pbRegs[0x680830]) = gpu->nvhstart + 32;
+    // NVHSYNCEND
+    *((volatile unsigned int *)&pbRegs[0x680830]) = gpu->nvhstart + gpu->nvhsyncwidth;
     // NVHVALIDEND
     *((volatile unsigned int *)&pbRegs[0x680838]) = gpu->xres - 1;
     // CRTC_HSYNCSTART = h_total - 32 (heuristic)
@@ -136,8 +136,8 @@ void SetGPURegister(const GPU_PARAMETER *gpu, volatile unsigned char *pbRegs) {
     *((volatile unsigned int *)&pbRegs[0x680814]) = 0;
     // NVVSYNCSTART
     *((volatile unsigned int *)&pbRegs[0x68080c]) = gpu->nvvstart;
-    // NVVSYNCEND = NVVSYNCSTART + 3
-    *((volatile unsigned int *)&pbRegs[0x680810]) = (gpu->nvvstart + 3);
+    // NVVSYNCEND
+    *((volatile unsigned int *)&pbRegs[0x680810]) = gpu->nvvstart + gpu->nvvsyncwidth;
     // NVVVALIDEND
     *((volatile unsigned int *)&pbRegs[0x680818]) = gpu->yres - 1;
     // CRTC_VSYNCSTART

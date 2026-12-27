@@ -8,7 +8,7 @@
  * for more details.
  *
  * Known bugs and issues:
- * Overscanned composite and svideo, 480p component only.
+ * Overscanned composite and svideo, 480p and 720p component only.
  *
  */
 #include "xcalibur.h"
@@ -16,14 +16,90 @@
 #include "string.h"
 #include "xcalibur-regs.h"
 
+typedef struct {
+    unsigned char reg;
+    unsigned int  value;
+} xcal_reg_value;
+
+/* Differences to HDTV_XCal_Vals_480p, which is for a 640 pixels wide picture.
+ * There is no public datasheet for this chip, these are retail BIOS values as documented
+ * by the OXOS project (https://github.com/kooscode/oxos, GPLv2).
+ * Known fields: 0x50/0x54 = totals, 0x51/0x55 = active lines, 0x52/0x56 = active pixels */
+static const xcal_reg_value xcal_480p_720wide[] = {
+    {0x01, 0x00490030},
+    {0x31, 0x0010FFFB}, // The table has these four filter values with the sign cut off
+    {0x38, 0xFFFB0010},
+    {0x3A, 0x000EFFFC},
+    {0x41, 0xFFFC000E},
+    {0x50, 0x035A020D},
+    {0x52, 0x2D000020},
+    {0x54, 0x035A020D},
+    {0x56, 0x2D000060},
+    {0x5A, 0x0000004E},
+    {0x80, 0x00000006},
+};
+
+static const xcal_reg_value xcal_720p[] = {
+    {0x1B, 0x01000001},
+    {0x31, 0x00000000},
+    {0x32, 0x011A0000},
+    {0x33, 0x00000000},
+    {0x34, 0x00000000},
+    {0x35, 0x00000000},
+    {0x36, 0x011A0000},
+    {0x37, 0x00000000},
+    {0x38, 0x00000000},
+    {0x3A, 0x00000000},
+    {0x3B, 0x00F00000},
+    {0x3C, 0x00000000},
+    {0x3D, 0x00000000},
+    {0x3E, 0x00000000},
+    {0x3F, 0x00F00000},
+    {0x40, 0x00000000},
+    {0x41, 0x00000000},
+    {0x42, 0x00000000},
+    {0x45, 0x00000000},
+    {0x50, 0x067202EE},
+    {0x51, 0x2D00681A},
+    {0x52, 0x501000D2},
+    {0x54, 0x067202EE},
+    {0x55, 0x2D00681A},
+    {0x56, 0x50100104},
+    {0x5A, 0x00000034},
+    {0x5B, 0x002EE2EE},
+    {0x61, 0x00000040},
+    {0x62, 0x00000040},
+    {0x63, 0x00000040},
+    {0x64, 0x00000040},
+    {0x65, 0x00000040},
+    {0x66, 0x00000040},
+    {0x80, 0x0000000B},
+};
+
+static void xcalibur_patch(unsigned int *regs, const xcal_reg_value *patch, unsigned int count) {
+    unsigned int i;
+    for (i = 0; i < count; i++) {
+        regs[patch[i].reg] = __builtin_bswap32(patch[i].value); // Tables are stored byte swapped
+    }
+}
+
 int xcalibur_calc_hdtv_mode(
     xbox_hdtv_mode hdtv_mode,
     int            dotClock,
     void         **regs) {
     *regs = (void *)malloc(0x90 * sizeof(char) * 4);
-    // Only 480p so far, sorry!
     memcpy(*regs, &HDTV_XCal_Vals_480p[0], 0x90 * sizeof(char) * 4);
-    return 1;
+
+    switch (hdtv_mode) {
+    case HDTV_480p:
+        xcalibur_patch(*regs, xcal_480p_720wide, sizeof(xcal_480p_720wide) / sizeof(xcal_480p_720wide[0]));
+        return 1;
+    case HDTV_720p:
+        xcalibur_patch(*regs, xcal_720p, sizeof(xcal_720p) / sizeof(xcal_720p[0]));
+        return 1;
+    default:
+        return 0; // No 1080i yet
+    }
 }
 
 int xcalibur_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {

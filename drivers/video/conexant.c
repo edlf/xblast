@@ -155,10 +155,11 @@ int conexant_calc_hdtv_mode(
             regs[ADR(0x3e)] = 0x80; // MCOMPU
             regs[ADR(0x40)] = 0x80; // MCOMPV
         } else {
-            regs[ADR(0x2e)] = 0xAA; // HDTV_EN = 1, RGB2PRPB = 0, RPR_SYNC_DIS = 1, BPB_SYNC_DIS = 1, HD_SYNC_EDGE = 1, RASTER_SEL = 01
+            // GPU sends YPrPb, see CX25870/871 datasheet table E-2
+            regs[ADR(0x2e)] = 0xAA; // HDTV_EN = 1, RGB2PRPB = 0, RPR_SYNC_DIS = 1, BPB_SYNC_DIS = 1, HD_SYNC_EDGE = 0, RASTER_SEL = 10
             regs[ADR(0x32)] = 0x49; // DRVS = 2, IN_MODE[3] = 1, CSC_SEL=1;
-            regs[ADR(0x3e)] = 0x45; // MCOMPU
-            regs[ADR(0x40)] = 0x51; // MCOMPV
+            regs[ADR(0x3e)] = 0x80; // MCOMPU, unity gain (0x45 is for RGB input only)
+            regs[ADR(0x40)] = 0x80; // MCOMPV, unity gain (0x51 is for RGB input only)
         }
         break;
     case HDTV_1080i:

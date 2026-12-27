@@ -99,13 +99,19 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
     struct riva_regs newmode;
     int              encoder_ok = 0;
     bool             rgb_output;
-    unsigned int     i          = 0;
+    unsigned int     i = 0;
     GPU_PARAMETER    gpu;
     xbox_video_mode  encoder_mode;
+    xbox_hdtv_mode   hdtv_mode = HDTV_480p;
+    unsigned int     xcal_dac  = 0; // Xcalibur DAC setup, written once the picture is stable
 
-    newmode.encoder_regs = NULL; // Freed at the end, even when the encoder doesn't support the mode
+    // Every mode but the ones that say otherwise below
+    gpu.nvhsyncwidth           = 32;
+    gpu.nvvsyncwidth           = 3;
 
-    tv_encoding          = DetectVideoStd();
+    newmode.encoder_regs       = NULL; // Freed at the end, even when the encoder doesn't support the mode
+
+    tv_encoding                = DetectVideoStd();
     debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Standard:%s\n", tv_encoding == TV_ENC_NTSC ? "NTSC" : "PAL");
     DetectVideoEncoder();
     debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Encoder: %s\n", VideoEncoderName());
@@ -207,41 +213,61 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
     writeCrtNv(&riva, 0, 0x33, 0x11); // ?
 
     if (av_type == AV_HDTV) {
-        unsigned char  pll_int;
-        xbox_hdtv_mode hdtv_mode = HDTV_480p;
+        unsigned char pll_int;
 
-        // Only 480p supported at present
-        /*if (video_mode->yres > 800) {
-            hdtv_mode = HDTV_1080i;
-        } else if (video_mode->yres > 600) {
+        // 720p when it is enabled in the EEPROM. Frosty's VGA mod is 480p only
+        if ((eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) && !LPCmodSettings.OSsettings.enableVGA) {
             hdtv_mode = HDTV_720p;
-        }*/
+        }
 
         // Make sure the GPU scans out progressive, whatever ran before us may have left interlace on
         writeCrtNv(&riva, 0, 0x39, 0xff);
 
-        // Settings for 720x480@60Hz (480p), Xcalibur overrides the width below
-        pvmode->width            = 720;
-        pvmode->height           = 480;
-        pvmode->xmargin          = 0;
-        pvmode->ymargin          = 0;
+        pvmode->xmargin = 0;
+        pvmode->ymargin = 0;
 
-        if (video_encoder == ENCODER_XCALIBUR) {
-            /* This info should be in the xcalibur.c file, but
-             *  the HDTV api doesn't allow for it right now.
-             * HDTV_XCal_Vals_480p sets the encoder up for 640x480 in a 780x525 frame
-             * (registers 0x50-0x56), so the GPU has to send exactly that. */
-            pvmode->width = 640;
-            gpu.nvhtotal  = 780 - 1;
-            gpu.nvvtotal  = 525 - 1;
-            gpu.nvhstart  = 683;
-            gpu.nvvstart  = 488;
+        /* The sync positions depend on the encoder. Unless noted, they are the ones of the
+         * retail BIOS, as documented by the OXOS project (https://github.com/kooscode/oxos, GPLv2) */
+        if (hdtv_mode == HDTV_720p) {
+            // Settings for 1280x720@60Hz (720p), 1650x750 total. The GPU registers take total - 1
+            pvmode->width    = 1280;
+            pvmode->height   = 720;
+            gpu.nvhtotal     = 1650 - 1;
+            gpu.nvvtotal     = 750 - 1;
+            gpu.nvhstart     = 1349;
+            gpu.nvhsyncwidth = 80;
+            gpu.nvvstart     = 724;
+            gpu.nvvsyncwidth = 5;
+
+            if (video_encoder == ENCODER_XCALIBUR) {
+                gpu.nvhstart     = 1389;
+                gpu.nvhsyncwidth = 40;
+            } else if (video_encoder == ENCODER_FOCUS) {
+                gpu.nvvstart = 722;
+            }
+
+            MMIO_H_OUT32(riva.PRAMDAC, 0, 0x630, 0x3); // YUV output, HD variant
+
+            // Display FIFO setup, 720p reads almost three times as much memory per second as 480p
+            writeCrtNv(&riva, 0, 0x1b, video_encoder == ENCODER_XCALIBUR ? 0x85 : 0x05);
+            writeCrtNv(&riva, 0, 0x20, 0x80);
         } else {
-            /* 480p is 858x525, the GPU registers take total - 1 */
-            gpu.nvhtotal = 858 - 1;
-            gpu.nvvtotal = 525 - 1;
-            gpu.nvhstart = 738;
-            gpu.nvvstart = 489;
+            // Settings for 720x480@60Hz (480p), 858x525 total. The GPU registers take total - 1
+            pvmode->width  = 720;
+            pvmode->height = 480;
+            gpu.nvhtotal   = 858 - 1;
+            gpu.nvvtotal   = 525 - 1;
+
+            if (video_encoder == ENCODER_XCALIBUR) {
+                gpu.nvhstart     = 761;
+                gpu.nvhsyncwidth = 6;
+                gpu.nvvstart     = 488;
+                gpu.nvvsyncwidth = 5;
+            } else {
+                // Not the retail values, but known to work
+                gpu.nvhstart = 738;
+                gpu.nvvstart = 489;
+            }
         }
 
         gpu.xres         = pvmode->width;
@@ -251,7 +277,7 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
         gpu.crtcvstart   = gpu.nvvstart;
         gpu.crtcvtotal   = gpu.nvvtotal;
 
-        pll_int          = (unsigned char)((double)27027 * 6.0 / 13.5e3 + 0.5);
+        pll_int          = (unsigned char)((double)(hdtv_mode == HDTV_720p ? 74250 : 27027) * 6.0 / 13.5e3 + 0.5);
 
         switch (video_encoder) {
         case ENCODER_CONEXANT:
@@ -413,24 +439,30 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
         case ENCODER_XCALIBUR:
             // Xlb init
             XCal_Reg = (unsigned long *)newmode.encoder_regs;
-            regs     = malloc(4);
 
+            // All DACs off, then the encoder output
             ReadfromSMBus(0x70, 4, 4, &i);
-            WriteToSMBus(0x70, 4, 4, 0x0F000000);
+            WriteToSMBus(0x70, 4, 4, 0x0000000F);
             ReadfromSMBus(0x70, 0, 4, &i);
             WriteToSMBus(0x70, 0, 4, 0x00000000);
 
-            for (i = 0; i < 0x90; i++) {
-                // Endianness.
-                memcpy(regs, (unsigned char *)(&XCal_Reg[i]) + 3, 0x01);
-                memcpy(regs + 1, (unsigned char *)(&XCal_Reg[i]) + 2, 0x01);
-                memcpy(regs + 2, (unsigned char *)(&XCal_Reg[i]) + 1, 0x01);
-                memcpy(regs + 3, (unsigned char *)(&XCal_Reg[i]), 0x01);
-
-                WriteToSMBus(0x70, i, 4, *(unsigned long *)regs);
+            // The tables are stored byte swapped
+            for (i = 1; i < 0x90; i++) {
+                // The DACs stay off until the end of this function
+                if (i == 4) {
+                    continue;
+                }
+                // The retail BIOS never writes these two and the only values we have are from other modes
+                if (av_type == AV_HDTV && (i == 5 || i == 6)) {
+                    continue;
+                }
+                WriteToSMBus(0x70, i, 4, __builtin_bswap32(XCal_Reg[i]));
                 wait_us_blocking(500);
             }
-            free(regs);
+
+            // Mode is loaded, turn the encoder output back on
+            WriteToSMBus(0x70, 0, 4, __builtin_bswap32(XCal_Reg[0]));
+            xcal_dac = __builtin_bswap32(XCal_Reg[4]);
             break;
         }
     }
@@ -467,12 +499,19 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
     case ENCODER_FOCUS:
         b = I2CTransmitByteGetReturn(0x6a, 0x0c);
         b &= ~0x01;
+        if (hdtv_mode == HDTV_720p) {
+            b &= ~0x02; // The PLL runs straight from the 27 MHz clock, without the NCO
+        }
         I2CWriteBytetoRegister(0x6a, 0x0c, b);
         b = I2CTransmitByteGetReturn(0x6a, 0x0d);
         I2CWriteBytetoRegister(0x6a, 0x0d, b);
         break;
     case ENCODER_XCALIBUR:
-        // No action required
+        // Give the encoder three frames to settle before turning the DACs on
+        if (encoder_ok) {
+            wait_ms_blocking(60);
+            WriteToSMBus(0x70, 4, 4, xcal_dac);
+        }
         break;
     }
 }

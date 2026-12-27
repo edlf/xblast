@@ -112,21 +112,21 @@ int focus_calc_hdtv_mode(
         regs[0xAC] = 0x4A;
         break;
     case HDTV_720p:
-        /* PLL settings */
-        regs[0x10] = 0x00;
-        regs[0x11] = 0x00;
-        regs[0x12] = 0x00;
-        regs[0x13] = 0x00;
-        regs[0x14] = 0x00;
-        regs[0x15] = 0x00;
-        regs[0x16] = 0x00;
-        regs[0x17] = 0x00;
-        regs[0x18] = 0x3B;
-        regs[0x19] = 0x04;
-        regs[0x1A] = 0xC7;
+        /* Retail BIOS values, as documented by the OXOS project
+         * (https://github.com/kooscode/oxos, GPLv2) */
+        regs[0x0a] = 0x00;
+        regs[0x0d] = 0x20;
+        /* PLL settings: 27 MHz * (0x118 + 17) / (0x1a + 1) / (3 + 1) = 74.25 MHz, NCO not used */
+        memset(&regs[0x10], 0x00, 8);
+        regs[0x18] = 0x18;
+        regs[0x19] = 0x41;
+        regs[0x1A] = 0x1A;
         regs[0x1B] = 0x00;
-        regs[0x1C] = 0x01;
-        regs[0x1D] = 0x01;
+        regs[0x1C] = 0x03;
+        regs[0x1D] = 0x03;
+        /* HDTV, progressive, YUV input */
+        regs[0x92] = 0x2E;
+        regs[0x93] = 0x58;
         /* Porches/HSync width/Luma offset */
         regs[0x94] = 0x28;
         regs[0x95] = 0x46;
@@ -134,16 +134,24 @@ int focus_calc_hdtv_mode(
         regs[0x97] = 0x00;
         regs[0x98] = 0x2C;
         regs[0x99] = 0x06;
-        /* Colour scaling */
-        regs[0xA2] = 0x36;
-        regs[0xA4] = 0xB7;
-        regs[0xA6] = 0x13;
-        regs[0xA8] = 0x58;
-        regs[0xAA] = 0x8A;
-        regs[0xAC] = 0x4A;
-        /* HSync timing invert - needed to centre picture */
-        regs[0x93] |= 0x01;
-
+        regs[0x9A] = 0x00;
+        regs[0x9B] = 0x40;
+        /* Colour matrix is bypassed, only the scaling is used */
+        memset(&regs[0xA2], 0x00, 6);
+        regs[0xA8] = 0x9D;
+        regs[0xAA] = 0xA5;
+        regs[0xAC] = 0x9D;
+        regs[0xB2] = 0x00;
+        regs[0xB3] = 0x00;
+        /* Horizontal start (370), active pixels (1280), vertical start (24), active lines (720) */
+        regs[0xB8] = 0x72;
+        regs[0xB9] = 0x01;
+        regs[0xBA] = 0x00;
+        regs[0xBB] = 0x05;
+        regs[0xBC] = 0x18;
+        regs[0xBD] = 0x00;
+        regs[0xBE] = 0xD0;
+        regs[0xBF] = 0x02;
         break;
     case HDTV_1080i:
         /* PLL settings */

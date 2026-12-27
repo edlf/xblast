@@ -33,9 +33,11 @@ typedef struct {
     long         xres;
     long         crtchdispend;
     long         nvhstart;
+    long         nvhsyncwidth;
     long         nvhtotal;
     long         yres;
     long         nvvstart;
+    long         nvvsyncwidth;
     long         crtcvstart;
     long         crtcvtotal;
     long         nvvtotal;

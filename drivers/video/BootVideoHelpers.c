@@ -110,7 +110,7 @@ void BootVideoJpegBlitBlend(
             pFront += 3;
             pBack += 3;
         }
-        pBack += (pJpeg->iconCount * ICON_WIDTH * 3) - (x * 3);
+        pBack += (BACKDROP_WIDTH * 3) - (x * 3);
         pDst += (dst_width * 4) - (x * 4);
         pFront += (pJpeg->iconCount * ICON_WIDTH * 3) - (x * 3);
     }
@@ -180,7 +180,7 @@ bool BootVideoInitJPEGBackdropBuffer(JPEG *pJpeg) {
     int i;
 
     if (pJpeg->pBackdrop == NULL)
-        pJpeg->pBackdrop = malloc(3 * 1024 * (832 - ICON_HEIGHT)); // 1024x768x24bpp
+        pJpeg->pBackdrop = malloc(3 * BACKDROP_WIDTH * BACKDROP_HEIGHT); // 24bpp
 
     if (pJpeg->pBackdrop == NULL)
         return false;
@@ -189,7 +189,7 @@ bool BootVideoInitJPEGBackdropBuffer(JPEG *pJpeg) {
     case SYSCON_ID_V1_PRE_EDITION:
         if (LPCmodSettings.OSsettings.backgroundColorPreset == 1) {
             // Purple-ish background for Pre-Edition
-            for (i = 0; i < 3 * 1024 * (832 - ICON_HEIGHT); i += 3) {
+            for (i = 0; i < 3 * BACKDROP_WIDTH * BACKDROP_HEIGHT; i += 3) {
                 pJpeg->pBackdrop[i]     = 0x33;
                 pJpeg->pBackdrop[i + 1] = 0x01;
                 pJpeg->pBackdrop[i + 2] = 0x55;
@@ -201,7 +201,7 @@ bool BootVideoInitJPEGBackdropBuffer(JPEG *pJpeg) {
     default:
     blueColorDraw:
         // Blue-ish background you've all grew so fond of!
-        for (i = 0; i < 3 * 1024 * (832 - ICON_HEIGHT); i += 3) {
+        for (i = 0; i < 3 * BACKDROP_WIDTH * BACKDROP_HEIGHT; i += 3) {
             *(pJpeg->pBackdrop + i)     = 0x01;
             *(pJpeg->pBackdrop + i + 1) = 0x2F;
             *(pJpeg->pBackdrop + i + 2) = 0x53;
@@ -231,7 +231,18 @@ bool BootVideoJpegUnpackAsRgb(unsigned char *pbaJpegFileImage, JPEG *pJpeg, int 
         pJpeg->iconCount = njGetWidth() / ICON_WIDTH;
         memcpy(pJpeg->pData, tempPtr, 3 * njGetWidth() * njGetHeight());
     } else if (njGetHeight() == 768 && njGetImageSize() == (3 * 1024 * 768)) {
-        memcpy(pJpeg->pBackdrop, tempPtr, 3 * 1024 * 768);
+        // Centered when the screen is wider than the picture, the sides keep the default colour
+        int            line;
+        unsigned char *pDst = pJpeg->pBackdrop;
+
+        if (vmode.width > 1024) {
+            pDst += 3 * ((vmode.width - 1024) / 2);
+        }
+        for (line = 0; line < 768; line++) {
+            memcpy(pDst, tempPtr, 3 * 1024);
+            pDst += 3 * BACKDROP_WIDTH;
+            tempPtr += 3 * 1024;
+        }
     }
 
     njDone();
@@ -248,7 +259,7 @@ void BootVideoClearScreen(JPEG *pJpeg, int nStartLine, int nEndLine) {
 
     if (pJpeg->pData != NULL) {
         volatile unsigned int *pdw                       = ((unsigned int *)FB_START) + vmode.width * nStartLine;
-        int                    n1                        = 3 * 1024 * nStartLine;
+        int                    n1                        = 3 * BACKDROP_WIDTH * nStartLine;
         unsigned char         *pbJpegBitmapAdjustedDatum = pJpeg->pBackdrop;
 
         while (nStartLine++ < nEndLine) {
@@ -262,7 +273,7 @@ void BootVideoClearScreen(JPEG *pJpeg, int nStartLine, int nEndLine) {
                     ;
                 n1 += 3;
             }
-            n1 += 3 * (1024 - vmode.width);
+            n1 += 3 * (BACKDROP_WIDTH - vmode.width);
             pdw += vmode.width; // adding unsigned int footprints
         }
     }
