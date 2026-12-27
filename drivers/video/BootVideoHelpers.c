@@ -10,13 +10,13 @@
 // 2002-09-10  agreen@warmcat.com  created
 
 // These are helper functions for displaying bitmap video
-// includes an antialiased (4bpp) proportional bitmap font (n x 16 pixel)
+// includes a proportional bitmap font (n x 16 pixel, 1bpp)
 
 int sprintf(char *buf, const char *fmt, ...);
 
 #include "boot.h"
 #include "cromwell.h"
-#include "fontx16.h" // brings in font struct
+#include "fontvga.h" // brings in font struct
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
 #include "memory_layout.h"
@@ -29,15 +29,13 @@ int sprintf(char *buf, const char *fmt, ...);
 #include <stdarg.h>
 
 #define WIDTH_SPACE_PIXELS 5
-#define BACKDROP_WIDTH     1024
-#define BACKDROP_HEIGHT    768
 // TODO: define
 #define UndefinedHorizontalOffsetInPixels 0
 
 // returns number of x pixels taken up by ascii character bCharacter
 
 unsigned int BootVideoGetCharacterWidth(unsigned char bCharacter, bool fDouble) {
-    unsigned int nStart, nWidth;
+    unsigned int nWidth;
     int          nSpace = WIDTH_SPACE_PIXELS;
 
     if (fDouble)
@@ -46,13 +44,12 @@ unsigned int BootVideoGetCharacterWidth(unsigned char bCharacter, bool fDouble) 
     if (bCharacter == '\n')
         return 0;
     // we only have glyphs for 0x21 through 0x7e inclusive
-    if (bCharacter < 0x21)
+    if (bCharacter < FONT_FIRST_CHAR)
         return nSpace;
-    if (bCharacter > 0x7e)
+    if (bCharacter > FONT_LAST_CHAR)
         return nSpace;
 
-    nStart = waStarts[bCharacter - 0x21];
-    nWidth = waStarts[bCharacter - 0x20] - nStart;
+    nWidth = fontGlyphs[bCharacter - FONT_FIRST_CHAR].width;
 
     if (fDouble)
         return nWidth << 1;
@@ -77,7 +74,7 @@ unsigned int BootVideoGetStringTotalWidth(const char *szc) {
 
 // convert pixel count to size of memory in bytes required to hold it, given the character height
 unsigned int BootVideoFontWidthToBitmapBytecount(unsigned int uiWidth) {
-    return (uiWidth << 2) * uiPixelsY;
+    return (uiWidth << 2) * FONT_HEIGHT;
 }
 
 void BootVideoJpegBlitBlend(
@@ -119,31 +116,6 @@ void BootVideoJpegBlitBlend(
     }
 }
 
-// returns the backdrop pixel (3 bytes, R G B) sitting behind a framebuffer address,
-// or NULL if the backdrop isn't on screen there, in which case the background is black
-static const unsigned char *BootVideoGetBackdropBehind(const unsigned char *pbDest, unsigned int dwBytesPerLine, unsigned int nWidth, unsigned int nHeight) {
-    unsigned int nOffset = (unsigned int)pbDest - FB_START;
-    unsigned int x, y;
-
-    // Same condition as BootVideoClearScreen, nothing is drawn until icons are loaded
-    if (jpegBackdrop.pData == NULL || jpegBackdrop.pBackdrop == NULL || dwBytesPerLine == 0)
-        return NULL;
-
-    x = (nOffset % dwBytesPerLine) >> 2;
-    y = nOffset / dwBytesPerLine;
-    if ((x + nWidth) > BACKDROP_WIDTH || y >= BACKDROP_HEIGHT || (y + nHeight) > BACKDROP_HEIGHT)
-        return NULL;
-
-    return jpegBackdrop.pBackdrop + (y * BACKDROP_WIDTH + x) * 3;
-}
-
-// mix a colour component over the background, bCoverage goes from 0 to 15
-static unsigned char BootVideoBlendComponent(unsigned int bCoverage, unsigned int bColour, unsigned int bBack) {
-    return (unsigned char)((bCoverage * bColour + (15 - bCoverage) * bBack + 7) / 15);
-}
-
-// Glyph edges are blended with the backdrop and not with what's in the framebuffer. Menus redraw
-// text over itself, blending with the framebuffer would leave traces of the previous colour.
 // returns width of character in pixels
 // RGBA .. full-on RED is opaque --> 0xFF0000FF <-- red
 
@@ -153,89 +125,35 @@ int BootVideoOverlayCharacter(
     RGBA          rgbaColourAndOpaqueness,
     unsigned char bCharacter,
     bool          fDouble) {
-    int          nSpace;
-    unsigned int n, nStart, nWidth, y, nHeight
-        // nOpaquenessMultiplied,
-        // nTransparentnessMultiplied
-        ;
-    unsigned char        b = 0, b1; // *pbColour=(unsigned char *)&rgbaColourAndOpaqueness;
-    unsigned char       *pbaDestStart;
-    const unsigned char *pbaBackStart;
-
-    // we only have glyphs for 0x21 through 0x7e inclusive
+    const FontGlyph *pGlyph;
+    unsigned int     n, y, nWidth, nHeight;
+    unsigned char   *pbaDestStart = (unsigned char *)pdwaTopLeftDestination;
 
     if (bCharacter == '\t') {
         unsigned int dw  = ((unsigned int)pdwaTopLeftDestination) % m_dwCountBytesPerLineDestination;
         unsigned int dw1 = ((dw + 1) % (32 << 2)); // distance from previous boundary
         return ((32 << 2) - dw1) >> 2;
     }
-    nSpace = WIDTH_SPACE_PIXELS;
-    if (fDouble) {
-        nSpace = 8;
-    }
-    if (bCharacter < '!') {
-        return nSpace;
-    }
-    if (bCharacter > '~') {
-        return nSpace;
+
+    nWidth = BootVideoGetCharacterWidth(bCharacter, fDouble);
+    // we only have glyphs for 0x21 through 0x7e inclusive
+    if (bCharacter < FONT_FIRST_CHAR || bCharacter > FONT_LAST_CHAR) {
+        return nWidth;
     }
 
-    nStart  = waStarts[bCharacter - (' ' + 1)];
-    nWidth  = waStarts[bCharacter - ' '] - nStart;
-    nHeight = uiPixelsY;
-
-    if (fDouble) {
-        nWidth <<= 1;
-        nHeight <<= 1;
-    }
-
-    // nStart=0;
-    // nWidth=300;
-
-    pbaDestStart = ((unsigned char *)pdwaTopLeftDestination);
-    pbaBackStart = BootVideoGetBackdropBehind(pbaDestStart, m_dwCountBytesPerLineDestination, nWidth, nHeight);
+    pGlyph  = &fontGlyphs[bCharacter - FONT_FIRST_CHAR];
+    nHeight = FONT_HEIGHT << fDouble;
 
     for (y = 0; y < nHeight; y++) {
-        unsigned char *pbaDest = pbaDestStart;
-        int            n1      = nStart;
+        const unsigned char bRow    = pGlyph->rows[y >> fDouble];
+        unsigned int       *pdwDest = (unsigned int *)pbaDestStart;
 
         for (n = 0; n < nWidth; n++) {
-            b = baCharset[n1 >> 1];
-            if (!(n1 & 1)) {
-                b1 = b >> 4;
-            } else {
-                b1 = b & 0x0f;
+            if (bRow & (0x80 >> (n >> fDouble))) {
+                pdwDest[n] = 0xff000000 | rgbaColourAndOpaqueness;
             }
-
-            if (fDouble) {
-                if (n & 1)
-                    n1++;
-            } else {
-                n1++;
-            }
-
-            if (b1) {
-                const unsigned char *pbaBack = pbaBackStart ? pbaBackStart + n * 3 : NULL;
-
-                // Framebuffer is B G R X, backdrop is R G B
-                *pbaDest++                   = BootVideoBlendComponent(b1, rgbaColourAndOpaqueness & 0xff, pbaBack ? pbaBack[2] : 0);
-                *pbaDest++                   = BootVideoBlendComponent(b1, (rgbaColourAndOpaqueness >> 8) & 0xff, pbaBack ? pbaBack[1] : 0);
-                *pbaDest++                   = BootVideoBlendComponent(b1, (rgbaColourAndOpaqueness >> 16) & 0xff, pbaBack ? pbaBack[0] : 0);
-                *pbaDest++                   = 0xff;
-            } else {
-                pbaDest += 4;
-            }
-        }
-        if (fDouble) {
-            if (y & 1)
-                nStart += uiPixelsX;
-        } else {
-            nStart += uiPixelsX;
         }
         pbaDestStart += m_dwCountBytesPerLineDestination;
-        if (pbaBackStart) {
-            pbaBackStart += BACKDROP_WIDTH * 3;
-        }
     }
 
     return nWidth;

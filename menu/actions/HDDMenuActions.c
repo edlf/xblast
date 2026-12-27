@@ -134,7 +134,7 @@ int UnlockHDD(int nIndexDrive, bool verbose, unsigned char *eepromPtr, bool inte
 
     if (tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0010) // Unlock attempt counter expired
     {
-        printk("\n\n\n\n\n           \2Drive is now locked out.\n           \2Reboot system to reset HDD unlock capabilities.\n\n");
+        printk("\n\n\n\n\n           \2Drive is now locked out.\n           \2Reboot system to reset\n           \2HDD unlock capabilities.\n\n");
         UIFooter();
         return -1;
     }
@@ -564,6 +564,17 @@ static void printSMARTRawValue(char *text, const SMARTAttribute *attribute) {
     }
 }
 
+#define SMART_TABLE_WIDTH 470
+
+static const TEXTMENUCOLUMN smartColumns[] = {
+    {                0, false}, // ID
+    {               26, false}, // Attribute
+    {              250,  true}, // Value
+    {              300,  true}, // Worst
+    {              350,  true}, // Limit
+    {SMART_TABLE_WIDTH,  true}, // Raw
+};
+
 void ReadSMARTValues(void *customString) {
     const unsigned char   nIndexDrive = ((LockUnlockCommonParams *)customString)->driveIndex;
     unsigned char         values[512], thresholds[512];
@@ -593,6 +604,10 @@ void ReadSMARTValues(void *customString) {
     sprintf(menuPtr->szCaption, "S.M.A.R.T. values : %s", nIndexDrive ? "Slave" : "Master");
     menuPtr->smallChars   = true;
     menuPtr->visibleCount = 20;
+    menuPtr->columns      = smartColumns;
+    menuPtr->columnCount  = sizeof(smartColumns) / sizeof(smartColumns[0]);
+    menuPtr->tableWidth   = SMART_TABLE_WIDTH;
+    menuPtr->columnTitles = "ID\tAttribute\tValue\tWorst\tLimit\tRaw";
 
     for (int i = 0; i < SMART_ATTRIBUTE_COUNT; i++) {
         unsigned char threshold = 0;
@@ -612,9 +627,9 @@ void ReadSMARTValues(void *customString) {
 
         printSMARTRawValue(raw, &attributes[i]);
         itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "%02X %s : %s", attributes[i].id, getSMARTAttributeName(attributes[i].id), raw);
-        sprintf(itemPtr->szParameter, " (%u, worst %u, limit %u)%s", attributes[i].value, attributes[i].worst, threshold,
-                (threshold != 0 && attributes[i].value <= threshold) ? " FAILING" : "");
+        sprintf(itemPtr->szCaption, "%02X\t%s", attributes[i].id, getSMARTAttributeName(attributes[i].id));
+        sprintf(itemPtr->szParameter, "\t%u\t%u\t%u\t%s", attributes[i].value, attributes[i].worst, threshold, raw);
+        itemPtr->isWarning = threshold != 0 && attributes[i].value <= threshold;
         TextMenuAddItem(menuPtr, itemPtr);
     }
 

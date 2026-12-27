@@ -48,6 +48,54 @@ void         TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem) {
     newMenuItem->previousMenuItem = currentMenuItem;
 }
 
+// Draw one line of a table, text gets split at each tab
+static void drawTableRow(const TEXTMENU *menu, const char *text) {
+    const unsigned int posY = VIDEO_CURSOR_POSY;
+
+    for (unsigned int i = 0; i < menu->columnCount; i++) {
+        char               cell[MENUCAPTIONSIZE + 1];
+        unsigned int       length = 0;
+        const unsigned int left   = (vmode.width - menu->tableWidth) / 2 + menu->columns[i].x;
+
+        while (*text != '\0' && *text != '\t') {
+            if (length < MENUCAPTIONSIZE) {
+                cell[length++] = *text;
+            }
+            text++;
+        }
+        cell[length]      = '\0';
+
+        VIDEO_CURSOR_POSX = (left - (menu->columns[i].rightAligned ? BootVideoGetStringTotalWidth(cell) : 0)) << 2;
+        VIDEO_CURSOR_POSY = posY;
+        printk("%s", cell);
+
+        if (*text == '\0') {
+            break;
+        }
+        text++; // Skip the tab
+    }
+
+    VIDEO_CURSOR_POSX = vmode.xmargin << 2;
+    VIDEO_CURSOR_POSY = posY + 16;
+}
+
+// Column titles with a line under them
+static void drawTableHeader(const TEXTMENU *menu) {
+    unsigned int      *fb   = (unsigned int *)FB_START;
+    const unsigned int left = (vmode.width - menu->tableWidth) / 2;
+
+    VIDEO_ATTR              = 0xffc8c8c8;
+    drawTableRow(menu, menu->columnTitles);
+
+    // 2 lines thick so it doesn't flicker on interlaced TVs
+    for (unsigned int y = VIDEO_CURSOR_POSY; y < VIDEO_CURSOR_POSY + 2; y++) {
+        for (unsigned int x = left; x < left + menu->tableWidth; x++) {
+            fb[y * vmode.width + x] = 0xffc8c8c8;
+        }
+    }
+    VIDEO_CURSOR_POSY += 4;
+}
+
 void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUITEM *selectedItem) {
     TEXTMENUITEM *item = NULL;
     int           menucount;
@@ -80,14 +128,20 @@ void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUIT
         visibleCount = 10;
     }
 
+    if (menu->columns != NULL) {
+        drawTableHeader(menu);
+    }
+
     for (menucount = 0; menucount < visibleCount; menucount++) {
         if (item == NULL) {
             // No more menu items to draw
             break;
         }
-        // Selected item in yellow
+        // Selected item in yellow, or orange if it's a warning so that it still stands out
         if (item == selectedItem) {
-            VIDEO_ATTR = 0xffef37;
+            VIDEO_ATTR = item->isWarning ? 0xff9f00 : 0xffef37;
+        } else if (item->isWarning) {
+            VIDEO_ATTR = 0xffff1515;
         }
         // If noSelect flag, draw in red.
         else if (item->noSelect == NOSELECTERROR) {
@@ -96,7 +150,11 @@ void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUIT
             VIDEO_ATTR = 0xffffff;
         }
         // Font size 2=big.
-        if (menu->smallChars) {
+        if (menu->columns != NULL) {
+            char row[2 * MENUCAPTIONSIZE + 1];
+            sprintf(row, "%s%s", item->szCaption, item->szParameter);
+            drawTableRow(menu, row);
+        } else if (menu->smallChars) {
             printk("               %s%s\n", item->szCaption, item->szParameter);
         } else {
             printk("\2               %s%s\n", item->szCaption, item->szParameter);
@@ -344,7 +402,7 @@ void textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
                     break; // Leave the for-loop as no other character will be printed on this line.
                 } else {
                     if (i < xLCD.LineSize) {
-                        titleLine[i] = selectedItem->szCaption[i]; // Print out the ':' character anyway.
+                        titleLine[i] = selectedItem->szCaption[i] == '\t' ? ' ' : selectedItem->szCaption[i]; // Print out the ':' character anyway.
                     }
                 }
             }

@@ -220,7 +220,7 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
         // Make sure the GPU scans out progressive, whatever ran before us may have left interlace on
         writeCrtNv(&riva, 0, 0x39, 0xff);
 
-        // Settings for 720x480@60Hz (480p)
+        // Settings for 720x480@60Hz (480p), Xcalibur overrides the width below
         pvmode->width            = 720;
         pvmode->height           = 480;
         pvmode->xmargin          = 0;
@@ -228,19 +228,24 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
 
         if (video_encoder == ENCODER_XCALIBUR) {
             /* This info should be in the xcalibur.c file, but
-             *  the HDTV api doesn't allow for it right now. */
-            gpu.nvhtotal = 779;
-            gpu.nvvtotal = 524;
+             *  the HDTV api doesn't allow for it right now.
+             * HDTV_XCal_Vals_480p sets the encoder up for 640x480 in a 780x525 frame
+             * (registers 0x50-0x56), so the GPU has to send exactly that. */
+            pvmode->width = 640;
+            gpu.nvhtotal  = 780 - 1;
+            gpu.nvvtotal  = 525 - 1;
+            gpu.nvhstart  = 683;
+            gpu.nvvstart  = 488;
         } else {
             /* 480p is 858x525, the GPU registers take total - 1 */
             gpu.nvhtotal = 858 - 1;
             gpu.nvvtotal = 525 - 1;
+            gpu.nvhstart = 738;
+            gpu.nvvstart = 489;
         }
 
         gpu.xres         = pvmode->width;
         gpu.yres         = pvmode->height;
-        gpu.nvhstart     = 738;
-        gpu.nvvstart     = 489;
         gpu.pixelDepth   = (32 + 1) / 8;
         gpu.crtchdispend = pvmode->width;
         gpu.crtcvstart   = gpu.nvvstart;

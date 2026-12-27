@@ -42,21 +42,34 @@ typedef struct TEXTMENUITEM {
     void                *functionLTDataPtr;
     void                *functionRTDataPtr;
     unsigned char        noSelect;
+    bool                 isWarning; // Drawn in red, but can still be selected
     // Next / previous menu items within this menu
     struct TEXTMENUITEM *previousMenuItem;
     struct TEXTMENUITEM *nextMenuItem;
 } TEXTMENUITEM;
 
+// Where a column goes when a menu is drawn as a table
+typedef struct {
+    unsigned short x; // In pixels from the left of the table. Left edge, or right edge if rightAligned is set
+    bool           rightAligned;
+} TEXTMENUCOLUMN;
+
 typedef struct TEXTMENU {
     // Menu title e.g. "Main Menu"
-    char          szCaption[MENUCAPTIONSIZE + 1];
+    char                  szCaption[MENUCAPTIONSIZE + 1];
     // A pointer to the first item of the linked list of menuitems that
     // make up this menu.
-    TEXTMENUITEM *firstMenuItem;
-    unsigned int  timeout;
-    int           visibleCount;
-    bool          smallChars;
-    bool          hideUncommittedChangesLabel;
+    TEXTMENUITEM         *firstMenuItem;
+    unsigned int          timeout;
+    int                   visibleCount;
+    bool                  smallChars;
+    bool                  hideUncommittedChangesLabel;
+    // Optional, draws the menu as a table using small characters. Cells are separated by \t in
+    // columnTitles and in the items (szCaption followed by szParameter).
+    const TEXTMENUCOLUMN *columns;
+    unsigned int          columnCount;
+    unsigned int          tableWidth; // In pixels, the table is centered on the screen
+    const char           *columnTitles;
 } TEXTMENU;
 
 extern char bypassConfirmDialog[50];
