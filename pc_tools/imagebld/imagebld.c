@@ -215,72 +215,6 @@ int xberepair(uint8_t *xbeimage,
 }
 
 
-int vmlbuild(uint8_t *vmlimage, uint8_t *cromimage) {
-    FILE       *f;
-    uint32_t    vmlsize;
-    int32_t     a;
-
-    uint8_t    *crom;
-    uint8_t    *vml;
-    uint32_t    romsize = 0;
-    struct stat fileinfo;
-    int         unused;
-
-    crom = malloc(1024 * 1024);
-    vml  = malloc(1024 * 1024 + BL_END_ADDR);
-
-    printf("VML Mode\n");
-
-    f = fopen(cromimage, "r");
-    if (f == NULL) {
-        fprintf(stderr, "Unable to open cromwell image file %s : %s \nAborting\n", cromimage, strerror(errno));
-        return 1;
-    }
-
-    fstat(fileno(f), &fileinfo);
-    romsize = fileinfo.st_size;
-
-    if (romsize > 0x100000) {
-        printf("Romsize too big, increase the static variables everywhere");
-        return 1;
-    }
-
-    fseek(f, 0, SEEK_SET);
-    unused = fread(crom, 1, romsize, f);
-    fclose(f);
-
-    f = fopen(vmlimage, "r");
-    if (f == NULL) {
-        fprintf(stderr, "Unable to open vml image file %s : %s \nAborting\n", vmlimage, strerror(errno));
-        return 1;
-    }
-
-    fstat(fileno(f), &fileinfo);
-    vmlsize = fileinfo.st_size;
-
-    fseek(f, 0, SEEK_SET);
-    unused = fread(vml, 1, vmlsize, f);
-    fclose(f);
-
-    memcpy(&vml[0x1700], crom, romsize);
-    memset(&vml[0x1700 + romsize], 0x0, 100);
-    vmlsize += romsize;
-    vmlsize += 100;
-
-    // Write back the Image to Disk
-    f = fopen(vmlimage, "w");
-    if (f == NULL) {
-        fprintf(stderr, "Unable to open vml image file %s : %s \nAborting\n", vmlimage, strerror(errno));
-        return 1;
-    }
-    fwrite(vml, 1, vmlsize, f);
-    fclose(f);
-
-    printf("VML File Created         : %s\n\n", vmlimage);
-
-    return 0;
-}
-
 int romcopy(uint8_t *blbinname, uint8_t *cromimage, uint8_t *binname256) {
 
     static uint8_t        SHA1_result[SHA1HashSize];
@@ -480,9 +414,12 @@ int main(int argc, const char *argv[]) {
     }
 
     if (!strcmp(argv[1], "-xbe")) {
-        xberepair((uint8_t *)argv[2], (uint8_t *)argv[3]);
-    } else if (!strcmp(argv[1], "-vml")) {
-        vmlbuild((uint8_t *)argv[2], (uint8_t *)argv[3]);
+        if (argc != 4) {
+            showUsage(argv[0]);
+            exit(EXIT_FAILURE);
+        }
+        if (xberepair((uint8_t *)argv[2], (uint8_t *)argv[3]))
+            exit(EXIT_FAILURE);
     } else if (!strcmp(argv[1], "-rom")) {
         if (argc != 5) {
             showUsage(argv[0]);
@@ -499,17 +436,11 @@ int main(int argc, const char *argv[]) {
 }
 
 void showUsage(const char *progname) {
-    // printf("Usage:\n",progname);
     printf("Usage:\n");
-    // printf("%s -vml vmlname romname\n");
-    printf("%s -vml vmlname romname\n", progname);
-
-    // printf("%s -xbe xbename romname\n");
     printf("%s -xbe xbename romname\n", progname);
     printf("\tGenerates Xbox .xbe executable xbename from the rom image romname\n\n");
 
-    // printf("%s -rom blname romname image256name image1024name\n");
-    printf("%s -rom blname romname image256name image1024name\n", progname);
-    printf("\tGenerates Xbox bios images image256name, image1024name, from the\n");
+    printf("%s -rom blname romname image256name\n", progname);
+    printf("\tGenerates the 256KB Xbox bios image image256name, from the\n");
     printf("\tbootloader image blname, and the rom image romname\n\n");
 }

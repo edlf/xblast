@@ -7,8 +7,6 @@
 #
 .PHONY: dummy
 
-CFLAGSBR = -Wall -Werror 
-
 #
 # Special variables which should not be exported
 #
@@ -27,9 +25,6 @@ SUB_DIRS	:= $(subdir)
 #
 # Common rules
 #
-
-BootPerformPicChallengeResponseAction.o: BootPerformPicChallengeResponseAction.c
-	$(CC) $(INCLUDE_ALL) $(CFLAGSBR) $(INCLUDE) -o $(TOPDIR)/obj/$@ -c $<
 
 %.o     : %.c
 	$(CC) $(INCLUDE_ALL) $(CFLAGS) $(EXTRA_CFLAGS) -o $(TOPDIR)/obj/$@ -c $<
@@ -57,8 +52,3 @@ endif
 #
 dummy:
 
-#
-# This is useful for testing
-#
-script:
-	$(SCRIPT)

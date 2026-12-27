@@ -1066,6 +1066,10 @@ int BootIdeWriteSector(const int nDriveIndex, const void *pbBuffer, const uint64
     int                status;
     unsigned char      ideWriteCommand = IDE_CMD_WRITE_MULTI_RETRY;
 
+    if ((nDriveIndex < 0) || (nDriveIndex >= 2)) {
+        return 1;
+    }
+
     if (!tsaHarddiskInfo[nDriveIndex].m_fDriveExists)
         return 4;
 
@@ -1073,10 +1077,6 @@ int BootIdeWriteSector(const int nDriveIndex, const void *pbBuffer, const uint64
 
     tsicp.m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nDriveIndex);
     IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
-
-    if ((nDriveIndex < 0) || (nDriveIndex >= 2)) {
-        return 1;
-    }
 
     if (tsaHarddiskInfo[nDriveIndex].m_wCountHeads > 8) {
         IoOutputByte(IDE_REG_CONTROL(uIoBase), 0x0a);
@@ -1161,6 +1161,11 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint
     int                status          = 0;
     unsigned char      ideWriteCommand = IDE_CMD_WRITE_MULTIPLE;
 
+    if ((nDriveIndex < 0) || (nDriveIndex >= 2)) {
+        printk("\n               unknown drive\n");
+        return 1;
+    }
+
     if (!tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
         return 4;
     }
@@ -1178,11 +1183,6 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint
 
     tsicp.m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nDriveIndex);
     IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
-
-    if ((nDriveIndex < 0) || (nDriveIndex >= 2)) {
-        printk("\n               unknown drive\n");
-        return 1;
-    }
 
     if (tsaHarddiskInfo[nDriveIndex].m_wCountHeads > 8) {
         IoOutputByte(IDE_REG_CONTROL(uIoBase), 0x0a);

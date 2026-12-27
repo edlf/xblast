@@ -75,7 +75,7 @@ x86 or x86_64 Linux system with gcc installed
 
 ia32 compatiblity layer packages must also be installed on x86_64 systems (on Debian and Ubuntu: `sudo apt install gcc-multilib`). Without them the build stops with "bits/libc-header-start.h: No such file or directory"
 
-Currently building successfully with gcc-9.
+Currently building successfully with gcc-15.
 
 Windows users can use WSL.
 

@@ -92,7 +92,6 @@ OBJECTS-ROMBOOT += $(TOPDIR)/obj/2bBootStartBios.o
 OBJECTS-ROMBOOT += $(TOPDIR)/obj/sha1.o
 OBJECTS-ROMBOOT += $(TOPDIR)/obj/2bBootLibrary.o
 OBJECTS-ROMBOOT += $(TOPDIR)/obj/misc.o
-#OBJECTS-ROMBOOT += $(TOPDIR)/obj/LED.o
 
 OBJECTS-CROM = $(TOPDIR)/obj/Boot.o
 OBJECTS-CROM += $(TOPDIR)/obj/BootStartup.o
@@ -226,12 +225,10 @@ OBJECTS-CROM += $(OBJECTS-LWIP)
 export INCLUDE
 export TOPDIR
 
-BOOT_ETH_SUBDIRS = ethsubdirs
-
 .PHONY: all clean test scriptchecker
 
 all: makefsdata
-	@$(MAKE) --no-print-directory $(BOOT_ETH_SUBDIRS) cromsubdirs xbeboot xromwell.xbe $(BOOT_ETH_DIR) obj/image-crom.bin cromwell.bin imagecompress habibi 256KBBinGen crcbin INCLUDE_ALL="$(INCLUDE_ALL)"
+	@$(MAKE) --no-print-directory ethsubdirs cromsubdirs xbeboot xromwell.xbe obj/image-crom.bin cromwell.bin imagecompress habibi 256KBBinGen crcbin INCLUDE_ALL="$(INCLUDE_ALL)"
 
 ethsubdirs: $(patsubst %, _dir_%, $(ETH_SUBDIRS))
 $(patsubst %, _dir_%, $(ETH_SUBDIRS)) : dummy
@@ -254,8 +251,7 @@ test: scriptchecker
 	bin/scriptChecker pc_tools/scriptChecker/bad.script | diff pc_tools/scriptChecker/bad.expected -
 
 clean:
-	find . \( -name '*.[oas]' -o -name core -o -name '.*.flags' \) -type f -print \
-		| grep -v lxdialog/ | xargs rm -f
+	find . \( -name '*.[oas]' -o -name core -o -name '.*.flags' \) -type f -delete
 	rm -rf $(TOPDIR)/obj/tests*
 	rm -f $(TOPDIR)/obj/*.gz
 	rm -f $(TOPDIR)/obj/*.bin
@@ -269,7 +265,6 @@ clean:
 	rm -f $(TOPDIR)/bin/scriptChecker*
 	rm -f $(TOPDIR)/bin/makefsdata
 	rm -f $(TOPDIR)/$(LWIPFOLDER)/src/apps/http/fsdata.c
-	rm -f boot_eth/ethboot
 	mkdir -p $(TOPDIR)/output
 	mkdir -p $(TOPDIR)/obj
 	mkdir -p $(TOPDIR)/bin
