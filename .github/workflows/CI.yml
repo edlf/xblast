@@ -13,14 +13,14 @@ jobs:
     - name: Install Dependencies
       run: sudo apt update && sudo apt install gcc-multilib
     - name: Checkout
-      uses: actions/checkout@v3
+      uses: actions/checkout@v7
     - name: Create Build Tag
       id: build_tag
-      run: echo "::set-output name=BUILD_TAG::build-$(date -u +'%Y%m%d')-$(git rev-parse --short HEAD)"
+      run: echo "BUILD_TAG=build-$(date -u +'%Y%m%d')-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
     - name: Build
       run: make
     - name: Upload Artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         path: |
           xbe/XBlast OS.xbe
@@ -28,7 +28,7 @@ jobs:
           image/crcwell.bin
     - name: Create Release
       if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-      uses: softprops/action-gh-release@v2.2.2
+      uses: softprops/action-gh-release@v3.1.1
       with:
         files: |
           xbe/XBlast OS.xbe
