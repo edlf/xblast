@@ -12,6 +12,8 @@
 
 #undef FATX_DEBUG
 
+#define FATX_NO_CHAINMAP_SECTOR 0xffffffff
+
 // #define FATX_INFO
 
 XboxPartitionTable BackupPartTbl =
@@ -46,7 +48,9 @@ unsigned int CalculateClusterSize(const uint64_t lba_size) {
     return clusterSize;
 }
 
-bool checkForLastDirectoryEntry(const unsigned char *entry) {
+static bool readChainMapEntry(FATXPartition *partition, const uint32_t clusterId, int *next);
+
+bool        checkForLastDirectoryEntry(const unsigned char *entry) {
     // if the filename length byte is 0 or 0xff, this is the last entry
     if ((entry[0] == 0xff) || (entry[0] == 0)) {
         return true;
@@ -132,6 +136,55 @@ exit:
     return c;
 }
 
+// List the files and folders of a folder, in the order they are on disk. Returns how many, or -1 if it can't be read.
+int FATXReadDir(FATXPartition *partition, uint32_t clusterId, FATXDirEntry *entries, int maxEntries) {
+    const int      entriesPerCluster = partition->clusterSize / FATX_DIRECTORYENTRY_SIZE;
+    unsigned char *clusterData       = malloc(partition->clusterSize);
+    int            count             = 0;
+    int            nextClusterId     = clusterId;
+
+    if (clusterData == NULL) {
+        return -1;
+    }
+
+    // A folder can't have more than FATX_MAX_FILES_FOLDER entries. Also stops on a chain that loops.
+    for (int seen = 0; nextClusterId != -1 && seen < FATX_MAX_FILES_FOLDER; seen += entriesPerCluster) {
+        if (LoadFATXCluster(partition, nextClusterId, clusterData) == false) {
+            free(clusterData);
+            return -1;
+        }
+
+        for (int i = 0; i < entriesPerCluster; i++) {
+            const FATXDIRINFO *info = (const FATXDIRINFO *)(clusterData + i * FATX_DIRECTORYENTRY_SIZE);
+
+            if (checkForLastDirectoryEntry((const unsigned char *)info) || count >= maxEntries) {
+                free(clusterData);
+                return count;
+            }
+
+            // Skips deleted files too, their size is 0xE5.
+            if (info->FilenameLength > FATX_FILENAME_MAX) {
+                continue;
+            }
+
+            memcpy(entries[count].name, info->Filename, info->FilenameLength);
+            entries[count].name[info->FilenameLength] = '\0';
+            entries[count].isDirectory                = (info->Attrib & FATX_FILEATTR_DIRECTORY) != 0;
+            entries[count].clusterId                  = info->FirstCluster;
+            entries[count].fileSize                   = info->FileSize;
+            count++;
+        }
+
+        if (readChainMapEntry(partition, nextClusterId, &nextClusterId) == false) {
+            free(clusterData);
+            return -1;
+        }
+    }
+
+    free(clusterData);
+    return count;
+}
+
 int FATXFindDir(FATXPartition *partition, int clusterId, char *dir) {
     unsigned char *curEntry;
     unsigned char  clusterData[partition->clusterSize];
@@ -209,6 +262,9 @@ bool LoadFATXFile(FATXPartition *partition, char *filename, FATXFILEINFO *filein
             printk("fileSize  : %d\n", fileinfo->fileSize);
 #endif
             fileinfo->buffer = malloc(fileinfo->fileSize);
+            if (fileinfo->buffer == NULL) {
+                return false;
+            }
             memset(fileinfo->buffer, 0, fileinfo->fileSize);
             if (FATXLoadFromDisk(partition, fileinfo)) {
                 return true;
@@ -255,7 +311,7 @@ void PrintFATXPartitionTable(const unsigned char driveId) {
 bool hasFATXSignature(const unsigned char driveId, const uint64_t block) {
     unsigned char ba[512];
 
-    if (BootIdeReadSector(0, &ba[0], block, 0, 512)) {
+    if (BootIdeReadSector(driveId, &ba[0], block, 0, 512)) {
         VIDEO_ATTR = 0xffe8e8e8;
 #ifdef FATX_INFO
         printk("hasFATXSignature : Unable to read FATX sector\n");
@@ -275,6 +331,8 @@ FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partition
     FATXPartition *partition;
     int            readSize;
     unsigned int   chainTableSize;
+    uint32_t       sectorsPerCluster;
+    unsigned int   clusterShift = 9;
 
 #ifdef FATX_DEBUG
     printk("OpenFATXPartition : Read partition header\n");
@@ -299,6 +357,22 @@ FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partition
         return NULL;
     }
 
+    // Cluster size is a power of 2. It goes from 16KB up to 512KB on huge partitions.
+    sectorsPerCluster = ((PARTITIONHEADER *)partitionInfo)->clusterSize;
+    if (sectorsPerCluster == 0 || sectorsPerCluster > 1024 || (sectorsPerCluster & (sectorsPerCluster - 1))) {
+#ifdef FATX_INFO
+        printk("OpenFATXPartition : Invalid cluster size\n");
+#endif
+        return NULL;
+    }
+    while (sectorsPerCluster > 1) {
+        sectorsPerCluster >>= 1;
+        clusterShift++;
+    }
+    if ((partitionSize >> clusterShift) == 0 || (partitionSize >> clusterShift) > 0x0ffffff0) {
+        return NULL;
+    }
+
 #ifdef FATX_DEBUG
     printk("OpenFATXPartition : Allocating Partition struct\n");
 #endif
@@ -319,29 +393,17 @@ FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partition
     partition->nDriveIndex       = driveId;
     partition->partitionStart    = partitionOffset;
     partition->partitionSize     = partitionSize;
-    partition->clusterSize       = 0x4000;
-    partition->clusterCount      = partition->partitionSize / 0x4000;
+    partition->clusterSize       = 1 << clusterShift;
+    partition->clusterCount      = partitionSize >> clusterShift;
     partition->chainMapEntrySize = (partition->clusterCount >= 0xfff4) ? 4 : 2;
+    partition->chainMapSector    = FATX_NO_CHAINMAP_SECTOR;
 
     // Now, work out the size of the cluster chain map table
-    chainTableSize               = partition->clusterCount * partition->chainMapEntrySize;
+    // Clusters are counted from 1, entry 0 isn't used.
+    chainTableSize               = (partition->clusterCount + 1) * partition->chainMapEntrySize;
     if (chainTableSize % FATX_CHAINTABLE_BLOCKSIZE) {
         // round up to nearest FATX_CHAINTABLE_BLOCKSIZE bytes
         chainTableSize = ((chainTableSize / FATX_CHAINTABLE_BLOCKSIZE) + 1) * FATX_CHAINTABLE_BLOCKSIZE;
-    }
-
-#ifdef FATX_DEBUG
-    printk("OpenFATXPartition : Allocating chaintable struct\n");
-#endif
-    // Load the cluster chain map table
-    partition->clusterChainMap.words = (uint16_t *)malloc(chainTableSize);
-    if (partition->clusterChainMap.words == NULL) {
-        VIDEO_ATTR = 0xffe8e8e8;
-#ifdef FATX_INFO
-        printk("OpenFATXPartition : Out of memory\n");
-#endif
-        free(partition);
-        return NULL;
     }
 
 #ifdef FATX_DEBUG
@@ -352,18 +414,79 @@ FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partition
     printk("Part stats : Part Size    %d \n", partition->partitionSize);
 #endif
 
-    readSize = FATXRawRead(driveId, partitionOffset, FATX_PARTITION_HEADERSIZE,
-                           chainTableSize, (unsigned char *)partition->clusterChainMap.words);
-
-    if (readSize != chainTableSize) {
-        VIDEO_ATTR = 0xffe8e8e8;
-#ifdef FATX_INFO
-        printk("Out of data while reading cluster chain map table\n");
-#endif
-    }
     partition->cluster1Address = ((FATX_PARTITION_HEADERSIZE + chainTableSize));
 
     return partition;
+}
+
+// Does the root folder start with something that looks like a file or a folder?
+static bool hasFileInRoot(FATXPartition *partition) {
+    unsigned char      sector[512];
+    const FATXDIRINFO *entry = (const FATXDIRINFO *)sector;
+
+    if (FATXRawRead(partition->nDriveIndex, partition->partitionStart, partition->cluster1Address, 512, sector) != 512 ||
+        entry->FilenameLength < 1 || entry->FilenameLength > FATX_FILENAME_MAX || entry->FirstCluster > partition->clusterCount) {
+        return false;
+    }
+    for (int i = 0; i < entry->FilenameLength; i++) {
+        if (entry->Filename[i] < ' ' || entry->Filename[i] > '~') {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Open drive C, E, F or G. Returns NULL if it doesn't exist or if it isn't a valid FATX partition.
+FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter) {
+    const uint64_t                 totalSectors = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
+    const uint64_t                 lba28End     = SECTOR_EXTEND + LBASIZE_137GB;
+    unsigned char                  buffer[512];
+    const XboxPartitionTable      *table = (const XboxPartitionTable *)buffer;
+    const XboxPartitionTableEntry *entry;
+    FATXPartition                 *partition;
+    uint64_t                       start, size;
+
+    switch (letter) {
+    case 'C':
+        return OpenFATXPartition(driveId, SECTOR_SYSTEM, SYSTEM_SIZE);
+    case 'E':
+        return OpenFATXPartition(driveId, SECTOR_STORE, (uint64_t)SECTORS_STORE * 512); // STORE_SIZE goes past the start of F:
+    case 'F':
+    case 'G':
+        break;
+    default:
+        return NULL;
+    }
+
+    if (totalSectors <= SECTOR_EXTEND || BootIdeReadSector(driveId, buffer, 0, 0, 512)) {
+        return NULL;
+    }
+
+    if (memcmp(table->Magic, LBA48_Partition_Table_Magic, LBA48_Partition_Table_Magic_Size) == 0) {
+        entry = &table->TableEntries[letter == 'F' ? 5 : 6];
+        start = ((uint64_t)entry->LBAStart_high << 32) | entry->LBAStart;
+        size  = ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
+        if ((entry->Flags & PE_PARTFLAGS_IN_USE) == 0 || start < SECTOR_EXTEND || start >= totalSectors || size == 0) {
+            return NULL;
+        }
+        return OpenFATXPartition(driveId, start, size * 512);
+    }
+
+    // No partition table. F: starts after E:. When the drive is bigger than 137GB, it either stops there, and G: may
+    // take what remains, or it goes up to the end of the drive.
+    if (letter == 'G') {
+        return (totalSectors > lba28End) ? OpenFATXPartition(driveId, lba28End, (totalSectors - lba28End) * 512) : NULL;
+    }
+
+    if (totalSectors > lba28End) {
+        partition = OpenFATXPartition(driveId, SECTOR_EXTEND, (uint64_t)LBASIZE_137GB * 512);
+        if (partition == NULL || hasFATXSignature(driveId, lba28End) || hasFileInRoot(partition)) {
+            return partition;
+        }
+        CloseFATXPartition(partition);
+    }
+
+    return OpenFATXPartition(driveId, SECTOR_EXTEND, (totalSectors - SECTOR_EXTEND) * 512);
 }
 
 void DumpFATXTree(FATXPartition *partition) {
@@ -484,9 +607,11 @@ bool FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo) {
     ptr                = fileinfo->buffer;
 
     // loop, outputting clusters
-    while (clusterId != -1) {
+    while (clusterId != -1 && fileSize > 0) {
         // Load the cluster data
-        LoadFATXCluster(partition, clusterId, clusterData);
+        if (LoadFATXCluster(partition, clusterId, clusterData) == false) {
+            return false;
+        }
 
         // Now, output it
         written = (fileSize <= partition->clusterSize) ? fileSize : partition->clusterSize;
@@ -678,65 +803,67 @@ int _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXF
     return false;
 }
 
-uint32_t getNextClusterInChain(const FATXPartition *partition, const int clusterId) {
-    int      nextClusterId = 0;
-    uint32_t eocMarker     = 0;
-    uint32_t rootFatMarker = 0;
-    uint32_t maxCluster    = 0;
+// Read the chain map entry of a cluster. next is -1 at the end of the chain, or if the entry isn't valid.
+static bool readChainMapEntry(FATXPartition *partition, const uint32_t clusterId, int *next) {
+    const uint32_t offset = clusterId * partition->chainMapEntrySize;
+    const uint32_t sector = offset / 512;
+    uint32_t       entry;
 
-    // check
-    if (clusterId < 1) {
-        VIDEO_ATTR = 0xffe8e8e8;
-        printk("getNextClusterInChain : Attempt to access invalid cluster: %i\n", clusterId);
+    *next = -1;
+
+    if (clusterId < 1 || clusterId > partition->clusterCount) {
+        return false;
     }
 
-    // get the next ID
+    if (sector != partition->chainMapSector) {
+        partition->chainMapSector = FATX_NO_CHAINMAP_SECTOR;
+        if (FATXRawRead(partition->nDriveIndex, partition->partitionStart, FATX_PARTITION_HEADERSIZE + (uint64_t)sector * 512, 512, partition->chainMapCache) != 512) {
+            return false;
+        }
+        partition->chainMapSector = sector;
+    }
+
     if (partition->chainMapEntrySize == 2) {
-        nextClusterId = partition->clusterChainMap.words[clusterId];
-        eocMarker     = 0xffff;
-        rootFatMarker = 0xfff8;
-        maxCluster    = 0xfff4;
-    } else if (partition->chainMapEntrySize == 4) {
-        nextClusterId = partition->clusterChainMap.dwords[clusterId];
-        eocMarker     = 0xffffffff;
-        rootFatMarker = 0xfffffff8;
-        maxCluster    = 0xfffffff4;
+        entry = *(uint16_t *)&partition->chainMapCache[offset % 512];
     } else {
+        entry = *(uint32_t *)&partition->chainMapCache[offset % 512];
+    }
+
+    // Anything else is an end of chain marker, or a damaged chain.
+    if (entry >= 1 && entry <= partition->clusterCount) {
+        *next = entry;
+    }
+
+    return true;
+}
+
+uint32_t getNextClusterInChain(FATXPartition *partition, const int clusterId) {
+    int nextClusterId;
+
+    if (readChainMapEntry(partition, clusterId, &nextClusterId) == false) {
         VIDEO_ATTR = 0xffe8e8e8;
-        printk("getNextClusterInChain : Unknown cluster chain map entry size: %i\n", partition->chainMapEntrySize);
+        printk("getNextClusterInChain : Unable to read chain map entry of cluster %i\n", clusterId);
     }
 
-    // is it the end of chain?
-    if ((nextClusterId == eocMarker) || (nextClusterId == rootFatMarker)) {
-        return -1;
-    }
-
-    // is it something else unknown?
-    if (nextClusterId == 0) {
-        VIDEO_ATTR = 0xffe8e8e8;
-        printk("getNextClusterInChain : Cluster chain problem: Next cluster after %i is unallocated!\n", clusterId);
-    }
-    if (nextClusterId > maxCluster) {
-        printk("getNextClusterInChain : Cluster chain problem: Next cluster after %i has invalid value: %i\n", clusterId, nextClusterId);
-    }
-
-    // OK!
     return nextClusterId;
 }
 
-void LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData) {
+bool LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData) {
     uint64_t clusterAddress;
-    uint64_t readSize;
 
-    // work out the address of the cluster
-    clusterAddress = partition->cluster1Address + ((uint64_t)(clusterId - 1) * partition->clusterSize);
+    if (clusterId >= 1 && clusterId <= partition->clusterCount) {
+        // work out the address of the cluster
+        clusterAddress = partition->cluster1Address + ((uint64_t)(clusterId - 1) * partition->clusterSize);
 
-    // Now, load it
-    readSize       = FATXRawRead(partition->nDriveIndex, partition->partitionStart, clusterAddress, partition->clusterSize, clusterData);
-
-    if (readSize != partition->clusterSize) {
-        printk("LoadFATXCluster : Out of data while reading cluster %i\n", clusterId);
+        // Now, load it
+        if (FATXRawRead(partition->nDriveIndex, partition->partitionStart, clusterAddress, partition->clusterSize, clusterData) == partition->clusterSize) {
+            return true;
+        }
     }
+
+    printk("LoadFATXCluster : Out of data while reading cluster %i\n", clusterId);
+    memset(clusterData, 0xff, partition->clusterSize); // Reads as an empty folder
+    return false;
 }
 
 
@@ -784,7 +911,6 @@ int FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offs
 
 void CloseFATXPartition(FATXPartition *partition) {
     if (partition != NULL) {
-        free(partition->clusterChainMap.words);
         free(partition);
         partition = NULL;
     }
@@ -1306,11 +1432,11 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
 
 
     for (i = 0; i < ((chainmapSize - firstWriteSize) >> 8); i++) { // Must be done multiple times as WRITE MULTIPLE will only take buffers of 256 sectors long.
-                                                // In fact, the number of time chainmapSize can fit 256.
+                                                                   // In fact, the number of time chainmapSize can fit 256.
         // Start by writing 0 everywhere, skip the first 144 sectors to write 9*256 sectors up to the end,
         // Reuse n times memory allocated (all set to 0x00) of 256*512 bytes in size in the event (chainmapSize % 256) != 0.
         if (BootIdeWriteMultiple(driveId, ptrBuffer, lbaStart + 8 + firstWriteSize + (i << 8), 256, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
-            printk("\n           Write error, Cluster Chainmap   ");                                                              // Length for E: drive is fixed at 2448 sectors
+            printk("\n           Write error, Cluster Chainmap   ");                                                        // Length for E: drive is fixed at 2448 sectors
             cromwellWarning();
             return;
         }
@@ -1326,7 +1452,7 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
 
         // One last time for the first 144 sectors, with initial cluster entries.
         if (BootIdeWriteMultiple(driveId, ptrBuffer, lbaStart + 8, firstWriteSize, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
-            printk("\n           Write error, Cluster Chainmap   ");                                             // Length for E: drive is fixed at 2448 sectors
+            printk("\n           Write error, Cluster Chainmap   ");                                       // Length for E: drive is fixed at 2448 sectors
             cromwellWarning();
             return;
         }

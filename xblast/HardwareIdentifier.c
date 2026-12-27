@@ -20,6 +20,8 @@ unsigned short                 fHasHardware;
 unsigned char                  fSpecialEdition;
 static unsigned short          cpuSpeed;
 static XboxMotherboardRevision mbVersion;
+static uint8_t                 mcpxRevision;
+static uint8_t                 gpuRevision;
 static const char             *xbox_mb_rev[8] =
     {
         "DevKit",
@@ -119,6 +121,15 @@ void identifyXboxHardware(void) {
 
     mbVersion = I2CGetXboxMBRev();
     debugSPIPrint(DEBUG_HW_ID, "Xbox motherboad rev: %s.\n", xbox_mb_rev[mbVersion]);
+
+    // MCPX revision is the PCI revision ID of the LPC bridge.
+    // Known values: 0xB2 (1.0), 0xD4 (1.1 to 1.4), 0xD5 (1.6).
+    mcpxRevision = PciReadByte(BUS_0, DEV_1, FUNC_0, 0x08);
+
+    // GPU revision is the stepping, low byte of NV_PMC_BOOT_0.
+    // Known values: 0xA3 (1.0 to 1.4), 0xD3 (1.6).
+    gpuRevision  = *(volatile uint32_t *)0xFD000000 & 0xFF;
+    debugSPIPrint(DEBUG_HW_ID, "MCPX rev: 0x%02X, GPU rev: 0x%02X.\n", mcpxRevision, gpuRevision);
 }
 
 bool isXBlastOnTSOP(void) {
@@ -198,6 +209,14 @@ XboxMotherboardRevision getMotherboardRevision(void) {
 
 const char *getMotherboardRevisionString(void) {
     return xbox_mb_rev[getMotherboardRevision()];
+}
+
+uint8_t getMCPXRevision(void) {
+    return mcpxRevision;
+}
+
+uint8_t getGPURevision(void) {
+    return gpuRevision;
 }
 
 bool isTSOPSplitCapable(void) {

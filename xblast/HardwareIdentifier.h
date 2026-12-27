@@ -9,6 +9,7 @@
 #define XBLAST_HARDWAREIDENTIFIER_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 // TODO: remove once set static in c file
 extern unsigned short fHasHardware;
@@ -43,6 +44,8 @@ const char             *getModchipName(void);
 unsigned short          getCPUSPeedInMHz(void);
 XboxMotherboardRevision getMotherboardRevision(void);
 const char             *getMotherboardRevisionString(void);
+uint8_t                 getMCPXRevision(void);
+uint8_t                 getGPURevision(void);
 bool                    isTSOPSplitCapable(void);
 
 #endif /* XBLAST_HARDWAREIDENTIFIER_H_ */

@@ -138,48 +138,26 @@ int        BootLoadFlashCD(const int cdromId) {
     return 0;
 }
 
-void FlashBiosFromHDD(void *fname) {
+void FlashBiosFromHDD(FATXPartition *partition, const FATXDirEntry *file) {
 #ifdef FLASH
-    const unsigned int maxBiosSize = 1024 * 1024;
-    int            res;
-    unsigned char *fileBuf;
-    FATXFILEINFO   fileinfo;
-    FATXPartition *partition;
+    FATXFILEINFO fileinfo;
 
-    partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
-    fileBuf   = (unsigned char *)malloc(maxBiosSize); // 1MB buffer(max BIOS size)
-    if (fileBuf == NULL) {
-        goto jumpToEnd;
-    }
-    memset(fileBuf, 0x00, maxBiosSize);               // Fill with 0.
+    memset(&fileinfo, 0, sizeof(fileinfo));
+    fileinfo.clusterId = file->clusterId;
+    fileinfo.fileSize  = file->fileSize;
+    fileinfo.buffer    = malloc(file->fileSize);
 
-    // res = LoadFATXFilefixed(partition, fname, &fileinfo, (char*)0x100000);
-    res = LoadFATXFile(partition, fname, &fileinfo);
-    if (!res) {
+    if (fileinfo.buffer == NULL || FATXLoadFromDisk(partition, &fileinfo) == false) {
         printk("\n\n\n\n\n           Loading BIOS failed");
         dots();
         cromwellError();
-        free(fileBuf);
-        goto jumpToEnd;
-    }
-    if (fileinfo.fileSize > maxBiosSize) {
-        printk("\n\n\n\n\n           BIOS file is too big, maximum is 1MB");
-        dots();
-        cromwellError();
         free(fileinfo.buffer);
-        free(fileBuf);
         UIFooter();
-        goto jumpToEnd;
+        return;
     }
-    memcpy(fileBuf, fileinfo.buffer, fileinfo.fileSize);
-    free(fileinfo.buffer);
-    fileinfo.buffer = fileBuf;
+
     FlashFileFromBuffer(fileinfo.buffer, fileinfo.fileSize, 1); // 1 to display confirmDialog
     free(fileinfo.buffer);
-jumpToEnd:
-    CloseFATXPartition(partition);
-
-    return;
 #endif
 }
 

@@ -83,7 +83,7 @@ Notable feature available on both versions are:
 * Change video settings (includes DVD,Game and Video region).
 * 128MB and 256MB RAM tester
 * Reset user settings in Xbox EEPROM
-* Flash LPC/TSOP with image from HDD/CD/HTTP (limited to current bank on non XBlast mod)
+* Flash LPC/TSOP with image from HDD/CD/HTTP (limited to current bank on non XBlast mod). Images can be anywhere on C:, E:, F: or G:
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
 
 Notable features only available in BIOS version

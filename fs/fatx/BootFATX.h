@@ -99,31 +99,29 @@
 
 // This structure describes a FATX partition
 typedef struct {
-    int      nDriveIndex;
+    int           nDriveIndex;
 
     // The starting byte of the partition
-    uint64_t partitionStart;
+    uint64_t      partitionStart;
 
     // The size of the partition in bytes
-    uint64_t partitionSize;
+    uint64_t      partitionSize;
 
     // The cluster size of the partition
-    uint32_t clusterSize;
+    uint32_t      clusterSize;
 
     // Number of clusters in the partition
-    uint32_t clusterCount;
+    uint32_t      clusterCount;
 
     // Size of entries in the cluster chain map
-    uint32_t chainMapEntrySize;
+    uint32_t      chainMapEntrySize;
 
-    // The cluster chain map table (which may be in words OR dwords)
-    union {
-        uint16_t *words;
-        uint32_t *dwords;
-    } clusterChainMap;
+    // Last sector read from the cluster chain map table. The whole table is several MB on big partitions.
+    uint32_t      chainMapSector;
+    unsigned char chainMapCache[512];
 
     // Address of cluster 1
-    uint64_t cluster1Address;
+    uint64_t      cluster1Address;
 
 } FATXPartition;
 
@@ -143,6 +141,14 @@ typedef struct {
     uint32_t       fileRead;
     unsigned char *buffer;
 } FATXFILEINFO;
+
+// A file or folder, as returned by FATXReadDir()
+typedef struct {
+    char     name[FATX_FILENAME_MAX + 1];
+    bool     isDirectory;
+    uint32_t clusterId;
+    uint32_t fileSize;
+} FATXDirEntry;
 
 // Taken from ReactOS' vfat.h source and Xbox-Linux archives.
 typedef struct {
@@ -194,12 +200,14 @@ void           FATXFormatExtendedDrive(const unsigned char driveId, const unsign
 bool           hasFATXSignature(const unsigned char driveId, const uint64_t block);
 bool           FATXCheckFATXMagic(const unsigned char driveId);
 FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partitionOffset, uint64_t partitionSize);
+FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter);
 void           CloseFATXPartition(FATXPartition *partition);
 bool           FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo);
 
 // File/folder OPs
 bool           LoadFATXFile(FATXPartition *partition, char *filename, FATXFILEINFO *fileinfo);
 int            FATXListDir(FATXPartition *partition, int clusterId, char **res, int reslen, char *prefix);
+int            FATXReadDir(FATXPartition *partition, uint32_t clusterId, FATXDirEntry *entries, int maxEntries);
 int            FATXFindDir(FATXPartition *partition, int clusterId, char *dir);
 int            FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
 int            _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
@@ -209,7 +217,7 @@ void           FATXCreateDirectoryEntry(unsigned char *buffer, char *entryName, 
 int            FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf);
 void           DumpFATXTree(FATXPartition *partition);
 void           _DumpFATXTree(FATXPartition *partition, int clusterId, int nesting);
-void           LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData);
-uint32_t       getNextClusterInChain(const FATXPartition *partition, const int clusterId);
+bool           LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData);
+uint32_t       getNextClusterInChain(FATXPartition *partition, const int clusterId);
 
 #endif // _BootFATX_H_

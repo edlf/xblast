@@ -19,9 +19,43 @@
 #include "lib/time/timeManagement.h"
 #include "string.h"
 #include "video.h"
+#include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 #include <stddef.h>
+
+static void printInfoLabel(const char *label) {
+    VIDEO_ATTR = 0xffc8c8c8;
+    printk("\n           %s: ", label);
+    VIDEO_ATTR = 0xffc8c800;
+}
+
+void ShowXbox(void *whatever) {
+    unsigned int smcChar;
+
+    UiHeader("Xbox");
+
+    printInfoLabel("MCPX revision");
+    printk("0x%02X", getMCPXRevision());
+
+    printInfoLabel("GPU revision");
+    printk("0x%02X", getGPURevision());
+
+    printInfoLabel("SMC version");
+    WriteToSMBus(0x10, 0x01, 1, 0); // Reset version string index.
+    for (int i = 0; i < 3; i++) {
+        ReadfromSMBus(0x10, 0x01, 1, &smcChar);
+        printk("%c", (char)smcChar);
+    }
+
+    printInfoLabel("Encoder");
+    printk("%s", VideoEncoderName());
+
+    printInfoLabel("Cable");
+    printk("%s", AvCableName());
+
+    UIFooter();
+}
 
 void ShowTemperature(void *whatever) {
     int c, cx;
@@ -41,19 +75,6 @@ void ShowTemperature(void *whatever) {
     UIFooter();
 }
 
-void ShowVideo(void *whatever) {
-    UiHeader("Video");
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("\n           Encoder: ");
-    VIDEO_ATTR = 0xffc8c800;
-    printk("%s  ", VideoEncoderName());
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("Cable: ");
-    VIDEO_ATTR = 0xffc8c800;
-    printk("%s  ", AvCableName());
-    UIFooter();
-}
-
 void ShowEeprom(void *whatever) {
     UiHeader("EEPROM");
     BootEepromPrintInfo();
@@ -63,23 +84,5 @@ void ShowEeprom(void *whatever) {
 void ShowFlashChip(void *whatever) {
     UiHeader("Flash device");
     BootShowFlashDevice();
-    UIFooter();
-}
-
-void ShowSMC(void *unused) {
-    UiHeader("SMC");
-    VIDEO_ATTR = 0xffc8c8c8;
-
-    printk("           SMC version string: ");
-    WriteToSMBus(0x10, 1, 1, 0);
-    uint32_t data;
-    ReadfromSMBus(0x10, 1, 1, &data);
-    printk("%c", (char)data);
-    ReadfromSMBus(0x10, 1, 1, &data);
-    printk("%c", (char)data);
-    ReadfromSMBus(0x10, 1, 1, &data);
-    printk("%c", (char)data);
-    printk("\n");
-
     UIFooter();
 }

@@ -21,13 +21,13 @@ TEXTMENU *InfoMenuInit(void) {
     strcpy(menuPtr->szCaption, "Info Menu");
 
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Temperature");
-    itemPtr->functionPtr = ShowTemperature;
+    sprintf(itemPtr->szCaption, "Xbox");
+    itemPtr->functionPtr = ShowXbox;
     TextMenuAddItem(menuPtr, itemPtr);
 
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Video");
-    itemPtr->functionPtr = ShowVideo;
+    sprintf(itemPtr->szCaption, "Temperature");
+    itemPtr->functionPtr = ShowTemperature;
     TextMenuAddItem(menuPtr, itemPtr);
 
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
@@ -38,11 +38,6 @@ TEXTMENU *InfoMenuInit(void) {
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
     sprintf(itemPtr->szCaption, "Flash Device");
     itemPtr->functionPtr = ShowFlashChip;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "SMC");
-    itemPtr->functionPtr = ShowSMC;
     TextMenuAddItem(menuPtr, itemPtr);
 
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));

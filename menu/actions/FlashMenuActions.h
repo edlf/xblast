@@ -7,11 +7,9 @@
  *                                                                         *
  ***************************************************************************/
 
-void FlashBiosFromHDD512(void *fname);
-void FlashBiosFromHDD256(void *fname);
-void FlashBiosFromHDDOS(void *fname);
+#include "BootFATX.h"
 
-void FlashBiosFromHDD(void *fname);
+void FlashBiosFromHDD(FATXPartition *partition, const FATXDirEntry *file);
 void FlashBiosFromCD(void *cdromId);
 
 void enableNetflash(void *flashType);
