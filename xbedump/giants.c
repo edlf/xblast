@@ -2609,7 +2609,7 @@ grammarmulg(
 			destptr = &(scratch->n[i]);
 			for (j=0; j<asize; ++j)
 			{
-				prod = *(aptr++) * mult + *destptr + carry;
+				prod = (unsigned int)*(aptr++) * mult + *destptr + carry;
 				*(destptr++) = (unsigned short)(prod & 0xffff);
 				carry = prod >> 16;
 			}
@@ -2663,7 +2663,7 @@ grammarsquareg (
 		prod = carry & 0xFFFF;
 		carry >>= 16;
 		while(ptr1 < ptr2) {
-				temp = *ptr1++ * *ptr2--;
+				temp = (unsigned int)*ptr1++ * *ptr2--;
 				prod += (temp << 1) & 0xFFFF;
 				carry += (temp >> 15);
 		}

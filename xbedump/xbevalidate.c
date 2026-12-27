@@ -1,4 +1,4 @@
-/* Note: this code will work on little-endian 32-bit machines only! */
+/* Note: this code works on little-endian machines only (32-bit and 64-bit) */
 #include <errno.h>
 #include <stdio.h>
 

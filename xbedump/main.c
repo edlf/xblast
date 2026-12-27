@@ -1,4 +1,4 @@
-/* Note: this code will work on little-endian 32-bit machines only! */
+/* Note: this code works on little-endian machines only (32-bit and 64-bit) */
 /***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
@@ -52,8 +52,6 @@ void usage(){
 	"  -xbgs        Dumps xbgs output\n"
 	"  ?            Display Help\n\n"
 
-	"Note: This code will work on little-endian 32-bit machines only! \n\n"
-	
 	"(C)2002,2003 by XBL Team (hamtitampti) \n");
 	
 	
