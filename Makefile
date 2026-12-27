@@ -230,7 +230,7 @@ export TOPDIR
 
 BOOT_ETH_SUBDIRS = ethsubdirs
 
-.PHONY: all clean
+.PHONY: all clean test scriptchecker
 
 all: makefsdata
 	@$(MAKE) --no-print-directory $(BOOT_ETH_SUBDIRS) cromsubdirs xbeboot xromwell.xbe $(BOOT_ETH_DIR) obj/image-crom.bin cromwell.bin imagecompress habibi 256KBBinGen crcbin INCLUDE_ALL="$(INCLUDE_ALL)"
@@ -249,9 +249,16 @@ $(patsubst %, _dir_%, boot_rom) : dummy
 
 dummy:
 
+# Test parts of the firmware on this computer
+test: scriptchecker
+	@$(MAKE) --no-print-directory CFLAGS="$(CFLAGS) $(CROM_CFLAGS)" -C pc_tools/tests
+	bin/scriptChecker pc_tools/scriptChecker/good.script
+	bin/scriptChecker pc_tools/scriptChecker/bad.script | diff pc_tools/scriptChecker/bad.expected -
+
 clean:
 	find . \( -name '*.[oas]' -o -name core -o -name '.*.flags' \) -type f -print \
 		| grep -v lxdialog/ | xargs rm -f
+	rm -rf $(TOPDIR)/obj/tests*
 	rm -f $(TOPDIR)/obj/*.gz
 	rm -f $(TOPDIR)/obj/*.bin
 	rm -f $(TOPDIR)/obj/*.elf
@@ -307,11 +314,11 @@ crcbin:
 	gcc -o bin/crc32.o -c lib/misc/crc32.c
 	gcc -o bin/crcbin bin/crcbin.o bin/crc32.o
 
+# Finds mistakes in a script: bin/scriptChecker file.script
+SCRIPTCHECKER := pc_tools/scriptChecker/scriptChecker.c pc_tools/scriptChecker/functionsAccessor.c xblast/scriptEngine/xblastScriptEngine.c
 scriptchecker:
-	gcc -g -Iinclude -o pc_tools/scriptChecker/functionsAccessor.o -c pc_tools/scriptChecker/functionsAccessor.c
-	gcc -g -o pc_tools/scriptChecker/scriptChecker.o -c pc_tools/scriptChecker/scriptChecker.c
-	gcc -g -DSCRIPTCHECKER -Iinclude -Ipc_tools/scriptChecker -o pc_tools/scriptChecker/xblastScriptEngine.o -c xblast/scriptEngine/xblastScriptEngine.c
-	gcc -g -o bin/scriptChecker pc_tools/scriptChecker/functionsAccessor.o pc_tools/scriptChecker/scriptChecker.o pc_tools/scriptChecker/xblastScriptEngine.o
+	mkdir -p bin
+	gcc -g -Wall -Werror -fsanitize=address -DSCRIPTCHECKER -Ipc_tools/scriptChecker -idirafter include -o bin/scriptChecker $(SCRIPTCHECKER)
 
 imagecompress: obj/image-crom.bin bin/imagebld
 	cp obj/image-crom.bin obj/c

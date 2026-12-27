@@ -58,7 +58,7 @@ IF(padButton == xpadX)
     ENDIF
 ENDIF
 
-IF(padButton !== xpadY)
+IF(padButton == xpadY)
     IF(newFanSpeed <= 90)
         changeFanSpeed = 1
         newFanSpeed = newFanSpeed + 10

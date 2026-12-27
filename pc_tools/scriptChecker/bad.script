@@ -1,0 +1,42 @@
+# One mistake per line. The expected messages are in bad.expected.
+VAR count = 0
+VAR
+VAR total = 1 + 2
+FOO(3)
+5 = count
+count
+count = 
+count = missing
+count = count +
+count = count == 2
+count = count / 0
+count = count + 1 + 2
+WAIT()
+WAIT("text")
+LED("rrr")
+LED("rrrr)
+LCDW(0, missing)
+GPI(1)
+XPAD(xpadA)
+count = XPAD(3)
+GOTO nowhere
+GOTO
+$count
+$count
+$
+IF(count)
+ENDIF
+IF(count !== 3)
+ENDIF
+IF(count == 3)
+ENDIF
+ELSE
+ENDIF
+IF(count == 3)
+ELSE
+ELSE
+ENDIF
+count = -count
+LCDW(0, "This text is so long that the whole line has more characters than what the script engine can handle")
+IF(count == 1)
+WAIT(nothing)   # Lines are counted with the comments and empty ones

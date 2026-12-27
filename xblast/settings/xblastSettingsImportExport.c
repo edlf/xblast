@@ -104,7 +104,7 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
             // partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
             if (LoadFATXFile(partition, (char *)cfgFileName, &fileinfo)) {
                 while (stringStopPtr < fileinfo.fileSize && cromwellLoop()) {                             // We stay in file
-                    while (fileinfo.buffer[stringStopPtr] != '\n' && stringStopPtr < fileinfo.fileSize) { // While we don't hit a new line and still in file
+                    while (stringStopPtr < fileinfo.fileSize && fileinfo.buffer[stringStopPtr] != '\n') { // While we don't hit a new line and still in file
                         stringStopPtr++;                                                                  // Move on to next character in file.
                     }
                     if (fileinfo.buffer[stringStartPtr] == '#') { // This is a comment or empty line

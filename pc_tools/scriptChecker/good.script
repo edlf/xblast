@@ -1,0 +1,47 @@
+# Uses everything a script can do. The script checker must accept it.
+VAR button = 0
+VAR count = 10
+VARpin          # Spaces are optional
+
+$loop
+button = XPAD()
+button = XPAD(xpadA)
+pin = GPI(1)
+pin = SPIR()
+
+IF(button == xpadA)
+    IF(count >= 0x20)
+        count = count / 2
+    ELSE
+        count = count << pin
+    ENDIF
+    GOTO loop
+ENDIF
+
+count = -5
+count = 100 / count
+IF(count <= -20)
+    IF(pin == 1)
+        WAIT(1)
+    ENDIF
+ELSE
+    WAIT(2)
+ENDIF
+
+IF (count != 5)
+    GPO(0, pin)
+    SPIW(count)
+    FAN(50)
+    LED("rgox")
+    LED(oooo)
+    LCDR
+    LCDC(0)
+    LCDB(100)
+    LCDP(1)
+    LCDW(0, "Hello, (world)", 14)
+    LCDW(count, "Hello")
+    WAIT(100)
+    BOOT(BNK512)
+    END
+ENDIF
+WAIT(1)

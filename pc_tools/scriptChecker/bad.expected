@@ -1,0 +1,32 @@
+pc_tools/scriptChecker/bad.script:3: Improper VAR, expected VAR name or VAR name = value
+pc_tools/scriptChecker/bad.script:4: Too many values, the end of the line is ignored
+pc_tools/scriptChecker/bad.script:5: Unknown function or variable "FOO"
+pc_tools/scriptChecker/bad.script:6: Line doesn't start with a function or a variable
+pc_tools/scriptChecker/bad.script:7: Expected = after the variable
+pc_tools/scriptChecker/bad.script:8: Expected a value after =
+pc_tools/scriptChecker/bad.script:9: Unknown variable or operator "missing"
+pc_tools/scriptChecker/bad.script:10: Improper calculation
+pc_tools/scriptChecker/bad.script:11: Improper calculation
+pc_tools/scriptChecker/bad.script:12: Division by zero
+pc_tools/scriptChecker/bad.script:13: Too many values, the end of the line is ignored
+pc_tools/scriptChecker/bad.script:14: Improper WAIT, expected WAIT(milliseconds)
+pc_tools/scriptChecker/bad.script:15: Improper WAIT, expected WAIT(milliseconds)
+pc_tools/scriptChecker/bad.script:16: LED pattern must be 4 letters: r, g, o (orange) or x (off)
+pc_tools/scriptChecker/bad.script:17: Missing " at the end of the text
+pc_tools/scriptChecker/bad.script:18: Unknown variable or operator "missing"
+pc_tools/scriptChecker/bad.script:19: Improper GPI, expected variable = GPI(port)
+pc_tools/scriptChecker/bad.script:20: Improper XPAD, expected variable = XPAD() or variable = XPAD(button)
+pc_tools/scriptChecker/bad.script:21: Improper XPAD, expected a button such as xpadA
+pc_tools/scriptChecker/bad.script:22: Label "nowhere" not found
+pc_tools/scriptChecker/bad.script:23: Improper GOTO, expected GOTO label
+pc_tools/scriptChecker/bad.script:25: Label "count" already exists, GOTO goes to the first one
+pc_tools/scriptChecker/bad.script:26: Label without a name
+pc_tools/scriptChecker/bad.script:27: Improper IF, expected IF(value == value)
+pc_tools/scriptChecker/bad.script:29: Unknown variable or operator "!=="
+pc_tools/scriptChecker/bad.script:33: ELSE without IF
+pc_tools/scriptChecker/bad.script:34: ENDIF without IF
+pc_tools/scriptChecker/bad.script:37: ELSE without IF
+pc_tools/scriptChecker/bad.script:39: Expected a value after =
+pc_tools/scriptChecker/bad.script:40: Line is too long, the limit is 99 characters without the spaces
+pc_tools/scriptChecker/bad.script:41: IF without ENDIF
+pc_tools/scriptChecker/bad.script:42: Unknown variable or operator "nothing"

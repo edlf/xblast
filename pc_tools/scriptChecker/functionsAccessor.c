@@ -6,8 +6,14 @@
  */
 
 #include "../../xblast/scriptEngine/functionsAccessor.h"
-#include <stdio.h>
+#include "wrapper.h"
 #include <string.h>
+
+struct xLCD   xLCD = {20};
+
+unsigned char cromwellLoop(void) {
+    return 1;
+}
 
 bool gpiFunction(unsigned char port) {
     return true;
@@ -30,7 +36,9 @@ bool fanFunction(unsigned char value) {
 }
 
 bool ledFunction(char *value) {
-    printf("LED %s\n", value);
+    if (strlen(value) != 4 || strspn(value, "rgox") != 4) {
+        scriptError("LED pattern must be 4 letters: r, g, o (orange) or x (off)");
+    }
     return true;
 }
 
@@ -54,9 +62,7 @@ bool lcdPowerFunction(unsigned char value) {
 }
 
 unsigned char SPIRead(void) {
-    unsigned char i, result = 0;
-
-    return result;
+    return 0;
 }
 
 bool SPIWrite(unsigned char data) {
@@ -64,10 +70,9 @@ bool SPIWrite(unsigned char data) {
 }
 
 unsigned char XPADRead(int xpadVariable) {
-    unsigned char pad = 1;
-    return pad;
+    return 1;
 }
 
-bool emergencyEscape() {
+bool emergencyEscape(void) {
     return false;
 }

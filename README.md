@@ -79,6 +79,17 @@ Currently building successfully with gcc-9.
 
 Windows users can use WSL.
 
+### Tests ###
+
+`make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, EEPROM, settings, scripts, flashing and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.
+
+Startup, the commands sent to real flash chips, switching TSOP banks and anything else that needs the real hardware isn't covered.
+
+### PC tools ###
+
+* Script checker: `make scriptchecker`, then `bin/scriptChecker file.script`. Lists the mistakes in a script with their line number
+* `pc_tools/xdecoder`: extracts the X-codes of a 256KB BIOS. Build it with `g++ -o bin/xdecoder pc_tools/xdecoder/xdecoder.cpp`
+
 ### Who do I talk to? ###
 
 * Prehistoricman on OGXbox/xbox-scene forums

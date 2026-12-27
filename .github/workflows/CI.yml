@@ -17,6 +17,10 @@ jobs:
     - name: Create Build Tag
       id: build_tag
       run: echo "BUILD_TAG=build-$(date -u +'%Y%m%d')-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+    - name: Test
+      run: |
+        make test
+        make test DEBUG=1
     - name: Build
       run: make
     - name: Upload Artifacts

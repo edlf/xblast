@@ -1,0 +1,282 @@
+#include "BiosIdentifier.h"
+#include "BootFATX.h"
+#include "FlashDriver.h"
+#include "FlashMenuActions.h"
+#include "boot.h"
+#include "config.h"
+#include "fakeFlash.h"
+#include "fakes.h"
+#include "lib/LPCMod/BootLPCMod.h"
+#include "lpcmod_v1.h"
+#include "md5.h"
+#include "string.h"
+#include "tests.h"
+#include "xblast/settings/xblastSettingsDefs.h"
+
+#define KB 1024
+
+static unsigned char image[1024 * KB];
+static unsigned char before[1024 * KB];
+static unsigned char expected[256 * KB];
+
+// Same as pc_tools/imagebld makes
+static void          makeOSImage(unsigned int biosSize) {
+    struct BiosIdentifier *id = (struct BiosIdentifier *)&image[256 * KB - sizeof(struct BiosIdentifier)];
+    MD5_CTX                md5;
+
+    memset(image, 0xFF, 256 * KB);
+    for (int i = 0; i < biosSize; i++) {
+        image[i] = i * 13 + (i >> 9);
+    }
+    id->HeaderVersion = CurrentHeaderVersion;
+    id->Option1       = Option1_SaveSettingsLocationBit;
+    id->BiosSize      = biosSize;
+    strcpy(id->Name, PROG_NAME);
+    MD5Init(&md5);
+    MD5Update(&md5, image, biosSize);
+    MD5Final(id->MD5Hash, &md5);
+}
+
+static void resetWithFlash(unsigned short modchip) {
+    resetXbox(modchip, false);
+    resetFlash();
+    Flash_Init();
+}
+
+static FlashErrorcodes finish(void) {
+    FlashProgress progress = Flash_getProgress();
+
+    for (int i = 0; i < 50000000 && progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error; i++) {
+        Flash_executeFlashFSM();
+        progress = Flash_getProgress();
+    }
+    Flash_freeFlashFSM();
+    return progress.currentFlashOp == FlashOp_Completed ? FlashErrorcodes_NoError : progress.flashErrorCode;
+}
+
+static FlashErrorcodes flashOS(void) {
+    memcpy(before, flashMemory, sizeof(before));
+    switchOSBank(FlashBank_OSBank);
+    Flash_XBlastOSBankFlash(image, 256 * KB, 0, false);
+    return finish();
+}
+
+static FlashErrorcodes flashBank(FlashBank bank, unsigned int size) {
+    memcpy(before, flashMemory, sizeof(before));
+    switchOSBank(bank);
+    Flash_XBlastUserBankFlash(image, size, 0, bank);
+    return finish();
+}
+
+static bool isUnchanged(unsigned int start, unsigned int size) {
+    return memcmp(&flashMemory[start], &before[start], size) == 0;
+}
+
+static void testUserBanks(void) {
+    startTest("Flash: each bank, without changing the others");
+    resetWithFlash(SYSCON_ID_V1);
+    makeOSImage(150 * KB);
+    memcpy(&image[256 * KB], image, 256 * KB);
+
+    CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_NoError);
+    CHECK(memcmp(&flashMemory[BANK256_START], image, 256 * KB) == 0);
+    CHECK(isUnchanged(BANK512_START, 512 * KB) && isUnchanged(BANKOS_START, 256 * KB));
+
+    // A small BIOS is repeated to fill the bank
+    CHECK(flashBank(FlashBank_512Bank, 256 * KB) == FlashErrorcodes_NoError);
+    CHECK(memcmp(&flashMemory[BANK512_START], image, 512 * KB) == 0);
+    CHECK(isUnchanged(BANK256_START, 512 * KB));
+
+    // Nothing to erase or write
+    flashEraseCount = 0;
+    CHECK(flashBank(FlashBank_512Bank, 512 * KB) == FlashErrorcodes_NoError);
+    CHECK(flashEraseCount == 0);
+
+    CHECK(flashBank(FlashBank_256Bank, 512 * KB) == FlashErrorcodes_FileSizeError);
+    CHECK(flashBank(FlashBank_512Bank, 1024 * KB) == FlashErrorcodes_FileSizeError);
+    CHECK(flashBank(FlashBank_256Bank, 256 * KB - 1) == FlashErrorcodes_FileSizeError);
+    CHECK(isUnchanged(0, sizeof(flashMemory)));
+}
+
+static void testEraseMethods(void) {
+    startTest("Flash: chips that erase differently");
+    for (int i = 0; i < 3; i++) {
+        resetWithFlash(SYSCON_ID_V1);
+        makeOSImage(150 * KB);
+        if (i == 0) {
+            flash.sectorErase = false; // 64KB blocks instead
+        } else if (i == 1) {
+            flash.sectorSize = 64 * KB;
+        }
+        CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_NoError);
+        CHECK(flashEraseCount == (i == 2 ? 64 : 4));
+        CHECK(memcmp(&flashMemory[BANK256_START], image, 256 * KB) == 0);
+        CHECK(isUnchanged(BANK512_START, 512 * KB) && isUnchanged(BANKOS_START, 256 * KB));
+    }
+
+    // Only the whole chip can be erased. Fine with a single bank, not when there are others.
+    resetWithFlash(SYSCON_ID_V1);
+    flash.sectorErase = false;
+    flash.blockErase  = false;
+    CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_FailedErase);
+    CHECK(isUnchanged(0, sizeof(flashMemory)));
+
+    resetWithFlash(NO_MODCHIP);
+    flash.sectorErase = false;
+    flash.blockErase  = false;
+    memcpy(before, flashMemory, sizeof(before));
+    Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    CHECK(finish() == FlashErrorcodes_NoError);
+    CHECK(memcmp(flashMemory, image, 256 * KB) == 0 && memcmp(&flashMemory[768 * KB], image, 256 * KB) == 0);
+}
+
+static void testFlashFailures(void) {
+    startTest("Flash: failures are reported");
+    resetWithFlash(SYSCON_ID_V1);
+    makeOSImage(150 * KB);
+    flash.brokenByte = BANK256_START + 1000;
+    CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_FailedVerify);
+
+    resetWithFlash(SYSCON_ID_V1);
+    flash.isWriteProtected = true;
+    CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_UnknownFlash);
+    CHECK(isUnchanged(0, sizeof(flashMemory)));
+
+    resetWithFlash(SYSCON_ID_X3);
+    flash.isWriteProtected = true;
+    Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    CHECK(finish() == FlashErrorcodes_WriteProtect);
+}
+
+static void testOSUpdate(void) {
+    _LPCmodSettings saved;
+
+    startTest("Flash: XBlast OS updates are checked, and keep the settings");
+    resetWithFlash(SYSCON_ID_V1);
+    makeOSImage(150 * KB);
+    image[5000] ^= 1;
+    CHECK(flashOS() == FlashErrorcodes_MD5Mismatch);
+    makeOSImage(150 * KB);
+    image[256 * KB - sizeof(struct BiosIdentifier) + offsetof(struct BiosIdentifier, Name)] = 'Y';
+    CHECK(flashOS() == FlashErrorcodes_InvalidUpdateFile);
+    CHECK(isUnchanged(0, sizeof(flashMemory)));
+
+    makeOSImage(150 * KB);
+    LPCmodSettings.OSsettings.fanSpeed = 44;
+    CHECK(flashOS() == FlashErrorcodes_NoError);
+    CHECK(memcmp(&flashMemory[BANKOS_START], image, 150 * KB) == 0);
+    CHECK(isUnchanged(BANK512_START, 512 * KB) && isUnchanged(BANK256_START, 256 * KB));
+
+    memcpy(&saved, &LPCmodSettings, sizeof(saved));
+    memset(&LPCmodSettings, 0, sizeof(LPCmodSettings));
+    CHECK(bootReadXBlastOSSettings());
+    CHECK(memcmp(&saved, &LPCmodSettings, sizeof(saved)) == 0);
+}
+
+static void testSaveSettings(void) {
+    startTest("Flash: saving settings keeps XBlast OS and the other banks");
+    for (int i = 0; i < 3; i++) {
+        // After the BIOS, or at 192KB for a small one
+        const unsigned int biosSize = i == 0 ? 150 * KB : 203 * KB + 7;
+        const unsigned int offset   = i == 0 ? 192 * KB : 204 * KB;
+
+        resetWithFlash(SYSCON_ID_V1);
+        flash.sectorErase = i != 2;
+        makeOSImage(biosSize);
+        CHECK(flashOS() == FlashErrorcodes_NoError);
+        for (int speed = 30; speed < 36; speed++) {
+            memcpy(expected, &flashMemory[BANKOS_START], sizeof(expected));
+            memcpy(before, flashMemory, sizeof(before));
+            LPCmodSettings.OSsettings.fanSpeed = speed;
+            Flash_SaveXBlastOSSettings();
+            CHECK(finish() == FlashErrorcodes_NoError);
+            memcpy(&expected[offset], &LPCmodSettings, sizeof(LPCmodSettings));
+            CHECK(memcmp(&flashMemory[BANKOS_START], expected, sizeof(expected)) == 0);
+            CHECK(isUnchanged(0, BANKOS_START));
+
+            LPCmodSettings.OSsettings.fanSpeed = 0;
+            CHECK(bootReadXBlastOSSettings() && LPCmodSettings.OSsettings.fanSpeed == speed);
+        }
+    }
+
+    // Only the whole chip can be erased. It must not take the other banks with it.
+    memcpy(before, flashMemory, sizeof(before));
+    flash.sectorErase                  = false;
+    flash.blockErase                   = false;
+    LPCmodSettings.OSsettings.fanSpeed = 60;
+    Flash_SaveXBlastOSSettings();
+    CHECK(finish() == FlashErrorcodes_FailedErase);
+    CHECK(isUnchanged(0, sizeof(flashMemory)));
+
+    // Damaged settings are replaced by the default ones
+    flashMemory[BANKOS_START + 204 * KB + 20] ^= 1;
+    CHECK(bootReadXBlastOSSettings() == false);
+    CHECK(LPCmodSettings.settingsVersion == CurrentSettingsVersionNumber);
+
+    // It's fine when the chip only has XBlast OS
+    resetWithFlash(NO_MODCHIP);
+    flash.size = 256 * KB;
+    makeOSImage(150 * KB);
+    CHECK(flashOS() == FlashErrorcodes_NoError);
+    flash.sectorErase                  = false;
+    flash.blockErase                   = false;
+    LPCmodSettings.OSsettings.fanSpeed = 60;
+    Flash_SaveXBlastOSSettings();
+    CHECK(finish() == FlashErrorcodes_NoError);
+    CHECK(memcmp(flashMemory, image, 150 * KB) == 0);
+    CHECK(bootReadXBlastOSSettings() && LPCmodSettings.OSsettings.fanSpeed == 60);
+
+    // Another BIOS in this bank
+    resetWithFlash(SYSCON_ID_V1);
+    memcpy(before, flashMemory, sizeof(before));
+    Flash_SaveXBlastOSSettings();
+    CHECK(finish() == FlashErrorcodes_FlashContentError);
+    CHECK(isUnchanged(0, sizeof(flashMemory)));
+}
+
+static bool isDumped(char *name, const unsigned char *content, unsigned int size) {
+    FATXPartition *partition = FATXOpenDrive(0, 'E');
+    FATXFILEINFO   file;
+    bool           same = false;
+
+    if (LoadFATXFile(partition, name, &file)) {
+        same = file.fileSize == size && memcmp(file.buffer, content, size) == 0;
+        free(file.buffer);
+    }
+    CloseFATXPartition(partition);
+    return same;
+}
+
+static void testDump(void) {
+    static const FlashBank banks[]   = {FlashBank_512Bank, FlashBank_256Bank, FlashBank_OSBank};
+    FlashBank              wholeChip = FlashBank_NoBank;
+
+    startTest("Flash: BIOS dumps");
+    resetWithFlash(SYSCON_ID_V1);
+    formatDisk();
+    for (int i = 0; i < 3; i++) {
+        dumpBankToHDD((void *)&banks[i]);
+    }
+    CHECK(isDumped("\\XBlast\\bios\\bank0_1.bin", &flashMemory[BANK512_START], 512 * KB));
+    CHECK(isDumped("\\XBlast\\bios\\bank1_1.bin", &flashMemory[BANK256_START], 256 * KB));
+    CHECK(isDumped("\\XBlast\\bios\\bank2_1.bin", &flashMemory[BANKOS_START], 256 * KB));
+
+    // A write protected chip has an unknown size. Only what is unique is kept.
+    resetWithFlash(NO_MODCHIP);
+    formatDisk();
+    flash.isWriteProtected = true;
+    for (int i = 0; i < sizeof(flashMemory); i++) {
+        flashMemory[i] = (i % (256 * KB)) >> 10;
+    }
+    dumpBankToHDD(&wholeChip);
+    CHECK(isDumped("\\XBlast\\bios\\bios_1.bin", flashMemory, 256 * KB));
+}
+
+void testFlash(void) {
+    testUserBanks();
+    testEraseMethods();
+    testFlashFailures();
+    testOSUpdate();
+    testSaveSettings();
+    testDump();
+}

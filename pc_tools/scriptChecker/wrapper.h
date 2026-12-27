@@ -8,6 +8,10 @@
 #ifndef PC_TOOLS_SCRIPTCHECKER_WRAPPER_H_
 #define PC_TOOLS_SCRIPTCHECKER_WRAPPER_H_
 
+// What the script engine needs from the rest of XBlast OS
+
+#include <stdbool.h>
+
 #define TRIGGER_XPAD_KEY_A     0
 #define TRIGGER_XPAD_KEY_B     1
 #define TRIGGER_XPAD_KEY_X     2
@@ -15,11 +19,18 @@
 #define TRIGGER_XPAD_KEY_BLACK 4
 #define TRIGGER_XPAD_KEY_WHITE 5
 
-unsigned char cromwellLoop() { return 1; }
-
 struct xLCD {
     unsigned char LineSize;
-} xLCD;
+};
+extern struct xLCD xLCD;
 
+unsigned char      cromwellLoop(void);
+
+// Look at every line once, and report the errors instead of stopping
+#define CHECK_ONLY true
+
+// position is in the trimmed script. Following errors are for that line.
+void checkedLine(int position);
+void scriptError(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
 #endif /* PC_TOOLS_SCRIPTCHECKER_WRAPPER_H_ */

@@ -469,7 +469,7 @@ FlashProgress Flash_SaveXBlastOSSettings(void) {
                 eraseSequenceMethod = EraseSequenceMethod_Sector;
                 eraseBusyCount      = 0;
                 firstEraseTry       = true;
-                chipEraseAllowed    = true;
+                chipEraseAllowed    = getBankSize(FlashBank_OSBank) == flashDevice.flashType.m_dwLengthInBytes; // Only this bank is restored
                 biosBufferSize      = getEraseMethodSize();
 
                 currentFlashOp      = FlashOp_PendingOp;

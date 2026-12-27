@@ -8,6 +8,7 @@
 #include "functionsAccessor.h"
 #include "wrapper.h"
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #else
@@ -20,6 +21,11 @@
 #include "string.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xblastScriptEngine.h"
+
+// Only the PC script checker reports errors. It goes through all the lines once, without following IF, GOTO and END.
+#define CHECK_ONLY false
+#define checkedLine(position)
+#define scriptError(...)
 #endif
 #include "functionsAccessor.h"
 
@@ -187,7 +193,7 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
     } argumentList[5];
 #define MAXINSTRUCTIONLENGTH 100
     char compareBuf[MAXINSTRUCTIONLENGTH]; // 100 character long seems acceptable
-    char tempBuf[MAXINSTRUCTIONLENGTH]; // An argument can be as long as the line
+    char tempBuf[MAXINSTRUCTIONLENGTH];    // An argument can be as long as the line
 
     for (i = 0; i < 5; i++) {
         argumentList[i].exist = false;
@@ -230,22 +236,19 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
     // Parse for labels first
     // Put all found in labelList
     parseFileForLabels(file, fileSize, &labelList);
-    // printf("\n\nTotal labels found : %u", labelList.count);
 
     if (!parseFileForIFStatements(file, fileSize, &ifStatementList)) {
-        // printf("\n\nError in IF/ELSE/ENDIF statement logic!!!!");
         goto endExecution;
     }
-    // printf("\n\nTotal IF/ELSE/ENDIF statements found : %u", ifStatementList.count);
-    // printf("\n\nBegin script execution");
 
     while (stringStopPtr < fileSize && cromwellLoop()) { // We stay in file
         tempCounter = 0;
-        while (file[stringStopPtr] != '\n' && stringStopPtr < fileSize && tempCounter < 100) { // While we don't hit a new line and still in file
+        while (stringStopPtr < fileSize && file[stringStopPtr] != '\n' && tempCounter < 100) { // While we don't hit a new line and still in file
             stringStopPtr++;                                                                   // Move on to next character in file.
             tempCounter += 1;                                                                  // Just a small precaution in case file is not well formatted.
         }
 
+        checkedLine(stringStartPtr);
         if (file[stringStartPtr] == '$') {    // This is a label line
             stringStartPtr = ++stringStopPtr; // Prepare to move on to next line.
             continue;
@@ -253,7 +256,11 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
         // Calculate actual length of line.
         tempCounter = stringStopPtr - stringStartPtr;
         if (tempCounter >= MAXINSTRUCTIONLENGTH) {
-            // Too long...
+            scriptError("Line is too long, the limit is %d characters without the spaces", MAXINSTRUCTIONLENGTH - 1);
+            if (CHECK_ONLY) {
+                stringStartPtr = ++stringStopPtr;
+                continue;
+            }
             goto endExecution;
         }
         // Copy line in compareBuf.
@@ -301,7 +308,9 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                 break;
             }
         }
-        // printf("\n\"%s\"", compareBuf);
+        if (CHECK_ONLY && i == 5 && compareBuf[tempPtr] != '\0') {
+            scriptError("Too many values, the end of the line is ignored");
+        }
 
         // We parsed all 5 possible arguments of a line.
         // Argument 0 contains either a functionCall, a variable declaration or variable itself.
@@ -312,8 +321,40 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                 tempBuf[argEndPtr[i] + 1 - argStartPtr[i]] = '\0';
                 argumentList[i].text                       = NULL;
                 argumentList[i].type                       = decodeArgument(tempBuf, &argumentList[i].value, &argumentList[i].text, &variableList);
+                if (CHECK_ONLY && argumentList[i].type == ARGTYPE_STRING) {
+                    const int  length    = strlen(tempBuf);
+                    // Labels, LED patterns and new variables aren't quoted
+                    const bool takesName = i == 1 && argumentList[0].type == ARGTYPE_FUNCTION &&
+                                           (argumentList[0].value == FUNCTION_GOTO || argumentList[0].value == FUNCTION_LED || argumentList[0].value == FUNCTION_VAR);
+                    if (tempBuf[0] == '\"') {
+                        if (length < 2 || tempBuf[length - 1] != '\"') {
+                            scriptError("Missing \" at the end of the text");
+                        }
+                    } else if (takesName == false) {
+                        scriptError("Unknown %s \"%s\"", i == 0 ? "function or variable" : "variable or operator", tempBuf);
+                    }
+                }
             } else
                 break;
+        }
+
+        if (CHECK_ONLY && argumentList[0].exist) {
+            if (argumentList[0].type == ARGTYPE_NUMERIC || argumentList[0].type == ARGTYPE_OPERATOR) {
+                scriptError("Line doesn't start with a function or a variable");
+            } else if (argumentList[0].type == ARGTYPE_VARIABLE) {
+                // variable = value, variable = value + value, or variable = function
+                if (!argumentList[1].exist || argumentList[1].type != ARGTYPE_OPERATOR || argumentList[1].value != OPTYPE_EQ) {
+                    scriptError("Expected = after the variable");
+                } else if (!argumentList[2].exist || argumentList[2].type == ARGTYPE_OPERATOR) {
+                    scriptError("Expected a value after =");
+                } else if (argumentList[2].type != ARGTYPE_FUNCTION && argumentList[3].exist) {
+                    if (argumentList[3].type != ARGTYPE_OPERATOR || argumentList[3].value < OPTYPE_PLUS || !argumentList[4].exist || argumentList[4].type == ARGTYPE_OPERATOR) {
+                        scriptError("Improper calculation");
+                    } else if ((argumentList[3].value == OPTYPE_DIVIDE || argumentList[3].value == OPTYPE_MOD) && argumentList[4].type == ARGTYPE_NUMERIC && argumentList[4].value == 0) {
+                        scriptError("Division by zero");
+                    }
+                }
+            }
         }
 
         // Reset for new line execution
@@ -326,8 +367,14 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                     switch (argumentList[i].value) {
                     case FUNCTION_IF:
                         if (i > 1 || !argumentList[i + 1].exist || !argumentList[i + 2].exist || !argumentList[i + 3].exist) {
-                            // printf("\nRuntime execution error. Missing argument in IF statement!");
+                            scriptError("Improper IF, expected IF(value == value)");
+                            if (CHECK_ONLY) {
+                                break;
+                            }
                             goto endExecution;
+                        }
+                        if (CHECK_ONLY && (argumentList[i + 2].type != ARGTYPE_OPERATOR || argumentList[i + 2].value > OPTYPE_LOWER_EQ)) {
+                            scriptError("Improper comparison in IF");
                         }
                         ifEntry = ifStatementList.first;
                         for (j = 0; j < ifStatementList.count; j++) {
@@ -342,7 +389,7 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                             goto endExecution;
                         }
                         ifEntry->validAssertion = ifFunction(argumentList[i + 1].value, argumentList[i + 2].value, argumentList[i + 3].value); // Will be 1 if IF condition is valid.
-                        if (!ifEntry->validAssertion) {                                                                                        // Condition in IF statement was not met
+                        if (!CHECK_ONLY && !ifEntry->validAssertion) {                                                                         // Condition in IF statement was not met
                             if (ifEntry->elsePosition != -1) {                                                                                 // There is a ELSE associated with this IF
                                 stringStartPtr = ifEntry->elsePosition;                                                                        // Go there
                             } else {                                                                                                           // If there's not ELSE associated with IF
@@ -356,6 +403,9 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
 
                         break;
                     case FUNCTION_ELSE:
+                        if (CHECK_ONLY) {
+                            break; // Already done by parseFileForIFStatements
+                        }
                         ifEntry = ifStatementList.first;
                         for (j = 0; j < ifStatementList.count; j++) {
                             if (ifEntry->elsePosition == stringStartPtr) {
@@ -374,6 +424,9 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                         }
                         break;
                     case FUNCTION_ENDIF:
+                        if (CHECK_ONLY) {
+                            break; // Already done by parseFileForIFStatements
+                        }
                         ifEntry = ifStatementList.first;
                         if (ifEntry == NULL) {
                             goto endExecution;
@@ -393,8 +446,10 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                             labelEntry = labelList.first;
                             for (j = 0; j < labelList.count; j++) {
                                 if (!strcmp(argumentList[1].text, labelEntry->name)) {
-                                    stringStartPtr = labelEntry->stringPos;
-                                    stringStopPtr  = stringStartPtr;
+                                    if (!CHECK_ONLY) {
+                                        stringStartPtr = labelEntry->stringPos;
+                                        stringStopPtr  = stringStartPtr;
+                                    }
                                     break;
                                 } else {
                                     if (labelEntry->next != NULL) {
@@ -402,56 +457,55 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                                     }
                                 }
                             }
+                            if (j == labelList.count) {
+                                scriptError("Label \"%s\" not found", argumentList[1].text);
+                            }
+                        } else {
+                            scriptError("Improper GOTO, expected GOTO label");
                         }
                         break;
                     case FUNCTION_GPI:
                         if (argumentList[0].type == ARGTYPE_VARIABLE && argumentList[3].exist) {
                             arithAccumulator = gpiFunction((unsigned char)argumentList[3].value);
                             accumulatorInUse = true;
+                        } else {
+                            scriptError("Improper GPI, expected variable = GPI(port)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper GPI function call!");
-                        //}
                         break;
                     case FUNCTION_GPO:
                         if (argumentList[1].exist && argumentList[2].exist) {
                             gpoFunction((unsigned char)argumentList[1].value, (unsigned char)argumentList[2].value);
+                        } else {
+                            scriptError("Improper GPO, expected GPO(port, value)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper GPO function call!");
-                        //}
                         break;
                     case FUNCTION_WAIT:
                         if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
                             waitFunction(argumentList[1].value);
+                        } else {
+                            scriptError("Improper WAIT, expected WAIT(milliseconds)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper WAIT function call!");
-                        //}
                         break;
                     case FUNCTION_BOOT:
                         if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
                             bootFunction((FlashBank)argumentList[1].value);
+                        } else {
+                            scriptError("Improper BOOT, expected BOOT(bank)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper BOOT function call!");
-                        //}
                         break;
                     case FUNCTION_FAN:
                         if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
                             fanFunction((unsigned char)argumentList[1].value);
+                        } else {
+                            scriptError("Improper FAN, expected FAN(speed)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper FAN function call!");
-                        //}
                         break;
                     case FUNCTION_LED:
                         if (argumentList[1].exist && argumentList[1].text != NULL) {
                             ledFunction(argumentList[1].text);
+                        } else {
+                            scriptError("Improper LED, expected LED(\"pattern\")");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper LED function call!");
-                        //}
                         break;
                     case FUNCTION_LCDW:
                         if (argumentList[1].exist && argumentList[2].exist && argumentList[2].text != NULL && argumentList[2].type == ARGTYPE_STRING) {
@@ -459,18 +513,16 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                                 lcdPrintFunction((unsigned char)argumentList[1].value, argumentList[2].text, argumentList[3].value);
                             else
                                 lcdPrintFunction((unsigned char)argumentList[1].value, argumentList[2].text, xLCD.LineSize);
+                        } else {
+                            scriptError("Improper LCDW, expected LCDW(line, \"text\") or LCDW(line, \"text\", length)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper LCDW function call!");
-                        //}
                         break;
                     case FUNCTION_LCDC:
                         if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
                             lcdClearLineFunction((unsigned char)argumentList[1].value);
+                        } else {
+                            scriptError("Improper LCDC, expected LCDC(line)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper LCDC function call!");
-                        //}
                         break;
                     case FUNCTION_LCDR:
                         lcdResetFunction();
@@ -478,46 +530,50 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                     case FUNCTION_LCDB:
                         if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
                             lcdBacklightFunction((unsigned char)argumentList[1].value);
+                        } else {
+                            scriptError("Improper LCDB, expected LCDB(value)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper LCDB function call!");
-                        //}
                         break;
                     case FUNCTION_LCDP:
                         if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
                             lcdPowerFunction((unsigned char)argumentList[1].value);
+                        } else {
+                            scriptError("Improper LCDP, expected LCDP(value)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper LCDP function call!");
-                        //}
                         break;
                     case FUNCTION_VAR:
                         if (i == 0 && argumentList[1].exist && argumentList[1].text != NULL) {
                             if (argumentList[3].exist) {
                                 variableFunction(argumentList[1].text, argumentList[3].value, &variableList, false);
-                                // printf("\nNew variable: %s = %u", argumentList[1].text, argumentList[3].value);
                             } else {
                                 variableFunction(argumentList[1].text, 0, &variableList, false);
-                                // printf("\nNew variable: %s, no init value", argumentList[1].text);
                             }
                         } else {
-                            // printf("\nRuntime execution error. Improper variable declaration!");
+                            scriptError("Improper VAR, expected VAR name or VAR name = value");
+                            if (CHECK_ONLY) {
+                                break;
+                            }
                             goto endExecution;
+                        }
+                        if (CHECK_ONLY && argumentList[2].exist &&
+                            (argumentList[2].type != ARGTYPE_OPERATOR || argumentList[2].value != OPTYPE_EQ || !argumentList[3].exist || argumentList[3].type == ARGTYPE_OPERATOR || argumentList[4].exist)) {
+                            scriptError("Improper VAR, expected VAR name or VAR name = value");
                         }
                         break;
                     case FUNCTION_SPIR:
                         if (argumentList[0].type == ARGTYPE_VARIABLE && argumentList[1].exist) {
                             arithAccumulator = SPIRead();
                             accumulatorInUse = true;
+                        } else {
+                            scriptError("Improper SPIR, expected variable = SPIR()");
                         }
                         break;
                     case FUNCTION_SPIW:
                         if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
                             SPIWrite((unsigned char)argumentList[1].value);
+                        } else {
+                            scriptError("Improper SPIW, expected SPIW(value)");
                         }
-                        // else{
-                        // printf("\nRuntime execution error. Improper LCDP function call!");
-                        //}
                         break;
                     case FUNCTION_XPAD:
                         if (argumentList[0].type == ARGTYPE_VARIABLE && argumentList[1].exist) {
@@ -535,93 +591,61 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                                 arithAccumulator = XPADRead(argumentList[3].value);
                             } else {
                                 arithAccumulator = 0;
+                                if (argumentList[3].type != ARGTYPE_VARIABLE) {
+                                    scriptError("Improper XPAD, expected a button such as xpadA");
+                                }
                             }
+                        } else {
+                            scriptError("Improper XPAD, expected variable = XPAD() or variable = XPAD(button)");
                         }
                         break;
                     case FUNCTION_END:
-                        // printf("\nEND function. Ending script execution gracefully.");
+                        if (CHECK_ONLY) {
+                            break;
+                        }
                         goto endExecution;
                         break;
                     default:
-                        // printf("\nUnknown function call. Halting!");
                         goto endExecution;
                         break;
                     }
 
                 } else { // Is not a function call
-                    if (argumentList[i].type == ARGTYPE_VARIABLE) {
-                        if (i == 0) {                                                                                                 // Assignation to variable
-                            if (accumulatorInUse && argumentList[1].type == ARGTYPE_OPERATOR && argumentList[1].value == OPTYPE_EQ) { // There's something to put in it.
-                                argumentList[0].value = arithAccumulator;
-                                // Update variable content here.
-                                if (!updateVariable(argumentList[0].text, argumentList[0].value, &variableList)) {
-                                    // printf("\nRuntime execution error. Undeclared variable");
-                                    goto endExecution;
-                                }
-                                // printf("\n%s = %u", argumentList[0].text, argumentList[0].value);
-                            }
-                        } else { // Not variable assignation.
-                            if (accumulatorInUse) {
-                                switch (arithOpInLine) {
-                                case OPTYPE_PLUS:
-                                    arithAccumulator += argumentList[i].value;
-                                    break;
-                                case OPTYPE_MINUS:
-                                    arithAccumulator = argumentList[i].value - arithAccumulator;
-                                    break;
-                                case OPTYPE_MULT:
-                                    arithAccumulator *= argumentList[i].value;
-                                    break;
-                                case OPTYPE_DIVIDE:
-                                    if (arithAccumulator == 0) { // The CPU exception would hang the console
-                                        goto endExecution;
-                                    }
-                                    arithAccumulator = argumentList[i].value / arithAccumulator;
-                                    break;
-                                case OPTYPE_MOD:
-                                    if (arithAccumulator == 0) {
-                                        goto endExecution;
-                                    }
-                                    arithAccumulator = argumentList[i].value % arithAccumulator;
-                                    break;
-                                case OPTYPE_SHIFTUP:
-                                    arithAccumulator = argumentList[i].value << arithAccumulator;
-                                    break;
-                                case OPTYPE_SHIFTDOWN:
-                                    arithAccumulator = argumentList[i].value >> arithAccumulator;
-                                    break;
-                                default: // Accumulator was already used but no arithmetic operator was specified
-                                         // printf("\nRuntime execution error. Error in arithmetic operation syntax.");
-                                         // goto endExecution;
-                                    break;
-                                }
-                            } else {
-                                arithAccumulator = argumentList[i].value;
-                                accumulatorInUse = true;
+                    if (i == 0 && argumentList[i].type == ARGTYPE_VARIABLE) {
+                        // Assignation to variable
+                        if (accumulatorInUse && argumentList[1].type == ARGTYPE_OPERATOR && argumentList[1].value == OPTYPE_EQ) { // There's something to put in it.
+                            argumentList[0].value = arithAccumulator;
+                            // Update variable content here.
+                            if (!updateVariable(argumentList[0].text, argumentList[0].value, &variableList)) {
+                                goto endExecution;
                             }
                         }
-                    } else if (argumentList[i].type == ARGTYPE_OPERATOR) {
-                        arithOpInLine = argumentList[i].value;
-                    } else if (argumentList[i].type == ARGTYPE_NUMERIC) {
+                    } else if (argumentList[i].type == ARGTYPE_VARIABLE || argumentList[i].type == ARGTYPE_NUMERIC) { // From right to left, the accumulator has what is on the right
                         if (accumulatorInUse) {
                             switch (arithOpInLine) {
                             case OPTYPE_PLUS:
                                 arithAccumulator += argumentList[i].value;
                                 break;
                             case OPTYPE_MINUS:
-                                arithAccumulator -= argumentList[i].value;
+                                arithAccumulator = argumentList[i].value - arithAccumulator;
                                 break;
                             case OPTYPE_MULT:
                                 arithAccumulator *= argumentList[i].value;
                                 break;
                             case OPTYPE_DIVIDE:
-                                if (argumentList[i].value == 0) {
+                                if (arithAccumulator == 0) { // The CPU exception would hang the console
+                                    if (CHECK_ONLY) {
+                                        break;
+                                    }
                                     goto endExecution;
                                 }
-                                arithAccumulator /= argumentList[i].value;
+                                arithAccumulator = argumentList[i].value / arithAccumulator;
                                 break;
                             case OPTYPE_MOD:
                                 if (arithAccumulator == 0) {
+                                    if (CHECK_ONLY) {
+                                        break;
+                                    }
                                     goto endExecution;
                                 }
                                 arithAccumulator = argumentList[i].value % arithAccumulator;
@@ -633,14 +657,14 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
                                 arithAccumulator = argumentList[i].value >> arithAccumulator;
                                 break;
                             default: // Accumulator was already used but no arithmetic operator was specified
-                                     // printf("\nRuntime execution error. Error in arithmetic operation syntax.");
-                                     // goto endExecution;
                                 break;
                             }
                         } else {
                             arithAccumulator = argumentList[i].value;
                             accumulatorInUse = true;
                         }
+                    } else if (argumentList[i].type == ARGTYPE_OPERATOR) {
+                        arithOpInLine = argumentList[i].value;
                     }
                 }
             }
@@ -760,9 +784,10 @@ void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *
     int  stringStartPtr = 0, stringStopPtr = 0, lineLength;
     char compareBuf[100];
     while (stringStopPtr < fileSize) {                                    // We stay in file
-        while (file[stringStopPtr] != '\n' && stringStopPtr < fileSize) { // While we don't hit a new line and still in file
+        while (stringStopPtr < fileSize && file[stringStopPtr] != '\n') { // While we don't hit a new line and still in file
             stringStopPtr++;                                              // Move on to next character in file.
         }
+        checkedLine(stringStartPtr);
         if (file[stringStartPtr] == '$') { // Label identifier detected
             // stringStartPtr is now a beginning of the line and stringStopPtr is at the end of it.
             // Copy line in compareBuf.
@@ -789,9 +814,10 @@ bool parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifSta
     char              compareBuf[7]; // 6 characters + terminator
     ifStatementEntry *newEntry;
     while (stringStopPtr < fileSize) {                                    // We stay in file
-        while (file[stringStopPtr] != '\n' && stringStopPtr < fileSize) { // While we don't hit a new line and still in file
+        while (stringStopPtr < fileSize && file[stringStopPtr] != '\n') { // While we don't hit a new line and still in file
             stringStopPtr++;                                              // Move on to next character in file.
         }
+        checkedLine(stringStartPtr);
         stringTempPtr = stringStartPtr;
         while (file[stringTempPtr] != '(' && file[stringTempPtr] != '\n' && file[stringTempPtr] != '\0' && stringTempPtr < (stringStartPtr + 6))
             stringTempPtr += 1;
@@ -820,32 +846,44 @@ bool parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifSta
                 ifStatementList->count += 1;
                 ifStatementList->last = newEntry;
             } else if (!strcmp(compareBuf, "ELSE")) {
-                if (ifStatementList->last == NULL) { // Lonesome ELSE statement that isn't linked to any IF statement
-                    return false;                    // error.
-                }
                 newEntry = ifStatementList->last;
-                while (newEntry->previous != NULL && newEntry->elsePosition != -1) {
+                // Same IF as the next ENDIF
+                while (newEntry != NULL && newEntry->endifPosition != -1) {
                     newEntry = newEntry->previous;
                 }
-                if (newEntry->elsePosition == -1) // Last sanity check
-                    newEntry->elsePosition = stringStopPtr;
-                else
+                if (newEntry == NULL || newEntry->elsePosition != -1) { // Lonesome ELSE statement that isn't linked to any IF statement
+                    scriptError("ELSE without IF");
+                    if (CHECK_ONLY) {
+                        continue;
+                    }
                     return false;
+                }
+                newEntry->elsePosition = stringStopPtr;
             } else if (!strcmp(compareBuf, "ENDIF")) {
-                if (ifStatementList->last == NULL) { // Lonesome ELSE statement that isn't linked to any IF statement
-                    return false;                    // error.
-                }
                 newEntry = ifStatementList->last;
-                while (newEntry->previous != NULL && newEntry->endifPosition != -1) {
+                while (newEntry != NULL && newEntry->endifPosition != -1) {
                     newEntry = newEntry->previous;
                 }
-                if (newEntry->endifPosition == -1) // Last sanity check
-                    newEntry->endifPosition = stringStopPtr;
-                else
+                if (newEntry == NULL) { // Lonesome ENDIF statement that isn't linked to any IF statement
+                    scriptError("ENDIF without IF");
+                    if (CHECK_ONLY) {
+                        continue;
+                    }
                     return false;
+                }
+                newEntry->endifPosition = stringStopPtr;
             }
         } else
             stringStartPtr = ++stringStopPtr; // Prepare to move on to next line.
+    }
+
+    if (CHECK_ONLY) {
+        for (newEntry = ifStatementList->first; newEntry != NULL; newEntry = newEntry->next) {
+            if (newEntry->endifPosition == -1) {
+                checkedLine(newEntry->ifPosition - 1);
+                scriptError("IF without ENDIF");
+            }
+        }
     }
     return true;
 }
@@ -873,7 +911,16 @@ void addNewLabel(struct _labelList *labelList, char *compareBuf, int position) {
 
         labelList->last                  = newLabelEntry;
         labelList->count += 1;
-        // printf("\nNew label found in script.\n  Name : %s\n  Points to : %u", newLabelEntry->name, newLabelEntry->stringPos);
+
+        if (CHECK_ONLY) {
+            for (labelEntry *other = labelList->first; other != newLabelEntry; other = other->next) {
+                if (!strcmp(other->name, newLabelEntry->name)) {
+                    scriptError("Label \"%s\" already exists, GOTO goes to the first one", other->name);
+                }
+            }
+        }
+    } else {
+        scriptError("Label without a name");
     }
 }
 
@@ -930,6 +977,11 @@ bool checkEndOfArgument(char *compareBuf, int position) {
         if ((compareBuf[position - 2] == '>' && compareBuf[position - 1] == '>') || (compareBuf[position - 2] == '<' && compareBuf[position - 1] == '<'))
             return false;
     }
+
+    // Minus sign of a number, when there is nothing to subtract from
+    if (position >= 2 && compareBuf[position - 1] == '-' && compareBuf[position] >= '0' && compareBuf[position] <= '9' &&
+        strchr("=<>+-*/%(,", compareBuf[position - 2]) != NULL)
+        return true;
 
     // Cases where there is not space between operator and following argument
     if (position >= 1) {
@@ -1122,12 +1174,12 @@ int trimScript(unsigned char **file, unsigned int fileSize) {
 
 
     while (stringStopPtr < fileSize) {                                       // We stay in file
-        while ((*file)[stringStopPtr] != '\n' && stringStopPtr < fileSize) { // While we don't hit a new line and still in file
+        while (stringStopPtr < fileSize && (*file)[stringStopPtr] != '\n') { // While we don't hit a new line and still in file
             stringStopPtr++;                                                 // Move on to next character in file.
         }
-        while (((*file)[stringStartPtr] == ' ' || (*file)[stringStartPtr] == '\t') && stringStartPtr < stringStopPtr) // Skip leading spaces for indentation;
+        while (stringStartPtr < stringStopPtr && ((*file)[stringStartPtr] == ' ' || (*file)[stringStartPtr] == '\t')) // Skip leading spaces for indentation;
             stringStartPtr++;
-        if ((*file)[stringStartPtr] == '#' || stringStartPtr == stringStopPtr) { // This is a comment or empty line
+        if (stringStartPtr == stringStopPtr || (*file)[stringStartPtr] == '#') { // This is a comment or empty line
 
             stringStartPtr = ++stringStopPtr; // Prepare to move on to next line.
             continue;

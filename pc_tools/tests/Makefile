@@ -1,0 +1,61 @@
+# Runs parts of the firmware on the PC, against a fake Xbox. Use "make test" from the main folder.
+# DEBUG=1 and the other options of the main Makefile are used here too.
+
+# A folder for each set of options
+BUILD := $(TOPDIR)/obj/tests-$(shell echo '$(CFLAGS)' | cksum | cut -d' ' -f1)
+
+TESTS := tests fakes fakeFlash testCrypto testEeprom testFatx testFiles testFlash testMenus testScripts testSettings
+
+# The code to test
+FIRMWARE := \
+	BootFATX BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf cromString string sortHelpers strtol \
+	FlashDriver FlashHelpers HardwareIdentifier xblastScriptEngine \
+	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
+	TextMenu DumpFile FileBrowser \
+	BankSelectMenuInit CDMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
+	ModchipMenuInit NetworkMenuInit ResetMenuInit SystemMenuInit TextMenuInit ToolsMenuInit \
+	UncommittedChangesMenuInit VideoMenuInit XBlastScriptMenuInit \
+	EepromEditMenuActions FlashMenuActions MenuActions ModchipMenuActions NetworkMenuActions \
+	SystemMenuActions ToolsMenuActions UncommittedChangesMenuActions XBlastScriptMenuActions
+
+vpath %.c $(sort $(dir $(shell find $(addprefix $(TOPDIR)/,drivers fs lib menu xblast) -name '*.c')))
+
+# Replaced by the __wrap_ functions of fakes.c, even though the original is in a file that's being tested.
+WRAP := TextMenu printk runScript getMotherboardRevision isTSOPSplitCapable
+
+# Finds buffer overruns, use after free and double free. The firmware doesn't free its main menus, so leaks are ignored.
+SANITIZE := -fsanitize=address
+TEST_CFLAGS := $(CFLAGS) $(SANITIZE) -g -fno-omit-frame-pointer
+
+OBJECTS := $(patsubst %,$(BUILD)/%.o,$(TESTS) $(FIRMWARE) host)
+LINK     = $(CC) -m32 -no-pie $(SANITIZE) $(patsubst %,-Wl$(comma)--wrap=%,$(WRAP)) $(OBJECTS)
+comma   := ,
+
+run: $(BUILD)/tests
+	ASAN_OPTIONS=detect_leaks=0 $<
+
+$(BUILD)/tests: $(OBJECTS) $(BUILD)/missing.o
+	@$(LINK) $(BUILD)/missing.o -o $@
+
+# Everything else the firmware refers to, mostly drivers. Calling one of these ends the test with its name.
+$(BUILD)/missing.c: $(OBJECTS)
+	@echo '#include "$(CURDIR)/host.h"' > $@
+	@$(LINK) -o /dev/null 2>&1 | sed -n "s/.*undefined reference to [\`']\([A-Za-z0-9_]*\)'.*/\1/p" | sort -u | \
+		sed 's/.*/void &(void) { hostMissing("&"); }/' >> $@
+
+$(BUILD)/missing.o: $(BUILD)/missing.c
+	@$(CC) -m32 -fno-pie -fno-builtin -w -c $< -o $@
+
+# Uses the headers of the PC, not the ones of the firmware
+$(BUILD)/host.o: host.c host.h Makefile | $(BUILD)
+	@$(CC) -m32 -fno-pie -O1 -g -Wall -Werror $(SANITIZE) -c $< -o $@
+
+$(BUILD)/%.o: %.c Makefile | $(BUILD)
+	@$(CC) $(TEST_CFLAGS) -MMD -c $< -o $@
+
+$(BUILD):
+	@mkdir -p $@
+
+.PHONY: run
+
+-include $(wildcard $(BUILD)/*.d)
