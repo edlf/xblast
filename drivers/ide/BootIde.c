@@ -345,6 +345,22 @@ static unsigned char getCableConductors(const unsigned short *drive_info) {
     return 0;
 }
 
+// Word 106: bits 15:14 = 01 means the word is valid. Drives that don't have it use 512 bytes sectors.
+static void readSectorSizes(tsHarddiskInfo *info, const unsigned short *drive_info) {
+    const unsigned short sizeInfo = drive_info[106];
+    const bool           isValid  = (sizeInfo & 0xc000) == 0x4000;
+
+    info->m_dwLogicalSectorSize   = 512;
+    if (isValid && (sizeInfo & (1 << 12))) { // Logical sectors longer than 512 bytes, words 117-118 have the size in words
+        info->m_dwLogicalSectorSize = (drive_info[117] | ((unsigned int)drive_info[118] << 16)) * 2;
+    }
+
+    info->m_dwPhysicalSectorSize = info->m_dwLogicalSectorSize;
+    if (isValid && (sizeInfo & (1 << 13))) { // 2^(bits 3:0) logical sectors per physical sector
+        info->m_dwPhysicalSectorSize <<= sizeInfo & 0x000f;
+    }
+}
+
 // Both drives share the cable. If they disagree, trust the one that detected 80 conductors, like Linux does.
 static unsigned char getSharedCableConductors(unsigned char master, unsigned char slave) {
     return master > slave ? master : slave;
@@ -430,6 +446,7 @@ int BootIdeDriveInit(unsigned uIoBase, const int nIndexDrive) {
     tsaHarddiskInfo[nIndexDrive].m_wCountSectorsPerTrack = drive_info[6];
     tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal   = *((unsigned int *)&(drive_info[60])); // 28 bit sector
     tsaHarddiskInfo[nIndexDrive].m_wAtaRevisionSupported = drive_info[88];
+    readSectorSizes(&tsaHarddiskInfo[nIndexDrive], drive_info);
     tsaHarddiskInfo[nIndexDrive].m_fSATA                 = isSATADrive(drive_info);
     tsaHarddiskInfo[nIndexDrive].m_bCableConductors      = getCableConductors(drive_info);
     debugSPIPrint(DEBUG_IDE_DRIVER, "Cable detection: word 93=%04X, word 76=%04X, conductors=%u\n", drive_info[93], drive_info[76], tsaHarddiskInfo[nIndexDrive].m_bCableConductors);

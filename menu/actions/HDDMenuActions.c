@@ -323,6 +323,7 @@ void DisplayHDDInfo(void *driveId) {
     printk("\n           Firmware : %s", tsaHarddiskInfo[nIndexDrive].m_szFirmware);
     printk("\n           Capacity : %uGB", (unsigned int)(tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal / (2 * 1024 * 1024))); // In GB
     printk("\n           Sectors : %u ", (unsigned int)tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal);
+    printk("\n           Sector size : %u logical, %u physical", tsaHarddiskInfo[nIndexDrive].m_dwLogicalSectorSize, tsaHarddiskInfo[nIndexDrive].m_dwPhysicalSectorSize);
     if (tsaHarddiskInfo[nIndexDrive].m_bCableConductors != 0) {
         printk("\n           # conductors : %u ", tsaHarddiskInfo[nIndexDrive].m_bCableConductors);
     } else {

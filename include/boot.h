@@ -97,6 +97,8 @@ typedef struct tsHarddiskInfo {  // this is the retained knowledge about an IDE 
     unsigned short m_wCountCylinders;
     unsigned short m_wCountSectorsPerTrack;
     uint64_t m_dwCountSectorsTotal; /* total */
+    unsigned int m_dwLogicalSectorSize;   // In bytes
+    unsigned int m_dwPhysicalSectorSize;  // In bytes
     unsigned char m_bLbaMode;    /* am i lba (0x40) or chs (0x00) */
     unsigned char m_szIdentityModelNumber[40];
     unsigned char term_space_1[2];
