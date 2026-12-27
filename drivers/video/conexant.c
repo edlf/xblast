@@ -379,7 +379,7 @@ int conexant_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
         switch (mode->av_type) {
         case AV_COMPOSITE:
         case AV_SVIDEO:
-            regs[ADR(0x2e)] |= 0x00; // RGB2YPRPB = 0
+            regs[ADR(0xc6)] = 0x9C;  // IN_MODE = 24 bit YUV multiplexed, same gains as RGB per datasheet appendix C
             regs[ADR(0x6c)] = 0x46;  // FLD_MODE = 10, EACTIVE = 1, EN_SCART = 0, EN_REG_RD = 1
             regs[ADR(0x5a)] = 0x00;  // Y_OFF (Brightness)
             regs[ADR(0xa4)] = 0xe5;  // SYNC_AMP

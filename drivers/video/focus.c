@@ -75,10 +75,9 @@ int focus_calc_hdtv_mode(
     /* HDTV Hor start */
     regs[0xb8] = 0xbe;
 
-    /* Set up video mode to HDTV, progressive */
-    regs[0x92] = 0x1a;
-    /* Enable YUV matrix bypass */
-    regs[0x92] |= 0x4;
+    /* Set up video mode to HDTV, progressive, YUV input. With the matrix bypass bit (0x93 bit 6)
+     * set by the defaults this gives 0x483e, which is what a retail 1.4 uses for 480p */
+    regs[0x92] = 0x3e;
 
     switch (hdtv_mode) {
     case HDTV_480p:
@@ -251,11 +250,11 @@ int focus_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
         b          = (regs[0x92] &= ~0x04);
         regs[0x92] = (b |= 0x01);
         /* disable YUV matrix bypass */
-        regs[0x93] &= ~0x4;
+        regs[0x93] &= ~0x40;
     } else {
         regs[0x92] |= 0x04;
         /* enable YUV matrix bypass */
-        regs[0x93] |= 0x4;
+        regs[0x93] |= 0x40;
     }
 
     /* Colour scaling */

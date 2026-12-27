@@ -98,11 +98,14 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
     RIVA_HW_INST     riva;
     struct riva_regs newmode;
     int              encoder_ok = 0;
+    bool             rgb_output;
     unsigned int     i          = 0;
     GPU_PARAMETER    gpu;
     xbox_video_mode  encoder_mode;
 
-    tv_encoding = DetectVideoStd();
+    newmode.encoder_regs = NULL; // Freed at the end, even when the encoder doesn't support the mode
+
+    tv_encoding          = DetectVideoStd();
     debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Standard:%s\n", tv_encoding == TV_ENC_NTSC ? "NTSC" : "PAL");
     DetectVideoEncoder();
     debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Encoder: %s\n", VideoEncoderName());
@@ -180,8 +183,12 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
         MMIO_H_OUT32(riva.PRAMDAC, 0, 0x880, 0);
     }
 
+    // RGB is used for SCART, VGA and for Frosty's VGA mod, which plugs in as an HDTV cable
+    rgb_output = (av_type == AV_SCART_RGB) || (av_type == AV_VGA_SOG) || (av_type == AV_VGA) ||
+                 ((av_type == AV_HDTV) && LPCmodSettings.OSsettings.enableVGA);
+
     // Set GPU to YUV for non RGB modes or if the encoder is Xcalibur
-    if (((av_type != AV_SCART_RGB) && (av_type != AV_VGA_SOG) && (av_type != AV_VGA)) || video_encoder == ENCODER_XCALIBUR) {
+    if (!rgb_output || video_encoder == ENCODER_XCALIBUR) {
         MMIO_H_OUT32(riva.PRAMDAC, 0, 0x630, 0x2);
         MMIO_H_OUT32(riva.PRAMDAC, 0, 0x84c, 0x00801080);
         MMIO_H_OUT32(riva.PRAMDAC, 0, 0x8c4, 0x40801080);
@@ -224,15 +231,10 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
              *  the HDTV api doesn't allow for it right now. */
             gpu.nvhtotal = 779;
             gpu.nvvtotal = 524;
-        } else if (video_encoder == ENCODER_CONEXANT) {
+        } else {
             /* 480p is 858x525, the GPU registers take total - 1 */
             gpu.nvhtotal = 858 - 1;
             gpu.nvvtotal = 525 - 1;
-        } else {
-            /* HDTV uses hardcoded settings for these - these are the
-             * correct ones for 480p */
-            gpu.nvhtotal = 858;
-            gpu.nvvtotal = 525;
         }
 
         gpu.xres         = pvmode->width;
