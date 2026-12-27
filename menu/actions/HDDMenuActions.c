@@ -323,7 +323,11 @@ void DisplayHDDInfo(void *driveId) {
     printk("\n           Firmware : %s", tsaHarddiskInfo[nIndexDrive].m_szFirmware);
     printk("\n           Capacity : %uGB", (unsigned int)(tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal / (2 * 1024 * 1024))); // In GB
     printk("\n           Sectors : %u ", (unsigned int)tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal);
-    printk("\n           # conductors : %u ", tsaHarddiskInfo[nIndexDrive].m_bCableConductors);
+    if (tsaHarddiskInfo[nIndexDrive].m_bCableConductors != 0) {
+        printk("\n           # conductors : %u ", tsaHarddiskInfo[nIndexDrive].m_bCableConductors);
+    } else {
+        printk("\n           # conductors : Unknown");
+    }
     printk("\n           Lock Status : %s ", ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0002) == 0x0002) ? "Locked" : "Unlocked");
 
     UIFooter();

@@ -327,6 +327,26 @@ int BootIdeIssueAtapiPacketCommandAndPacket(const int nDriveIndex, unsigned char
 /* -------------------------------------------------------------------------------- */
 
 
+// Number of conductors of the IDE cable according to one drive: 40, 80 or 0 if the drive can't tell.
+static unsigned char getCableConductors(const unsigned short *drive_info) {
+    const bool isSATA = drive_info[76] != 0x0000 && drive_info[76] != 0xffff; // SATA capabilities, unused on IDE drives
+
+    // Word 93: bits 15:14 = 01 means the word is valid, bit 13 = 1 means 80-conductor cable detected.
+    if ((drive_info[93] & 0xe000) == 0x6000) {
+        return 80;
+    }
+    // A SATA drive behind an adapter isn't connected to the IDE cable, so it can't know that it has 40 conductors.
+    if ((drive_info[93] & 0xe000) == 0x4000 && !isSATA) {
+        return 40;
+    }
+    return 0;
+}
+
+// Both drives share the cable. If they disagree, trust the one that detected 80 conductors, like Linux does.
+static unsigned char getSharedCableConductors(unsigned char master, unsigned char slave) {
+    return master > slave ? master : slave;
+}
+
 /////////////////////////////////////////////////
 // BootIdeDriveInit
 //
@@ -407,6 +427,8 @@ int BootIdeDriveInit(unsigned uIoBase, const int nIndexDrive) {
     tsaHarddiskInfo[nIndexDrive].m_wCountSectorsPerTrack = drive_info[6];
     tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal   = *((unsigned int *)&(drive_info[60])); // 28 bit sector
     tsaHarddiskInfo[nIndexDrive].m_wAtaRevisionSupported = drive_info[88];
+    tsaHarddiskInfo[nIndexDrive].m_bCableConductors      = getCableConductors(drive_info);
+    debugSPIPrint(DEBUG_IDE_DRIVER, "Cable detection: word 93=%04X, word 76=%04X, conductors=%u\n", drive_info[93], drive_info[76], tsaHarddiskInfo[nIndexDrive].m_bCableConductors);
 
 
     VIDEO_ATTR                                           = 0xffc8c8c8;
@@ -882,10 +904,8 @@ int BootIdeInit(void) {
     memset(&tsaHarddiskInfo[0], 0x00, sizeof(struct tsHarddiskInfo));
     memset(&tsaHarddiskInfo[1], 0x00, sizeof(struct tsHarddiskInfo));
 
-    tsaHarddiskInfo[0].m_bCableConductors = 40;
-    tsaHarddiskInfo[1].m_bCableConductors = 40;
-    tsaHarddiskInfo[0].m_fDMAInit         = 0; // DMA not initialized yet.
-    tsaHarddiskInfo[1].m_fDMAInit         = 0;
+    tsaHarddiskInfo[0].m_fDMAInit = 0; // DMA not initialized yet.
+    tsaHarddiskInfo[1].m_fDMAInit = 0;
     IoOutputByte(0xff60 + 0, 0x00); // stop bus mastering
     IoOutputByte(0xff60 + 2, 0x62); // DMA possible for both drives
     // Init both master and slave
@@ -895,35 +915,20 @@ int BootIdeInit(void) {
     debugSPIPrint(DEBUG_IDE_DRIVER, "IDE init for Slave drive\n");
     BootIdeDriveInit(IDE_BASE1, 1);
 
-    if (tsaHarddiskInfo[0].m_fDriveExists && !tsaHarddiskInfo[0].m_fAtapi) {
-        unsigned int       uIoBase = tsaHarddiskInfo[0].m_fwPortBase;
-        tsIdeCommandParams tsicp   = IDE_DEFAULT_COMMAND;
-
-        tsicp.m_bDrivehead         = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(0);
-        IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
-
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Reading IDE cable information through Master drive\n");
-        if (!BootIdeIssueAtaCommand(uIoBase, IDE_CMD_IDENTIFY, &tsicp, false)) {
-            unsigned short waBuffer[256];
-            BootIdeWaitDataReady(uIoBase);
-            debugSPIPrint(DEBUG_IDE_DRIVER, "Read data back from Master drive\n");
-            if (!BootIdeReadData(uIoBase, (unsigned char *)&waBuffer[0], IDE_SECTOR_SIZE)) {
-                // Word 93: bits 15:14 = 01 means the word is valid, bit 13 = 1 means 80-conductor cable detected.
-                if ((waBuffer[93] & 0xe000) == 0x6000) {
-                    debugSPIPrint(DEBUG_IDE_DRIVER, "Detected 80-conductors IDE cable\n");
-                    tsaHarddiskInfo[0].m_bCableConductors = 80;
-                }
-
-            } else {
-                debugSPIPrint(DEBUG_IDE_DRIVER, "Error getting data from IDENTIFY command\n");
-            }
-        }
+    if (tsaHarddiskInfo[0].m_fDriveExists) {
+        // Go back to the master. If there's no slave, leaving it selected makes the next command fail.
+        IoOutputByte(IDE_REG_DRIVEHEAD(IDE_BASE1), IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(0));
     }
 
-    if (tsaHarddiskInfo[0].m_bCableConductors == 40) {
+    const unsigned char conductors        = getSharedCableConductors(tsaHarddiskInfo[0].m_bCableConductors, tsaHarddiskInfo[1].m_bCableConductors);
+    tsaHarddiskInfo[0].m_bCableConductors = conductors;
+    tsaHarddiskInfo[1].m_bCableConductors = conductors;
+    debugSPIPrint(DEBUG_IDE_DRIVER, "IDE cable conductors: %u (0 = unknown)\n", conductors);
+
+    if (conductors != 80) {
 #ifndef SILENT_MODE
         printk("UDMA2\n");
-        debugSPIPrint(DEBUG_IDE_DRIVER, "IDE cable limits UDMA support to UDMA2.\n");
+        debugSPIPrint(DEBUG_IDE_DRIVER, "No 80-conductors IDE cable detected, UDMA support limited to UDMA2.\n");
 #endif
     } else {
         int nAta = 0;

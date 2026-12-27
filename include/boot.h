@@ -107,7 +107,7 @@ typedef struct tsHarddiskInfo {  // this is the retained knowledge about an IDE 
     unsigned char m_fDriveExists;
     unsigned char m_fAtapi;  // true if a CDROM, etc
     enumDriveType m_enumDriveType;
-    unsigned char m_bCableConductors;  // valid for device 0 if present
+    unsigned char m_bCableConductors;  // 40, 80 or 0 if unknown. Same for both devices, they share the cable
     unsigned short m_wAtaRevisionSupported;
     unsigned char s_length;
     unsigned char m_length;
