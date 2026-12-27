@@ -2,6 +2,7 @@
 #include "BootFATX.h"
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
+#include "FlashUi.h"
 #include "boot.h"
 #include "config.h"
 #include "fakeFlash.h"
@@ -14,6 +15,9 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 
 #define KB 1024
+
+// The original. The other tests only check what gets flashed.
+void                 __real_FlashFileFromBuffer(unsigned char *buffer, unsigned int size, bool askConfirm);
 
 static unsigned char image[1024 * KB];
 static unsigned char before[1024 * KB];
@@ -148,6 +152,106 @@ static void testFlashFailures(void) {
     CHECK(finish() == FlashErrorcodes_WriteProtect);
 }
 
+static void flashOnScreen(void) {
+    clearScreen();
+    currentFlashBank = FlashBank_256Bank;
+    __real_FlashFileFromBuffer(image, 256 * KB, true);
+}
+
+static void testErrorScreen(void) {
+    startTest("Flash: errors on screen, with what the chip reports");
+    resetWithFlash(SYSCON_ID_V1);
+    makeOSImage(150 * KB);
+    image[0]       = 0x09; // Start of a real BIOS
+    image[3]       = 0xFF;
+
+    flash.is28xxx  = true;
+    flash.hasNoVpp = true;
+    flashOnScreen();
+    CHECK(contains(screen, "Erasing failed, please reflash.\n           This chip requires +5V on pin 11 (Vpp)."));
+
+    // Also when saving settings, over older ones
+    flash.hasNoVpp = false;
+    memcpy(&flashMemory[BANKOS_START], image, 256 * KB);
+    LPCmodSettings.OSsettings.fanSpeed = 50;
+    CHECK(SaveXBlastOSSettings());
+    flash.hasNoVpp                     = true;
+    LPCmodSettings.OSsettings.fanSpeed = 60;
+    clearScreen();
+    CHECK(SaveXBlastOSSettings() == false);
+    CHECK(contains(screen, "Erasing failed") && contains(screen, "+5V on pin 11"));
+
+    // Not the previous error
+    flash.hasNoVpp   = false;
+    flash.brokenByte = BANK256_START + 1000;
+    flashOnScreen();
+    CHECK(contains(screen, "Verification failed, please reflash.\n           Chip status: 0x90") && contains(screen, "+5V") == false);
+
+    flash.hasNoVpp   = true;
+    flash.brokenByte = -1;
+    memset(&flashMemory[BANK256_START], 0x25, 256 * KB);
+    flashOnScreen();
+    CHECK(contains(screen, "+5V"));
+    flash.isWriteProtected = true;
+    flashOnScreen();
+    CHECK(contains(screen, "Unknown flash device.") && contains(screen, "+5V") == false);
+
+    resetWithFlash(SYSCON_ID_V1);
+    flashOnScreen();
+    CHECK(contains(screen, "Flashing successful!!!") && contains(screen, "failed") == false);
+
+    // Nothing more to say on other chips
+    flash.brokenByte = BANK256_START + 1000;
+    memset(&flashMemory[BANK256_START], 0x25, 256 * KB);
+    flashOnScreen();
+    CHECK(contains(screen, "Verification failed, please reflash.\n") && contains(screen, "Chip status") == false);
+}
+
+static void reset28xxx(void) {
+    resetWithFlash(SYSCON_ID_V1);
+    flash.is28xxx = true;
+}
+
+static void test28xxx(void) {
+    startTest("Flash: 28xxx chips");
+    reset28xxx();
+    makeOSImage(150 * KB);
+    image[0] = 0x09;
+    image[3] = 0xFF;
+    CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_NoError);
+    CHECK(flashEraseCount == 4);
+    CHECK(memcmp(&flashMemory[BANK256_START], image, 256 * KB) == 0);
+    CHECK(isUnchanged(BANK512_START, 512 * KB) && isUnchanged(BANKOS_START, 256 * KB));
+
+    // The locks are also found the first time the chip is identified
+    reset28xxx();
+    flash.isLocked = true;
+    memcpy(before, flashMemory, sizeof(before));
+    for (int i = 0; i < 2; i++) {
+        flashOnScreen();
+        CHECK(contains(screen, "Erasing failed, please reflash.\n           Master Lock SET  Block(64KB) Locks: 1111111111111111\n"));
+    }
+    CHECK(isUnchanged(0, sizeof(flashMemory)));
+    flash.isLocked = false;
+    flashOnScreen();
+    CHECK(contains(screen, "Flashing successful!!!"));
+
+    reset28xxx();
+    flash.blockErase = false;
+    flashOnScreen();
+    CHECK(contains(screen, "Erasing failed, please reflash.\n           Chip status: 0xA0"));
+    flash.isLocked = true; // But that's not why it fails
+    flashOnScreen();
+    CHECK(contains(screen, "Erasing failed, please reflash.\n           Chip status: 0xA0"));
+
+    // Nothing to erase, it only fails to write
+    reset28xxx();
+    flash.hasNoVpp = true;
+    memset(&flashMemory[BANK256_START], 0xFF, 256 * KB);
+    flashOnScreen();
+    CHECK(contains(screen, "Verification failed, please reflash.\n           This chip requires +5V"));
+}
+
 static void testOSUpdate(void) {
     _LPCmodSettings saved;
 
@@ -175,13 +279,15 @@ static void testOSUpdate(void) {
 
 static void testSaveSettings(void) {
     startTest("Flash: saving settings keeps XBlast OS and the other banks");
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 5; i++) {
         // After the BIOS, or at 192KB for a small one
         const unsigned int biosSize = i == 0 ? 150 * KB : 203 * KB + 7;
         const unsigned int offset   = i == 0 ? 192 * KB : 204 * KB;
 
         resetWithFlash(SYSCON_ID_V1);
         flash.sectorErase = i != 2;
+        flash.sectorSize  = i == 3 ? 64 * KB : 4 * KB;
+        flash.is28xxx     = i == 4;
         makeOSImage(biosSize);
         CHECK(flashOS() == FlashErrorcodes_NoError);
         for (int speed = 30; speed < 36; speed++) {
@@ -276,6 +382,8 @@ void testFlash(void) {
     testUserBanks();
     testEraseMethods();
     testFlashFailures();
+    testErrorScreen();
+    test28xxx();
     testOSUpdate();
     testSaveSettings();
     testDump();

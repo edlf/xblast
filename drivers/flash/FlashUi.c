@@ -188,6 +188,9 @@ static bool FlashPrintResult(void) {
             cromwellWarning();
         }
         printk("\n           %s", string);
+        if (isCritical && flashDevice.m_szAdditionalErrorInfo[0] != '\0') { // What the chip reported
+            printk("\n           %s", flashDevice.m_szAdditionalErrorInfo);
+        }
     }
 
     FlashFooter();

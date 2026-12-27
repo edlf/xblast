@@ -12,7 +12,7 @@ TESTS := tests fakes fakeFlash testCrypto testEeprom testFatx testFiles testFlas
 # The code to test
 FIRMWARE := \
 	BootFATX BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf cromString string sortHelpers strtol \
-	FlashDriver FlashHelpers HardwareIdentifier xblastScriptEngine \
+	FlashDriver FlashHelpers FlashLowLevel FlashUi HardwareIdentifier xblastScriptEngine \
 	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
 	TextMenu DumpFile FileBrowser \
 	BankSelectMenuInit CDMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
@@ -24,11 +24,11 @@ FIRMWARE := \
 vpath %.c $(sort $(dir $(shell find $(addprefix $(TOPDIR)/,drivers fs lib menu xblast) -name '*.c')))
 
 # Replaced by the __wrap_ functions of fakes.c, even though the original is in a file that's being tested.
-WRAP := TextMenu printk runScript getMotherboardRevision isTSOPSplitCapable
+WRAP := TextMenu printk runScript FlashFileFromBuffer getMotherboardRevision isTSOPSplitCapable
 
 # Finds buffer overruns, use after free and double free. The firmware doesn't free its main menus, so leaks are ignored.
 SANITIZE := -fsanitize=address
-TEST_CFLAGS := $(CFLAGS) $(SANITIZE) -g -fno-omit-frame-pointer
+TEST_CFLAGS := $(CFLAGS) -DFAKE_FLASH $(SANITIZE) -g -fno-omit-frame-pointer
 
 OBJECTS := $(patsubst %,$(BUILD)/%.o,$(TESTS) $(FIRMWARE) host)
 LINK     = $(CC) -m32 -no-pie $(SANITIZE) $(patsubst %,-Wl$(comma)--wrap=%,$(WRAP)) $(OBJECTS)

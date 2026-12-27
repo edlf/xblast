@@ -91,7 +91,7 @@ Run `make`. The finished files are in `output/`:
 
 `make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, EEPROM, settings, scripts, flashing and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.
 
-Startup, the commands sent to real flash chips, switching TSOP banks and anything else that needs the real hardware isn't covered.
+Startup, switching TSOP banks and anything else that needs the real hardware isn't covered. The fake flash chip understands the commands of 29xxx and 28xxx chips, but not their timing.
 
 ### PC tools ###
 

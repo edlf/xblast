@@ -8,22 +8,27 @@
 #define BANK256_START 0x80000
 #define BANKOS_START  0xC0000
 
-// A flash chip that replaces FlashLowLevel.c. Set by resetFlash(), can be changed after.
+// A flash chip that understands the same commands as real ones. Set by resetFlash(), can be changed after.
 typedef struct {
     unsigned int size;
-    bool         isWriteProtected; // Can't be identified either
-    bool         sectorErase;      // The erase commands that work
+    bool         isWriteProtected; // Ignores all commands, so it can't be identified either
+    bool         sectorErase;      // The erase commands that work. 28xxx chips only have blockErase.
     bool         blockErase;
     bool         chipErase;
     unsigned int sectorSize; // 4KB, or 64KB on chips without small sectors
     int          brokenByte; // Can't be written, if not negative
+
+    // Sharp 28xxx chips have other commands, and report what went wrong
+    bool         is28xxx;
+    bool         hasNoVpp; // The 5V that erasing and writing need
+    bool         isLocked;
 } FakeFlash;
 
 extern FakeFlash     flash;
 extern unsigned char flashMemory[1024 * 1024];
 extern unsigned int  flashEraseCount;
 
-// 1MB, 4KB sectors, and different content in every bank.
+// A 29xxx chip of 1MB, 4KB sectors, and different content in every bank.
 void                 resetFlash(void);
 
 #endif /* TESTS_FAKEFLASH_H_ */

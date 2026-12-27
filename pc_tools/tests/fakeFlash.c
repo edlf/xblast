@@ -14,16 +14,35 @@ unsigned int        flashEraseCount;
 static unsigned int bankStart;
 static unsigned int busyReads;
 
-void                resetFlash(void) {
-    flash.size             = sizeof(flashMemory);
-    flash.isWriteProtected = false;
-    flash.sectorErase      = true;
-    flash.blockErase       = true;
-    flash.chipErase        = true;
-    flash.sectorSize       = 4 * 1024;
-    flash.brokenByte       = -1;
-    flashEraseCount        = 0;
-    busyReads              = 0;
+// What the chip returns when it's read
+static enum {
+    ReadMode_Data,
+    ReadMode_ID,
+    ReadMode_Status // 28xxx only
+} readMode;
+
+static unsigned char command;    // Waits for the write that completes it
+static unsigned int  unlockStep; // 29xxx: 0xAA and 0x55 come before each command
+static bool          isErasing;  // 29xxx: 0x80 was received, the next command says what to erase
+static unsigned char status;     // 28xxx: status register. 29xxx: toggles while busy
+
+void                 resetFlash(void) {
+    memset(&flash, 0, sizeof(flash));
+    flash.size        = sizeof(flashMemory);
+    flash.sectorErase = true;
+    flash.blockErase  = true;
+    flash.chipErase   = true;
+    flash.sectorSize  = 4 * 1024;
+    flash.brokenByte  = -1;
+    flashEraseCount   = 0;
+
+    bankStart         = 0;
+    busyReads         = 0;
+    readMode          = ReadMode_Data;
+    command           = 0;
+    unlockStep        = 0;
+    isErasing         = false;
+    status            = 0x80;
 
     memset(&flashMemory[BANK512_START], 0x51, 512 * 1024);
     memset(&flashMemory[BANK256_START], 0x25, 256 * 1024);
@@ -39,71 +58,150 @@ static unsigned int getAddress(unsigned int address) {
     return (bankStart + address) % flash.size;
 }
 
-static void erase(bool isSupported, unsigned int address, unsigned int size) {
-    if (isSupported == false || flash.isWriteProtected) {
-        return; // The driver finds out because it's never busy
-    }
+static void erase(unsigned int address, unsigned int size) {
     memset(&flashMemory[address & ~(size - 1)], 0xFF, size);
     flashEraseCount++;
     busyReads = 10;
 }
 
-void FlashLowLevel_Init(void) {
-    memset(&flashDevice, 0, sizeof(flashDevice));
-    bankStart                                = 0;
-    flashDevice.m_pbMemoryMappedStartAddress = flashMemory;
+static void program(unsigned int address, unsigned char byte) {
+    flashMemory[address] &= byte; // Only an erase can set bits
+    busyReads = 1;
 }
 
-bool FlashLowLevel_ReadDevice(void) {
+// Chips from flashtypes.h
+static unsigned char readID(unsigned int address) {
+    if (address == 0) {
+        return flash.is28xxx ? 0x89 : flash.sectorSize != 4 * 1024 ? 0x01
+                                                                   : 0xBF;
+    }
+    if (address == 1) {
+        return flash.is28xxx ? 0xA6 : flash.sectorSize != 4 * 1024 ? 0xD5
+                                  : flash.size == 256 * 1024       ? 0x52
+                                                                   : 0x5B;
+    }
+    // Master lock, then the one of each block
+    return flash.is28xxx && flash.isLocked && (address == 3 || address % (64 * 1024) == 2);
+}
+
+static void write29xxx(unsigned int address, unsigned char byte) {
+    const unsigned int commandAddress = address & 0x7FFF;
+
+    if (command == 0xA0) {
+        command = 0;
+        if (address != flash.brokenByte) {
+            program(address, byte);
+        }
+    } else if (byte == 0xF0) {
+        readMode   = ReadMode_Data;
+        unlockStep = 0;
+        isErasing  = false;
+    } else if (unlockStep == 0 && commandAddress == 0x5555 && byte == 0xAA) {
+        unlockStep = 1;
+    } else if (unlockStep == 1 && commandAddress == 0x2AAA && byte == 0x55) {
+        unlockStep = 2;
+    } else if (unlockStep == 2 && isErasing) {
+        unlockStep = 0;
+        isErasing  = false;
+        if (byte == 0x30 && flash.sectorErase) {
+            erase(address, flash.sectorSize);
+        } else if (byte == 0x50 && flash.blockErase) {
+            erase(address, 64 * 1024);
+        } else if (byte == 0x10 && commandAddress == 0x5555 && flash.chipErase) {
+            erase(0, flash.size);
+        }
+    } else if (unlockStep == 2 && commandAddress == 0x5555) {
+        unlockStep = 0;
+        if (byte == 0x90) {
+            readMode = ReadMode_ID;
+        } else if (byte == 0x80) {
+            isErasing = true;
+        } else if (byte == 0xA0) {
+            command = byte;
+        }
+    } else {
+        unlockStep = 0;
+        isErasing  = false;
+    }
+}
+
+static void write28xxx(unsigned int address, unsigned char byte) {
+    const unsigned char lastCommand = command;
+    const unsigned char problem     = flash.hasNoVpp ? 0x08 : flash.isLocked ? 0x02
+                                                                             : 0;
+
+    command                         = 0;
+    if (lastCommand == 0x40) {
+        readMode = ReadMode_Status;
+        if (problem != 0 || address == flash.brokenByte) {
+            status |= 0x10 | problem;
+        } else {
+            program(address, byte);
+        }
+    } else if (lastCommand == 0x20) {
+        readMode = ReadMode_Status;
+        if (byte != 0xD0) {
+            status |= 0x30; // Wrong sequence
+        } else if (flash.blockErase == false) {
+            status |= 0x20;
+        } else if (problem != 0) {
+            status |= 0x20 | problem;
+        } else {
+            erase(address, 64 * 1024);
+        }
+    } else if (byte == 0x40 || byte == 0x20) {
+        command = byte;
+    } else if (byte == 0x50) {
+        status = 0x80;
+    } else if (byte == 0x70) {
+        readMode = ReadMode_Status;
+    } else if (byte == 0x90) {
+        readMode = ReadMode_ID;
+    } else if (byte == 0xFF) {
+        readMode = ReadMode_Data;
+    }
+}
+
+void FlashLowLevel_BusWrite(unsigned int address, unsigned char byte) {
     if (flash.isWriteProtected) {
-        return false;
+        return;
     }
-    flashDevice.flashType.m_bManufacturerId = 0xAA;
-    flashDevice.flashType.m_bDeviceId       = 0x05;
-    flashDevice.flashType.m_dwLengthInBytes = flash.size;
-    flashDevice.flashType.m_support4KBErase = flash.sectorSize == 4 * 1024;
-    strcpy(flashDevice.flashType.m_szFlashDescription, "Fake flash device");
-    flashDevice.m_fIsBelievedCapableOfWriteAndErase = true;
-    return true;
-}
-
-bool FlashLowLevel_DeviceIsBusy(void) {
-    if (busyReads == 0) {
-        return false;
-    }
-    busyReads--;
-    return true;
-}
-
-void FlashLowLevel_InititiateSectorErase(unsigned int address) {
-    erase(flash.sectorErase, getAddress(address), flash.sectorSize);
-}
-
-void FlashLowLevel_InititiateBlockErase(unsigned int address) {
-    erase(flash.blockErase, getAddress(address), 64 * 1024);
-}
-
-void FlashLowLevel_InititiateChipErase(void) {
-    erase(flash.chipErase, 0, flash.size);
-}
-
-void FlashLowLevel_WriteByte(unsigned char byte, unsigned int address) {
-    const unsigned int chipAddress = getAddress(address);
-
     if (busyReads != 0) {
-        CHECK(false); // Real chips ignore it
+        if (flash.is28xxx == false || byte != 0x70) {
+            CHECK(false); // Real chips ignore it
+        }
+        return;
     }
-    if (flash.isWriteProtected == false && chipAddress != flash.brokenByte) {
-        flashMemory[chipAddress] &= byte; // Only an erase can set bits
-        busyReads = 1;
+    if (flash.is28xxx) {
+        write28xxx(getAddress(address), byte);
+    } else {
+        write29xxx(getAddress(address), byte);
+    }
+}
+
+unsigned char FlashLowLevel_ReadByte(unsigned int address) {
+    if (busyReads != 0) {
+        busyReads--;
+        if (flash.is28xxx) {
+            return status & ~0x80;
+        }
+        status ^= 0x40;
+        return status;
+    }
+    switch (readMode) {
+    case ReadMode_ID:
+        return readID(address);
+    case ReadMode_Status:
+        return status;
+    default:
+        return flashMemory[getAddress(address)];
     }
 }
 
 // Same condition as the real one: without a modchip, there is a single bank.
 void switchOSBank(FlashBank bank) {
     if (isXBlastOnLPC()) {
-        bankStart                                = bank == FlashBank_512Bank ? BANK512_START : bank == FlashBank_256Bank ? BANK256_START
-                                                                                                                         : BANKOS_START;
-        flashDevice.m_pbMemoryMappedStartAddress = &flashMemory[bankStart];
+        bankStart = bank == FlashBank_512Bank ? BANK512_START : bank == FlashBank_256Bank ? BANK256_START
+                                                                                          : BANKOS_START;
     }
 }

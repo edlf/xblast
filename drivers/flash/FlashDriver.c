@@ -465,8 +465,9 @@ FlashProgress Flash_SaveXBlastOSSettings(void) {
                 firstEraseTry       = true;
                 chipEraseAllowed    = getBankSize(FlashBank_OSBank) == flashDevice.flashType.m_dwLengthInBytes; // Only this bank is restored
                 biosBufferSize      = getEraseMethodSize();
+                startingOffset &= ~(biosBufferSize - 1); // Whole blocks are erased, so read back from the start of this one
 
-                currentFlashOp      = FlashOp_PendingOp;
+                currentFlashOp = FlashOp_PendingOp;
 
                 debugSPIPrint(DEBUG_FLASH_DRIVER, "WriteSettings param set.\n");
             } else {

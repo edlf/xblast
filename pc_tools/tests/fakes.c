@@ -164,7 +164,9 @@ bool ConfirmDialog(char *title, bool critical) {
     return false; // Confirmed
 }
 
-int risefall_xpad_STATE(unsigned char state) {
+struct xpad_data XPAD_current[4];
+
+int              risefall_xpad_STATE(unsigned char state) {
     return 0;
 }
 
@@ -185,6 +187,15 @@ void BootVideoClearScreen(JPEG *backdrop, int start, int end) {
 
 unsigned int BootVideoGetStringTotalWidth(const char *text) {
     return strlen(text) * 8;
+}
+
+void cromwellSuccess(void) {
+}
+
+void cromwellWarning(void) {
+}
+
+void cromwellError(void) {
 }
 
 void busyLED(void) {
@@ -263,6 +274,6 @@ void __wrap_runScript(unsigned char *file, unsigned int size, int paramCount, in
     lastScriptSize = size;
 }
 
-void FlashFileFromBuffer(unsigned char *buffer, unsigned int size, bool askConfirm) {
+void __wrap_FlashFileFromBuffer(unsigned char *buffer, unsigned int size, bool askConfirm) {
     lastFlashedSize = size;
 }

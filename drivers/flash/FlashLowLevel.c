@@ -30,6 +30,7 @@ static void   _ReadDeviceIDBytes(KNOWN_FLASH_TYPE *output);
 static void   _28xxxReadDeviceID(KNOWN_FLASH_TYPE *output);
 static void   _29xxxReadDeviceID(KNOWN_FLASH_TYPE *output);
 
+static void   _28xxxReadLocks(void);
 static bool   _MatchDevice(const KNOWN_FLASH_TYPE *output);
 
 static void   _28xxxWriteBytes(unsigned char byte, unsigned int addr);
@@ -45,7 +46,7 @@ static void   _29xxxCommonEraseSequence(void);
 static void   FlashLowLevel_RawWrite(int addr, int val);
 static void   FlashLowLevel_RawWrite(int addr, int val) {
     debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "W %04X=%02X\n", addr, val);
-    flashDevice.m_pbMemoryMappedStartAddress[addr] = val;
+    FlashLowLevel_BusWrite(addr, val);
 }
 
 void FlashLowLevel_Init(void) {
@@ -73,6 +74,7 @@ bool FlashLowLevel_ReadDevice(void) {
             if (flashDevice.flashType.m_support4KBErase & 2) {
                 debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "confirm m_support4KBErase = %d\n", flashDevice.flashType.m_support4KBErase);
                 is28xxxProtocol = true;           // 28xxx may not be detected depending on the device (for example Sharp LH28F008SCT)
+                _28xxxReadLocks();
                 _28xxxResetFlashICStateMachine(); // 29xxx init could leave it in a weird state
             }
             debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Found matching device: %s\n", flashDevice.flashType.m_szFlashDescription);
@@ -122,9 +124,9 @@ static bool _28xxxDeviceIsBusy(void) {
     if (lastStatusRegisterState & 0x7e) {
         flashDevice.m_fIsBelievedCapableOfWriteAndErase = false;
         if (lastStatusRegisterState & 0x08) {
-            sprintf(flashDevice.m_szAdditionalErrorInfo, "%s", "This chip requires +5V on pin 11 (Vpp)."); // TODO: print this err on screen
-        } else {
-            sprintf(flashDevice.m_szAdditionalErrorInfo, "Chip Status after Erase: 0x%02X", lastStatusRegisterState);
+            sprintf(flashDevice.m_szAdditionalErrorInfo, "%s", "This chip requires +5V on pin 11 (Vpp).");
+        } else if ((lastStatusRegisterState & 0x02) == 0 || flashDevice.m_szAdditionalErrorInfo[0] == '\0') { // For a locked block, keep the lock details
+            sprintf(flashDevice.m_szAdditionalErrorInfo, "Chip status: 0x%02X", lastStatusRegisterState);
         }
     }
 
@@ -185,8 +187,25 @@ static void _29xxxReadDeviceID(KNOWN_FLASH_TYPE *output) {
     FlashLowLevel_RawWrite(0x5555, 0xf0);
 }
 
+static void _28xxxReadLocks(void) {
+    unsigned int length;
+
+    FlashLowLevel_RawWrite(0x5555, 0x90);
+    if (FlashLowLevel_ReadByte(0x03) == 0) { // Master Lock Configuration Code
+        return;
+    }
+
+    flashDevice.m_fIsBelievedCapableOfWriteAndErase = false;
+    length                                          = sprintf(flashDevice.m_szAdditionalErrorInfo, "%s", "Master Lock SET  Block(64KB) Locks: ");
+    for (unsigned int block = 0; block < flashDevice.flashType.m_dwLengthInBytes; block += 0x10000) {
+        FlashLowLevel_RawWrite(0x5555, 0x90);
+        length += sprintf(&flashDevice.m_szAdditionalErrorInfo[length], "%u", FlashLowLevel_ReadByte(block | 0x0002) & 1);
+    }
+    FlashLowLevel_RawWrite(0x5555, 0x50);
+}
+
 static bool _MatchDevice(const KNOWN_FLASH_TYPE *output) {
-    unsigned int i = 0, n = 0;
+    unsigned int i = 0;
 
     while (aknownflashtypesDefault[i].m_bDeviceId != 0) {
         if (aknownflashtypesDefault[i].m_bManufacturerId == output->m_bManufacturerId &&
@@ -194,25 +213,6 @@ static bool _MatchDevice(const KNOWN_FLASH_TYPE *output) {
             flashDevice.flashType                           = aknownflashtypesDefault[i];
             flashDevice.m_szAdditionalErrorInfo[0]          = '\0';
             flashDevice.m_fIsBelievedCapableOfWriteAndErase = true;
-
-            if (is28xxxProtocol) {
-                FlashLowLevel_RawWrite(0x5555, 0x90);
-                if (FlashLowLevel_ReadByte(0x03) != 0) // Read Master Lock Configuration Code
-                {
-                    i                                               = sprintf(flashDevice.m_szAdditionalErrorInfo, "%s", "Master Lock SET  "); // reuse 'i'
-                    flashDevice.m_fIsBelievedCapableOfWriteAndErase = false;
-
-                    i += sprintf(&flashDevice.m_szAdditionalErrorInfo[i], "%s", "Block(64KB) Locks: ");
-
-                    while (n < flashDevice.flashType.m_dwLengthInBytes) {
-                        FlashLowLevel_RawWrite(0x5555, 0x90);
-                        i += sprintf(&flashDevice.m_szAdditionalErrorInfo[i], "%u", FlashLowLevel_ReadByte(n | 0x0002) & 1);
-                        n += 0x10000;
-                    }
-
-                    FlashLowLevel_RawWrite(0x5555, 0x50);
-                }
-            }
 
             return true;
         }
