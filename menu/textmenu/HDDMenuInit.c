@@ -73,10 +73,17 @@ void HDDOperationsMenuDynamic(void *drive) {
         TextMenuAddItem(menuPtr, itemPtr);
     }
 
-    // Add a 'display HDD info' menu
+    // HDD info
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Display HDD info");
+    sprintf(itemPtr->szCaption, "HDD info");
     itemPtr->functionPtr     = DisplayHDDInfo;
+    itemPtr->functionDataPtr = nDriveIndex;
+    TextMenuAddItem(menuPtr, itemPtr);
+
+    // Partition info
+    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+    sprintf(itemPtr->szCaption, "Partition info");
+    itemPtr->functionPtr     = DisplayPartitionInfo;
     itemPtr->functionDataPtr = nDriveIndex;
     TextMenuAddItem(menuPtr, itemPtr);
 
@@ -156,6 +163,24 @@ void HDDSMARTOperationsMenuDynamic(void *drive) {
     menuPtr                   = calloc(1, sizeof(TEXTMENU));
     sprintf(menuPtr->szCaption, "S.M.A.R.T. menu : %s", nDriveIndex ? "Slave" : "Master");
 
+    // Shared by all entries.
+    LockUnlockCommonParams *customStruct = malloc(sizeof(LockUnlockCommonParams));
+    customStruct->driveIndex             = nDriveIndex;
+
+    // SMART status
+    itemPtr                              = calloc(1, sizeof(TEXTMENUITEM));
+    sprintf(itemPtr->szCaption, "Read S.M.A.R.T. status");
+    itemPtr->functionPtr     = CheckSMARTRETURNSTATUS;
+    itemPtr->functionDataPtr = customStruct;
+    TextMenuAddItem(menuPtr, itemPtr);
+
+    // SMART values
+    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+    sprintf(itemPtr->szCaption, "Read S.M.A.R.T. values");
+    itemPtr->functionPtr     = ReadSMARTValues;
+    itemPtr->functionDataPtr = customStruct;
+    TextMenuAddItem(menuPtr, itemPtr);
+
     // SMART Enable/Disable
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
     if (tsaHarddiskInfo[nDriveIndex].m_fSMARTEnabled) {
@@ -164,19 +189,10 @@ void HDDSMARTOperationsMenuDynamic(void *drive) {
         sprintf(itemPtr->szCaption, "Enable");
     }
     sprintf(itemPtr->szParameter, " S.M.A.R.T.");
-    itemPtr->functionPtr                 = AssertSMARTEnableDisable;
-    LockUnlockCommonParams *customStruct = malloc(sizeof(LockUnlockCommonParams));
-    customStruct->driveIndex             = nDriveIndex;
-    customStruct->string1                = itemPtr->szCaption;
-    itemPtr->functionDataPtr             = customStruct;
-    TextMenuAddItem(menuPtr, itemPtr);
-
-    // SMART Enable/Disable
-    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Read S.M.A.R.T. status");
-    itemPtr->functionPtr     = CheckSMARTRETURNSTATUS;
+    customStruct->string1    = itemPtr->szCaption;
+    itemPtr->functionPtr     = AssertSMARTEnableDisable;
     itemPtr->functionDataPtr = customStruct;
-    itemPtr->dataPtrAlloc    = true; // Signal only one since it's the same struct for 2 entries.
+    itemPtr->dataPtrAlloc    = true; // Signal only once since it's the same struct for all entries.
     TextMenuAddItem(menuPtr, itemPtr);
 
     ResetDrawChildTextMenu(menuPtr);

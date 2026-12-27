@@ -4,6 +4,7 @@
 // Definitions for FATX on-disk structures
 // (c) 2001 Andrew de Quincey
 
+#include "dirEntry.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -142,14 +143,6 @@ typedef struct {
     unsigned char *buffer;
 } FATXFILEINFO;
 
-// A file or folder, as returned by FATXReadDir()
-typedef struct {
-    char     name[FATX_FILENAME_MAX + 1];
-    bool     isDirectory;
-    uint32_t clusterId;
-    uint32_t fileSize;
-} FATXDirEntry;
-
 // Taken from ReactOS' vfat.h source and Xbox-Linux archives.
 typedef struct {
     unsigned char FilenameLength;
@@ -207,7 +200,7 @@ bool           FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo
 // File/folder OPs
 bool           LoadFATXFile(FATXPartition *partition, char *filename, FATXFILEINFO *fileinfo);
 int            FATXListDir(FATXPartition *partition, int clusterId, char **res, int reslen, char *prefix);
-int            FATXReadDir(FATXPartition *partition, uint32_t clusterId, FATXDirEntry *entries, int maxEntries);
+int            FATXReadDir(FATXPartition *partition, uint32_t clusterId, DirEntry *entries, int maxEntries);
 int            FATXFindDir(FATXPartition *partition, int clusterId, char *dir);
 int            FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
 int            _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);

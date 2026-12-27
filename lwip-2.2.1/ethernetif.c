@@ -495,7 +495,7 @@ void run_lwip(void)
             printk("\n            Starting DHCP. ");
             dhcp_start(netif);
             cromwellSuccess();
-            printk("\n            Press B or Back to cancel.");
+            printk("\n            Press B or Back to cancel (keyboard: Esc).");
             printk("\n            Acquiring IP address. ");
             currentNetworkState = NetworkState_DHCPStart;
             debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_DHCPStart\n");
@@ -581,7 +581,7 @@ void run_lwip(void)
 
         httpd_init();
 
-        printk("\n\n            Press B or Back to quit net flash.");
+        printk("\n\n            Press B or Back to quit net flash (keyboard: Esc).");
 
         currentNetworkState = NetworkState_ServerRunning;
         debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerRunning\n");

@@ -12,186 +12,181 @@
 
 #include "BootIde.h"
 #include "iso_fs.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/time/timeManagement.h"
 #include "stdlib.h"
 #include "string.h"
 
-int iso9660_name_translate(char *translated, char *old, unsigned len) {
-    int i;
+#define ISO_FIRST_DESCRIPTOR   16
+#define ISO_MAX_DESCRIPTORS    16
+#define ISO_MAX_FOLDER_SECTORS 1024
+#define ISO_RECORD_HEADER_SIZE 33
 
-    for (i = 0; i < len; i++) {
-        unsigned char c = old[i];
-        if (!c)
-            break;
-
-        /* lower case */
-        if (isupper(c))
-            c = tolower(c);
-
-        /* Drop trailing '.;1' (ISO 9660:1988 7.5.1 requires period) */
-        if (c == '.' && i == len - 3 && old[i + 1] == ';' && old[i + 2] == '1')
-            break;
-
-        /* Drop trailing ';1' */
-        if (c == ';' && i == len - 2 && old[i + 1] == '1')
-            break;
-
-        /* Convert remaining ';' to '.' */
-        if (c == ';')
-            c = '.';
-
-        translated[i] = c;
-    }
-    translated[i] = '\0';
-    return i;
+// Every multi-byte value used here is stored in little endian first.
+static uint32_t readDword(const char *field) {
+    uint32_t value;
+    memcpy(&value, field, sizeof(value));
+    return value;
 }
 
-unsigned long read_dir(int driveId, struct iso_directory_record *dir_read, char *search, char *filename, struct iso_directory_record *dir_found) {
-    char                        *buffer;
-    struct iso_directory_record *dir;
-    unsigned long                read_size;
-    unsigned long                offset;
-    unsigned char                dir_length;
-    unsigned long                sect = 0;
-    char                        *newfilename;
-    int                          i;
+static bool isJoliet(const struct iso_supplementary_descriptor *descriptor) {
+    return descriptor->escape[0] == '%' && descriptor->escape[1] == '/' &&
+           (descriptor->escape[2] == '@' || descriptor->escape[2] == 'C' || descriptor->escape[2] == 'E');
+}
 
-    offset    = *((unsigned long *)(dir_read->extent));
-    read_size = *((unsigned long *)(dir_read->size));
-    buffer    = (char *)malloc(read_size);
-    if (!buffer) {
-        return 0;
+// Look for the file system of the disc. Joliet is used if it's there, for its long file names.
+bool ISOOpenDisc(const int driveId, ISODisc *disc) {
+    struct iso_supplementary_descriptor *descriptor = malloc(ISO_BLOCKSIZE);
+    bool                                 found      = false;
+
+    if (descriptor == NULL) {
+        return false;
     }
 
-    for (i = 0; i < (read_size >> ISOFS_BLOCK_BITS); i++) {
-        BootIdeReadSector(driveId, &buffer[i * ISOFS_BLOCK_SIZE], offset, 0, ISOFS_BLOCK_SIZE);
-        offset++;
+    for (int i = 0; i < ISO_MAX_DESCRIPTORS; i++) {
+        if (BootIdeReadSector(driveId, descriptor, ISO_FIRST_DESCRIPTOR + i, 0, ISO_BLOCKSIZE) ||
+            memcmp(descriptor->id, ISO_STANDARD_ID, sizeof(descriptor->id)) != 0 ||
+            (unsigned char)descriptor->type[0] == ISO_VD_END) {
+            break;
+        }
+
+        if ((descriptor->type[0] == ISO_VD_PRIMARY && found == false) ||
+            (descriptor->type[0] == ISO_VD_SUPPLEMENTARY && isJoliet(descriptor))) {
+            const struct iso_directory_record *root = (const struct iso_directory_record *)descriptor->root_directory_record;
+
+            memset(&disc->root, 0, sizeof(disc->root));
+            disc->root.isDirectory = true;
+            disc->root.start       = readDword(root->extent) + (unsigned char)root->ext_attr_length[0];
+            disc->root.size        = readDword(root->size);
+            disc->driveId          = driveId;
+            disc->joliet           = descriptor->type[0] == ISO_VD_SUPPLEMENTARY;
+            disc->descriptorSector = ISO_FIRST_DESCRIPTOR + i;
+            memcpy(disc->descriptor, descriptor, ISO_BLOCKSIZE);
+            found = true;
+        }
     }
 
-    newfilename = (char *)malloc(1024);
-    memset(newfilename, 0x0, 1024);
+    free(descriptor);
+    return found;
+}
 
-    offset = 0;
-    while (offset < read_size) {
-        dir        = (struct iso_directory_record *)&buffer[offset];
-        dir_length = *((unsigned char *)(dir->length));
-        if (!dir_length) {
-            /* Skip to next sector */
-            offset = (offset + ISOFS_BLOCK_SIZE) & ~(ISOFS_BLOCK_SIZE - 1);
-            continue;
+// The positions of files are only good for the disc they were read from. Check that it's still in the drive.
+bool ISOIsSameDisc(const ISODisc *disc) {
+    unsigned char *descriptor = malloc(ISO_BLOCKSIZE);
+    bool           same       = false;
+
+    if (descriptor == NULL) {
+        return false;
+    }
+
+    // The first commands fail after the tray was opened.
+    for (int i = 0; i < 16; i++) {
+        if (BootIdeReadSector(disc->driveId, descriptor, disc->descriptorSector, 0, ISO_BLOCKSIZE) == 0) {
+            same = memcmp(descriptor, disc->descriptor, ISO_BLOCKSIZE) == 0;
+            break;
         }
-        if (dir->name[0] != 0 && dir->name[0] != 1) {
-            sprintf(newfilename, "%s/", filename);
-            iso9660_name_translate(newfilename + strlen(newfilename),
-                                   dir->name, (unsigned char)dir->name_len[0]);
-            // printk("Read : Sector %d Filename %s %d\n",
-            //         *((unsigned long *)(dir->extent)),  newfilename,
-            //         (unsigned char)dir->ext_attr_length[0]);
+        wait_ms(250);
+    }
+
+    free(descriptor);
+    return same;
+}
+
+static void copyName(const ISODisc *disc, const struct iso_directory_record *record, char *name) {
+    const unsigned int step   = disc->joliet ? 2 : 1; // Joliet names are in big endian UCS-2
+    unsigned int       length = 0;
+    unsigned int       end;
+
+    for (unsigned int i = 0; i + step <= record->name_len[0] && length < DIRENTRY_NAME_MAX; i += step) {
+        name[length++] = (step == 2 && record->name[i] != 0) ? '?' : record->name[i + step - 1];
+    }
+    name[length] = '\0';
+
+    // Drop the version number, ";1" most of the time.
+    for (end = length; end > 0 && name[end - 1] >= '0' && name[end - 1] <= '9'; end--)
+        ;
+    if (end > 1 && end < length && name[end - 1] == ';') {
+        length = end - 1;
+        // Files without extension still have a dot.
+        if (length > 1 && name[length - 1] == '.') {
+            length--;
+        }
+        name[length] = '\0';
+    }
+}
+
+// List the files and folders of a folder, in the order they are on disc. Returns how many, or -1 if it can't be read.
+int ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, int maxEntries) {
+    const uint32_t sectors = folder->size / ISO_BLOCKSIZE + (folder->size % ISO_BLOCKSIZE != 0);
+    char          *buffer;
+    int            count = 0;
+
+    if (sectors > ISO_MAX_FOLDER_SECTORS) {
+        return -1;
+    }
+
+    buffer = malloc(ISO_BLOCKSIZE);
+    if (buffer == NULL) {
+        return -1;
+    }
+
+    for (uint32_t i = 0; i < sectors; i++) {
+        unsigned int offset = 0;
+
+        if (BootIdeReadSector(disc->driveId, buffer, (uint64_t)folder->start + i, 0, ISO_BLOCKSIZE)) {
+            free(buffer);
+            return -1;
         }
 
-        if (strlen(newfilename) <= strlen(search)) {
-            if (memcmp(newfilename, search, strlen(search)) == 0) {
-                sect = *((unsigned long *)(dir->extent));
-                memcpy(dir_found, dir, sizeof(struct iso_directory_record));
-                // printk("Found : Sector %d Directory %s Filename %s  %d %d \n",
-                //     sect, newfilename, search,
-                //     strlen(newfilename), strlen(search));
-                // free(newfilename);
-                // free(buffer);
-                return sect;
+        // Records never cross a sector, what remains is filled with 0.
+        while (offset + ISO_RECORD_HEADER_SIZE < ISO_BLOCKSIZE && count < maxEntries) {
+            const struct iso_directory_record *record = (const struct iso_directory_record *)&buffer[offset];
+            const unsigned int                 length = (unsigned char)record->length[0];
+
+            if (length < ISO_RECORD_HEADER_SIZE + record->name_len[0] || offset + length > ISO_BLOCKSIZE || record->name_len[0] == 0) {
+                break;
             }
-        }
-        if ((*((char *)(dir->flags)) & IS_DIR) && (*((unsigned char *)(dir->name_len)) > 1)) {
-            // printk("Directory %s Filename %s\n", newfilename, search);
-            if (strlen(newfilename) < strlen(search) && !memcmp(search, newfilename, strlen(newfilename)) && search[strlen(newfilename)] == '/') {
-                sect = read_dir(driveId, dir, search, newfilename, dir_found);
-                return sect;
+            offset += length;
+
+            // The folder itself and its parent
+            if (record->name_len[0] == 1 && (record->name[0] == 0 || record->name[0] == 1)) {
+                continue;
             }
+
+            copyName(disc, record, entries[count].name);
+            entries[count].isDirectory = (record->flags[0] & IS_DIR) != 0;
+            entries[count].start       = readDword(record->extent) + (unsigned char)record->ext_attr_length[0];
+            entries[count].size        = readDword(record->size);
+            count++;
         }
-        offset += dir_length;
-        sect = 0;
     }
 
     free(buffer);
-    free(newfilename);
-
-    return sect;
+    return count;
 }
 
-unsigned long read_file(int driveId, struct iso_directory_record *dir_read, unsigned char *buffer, unsigned int max_bytes_to_read) {
-    unsigned long read_size;
-    unsigned long bytes_read;
-    unsigned long offset;
-    int           i;
-    char         *tmpbuff;
+// Read a whole file. buffer must be able to hold file->size bytes.
+bool ISOReadFile(const ISODisc *disc, const DirEntry *file, unsigned char *buffer) {
+    unsigned char *sectorData = malloc(ISO_BLOCKSIZE);
+    uint64_t       sector     = file->start;
+    uint32_t       remaining  = file->size;
 
-
-    offset  = *((unsigned long *)(dir_read->extent));
-    tmpbuff = (char *)malloc(ISO_BLOCKSIZE);
-
-    if (max_bytes_to_read > *((unsigned int *)(dir_read->size))) {
-        read_size = *(unsigned long *)dir_read->size;
-    } else
-        read_size = max_bytes_to_read;
-
-    bytes_read = read_size;
-
-    // printk("         read_file sector %d %d\n", offset, read_size);
-    // printk("         read %d\n", bytes_read);
-
-    if (!tmpbuff) {
-        return 0;
+    if (sectorData == NULL) {
+        return false;
     }
 
-    for (i = 0; read_size > 0; i++) {
-        const unsigned long chunk = (read_size < ISO_BLOCKSIZE) ? read_size : ISO_BLOCKSIZE;
+    while (remaining > 0) {
+        const uint32_t chunk = (remaining < ISO_BLOCKSIZE) ? remaining : ISO_BLOCKSIZE;
 
-        memset(tmpbuff, 0x0, ISO_BLOCKSIZE);
-        if (BootIdeReadSector(driveId, tmpbuff, offset, 0, ISO_BLOCKSIZE)) {
+        if (BootIdeReadSector(disc->driveId, sectorData, sector++, 0, ISO_BLOCKSIZE)) {
             // Never report a partially read file as good, it could end up in flash.
-            free(tmpbuff);
-            return 0;
+            free(sectorData);
+            return false;
         }
-        offset++;
-        // Never write past what was asked for, that's the size of the buffer.
-        memcpy(&buffer[i * ISO_BLOCKSIZE], tmpbuff, chunk);
-        read_size -= chunk;
-    }
-    free(tmpbuff);
-
-    return bytes_read;
-}
-
-int BootIso9660GetFile(int driveId, char *szcPath, unsigned char *pbaFile, unsigned int dwFileLengthMax) {
-    struct iso_primary_descriptor *pvd;
-    struct iso_directory_record   *rootd;
-    unsigned long                  offset;
-    struct iso_directory_record   *dir;
-
-    pvd = (struct iso_primary_descriptor *)malloc(sizeof(struct iso_primary_descriptor));
-    memset(pvd, 0x0, sizeof(struct iso_primary_descriptor));
-    dir = (struct iso_directory_record *)malloc(sizeof(struct iso_directory_record));
-    memset(dir, 0x0, sizeof(struct iso_directory_record));
-
-    if (BootIdeReadSector(driveId, pvd, 16, 0, ISO_BLOCKSIZE)) {
-        // printk("BootIso9660GetFile : Error read Sector\n");
-        free(pvd);
-        free(dir);
-        return -1;
+        memcpy(buffer, sectorData, chunk);
+        buffer += chunk;
+        remaining -= chunk;
     }
 
-    rootd  = (struct iso_directory_record *)&pvd->root_directory_record;
-    offset = read_dir(driveId, rootd, szcPath, "", dir);
-
-    if (offset > 0) {
-        offset = read_file(driveId, dir, pbaFile, dwFileLengthMax);
-        free(pvd);
-        free(dir);
-        return offset;
-    } else {
-        // Not found
-        free(pvd);
-        free(dir);
-        return -1;
-    }
+    free(sectorData);
+    return true;
 }

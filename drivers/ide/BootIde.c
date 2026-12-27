@@ -1079,6 +1079,9 @@ static int BootIdeReadSectorOnce(const int nDriveIndex, void *pbBuffer, const ui
             nReturn = 2048;
         }
         status = BootIdeReadData(uIoBase, pbBuffer, nReturn);
+        if (nReturn < 2048) { // Incomplete sector
+            status = 1;
+        }
         return status ? IDE_READ_DATA_FAILED : 0;
     }
 
@@ -1482,7 +1485,7 @@ bool driveToggleSMARTFeature(int nDriveIndex, unsigned short smart_cmd) {
     unsigned char      buffer[512];
     unsigned short    *ptr = (unsigned short *)buffer;
 
-    tsicp.m_bDrivehead     = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(0);
+    tsicp.m_bDrivehead     = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nDriveIndex);
     IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
     BootIdeWaitNotBusy(uIoBase);
 
@@ -1522,7 +1525,7 @@ int driveSMARTRETURNSTATUS(int nDriveIndex) {
     unsigned short     w;
     unsigned char      error;
 
-    tsicp.m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(0);
+    tsicp.m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nDriveIndex);
     IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
     BootIdeWaitNotBusy(uIoBase);
 
@@ -1554,6 +1557,35 @@ int driveSMARTRETURNSTATUS(int nDriveIndex) {
     }
 
     return result;
+}
+
+// Read the attribute values (0xD0) or the attribute thresholds (0xD1). buffer must be able to hold 512 bytes.
+bool driveSMARTReadData(const int nDriveIndex, const unsigned char smart_cmd, unsigned char *buffer) {
+    tsIdeCommandParams tsicp    = IDE_DEFAULT_COMMAND;
+    const unsigned int uIoBase  = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
+    unsigned char      checksum = 0;
+
+    tsicp.m_bDrivehead          = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nDriveIndex);
+    IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), tsicp.m_bDrivehead);
+    BootIdeWaitNotBusy(uIoBase);
+
+    tsicp.m_wCylinder    = 0xC24F; // Necessary for SMART subcommands.
+    tsicp.m_bSector      = 1;      // Some drives want this for the thresholds
+    tsicp.m_bCountSector = 1;
+    IoOutputByte(IDE_REG_FEATURE(uIoBase), smart_cmd);
+    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_SMART, &tsicp, false)) {
+        return false;
+    }
+
+    if (BootIdeReadData(uIoBase, buffer, IDE_SECTOR_SIZE)) {
+        return false;
+    }
+
+    // All the bytes add up to 0
+    for (int i = 0; i < IDE_SECTOR_SIZE; i++) {
+        checksum += buffer[i];
+    }
+    return checksum == 0;
 }
 
 int HDD_SECURITY_SendATACommand(int nIndexDrive, ide_command_t ATACommand, char *password, bool masterPassword) {

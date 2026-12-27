@@ -31,8 +31,10 @@ void FormatDriveC(void *driveId);
 void FormatDriveE(void *driveId);
 
 void DisplayHDDInfo(void *driveId);
+void DisplayPartitionInfo(void *driveId);
 
 void FormatDriveFG(void *driveId);
 
 void AssertSMARTEnableDisable(void *customString);
 void CheckSMARTRETURNSTATUS(void *customString);
+void ReadSMARTValues(void *customString);

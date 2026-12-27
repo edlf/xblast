@@ -220,7 +220,7 @@ void SMBusRead(void *ignored) {
             } else {
                 VIDEO_ATTR = 0xffffffff;
             }
-            printk("\n\n\2           Press A to execute.");
+            printk("\n\n\2           Press A or Enter to execute.");
 
             if (error == ERR_SUCCESS) {
                 VIDEO_ATTR = 0xffffffff;

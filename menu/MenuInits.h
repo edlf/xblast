@@ -20,7 +20,6 @@ TEXTMENU *DeveloperMenuInit(void);
 TEXTMENU *EEPROMFileRestoreMenuInit(void);
 TEXTMENU *eepromEditMenuDynamic(void);
 TEXTMENU *HDDMenuInit(void);
-TEXTMENU *InfoMenuInit(void);
 TEXTMENU *LCDMenuInit(void);
 TEXTMENU *LEDMenuInit(void);
 TEXTMENU *ModchipMenuInit(void);
@@ -37,6 +36,7 @@ void UncommittedChangesMenuDynamic(void *unused);
 void TSOPBankSelectMenuDynamic(void *bank);
 void BankSelectDynamic(void *bank);
 void HDDFlashMenuDynamic(void *unused);
+void CDFlashMenuDynamic(void *cdromId);
 void LargeHDDMenuDynamic(void *drive);
 
 #endif /* MENU_MENUINITS_H_ */

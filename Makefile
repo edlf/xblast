@@ -126,7 +126,6 @@ OBJECTS-CROM += $(TOPDIR)/obj/VideoMenuInit.o
 OBJECTS-CROM += $(TOPDIR)/obj/ResetMenuInit.o
 OBJECTS-CROM += $(TOPDIR)/obj/HDDFlashMenuInit.o
 OBJECTS-CROM += $(TOPDIR)/obj/CDMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/obj/InfoMenuInit.o
 OBJECTS-CROM += $(TOPDIR)/obj/HDDMenuInit.o
 OBJECTS-CROM += $(TOPDIR)/obj/LEDMenuInit.o
 OBJECTS-CROM += $(TOPDIR)/obj/SystemMenuInit.o

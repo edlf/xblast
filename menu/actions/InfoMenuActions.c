@@ -30,10 +30,11 @@ static void printInfoLabel(const char *label) {
     VIDEO_ATTR = 0xffc8c800;
 }
 
-void ShowXbox(void *whatever) {
+void ShowInfo(void *whatever) {
     unsigned int smcChar;
+    int          cpuTemp, boardTemp;
 
-    UiHeader("Xbox");
+    UiHeader("Xbox information");
 
     printInfoLabel("MCPX revision");
     printk("0x%02X", getMCPXRevision());
@@ -53,36 +54,17 @@ void ShowXbox(void *whatever) {
 
     printInfoLabel("Cable");
     printk("%s", AvCableName());
+    printk("\n");
 
-    UIFooter();
-}
+    I2CGetTemperature(&cpuTemp, &boardTemp);
+    printInfoLabel("CPU temperature");
+    printk("%d°C / %d°F", cpuTemp, (int)(((9.0 / 5.0) * cpuTemp) + 32.0));
+    printInfoLabel("Board temperature");
+    printk("%d°C / %d°F", boardTemp, (int)(((9.0 / 5.0) * boardTemp) + 32.0));
+    printk("\n");
 
-void ShowTemperature(void *whatever) {
-    int c, cx;
-    int f, fx;
-    UiHeader("Temperature");
-    I2CGetTemperature(&c, &cx);
-    f          = ((9.0 / 5.0) * c) + 32.0;
-    fx         = ((9.0 / 5.0) * cx) + 32.0;
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("\n           CPU temperature: ");
-    VIDEO_ATTR = 0xffc8c800;
-    printk("%d°C / %d°F", c, f);
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("\n           Board temperature: ");
-    VIDEO_ATTR = 0xffc8c800;
-    printk("%d°C / %d°F", cx, fx);
-    UIFooter();
-}
-
-void ShowEeprom(void *whatever) {
-    UiHeader("EEPROM");
-    BootEepromPrintInfo();
-    UIFooter();
-}
-
-void ShowFlashChip(void *whatever) {
-    UiHeader("Flash device");
+    BootEepromPrintInfo(); // Ends with a new line
     BootShowFlashDevice();
+
     UIFooter();
 }

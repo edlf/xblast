@@ -90,6 +90,7 @@ int                                           BootIdeWriteMultiple(const int nDr
 
 bool                                          driveToggleSMARTFeature(const int nDriveIndex, unsigned short smart_cmd);
 int                                           driveSMARTRETURNSTATUS(const int nDriveIndex);
+bool                                          driveSMARTReadData(const int nDriveIndex, const unsigned char smart_cmd, unsigned char *buffer);
 
 int                                           HDD_SECURITY_SendATACommand(const int nIndexDrive, ide_command_t ATACommand, char *password, bool masterPassword);
 

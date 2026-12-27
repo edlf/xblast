@@ -27,45 +27,40 @@
 #include "string.h"
 #include "video.h"
 
-extern int etherboot(void);
+extern int  etherboot(void);
 
-int        BootLoadFlashCD(const int cdromId) {
-    busyLED();
-    long           imageSize = 0;
-    int            n;
-    int            imageFound = 0;
-    unsigned char *fileBuf;
-    fileBuf = (unsigned char *)malloc(1024 * 1024);
-    if (fileBuf == NULL) {
-        return 0;
+static bool waitForDisc(const int cdromId, ISODisc *disc, int attempts) {
+    while (attempts-- > 0) {
+        if (ISOOpenDisc(cdromId, disc)) {
+            return true;
+        }
+        wait_ms(250);
     }
-    memset(fileBuf, 0x0, 1024 * 1024);
+    return false;
+}
+
+// Ask for a disc if there isn't one that can be read in the drive.
+bool openFlashDisc(const int cdromId, ISODisc *disc) {
+    bool found;
+
+    busyLED();
+    UiHeader("CD");
 
     // See if we already have a CDROM in the drive
     // Try for 4 seconds - takes a while to 'spin up'.
     I2CTransmitWord(0x10, 0x0c01); // close DVD tray
-
-    VIDEO_CURSOR_POSY = vmode.ymargin + 96;
-    printk("\n\n\n\n\n           Checking disc");
+    VIDEO_ATTR = 0xffc8c8c8;
+    printk("\n           Checking disc");
     dots();
+    found = waitForDisc(cdromId, disc, 16);
 
-    for (n = 0; n < 16; ++n) {
-        imageSize = BootIso9660GetFile(cdromId, "/image.bin", fileBuf, 0x10);
-        if (imageSize > 0) {
-            imageFound = 1;
-            break;
-        }
-        wait_ms(250);
-    }
-
-    if (!imageFound) {
+    if (!found) {
         // Needs to be changed for non-xbox drives, which don't have an eject line
         // Need to send ATA eject command.
         I2CTransmitWord(0x10, 0x0c00); // eject DVD tray
         cromwellWarning();
         VIDEO_ATTR = 0xffeeeeff;
-        printk("           Please insert a disc which contains \"image.bin\"");
-        dots();
+        printk("\n           Please insert a data disc, then press 'A' (keyboard: Enter).\n           Press 'B' to cancel (keyboard: Esc).\n");
         inputLED();
 
         wait_ms(1000); // Wait for DVD to become responsive to inject command
@@ -78,8 +73,13 @@ int        BootLoadFlashCD(const int cdromId) {
                 // a non-standard Xbox drive and can't report whether the
                 // tray is closing or not.
                 wait_ms(500);
-                busyLED();
                 break;
+            }
+
+            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
+                I2CTransmitWord(0x10, 0x0c01);
+                initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+                return false;
             }
 
             // If the drive is closing, exit the loop.  This accounts
@@ -93,79 +93,53 @@ int        BootLoadFlashCD(const int cdromId) {
         }
 
         busyLED();
+        VIDEO_ATTR = 0xffc8c8c8;
+        printk("\n           Checking disc");
+        dots();
+        found = waitForDisc(cdromId, disc, 48);
 
-        VIDEO_ATTR = 0xffffffff;
-
-        // Try to load image.bin - if we can't after a while, give up.
-        for (n = 0; n < 48; ++n) {
-            imageSize = BootIso9660GetFile(cdromId, "/image.bin", fileBuf, 0x10);
-            if (imageSize > 0) {
-                imageFound = 1;
-                break;
-            }
-            wait_ms(250);
+        if (!found) {
+            cromwellError();
+            printk("\n\n           No readable data disc found.\n");
+            FlashFooter();
+            return false;
         }
     }
 
-    // Failed to find the image.bin file
-    if (!imageFound) {
-        cromwellError();
-        printk("\n\n           Could not find the image.bin file.\n");
-        FlashFooter();
-        free(fileBuf);
-        return 0;
-    }
-
-    cromwellSuccess();
-
-    printk("           Reading image.bin");
-    dots();
-
-    // Read in a full 1MB bios (read will be truncated if the file is not this big).
-    imageSize = BootIso9660GetFile(cdromId, "/image.bin", fileBuf, 1024 * 1024);
-
-    if (imageSize <= 0) { // It's not there, or not readable
-        cromwellWarning();
-        printk("           image.bin not found on CD.\n");
-        wait_ms(2000);
-        inputLED();
-        free(fileBuf);
-        return 0;
-    }
-
-    FlashFileFromBuffer(fileBuf, imageSize, 1);
-    free(fileBuf);
-    return 0;
+    initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+    return true;
 }
 
-void FlashBiosFromHDD(FATXPartition *partition, const FATXDirEntry *file) {
+// Takes care of freeing buffer.
+static void flashLoadedFile(unsigned char *buffer, const uint32_t size, const bool loaded) {
 #ifdef FLASH
-    FATXFILEINFO fileinfo;
-
-    memset(&fileinfo, 0, sizeof(fileinfo));
-    fileinfo.clusterId = file->clusterId;
-    fileinfo.fileSize  = file->fileSize;
-    fileinfo.buffer    = malloc(file->fileSize);
-
-    if (fileinfo.buffer == NULL || FATXLoadFromDisk(partition, &fileinfo) == false) {
+    if (loaded) {
+        FlashFileFromBuffer(buffer, size, 1); // 1 to display confirmDialog
+    } else {
         printk("\n\n\n\n\n           Loading BIOS failed");
         dots();
         cromwellError();
-        free(fileinfo.buffer);
         UIFooter();
-        return;
     }
-
-    FlashFileFromBuffer(fileinfo.buffer, fileinfo.fileSize, 1); // 1 to display confirmDialog
-    free(fileinfo.buffer);
 #endif
+    free(buffer);
 }
 
-void FlashBiosFromCD(void *cdromId) {
-#ifdef FLASH
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
-    BootLoadFlashCD(*(int *)cdromId);
-#endif
+void FlashBiosFromHDD(FATXPartition *partition, const DirEntry *file) {
+    FATXFILEINFO fileinfo;
+
+    memset(&fileinfo, 0, sizeof(fileinfo));
+    fileinfo.clusterId = file->start;
+    fileinfo.fileSize  = file->size;
+    fileinfo.buffer    = malloc(file->size);
+
+    flashLoadedFile(fileinfo.buffer, file->size, fileinfo.buffer != NULL && FATXLoadFromDisk(partition, &fileinfo));
+}
+
+void FlashBiosFromCD(const ISODisc *disc, const DirEntry *file) {
+    unsigned char *buffer = malloc(file->size);
+
+    flashLoadedFile(buffer, file->size, buffer != NULL && ISOReadFile(disc, file, buffer));
 }
 
 void enableNetflash(void *flashType) {
@@ -188,7 +162,7 @@ void enableNetflash(void *flashType) {
         }
 
     } else {
-        printk("\n\n            Starting network interface failed. Press B or Back");
+        printk("\n\n            Starting network interface failed.\n            Press B or Back to return (keyboard: Esc).");
         while (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) != 1 && risefall_xpad_STATE(XPAD_STATE_BACK) != 1) {
             cromwellLoop();
         }

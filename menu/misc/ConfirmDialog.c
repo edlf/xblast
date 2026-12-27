@@ -32,8 +32,8 @@ bool ConfirmDialog(char *string, bool critical) {
     VIDEO_ATTR = 0xffff1515; // Red characters.
     yPos       = centerScreenPrintk(yPos, "\2%s\n", string);
     VIDEO_ATTR = 0x00ffffff; // Back to white
-    yPos       = centerScreenPrintk(yPos, "Hold Start to confirm\n");
-    centerScreenPrintk(yPos, "Press Back to cancel");
+    yPos       = centerScreenPrintk(yPos, "Hold Start to confirm (keyboard: F1)\n");
+    centerScreenPrintk(yPos, "Press Back to cancel (keyboard: Esc)");
 
     while (cromwellLoop()) {
         if (risefall_xpad_STATE(XPAD_STATE_START)) // white button

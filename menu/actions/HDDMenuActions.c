@@ -313,43 +313,52 @@ void FormatDriveE(void *driveId) {
 }
 
 void DisplayHDDInfo(void *driveId) {
-    unsigned char       nIndexDrive = *(unsigned char *)driveId;
-    unsigned char       MBRBuffer[512];
-    unsigned char       i;
-    XboxPartitionTable *mbr = (XboxPartitionTable *)MBRBuffer;
-    uint32_t            clusterSize;
-    unsigned int        partSize;
+    const unsigned char nIndexDrive = *(unsigned char *)driveId;
 
+    UiHeader(nIndexDrive ? "HDD info : Slave" : "HDD info : Master");
     VIDEO_ATTR = 0xffffffff;
 
-    printk("\n           Hard Disk Drive(%s)", nIndexDrive ? "slave" : "master");
-    printk("\n\n           Model : %s", tsaHarddiskInfo[nIndexDrive].m_szIdentityModelNumber);
+    printk("\n           Model : %s", tsaHarddiskInfo[nIndexDrive].m_szIdentityModelNumber);
     printk("\n           Serial : %s", tsaHarddiskInfo[nIndexDrive].m_szSerial);
     printk("\n           Firmware : %s", tsaHarddiskInfo[nIndexDrive].m_szFirmware);
-    printk("\n           Capacity : %uGB", tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal / (2 * 1024 * 1024)); // In GB
-    printk("\n           Sectors : %u ", tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal);
+    printk("\n           Capacity : %uGB", (unsigned int)(tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal / (2 * 1024 * 1024))); // In GB
+    printk("\n           Sectors : %u ", (unsigned int)tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal);
     printk("\n           # conductors : %u ", tsaHarddiskInfo[nIndexDrive].m_bCableConductors);
     printk("\n           Lock Status : %s ", ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0002) == 0x0002) ? "Locked" : "Unlocked");
+
+    UIFooter();
+}
+
+void DisplayPartitionInfo(void *driveId) {
+    const unsigned char       nIndexDrive = *(unsigned char *)driveId;
+    unsigned char             MBRBuffer[512];
+    const XboxPartitionTable *mbr = (const XboxPartitionTable *)MBRBuffer;
+
+    UiHeader(nIndexDrive ? "Partition info : Slave" : "Partition info : Master");
+    VIDEO_ATTR = 0xffffffff;
+
     printk("\n           FATX Formatted? : %s ", tsaHarddiskInfo[nIndexDrive].m_enumDriveType == EDT_XBOXFS ? "Yes" : "No");
     printk("\n           Xbox MBR on HDD? : %s", tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable ? "Yes" : "No");
+    printk("\n");
 
-    if (tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable) {
-        if (BootIdeReadSector(nIndexDrive, MBRBuffer, 0x00, 0, 512)) {
-            // VIDEO_ATTR=0xffff0000;
-            printk("\n                Unable to read MBR sector...\n");
-        } else {
-            for (i = 0; i < XboxPartitionTableEntryCount; i++) {
-                if (mbr->TableEntries[i].Name[0] != ' ' && mbr->TableEntries[i].LBAStart != 0) { // Valid partition entry only
-                    printk("\n             %02d: %s", i, mbr->TableEntries[i].Name);
-                    printk("\n                     Active: %s", mbr->TableEntries[i].Flags == PE_PARTFLAGS_IN_USE ? "Yes" : "No");
+    if (tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable == 0) {
+        printk("\n           No partition table to display.");
+    } else if (BootIdeReadSector(nIndexDrive, MBRBuffer, 0x00, 0, 512)) {
+        printk("\n           Unable to read MBR sector...");
+    } else {
+        for (int i = 0; i < XboxPartitionTableEntryCount; i++) {
+            const XboxPartitionTableEntry *entry = &mbr->TableEntries[i];
 
-                    uint64_t size = (uint64_t)mbr->TableEntries[i].LBASize_high;
-                    size          = (size << 32) | mbr->TableEntries[i].LBASize;
-                    clusterSize   = CalculateClusterSize(size);
+            if (entry->Name[0] != ' ' && entry->LBAStart != 0) { // Valid partition entry only
+                const uint64_t size = ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
+                char           name[sizeof(entry->Name) + 1];
 
-                    partSize      = size / 2048; // in MB
-                    printk("    Size: %uMB   Cluster: %uKB", partSize, clusterSize);
-                }
+                memcpy(name, entry->Name, sizeof(entry->Name)); // Not always terminated
+                name[sizeof(entry->Name)] = '\0';
+
+                printk("\n           %02d: %s", i, name);
+                printk("\n                   Active: %s", entry->Flags == PE_PARTFLAGS_IN_USE ? "Yes" : "No");
+                printk("    Size: %uMB   Cluster: %uKB", (unsigned int)(size / 2048), CalculateClusterSize(size));
             }
         }
     }
@@ -475,4 +484,145 @@ void CheckSMARTRETURNSTATUS(void *customString) {
     }
 
     UIFooter();
+}
+
+#define SMART_ATTRIBUTE_COUNT 30
+
+typedef struct {
+    unsigned char id; // 0 if not used
+    uint16_t      flags;
+    unsigned char value;
+    unsigned char worst;
+    unsigned char raw[6];
+    unsigned char reserved;
+} __attribute__((packed)) SMARTAttribute;
+
+typedef struct {
+    unsigned char id;
+    unsigned char threshold;
+    unsigned char reserved[10];
+} __attribute__((packed)) SMARTThreshold;
+
+// Not standard, but these mean the same on most drives.
+static const char        *getSMARTAttributeName(const unsigned char id) {
+    static const struct {
+        unsigned char id;
+        const char   *name;
+    } names[] = {
+        {0x01,           "Read errors"},
+        {0x02,            "Throughput"},
+        {0x03,          "Spin up time"},
+        {0x04,      "Start/stop count"},
+        {0x05,   "Reallocated sectors"},
+        {0x07,           "Seek errors"},
+        {0x08,      "Seek performance"},
+        {0x09,         "Power on time"},
+        {0x0A,       "Spin up retries"},
+        {0x0B,   "Calibration retries"},
+        {0x0C,          "Power cycles"},
+        {0xB7,  "Interface downshifts"},
+        {0xB8,     "End to end errors"},
+        {0xBB,  "Uncorrectable errors"},
+        {0xBC,      "Command timeouts"},
+        {0xBD,       "High fly writes"},
+        {0xBE,   "Airflow temperature"},
+        {0xBF,          "Shock errors"},
+        {0xC0,    "Power off retracts"},
+        {0xC1,           "Load cycles"},
+        {0xC2,           "Temperature"},
+        {0xC3,         "ECC corrected"},
+        {0xC4,   "Reallocation events"},
+        {0xC5,       "Pending sectors"},
+        {0xC6, "Offline uncorrectable"},
+        {0xC7,    "Cable (CRC) errors"},
+        {0xC8,          "Write errors"},
+        {0xE7,         "SSD life left"},
+        {0xE9,              "SSD wear"},
+        {0xF0,      "Head flying time"},
+        {0xF1,         "Total written"},
+        {0xF2,            "Total read"},
+    };
+
+    for (int i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (names[i].id == id) {
+            return names[i].name;
+        }
+    }
+    return "Unknown";
+}
+
+static void printSMARTRawValue(char *text, const SMARTAttribute *attribute) {
+    const unsigned int low  = attribute->raw[0] | (attribute->raw[1] << 8) | (attribute->raw[2] << 16) | ((unsigned int)attribute->raw[3] << 24);
+    const unsigned int high = attribute->raw[4] | (attribute->raw[5] << 8);
+
+    if (attribute->id == 0xC2 || attribute->id == 0xBE) {
+        sprintf(text, "%u C", attribute->raw[0]); // The other bytes can be the lowest and highest temperatures
+    } else if (high != 0) {
+        sprintf(text, "0x%04X%08X", high, low); // Several values packed together
+    } else {
+        sprintf(text, "%u", low);
+    }
+}
+
+void ReadSMARTValues(void *customString) {
+    const unsigned char   nIndexDrive = ((LockUnlockCommonParams *)customString)->driveIndex;
+    unsigned char         values[512], thresholds[512];
+    const SMARTAttribute *attributes = (const SMARTAttribute *)&values[2]; // After the version number
+    const SMARTThreshold *limits     = (const SMARTThreshold *)&thresholds[2];
+    TEXTMENU             *menuPtr;
+    TEXTMENUITEM         *itemPtr;
+
+    if (tsaHarddiskInfo[nIndexDrive].m_fSMARTEnabled == false || driveSMARTReadData(nIndexDrive, 0xD0, values) == false) {
+        UiHeader("Read S.M.A.R.T. values");
+        VIDEO_ATTR = 0xffffffff;
+        if (tsaHarddiskInfo[nIndexDrive].m_fSMARTEnabled) {
+            printk("\n           Unable to read S.M.A.R.T. values.");
+        } else {
+            printk("\n           S.M.A.R.T. not enabled.\n           Please enable S.M.A.R.T. to use this feature.");
+        }
+        UIFooter();
+        return;
+    }
+
+    // Not every drive has them.
+    if (driveSMARTReadData(nIndexDrive, 0xD1, thresholds) == false) {
+        memset(thresholds, 0, sizeof(thresholds));
+    }
+
+    menuPtr = calloc(1, sizeof(TEXTMENU));
+    sprintf(menuPtr->szCaption, "S.M.A.R.T. values : %s", nIndexDrive ? "Slave" : "Master");
+    menuPtr->smallChars   = true;
+    menuPtr->visibleCount = 20;
+
+    for (int i = 0; i < SMART_ATTRIBUTE_COUNT; i++) {
+        unsigned char threshold = 0;
+        char          raw[20];
+
+        if (attributes[i].id == 0) {
+            continue;
+        }
+
+        // Most of the time they are in the same order, but that's not guaranteed.
+        for (int j = 0; j < SMART_ATTRIBUTE_COUNT; j++) {
+            if (limits[j].id == attributes[i].id) {
+                threshold = limits[j].threshold;
+                break;
+            }
+        }
+
+        printSMARTRawValue(raw, &attributes[i]);
+        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+        sprintf(itemPtr->szCaption, "%02X %s : %s", attributes[i].id, getSMARTAttributeName(attributes[i].id), raw);
+        sprintf(itemPtr->szParameter, " (%u, worst %u, limit %u)%s", attributes[i].value, attributes[i].worst, threshold,
+                (threshold != 0 && attributes[i].value <= threshold) ? " FAILING" : "");
+        TextMenuAddItem(menuPtr, itemPtr);
+    }
+
+    if (menuPtr->firstMenuItem == NULL) {
+        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+        sprintf(itemPtr->szCaption, "No values.");
+        TextMenuAddItem(menuPtr, itemPtr);
+    }
+
+    ResetDrawChildTextMenu(menuPtr);
 }

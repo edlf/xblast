@@ -7,6 +7,7 @@
  *                                                                         *
  ***************************************************************************/
 
+#include "InfoMenuActions.h"
 #include "MenuInits.h"
 #include "VideoInitialization.h"
 #include "config.h"
@@ -109,11 +110,16 @@ TEXTMENU *TextMenuInit(void) {
     itemPtr->functionDataPtr = CDMenuInit();
     TextMenuAddItem(menuPtr, itemPtr);
 
-    // Info Menu
+    // Xbox information
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    strcpy(itemPtr->szCaption, "Info menu");
-    itemPtr->functionPtr     = DrawChildTextMenu;
-    itemPtr->functionDataPtr = InfoMenuInit();
+    strcpy(itemPtr->szCaption, "Xbox information");
+    itemPtr->functionPtr = ShowInfo;
+    TextMenuAddItem(menuPtr, itemPtr);
+
+    // Uncommitted changes
+    itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+    strcpy(itemPtr->szCaption, "Uncommitted change(s)");
+    itemPtr->functionPtr = UncommittedChangesMenuDynamic;
     TextMenuAddItem(menuPtr, itemPtr);
 
     // Power Menu

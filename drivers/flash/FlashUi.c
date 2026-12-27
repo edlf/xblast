@@ -265,7 +265,7 @@ static void setBiosJob(const unsigned char *data, unsigned int size, bool askCon
 
         printk("\n");
         printk("\n               Press X, Y, and A to ignore and continue (NOT RECOMMENDED).");
-        printk("\n               Press B to quit.");
+        printk("\n               Press B to quit (keyboard: Esc).");
         while (cromwellLoop()) {
             if (XPAD_current[0].keys[0] /*A key*/ && XPAD_current[0].keys[2] /*X key*/ && XPAD_current[0].keys[3] /*Y key*/) {
                 break; // Continue with flashing

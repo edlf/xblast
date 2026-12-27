@@ -97,8 +97,10 @@ void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
             VIDEO_ATTR        = 0xffffffff; // White characters.
             if (kbType == IP_KEYPAD || kbType == HEX_KEYPAD) {
                 centerScreenPrintk(VIDEO_CURSOR_POSY, "Back=Cancel   Start=Confirm   B=Backspace");
+                centerScreenPrintk(72, "Keyboard: Esc=Cancel   F1=Confirm   Enter=Select   Backspace");
             } else {
                 centerScreenPrintk(VIDEO_CURSOR_POSY, "Back=Cancel   Start=Confirm   B=Backspace   X=Space   Y=Shift");
+                centerScreenPrintk(72, "Keyboard: Esc=Cancel   F1=Confirm   Enter=Select   Tab=Shift");
             }
 
             VIDEO_ATTR        = 0xffff9f00; // Orangeish

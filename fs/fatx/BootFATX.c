@@ -21,8 +21,8 @@ XboxPartitionTable BackupPartTbl =
         {'*', '*', '*', '*', 'P', 'A', 'R', 'T', 'I', 'N', 'F', 'O', '*', '*', '*', '*'},
         {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
         {
-         {{'X', 'B', 'O', 'X', ' ', 'S', 'H', 'E', 'L', 'L', ' ', 'C', ' ', ' ', ' ', ' '}, PE_PARTFLAGS_IN_USE, SECTOR_STORE, SECTORS_STORE, 0, 0},
-         {{'X', 'B', 'O', 'X', ' ', 'D', 'A', 'T', 'A', ' ', 'E', ' ', ' ', ' ', ' ', ' '}, PE_PARTFLAGS_IN_USE, SECTOR_SYSTEM, SECTORS_SYSTEM, 0, 0},
+         {{'X', 'B', 'O', 'X', ' ', 'D', 'A', 'T', 'A', ' ', 'E', ' ', ' ', ' ', ' ', ' '}, PE_PARTFLAGS_IN_USE, SECTOR_STORE, SECTORS_STORE, 0, 0},
+         {{'X', 'B', 'O', 'X', ' ', 'S', 'H', 'E', 'L', 'L', ' ', 'C', ' ', ' ', ' ', ' '}, PE_PARTFLAGS_IN_USE, SECTOR_SYSTEM, SECTORS_SYSTEM, 0, 0},
          {{'X', 'B', 'O', 'X', ' ', 'C', 'A', 'C', 'H', 'E', ' ', 'X', ' ', ' ', ' ', ' '}, PE_PARTFLAGS_IN_USE, SECTOR_CACHE1, SECTORS_CACHE1, 0, 0},
          {{'X', 'B', 'O', 'X', ' ', 'C', 'A', 'C', 'H', 'E', ' ', 'Y', ' ', ' ', ' ', ' '}, PE_PARTFLAGS_IN_USE, SECTOR_CACHE2, SECTORS_CACHE2, 0, 0},
          {{'X', 'B', 'O', 'X', ' ', 'C', 'A', 'C', 'H', 'E', ' ', 'Z', ' ', ' ', ' ', ' '}, PE_PARTFLAGS_IN_USE, SECTOR_CACHE3, SECTORS_CACHE3, 0, 0},
@@ -137,7 +137,7 @@ exit:
 }
 
 // List the files and folders of a folder, in the order they are on disk. Returns how many, or -1 if it can't be read.
-int FATXReadDir(FATXPartition *partition, uint32_t clusterId, FATXDirEntry *entries, int maxEntries) {
+int FATXReadDir(FATXPartition *partition, uint32_t clusterId, DirEntry *entries, int maxEntries) {
     const int      entriesPerCluster = partition->clusterSize / FATX_DIRECTORYENTRY_SIZE;
     unsigned char *clusterData       = malloc(partition->clusterSize);
     int            count             = 0;
@@ -170,8 +170,8 @@ int FATXReadDir(FATXPartition *partition, uint32_t clusterId, FATXDirEntry *entr
             memcpy(entries[count].name, info->Filename, info->FilenameLength);
             entries[count].name[info->FilenameLength] = '\0';
             entries[count].isDirectory                = (info->Attrib & FATX_FILEATTR_DIRECTORY) != 0;
-            entries[count].clusterId                  = info->FirstCluster;
-            entries[count].fileSize                   = info->FileSize;
+            entries[count].start                      = info->FirstCluster;
+            entries[count].size                       = info->FileSize;
             count++;
         }
 

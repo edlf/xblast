@@ -18,12 +18,15 @@
 #include "string.h"
 #include "video.h"
 
-// Partition and folder currently shown. Only one can be browsed at a time.
+#define MAX_ENTRIES 4096
+
+// Partition or disc, and folder currently shown. Only one can be browsed at a time.
 static FATXPartition *browsedPartition;
+static ISODisc       *browsedDisc;
 static char           browsedPath[256];
 
 static void           showMessage(const char *message) {
-    UiHeader("HDD Flash");
+    UiHeader("Flash menu");
     printk("\n           %s\n", message);
     UIFooter();
 }
@@ -61,18 +64,18 @@ static void setCaption(char *caption, const char *text, unsigned int indent) {
 }
 
 // Folders first, then by name.
-static bool isAfter(const FATXDirEntry *a, const FATXDirEntry *b) {
+static bool isAfter(const DirEntry *a, const DirEntry *b) {
     if (a->isDirectory != b->isDirectory) {
         return b->isDirectory;
     }
     return strcmpbynum(a->name, b->name) > 0;
 }
 
-static void sortEntries(FATXDirEntry *entries, int count) {
+static void sortEntries(DirEntry *entries, int count) {
     for (int gap = count / 2; gap > 0; gap /= 2) {
         for (int i = gap; i < count; i++) {
-            const FATXDirEntry entry = entries[i];
-            int                j     = i;
+            const DirEntry entry = entries[i];
+            int            j     = i;
             for (; j >= gap && isAfter(&entries[j - gap], &entry); j -= gap) {
                 entries[j] = entries[j - gap];
             }
@@ -85,26 +88,51 @@ static bool isBiosSize(uint32_t size) {
     return size == 256 * 1024 || size == 512 * 1024 || size == 1024 * 1024;
 }
 
+// Also tells the user if it isn't.
+static bool isDiscStillThere(void) {
+    if (browsedDisc != NULL && ISOIsSameDisc(browsedDisc) == false) {
+        showMessage("Disc changed or unreadable. Go back and select CD again.");
+        return false;
+    }
+    return true;
+}
+
 static void openFile(void *entry) {
-    FlashBiosFromHDD(browsedPartition, entry);
+    if (isDiscStillThere() == false) {
+        return;
+    }
+
+    if (browsedDisc != NULL) {
+        FlashBiosFromCD(browsedDisc, entry);
+    } else {
+        FlashBiosFromHDD(browsedPartition, entry);
+    }
 }
 
 static void openFolder(void *entry);
 
-static void browseFolder(uint32_t clusterId) {
+static void browseFolder(const DirEntry *folder) {
     TEXTMENU      menu;
     TEXTMENUITEM *items;
-    FATXDirEntry *entries, *shown;
+    DirEntry     *entries, *shown;
     int           count, kept = 0;
-    char          name[FATX_FILENAME_MAX + 3];
+    char          name[DIRENTRY_NAME_MAX + 3];
 
-    entries = malloc(FATX_MAX_FILES_FOLDER * sizeof(FATXDirEntry));
+    if (isDiscStillThere() == false) {
+        return;
+    }
+
+    entries = malloc(MAX_ENTRIES * sizeof(DirEntry));
     if (entries == NULL) {
         showMessage("Not enough memory.");
         return;
     }
 
-    count = FATXReadDir(browsedPartition, clusterId, entries, FATX_MAX_FILES_FOLDER);
+    if (browsedDisc != NULL) {
+        count = ISOReadDir(browsedDisc, folder, entries, MAX_ENTRIES);
+    } else {
+        count = FATXReadDir(browsedPartition, folder->start, entries, MAX_ENTRIES);
+    }
     if (count < 0) {
         free(entries);
         showMessage("Unable to read this folder.");
@@ -113,21 +141,21 @@ static void browseFolder(uint32_t clusterId) {
 
     // Only keep folders and what can be a BIOS.
     for (int i = 0; i < count; i++) {
-        if (entries[i].isDirectory || isBiosSize(entries[i].fileSize)) {
+        if (entries[i].isDirectory || isBiosSize(entries[i].size)) {
             entries[kept++] = entries[i];
         }
     }
     sortEntries(entries, kept);
 
     // A single block for the whole menu. Every malloc takes at least 16KB, big folders would use all the memory.
-    items = calloc(1, (kept + 1) * sizeof(TEXTMENUITEM) + kept * sizeof(FATXDirEntry));
+    items = calloc(1, (kept + 1) * sizeof(TEXTMENUITEM) + kept * sizeof(DirEntry));
     if (items == NULL) {
         free(entries);
         showMessage("Not enough memory.");
         return;
     }
-    shown = (FATXDirEntry *)&items[kept + 1];
-    memcpy(shown, entries, kept * sizeof(FATXDirEntry));
+    shown = (DirEntry *)&items[kept + 1];
+    memcpy(shown, entries, kept * sizeof(DirEntry));
     free(entries);
 
     memset(&menu, 0, sizeof(menu));
@@ -151,8 +179,8 @@ static void browseFolder(uint32_t clusterId) {
 }
 
 static void openFolder(void *data) {
-    const FATXDirEntry *folder = data;
-    const unsigned int  length = strlen(browsedPath);
+    const DirEntry    *folder = data;
+    const unsigned int length = strlen(browsedPath);
 
     if (length + 1 + strlen(folder->name) >= sizeof(browsedPath)) {
         showMessage("Too many nested folders.");
@@ -160,37 +188,33 @@ static void openFolder(void *data) {
     }
 
     sprintf(&browsedPath[length], (browsedPath[length - 1] == '\\') ? "%s" : "\\%s", folder->name);
-    browseFolder(folder->clusterId);
+    browseFolder(folder);
     browsedPath[length] = '\0'; // Back to the parent folder
 }
 
-// path is the drive letter, optionally followed by the name of a folder in its root.
-static void openDrive(void *path) {
-    const char *drive     = path;
-    int         clusterId = FATX_ROOT_FAT_CLUSTER;
+static void openDrive(void *letter) {
+    const char     drive = *(const char *)letter;
+    const DirEntry root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
 
-    browsedPartition      = FATXOpenDrive(0, drive[0]);
+    browsedPartition     = FATXOpenDrive(0, drive);
     if (browsedPartition == NULL) {
         showMessage("No readable FATX partition on this drive.");
         return;
     }
 
-    sprintf(browsedPath, "%c:\\%s", drive[0], &drive[1]);
-    if (drive[1] != '\0') {
-        clusterId = FATXFindDir(browsedPartition, FATX_ROOT_FAT_CLUSTER, (char *)&drive[1]);
-    }
-    browseFolder(clusterId);
+    sprintf(browsedPath, "%c:\\", drive);
+    browseFolder(&root);
 
     CloseFATXPartition(browsedPartition);
     browsedPartition = NULL;
 }
 
-static void addDrive(TEXTMENU *menu, const char *path, const char *caption) {
+static void addDrive(TEXTMENU *menu, const char *caption) {
     TEXTMENUITEM *itemPtr = calloc(1, sizeof(TEXTMENUITEM));
 
     strcpy(itemPtr->szCaption, caption);
     itemPtr->functionPtr     = openDrive;
-    itemPtr->functionDataPtr = (void *)path;
+    itemPtr->functionDataPtr = (void *)caption; // Starts with the drive letter
     TextMenuAddItem(menu, itemPtr);
 }
 
@@ -199,31 +223,38 @@ void HDDFlashMenuDynamic(void *unused) {
     TEXTMENU      *menuPtr = calloc(1, sizeof(TEXTMENU));
     FATXPartition *partition;
 
-    strcpy(menuPtr->szCaption, "HDD Flash : select drive");
+    strcpy(menuPtr->szCaption, "HDD : select drive");
 
-    // Shortcut to the usual place
-    partition = FATXOpenDrive(0, 'C');
-    if (partition != NULL) {
-        if (FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "BIOS") > FATX_ROOT_FAT_CLUSTER) {
-            addDrive(menuPtr, "CBIOS", "C:\\BIOS");
-        }
-        CloseFATXPartition(partition);
-    }
-
-    addDrive(menuPtr, "C", "C:");
-    addDrive(menuPtr, "E", "E:");
+    addDrive(menuPtr, "C:");
+    addDrive(menuPtr, "E:");
 
     // Not every HDD has these.
     partition = FATXOpenDrive(0, 'F');
     if (partition != NULL) {
         CloseFATXPartition(partition);
-        addDrive(menuPtr, "F", "F:");
+        addDrive(menuPtr, "F:");
     }
     partition = FATXOpenDrive(0, 'G');
     if (partition != NULL) {
         CloseFATXPartition(partition);
-        addDrive(menuPtr, "G", "G:");
+        addDrive(menuPtr, "G:");
     }
 
     ResetDrawChildTextMenu(menuPtr);
+}
+
+void CDFlashMenuDynamic(void *cdromId) {
+    browsedDisc = malloc(sizeof(ISODisc));
+    if (browsedDisc == NULL) {
+        showMessage("Not enough memory.");
+        return;
+    }
+
+    if (openFlashDisc(*(int *)cdromId, browsedDisc)) {
+        strcpy(browsedPath, "CD:\\");
+        browseFolder(&browsedDisc->root);
+    }
+
+    free(browsedDisc);
+    browsedDisc = NULL;
 }

@@ -140,29 +140,29 @@ void BankSelectDynamic(void *bank) {
         target = FlashBank_NoBank;
     }
 
+    // Only Master HDD will be supported here.
+    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
+        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
+        sprintf(itemPtr->szCaption, "HDD");
+        itemPtr->functionPtr = HDDFlashMenuDynamic;
+        TextMenuAddItem(menuPtr, itemPtr);
+    }
+
 #ifdef LWIP
     itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Net Flash");
+    sprintf(itemPtr->szCaption, "Network");
     itemPtr->functionPtr                      = enableNetflash;
     itemPtr->functionDataPtr                  = malloc(sizeof(WebServerOps));
     *(WebServerOps *)itemPtr->functionDataPtr = WebServerOps_BIOSFlash;
     itemPtr->dataPtrAlloc                     = true;
     TextMenuAddItem(menuPtr, itemPtr);
-#ifdef DEV_FEATURES
-    itemPtr = malloc(sizeof(TEXTMENUITEM));
-    memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
-    sprintf(itemPtr->szCaption, "Web Update");
-    itemPtr->functionPtr     = enableWebupdate;
-    itemPtr->functionDataPtr = NULL;
-    TextMenuAddItem(menuPtr, itemPtr);
-#endif
 #endif
 
     for (i = 0; i < 2; ++i) {
         if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi) {
             itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-            sprintf(itemPtr->szCaption, "CD Flash (image.bin)"); // (hd%c)",i ? 'b':'a');
-            itemPtr->functionPtr             = FlashBiosFromCD;
+            sprintf(itemPtr->szCaption, "CD");
+            itemPtr->functionPtr             = CDFlashMenuDynamic;
             itemPtr->functionDataPtr         = malloc(sizeof(int));
             *(int *)itemPtr->functionDataPtr = i;
             itemPtr->dataPtrAlloc            = true;
@@ -170,13 +170,14 @@ void BankSelectDynamic(void *bank) {
         }
     }
 
-    // Only Master HDD will be supported here.
-    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
-        itemPtr = calloc(1, sizeof(TEXTMENUITEM));
-        sprintf(itemPtr->szCaption, "HDD Flash");
-        itemPtr->functionPtr = HDDFlashMenuDynamic;
-        TextMenuAddItem(menuPtr, itemPtr);
-    }
+#if defined(LWIP) && defined(DEV_FEATURES)
+    itemPtr = malloc(sizeof(TEXTMENUITEM));
+    memset(itemPtr, 0x00, sizeof(TEXTMENUITEM));
+    sprintf(itemPtr->szCaption, "Web Update");
+    itemPtr->functionPtr     = enableWebupdate;
+    itemPtr->functionDataPtr = NULL;
+    TextMenuAddItem(menuPtr, itemPtr);
+#endif
 
     ResetDrawChildTextMenu(menuPtr);
 }

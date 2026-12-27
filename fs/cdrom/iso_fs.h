@@ -1,6 +1,8 @@
 #ifndef _ISOFS_FS_H
 #define _ISOFS_FS_H
 
+#include "dirEntry.h"
+
 /* This part borrowed from the bsd386 isofs */
 #define ISODCL(from, to) (to - from + 1)
 
@@ -181,6 +183,17 @@ struct udf_anchor_volume_descriptor {
 
 #define ISOFS_SUPER_MAGIC 0x9660
 
-int BootIso9660GetFile(int driveId, char *szcPath, unsigned char *pbaFile, unsigned int dwFileLengthMax);
+typedef struct {
+    int           driveId;
+    bool          joliet;
+    DirEntry      root;
+    uint32_t      descriptorSector;
+    unsigned char descriptor[ISO_BLOCKSIZE]; // To recognise the disc
+} ISODisc;
+
+bool ISOOpenDisc(const int driveId, ISODisc *disc);
+bool ISOIsSameDisc(const ISODisc *disc);
+int  ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, int maxEntries);
+bool ISOReadFile(const ISODisc *disc, const DirEntry *file, unsigned char *buffer);
 
 #endif

@@ -9,10 +9,7 @@
  *                                                                         *
  ***************************************************************************/
 
-void ShowXbox(void *whatever);
-void ShowTemperature(void *whatever);
-void ShowEeprom(void *whatever);
-void ShowFlashChip(void *whatever);
+void ShowInfo(void *whatever);
 #if 0
 void ShowUncommittedChanges(void *whatever);
 #endif

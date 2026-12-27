@@ -69,7 +69,7 @@ void UiHeader(char *title) {
 
 void UIFooter(void) {
     VIDEO_ATTR = 0xffc8c8c8;
-    printk("\n\n           Press Button 'B' or 'Back' to return.");
+    printk("\n\n           Press Button 'B' or 'Back' to return (keyboard: Esc).");
     while (cromwellLoop()) {
         if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
             break;
