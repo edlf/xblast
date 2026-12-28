@@ -64,9 +64,7 @@ int        usb_device_probe(struct device *dev) {
     id = usb_match_id(intf, driver->id_table);
     if (id) {
         dev_dbg(dev, "%s - got id\n", __FUNCTION__);
-        down(&driver->serialize);
         error = driver->probe(intf, id);
-        up(&driver->serialize);
     } else {
         // TODO: Add debug print to screen to show user VendorID/ProductID of incompatible hardware.
         usbprintk("Device named %s is not compatible.\n", dev->name);
@@ -84,16 +82,12 @@ int usb_device_remove(struct device *dev) {
     intf   = list_entry(dev, struct usb_interface, dev);
     driver = to_usb_driver(dev->driver);
 
-    down(&driver->serialize);
-
     if (intf->driver && intf->driver->disconnect)
         intf->driver->disconnect(intf);
 
     /* if driver->disconnect didn't release the interface */
     if (intf->driver)
         usb_driver_release_interface(driver, intf);
-
-    up(&driver->serialize);
 
     return 0;
 }
@@ -119,9 +113,7 @@ int usb_register(struct usb_driver *new_driver) {
     new_driver->driver.probe  = usb_device_probe;
     new_driver->driver.remove = usb_device_remove;
 
-    init_MUTEX(&new_driver->serialize);
-
-    retval = driver_register(&new_driver->driver);
+    retval                    = driver_register(&new_driver->driver);
 
     if (retval) {
         usbprintk("problem %d when registering driver %s\n",
@@ -144,8 +136,6 @@ int usb_register(struct usb_driver *new_driver) {
  */
 void usb_deregister(struct usb_driver *driver) {
     info("deregistering driver %s", driver->name);
-
-    driver_unregister(&driver->driver);
 }
 
 /**
@@ -475,8 +465,6 @@ void usb_disconnect(struct usb_device **pdev) {
     struct usb_bus        *bus;
     struct usb_operations *ops;
     int                    i;
-
-    might_sleep();
 
     if (!dev) {
         pr_debug("%s nodev\n", __FUNCTION__);
@@ -903,8 +891,7 @@ struct bus_type usb_bus_type = {
 /*
  * Init
  */
-static int __init usb_init(void) {
-    bus_register(&usb_bus_type);
+int usb_init(void) {
     usb_hub_init();
 
     driver_register(&usb_generic_driver);
@@ -915,13 +902,6 @@ static int __init usb_init(void) {
 /*
  * Cleanup
  */
-static void __exit usb_exit(void) {
-    driver_unregister(&usb_generic_driver);
+void usb_exit(void) {
     usb_hub_cleanup();
-    bus_unregister(&usb_bus_type);
 }
-
-subsys_initcall(usb_init);
-module_exit(usb_exit);
-
-MODULE_LICENSE("GPL");

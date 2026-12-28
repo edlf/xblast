@@ -170,7 +170,6 @@ static struct usb_device_id xpad_ids[] = {
 
 
 static struct usb_driver xpad_driver = {
-    .owner      = THIS_MODULE,
     .name       = "XPAD",
     .probe      = xpad_probe,
     .disconnect = xpad_disconnect,

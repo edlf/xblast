@@ -14,15 +14,9 @@
 
 #include "lib/LPCMod/BootLPCMod.h"
 
-/* Wakes up khubd */
-// static spinlock_t hub_event_lock = SPIN_LOCK_UNLOCKED;
-// static DECLARE_MUTEX(usb_address0_sem);
-
 static LIST_HEAD(hub_event_list); /* List of hubs needing servicing */
 static LIST_HEAD(hub_list);       /* List of all hubs (for cleanup) */
 
-static DECLARE_WAIT_QUEUE_HEAD(khubd_wait);
-static pid_t khubd_pid = 0; /* PID of khubd */
 static DECLARE_COMPLETION(khubd_exited);
 
 #ifdef DEBUG
@@ -97,7 +91,6 @@ static int get_port_status(struct usb_device *dev, int port,
 /* completion function, fires on port status changes and various faults */
 static void hub_irq(struct urb *urb, struct pt_regs *regs) {
     struct usb_hub *hub = (struct usb_hub *)urb->context;
-    unsigned long   flags;
     int             status;
 
     switch (urb->status) {
@@ -122,12 +115,10 @@ static void hub_irq(struct urb *urb, struct pt_regs *regs) {
     hub->nerrors = 0;
 
     /* Something happened, let khubd figure it out */
-    spin_lock_irqsave(&hub_event_lock, flags);
     if (list_empty(&hub->event_list)) {
         list_add(&hub->event_list, &hub_event_list);
-        wake_up(&khubd_wait);
+        wake_up();
     }
-    spin_unlock_irqrestore(&hub_event_lock, flags);
 
 resubmit:
     if ((status = usb_submit_urb(hub->urb, GFP_ATOMIC)) != 0
@@ -310,7 +301,7 @@ static int hub_configure(struct usb_hub *hub, struct usb_endpoint_descriptor *en
     }
 
     /* Wake up khubd */
-    wake_up(&khubd_wait);
+    wake_up();
 
     hub_power_on(hub);
 
@@ -326,24 +317,17 @@ fail:
 
 static void hub_disconnect(struct usb_interface *intf) {
     struct usb_hub *hub = usb_get_intfdata(intf);
-    unsigned long   flags;
 
     if (!hub)
         return;
 
     usb_set_intfdata(intf, NULL);
-    spin_lock_irqsave(&hub_event_lock, flags);
 
     /* Delete it and then reset it */
     list_del(&hub->event_list);
     INIT_LIST_HEAD(&hub->event_list);
     list_del(&hub->hub_list);
     INIT_LIST_HEAD(&hub->hub_list);
-
-    spin_unlock_irqrestore(&hub_event_lock, flags);
-
-    down(&hub->khubd_sem); /* Wait for khubd to leave this hub alone. */
-    up(&hub->khubd_sem);
 
     if (hub->urb) {
         usb_unlink_urb(hub->urb);
@@ -377,7 +361,6 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
     struct usb_endpoint_descriptor *endpoint;
     struct usb_device              *dev;
     struct usb_hub                 *hub;
-    unsigned long                   flags;
 
     desc = intf->altsetting + intf->act_altsetting;
     dev  = interface_to_usbdev(intf);
@@ -422,13 +405,10 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
 
     INIT_LIST_HEAD(&hub->event_list);
     hub->intf = intf;
-    init_MUTEX(&hub->khubd_sem);
 
     /* Record the new hub's existence */
-    spin_lock_irqsave(&hub_event_lock, flags);
     INIT_LIST_HEAD(&hub->hub_list);
     list_add(&hub->hub_list, &hub_list);
-    spin_unlock_irqrestore(&hub_event_lock, flags);
 
     usb_set_intfdata(intf, hub);
 
@@ -700,8 +680,6 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
     if (portstatus & USB_PORT_STAT_LOW_SPEED)
         delay = HUB_LONG_RESET_TIME;
 
-    down(&usb_address0_sem);
-
     for (i = 0; i < HUB_PROBE_TRIES; i++) {
         struct usb_device *pdev;
         int                len;
@@ -758,7 +736,7 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
 
         /* Run it through the hoops (find a driver, etc) */
         if (!usb_new_device(dev, &hub->dev))
-            goto done;
+            return;
 
         /* Free the endpoint used to talk to the device and the
          * configuration if there was an error */
@@ -772,12 +750,10 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
 
     hub->children[port] = NULL;
     hub_port_disable(hub, port);
-done:
-    up(&usb_address0_sem);
 }
 
-static void hub_events(void) {
-    unsigned long      flags;
+/* Handles devices being plugged and unplugged. To be called regularly. */
+void usb_hub_events(void) {
     struct list_head  *tmp;
     struct usb_device *dev;
     struct usb_hub    *hub;
@@ -796,7 +772,6 @@ static void hub_events(void) {
 
     while (m < 5) {
         m++;
-        spin_lock_irqsave(&hub_event_lock, flags);
 
         if (list_empty(&hub_event_list))
             break;
@@ -809,11 +784,6 @@ static void hub_events(void) {
 
         list_del_init(tmp);
 
-        if (unlikely(down_trylock(&hub->khubd_sem)))
-            BUG(); /* never blocks, we were on list */
-
-        spin_unlock_irqrestore(&hub_event_lock, flags);
-
         if (hub->error) {
             dev_dbg(&hub->intf->dev, "resetting for error %d\n",
                     hub->error);
@@ -821,7 +791,6 @@ static void hub_events(void) {
             if (hub_reset(hub)) {
                 dev_dbg(&hub->intf->dev,
                         "can't reset; disconnecting\n");
-                up(&hub->khubd_sem);
                 hub_start_disconnect(dev);
                 continue;
             }
@@ -903,33 +872,7 @@ static void hub_events(void) {
                 hub_power_on(hub);
             }
         }
-        up(&hub->khubd_sem);
     } /* end while (1) */
-
-    spin_unlock_irqrestore(&hub_event_lock, flags);
-}
-
-static int hub_thread(void *__hub) {
-    /*
-     * This thread doesn't need any user-level access,
-     * so get rid of all our resources
-     */
-
-    daemonize("khubd");
-    allow_signal(SIGKILL);
-    /* Send me a signal to get me die (for debugging) */
-    do {
-
-        hub_events();
-        wait_event_interruptible(khubd_wait, !list_empty(&hub_event_list));
-
-        if (current->flags & PF_FREEZE)
-            refrigerator(PF_IOTHREAD);
-
-    } while (!signal_pending(current));
-
-    // dbg("hub_thread exiting");
-    complete_and_exit(&khubd_exited, 0);
 }
 
 static struct usb_device_id hub_id_table[] = {
@@ -942,7 +885,6 @@ static struct usb_device_id hub_id_table[] = {
 
 
 static struct usb_driver hub_driver = {
-    .owner      = THIS_MODULE,
     .name       = "hub",
     .probe      = hub_probe,
     .disconnect = hub_disconnect,
@@ -953,31 +895,15 @@ static struct usb_driver hub_driver = {
  * This should be a separate module.
  */
 int usb_hub_init(void) {
-    pid_t pid;
-
     if (usb_register(&hub_driver) < 0) {
         usbprintk("Unable to register USB hub driver\n");
         return -1;
     }
 
-    pid = kernel_thread(hub_thread, NULL,
-                        CLONE_FS | CLONE_FILES | CLONE_SIGHAND);
-    if (pid >= 0) {
-        khubd_pid = pid;
-        return 0;
-    }
-
-    /* Fall through if kernel_thread failed */
-    usb_deregister(&hub_driver);
-    usbprintk("failed to start hub_thread\n");
-
-    return -1;
+    return 0;
 }
 
 void usb_hub_cleanup(void) {
-    /* Kill the thread */
-    // kill_proc(khubd_pid, SIGKILL, 1);
-
     wait_for_completion(&khubd_exited);
 
     /*
@@ -1025,12 +951,9 @@ int usb_physical_reset_device(struct usb_device *dev) {
         return -ENOMEM;
     }
 
-    down(&usb_address0_sem);
-
     /* Send a reset to the device */
     if (hub_port_reset(parent, port, dev, HUB_SHORT_RESET_TIME)) {
         hub_port_disable(parent, port);
-        up(&usb_address0_sem);
         kfree(descriptor);
         return (-ENODEV);
     }
@@ -1040,15 +963,12 @@ int usb_physical_reset_device(struct usb_device *dev) {
     if (ret < 0) {
         err("USB device not accepting new address (error=%d)", ret);
         hub_port_disable(parent, port);
-        up(&usb_address0_sem);
         kfree(descriptor);
         return ret;
     }
 
     /* Let the SET_ADDRESS settle */
     wait_ms_blocking(10);
-
-    up(&usb_address0_sem);
 
     /*
      * Now we fetch the configuration descriptors for the device and
@@ -1139,9 +1059,7 @@ int usb_reset_device(struct usb_device *udev) {
     // struct device *gdev = &udev->dev;
     int r;
 
-    down_read(&gdev->bus->subsys.rwsem);
     r = usb_physical_reset_device(udev);
-    up_read(&gdev->bus->subsys.rwsem);
 
     return r;
 }

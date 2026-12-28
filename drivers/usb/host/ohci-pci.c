@@ -16,10 +16,8 @@
 
 #include "string.h"
 
-static int __devinit
-ohci_pci_start(struct usb_hcd *hcd) {
+static int ohci_pci_start(struct usb_hcd *hcd) {
     struct ohci_hcd *ohci = hcd_to_ohci(hcd);
-    int              ret;
 
     if (hcd->pdev) {
         ohci->hcca = pci_alloc_consistent(hcd->pdev, sizeof *ohci->hcca, &ohci->hcca_dma);
@@ -29,10 +27,6 @@ ohci_pci_start(struct usb_hcd *hcd) {
     }
 
     memset(ohci->hcca, 0, sizeof(struct ohci_hcca));
-    if ((ret = ohci_mem_init(ohci)) < 0) {
-        ohci_stop(hcd);
-        return ret;
-    }
     ohci->regs = hcd->regs;
 
     if (hc_reset(ohci) < 0) {
@@ -86,7 +80,7 @@ static const struct hc_driver ohci_pci_hc_driver = {
     .hub_control      = ohci_hub_control,
 };
 
-static const struct pci_device_id __devinitdata pci_ids[] = {
+const struct pci_device_id ohci_pci_ids[] = {
     {
      /* handle any USB OHCI controller */
         .class       = (PCI_CLASS_SERIAL_USB << 8) | 0x10,
@@ -102,4 +96,3 @@ static const struct pci_device_id __devinitdata pci_ids[] = {
      },
     {/* end: all zeroes */}
 };
-MODULE_DEVICE_TABLE(pci, pci_ids);

@@ -241,8 +241,6 @@ extern struct usb_interface *usb_ifnum_to_if(struct usb_device *dev, unsigned if
 
 /**
  * struct usb_driver - identifies USB driver to usbcore
- * @owner: Pointer to the module owner of this driver; initialize
- *    it using THIS_MODULE.
  * @name: The driver name should be unique among USB drivers,
  *    and should normally be the same as the module name.
  * @probe: Called to see if the driver is willing to manage a particular
@@ -255,7 +253,7 @@ extern struct usb_interface *usb_ifnum_to_if(struct usb_device *dev, unsigned if
  *    because its device has been (or is being) disconnected or the
  *    driver module is being unloaded.
  * @id_table: USB drivers use ID table to support hotplugging.
- *    Export this with MODULE_DEVICE_TABLE(usb,...).  This must be set
+ *    This must be set
  *    or your driver's probe function will never get called.
  *
  * USB drivers must provide a name, probe() and disconnect() methods,
@@ -274,8 +272,6 @@ extern struct usb_interface *usb_ifnum_to_if(struct usb_device *dev, unsigned if
  * them as necessary, and blocking until the unlinks complete).
  */
 struct usb_driver {
-    struct module *owner;
-
     const char    *name;
 
     int (*probe)(struct usb_interface       *intf,
@@ -286,8 +282,6 @@ struct usb_driver {
     const struct usb_device_id *id_table;
 
     struct device_driver        driver;
-
-    struct semaphore            serialize;
 };
 #define to_usb_driver(d) container_of(d, struct usb_driver, driver)
 
@@ -442,7 +436,6 @@ typedef void (*usb_complete_t)(struct urb *, struct pt_regs *);
  * actual_length field tells how many bytes were transferred.
  */
 struct urb {
-    spinlock_t                       lock;                   /* lock for the URB */
     atomic_t                         count;                  /* reference count of the URB */
     void                            *hcpriv;                 /* private data for host controller */
     struct list_head                 urb_list;               /* list pointer to all active urbs */
@@ -485,7 +478,6 @@ static inline void usb_fill_control_urb(struct urb        *urb,
                                         int                buffer_length,
                                         usb_complete_t     complete,
                                         void              *context) {
-    spin_lock_init(&urb->lock);
     urb->dev                    = dev;
     urb->pipe                   = pipe;
     urb->setup_packet           = setup_packet;
@@ -515,7 +507,6 @@ static inline void usb_fill_bulk_urb(struct urb        *urb,
                                      int                buffer_length,
                                      usb_complete_t     complete,
                                      void              *context) {
-    spin_lock_init(&urb->lock);
     urb->dev                    = dev;
     urb->pipe                   = pipe;
     urb->transfer_buffer        = transfer_buffer;
@@ -547,7 +538,6 @@ static inline void usb_fill_int_urb(struct urb        *urb,
                                     usb_complete_t     complete,
                                     void              *context,
                                     int                interval) {
-    spin_lock_init(&urb->lock);
     urb->dev                    = dev;
     urb->pipe                   = pipe;
     urb->transfer_buffer        = transfer_buffer;

@@ -319,7 +319,6 @@ typedef struct urb_priv {
  */
 
 struct ohci_hcd {
-    spinlock_t        lock;
 
     /*
      * I/O memory used to communicate with the HC (dma-consistent)
@@ -343,8 +342,6 @@ struct ohci_hcd {
     /*
      * memory management for queue data structures
      */
-    struct pci_pool  *td_cache;
-    struct pci_pool  *ed_cache;
     struct td        *td_hash[TD_HASH_SIZE];
 
     /*

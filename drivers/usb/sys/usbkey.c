@@ -213,7 +213,6 @@ static struct usb_device_id usb_kbd_id_table[] = {
 };
 
 static struct usb_driver usb_kbd_driver = {
-    .owner      = THIS_MODULE,
     .name       = "keyboard",
     .probe      = usb_kbd_probe,
     .disconnect = usb_kbd_disconnect,

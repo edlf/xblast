@@ -39,36 +39,6 @@ static void ohci_hcd_free(struct usb_hcd *hcd) {
 }
 
 
-static int ohci_mem_init(struct ohci_hcd *ohci) {
-    ohci->td_cache = pci_pool_create("ohci_td", ohci->hcd.pdev,
-                                     sizeof(struct td),
-                                     32 /* byte alignment */,
-                                     0 /* no page-crossing issues */);
-    if (!ohci->td_cache)
-        return -ENOMEM;
-    ohci->ed_cache = pci_pool_create("ohci_ed", ohci->hcd.pdev,
-                                     sizeof(struct ed),
-                                     16 /* byte alignment */,
-                                     0 /* no page-crossing issues */);
-    if (!ohci->ed_cache) {
-        pci_pool_destroy(ohci->td_cache);
-        return -ENOMEM;
-    }
-    return 0;
-}
-
-static void ohci_mem_cleanup(struct ohci_hcd *ohci) {
-    if (ohci->td_cache) {
-        pci_pool_destroy(ohci->td_cache);
-        ohci->td_cache = 0;
-    }
-    if (ohci->ed_cache) {
-        pci_pool_destroy(ohci->ed_cache);
-        ohci->ed_cache = 0;
-    }
-}
-
-
 /* ohci "done list" processing needs this mapping */
 static inline struct td *
 dma_to_td(struct ohci_hcd *hc, dma_addr_t td_dma) {
@@ -87,8 +57,9 @@ td_alloc(struct ohci_hcd *hc, int mem_flags) {
     dma_addr_t dma;
     struct td *td;
 
-    td = pci_pool_alloc(hc->td_cache, mem_flags, &dma);
+    td = kmalloc(sizeof *td, mem_flags);
     if (td) {
+        dma = dma_address(td);
         /* in case hc fetches it, make it look dead */
         memset(td, 0, sizeof *td);
         td->hwNextTD = cpu_to_le32(dma);
@@ -108,7 +79,7 @@ td_free(struct ohci_hcd *hc, struct td *td) {
         *prev = td->td_hash;
     else if ((td->hwINFO & TD_DONE) != 0)
         ohci_dbg(hc, "no hash for td %p\n", td);
-    pci_pool_free(hc->td_cache, td, td->td_dma);
+    kfree(td);
 }
 
 
@@ -118,8 +89,9 @@ ed_alloc(struct ohci_hcd *hc, int mem_flags) {
     dma_addr_t dma;
     struct ed *ed;
 
-    ed = pci_pool_alloc(hc->ed_cache, mem_flags, &dma);
+    ed = kmalloc(sizeof *ed, mem_flags);
     if (ed) {
+        dma = dma_address(ed);
         memset(ed, 0, sizeof(*ed));
         INIT_LIST_HEAD(&ed->td_list);
         ed->dma = dma;
@@ -129,5 +101,5 @@ ed_alloc(struct ohci_hcd *hc, int mem_flags) {
 
 static void
 ed_free(struct ohci_hcd *hc, struct ed *ed) {
-    pci_pool_free(hc->ed_cache, ed, ed->dma);
+    kfree(ed);
 }

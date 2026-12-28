@@ -132,7 +132,6 @@ static struct usb_device_id xremote_id_table[] = {
 };
 
 static struct usb_driver xremote_driver = {
-    .owner      = THIS_MODULE,
     .name       = "XRemote",
     .probe      = xremote_probe,
     .disconnect = xremote_disconnect,

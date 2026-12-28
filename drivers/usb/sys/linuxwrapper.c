@@ -22,21 +22,13 @@
 
 /* internal state */
 
-extern int (*thread_handler)(void *);
-extern void          *thread_parm;
+struct my_irqs     reg_irqs[MAX_IRQS];
+int                num_irqs;
+int                need_wakeup;
 
-struct my_irqs        reg_irqs[MAX_IRQS];
-int                   num_irqs;
-int                   need_wakeup;
+int                jiffies;
 
-int                   my_jiffies;
-
-struct timer_list    *main_timer_list[MAX_TIMERS];
-struct dummy_process  act_cur = {0};
-struct dummy_process *my_current;
-
-int (*thread_handler)(void *);
-void *thread_parm;
+struct timer_list *main_timer_list[MAX_TIMERS];
 
 #define MAX_DRVS 8
 static struct device_driver *m_drivers[MAX_DRVS];
@@ -53,9 +45,8 @@ void                         init_wrapper(void) {
         main_timer_list[n] = NULL;
     }
 
-    my_jiffies = 0;
-    num_irqs   = 0;
-    my_current = &act_cur;
+    jiffies  = 0;
+    num_irqs = 0;
 
     for (n = 0; n < MAX_IRQS; n++) {
         reg_irqs[n].handler = NULL;
@@ -79,7 +70,7 @@ void handle_irqs(int irq) {
 }
 
 void inc_jiffies(int n) {
-    my_jiffies += n;
+    jiffies += n;
 }
 
 void do_all_timers(void) {
@@ -98,13 +89,6 @@ void do_all_timers(void) {
     }
 }
 
-// Purpose: Remember thread procedure and data in global var
-int my_kernel_thread(int (*handler)(void *), void *parm, int flags) {
-    thread_handler = handler;
-    thread_parm    = parm;
-    return 42; // PID :-)
-}
-
 /* Device management
  * As simple as possible, but as complete as necessary ...
  */
@@ -112,7 +96,7 @@ int my_kernel_thread(int (*handler)(void *), void *parm, int flags) {
 
 /* calls probe function for hotplug (which does device matching), this is the
 only link between usbcore and the registered device drivers! */
-int my_device_add(struct device *dev) {
+int device_add(struct device *dev) {
     int n;
     usbprintk("drv_num %i\n", drvs_num);
     if (dev->driver) {
@@ -142,7 +126,7 @@ int my_device_add(struct device *dev) {
     return -ENODEV;
 }
 
-int my_driver_register(struct device_driver *driver) {
+int driver_register(struct device_driver *driver) {
 
     if (drvs_num < MAX_DRVS) {
         usbprintk("driver_register %i: %p %p\n", drvs_num, driver, driver->probe);
@@ -152,37 +136,37 @@ int my_driver_register(struct device_driver *driver) {
     return -1;
 }
 
-int my_device_unregister(struct device *dev) {
+int device_unregister(struct device *dev) {
     if (dev->driver && dev->driver->remove) {
         dev->driver->remove(dev);
     }
-    my_put_device(dev);
+    put_device(dev);
     return 0;
 }
 
-struct device *my_get_device(struct device *dev) {
+struct device *get_device(struct device *dev) {
     if (dev) {
         dev->refcount++;
     }
     return dev;
 }
 
-void my_put_device(struct device *dev) {
+void put_device(struct device *dev) {
     if (dev && --dev->refcount == 0 && dev->release) {
         dev->release(dev);
     }
 }
 
-void my_device_initialize(struct device *dev) {
+void device_initialize(struct device *dev) {
     dev->refcount = 1;
 }
 
-void my_wake_up(void *p) {
+void wake_up(void) {
     need_wakeup = 1;
 }
 
 /* wait until woken up (only one wait allowed!) */
-int my_schedule_timeout(int x) {
+int schedule_timeout(int x) {
     int wait = 1;
     x += 10; // safety
     usbprintk("schedule_timeout %i\n", x);
@@ -202,7 +186,7 @@ int my_schedule_timeout(int x) {
     return x;
 }
 
-void my_wait_for_completion(struct completion *x) {
+void wait_for_completion(struct completion *x) {
     int n = 100;
     usbprintk("wait for completion\n");
     while (!x->done && (n > 0)) {
@@ -215,9 +199,9 @@ void my_wait_for_completion(struct completion *x) {
     // printk("wait for completion done %i\n",x->done);
 }
 
-int my_request_irq(unsigned int irq,
-                   int (*handler)(int, void *, struct pt_regs *),
-                   unsigned long mode, const char *desc, void *data) {
+int request_irq(unsigned int irq,
+                int (*handler)(int, void *, struct pt_regs *),
+                void *data) {
     if (num_irqs < MAX_IRQS) {
         reg_irqs[num_irqs].handler = handler;
         reg_irqs[num_irqs].irq     = irq;
@@ -228,7 +212,7 @@ int my_request_irq(unsigned int irq,
     return 1;
 }
 
-int my_free_irq(int irq, void *p) {
+int free_irq(int irq, void *p) {
     int n;
     for (n = 0; n < num_irqs; n++) {
         if (reg_irqs[n].irq == irq && reg_irqs[n].data == p) {

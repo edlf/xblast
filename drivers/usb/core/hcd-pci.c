@@ -40,7 +40,6 @@
  */
 int usb_hcd_pci_probe(struct pci_dev *dev, const struct pci_device_id *id) {
     struct hc_driver *driver;
-    unsigned long     resource;
     void             *base;
     struct usb_hcd   *hcd;
     int               retval;
@@ -53,35 +52,23 @@ int usb_hcd_pci_probe(struct pci_dev *dev, const struct pci_device_id *id) {
         return -EINVAL;
     }
 
-    if (pci_enable_device(dev) < 0) {
-        return -ENODEV;
-    }
-
     if (!dev->irq) {
         err("Found HC with no IRQ.  Check BIOS/PCI %s setup!",
             dev->slot_name);
         return -ENODEV;
     }
 
-    resource = pci_resource_start(dev, 0);
-    base     = ioremap_nocache(resource, 0);
-    if (base == NULL) {
-        dbg("error mapping memory");
-        retval = -EFAULT;
+    base = (void *)dev->base[0];
+
+    hcd  = driver->hcd_alloc();
+    if (hcd == NULL) {
+        dbg("hcd alloc fail");
+        retval = -ENOMEM;
     clean_1:
         err("init %s fail, %d", dev->slot_name, retval);
         return retval;
     }
-
-    pci_set_master(dev);
-
-    hcd = driver->hcd_alloc();
-    if (hcd == NULL) {
-        dbg("hcd alloc fail");
-        retval = -ENOMEM;
-        goto clean_1;
-    }
-    pci_set_drvdata(dev, hcd);
+    dev->data            = hcd;
     hcd->driver          = driver;
     hcd->description     = driver->description;
     hcd->pdev            = dev;
@@ -99,7 +86,7 @@ int usb_hcd_pci_probe(struct pci_dev *dev, const struct pci_device_id *id) {
     dev_info(hcd->controller, "%s\n", hcd->product_desc);
 
     sprintf(buf, "%d", dev->irq);
-    if (request_irq(dev->irq, usb_hcd_irq, SA_SHIRQ, hcd->description, hcd) != 0) {
+    if (request_irq(dev->irq, usb_hcd_irq, hcd) != 0) {
         dev_err(hcd->controller,
                 "request interrupt %s failed\n", bufp);
         retval = -EBUSY;
@@ -143,13 +130,10 @@ void usb_hcd_pci_remove(struct pci_dev *dev) {
     struct usb_hcd    *hcd;
     struct usb_device *hub;
 
-    hcd = pci_get_drvdata(dev);
+    hcd = dev->data;
     if (!hcd)
         return;
     dev_info(hcd->controller, "remove, state %x\n", hcd->state);
-
-    if (in_interrupt())
-        BUG();
 
     hub        = hcd->self.root_hub;
     hcd->state = USB_STATE_QUIESCING;
@@ -160,7 +144,7 @@ void usb_hcd_pci_remove(struct pci_dev *dev) {
     hcd->driver->stop(hcd);
     hcd_buffer_destroy(hcd);
     hcd->state = USB_STATE_HALT;
-    pci_set_drvdata(dev, 0);
+    dev->data  = NULL;
 
     free_irq(hcd->irq, hcd);
 

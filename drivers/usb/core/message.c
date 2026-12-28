@@ -8,8 +8,7 @@
 #include "lib/LPCMod/BootLPCMod.h"
 
 struct usb_api_data {
-    wait_queue_head_t wqh;
-    int               done;
+    int done;
 };
 
 static void usb_api_blocking_completion(struct urb *urb, struct pt_regs *regs) {
@@ -17,40 +16,28 @@ static void usb_api_blocking_completion(struct urb *urb, struct pt_regs *regs) {
 
     awd->done                = 1;
     wmb();
-    wake_up(&awd->wqh);
+    wake_up();
 }
 
 // Starts urb and waits for completion or timeout
 static int usb_start_wait_urb(struct urb *urb, int timeout, int *actual_length) {
-    DECLARE_WAITQUEUE(wait, current);
-    (void)wait;
     struct usb_api_data awd;
     int                 status;
 
-    init_waitqueue_head(&awd.wqh);
-    awd.done = 0;
-
-    set_current_state(TASK_UNINTERRUPTIBLE);
-    add_wait_queue(&awd.wqh, &wait);
+    awd.done     = 0;
 
     urb->context = &awd;
     status       = usb_submit_urb(urb, GFP_ATOMIC);
     if (status) {
         // something went wrong
         usb_free_urb(urb);
-        set_current_state(TASK_RUNNING);
-        remove_wait_queue(&awd.wqh, &wait);
         return status;
     }
 
     while (timeout && !awd.done) {
         timeout = schedule_timeout(timeout);
-        set_current_state(TASK_UNINTERRUPTIBLE);
         rmb();
     }
-
-    set_current_state(TASK_RUNNING);
-    remove_wait_queue(&awd.wqh, &wait);
 
     if (!timeout && !awd.done) {
         if (urb->status != -EINPROGRESS) { /* No callback?!! */

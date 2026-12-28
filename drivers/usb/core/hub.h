@@ -152,7 +152,6 @@ struct usb_hub {
     struct list_head           event_list; /* hubs w/data or errs ready */
 
     struct usb_hub_descriptor *descriptor; /* class descriptor */
-    struct semaphore           khubd_sem;
 };
 
 #endif /* __LINUX_HUB_H */

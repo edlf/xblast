@@ -20,7 +20,6 @@ void usb_init_urb(struct urb *urb) {
     if (urb) {
         memset(urb, 0, sizeof(*urb));
         urb->count = (atomic_t)ATOMIC_INIT(1);
-        spin_lock_init(&urb->lock);
     }
 }
 

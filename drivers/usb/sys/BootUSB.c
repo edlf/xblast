@@ -9,24 +9,26 @@
 #include "usbkey.h"
 #include "usbstorage.h"
 
-void                         subsys_usb_init(void);
-void                         module_exit_usb_exit(void);
-
-extern struct pci_device_id *module_table_pci_ids;
+int                               usb_init(void);
+void                              usb_exit(void);
+void                              usb_hub_events(void);
+extern const struct pci_device_id ohci_pci_ids[];
 
 // straigth call...
-int                          usb_hcd_pci_probe(struct pci_dev *dev, const struct pci_device_id *id);
-void                         usb_hcd_pci_remove(struct pci_dev *dev);
+int                               usb_hcd_pci_probe(struct pci_dev *dev, const struct pci_device_id *id);
+void                              usb_hcd_pci_remove(struct pci_dev *dev);
 
-void                         XPADInit(void);
-void                         XPADRemove(void);
-void                         XRemoteInit(void);
-void                         XRemoteRemove(void);
+void                              XPADInit(void);
+void                              XPADRemove(void);
+void                              XRemoteInit(void);
+void                              XRemoteRemove(void);
 
-extern int (*thread_handler)(void *);
-int (*hub_thread_handler)(void *);
+extern int                        xpad_num;
 
-extern int     xpad_num;
+#define USB_POLL_INTERVAL_MS 100
+
+#define PIC1_MASK_PORT 0x21
+#define PIC1_USB_IRQ   (1 << 1)
 
 struct pci_dev xx_ohci_dev = {
     .vendor    = 0,
@@ -48,11 +50,6 @@ struct pci_dev xx_ohci_dev = {
  */
 static volatile bool usb_busy    = true;
 static bool          usb_started = false;
-
-#define USB_POLL_INTERVAL_MS 100
-
-#define PIC1_MASK_PORT 0x21
-#define PIC1_USB_IRQ   (1 << 1)
 
 /* USB events happening in the meantime are kept pending by the PIC */
 static unsigned char usb_enter(void) {
@@ -96,16 +93,15 @@ static void usb_process_transfers(void) {
 /* Also handles devices being plugged and unplugged, which can take a while */
 static void usb_process_events(void) {
     usb_process_transfers();
-    hub_thread_handler(NULL);
+    usb_hub_events();
 }
 
 void BootStartUSB(void) {
     const unsigned char mask = usb_enter();
 
     init_wrapper();
-    subsys_usb_init();
-    hub_thread_handler = thread_handler;
-    usb_hcd_pci_probe(&xx_ohci_dev, module_table_pci_ids);
+    usb_init();
+    usb_hcd_pci_probe(&xx_ohci_dev, ohci_pci_ids);
 
     XPADInit();
     XRemoteInit();
@@ -170,7 +166,7 @@ void BootStopUSB(void) {
         wait_ms_blocking(1);
     }
 
-    module_exit_usb_exit();
+    usb_exit();
     usb_hcd_pci_remove(&xx_ohci_dev);
 
     /* usb_busy stays set, there is nothing left to process events for */

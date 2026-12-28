@@ -86,11 +86,6 @@
  *    - lots more testing!!
  */
 
-#define DRIVER_VERSION "2003 Feb 24"
-#define DRIVER_AUTHOR  "Roman Weissgaerber, David Brownell"
-#define DRIVER_DESC    "USB 1.1 'Open' Host Controller (OHCI) Driver"
-
-
 // #define OHCI_VERBOSE_DEBUG    /* not always helpful */
 
 /* For initializing controller (mask in an HCFS mode too) */
@@ -129,7 +124,6 @@ static int ohci_urb_enqueue(
     urb_priv_t      *urb_priv;
     unsigned int     pipe = urb->pipe;
     int              i, size = 0;
-    unsigned long    flags;
     int              retval = 0;
 
 
@@ -185,8 +179,6 @@ static int ohci_urb_enqueue(
         }
     }
 
-    spin_lock_irqsave(&ohci->lock, flags);
-
     /* don't submit to a dead HC */
     if (ohci->disabled) {
         retval = -ENODEV;
@@ -210,7 +202,6 @@ static int ohci_urb_enqueue(
 fail:
     if (retval)
         urb_free_priv(ohci, urb_priv);
-    spin_unlock_irqrestore(&ohci->lock, flags);
     return retval;
 }
 
@@ -222,10 +213,8 @@ fail:
  */
 static int ohci_urb_dequeue(struct usb_hcd *hcd, struct urb *urb) {
     struct ohci_hcd *ohci = hcd_to_ohci(hcd);
-    unsigned long    flags;
 
 
-    spin_lock_irqsave(&ohci->lock, flags);
     if (!ohci->disabled) {
         urb_priv_t *urb_priv;
 
@@ -245,12 +234,9 @@ static int ohci_urb_dequeue(struct usb_hcd *hcd, struct urb *urb) {
          * any more ... just clean up every urb's memory.
          */
         if (urb->hcpriv) {
-            spin_unlock(&ohci->lock);
             finish_urb(ohci, urb, NULL);
-            spin_lock(&ohci->lock);
         }
     }
-    spin_unlock_irqrestore(&ohci->lock, flags);
     return 0;
 }
 
@@ -263,7 +249,6 @@ static void
 ohci_endpoint_disable(struct usb_hcd *hcd, struct hcd_dev *dev, int ep) {
     struct ohci_hcd *ohci  = hcd_to_ohci(hcd);
     int              epnum = ep & USB_ENDPOINT_NUMBER_MASK;
-    unsigned long    flags;
     struct ed       *ed;
 
     /* ASSERT:  any requests/urbs are being unlinked */
@@ -274,7 +259,6 @@ ohci_endpoint_disable(struct usb_hcd *hcd, struct hcd_dev *dev, int ep) {
         epnum |= 1;
 
 rescan:
-    spin_lock_irqsave(&ohci->lock, flags);
     ed = dev->ep[epnum];
     if (!ed)
         goto done;
@@ -283,8 +267,6 @@ rescan:
         ed->state = ED_IDLE;
     switch (ed->state) {
     case ED_UNLINK: /* wait for hw to finish? */
-        spin_unlock_irqrestore(&ohci->lock, flags);
-        set_current_state(TASK_UNINTERRUPTIBLE);
         schedule_timeout(1);
         goto rescan;
     case ED_IDLE: /* fully unlinked */
@@ -306,7 +288,6 @@ rescan:
     }
     dev->ep[epnum] = 0;
 done:
-    spin_unlock_irqrestore(&ohci->lock, flags);
     return;
 }
 
@@ -385,7 +366,6 @@ static int hc_start(struct ohci_hcd *ohci) {
     struct usb_device *udev;
     struct usb_bus    *bus;
 
-    spin_lock_init(&ohci->lock);
     ohci->disabled = 1;
 
     /* Tell the controller where the control and bulk lists are
@@ -505,13 +485,11 @@ static void ohci_irq(struct usb_hcd *hcd, struct pt_regs *ptregs) {
     /* handle any pending URB/ED unlinks, leaving INTR_SF enabled
      * when there's still unlinking to be done (next frame).
      */
-    spin_lock(&ohci->lock);
     if (ohci->ed_rm_list)
         finish_unlinks(ohci, le16_to_cpu(ohci->hcca->frame_no),
                        ptregs);
     if ((ints & OHCI_INTR_SF) != 0 && !ohci->ed_rm_list)
         writel(OHCI_INTR_SF, &regs->intrdisable);
-    spin_unlock(&ohci->lock);
 
     writel(ints, &regs->intrstatus);
     writel(OHCI_INTR_MIE, &regs->intrenable);
@@ -541,7 +519,6 @@ static void ohci_stop(struct usb_hcd *hcd) {
     // flush register writes
     (void)readl(&ohci->regs->control);
 
-    ohci_mem_cleanup(ohci);
     if (ohci->hcca) {
         pci_free_consistent(ohci->hcd.pdev, sizeof *ohci->hcca,
                             ohci->hcca, ohci->hcca_dma);
@@ -557,11 +534,5 @@ static void ohci_stop(struct usb_hcd *hcd) {
 /* controller died; cleanup debris, then restart */
 /* must not be called from interrupt context */
 
-
-#define DRIVER_INFO DRIVER_VERSION " " DRIVER_DESC
-
-MODULE_AUTHOR(DRIVER_AUTHOR);
-MODULE_DESCRIPTION(DRIVER_INFO);
-MODULE_LICENSE("GPL");
 
 #include "ohci-pci.c"

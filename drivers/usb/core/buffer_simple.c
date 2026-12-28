@@ -27,7 +27,7 @@ void *hcd_buffer_alloc(
     /* Callers use URB_NO_DMA_MAP with this address. The hub status transfer
      * has no buffer at all, and always fails, if it isn't filled in.
      */
-    *dma       = ((unsigned int)addr) & 0xfffffff;
+    *dma       = dma_address(addr);
 
     return addr;
 }

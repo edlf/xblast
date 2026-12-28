@@ -764,7 +764,6 @@ static struct usb_device_id storage_usb_ids[] = {
 };
 
 static struct usb_driver usb_storage_driver = {
-    .owner      = THIS_MODULE,
     .name       = "usb-storage",
     .probe      = storage_probe,
     .disconnect = storage_disconnect,

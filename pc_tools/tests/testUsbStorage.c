@@ -119,7 +119,7 @@ unsigned int getElapsedTimeSince(unsigned int start) {
     return now - start;
 }
 
-int my_schedule_timeout(int time) {
+int schedule_timeout(int time) {
     now += time;
     return 0;
 }

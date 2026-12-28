@@ -271,7 +271,6 @@ static inline int hcd_register_root(struct usb_hcd *hcd) {
 /* exported only within usbcore */
 
 extern struct list_head usb_bus_list;
-extern struct semaphore usb_bus_list_lock;
 
 extern void             usb_bus_get(struct usb_bus *bus);
 extern void             usb_bus_put(struct usb_bus *bus);

@@ -31,17 +31,14 @@ static void urb_free_priv(struct ohci_hcd *hc, urb_priv_t *urb_priv) {
  */
 static void
 finish_urb(struct ohci_hcd *ohci, struct urb *urb, struct pt_regs *regs) {
-    spin_lock(&urb->lock);
-
     urb_free_priv(ohci, urb->hcpriv);
     urb->hcpriv = NULL;
 
-    if (likely(urb->status == -EINPROGRESS)) {
+    if (urb->status == -EINPROGRESS) {
         urb->status = 0;
     }
 
     usb_hcd_giveback_urb(&ohci->hcd, urb, regs);
-    spin_unlock(&urb->lock);
 }
 
 
@@ -319,14 +316,11 @@ static struct ed *ed_get(
     struct hcd_dev *dev    = (struct hcd_dev *)udev->hcpriv;
     struct ed      *ed;
     unsigned        ep;
-    unsigned long   flags;
 
     ep = usb_pipeendpoint(pipe) << 1;
     if (type != PIPE_CONTROL && is_out) {
         ep |= 1;
     }
-
-    spin_lock_irqsave(&ohci->lock, flags);
 
     if (!(ed = dev->ep[ep])) {
         struct td *td;
@@ -385,7 +379,6 @@ static struct ed *ed_get(
     }
 
 done:
-    spin_unlock_irqrestore(&ohci->lock, flags);
     return ed;
 }
 
@@ -616,11 +609,9 @@ static void td_done(struct ohci_hcd *ohci, struct urb *urb, struct td *td) {
         cc = TD_CC_NOERROR;
     }
     if (cc != TD_CC_NOERROR && cc < 0x0E) {
-        spin_lock(&urb->lock);
         if (urb->status == -EINPROGRESS) {
             urb->status = cc_to_error[cc];
         }
-        spin_unlock(&urb->lock);
     }
 
     /* count all non-empty packets except control SETUP packet */
@@ -708,12 +699,10 @@ ed_halted(struct ohci_hcd *ohci, struct td *td, int cc, struct td *rev) {
  * we unreverse the hc-reversed done-list
  */
 static struct td *dl_reverse_done_list(struct ohci_hcd *ohci) {
-    unsigned int  td_dma;
-    struct td    *td_rev = NULL;
-    struct td    *td     = NULL;
-    unsigned long flags;
+    unsigned int td_dma;
+    struct td   *td_rev   = NULL;
+    struct td   *td       = NULL;
 
-    spin_lock_irqsave(&ohci->lock, flags);
     td_dma                = le32_to_cpup(&ohci->hcca->done_head);
     ohci->hcca->done_head = 0;
 
@@ -743,7 +732,6 @@ static struct td *dl_reverse_done_list(struct ohci_hcd *ohci) {
         td_rev         = td;
         td_dma         = le32_to_cpup(&td->hwNextTD);
     }
-    spin_unlock_irqrestore(&ohci->lock, flags);
     return td_rev;
 }
 
@@ -820,9 +808,7 @@ rescan_all:
             /* if URB is done, clean up */
             if (urb_priv->td_cnt == urb_priv->length) {
                 modified = completed = 1;
-                spin_unlock(&ohci->lock);
                 finish_urb(ohci, urb, regs);
-                spin_lock(&ohci->lock);
             }
         }
         if (completed && !list_empty(&ed->td_list))
@@ -884,9 +870,6 @@ rescan_all:
  */
 static void
 dl_done_list(struct ohci_hcd *ohci, struct td *td, struct pt_regs *regs) {
-    unsigned long flags;
-
-    spin_lock_irqsave(&ohci->lock, flags);
     while (td) {
         struct td  *td_next  = td->next_dl_td;
         struct urb *urb      = td->urb;
@@ -899,9 +882,7 @@ dl_done_list(struct ohci_hcd *ohci, struct td *td, struct pt_regs *regs) {
 
         /* If all this urb's TDs are done, call complete() */
         if (urb_priv->td_cnt == urb_priv->length) {
-            spin_unlock(&ohci->lock);
             finish_urb(ohci, urb, regs);
-            spin_lock(&ohci->lock);
         }
 
         /* clean schedule:  unlink EDs that are no longer busy.
@@ -921,5 +902,4 @@ dl_done_list(struct ohci_hcd *ohci, struct td *td, struct pt_regs *regs) {
 
         td = td_next;
     }
-    spin_unlock_irqrestore(&ohci->lock, flags);
 }

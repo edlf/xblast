@@ -70,13 +70,6 @@ struct usb_busmap {
 };
 static struct usb_busmap busmap;
 
-/* used when updating list of hcds */
-DECLARE_MUTEX(usb_bus_list_lock);
-
-/* used when updating hcd data */
-static spinlock_t hcd_data_lock = SPIN_LOCK_UNLOCKED;
-
-
 /*
  * Sharable chunks of root hub code.
  */
@@ -228,7 +221,6 @@ static int rh_call_control(struct usb_hcd *hcd, struct urb *urb) {
     const unsigned char    *bufp = 0;
     unsigned char          *ubuf = urb->transfer_buffer;
     int                     len  = 0;
-    // unsigned long    flags;
 
     typeReq                      = (cmd->bRequestType << 8) | cmd->bRequest;
     wValue                       = le16_to_cpu(cmd->wValue);
@@ -331,9 +323,7 @@ static int rh_call_control(struct usb_hcd *hcd, struct urb *urb) {
     }
 
     /* any errors get returned through the urb completion */
-    local_irq_save(flags);
     usb_hcd_giveback_urb(hcd, urb, NULL);
-    local_irq_restore(flags);
     return 0;
 }
 
@@ -348,7 +338,6 @@ static void rh_report_status(unsigned long ptr);
 static int  rh_status_urb(struct usb_hcd *hcd, struct urb *urb) {
     int len = 1 + (urb->dev->maxchild / 8);
 
-    /* rh_timer protected by hcd_data_lock */
     if (hcd->rh_timer.data || urb->status != -EINPROGRESS || urb->transfer_buffer_length < len) {
         dev_dbg(hcd->controller,
                  "not queuing rh status urb, stat %d\n",
@@ -373,23 +362,17 @@ static void rh_report_status(unsigned long ptr) {
     struct urb     *urb;
     struct usb_hcd *hcd;
     int             length;
-    // unsigned long    flags;
 
     urb = (struct urb *)ptr;
-    local_irq_save(flags);
-    spin_lock(&urb->lock);
 
     /* do nothing if the hc is gone or the urb's been unlinked */
     if (!urb->dev || urb->status != -EINPROGRESS || (hcd = urb->dev->bus->hcpriv) == 0 || !HCD_IS_RUNNING(hcd->state)) {
-        spin_unlock(&urb->lock);
-        local_irq_restore(flags);
         return;
     }
 
     length = hcd->driver->hub_status_data(hcd, urb->transfer_buffer);
 
     /* complete the status urb, or retrigger the timer */
-    spin_lock(&hcd_data_lock);
     if (length > 0) {
         hcd->rh_timer.data = 0;
         urb->actual_length = length;
@@ -397,24 +380,17 @@ static void rh_report_status(unsigned long ptr) {
         urb->hcpriv        = 0;
     } else
         mod_timer(&hcd->rh_timer, jiffies + HZ / 4);
-    spin_unlock(&hcd_data_lock);
-    spin_unlock(&urb->lock);
 
-    /* local irqs are always blocked in completions */
     if (length > 0)
         usb_hcd_giveback_urb(hcd, urb, NULL);
-    local_irq_restore(flags);
 }
 
 
 static int rh_urb_enqueue(struct usb_hcd *hcd, struct urb *urb) {
     if (usb_pipeint(urb->pipe)) {
-        int           retval;
-        unsigned long flags;
+        int retval;
 
-        spin_lock_irqsave(&hcd_data_lock, flags);
         retval = rh_status_urb(hcd, urb);
-        spin_unlock_irqrestore(&hcd_data_lock, flags);
         return retval;
     }
     if (usb_pipecontrol(urb->pipe))
@@ -425,16 +401,12 @@ static int rh_urb_enqueue(struct usb_hcd *hcd, struct urb *urb) {
 
 
 void usb_rh_status_dequeue(struct usb_hcd *hcd, struct urb *urb) {
-    // unsigned long    flags;
-
     /* note:  always a synchronous unlink */
-    del_timer_sync(&hcd->rh_timer);
+    del_timer(&hcd->rh_timer);
     hcd->rh_timer.data = 0;
 
-    local_irq_save(flags);
-    urb->hcpriv = 0;
+    urb->hcpriv        = 0;
     usb_hcd_giveback_urb(hcd, urb, NULL);
-    local_irq_restore(flags);
 }
 
 
@@ -482,7 +454,6 @@ void usb_bus_init(struct usb_bus *bus) {
 void usb_register_bus(struct usb_bus *bus) {
     int busnum;
 
-    down(&usb_bus_list_lock);
     busnum = find_next_zero_bit(busmap.busmap, USB_MAXBUS, 1);
     if (busnum < USB_MAXBUS) {
         set_bit(busnum, busmap.busmap);
@@ -494,7 +465,6 @@ void usb_register_bus(struct usb_bus *bus) {
 
     /* Add it to the list of buses */
     list_add(&bus->bus_list, &usb_bus_list);
-    up(&usb_bus_list_lock);
 
     dev_info(bus->controller, "new USB bus registered, assigned bus number %d\n", bus->busnum);
 }
@@ -515,9 +485,7 @@ void usb_deregister_bus(struct usb_bus *bus) {
      * controller code, as well as having it call this when cleaning
      * itself up
      */
-    down(&usb_bus_list_lock);
     list_del(&bus->bus_list);
-    up(&usb_bus_list_lock);
 
     clear_bit(bus->busnum, busmap.busmap);
 
@@ -587,7 +555,6 @@ long usb_calc_bus_time(int speed, int is_input, int bytecount) {
 static int hcd_alloc_dev(struct usb_device *udev) {
     struct hcd_dev *dev;
     struct usb_hcd *hcd;
-    unsigned long   flags;
 
     if (!udev || udev->hcpriv)
         return -EINVAL;
@@ -605,26 +572,21 @@ static int hcd_alloc_dev(struct usb_device *udev) {
     INIT_LIST_HEAD(&dev->dev_list);
     INIT_LIST_HEAD(&dev->urb_list);
 
-    spin_lock_irqsave(&hcd_data_lock, flags);
     list_add(&dev->dev_list, &hcd->dev_list);
     // refcount is implicit
     udev->hcpriv = dev;
-    spin_unlock_irqrestore(&hcd_data_lock, flags);
 
     return 0;
 }
 
 
 static void urb_unlink(struct urb *urb) {
-    unsigned long      flags;
     struct usb_device *dev;
 
     /* clear all state linking urb to this dev (and hcd) */
 
-    spin_lock_irqsave(&hcd_data_lock, flags);
     list_del_init(&urb->urb_list);
     dev = urb->dev;
-    spin_unlock_irqrestore(&hcd_data_lock, flags);
     usb_put_dev(dev);
 }
 
@@ -638,7 +600,6 @@ static int hcd_submit_urb(struct urb *urb, int mem_flags) {
     int             status;
     struct usb_hcd *hcd = urb->dev->bus->hcpriv;
     struct hcd_dev *dev = urb->dev->hcpriv;
-    unsigned long   flags;
 
 
     if (!hcd || !dev)
@@ -655,13 +616,11 @@ static int hcd_submit_urb(struct urb *urb, int mem_flags) {
 
     /*
      * Atomically queue the urb,  first to our records, then to the HCD.
-     * Access to urb->status is controlled by urb->lock ... changes on
-     * i/o completion (normal or fault) or unlinking.
+     * urb->status changes on i/o completion (normal or fault) or unlinking.
      */
 
     // FIXME:  verify that quiescing hc works right (RH cleans up)
 
-    spin_lock_irqsave(&hcd_data_lock, flags);
     if (HCD_IS_RUNNING(hcd->state) && hcd->state != USB_STATE_QUIESCING) {
         usb_get_dev(urb->dev);
         list_add_tail(&urb->urb_list, &dev->urb_list);
@@ -670,7 +629,6 @@ static int hcd_submit_urb(struct urb *urb, int mem_flags) {
         INIT_LIST_HEAD(&urb->urb_list);
         status = -ESHUTDOWN;
     }
-    spin_unlock_irqrestore(&hcd_data_lock, flags);
     if (status)
         return status;
 
@@ -696,19 +654,9 @@ static int hcd_submit_urb(struct urb *urb, int mem_flags) {
      */
     if (!(urb->transfer_flags & URB_NO_DMA_MAP) && hcd->controller->dma_mask) {
         if (usb_pipecontrol(urb->pipe))
-            urb->setup_dma = dma_map_single(
-                hcd->controller,
-                urb->setup_packet,
-                sizeof(struct usb_ctrlrequest),
-                DMA_TO_DEVICE);
+            urb->setup_dma = dma_address(urb->setup_packet);
         if (urb->transfer_buffer_length != 0)
-            urb->transfer_dma = dma_map_single(
-                hcd->controller,
-                urb->transfer_buffer,
-                urb->transfer_buffer_length,
-                usb_pipein(urb->pipe)
-                    ? DMA_FROM_DEVICE
-                    : DMA_TO_DEVICE);
+            urb->transfer_dma = dma_address(urb->transfer_buffer);
     }
 
     status = hcd->driver->urb_enqueue(hcd, urb, mem_flags);
@@ -775,26 +723,11 @@ static int hcd_unlink_urb(struct urb *urb) {
     struct hcd_dev          *dev;
     struct usb_hcd          *hcd = 0;
     struct device           *sys = 0;
-    unsigned long            flags;
     struct completion_splice splice;
     int                      retval;
 
     if (!urb)
         return -EINVAL;
-
-    /*
-     * we contend for urb->status with the hcd core,
-     * which changes it while returning the urb.
-     *
-     * Caller guaranteed that the urb pointer hasn't been freed, and
-     * that it was submitted.  But as a rule it can't know whether or
-     * not it's already been unlinked ... so we respect the reversed
-     * lock sequence needed for the usb_hcd_giveback_urb() code paths
-     * (urb lock, then hcd_data_lock) in case some other CPU is now
-     * unlinking it.
-     */
-    spin_lock_irqsave(&urb->lock, flags);
-    spin_lock(&hcd_data_lock);
 
     if (!urb->dev || !urb->dev->bus) {
         retval = -ENODEV;
@@ -825,15 +758,10 @@ static int hcd_unlink_urb(struct urb *urb) {
     }
 
     /* maybe set up to block until the urb's completion fires.  the
-     * lower level hcd code is always async, locking on urb->status
-     * updates; an intercepted completion unblocks us.
+     * lower level hcd code is always async; an intercepted completion
+     * unblocks us.
      */
     if (!(urb->transfer_flags & URB_ASYNC_UNLINK)) {
-        if (in_interrupt()) {
-            dev_dbg(hcd->controller, "non-async unlink in_interrupt");
-            retval = -EWOULDBLOCK;
-            goto done;
-        }
         /* synchronous unlink: block till we see the completion */
         init_completion(&splice.done);
         splice.complete = urb->complete;
@@ -845,8 +773,6 @@ static int hcd_unlink_urb(struct urb *urb) {
         /* asynchronous unlink */
         urb->status = -ECONNRESET;
     }
-    spin_unlock(&hcd_data_lock);
-    spin_unlock_irqrestore(&urb->lock, flags);
 
     // FIXME remove splicing, so this becomes unlink1 (hcd, urb);
     if (urb == (struct urb *)hcd->rh_timer.data) {
@@ -859,12 +785,10 @@ static int hcd_unlink_urb(struct urb *urb) {
         if (retval) {
             dev_dbg(sys, "dequeue %p --> %d\n", urb, retval);
             if (!(urb->transfer_flags & URB_ASYNC_UNLINK)) {
-                spin_lock_irqsave(&urb->lock, flags);
                 urb->complete = splice.complete;
                 urb->context  = splice.context;
-                spin_unlock_irqrestore(&urb->lock, flags);
             }
-            goto bye;
+            goto done;
         }
     }
 
@@ -876,9 +800,6 @@ static int hcd_unlink_urb(struct urb *urb) {
     return 0;
 
 done:
-    spin_unlock(&hcd_data_lock);
-    spin_unlock_irqrestore(&urb->lock, flags);
-bye:
     if (retval && sys && sys->driver)
         dev_dbg(sys, "hcd_unlink_urb %p fail %d\n", urb, retval);
     return retval;
@@ -893,7 +814,6 @@ bye:
  * type, maxpacket size, toggle, halt status, and scheduling.
  */
 static void hcd_endpoint_disable(struct usb_device *udev, int endpoint) {
-    unsigned long   flags;
     struct hcd_dev *dev;
     struct usb_hcd *hcd;
     struct urb     *urb;
@@ -913,7 +833,6 @@ rescan:
     }
 
     /* then kill any current requests */
-    spin_lock_irqsave(&hcd_data_lock, flags);
     list_for_each_entry(urb, &dev->urb_list, urb_list) {
         int tmp = urb->pipe;
 
@@ -923,21 +842,13 @@ rescan:
         if ((tmp ^ endpoint) & USB_DIR_IN)
             continue;
 
-        /* another cpu may be in hcd, spinning on hcd_data_lock
-         * to giveback() this urb.  the races here should be
-         * small, but a full fix needs a new "can't submit"
-         * urb state.
-         */
         if (urb->status != -EINPROGRESS)
             continue;
         usb_get_urb(urb);
-        spin_unlock_irqrestore(&hcd_data_lock, flags);
 
-        spin_lock_irqsave(&urb->lock, flags);
         tmp = urb->status;
         if (tmp == -EINPROGRESS)
             urb->status = -ESHUTDOWN;
-        spin_unlock_irqrestore(&urb->lock, flags);
 
         /* kick hcd unless it's already returning this */
         if (tmp == -EINPROGRESS) {
@@ -960,12 +871,10 @@ rescan:
         /* list contents may have changed */
         goto rescan;
     }
-    spin_unlock_irqrestore(&hcd_data_lock, flags);
 
     /* synchronize with the hardware, so old configuration state
      * clears out immediately (and will be freed).
      */
-    might_sleep();
     if (hcd->driver->endpoint_disable)
         hcd->driver->endpoint_disable(hcd, dev, endpoint);
 }
@@ -979,7 +888,6 @@ rescan:
 static int hcd_free_dev(struct usb_device *udev) {
     struct hcd_dev *dev;
     struct usb_hcd *hcd;
-    unsigned long   flags;
 
     if (!udev || !udev->hcpriv)
         return -EINVAL;
@@ -999,10 +907,8 @@ static int hcd_free_dev(struct usb_device *udev) {
         return -EINVAL;
     }
 
-    spin_lock_irqsave(&hcd_data_lock, flags);
     list_del(&dev->dev_list);
     udev->hcpriv = NULL;
-    spin_unlock_irqrestore(&hcd_data_lock, flags);
 
     kfree(dev);
     return 0;
@@ -1046,20 +952,6 @@ void usb_hcd_giveback_urb(struct usb_hcd *hcd, struct urb *urb, struct pt_regs *
     // hcd_monitor_hook(MONITOR_URB_FINISH, urb, dev)
     // It would catch exit/unlink paths for all urbs.
 
-    /* lower level hcd code should use *_dma exclusively */
-    if (!(urb->transfer_flags & URB_NO_DMA_MAP)) {
-        if (usb_pipecontrol(urb->pipe))
-            pci_unmap_single(hcd->pdev, urb->setup_dma,
-                             sizeof(struct usb_ctrlrequest),
-                             PCI_DMA_TODEVICE);
-        if (urb->transfer_buffer_length != 0)
-            pci_unmap_single(hcd->pdev, urb->transfer_dma,
-                             urb->transfer_buffer_length,
-                             usb_pipein(urb->pipe)
-                                 ? PCI_DMA_FROMDEVICE
-                                 : PCI_DMA_TODEVICE);
-    }
-
     /* pass ownership to the completion handler */
     urb->complete(urb, regs);
     usb_put_urb(urb);
@@ -1080,7 +972,7 @@ irqreturn_t usb_hcd_irq(int irq, void *__hcd, struct pt_regs *r) {
     struct usb_hcd *hcd   = __hcd;
     int             start = hcd->state;
 
-    if (unlikely(hcd->state == USB_STATE_HALT)) /* irq sharing? */
+    if (hcd->state == USB_STATE_HALT) /* irq sharing? */
         return IRQ_NONE;
 
     hcd->driver->irq(hcd, r);
@@ -1107,10 +999,8 @@ void usb_hc_died(struct usb_hcd *hcd) {
     struct list_head *devlist, *urblist;
     struct hcd_dev   *dev;
     struct urb       *urb;
-    unsigned long     flags;
 
     /* flag every pending urb as done */
-    spin_lock_irqsave(&hcd_data_lock, flags);
     list_for_each(devlist, &hcd->dev_list) {
         dev = list_entry(devlist, struct hcd_dev, dev_list);
         list_for_each(urblist, &dev->urb_list) {
@@ -1124,7 +1014,6 @@ void usb_hc_died(struct usb_hcd *hcd) {
     urb = (struct urb *)hcd->rh_timer.data;
     if (urb)
         urb->status = -ESHUTDOWN;
-    spin_unlock_irqrestore(&hcd_data_lock, flags);
 
     /* hcd->stop() needs a task context */
     INIT_WORK(&hcd->work, hcd_panic, hcd);
