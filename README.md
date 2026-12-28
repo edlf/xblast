@@ -49,7 +49,7 @@ LED codes:
 * RAM bank 3 failed = red, orange, off
 * RAM bank 4 failed = red, green, orange, off
 
-RAM chip bank locations can be found [here](RAM locations/Stock memory chip locations.jpg).
+RAM chip bank locations can be found [here](docs/RAM%20locations/Stock%20memory%20chip%20locations.jpg).
 
 ### Full RAM test
 
@@ -67,7 +67,7 @@ If the RAM is too bad for Xblast OS to boot, use the RAMTESTER version instead.
 
 ### 128MB and 256MB tests
 
-These are the normal tests available via the Tools menu in Xblast OS. They check only the upper RAM and run even if it was not detected, so use them to check a RAM upgrade. `No answer, got the lower RAM` means nothing at all responded for that chip. RAM chip bank locations can be found [here](RAM locations/Extended memory chip locations.jpg).
+These are the normal tests available via the Tools menu in Xblast OS. They check only the upper RAM and run even if it was not detected, so use them to check a RAM upgrade. `No answer, got the lower RAM` means nothing at all responded for that chip. RAM chip bank locations can be found [here](docs/RAM%20locations/Extended%20memory%20chip%20locations.jpg).
 
 ### Required setup to build ###
 

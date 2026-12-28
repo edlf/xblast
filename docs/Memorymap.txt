@@ -1,6 +1,6 @@
 Memory map of XBlast OS while it's running
 The addresses are set in include/memory_layout.h and scripts/ldscript-crom.ld.
-boot_rom/Memorymap.txt has what the loader uses before that. The XBE doesn't need the loader,
+docs/Memorymap_loader.txt has what the loader uses before that. The XBE doesn't need the loader,
 boot_xbe/xbeboot.S copies XBlast OS to the same place.
 
 RAM
