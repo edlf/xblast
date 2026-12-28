@@ -1,18 +1,17 @@
-#ifndef	ETHERBOOT_IO_H
+#ifndef ETHERBOOT_IO_H
 #define ETHERBOOT_IO_H
 
 #include <stdint.h>
 
 
 /* Amount of relocation etherboot is experiencing */
-extern const uint32_t virt_offset;
+extern const uint32_t  virt_offset;
 
 /* Don't require identity mapped physical memory,
  * osloader.c is the only valid user at the moment.
  */
-static inline uint32_t virt_to_phys(volatile const void *virt_addr)
-{
-	return ((uint32_t)virt_addr) + virt_offset;
+static inline uint32_t virt_to_phys(volatile const void* virt_addr) {
+    return ((uint32_t)virt_addr) + virt_offset;
 }
 
 /* virt_to_bus converts an addresss inside of etherboot [_start, _end]
@@ -27,9 +26,9 @@ static inline uint32_t virt_to_phys(volatile const void *virt_addr)
  * differently. On the x86 architecture, we just read/write the
  * memory location directly.
  */
-#define readl(addr) (*(volatile uint32_t *) (addr))
+#define readl(addr) (*(volatile uint32_t*)(addr))
 
-#define writel(b,addr) ((*(volatile uint32_t *) (addr)) = (b))
+#define writel(b, addr) ((*(volatile uint32_t*)(addr)) = (b))
 
 /*
  * Force strict CPU ordering.
@@ -48,8 +47,8 @@ static inline uint32_t virt_to_phys(volatile const void *virt_addr)
  * Some non intel clones support out of order store. wmb() ceases to be a
  * nop for these.
  */
- 
-#define mb() 	__asm__ __volatile__ ("lock; addl $0,0(%%esp)": : :"memory")
-#define wmb()	mb();
+
+#define mb()  __asm__ __volatile__("lock; addl $0,0(%%esp)" : : : "memory")
+#define wmb() mb();
 
 #endif /* ETHERBOOT_IO_H */

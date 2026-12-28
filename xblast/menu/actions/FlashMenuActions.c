@@ -61,7 +61,9 @@ static bool switchToBank(const FlashBank bank) {
         if (bank == FlashBank_NoBank) {
             return false; // This value would mute the modchip
         }
+
         switchOSBank(bank);
+
     } else if (isXBlastOnTSOP()) {
         LPCMod_ReadIO(NULL);
         if (bank != FlashBank_FullTSOPBank || GenPurposeIOs.A19BufEn) {
@@ -73,6 +75,7 @@ static bool switchToBank(const FlashBank bank) {
             driveTSOPBank(bank);
         }
     }
+
     return true;
 }
 

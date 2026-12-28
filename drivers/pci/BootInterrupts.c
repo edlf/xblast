@@ -176,8 +176,6 @@ void BootInterruptsWriteIdt(void) {
 ///////////////////////////////////////////
 //
 // ISRs
-
-
 void IntHandlerCSmc(void) {
     uint8_t  bStatus, nBit = 0;
     uint32_t temp;
@@ -224,7 +222,6 @@ void IntHandlerCSmc(void) {
                 break;
 
             case 3: // AV CABLE HAS BEEN PLUGGED IN
-
                 temp_AV_mode = smcRead(SMC_REG_AV_PACK);
                 // Compare to global variable
                 if (VIDEO_AV_MODE != temp_AV_mode) {
@@ -257,6 +254,7 @@ void IntHandlerCSmc(void) {
                 break;
             }
         }
+
         nBit++;
         bStatus >>= 1;
     }
@@ -293,7 +291,6 @@ void IntHandlerUnusedC2(void) {
 
 
 // this guy is getting called at 1000.15Hz, 1ms
-
 void IntHandlerCTimer0(void) {
     BIOS_TICK_COUNT++;
     updateTime();
@@ -301,15 +298,16 @@ void IntHandlerCTimer0(void) {
 
 
 // USB interrupt
-
 void IntHandler1C(void) {
     // Interrupt for OHCI controller located on 0xfed00000
     if (!nInteruptable) {
         return;
     }
+
     debugSPIPrintInt("USB Interrupt 1C\n");
     USBGetEvents();
 }
+
 void IntHandler9C(void) {
     // Interrupt for OHCI controller located on 0xfed08000
     if (!nInteruptable) {
@@ -324,11 +322,12 @@ void IntHandler2C(void) {
     if (!nInteruptable) {
         return;
     }
+
     debugSPIPrintInt("Interrupt 2\n");
 }
 
-void IntHandler3VsyncC(void) // video VSYNC
-{
+// video VSYNC
+void IntHandler3VsyncC(void) {
     *((volatile uint32_t*)0xfd600100) = 0x1; // clear VSYNC int
 }
 
@@ -337,17 +336,19 @@ void IntHandler4C(void) {
     if (!nInteruptable) {
         return;
     }
+
     debugSPIPrintInt("Interrupt 4\n");
 }
+
 void IntHandler5C(void) {
     if (!nInteruptable) {
         return;
     }
+
     debugSPIPrintInt("Interrupt 5\n");
 }
 
 void IntHandler6C(void) {
-
     debugSPIPrintInt("Interrupt 6\n");
 }
 
@@ -355,6 +356,7 @@ void IntHandler7C(void) {
     if (!nInteruptable) {
         return;
     }
+
     debugSPIPrintInt("Interrupt 7\n");
 }
 
@@ -367,6 +369,7 @@ void IntHandler10C(void) {
     if (!nInteruptable) {
         return;
     }
+
     debugSPIPrintInt("Interrupt 10\n");
 }
 
@@ -378,12 +381,14 @@ void IntHandler15C(void) {
     if (!nInteruptable) {
         return;
     }
+
     debugSPIPrintInt("Unhandled Interrupt 15\n");
 }
 
 void IntHandlerException0C(void) {
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Divide by Zero\n");
 }
+
 void IntHandlerException1C(void) {
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Single Step\n");
     while (1)
@@ -392,29 +397,36 @@ void IntHandlerException1C(void) {
 
 void IntHandlerException2C(void) {
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: NMI\n");
+
     while (1)
         ;
 }
 void IntHandlerException3C(void) {
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Breakpoint\n");
+
     while (1)
         ;
 }
 void IntHandlerException4C(void) {
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Overflow Trap\n");
+
     while (1)
         ;
 }
 void IntHandlerException5C(void) {
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: BOUND exceeded\n");
+
     while (1)
         ;
 }
 void IntHandlerException6C(void) {
-    uint32_t dwEbp = 0;
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Invalid Opcode\n");
+
+    uint32_t dwEbp = 0;
     __asm__ __volatile__(" mov %%esp, %%eax\n " : "=a"(dwEbp));
+
     debugSPIPrint(DEBUG_EXCEPTIONS, "   %08lX:%08lX\n", *((volatile uint32_t*)(dwEbp + 0x48)), *((volatile uint32_t*)(dwEbp + 0x44)));
+
     while (1)
         ;
 }

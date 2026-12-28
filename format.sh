@@ -5,9 +5,4 @@ cd "$(dirname "$0")" || exit 1
 
 git ls-files -z --cached --others --exclude-standard -- '*.c' '*.cpp' '*.h' \
     ':!lwip-*' \
-    ':!pc_tools/xbedump' \
-    ':!drivers/ethernet/forcedeth.c' \
-    ':!drivers/ethernet/xbox.c' \
-    ':!drivers/ethernet/include/io.h' \
-    ':!drivers/usb/core/usb.h' \
-    ':!drivers/usb/core/usb_ch9.h' | xargs -0 clang-format "${@:--i}"
+    ':!pc_tools/xbedump' | xargs -0 clang-format "${@:--i}"

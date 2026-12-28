@@ -87,11 +87,11 @@ struct usb_ctrlrequest {
 /*
  * Descriptor types ... USB 2.0 spec table 9.5
  */
-#define USB_DT_DEVICE             0x01
-#define USB_DT_CONFIG             0x02
-#define USB_DT_STRING             0x03
-#define USB_DT_INTERFACE          0x04
-#define USB_DT_ENDPOINT           0x05
+#define USB_DT_DEVICE    0x01
+#define USB_DT_CONFIG    0x02
+#define USB_DT_STRING    0x03
+#define USB_DT_INTERFACE 0x04
+#define USB_DT_ENDPOINT  0x05
 
 /* All standard descriptors have these 2 fields at the beginning */
 struct usb_descriptor_header {
@@ -127,13 +127,13 @@ struct usb_device_descriptor {
  * as found in bDeviceClass or bInterfaceClass
  * and defined by www.usb.org documents
  */
-#define USB_CLASS_AUDIO         1
-#define USB_CLASS_COMM          2
-#define USB_CLASS_HID           3
-#define USB_CLASS_PRINTER       7
-#define USB_CLASS_MASS_STORAGE  8
-#define USB_CLASS_HUB           9
-#define USB_CLASS_VENDOR_SPEC   0xff
+#define USB_CLASS_AUDIO        1
+#define USB_CLASS_COMM         2
+#define USB_CLASS_HID          3
+#define USB_CLASS_PRINTER      7
+#define USB_CLASS_MASS_STORAGE 8
+#define USB_CLASS_HUB          9
+#define USB_CLASS_VENDOR_SPEC  0xff
 
 
 /* USB_DT_CONFIG: Configuration descriptor information.
