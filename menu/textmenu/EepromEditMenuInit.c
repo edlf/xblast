@@ -7,7 +7,6 @@
  *                                                                         *
  ***************************************************************************/
 
-#include "BootIde.h"
 #include "EepromEditMenuActions.h"
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
@@ -22,9 +21,7 @@ TEXTMENU *eepromEditMenuDynamic(void) {
     // Not done: "Edit HDD password", "Edit Serial number"
     addMenuItem(menuPtr, "Edit MAC address", editMACAddress, NULL);
     // Not done: "Edit Online key"
-    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
-        addMenuItem(menuPtr, "Restore from file", restoreEEPROMFromFile, NULL);
-    }
+    addMenuItem(menuPtr, "Restore from file", restoreEEPROMFromFile, NULL);
     addMenuItemWithValue(menuPtr, "Restore from network", enableNetflash, WebServerOps_EEPROMFlash);
     addMenuItem(menuPtr, "Brute Force Fix EEPROM", bruteForceFixDisplayresult, NULL);
     addMenuItem(menuPtr, "Last resort recovery", LastResortRecovery, NULL);

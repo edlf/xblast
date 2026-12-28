@@ -22,7 +22,7 @@ typedef struct {
     void (*useFile)(unsigned char *buffer, uint32_t size);
 } FileBrowserType;
 
-void browseHDDFiles(const FileBrowserType *type); // Master HDD only
+void browseDriveFiles(const FileBrowserType *type); // Master HDD, and the USB drives connected at this time
 void browseCDFiles(const FileBrowserType *type, const int cdromId);
 
 #endif /* MENU_MISC_FILEBROWSER_H_ */

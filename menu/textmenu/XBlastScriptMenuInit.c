@@ -19,15 +19,12 @@
 
 // Some entries depend on the script saved in flash.
 void XBlastScriptMenuDynamic(void *unused) {
-    const bool hasHDD    = tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0;
     const bool hasScript = LPCmodSettings.flashScript.scriptSize > 0;
     const bool canSave   = isXBE() == false || isXBlastOnLPC();
     TEXTMENU  *menuPtr   = newTextMenu("XBlast scripts");
 
-    if (hasHDD) {
-        addMenuItem(menuPtr, "Run script from HDD", runScriptFromHDD, NULL);
-    }
-    if (canSave && hasHDD) {
+    addMenuItem(menuPtr, "Run script from HDD/USB", runScriptFromHDD, NULL);
+    if (canSave) {
         addMenuItem(menuPtr, "Save script to flash", saveScriptToFlash, NULL);
     }
     if (canSave && hasScript) {

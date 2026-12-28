@@ -103,7 +103,14 @@ static void testHardwareEntries(void) {
     CHECK(contains(menusShown, "XBlast settings") && contains(menusShown, "<Select flash bank>"));
     CHECK(contains(menusShown, "Save EEPROM to modchip;Restore EEPROM from modchip;"));
     CHECK(contains(menusShown, "Return to dashboard") == false);
-    CHECK(contains(menusShown, "Run script from HDD;Save script to flash;Enable Boot script"));
+    CHECK(contains(menusShown, "Run script from HDD/USB;Save script to flash;Enable Boot script"));
+
+    // Files can also come from a USB drive
+    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    showAllMenus();
+    CHECK(contains(menusShown, "Run script from HDD/USB;Save script to flash;") && contains(menusShown, ">HDD/USB;"));
+    CHECK(contains(menusShown, "Restore from file;") && contains(menusShown, "to HDD;") == false);
+    tsaHarddiskInfo[0].m_fDriveExists = 1;
 
     memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
     showAllMenus();

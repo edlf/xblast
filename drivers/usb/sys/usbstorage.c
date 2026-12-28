@@ -143,6 +143,7 @@ struct us_data {
     struct bulk_cs_wrap bcs;
     unsigned char sense[SENSE_LENGTH];
     unsigned char buffer[INQUIRY_LENGTH];
+    unsigned char sector[USB_STORAGE_MAX_SECTOR_SIZE];
 };
 
 static struct us_data *us_drives[USB_STORAGE_MAX_DRIVES];
@@ -482,6 +483,42 @@ static int usb_stor_read_write(struct us_data *us, unsigned int sector, unsigned
     return 0;
 }
 
+static int usb_stor_read_bytes(struct us_data *us, uint64_t offset, unsigned int length, unsigned char *buffer) {
+    const unsigned int size = us->info.sectorSize;
+    const uint64_t end = (uint64_t)us->info.sectorCount * size;
+
+    if (offset > end || length > end - offset) {
+        return -EINVAL;
+    }
+
+    while (length) {
+        const unsigned int sector = offset / size;
+        const unsigned int skip = offset % size;
+        unsigned int now;
+        int result;
+
+        if (skip || length < size) {
+            now = size - skip < length ? size - skip : length;
+            result = usb_stor_read_write(us, sector, 1, us->sector, false);
+            if (result == 0) {
+                memcpy(buffer, &us->sector[skip], now);
+            }
+        } else {
+            now = length - length % size;
+            result = usb_stor_read_write(us, sector, now / size, buffer, false);
+        }
+        if (result) {
+            return result;
+        }
+
+        offset += now;
+        length -= now;
+        buffer += now;
+    }
+
+    return 0;
+}
+
 static int usb_stor_flush(struct us_data *us) {
     static const unsigned char cdb[10] = {SYNCHRONIZE_CACHE};
     int result;
@@ -560,6 +597,21 @@ int UsbStorageRead(unsigned int drive, unsigned int sector, unsigned int count, 
 
 int UsbStorageWrite(unsigned int drive, unsigned int sector, unsigned int count, const void *buffer) {
     return usb_stor_transfer(drive, sector, count, (void *)buffer, true);
+}
+
+int UsbStorageReadBytes(unsigned int drive, uint64_t offset, unsigned int length, void *buffer) {
+    struct us_data *us;
+    unsigned char mask;
+    int result = usb_stor_lock(drive, &us, &mask);
+
+    if (result) {
+        return result;
+    }
+
+    result = us->opened ? usb_stor_read_bytes(us, offset, length, buffer) : -ESTALE;
+
+    USBUnlock(mask);
+    return result;
 }
 
 int UsbStorageFlush(unsigned int drive) {

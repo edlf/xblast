@@ -247,13 +247,15 @@ bool hasFATXSignature(const unsigned char driveId, const uint64_t block) {
     }
 }
 
-FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partitionOffset, uint64_t partitionSize) {
+// The cluster size in the header is in sectors of the drive, everything else here uses 512-byte sectors.
+static FATXPartition *openPartition(const unsigned char driveId, uint64_t partitionOffset, uint64_t partitionSize, uint32_t sectorSize) {
     unsigned char  partitionInfo[FATX_PARTITION_HEADERSIZE];
     FATXPartition *partition;
     int            readSize;
     unsigned int   chainTableSize;
     uint32_t       sectorsPerCluster;
-    unsigned int   clusterShift = 9;
+    uint32_t       clusterSize;
+    unsigned int   clusterShift = 0;
 
 #ifdef FATX_DEBUG
     printk("OpenFATXPartition : Read partition header\n");
@@ -286,8 +288,17 @@ FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partition
 #endif
         return NULL;
     }
-    while (sectorsPerCluster > 1) {
-        sectorsPerCluster >>= 1;
+    // The Xbox kernel doesn't accept clusters smaller than 4KB. This is the content of a drive with 4KB sectors, a
+    // memory unit for example, on a drive that has smaller ones.
+    if (driveId >= FATX_FIRST_USB_DRIVE && sectorsPerCluster * sectorSize < 4096) {
+        sectorSize = 4096;
+    }
+    clusterSize = sectorsPerCluster * sectorSize;
+    if (clusterSize > 1024 * 512) {
+        return NULL;
+    }
+    while (clusterSize > 1) {
+        clusterSize >>= 1;
         clusterShift++;
     }
     if ((partitionSize >> clusterShift) == 0 || (partitionSize >> clusterShift) > 0x0ffffff0) {
@@ -332,6 +343,15 @@ FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partition
     partition->cluster1Address = ((FATX_PARTITION_HEADERSIZE + chainTableSize));
 
     return partition;
+}
+
+FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partitionOffset, uint64_t partitionSize) {
+    return openPartition(driveId, partitionOffset, partitionSize, 512);
+}
+
+// Memory units don't have a partition table, FATX starts with the first sector.
+FATXPartition *FATXOpenUSBDrive(const unsigned int usbDrive, const USB_STORAGE_INFO *info) {
+    return openPartition(FATX_FIRST_USB_DRIVE + usbDrive, 0, (uint64_t)info->sectorCount * info->sectorSize, info->sectorSize);
 }
 
 // Does the root folder start with something that looks like a file or a folder?
@@ -685,6 +705,9 @@ bool LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsign
 int FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf) {
     int byte_read = 0;
 
+    if (driveId >= FATX_FIRST_USB_DRIVE) {
+        return UsbStorageReadBytes(driveId - FATX_FIRST_USB_DRIVE, sector * 512 + byte_offset, byte_len, buf) == 0 ? byte_len : 0;
+    }
 
     sector += byte_offset / 512;
     byte_offset %= 512;
@@ -955,6 +978,9 @@ static bool addFolderEntry(FATXPartition *partition, const FolderSearch *search,
 static bool canWriteName(const FATXPartition *partition, const char *name) {
     const int length = strlen(name);
 
+    if (partition->nDriveIndex >= FATX_FIRST_USB_DRIVE) {
+        return false; // Read only
+    }
     // The Xbox kernel uses 4 byte chain map entries from 0xfff0 entries, OpenFATXPartition a bit later. Don't write in between.
     if (partition->chainMapEntrySize == 2 && partition->clusterCount + 1 >= 0xfff0) {
         return false;

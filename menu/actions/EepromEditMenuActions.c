@@ -224,7 +224,7 @@ void restoreEEPROMFromFile(void *unused) {
         .useFile        = useEEPROMFile,
     };
 
-    browseHDDFiles(&eepromBrowser);
+    browseDriveFiles(&eepromBrowser);
 }
 
 int updateEEPROMEditBufferFromInputBuffer(unsigned char *buffer, unsigned int size, bool verbose) {

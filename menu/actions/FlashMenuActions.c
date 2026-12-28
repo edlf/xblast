@@ -48,7 +48,7 @@ static const FileBrowserType biosBrowser = {
 };
 
 void flashFromHDD(void *unused) {
-    browseHDDFiles(&biosBrowser);
+    browseDriveFiles(&biosBrowser);
 }
 
 void flashFromCD(void *cdromId) {

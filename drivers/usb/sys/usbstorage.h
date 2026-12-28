@@ -2,6 +2,7 @@
 #define __DRIVERS_USB_SYS_USBSTORAGE_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #define USB_STORAGE_MAX_DRIVES      8
 #define USB_STORAGE_MIN_SECTOR_SIZE 512
@@ -36,6 +37,8 @@ bool UsbStorageIsAttached(unsigned int drive);
 /* Needed before reading or writing, and again after the drive was unplugged. */
 int UsbStorageOpen(unsigned int drive, USB_STORAGE_INFO *info);
 int UsbStorageRead(unsigned int drive, unsigned int sector, unsigned int count, void *buffer);
+/* Any part of the drive, in bytes. For what doesn't care about the size of the sectors. */
+int UsbStorageReadBytes(unsigned int drive, uint64_t offset, unsigned int length, void *buffer);
 int UsbStorageWrite(unsigned int drive, unsigned int sector, unsigned int count, const void *buffer);
 /* Call it after the last write. Drives are allowed to keep data in a cache. */
 int UsbStorageFlush(unsigned int drive);

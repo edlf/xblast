@@ -1,5 +1,12 @@
 #include "drivers/usb/usb_wrapper.h"
 #include "drivers/usb/sys/usbstorage.h"
+#include "BootFATX.h"
+#include "EepromEditMenuActions.h"
+#include "FlashMenuActions.h"
+#include "XBlastScriptMenuActions.h"
+#include "fakes.h"
+#include "host.h"
+#include "lpcmod_v1.h"
 #include "tests.h"
 
 // A drive that follows the bulk-only protocol and complains if the driver doesn't.
@@ -394,6 +401,13 @@ static void testUse(void) {
     CHECK(UsbStorageFlush(0) == 0);
     CHECK(drive.resets == 0);
 
+    CHECK(UsbStorageReadBytes(0, 1000, 5000, data) == 0 && memcmp(data, &expected[1000], 5000) == 0);
+    CHECK(UsbStorageReadBytes(0, 1024, 512, data) == 0 && memcmp(data, &expected[1024], 512) == 0);
+    CHECK(UsbStorageReadBytes(0, 700, 10, data) == 0 && memcmp(data, &expected[700], 10) == 0);
+    CHECK(UsbStorageReadBytes(0, sizeof(expected) - 1, 1, data) == 0 && data[0] == expected[sizeof(expected) - 1]);
+    CHECK(UsbStorageReadBytes(0, sizeof(expected) - 1, 2, data) == -EINVAL);
+    CHECK(UsbStorageReadBytes(0, 0x20000000000ULL, 1, data) == -EINVAL);
+
     isStopped = true;
     CHECK(UsbStorageRead(0, 0, 1, data) == -EBUSY);
     isStopped = false;
@@ -507,6 +521,8 @@ static void testMemoryUnit(void) {
     CHECK(UsbStorageOpen(0, &info) == 0);
     CHECK(info.isMemoryUnit && info.sectorSize == 4096 && info.sectorCount == drive.lastSector + 1);
     CHECK(canRead(3, 40));
+    CHECK(UsbStorageReadBytes(0, 512, 512, data) == 0 && memcmp(data, &expected[512], 512) == 0);
+    CHECK(UsbStorageReadBytes(0, 5000, 100000, data) == 0 && memcmp(data, &expected[5000], 100000) == 0);
     memset(&expected[5 * 4096], 0x33, 20 * 4096);
     CHECK(UsbStorageWrite(0, 5, 20, &expected[5 * 4096]) == 0);
     CHECK(memcmp(drive.disk, expected, sizeof(expected)) == 0);
@@ -542,6 +558,108 @@ static void testPlugging(void) {
     CHECK(plug(0) < 0 && !UsbStorageIsAttached(0));
 }
 
+#define SCRIPT_LINES 4000 // Several clusters
+
+static char script[SCRIPT_LINES * 11 + 1];
+
+// Made on the HDD, as nothing is written to USB drives
+static void putFilesOnDrive(uint32_t clusterSize) {
+    const uint64_t   start  = (uint64_t)SECTOR_CACHE1 * 512;
+    PARTITIONHEADER *header = (PARTITIONHEADER *)data;
+    FATXPartition   *partition;
+    int              folder;
+
+    resetXbox(SYSCON_ID_V1, false);
+    memset(data, 0xFF, sizeof(data));
+    header->magic       = FATX_PARTITION_MAGIC;
+    header->clusterSize = 32;
+    memset(&data[4096], 0, 4096);
+    memset(&data[4096], 0xFF, 4);
+    CHECK(hostWriteDisk(start, data, sizeof(data)));
+
+    for (int i = 0; i < SCRIPT_LINES; i++) {
+        sprintf(&script[i * 11], "RUN(%d)\n", 10000 + i);
+    }
+    partition = OpenFATXPartition(0, SECTOR_CACHE1, sizeof(data));
+    folder    = FATXMakeDir(partition, FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast"), "files");
+    CHECK(FATXWriteFile(partition, folder, "usb.script", (unsigned char *)script, SCRIPT_LINES * 11));
+    CloseFATXPartition(partition);
+
+    CHECK(hostReadDisk(start, drive.disk, sizeof(drive.disk)));
+    header = (PARTITIONHEADER *)drive.disk;
+    CHECK(header->clusterSize == 32);
+    header->clusterSize = clusterSize;
+    formatDisk();
+}
+
+static void testBrowser(void) {
+    static const struct {
+        unsigned char subClass;
+        unsigned int  sectorSize;
+        uint32_t      clusterSize;
+    } drives[] = {
+        {   6,  512, 32},
+        {   6,  512,  4}, // Copy of a memory unit
+        {0x42, 4096,  4},
+        {0x42,  512, 32},
+    };
+    USB_STORAGE_INFO info;
+    FATXPartition   *partition;
+
+    startTest("File browser: USB drives");
+    for (int i = 0; i < sizeof(drives) / sizeof(drives[0]); i++) {
+        newDrive(drives[i].subClass);
+        putFilesOnDrive(drives[i].clusterSize);
+        drive.sectorSize = drives[i].sectorSize;
+        drive.lastSector = sizeof(drive.disk) / drive.sectorSize - 1;
+        plug(0);
+        SELECT("usb0:|[XBlast]|[files]|usb.script", runScriptFromHDD(NULL));
+        CHECK(lastScriptSize == SCRIPT_LINES * 11 && memcmp(lastScript, script, SCRIPT_LINES * 11 - 1) == 0);
+        CHECK(contains(menusShown, "<Select drive>C:;E:;usb0:;<usb0:\\>[XBlast];<usb0:\\XBlast>[files];"));
+        CHECK(drive.commands[0x2A] == 0);
+
+        CHECK(UsbStorageOpen(0, &info) == 0);
+        partition = FATXOpenUSBDrive(0, &info);
+        CHECK(partition != NULL && FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "new") == -1);
+        CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "new", data, 1) == false && drive.commands[0x2A] == 0);
+
+        // Another drive in the same place can have other files
+        unplug(0);
+        plug(0);
+        CHECK(FATXReadDir(partition, FATX_ROOT_FAT_CLUSTER, (DirEntry *)data, 1) == -1);
+        unplug(0);
+        CHECK(FATXReadDir(partition, FATX_ROOT_FAT_CLUSTER, (DirEntry *)data, 1) == -1);
+        CloseFATXPartition(partition);
+    }
+
+    // Numbers don't change when another drive is removed
+    plug(0);
+    plug(1);
+    unplug(0);
+    SELECT("usb1:|[XBlast]|[files]|usb.script", runScriptFromHDD(NULL));
+    CHECK(contains(menusShown, "E:;usb1:;"));
+    unplug(1);
+
+    startTest("File browser: USB drives that can't be used");
+    newDrive(6);
+    plug(0);
+    SELECT("usb0:", flashFromHDD(NULL));
+    CHECK(contains(screen, "isn't formatted as FATX"));
+    drive.noMedium = true;
+    SELECT("usb0:", restoreEEPROMFromFile(NULL));
+    CHECK(contains(screen, "no card"));
+    drive.unplugged = true;
+    SELECT("usb0:", runScriptFromHDD(NULL));
+    CHECK(contains(screen, "isn't connected"));
+
+    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    SELECT("", runScriptFromHDD(NULL));
+    CHECK(contains(menusShown, "<Select drive>usb0:;") && contains(menusShown, "C:") == false);
+    unplug(0);
+    SELECT("", runScriptFromHDD(NULL));
+    CHECK(contains(menusShown, "<Select drive>No drive connected;"));
+}
+
 void testUsbStorage(void) {
     UsbStorageInit();
     testUse();
@@ -549,6 +667,7 @@ void testUsbStorage(void) {
     testFaults();
     testMemoryUnit();
     testPlugging();
+    testBrowser();
     UsbStorageRemove();
     CHECK(!isLocked);
 }

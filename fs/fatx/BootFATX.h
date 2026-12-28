@@ -5,6 +5,7 @@
 // (c) 2001 Andrew de Quincey
 
 #include "dirEntry.h"
+#include "drivers/usb/sys/usbstorage.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -62,6 +63,9 @@
 // partition is being used (whether/not drive G is active, for example)
 #define PE_PARTFLAGS_IN_USE 0x80000000
 
+
+// Drive index of the first USB drive. The ones before are IDE drives. USB drives can only be read.
+#define FATX_FIRST_USB_DRIVE 16
 
 // Size of FATX partition header (boot sector/superblock)
 #define FATX_PARTITION_HEADERSIZE 0x1000
@@ -202,6 +206,7 @@ bool           hasFATXSignature(const unsigned char driveId, const uint64_t bloc
 bool           FATXCheckFATXMagic(const unsigned char driveId);
 FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partitionOffset, uint64_t partitionSize);
 FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter);
+FATXPartition *FATXOpenUSBDrive(const unsigned int usbDrive, const USB_STORAGE_INFO *info); // After UsbStorageOpen()
 void           CloseFATXPartition(FATXPartition *partition);
 bool           FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo);
 

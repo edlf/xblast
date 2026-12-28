@@ -92,9 +92,7 @@ void BankSelectDynamic(void *bank) {
         target = FlashBank_NoBank;
     }
 
-    if (hasHDD) {
-        addMenuItem(menuPtr, "HDD", flashFromHDD, NULL);
-    }
+    addMenuItem(menuPtr, "HDD/USB", flashFromHDD, NULL);
 #ifdef LWIP
     addMenuItemWithValue(menuPtr, "Network", enableNetflash, WebServerOps_BIOSFlash);
 #endif

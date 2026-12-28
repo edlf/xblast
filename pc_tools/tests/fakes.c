@@ -189,6 +189,10 @@ unsigned int BootVideoGetStringTotalWidth(const char *text) {
     return strlen(text) * 8;
 }
 
+void dots(void) {
+    append(screen, sizeof(screen), "... ");
+}
+
 void cromwellSuccess(void) {
     append(screen, sizeof(screen), "[ ok ]\n");
 }

@@ -12,8 +12,10 @@
 #include "Gentoox.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
+#include "asm/errno.h"
 #include "boot.h"
 #include "cromwell.h"
+#include "drivers/usb/sys/usbstorage.h"
 #include "i2c.h"
 #include "iso_fs.h"
 #include "lib/LPCMod/BootLPCMod.h"
@@ -233,29 +235,82 @@ static void openDrive(void *letter) {
     browsedPartition = NULL;
 }
 
+static void openUSBDrive(void *data) {
+    const unsigned int drive = *(const int *)data;
+    const DirEntry     root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
+    USB_STORAGE_INFO   info;
+    int                result;
+
+    UiHeader(browsedType->title);
+    printk("\n           Checking usb%u", drive); // Some take a while to get ready
+    dots();
+
+    result = UsbStorageOpen(drive, &info);
+    if (result != 0) {
+        showMessage(result == -ENODEV      ? "This drive isn't connected anymore." :
+                    result == -ENOMEDIUM   ? "There is no card in this drive." :
+                    result == -EOPNOTSUPP ? "This kind of drive isn't supported." :
+                                            "Unable to read this drive.");
+        return;
+    }
+
+    browsedPartition = FATXOpenUSBDrive(drive, &info);
+    if (browsedPartition == NULL) {
+        showMessage("This drive isn't formatted as FATX, or it can't be read.");
+        return;
+    }
+
+    sprintf(browsedPath, "usb%u:\\", drive);
+    browseFolder(&root);
+
+    CloseFATXPartition(browsedPartition);
+    browsedPartition = NULL;
+}
+
 static void addDrive(TEXTMENU *menu, const char *caption) {
     addMenuItem(menu, caption, openDrive, (void *)caption); // Starts with the drive letter
 }
 
-void browseHDDFiles(const FileBrowserType *type) {
-    TEXTMENU      *menuPtr = newTextMenu("HDD : select drive");
+static void addHDDDrives(TEXTMENU *menu) {
     FATXPartition *partition;
 
-    browsedType = type;
-
-    addDrive(menuPtr, "C:");
-    addDrive(menuPtr, "E:");
+    addDrive(menu, "C:");
+    addDrive(menu, "E:");
 
     // Not every HDD has these.
     partition = FATXOpenDrive(0, 'F');
     if (partition != NULL) {
         CloseFATXPartition(partition);
-        addDrive(menuPtr, "F:");
+        addDrive(menu, "F:");
     }
     partition = FATXOpenDrive(0, 'G');
     if (partition != NULL) {
         CloseFATXPartition(partition);
-        addDrive(menuPtr, "G:");
+        addDrive(menu, "G:");
+    }
+}
+
+void browseDriveFiles(const FileBrowserType *type) {
+    TEXTMENU *menuPtr = newTextMenu("Select drive");
+
+    browsedType       = type;
+
+    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
+        addHDDDrives(menuPtr);
+    }
+
+    // Sticks and memory units. Not opened yet, that can take a while.
+    for (int i = 0; i < USB_STORAGE_MAX_DRIVES; i++) {
+        if (UsbStorageIsAttached(i)) {
+            char caption[8];
+
+            sprintf(caption, "usb%d:", i);
+            addMenuItemWithValue(menuPtr, caption, openUSBDrive, i);
+        }
+    }
+
+    if (menuPtr->firstMenuItem == NULL) {
+        addMenuItem(menuPtr, "No drive connected", NULL, NULL);
     }
 
     ResetDrawChildTextMenu(menuPtr);

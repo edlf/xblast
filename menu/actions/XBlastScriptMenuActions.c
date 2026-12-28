@@ -92,7 +92,7 @@ void runScriptFromHDD(void *ignored) {
         .useFile        = runScriptFile,
     };
 
-    browseHDDFiles(&runBrowser);
+    browseDriveFiles(&runBrowser);
 }
 
 void saveScriptToFlash(void *ignored) {
@@ -103,7 +103,7 @@ void saveScriptToFlash(void *ignored) {
         .useFile        = saveScriptFile,
     };
 
-    browseHDDFiles(&saveBrowser);
+    browseDriveFiles(&saveBrowser);
 }
 
 void loadScriptFromFlash(void *ignored) {
