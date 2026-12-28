@@ -1,6 +1,6 @@
-#include "lib/LPCMod/xblastDebug.h"
 #include "lib/cromwell/cromString.h"
 #include "osdep.h"
+#include "xblast/modchip/xblastDebug.h"
 
 #include "if_ether.h"
 

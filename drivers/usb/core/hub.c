@@ -12,7 +12,7 @@
 #include "linux/usb.h"
 #include "string.h"
 
-#include "lib/LPCMod/BootLPCMod.h"
+#include "xblast/modchip/BootLPCMod.h"
 
 static LIST_HEAD(hub_event_list); /* List of hubs needing servicing */
 

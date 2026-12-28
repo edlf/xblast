@@ -9,11 +9,11 @@
 #include "BootFATX.h"
 #include "BootHddKey.h"
 #include "boot.h"
-#include "lib/LPCMod/BootLPCMod.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/BootLPCMod.h"
 
 ////////////////////////////////////
 // IDE types and constants

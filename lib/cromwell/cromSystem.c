@@ -7,8 +7,8 @@
 
 #include "WebServerOps.h"
 #include "boot.h"
-#include "lib/LPCMod/BootLCD.h"
-#include "lib/LPCMod/LCDRingBuffer.h"
+#include "xblast/modchip/BootLCD.h"
+#include "xblast/modchip/LCDRingBuffer.h"
 
 unsigned char cromwellLoop(void) {
     if (currentNetworkState != NetworkState_Idle) {

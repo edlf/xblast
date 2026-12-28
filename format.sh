@@ -5,7 +5,7 @@ cd "$(dirname "$0")" || exit 1
 
 git ls-files -z --cached --others --exclude-standard -- '*.c' '*.cpp' '*.h' \
     ':!lwip-*' \
-    ':!xbedump' \
+    ':!pc_tools/xbedump' \
     ':!drivers/ethernet/forcedeth.c' \
     ':!drivers/ethernet/xbox.c' \
     ':!drivers/ethernet/include/io.h' \

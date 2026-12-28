@@ -7,11 +7,11 @@
 #include "config.h"
 #include "fakeFlash.h"
 #include "fakes.h"
-#include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
 #include "md5.h"
 #include "string.h"
 #include "tests.h"
+#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
 #define KB 1024

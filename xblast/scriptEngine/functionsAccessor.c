@@ -8,13 +8,13 @@
 #include "functionsAccessor.h"
 #include "boot.h"
 #include "i2c.h"
-#include "lib/LPCMod/BootLCD.h"
-#include "lib/LPCMod/BootLPCMod.h"
-#include "lib/LPCMod/Xenium.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
 #include "xblast/PowerManagement.h"
+#include "xblast/modchip/BootLCD.h"
+#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/Xenium.h"
 
 bool gpiFunction(unsigned char port) {
     LPCMod_ReadIO(NULL);

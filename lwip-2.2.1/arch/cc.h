@@ -44,10 +44,10 @@ extern int rand (void);
 /* include/ctype.h and include/stdlib.h can't be used together */
 #define LWIP_NO_CTYPE_H 1
 
-#include "lib/LPCMod/xblastDebug.h"
+#include "xblast/modchip/xblastDebug.h"
 #if DEBUG_LWIP >= 1
 #define LWIP_DEBUG
-#include "lib/LPCMod/BootLPCMod.h"
+#include "xblast/modchip/BootLPCMod.h"
 #endif
 
 /* Define (sn)printf formatters for these lwIP types */

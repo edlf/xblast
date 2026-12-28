@@ -3,8 +3,8 @@
 #include "tests.h"
 
 // The makefile hides everything defined here from the other tests, they have an empty assertInitLCD()
-#include "lib/LPCMod/BootLCD.c"
-#include "menu/textmenu/TextMenu.c"
+#include "xblast/menu/textmenu/TextMenu.c"
+#include "xblast/modchip/BootLCD.c"
 
 static char         lines[4][21];
 static int          line, column;

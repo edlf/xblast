@@ -12,9 +12,9 @@
 #include "boot.h"
 #include "cpu.h"
 #include "i2c.h"
-#include "lib/LPCMod/BootLPCMod.h"
 #include "lib/time/timeManagement.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/BootLPCMod.h"
 
 static volatile int nCountInterruptsSmc;
 volatile TRAY_STATE traystate;

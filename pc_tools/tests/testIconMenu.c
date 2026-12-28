@@ -3,9 +3,9 @@
 #include "FlashMenuActions.h"
 #include "fakeFlash.h"
 #include "fakes.h"
-#include "menu/iconmenu/IconMenu.c"
-#include "menu/iconmenu/IconMenuInit.c"
 #include "tests.h"
+#include "xblast/menu/iconmenu/IconMenu.c"
+#include "xblast/menu/iconmenu/IconMenuInit.c"
 #include "xblast/settings/xblastSettingsImportExport.h"
 
 #define KB 1024

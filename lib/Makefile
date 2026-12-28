@@ -1,3 +1,3 @@
-subdir +=  arith64 eeprom crypt misc gzip jpeg LPCMod cromwell time ramtest
+subdir +=  arith64 eeprom crypt misc gzip jpeg cromwell time ramtest
 
 include $(TOPDIR)/Rules.make

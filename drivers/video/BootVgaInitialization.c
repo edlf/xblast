@@ -26,12 +26,12 @@
 #include "encoder.h"
 #include "focus.h"
 #include "i2c.h"
-#include "lib/LPCMod/xblastDebug.h"
 #include "lib/time/timeManagement.h"
 #include "memory_layout.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xcalibur.h"
 

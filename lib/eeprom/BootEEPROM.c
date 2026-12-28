@@ -13,11 +13,11 @@
 #include "RecoveryImages.h"
 #include "boot.h"
 #include "i2c.h"
-#include "lib/LPCMod/xblastDebug.h"
 #include "rc4.h"
 #include "stdlib.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/xblastDebug.h"
 #include <stddef.h>
 
 EEPROMDATA       eeprom;
