@@ -25,10 +25,9 @@
    
 
 #include "giants.h"
+extern "C" {
 #include "sha1.h"
-
-
-// prototype
+}
 
 
 // Test keys with Exponent = 1
@@ -110,79 +109,12 @@ struct RSA_PUBLIC_KEY
 };
 struct RSA_PUBLIC_KEY xePublicKeyData;
 
-// Asterix .bin File format structure
-struct XboxKey
-{
-	// Magic string ("RSA1")
-	uint8_t magic[4];
-	// Size of key?  Always 0x108
-	uint32_t byte_size;
-	// Bit size of key?  Always 2048
-	uint32_t bit_size;
-	// Unknown; always 0xFF
-	uint32_t unknown_FF;
-	// Public exponent, always 65537
-	uint32_t public_exponent;
-	// modulus, which is factor1 * factor2
-	uint8_t modulus[256];
-
-	// Private portions (these are kept secret to the Xbox Linux team)
-
-	// First factor of the modulus
-	uint8_t factor1[128];
-	// Second factor of the modulus
-	uint8_t factor2[128];
-	// Random number used to make factor1 (factor1 = nextprime(random1))
-	uint8_t random1[128];
-	// Random number used to make factor2 (factor2 = nextprime(random2))
-	uint8_t random2[128];
-	// "Phi", which is (factor1 - 1) * (factor2 - 1)
-	uint8_t phi[256];
-	// Private exponent, which is 65537^-1 mod phi
-	uint8_t private_exponent[256];
-};
-
 const unsigned char RSApkcs1paddingtable[3][16] = {
 	{0x0F, 0x14,0x04,0x00,0x05,0x1A,0x02,0x03,0x0E,0x2B,0x05,0x06,0x09,0x30,0x21,0x30},
 	{0x0D, 0x14,0x04,0x1A,0x02,0x03,0x0E,0x2B,0x05,0x06,0x07,0x30,0x1F,0x30,0x00,0x00},
 	{0x00, 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}
 };
 
-
-int read_rsafrombin_asterix()
-{
-	FILE *f;
-	unsigned char *flash=0;
-	int filesize=0;
-	
-	struct XboxKey tempkey;
-	
-	printf("Using Linux Test Keys from linuxkey.bin\n");
-	//memcpy(&xePublicKeyData,&Testkey[0],20+256+256);
-
-	f = fopen("linuxkey.bin", "rb");
-    	if (f!=NULL) 
-    	{    
-        	fseek(f, 0, SEEK_END); 
-		filesize = ftell(f); 
-		fseek(f, 0, SEEK_SET);
-        	
-        	flash = (unsigned char*) malloc(filesize);
-        	
-		fread(flash, 1, filesize, f);
- 	        fclose(f);
-		printf("Key File loaded (format asterix): %d bytes",filesize);
-	} else printf("linuxkey.bin not found");
-	
-	memcpy(&tempkey,&flash[0],filesize);
-    	
-	
-	memcpy(&xePublicKeyData.Modulus[0],tempkey.modulus,256);
-	memcpy(&xePublicKeyData.Privatekey[0],tempkey.private_exponent,256);
-	
-	//memcpy(&xePublicKeyData,&Testkey[0],20+256+256);
-	return 0;
-}    
 
 void gigimport(giant g, const unsigned char *buff, int len) {
 
@@ -388,9 +320,6 @@ int VerifySignaturex(void *xbe,int debugout) {
 	return Verifyhash(&sha_Message_Digest[0],crypt_buffer,debugout);
 
 }
-	
-	
-
 
 
 void shax(unsigned char *result, unsigned char *data, unsigned int len)
@@ -402,7 +331,6 @@ void shax(unsigned char *result, unsigned char *data, unsigned int len)
 	SHA1Input(&context,data,len);
 	SHA1Result(&context,result);	
 }
-
 
 
 int generate_habibi(void){
@@ -457,9 +385,6 @@ int load_rsa(unsigned int dumpflag)
 	
 	memcpy(&xePublicKeyData,&xboxPublicKeyData[0],20+256);
 	
-	//int read_rsafrombin_asterix();
-	//read_rsafrombin_asterix();
-	
 	return 0;
 }
   
@@ -503,67 +428,6 @@ unsigned int xorentry(int modus) {
 }
 
 
-
-int read_rsafromflash(char *filename,unsigned int dumpflag)
-{
-	FILE *f;
-	unsigned char *flash=0;
-	int filesize;
-	int counter;
-	int found=0;
-	
-	// Load the Test Key
-	for (counter=0;counter<256;counter++) xePublicKeyData.Privatekey[counter]=0x00;
-	
-	if (dumpflag & 0x10000000) {
-		printf("Using Linux Test Keys \n ");
-		memcpy(&xePublicKeyData,&Testkey[0],20+256+256);
-		return 0;
-	};
-	
-		
-	// Load the "real Key from flash.bin"
-	f = fopen(filename, "rb");
-    	if (f!=NULL) 
-    	{    
-        	fseek(f, 0, SEEK_END); filesize = ftell(f); fseek(f, 0, SEEK_SET);
-        	
-        	flash = (unsigned char*) malloc(filesize);
-        	
-	     	fread(flash, 1, filesize, f);
- 	        fclose(f);
- 	        
- 	        for (counter=0; counter<filesize-270;counter++){
- 	           	if ( (flash[counter+0] == 0x52) &
- 	        	     (flash[counter+1] == 0x53) &
- 	        	     (flash[counter+2] == 0x41) &
- 	        	     (flash[counter+3] == 0x31) &
- 	        	     (flash[counter+4] == 0x08) &
-  	        	     (flash[counter+5] == 0x01) ) 
- 	        	     {
- 	        	     	found=1;
- 				break; 	        	       
- 	        	     }
- 	        }
- 	
- 	} else {
-		printf("Flash Image flash.bin not found\n");
-	}
-	
-	
-	if (found == 1) {
-		printf("RSA Key Found\n");
-		memcpy(&xePublicKeyData,&flash[counter],20+256);
-	} else {
-		printf("Public key not found .. Using TestKeys..\n ");
-		memcpy(&xePublicKeyData,&Testkey[0],20+256+256);
-	}
-	
-	
-	return 0;
-}
-           
-           
 int load_xbefile(void* &xbe,unsigned int &filesize,char *filename) {
   
    FILE *f;
@@ -587,43 +451,3 @@ int load_xbefile(void* &xbe,unsigned int &filesize,char *filename) {
     }
 	return 0;
 }
-/* 
-  Used to create the 2 files for implemetation on top 
-  This Function is never used again, i left it for documentation
-
-int gen_linux_rsadata(){
-	
-	FILE *f;
-	RSA *rsa=NULL;
-	int num=2048;
-	unsigned char c_number[256];
-	
-	unsigned long f4=RSA_F4;
-	
-	BIGNUM *number;
-	number=BN_new();
-	
-	rsa=RSA_generate_key(num,f4,NULL,NULL);
-	
-	f = fopen("linuxpub.cert", "w");
-	      BN_bn2bin(rsa->n, c_number);
-	      for (int y=0;y<16;y++) {
-	      	for (int x=0;x<16;x++) {
-	      	   fprintf(f,"0x%02X,",c_number[255 -(x+16*y)]);
-	      	}
-	      	fprintf(f,"\n");
-	      }	
-	fclose(f);
-	
-	f = fopen("linuxpri.cert", "w");
-	      BN_bn2bin(rsa->d, c_number);
-	      for (int y=0;y<16;y++) {
-	      	for (int x=0;x<16;x++) {
-	      	   fprintf(f,"0x%02X,",c_number[255-(x+16*y)]);
-	      	}
-	      	fprintf(f,"\n");
-	      }	
-	fclose(f);
-	return 0;
-}
-*/

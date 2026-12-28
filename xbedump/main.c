@@ -134,7 +134,6 @@ int main (int argc, const char * argv[])
 				printf("XBE Dumper 0.5-BETA Release\n");
 		}
 
-		//read_rsafromflash("flash.bin",dumpflag);
 		load_rsa(dumpflag);
 		
 		if (dumpflag & 0x00000FFF) {

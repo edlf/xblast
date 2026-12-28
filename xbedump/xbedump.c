@@ -93,14 +93,6 @@ void printhex32mz(uint32_t  *d, int size) {
     printf("\n");
 }
 
-void printhex32m(uint32_t  *d, int size) {
-    int i;
-    for (i = 0; i < size; i++, d++) {
-        if (!(i & 7)) printf("\n\t");
-        printhex32(*d);
-    }
-    printf("\n");
-}
 
 void printunicode(short *s) {
     while (*s) {
@@ -116,9 +108,6 @@ void printn(char *s, int len) {
     }
 }
 
-void printw(char *s) {
-    printf("** warning: %s\n", s);
-}
 
 void printInitFlags(int f) {
     if (!f) {

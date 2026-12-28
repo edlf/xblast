@@ -19,9 +19,6 @@ typedef struct _RSA_PUBLIC_KEY
 void shax(unsigned char *result, unsigned char *data, unsigned int len);
 int VerifySignaturex(void *xbe,int debugout);
 int GenarateSignaturex(void *xbe);
-int dump_rsaxbe(char *filename);
-int read_rsafromflash(char *filename,unsigned int dumpflag); 
-int VerifyCertificatex(void *xbe);
 int load_rsa(unsigned int dumpflag);
 
 int load_xbefile(void* &xbe,unsigned int &filesize,char *filename);
