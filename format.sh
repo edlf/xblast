@@ -6,6 +6,8 @@ cd "$(dirname "$0")" || exit 1
 git ls-files -z --cached --others --exclude-standard -- '*.c' '*.cpp' '*.h' \
     ':!lwip-*' \
     ':!xbedump' \
-    ':!etherboot/arch' \
-    ':!etherboot/drivers' \
+    ':!drivers/ethernet/forcedeth.c' \
+    ':!drivers/ethernet/xbox.c' \
+    ':!drivers/ethernet/include/io.h' \
+    ':!drivers/ethernet/include/stdint.h' \
     ':!include/linux' | xargs -0 clang-format "${@:--i}"

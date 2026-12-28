@@ -100,19 +100,6 @@ void eth_transmit(const char *d, unsigned int t, unsigned int s, const void *p);
 int eth_poll_into(char *buf, int *len);
 void eth_stop(void);
 
-/**
- * Helper struct to hold private data used to operate your ethernet interface.
- * Keeping the ethernet address of the MAC in this struct is not necessary
- * as it is already kept in the struct netif.
- * But this is only an example, anyway...
- */
-#if 0
-struct ethernetif {
-    struct eth_addr *ethaddr;
-    /* Add whatever per-interface state that is needed here. */
-};
-#endif
-
 /* Forward declarations. */
 static void ethernetif_input(struct netif *netif);
 
@@ -128,10 +115,6 @@ extern char forcedeth_hw_addr[6];
 static void
 low_level_init(struct netif *netif)
 {
-#if 0
-    struct ethernetif *ethernetif = netif->state;
-#endif
-
     /* set MAC hardware address length */
     netif->hwaddr_len = ETHARP_HWADDR_LEN;
 
@@ -181,9 +164,6 @@ low_level_init(struct netif *netif)
 static err_t
 low_level_output(struct netif *netif, struct pbuf *p)
 {
-#if 0
-    struct ethernetif *ethernetif = netif->state;
-#endif
     char buf[ETHERNETIF_FRAME_SIZE];
     char *bufptr;
     struct eth_hdr *h;
@@ -333,12 +313,7 @@ low_level_input(struct netif *netif)
 static void
 ethernetif_input(struct netif *netif)
 {
-#if 0
-    struct ethernetif *ethernetif;
-#endif
     struct pbuf *p;
-
-    // ethernetif = netif->state;
 
     /* move received packet into a new pbuf */
     p = low_level_input(netif);
@@ -369,19 +344,7 @@ ethernetif_input(struct netif *netif)
  */
 err_t ethernetif_init(struct netif *netif)
 {
-#if 0
-    struct ethernetif *ethernetif;
-#endif
-
     LWIP_ASSERT("netif != NULL", (netif != NULL));
-
-#if 0
-    ethernetif = mem_malloc(sizeof(struct ethernetif));
-    if (ethernetif == NULL) {
-        LWIP_DEBUGF(NETIF_DEBUG, ("ethernetif_init: out of memory\n"));
-        return ERR_MEM;
-    }
-#endif
 
 #if LWIP_NETIF_HOSTNAME
     /* Initialize interface hostname */

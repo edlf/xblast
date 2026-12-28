@@ -45,8 +45,6 @@
 #include "etherboot.h"
 /* to get the interface to the body of the program */
 #include "nic.h"
-/* to get the PCI support functions, if this is a PCI NIC */
-#include "pci.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -57,7 +55,8 @@ typedef signed int s32;
 /* Condensed operations for readability. */
 #define virt_to_le32desc(addr)  cpu_to_le32(virt_to_bus(addr))
 
-static unsigned long BASE;
+/* The address of the card, set by BootPciPeripheralInitialization() */
+#define BASE	0xFEF00000
 /* NIC specific static variables go here */
 
 
@@ -1120,7 +1119,7 @@ static int tx_pending(void)
 /**************************************************************************
 DISABLE - Turn off ethernet interface
 ***************************************************************************/
-static void forcedeth_disable(struct dev *dev __unused)
+static void forcedeth_disable(struct nic *nic __unused)
 {
 	/* put the card in its initial state */
 	/* This function serves 3 purposes.
@@ -1175,32 +1174,16 @@ char forcedeth_hw_addr[6];
 /**************************************************************************
 PROBE - Look for an adapter, this routine's visible to the outside
 ***************************************************************************/
-static int forcedeth_probe(struct dev *dev, struct pci_device *pci)
+int forcedeth_probe(struct nic *nic)
 {
-	struct nic *nic = (struct nic *) dev;
-	unsigned long addr;
-	int sz;
 	int i;
 	u8 *base;
 
-	if (pci->ioaddr == 0)
+	if (!find_card())
 		return 0;
-
-	dprintf(("forcedeth.c: Found %s, vendor=0x%hX, device=0x%hX\n",
-	       pci->name, pci->vendor, pci->dev_id));
 
 	/* point to private storage */
 	np = &npx;
-
-	adjust_pci_device(pci);
-
-	addr = pci_bar_start(pci, PCI_BASE_ADDRESS_0);
-	sz = pci_bar_size(pci, PCI_BASE_ADDRESS_0);
-
-	/* BASE is used throughout to address the card */
-	BASE = (unsigned long) ioremap(addr, sz);
-	if (!BASE)
-		return 0;
 
 	/* read the mac address */
 	base = (u8 *) BASE;
@@ -1243,8 +1226,8 @@ static int forcedeth_probe(struct dev *dev, struct pci_device *pci)
 		id1 = (id1 & PHYID1_OUI_MASK) << PHYID1_OUI_SHFT;
 		id2 = (id2 & PHYID2_OUI_MASK) >> PHYID2_OUI_SHFT;
 		dprintf
-			(("%s: open: Found PHY %hX:%hX at address %d.\n",
-			  pci->name, id1, id2, i));
+			(("forcedeth: open: Found PHY %hX:%hX at address %d.\n",
+			  id1, id2, i));
 		np->phyaddr = i;
 		np->phy_oui = id1 | id2;
 		break;
@@ -1254,7 +1237,7 @@ static int forcedeth_probe(struct dev *dev, struct pci_device *pci)
 		 * test loopback? Very odd, but can be correct.
 		 */
 		dprintf
-			(("%s: open: Could not find a valid PHY.\n", pci->name));
+			(("forcedeth: open: Could not find a valid PHY.\n"));
 	}
 
 	if (i != 32) {
@@ -1263,30 +1246,11 @@ static int forcedeth_probe(struct dev *dev, struct pci_device *pci)
 		phy_init(nic);
 	}
 
-	dprintf(("%s: forcedeth.c: subsystem: %hX:%hX bound to %s\n",
-		 pci->name, pci->vendor, pci->dev_id, pci->name));
-
 	forcedeth_reset(nic);
 	/* point to NIC specific routines */
-	dev->disable = forcedeth_disable;
+	nic->disable = forcedeth_disable;
 	nic->poll = forcedeth_poll;
 	nic->transmit = forcedeth_transmit;
 	nic->restart = forcedeth_reset;
 	return 1;
 }
-
-static struct pci_id forcedeth_nics[] = {
-	PCI_ROM(0x10de, 0x01C3, "nforce", "nForce Ethernet Controller"),
-	PCI_ROM(0x10de, 0x0066, "nforce2", "nForce2 Ethernet Controller"),
-	PCI_ROM(0x10de, 0x00D6, "nforce3", "nForce3 Ethernet Controller"),
-};
-
-struct pci_driver forcedeth_driver __pci_driver = {
-	.type = NIC_DRIVER,
-	.name = "forcedeth",
-	.probe = forcedeth_probe,
-	.ids = forcedeth_nics,
-	.id_count = sizeof(forcedeth_nics) / sizeof(forcedeth_nics[0]),
-	.class = 0,
-};
-

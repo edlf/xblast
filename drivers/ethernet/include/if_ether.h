@@ -14,8 +14,5 @@
 #define ETH_ZLEN       60   /* Minimum packet */
 #define ETH_FRAME_LEN  1514 /* Maximum packet */
 #define ETH_DATA_ALIGN 2    /* Amount needed to align the data after an ethernet header */
-#ifndef ETH_MAX_MTU
-#define ETH_MAX_MTU (ETH_FRAME_LEN - ETH_HLEN)
-#endif
 
 #endif /* _IF_ETHER_H */

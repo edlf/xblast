@@ -1,30 +1,13 @@
 /**************************************************************************
 Etherboot -  Network Bootstrap Program
-
-Literature dealing with the network protocols:
-        ARP - RFC826
-        RARP - RFC903
-        IP - RFC791
-        UDP - RFC768
-        BOOTP - RFC951, RFC2132 (vendor extensions)
-        DHCP - RFC2131, RFC2132 (options)
-        TFTP - RFC1350, RFC2347 (options), RFC2348 (blocksize), RFC2349 (tsize)
-        RPC - RFC1831, RFC1832 (XDR), RFC1833 (rpcbind/portmapper)
-        NFS - RFC1094, RFC1813 (v3, useful for clarifications, not implemented)
-        IGMP - RFC1112, RFC2113, RFC2365, RFC2236, RFC3171
-
 **************************************************************************/
 #include "nic.h"
 #include "etherboot.h"
 
 
-struct arptable_t arptable[MAX_ARP];
+static unsigned char node_addr[ETH_ALEN];
 
-/* Currently no other module uses rom, but it is available */
-struct rom_info   rom;
-
-
-static int        dummy(void *unused __unused) {
+static int           dummy(void *unused __unused) {
     return (0);
 }
 
@@ -38,32 +21,15 @@ static unsigned char packet[ETH_FRAME_LEN + ETH_DATA_ALIGN] __aligned;
 
 struct nic           nic =
     {
-        {
-         0, /* dev.disable */
-            {
-                0,            /* Vendor ID */
-                0,            /* Device ID */
-                PCI_BUS_TYPE, /*Bus type */
-            },                /* dev.devid */
-            0,                /* index */
-            0,                /* type */
-            PROBE_FIRST,      /* how_pobe */
-            PROBE_NONE,       /* to_probe */
-            0,                /* failsafe */
-            0,                /* type_index */
-            {},               /* state */
-        },
+        0,                            /* disable */
         (int (*)(struct nic *))dummy, /* poll */
         (void (*)(struct nic *, const char *,
                   unsigned int, unsigned int,
                   const char *))dummy, /* transmit */
-        0, /* flags */
-        &rom, /* rom_info */
-        arptable[ARP_CLIENT].node, /* node_addr */
-        packet + ETH_DATA_ALIGN, /* packet */
-        0, /* packetlen */
-        0, /* priv_data */
-        0, /* restart */
+        node_addr,                     /* node_addr */
+        packet + ETH_DATA_ALIGN,       /* packet */
+        0,                             /* packetlen */
+        0,                             /* restart */
 };
 
 
@@ -76,7 +42,7 @@ int        eth_start(void) {
     }
     if (found) {
         nic.restart(&nic);
-    } else if (probe(&nic.dev) == PROBE_FAILED) {
+    } else if (!forcedeth_probe(&nic)) {
         return 0;
     }
     found   = 1;
@@ -88,7 +54,7 @@ int        eth_start(void) {
 void eth_stop(void) {
     if (running) {
         running = 0;
-        nic.dev.disable(&nic.dev);
+        nic.disable(&nic);
     }
 }
 

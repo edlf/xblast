@@ -57,7 +57,7 @@ $(BUILD)/%.o: %.c Makefile | $(BUILD)
 	@$(CC) $(TEST_CFLAGS) $(DEPEND) -c $< -o $@
 
 # Includes the network driver, which has its own headers
-$(BUILD)/testNetwork.o: TEST_CFLAGS := $(addprefix -I$(TOPDIR)/,etherboot/include etherboot/arch/i386/include) $(TEST_CFLAGS)
+$(BUILD)/testNetwork.o: TEST_CFLAGS := -I$(TOPDIR)/drivers/ethernet/include $(TEST_CFLAGS)
 
 # These include firmware code that has the same names as the fakes of other tests
 $(patsubst %,$(BUILD)/%.o,testBus testIconMenu testLcd testLoader testUsb): $(BUILD)/%.o: %.c Makefile | $(BUILD)

@@ -8,28 +8,26 @@
 #ifndef NIC_H
 #define NIC_H
 
-#include "dev.h"
+#include "osdep.h"
 
 /*
- *	Structure returned from eth_probe and passed to other driver
+ *	Structure filled in by forcedeth_probe and passed to other driver
  *	functions.
  */
 struct nic {
-    struct dev dev; /* This must come first */
+    void(*disable) P((struct nic *));
     int(*poll) P((struct nic *));
     void(*transmit) P((struct nic *, const char *d,
                        unsigned int t, unsigned int s, const char *p));
-    int              flags;    /* driver specific flags */
-    struct rom_info *rom_info; /* -> rom_info from main */
-    unsigned char   *node_addr;
-    unsigned char   *packet;
-    unsigned int     packetlen;
-    void            *priv_data;      /* driver can hang private data here */
-    int(*restart) P((struct nic *)); /* after dev.disable, without looking for the card again */
+    unsigned char *node_addr;
+    unsigned char *packet;
+    unsigned int   packetlen;
+    int(*restart) P((struct nic *)); /* after disable, without looking for the card again */
 };
 
 
 extern struct nic nic;
+extern int        forcedeth_probe(struct nic *nic); /* Returns 0 if there is no card */
 extern int        eth_start(void);
 extern void       eth_stop(void);
 extern int        eth_poll(void);

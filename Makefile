@@ -59,9 +59,9 @@ export CC LD OBJCOPY
 
 TOPDIR  := $(shell /bin/pwd)
 SUBDIRS	= fs drivers lib boot menu $(LWIPFOLDER) xblast
-# NIC Drivers
-ETH_SUBDIRS = etherboot
-ETH_INCLUDE =  -I$(TOPDIR)/etherboot/include -I$(TOPDIR)/etherboot/arch/i386/include -I$(TOPDIR)
+# The network driver. Not in drivers/Makefile, because it has its own options and headers.
+ETH_SUBDIRS = drivers/ethernet
+ETH_INCLUDE =  -I$(TOPDIR)/drivers/ethernet/include -I$(TOPDIR)
 ETH_CFLAGS  =  -Os -march=pentium3 -m32 -Werror -Wreturn-type $(ETH_INCLUDE) -Wstrict-prototypes -fomit-frame-pointer -pipe -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -fno-zero-initialized-in-bss -fno-PIC -Wall
 
 ifeq ($(DEBUG), 1)
@@ -217,8 +217,6 @@ OBJECTS-CROM += $(TOPDIR)/obj/risefall.o
 OBJECTS-CROM += $(TOPDIR)/obj/nic.o
 OBJECTS-CROM += $(TOPDIR)/obj/xbox.o
 OBJECTS-CROM += $(TOPDIR)/obj/forcedeth.o
-OBJECTS-CROM += $(TOPDIR)/obj/xbox_pci.o
-OBJECTS-CROM += $(TOPDIR)/obj/etherboot_config.o
 
 OBJECTS-LWIP = $(addprefix $(TOPDIR)/obj/,def.o err.o ethernetif.o inet_chksum.o init.o mem.o memp.o netif.o pbuf.o raw.o stats.o sys.o tcp.o tcp_in.o tcp_out.o timeouts.o udp.o acd.o dhcp.o icmp.o ip4.o ip4_addr.o ip4_frag.o etharp.o fs.o httpd.o ethernet.o ip.o)
 

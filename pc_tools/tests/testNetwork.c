@@ -8,7 +8,7 @@ static unsigned int  readRegister(unsigned int address);
 static void          writeRegister(unsigned int value, unsigned int address);
 static void          fakeDelay(unsigned int us);
 static unsigned long fakeTicks(void);
-static int           fakeProbe(struct dev *dev);
+static int           fakeFindCard(void);
 
 // The driver, that talks to the card below
 #undef readl
@@ -17,13 +17,10 @@ static int           fakeProbe(struct dev *dev);
 #define writel(value, address) writeRegister(value, (unsigned int)(address))
 #define udelay                 fakeDelay
 #define currticks              fakeTicks
-#define adjust_pci_device(pci)
-#define pci_bar_start(pci, bar) 0xFEF00000
-#define pci_bar_size(pci, bar)  0x400
-#define probe(dev)              fakeProbe(dev)
+#define find_card              fakeFindCard
 const unsigned long virt_offset = 0;
-#include "etherboot/core/nic.c"
-#include "etherboot/drivers/net/forcedeth.c"
+#include "drivers/ethernet/forcedeth.c"
+#include "drivers/ethernet/nic.c"
 
 #define LINK_UP       (BMSR_LSTATUS | BMSR_ANEGCOMPLETE)
 #define FRAME_SIZE    100
@@ -124,11 +121,9 @@ static unsigned long fakeTicks(void) {
     return card.time / 100 * 358;
 }
 
-static int fakeProbe(struct dev *dev) {
-    struct pci_device pci = {.ioaddr = 0xE000, .vendor = 0x10DE, .dev_id = 0x01C3, .name = "nforce"};
-
+static int fakeFindCard(void) {
     card.probeCount++;
-    return card.exists && forcedeth_probe(dev, &pci) ? PROBE_WORKED : PROBE_FAILED;
+    return card.exists;
 }
 
 // The MAC address is backwards in the registers, like BootResetAction() writes it. The driver corrects it.
