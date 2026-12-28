@@ -7,12 +7,12 @@
  *                                                                         *
  ***************************************************************************/
 
-	.section .rodata
-	.global ramtestStandaloneStart
-	.global ramtestStandaloneEnd
-	.align 16
+    .section .rodata
+    .global ramtestStandaloneStart
+    .global ramtestStandaloneEnd
+    .align 16
 ramtestStandaloneStart:
-	.incbin RAMTEST_STANDALONE_BIN
+    .incbin RAMTEST_STANDALONE_BIN
 ramtestStandaloneEnd:
 
-	.section .note.GNU-stack, "", @progbits
+    .section .note.GNU-stack, "", @progbits
