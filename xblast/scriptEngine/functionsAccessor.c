@@ -10,6 +10,7 @@
 #include "i2c.h"
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
@@ -40,7 +41,8 @@ bool waitFunction(int ms) {
 }
 
 bool bootFunction(FlashBank bank) {
-    if (bank == FlashBank_512Bank || bank == FlashBank_256Bank || bank == FlashBank_OSBank) {
+    if (bank == FlashBank_512Bank || bank == FlashBank_256Bank || bank == FlashBank_OSBank ||
+        getXeniumBank(bank) != NULL) {
         BootModBios(bank);
     } else if (bank == FlashBank_SplitTSOP0Bank || bank == FlashBank_SplitTSOP1Bank || bank == FlashBank_FullTSOPBank) {
         BootOriginalBios(bank);

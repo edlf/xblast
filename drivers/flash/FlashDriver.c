@@ -10,6 +10,7 @@
 #include "boot.h"
 #include "config.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lib/LPCMod/xblastDebug.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/misc/crc32.h"
@@ -323,9 +324,12 @@ FlashProgress Flash_ReadBIOSBank(FlashBank bank) {
 
         readSizeIsGuess      = wholeChip && isKnown == false;
         biosBufferSize       = readSizeIsGuess ? sizeof(biosBuffer) : getBankSize(bank);
-        startingOffset       = 0;
-        currentFlashOp       = FlashOp_PendingOp;
-        currentFlashTask     = FlashTask_ReadBios;
+        if (biosBufferSize > sizeof(biosBuffer)) {
+            biosBufferSize = sizeof(biosBuffer);
+        }
+        startingOffset   = 0;
+        currentFlashOp   = FlashOp_PendingOp;
+        currentFlashTask = FlashTask_ReadBios;
     }
 
     return Flash_getProgress();
@@ -343,10 +347,10 @@ FlashProgress Flash_XBlastOSBankFlash(const unsigned char *inBuf, unsigned int s
     }
     if (flashErrorCode == FlashErrorcodes_NoError) {
         flashErrorCode = Flash_WriteBios(inBuf, size, offset, FlashBank_OSBank);
-        if (flashErrorCode == FlashErrorcodes_NoError) {
+        if (flashErrorCode == FlashErrorcodes_NoError && areSettingsInFlash()) {
             // save settings in image to write
             // XXX: overrideChecks skips saving settings to image?
-            injectSettingsInBuf(getXBlastOSSettingStartingOffset(getBiosIdentifierFromBuffer(biosBuffer, biosBufferSize)));
+            injectSettingsInBuf(getXBlastOSSettingStartingOffset(getBiosIdentifierFromBuffer(biosBuffer, size)));
         }
     }
     if (flashErrorCode != FlashErrorcodes_NoError && currentFlashOp == FlashOp_Idle) {
@@ -428,6 +432,12 @@ bool bootReadXBlastOSSettings(void) {
 
     populateSettingsStructWithDefault(&LPCmodSettings);
 
+    if (isXenium() && isXBE() == false && areSettingsInFlash() == false) {
+        debugSPIPrint(DEBUG_FLASH_DRIVER, "Running from a Xenium user bank. Settings are read from the HDD later.\n");
+        memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(_LPCmodSettings));
+        return true;
+    }
+
     if (returnValue) {
         FlashProgress progress = Flash_ReadXBlastOSSettingsRequest();
 
@@ -444,6 +454,7 @@ bool bootReadXBlastOSSettings(void) {
 
             Flash_executeFlashFSM();
         }
+        validateBankSettings(&LPCmodSettings);
         memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(_LPCmodSettings));
     }
 
@@ -456,7 +467,11 @@ FlashProgress Flash_SaveXBlastOSSettings(void) {
     if (currentFlashOp == FlashOp_Idle) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Flash FSM idle.\n");
         currentFlashTask = FlashTask_WriteSettings; // Also needed to report the errors below.
-        if (FlashLowLevel_ReadDevice()) {
+        if (isXenium() && (areSettingsInFlash() == false || Xenium_canWrite(FlashBank_OSBank) == false)) {
+            debugSPIPrint(DEBUG_FLASH_DRIVER, "No settings in this Xenium bank. Aborting.\n");
+            currentFlashOp = FlashOp_Error;
+            flashErrorCode = FlashErrorcodes_WriteProtect;
+        } else if (FlashLowLevel_ReadDevice()) {
             startingOffset = getXBlastOSSettingStartingOffset(getBiosIdentifierFromFlash());
 
             if (startingOffset != 0) {
@@ -489,6 +504,10 @@ FlashProgress Flash_SaveXBlastOSSettings(void) {
 static FlashErrorcodes Flash_WriteBios(const unsigned char *buf, unsigned int size, unsigned int offset, FlashBank flashBank) {
     if (currentFlashOp == FlashOp_Idle) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Flash FSM idle.\n");
+        if (isXenium() && Xenium_canWrite(flashBank) == false) {
+            debugSPIPrint(DEBUG_FLASH_DRIVER, "Not one of our Xenium banks, or not selected. flashBank=%02X\n", flashBank);
+            return FlashErrorcodes_WriteProtect;
+        }
         if (FlashLowLevel_ReadDevice()) {
             flashErrorCode = checkImageSize(size, flashBank);
 
@@ -594,8 +613,29 @@ static FlashErrorcodes checkImageSize(unsigned int size, FlashBank flashBank) {
     return returnValue;
 }
 
+bool Flash_isBankEmpty(FlashBank bank) {
+    bool isEmpty = true;
+
+    if (currentFlashOp != FlashOp_Idle) {
+        return false; // Can't tell
+    }
+
+    switchOSBank(bank);
+    for (unsigned int i = 0; i < 256 && isEmpty; i++) {
+        isEmpty = FlashLowLevel_ReadByte(i) == 0xFF;
+    }
+    switchOSBank(FlashBank_OSBank);
+
+    return isEmpty;
+}
+
 static unsigned int getBankSize(FlashBank flashBank) {
     unsigned int targetSize = ImageSize256KB;
+
+    if (isXenium()) {
+        targetSize = Xenium_getBankSize(flashBank);
+        return targetSize != 0 ? targetSize : flashDevice.flashType.m_dwLengthInBytes;
+    }
 
     switch (flashBank) {
 
@@ -612,6 +652,7 @@ static unsigned int getBankSize(FlashBank flashBank) {
 
     case FlashBank_FullTSOPBank:
     case FlashBank_NoBank:
+    default:
         targetSize = flashDevice.flashType.m_dwLengthInBytes;
         break;
     }

@@ -36,6 +36,10 @@ bool                    isXBlastCompatible(void);
 bool                    isPureXBlast(void);
 bool                    isLCDSupported(void);
 bool                    isXecuter3(void);
+bool                    isXenium(void);
+
+// If not, they are only read from xblast.cfg on the HDD.
+bool                    areSettingsInFlash(void);
 bool                    isXBE(void);
 bool                    isLCDContrastSupport(void);
 bool                    isFrostySupport(void);

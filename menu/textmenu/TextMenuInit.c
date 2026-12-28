@@ -20,7 +20,7 @@
 TEXTMENU *TextMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("XBlast Mod settings");
 
-    if (isXBlastCompatible()) { // No need to display this menu if no modchip is present.
+    if (isXBlastCompatible() || isXenium()) { // No need to display this menu if no modchip is present.
         addMenuItem(menuPtr, "XBlast settings", DrawChildTextMenu, ModchipMenuInit());
     }
     addMenuItem(menuPtr, "System settings", openSystemMenu, SystemMenuInit());
@@ -30,7 +30,7 @@ TEXTMENU *TextMenuInit(void) {
     addMenuItem(menuPtr, "Tools", DrawChildTextMenu, ToolsMenuInit());
 
 #ifdef FLASH
-    if (isXBlastOnLPC()) {
+    if (isXBlastOnLPC() || isXenium()) {
         addMenuItem(menuPtr, "Flash menu", DrawChildTextMenu, BankSelectMenuInit());
     } else if (isXBlastOnTSOP() && LPCmodSettings.OSsettings.TSOPcontrol) {
         addMenuItem(menuPtr, "Flash menu", TSOPBankSelectMenuDynamic, NULL);

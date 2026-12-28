@@ -13,9 +13,15 @@ TEXTMENU *ModchipMenuInit(void) {
     TEXTMENUITEM           *itemPtr;
     char                    value[20];
 
-    if (isXBlastOnLPC() == false) {
+    if (isXBlastOnLPC() == false && (isXenium() == false || isXBE())) {
         addMenuItem(menuPtr, "Reboot from Modchip", NULL, NULL)->noSelect     = NOSELECTERROR;
         addMenuItem(menuPtr, "to edit these settings.", NULL, NULL)->noSelect = NOSELECTERROR;
+        return menuPtr;
+    }
+
+    if (isXenium() && areSettingsInFlash() == false) {
+        addMenuItem(menuPtr, "Not saved in this bank.", NULL, NULL)->noSelect    = NOSELECTERROR;
+        addMenuItem(menuPtr, "Use C:\\XBlast\\xblast.cfg", NULL, NULL)->noSelect = NOSELECTERROR;
         return menuPtr;
     }
 
@@ -42,6 +48,13 @@ TEXTMENU *ModchipMenuInit(void) {
     }
 
     addMenuToggle(menuPtr, "Hide TSOP boot icon : ", LPCmodSettings.OSsettings.TSOPhide, toggleTSOPhide);
+
+    if (isXenium()) {
+        // Its banks have no custom names
+        addMenuItemWithValue(menuPtr, "TSOP BIOS name", editBIOSName, FlashBank_FullTSOPBank);
+        addMenuItem(menuPtr, "Reset all settings", resetSettings, NULL);
+        return menuPtr;
+    }
 
     addMenuItemWithValue(menuPtr, "Bank0(512KB) BIOS name", editBIOSName, FlashBank_512Bank);
     customParams->bank256ItemPtr   = addMenuItemWithValue(menuPtr, "Bank1(256KB) BIOS name", editBIOSName, FlashBank_256Bank);

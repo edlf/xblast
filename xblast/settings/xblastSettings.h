@@ -12,6 +12,9 @@
 
 void        populateSettingsStructWithDefault(_LPCmodSettings *LPCmodSettings);
 
+// Settings can come from another modchip. Its banks are replaced by the menu.
+void        validateBankSettings(_LPCmodSettings *settings);
+
 const char *LPCMod_LCDBankString(unsigned char bankID);
 
 const char *getSpecialSettingString(unsigned char SpecialSettingindex, unsigned char value);

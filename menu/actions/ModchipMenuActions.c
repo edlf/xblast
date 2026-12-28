@@ -14,45 +14,67 @@
 #include "TextMenu.h"
 #include "boot.h"
 #include "lib/LPCMod/BootLCD.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lpcmod_v1.h"
 #include "menu/misc/ConfirmDialog.h"
 #include "menu/misc/OnScreenKeyboard.h"
 #include "string.h"
+#include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettings.h"
 
-static void interlinkMenuItems(TEXTMENUITEM *first, TEXTMENUITEM *second);
+static void          interlinkMenuItems(TEXTMENUITEM *first, TEXTMENUITEM *second);
 
-void        decrementActiveBank(void *itemStr) {
-    switch (LPCmodSettings.OSsettings.activeBank) {
-    case BNKOS:
-        if (LPCmodSettings.OSsettings.TSOPcontrol) // TSOP is split
-        {
-            LPCmodSettings.OSsettings.activeBank = BNKTSOPSPLIT1;
-        } else {
-            LPCmodSettings.OSsettings.activeBank = BNKFULLTSOP;
+// Menu, every user bank, TSOP, and back to the menu. Skips the ones XBlast OS is in.
+static unsigned char getNextXeniumBank(unsigned char bank, int direction) {
+    const int count    = XENIUM_BANK_COUNT + 2;
+    int       position = 0;
+
+    if (bank == BNKFULLTSOP) {
+        position = count - 1;
+    }
+    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+        if (xeniumBanks[i].bank == bank) {
+            position = i + 1;
         }
-        break;
-    case BNK512:
-        LPCmodSettings.OSsettings.activeBank = BNKOS;
-        break;
-    case BNK256:
-        LPCmodSettings.OSsettings.activeBank = BNK512;
-        break;
-    case BNKTSOPSPLIT0:
-    case BNKFULLTSOP:
-        LPCmodSettings.OSsettings.activeBank = BNK256;
-        break;
-    case BNKTSOPSPLIT1:
-        LPCmodSettings.OSsettings.activeBank = BNKTSOPSPLIT0;
-        break;
     }
 
-    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
-    return;
+    do {
+        position = (position + direction + count) % count;
+    } while (position > 0 && position < count - 1 && Xenium_isUsedByOS(xeniumBanks[position - 1].bank));
+
+    if (position == 0) {
+        return BNKOS;
+    }
+    return position == count - 1 ? BNKFULLTSOP : xeniumBanks[position - 1].bank;
 }
 
+static unsigned char getPreviousBank(unsigned char bank) {
+    if (isXenium()) {
+        return getNextXeniumBank(bank, -1);
+    }
+
+    switch (bank) {
+    case BNKOS:
+        return LPCmodSettings.OSsettings.TSOPcontrol ? BNKTSOPSPLIT1 : BNKFULLTSOP;
+    case BNK512:
+        return BNKOS;
+    case BNK256:
+        return BNK512;
+    case BNKTSOPSPLIT0:
+    case BNKFULLTSOP:
+        return BNK256;
+    case BNKTSOPSPLIT1:
+        return BNKTSOPSPLIT0;
+    default:
+        return bank;
+    }
+}
 
 static unsigned char getNextBank(unsigned char bank) {
+    if (isXenium()) {
+        return getNextXeniumBank(bank, 1);
+    }
+
     switch (bank) {
     case BNKOS:
         return BNK512;
@@ -68,6 +90,11 @@ static unsigned char getNextBank(unsigned char bank) {
     default:
         return bank;
     }
+}
+
+void decrementActiveBank(void *itemStr) {
+    LPCmodSettings.OSsettings.activeBank = getPreviousBank(LPCmodSettings.OSsettings.activeBank);
+    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
 }
 
 void incrementActiveBank(void *itemStr) {

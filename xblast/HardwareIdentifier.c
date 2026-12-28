@@ -7,11 +7,13 @@
 
 #include "HardwareIdentifier.h"
 #include "FlashDriver.h"
+#include "FlashLowLevel.h"
 #include "boot.h"
 #include "cpu.h"
 #include "encoder.h"
 #include "i2c.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lpcmod_v1.h"
 
 // Global to hide code when running in XBE without modchip detected.
@@ -33,10 +35,37 @@ static const char             *xbox_mb_rev[8] =
         "1.6/1.6b",
         "Unknown"};
 
+static bool identifyXenium(void) {
+    const OBJECT_FLASH *bootFlash = NULL;
+
+    if (Xenium_isDetected() == false) {
+        return false;
+    }
+
+    // Nothing else answers there, but make sure before using its registers.
+    FlashLowLevel_SetByteMode(true);
+    Flash_ReadDeviceInfo(&bootFlash);
+    if (bootFlash == NULL || bootFlash->flashType.m_bManufacturerId != 0x01 || bootFlash->flashType.m_bDeviceId != 0xc4) {
+        debugSPIPrint(DEBUG_HW_ID, "Looks like a Xenium, but its flash chip was NOT detected.\n");
+        FlashLowLevel_SetByteMode(false);
+        return false;
+    }
+
+    debugSPIPrint(DEBUG_HW_ID, "Xenium detected on LPC bus.\n");
+    Xenium_init();
+    fHasHardware     = SYSCON_ID_XENIUM;
+    TSOPRecoveryMode = 0;
+    return true;
+}
+
 void identifyModchipHardware(void) {
     const OBJECT_FLASH *bootFlash = NULL;
     fSpecialEdition               = 0;
     currentFlashBank              = FlashBank_OSBank; // Until one is selected in the flash menu
+
+    if (identifyXenium()) {
+        return;
+    }
 
     // Check which flash chip is detected by system.
     // Has to be done before fHasHardware is set. Otherwise the modchip's OS bank gets selected even if we booted
@@ -165,6 +194,17 @@ bool isXecuter3(void) {
     return (fHasHardware == SYSCON_ID_X3);
 }
 
+bool isXenium(void) {
+    return (fHasHardware == SYSCON_ID_XENIUM);
+}
+
+bool areSettingsInFlash(void) {
+    if (isXenium()) {
+        return Xenium_canSaveSettings();
+    }
+    return isXBE() == false || isXBlastOnLPC();
+}
+
 bool isXBE(void) {
     return (cromwell_config == XROMWELL);
 }
@@ -195,6 +235,8 @@ const char *getModchipName(void) {
         return "SmartXX V3";
     case SYSCON_ID_X3:
         return "Xecuter 3";
+    case SYSCON_ID_XENIUM:
+        return "Xenium";
     }
     return "Unsupported modchip";
 }

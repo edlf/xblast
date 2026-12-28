@@ -20,7 +20,7 @@
 TEXTMENU *ToolsMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("Tools");
 
-    if (isXBE() == false || isXBlastOnLPC()) {
+    if (areSettingsInFlash()) {
         saveEEPROMPtr    = addMenuItem(menuPtr, "Save EEPROM to modchip", saveEEPromToFlash, NULL);
         restoreEEPROMPtr = addMenuItem(menuPtr, "Restore EEPROM from modchip", restoreEEPromFromFlash, NULL);
 #ifdef DEV_FEATURES

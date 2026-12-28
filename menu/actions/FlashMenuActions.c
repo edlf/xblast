@@ -16,6 +16,7 @@
 #include "WebServerOps.h"
 #include "boot.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
@@ -57,7 +58,7 @@ void flashFromCD(void *cdromId) {
 
 // Make a bank readable. Flash_freeFlashFSM() goes back to the one in use.
 static bool switchToBank(const FlashBank bank) {
-    if (isXBlastOnLPC()) {
+    if (isXBlastOnLPC() || isXenium()) {
         if (bank == FlashBank_NoBank) {
             return false; // This value would mute the modchip
         }
@@ -113,13 +114,27 @@ static const char *getDumpName(const FlashBank bank) {
     case FlashBank_256Bank:
         return "bank1";
     case FlashBank_OSBank:
-        return "bank2";
+        return isXenium() ? "xblast" : "bank2";
     case FlashBank_FullTSOPBank:
         return "tsop";
     case FlashBank_SplitTSOP0Bank:
         return "tsop0";
     case FlashBank_SplitTSOP1Bank:
         return "tsop1";
+    case FlashBank_Xenium256Bank1:
+        return "256_1";
+    case FlashBank_Xenium256Bank2:
+        return "256_2";
+    case FlashBank_Xenium256Bank3:
+        return "256_3";
+    case FlashBank_Xenium256Bank4:
+        return "256_4";
+    case FlashBank_Xenium512Bank1:
+        return "512_1";
+    case FlashBank_Xenium512Bank2:
+        return "512_2";
+    case FlashBank_Xenium1MBBank:
+        return "1mb";
     default:
         return "bios";
     }

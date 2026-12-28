@@ -67,7 +67,7 @@ static void showAllMenus(void) {
 }
 
 static void testAllMenus(void) {
-    static const unsigned short modchips[] = {SYSCON_ID_V1, SYSCON_ID_V1_TSOP, SYSCON_ID_XT, SYSCON_ID_XT_TSOP, SYSCON_ID_XX1, SYSCON_ID_XXOPX, SYSCON_ID_X3, NO_MODCHIP};
+    static const unsigned short modchips[] = {SYSCON_ID_V1, SYSCON_ID_V1_TSOP, SYSCON_ID_XT, SYSCON_ID_XT_TSOP, SYSCON_ID_XX1, SYSCON_ID_XXOPX, SYSCON_ID_X3, SYSCON_ID_XENIUM, NO_MODCHIP};
 
     startTest("Menus: every menu, with different hardware");
     for (int i = 0; i < sizeof(modchips) / sizeof(modchips[0]); i++) {

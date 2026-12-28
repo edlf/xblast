@@ -59,6 +59,9 @@ void BootOriginalBios(FlashBank bank) {
             }
 
             I2CTransmitWord(0x10, 0x1b00 + (I2CTransmitByteGetReturn(0x10, 0x1b) & 0xfb)); // clear noani-bit
+        } else if (isXenium()) {
+            switchBootBank(FlashBank_FullTSOPBank);                                        // Same on every Xbox revision
+            I2CTransmitWord(0x10, 0x1b00 + (I2CTransmitByteGetReturn(0x10, 0x1b) & 0xfb)); // clear noani-bit
         } else {
             I2CTransmitWord(0x10, 0x1b00 + (I2CTransmitByteGetReturn(0x10, 0x1b) | 0x04)); // set noani-bit
         }

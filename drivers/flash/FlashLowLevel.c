@@ -16,6 +16,7 @@
 
 // Variables
 static bool          is28xxxProtocol;
+static bool          isByteMode; // 16-bit chip on a 8-bit bus. Its registers are twice as far.
 static bool          firstBusyRead;
 static unsigned char lastStatusRegisterState;
 
@@ -42,6 +43,8 @@ static void          _28xxxBlockErase(unsigned int addr);
 static void          _29xxxBlockErase(unsigned int addr);
 static void          _29xxxChipErase(void);
 static void          _29xxxCommonEraseSequence(void);
+static void          _29xxxUnlock(void);
+static void          _29xxxSendCommand(unsigned char command);
 
 static void          FlashLowLevel_RawWrite(int addr, int val);
 static void          FlashLowLevel_RawWrite(int addr, int val) {
@@ -51,9 +54,14 @@ static void          FlashLowLevel_RawWrite(int addr, int val) {
 
 void FlashLowLevel_Init(void) {
     is28xxxProtocol = false;
+    isByteMode      = false;
     memset(&flashDevice, 0x00, sizeof(flashDevice));
     flashDevice.m_pbMemoryMappedStartAddress = (unsigned char *)LPCFlashadress;
     debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Setting LPC address to 0x%08X\n", LPCFlashadress);
+}
+
+void FlashLowLevel_SetByteMode(bool enable) {
+    isByteMode = enable;
 }
 
 bool FlashLowLevel_ReadDevice(void) {
@@ -158,10 +166,18 @@ static void _28xxxResetFlashICStateMachine(void) {
     FlashLowLevel_RawWrite(0x5555, 0xff);
 }
 
+static void _29xxxUnlock(void) {
+    FlashLowLevel_RawWrite(isByteMode ? 0xaaaa : 0x5555, 0xaa);
+    FlashLowLevel_RawWrite(isByteMode ? 0x5555 : 0x2aaa, 0x55);
+}
+
+static void _29xxxSendCommand(unsigned char command) {
+    _29xxxUnlock();
+    FlashLowLevel_RawWrite(isByteMode ? 0xaaaa : 0x5555, command);
+}
+
 static void _29xxxResetFlashICStateMachine(void) {
-    FlashLowLevel_RawWrite(0x5555, 0xaa);
-    FlashLowLevel_RawWrite(0x2aaa, 0x55);
-    FlashLowLevel_RawWrite(0x5555, 0xf0);
+    _29xxxSendCommand(0xf0);
 }
 
 static void _ReadDeviceIDBytes(KNOWN_FLASH_TYPE *output) {
@@ -179,11 +195,9 @@ static void _28xxxReadDeviceID(KNOWN_FLASH_TYPE *output) {
 }
 
 static void _29xxxReadDeviceID(KNOWN_FLASH_TYPE *output) {
-    FlashLowLevel_RawWrite(0x5555, 0xaa);
-    FlashLowLevel_RawWrite(0x2aaa, 0x55);
-    FlashLowLevel_RawWrite(0x5555, 0x90);
+    _29xxxSendCommand(0x90);
     output->m_bManufacturerId = FlashLowLevel_ReadByte(0);
-    output->m_bDeviceId       = FlashLowLevel_ReadByte(1);
+    output->m_bDeviceId       = FlashLowLevel_ReadByte(isByteMode ? 2 : 1);
     FlashLowLevel_RawWrite(0x5555, 0xf0);
 }
 
@@ -237,9 +251,7 @@ static void _28xxxWriteBytes(unsigned char byte, unsigned int addr) {
 }
 
 static void _29xxxWriteBytes(unsigned char byte, unsigned int addr) {
-    FlashLowLevel_RawWrite(0x5555, 0xaa);
-    FlashLowLevel_RawWrite(0x2aaa, 0x55);
-    FlashLowLevel_RawWrite(0x5555, 0xa0);
+    _29xxxSendCommand(0xa0);
     FlashLowLevel_RawWrite(addr, byte);
 }
 
@@ -291,15 +303,15 @@ void FlashLowLevel_InititiateChipErase(void) {
 }
 
 static void _29xxxChipErase(void) {
+    if (isByteMode) {
+        return; // Only the Xenium needs this mode. Never erase XeniumOS and its recovery.
+    }
+
     _29xxxCommonEraseSequence();
     FlashLowLevel_RawWrite(0x5555, 0x10);
 }
 
 static void _29xxxCommonEraseSequence(void) {
-    FlashLowLevel_RawWrite(0x5555, 0xaa);
-    FlashLowLevel_RawWrite(0x2aaa, 0x55);
-    FlashLowLevel_RawWrite(0x5555, 0x80);
-
-    FlashLowLevel_RawWrite(0x5555, 0xaa);
-    FlashLowLevel_RawWrite(0x2aaa, 0x55);
+    _29xxxSendCommand(0x80);
+    _29xxxUnlock();
 }

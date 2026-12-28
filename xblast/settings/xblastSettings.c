@@ -11,6 +11,7 @@
 #include "config.h"
 #include "i2c.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
@@ -27,6 +28,8 @@ void populateSettingsStructWithDefault(_LPCmodSettings *inout) {
 
     if (isXBlastCompatible()) {
         inout->OSsettings.activeBank = BNK512;
+    } else if (isXenium()) {
+        inout->OSsettings.activeBank = BNKOS; // Until the user picks one, there is no way to tell which banks have a BIOS
     } else {
         inout->OSsettings.activeBank = NOBNKID;
     }
@@ -102,6 +105,22 @@ void populateSettingsStructWithDefault(_LPCmodSettings *inout) {
     inout->flashScript.scriptSize = 0;
 }
 
+static bool isBankOfThisModchip(unsigned char bank) {
+    if (isXenium()) {
+        return bank == BNKOS || bank == BNKFULLTSOP || (getXeniumBank(bank) != NULL && Xenium_isUsedByOS(bank) == false);
+    }
+    return getXeniumBank(bank) == NULL;
+}
+
+void validateBankSettings(_LPCmodSettings *settings) {
+    if (isBankOfThisModchip(settings->OSsettings.activeBank) == false) {
+        settings->OSsettings.activeBank = BNKOS;
+    }
+    if (isBankOfThisModchip(settings->OSsettings.altBank) == false) {
+        settings->OSsettings.altBank = BNKOS;
+    }
+}
+
 const char *LPCMod_LCDBankString(unsigned char bankID) {
     const char *name;
 
@@ -121,7 +140,7 @@ const char *LPCMod_LCDBankString(unsigned char bankID) {
         name = LPCmodSettings.OSsettings.biosNameTSOPSplit1;
         break;
     default:
-        return "Menu";
+        return getXeniumBank(bankID) != NULL ? getXeniumBank(bankID)->name : "Menu";
     }
 
     return (name[0] != '\0') ? name : getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, bankID);
@@ -144,6 +163,9 @@ const char *getSpecialSettingString(unsigned char SpecialSettingindex, unsigned 
             return "OnBoard Bank1";
         case BNKOS:
             return "XBlast OS";
+        }
+        if (getXeniumBank(value) != NULL) {
+            return getXeniumBank(value)->name;
         }
         break;
     case SpecialSettingsPtrArrayIndexName_LEDColor:

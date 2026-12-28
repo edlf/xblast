@@ -18,9 +18,36 @@
 #include "config.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "string.h"
+#include "video.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/PowerManagement.h"
 #include <stddef.h>
+
+static int getXeniumIconSlot(unsigned int bankSize) {
+    if (bankSize == 256 * 1024) {
+        return ICON_SOURCE_SLOT4;
+    }
+    // An icons.jpg made for older versions can be too short
+    if (bankSize == 1024 * 1024 && jpegBackdrop.iconCount > ICON_SOURCE_SLOT6 / ICON_WIDTH) {
+        return ICON_SOURCE_SLOT6;
+    }
+    return ICON_SOURCE_SLOT5;
+}
+
+static void initXeniumIcons(void) {
+    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+        ICON *icon                              = calloc(1, sizeof(ICON));
+        icon->iconSlot                          = getXeniumIconSlot(xeniumBanks[i].size);
+        icon->bankID                            = xeniumBanks[i].bank;
+        icon->szCaption                         = malloc(30);
+        icon->functionPtr                       = assertBankScriptExecBankBoot;
+        icon->functionDataPtr                   = malloc(sizeof(unsigned char));
+        *(unsigned char *)icon->functionDataPtr = xeniumBanks[i].bank;
+        icon->dataPtrAlloc                      = true;
+        sprintf(icon->szCaption, "Boot %s", xeniumBanks[i].name);
+        iconXeniumBankIcons[i] = icon;
+    }
+}
 
 void IconMenuInit(void) {
     selectedIcon                                              = NULL;
@@ -73,4 +100,6 @@ void IconMenuInit(void) {
     advancedMenuIcon->functionPtr                             = AdvancedMenu;
     advancedMenuIcon->functionDataPtr                         = TextMenuInit();
     advancedMenuIcon->dataPtrAlloc                            = false;
+
+    initXeniumIcons();
 }

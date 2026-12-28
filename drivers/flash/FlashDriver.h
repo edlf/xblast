@@ -47,6 +47,9 @@ void                  Flash_forceError(FlashErrorcodes errorCode);
 // verified is false when both banks have the same content, there is no way to tell in that case.
 FlashErrorcodes       Flash_checkTSOPBanks(FlashBank target, bool *verified);
 
+// A BIOS always has something at the start. Goes back to the OS bank.
+bool                  Flash_isBankEmpty(FlashBank bank);
+
 FlashProgress         Flash_getProgress(void);
 
 // Read flash device info. Returns immediately

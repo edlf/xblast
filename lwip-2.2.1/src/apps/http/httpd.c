@@ -3090,6 +3090,15 @@ void httpd_post_finished(void *connection, char *response_uri, u16_t response_ur
                     LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("TSOP Split1 Bank new name : %s\n", biosName));
                     biosNamePtr = LPCmodSettings.OSsettings.biosNameTSOPSplit1;
                     break;
+                case FlashBank_Xenium256Bank1:
+                case FlashBank_Xenium256Bank2:
+                case FlashBank_Xenium256Bank3:
+                case FlashBank_Xenium256Bank4:
+                case FlashBank_Xenium512Bank1:
+                case FlashBank_Xenium512Bank2:
+                case FlashBank_Xenium1MBBank:
+                    biosNamePtr = NULL; // No custom names
+                    break;
                 default:
                 case FlashBank_512Bank:
                     LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("512KB Bank new name : %s\n", biosName));
@@ -3097,8 +3106,11 @@ void httpd_post_finished(void *connection, char *response_uri, u16_t response_ur
                     break;
                 }
 
-                strncpy(biosNamePtr, biosName, biosNameSize);
-                biosNamePtr[biosNameSize] = '\0';
+                if(biosNamePtr != NULL)
+                {
+                    strncpy(biosNamePtr, biosName, biosNameSize);
+                    biosNamePtr[biosNameSize] = '\0';
+                }
             }
 
             killHttpd = true;

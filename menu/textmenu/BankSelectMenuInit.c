@@ -14,6 +14,7 @@
 #include "boot.h"
 #include "config.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
@@ -21,6 +22,18 @@
 
 TEXTMENU *BankSelectMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("Select flash bank");
+
+    if (isXenium()) {
+        for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+            if (Xenium_isUsedByOS(xeniumBanks[i].bank) == false) {
+                addMenuItemWithValue(menuPtr, xeniumBanks[i].name, BankSelectDynamic, xeniumBanks[i].bank);
+            }
+        }
+        if (isXBE() == false) {
+            addMenuItemWithValue(menuPtr, "XBlast OS bank", BankSelectDynamic, FlashBank_OSBank);
+        }
+        return menuPtr;
+    }
 
     addMenuItemWithValue(menuPtr, "Bank0 (512KB)", BankSelectDynamic, FlashBank_512Bank);
     addMenuItemWithValue(menuPtr, "Bank1 (256KB)", BankSelectDynamic, FlashBank_256Bank);
@@ -63,6 +76,17 @@ void BankSelectDynamic(void *bank) {
             strcpy(menuPtr->szCaption, "Flash menu : 256KB bank");
         } else if (target == FlashBank_512Bank) {
             strcpy(menuPtr->szCaption, "Flash menu : 512KB bank");
+        } else {
+            strcpy(menuPtr->szCaption, "UNKNOWN BANK. GO BACK!");
+            target = FlashBank_NoBank;
+        }
+
+        selectFlashBank(target);
+    } else if (isXenium()) {
+        if (target == FlashBank_OSBank && isXBE() == false) {
+            strcpy(menuPtr->szCaption, "Flash menu : OS bank");
+        } else if (getXeniumBank(target) != NULL && Xenium_isUsedByOS(target) == false) {
+            sprintf(menuPtr->szCaption, "Flash menu : %s", getXeniumBank(target)->name);
         } else {
             strcpy(menuPtr->szCaption, "UNKNOWN BANK. GO BACK!");
             target = FlashBank_NoBank;

@@ -10,6 +10,7 @@
 #include "BootLPCMod.h"
 #include "BootFATX.h"
 #include "LEDMenuActions.h"
+#include "Xenium.h"
 #include "boot.h"
 #include "i2c.h"
 #include "lib/time/timeManagement.h"
@@ -152,7 +153,7 @@ int LPCMod_ReadJPGFromHDD(const char *jpgFilename) {
 
 // Select the bank to flash. The hardware is only switched to it while flashing.
 void selectFlashBank(FlashBank bank) {
-    if (isXBlastCompatible()) {
+    if (isXBlastCompatible() || isXenium()) {
         currentFlashBank = bank;
     }
 }
@@ -172,6 +173,8 @@ void switchOSBank(FlashBank bank) {
                 driveTSOPBank(TSOPBootBank);
             }
         }
+    } else if (isXenium()) {
+        Xenium_selectBank(bank);
     }
 }
 
@@ -197,6 +200,8 @@ void switchBootBank(FlashBank bank) {
             resultBank |= A19controlModBoot; // Apply custom A19 control (if need be).
         }
         WriteToIO(XBLAST_CONTROL, resultBank); // switch to proper bank from booting register
+    } else if (isXenium()) {
+        Xenium_selectBootBank(bank);
     }
 }
 

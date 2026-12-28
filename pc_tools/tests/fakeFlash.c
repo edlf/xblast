@@ -3,12 +3,15 @@
 #include "fakeFlash.h"
 #include "FlashLowLevel.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/Xenium.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
 
 FakeFlash           flash;
-unsigned char       flashMemory[1024 * 1024];
+unsigned char       flashMemory[XENIUM_FLASH_SIZE];
+unsigned char       xeniumBank;
+unsigned char       xeniumLED;
 unsigned int        flashEraseCount;
 
 static unsigned int bankStart;
@@ -28,7 +31,7 @@ static unsigned char status;     // 28xxx: status register. 29xxx: toggles while
 
 void                 resetFlash(void) {
     memset(&flash, 0, sizeof(flash));
-    flash.size        = sizeof(flashMemory);
+    flash.size        = FLASH_SIZE;
     flash.sectorErase = true;
     flash.blockErase  = true;
     flash.chipErase   = true;
@@ -50,8 +53,69 @@ void                 resetFlash(void) {
     FlashLowLevel_Init();
 }
 
+void resetXeniumFlash(unsigned char bootBank) {
+    resetFlash();
+    flash.isXenium   = true;
+    flash.size       = XENIUM_FLASH_SIZE;
+    flash.blockErase = false;
+    flash.sectorSize = 64 * 1024;
+    xeniumBank       = bootBank;
+    xeniumLED        = 1;
+    for (int i = 0; i < XENIUM_FLASH_SIZE; i += 64 * 1024) {
+        memset(&flashMemory[i], 0x40 + i / (64 * 1024), 64 * 1024);
+    }
+}
+
+// A20 to A18 depend on the bank, as in the VHDL of OpenXenium
+static unsigned int getXeniumAddress(unsigned int address) {
+    static const struct {
+        unsigned int start, size;
+    } banks[] = {
+        {       0,           0},
+        {0x180000,  256 * 1024},
+        {0x100000,  512 * 1024},
+        {0x000000,  256 * 1024},
+        {0x040000,  256 * 1024},
+        {0x080000,  256 * 1024},
+        {0x0C0000,  256 * 1024},
+        {0x000000,  512 * 1024},
+        {0x080000,  512 * 1024},
+        {0x000000, 1024 * 1024},
+        {0x1C0000,  256 * 1024},
+    };
+
+    if (xeniumBank == 0 || xeniumBank >= sizeof(banks) / sizeof(banks[0]) || address >= banks[xeniumBank].size) {
+        CHECK(false); // Silent, unknown bank, or out of the bank
+        return 0;
+    }
+    return banks[xeniumBank].start + address;
+}
+
+unsigned char ReadFromIO(unsigned short port) {
+    if (flash.isXenium && port == 0xEE) {
+        return 0x55;
+    }
+    if (flash.isXenium && port == 0xEF) {
+        return 0x80 | xeniumBank; // Recovery switch open
+    }
+    return 0xFF;
+}
+
+void WriteToIO(unsigned short port, unsigned char value) {
+    CHECK(flash.isXenium && (port == 0xEE || port == 0xEF));
+    if (port == 0xEE) {
+        xeniumLED = value;
+    } else if (port == 0xEF) {
+        CHECK((value & 0xF0) == 0); // LCD connector
+        xeniumBank = value;
+    }
+}
+
 // Address in the whole chip
 static unsigned int getAddress(unsigned int address) {
+    if (flash.isXenium) {
+        return getXeniumAddress(address);
+    }
     if (bankStart + address >= flash.size) {
         CHECK(false); // Out of the chip
     }
@@ -71,6 +135,10 @@ static void program(unsigned int address, unsigned char byte) {
 
 // Chips from flashtypes.h
 static unsigned char readID(unsigned int address) {
+    if (flash.isXenium) {
+        return address == 0 ? 0x01 : address == 2 ? 0xC4
+                                                  : 0;
+    }
     if (address == 0) {
         return flash.is28xxx ? 0x89 : flash.sectorSize != 4 * 1024 ? 0x01
                                                                    : 0xBF;
@@ -85,7 +153,9 @@ static unsigned char readID(unsigned int address) {
 }
 
 static void write29xxx(unsigned int address, unsigned char byte) {
-    const unsigned int commandAddress = address & 0x7FFF;
+    const unsigned int commandAddress = address & (flash.isXenium ? 0xFFF : 0x7FFF);
+    const unsigned int unlock1        = flash.isXenium ? 0xAAA : 0x5555;
+    const unsigned int unlock2        = flash.isXenium ? 0x555 : 0x2AAA;
 
     if (command == 0xA0) {
         command = 0;
@@ -96,9 +166,9 @@ static void write29xxx(unsigned int address, unsigned char byte) {
         readMode   = ReadMode_Data;
         unlockStep = 0;
         isErasing  = false;
-    } else if (unlockStep == 0 && commandAddress == 0x5555 && byte == 0xAA) {
+    } else if (unlockStep == 0 && commandAddress == unlock1 && byte == 0xAA) {
         unlockStep = 1;
-    } else if (unlockStep == 1 && commandAddress == 0x2AAA && byte == 0x55) {
+    } else if (unlockStep == 1 && commandAddress == unlock2 && byte == 0x55) {
         unlockStep = 2;
     } else if (unlockStep == 2 && isErasing) {
         unlockStep = 0;
@@ -107,10 +177,10 @@ static void write29xxx(unsigned int address, unsigned char byte) {
             erase(address, flash.sectorSize);
         } else if (byte == 0x50 && flash.blockErase) {
             erase(address, 64 * 1024);
-        } else if (byte == 0x10 && commandAddress == 0x5555 && flash.chipErase) {
+        } else if (byte == 0x10 && commandAddress == unlock1 && flash.chipErase) {
             erase(0, flash.size);
         }
-    } else if (unlockStep == 2 && commandAddress == 0x5555) {
+    } else if (unlockStep == 2 && commandAddress == unlock1) {
         unlockStep = 0;
         if (byte == 0x90) {
             readMode = ReadMode_ID;
@@ -200,7 +270,9 @@ unsigned char FlashLowLevel_ReadByte(unsigned int address) {
 
 // Same condition as the real one: without a modchip, there is a single bank.
 void switchOSBank(FlashBank bank) {
-    if (isXBlastOnLPC()) {
+    if (isXenium()) {
+        Xenium_selectBank(bank);
+    } else if (isXBlastOnLPC()) {
         bankStart = bank == FlashBank_512Bank ? BANK512_START : bank == FlashBank_256Bank ? BANK256_START
                                                                                           : BANKOS_START;
     }

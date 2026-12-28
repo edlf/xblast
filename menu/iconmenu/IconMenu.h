@@ -1,6 +1,7 @@
 #ifndef _ICONMENU_H_
 #define _ICONMENU_H_
 
+#include "lib/LPCMod/Xenium.h"
 #include <stdbool.h>
 
 /***************************************************************************
@@ -40,6 +41,7 @@ extern ICON *selectedIcon;
 
 extern ICON *icon512BankIcon;
 extern ICON *icon256BankIcon;
+extern ICON *iconXeniumBankIcons[XENIUM_BANK_COUNT];
 extern ICON *iconFullTSOPBankIcon;
 extern ICON *iconSplitTSOPBank0Icon;
 extern ICON *iconSplitTSOPBank1Icon;

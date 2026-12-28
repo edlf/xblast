@@ -17,11 +17,13 @@
 #include "ToolsMenuActions.h"
 #include "i2c.h"
 #include "lib/LPCMod/BootLCD.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
 #include "stdlib.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblastSettings.h"
 #include <stddef.h>
 
 const char *xblastcfgstrings[NBTXTPARAMS] = {
@@ -177,6 +179,12 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = BNKFULLTSOP;
                                         else if (!strcmp(&compareBuf[valueStartPtr], "BNKOS"))
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = BNKOS;
+                                        else {
+                                            for (int bank = 0; bank < XENIUM_BANK_COUNT; bank++) {
+                                                if (!strcmp(&compareBuf[valueStartPtr], xeniumBanks[bank].cfgName))
+                                                    *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = xeniumBanks[bank].bank;
+                                            }
+                                        }
                                         break;
                                     case (SPECIALPARAMGROUP + 2):
                                         if (!strncmp(&compareBuf[valueStartPtr], "Of", 2) || !strncmp(&compareBuf[valueStartPtr], "of", 2)) // LED_OFF
@@ -238,6 +246,9 @@ static const char *getSpecialCaseCFGText(const int setting, const unsigned char 
             return "BNKFULLTSOP";
         case BNKOS:
             return "BNKOS";
+        }
+        if (getXeniumBank(value) != NULL) {
+            return getXeniumBank(value)->cfgName;
         }
         break;
     case SpecialSettingsPtrArrayIndexName_LEDColor:
@@ -358,6 +369,7 @@ void importNewSettingsFromCFGLoad(_LPCmodSettings *newSettings) {
     unsigned char vgaAlreadyset = LPCmodSettings.OSsettings.enableVGA;
 
     memcpy(&LPCmodSettings, newSettings, sizeof(_LPCmodSettings));
+    validateBankSettings(&LPCmodSettings);
 
     // The file can hold anything, never stop the fan.
     if (LPCmodSettings.OSsettings.fanSpeed < 10) {

@@ -14,6 +14,7 @@
 #include "boot.h"
 #include "i2c.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
@@ -369,7 +370,11 @@ void settingsPrintData(void *ignored) {
                     sprintf(specialCasesBuf, "BNKOS");
                     break;
                 default:
-                    sprintf(specialCasesBuf, "Error!");
+                    if (getXeniumBank(*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP]) != NULL) {
+                        sprintf(specialCasesBuf, "%s", getXeniumBank(*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP])->cfgName);
+                    } else {
+                        sprintf(specialCasesBuf, "Error!");
+                    }
                     break;
                 }
                 printk("           %s%s", xblastcfgstrings[i], specialCasesBuf);

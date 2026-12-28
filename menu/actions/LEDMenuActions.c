@@ -10,33 +10,38 @@
 #include "LEDMenuActions.h"
 #include "BootEEPROM.h"
 #include "boot.h"
+#include "lib/LPCMod/Xenium.h"
 #include "video.h"
+#include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stddef.h>
 
+static void setLEDColor(char *pattern, unsigned char color) {
+    setLED(pattern);
+    if (isXenium()) {
+        Xenium_setLED(color);
+    }
+    LPCmodSettings.OSsettings.LEDColor = color;
+}
+
 void LEDGreen(void *whatever) {
-    setLED("gggg");
-    LPCmodSettings.OSsettings.LEDColor = LED_GREEN;
+    setLEDColor("gggg", LED_GREEN);
 }
 
 void LEDRed(void *whatever) {
-    setLED("rrrr");
-    LPCmodSettings.OSsettings.LEDColor = LED_RED;
+    setLEDColor("rrrr", LED_RED);
 }
 
 void LEDOrange(void *whatever) {
-    setLED("oooo");
-    LPCmodSettings.OSsettings.LEDColor = LED_ORANGE;
+    setLEDColor("oooo", LED_ORANGE);
 }
 
 void LEDCycle(void *whatever) {
-    setLED("rgog");
-    LPCmodSettings.OSsettings.LEDColor = LED_CYCLE;
+    setLEDColor("rgog", LED_CYCLE);
 }
 
 void LEDOff(void *whatever) {
-    setLED("xxxx");
-    LPCmodSettings.OSsettings.LEDColor = LED_OFF;
+    setLEDColor("xxxx", LED_OFF);
 }
 
 void LEDFirstBoot(void *whatever) {

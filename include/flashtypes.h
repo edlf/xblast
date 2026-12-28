@@ -48,7 +48,7 @@ static const KNOWN_FLASH_TYPE aknownflashtypesDefault[] = {
     {0x01, 0xba,               "AMD_Am29LV400BB",  0x80000, 0}, //  Does NOT support 4KB sector erase
     {0x01, 0xbf,               "AMD_Am29LV200BB",  0x40000, 0}, //  Does NOT support 4KB sector erase
     {0x01, 0xc2,               "AMD_Am29LV002BB",  0x40000, 0}, //  Does NOT support 4KB sector erase
-    {0x01, 0xc4,                        "Xenium", 0x100000, 0}, //  Does NOT support 4KB sector erase
+    {0x01, 0xc4,                        "Xenium", 0x200000, 0}, //  Does NOT support 4KB sector erase
     {0x01, 0xcb,               "AMD_Am29DL800BB", 0x100000, 0}, //  Does NOT support 4KB sector erase
     {0x01, 0xd5,                     "Xecuter 2", 0x100000, 0}, //  AMD_Am29F080B  //Does NOT support 4KB sector erase
     {0x01, 0xd6,                "AMD_Am29F800BT", 0x100000, 0}, //  Does NOT support 4KB sector erase

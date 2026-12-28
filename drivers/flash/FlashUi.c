@@ -14,6 +14,7 @@
 #include "i2c.h"
 #include "include/lpcmod_v1.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/Xenium.h"
 #include "lib/cromwell/cromSystem.h"
 #include "md5.h"
 #include "memory_layout.h"
@@ -212,6 +213,11 @@ bool SaveXBlastOSSettings(void) {
         return true;
     }
 
+    if (isXenium() && areSettingsInFlash() == false) {
+        debugSPIPrint(DEBUG_FLASH_UI, "No settings in the user banks of the Xenium, or in the bank of another BIOS.\n");
+        return true;
+    }
+
     if (isXBlastCompatible() == false && isXBE()) {
         debugSPIPrint(DEBUG_FLASH_UI, "No XBlast HW detected.Came from XBE. Assume no flash to same to.\n");
         return true;
@@ -239,6 +245,7 @@ static void setBiosJob(const unsigned char *data, unsigned int size, bool askCon
     flashProgress.flashErrorCode = FlashErrorcodes_UserAbort;
     flashProgress.currentFlashOp = FlashOp_Error;
     char *stringTemp;
+    char  xeniumQuestion[40];
 
     mustRestart = false;
 
@@ -281,7 +288,9 @@ static void setBiosJob(const unsigned char *data, unsigned int size, bool askCon
         }
     }
 
-    if (isXBlastOnLPC()) {
+    if (isXBlastOnLPC() || isXenium()) {
+        const XeniumBank *xeniumBank = getXeniumBank(currentFlashBank);
+
         if (currentFlashBank == FlashBank_OSBank) {
             if (askConfirm == false || ConfirmDialog("Confirm update XBlast OS?", 1) == false) {
                 flashProgress = Flash_XBlastOSBankFlash(data, size, 0, false);
@@ -312,6 +321,9 @@ static void setBiosJob(const unsigned char *data, unsigned int size, bool askCon
                 stringTemp = "Confirm TSOP bank1(512KB)?";
             } else if (currentFlashBank == FlashBank_FullTSOPBank) {
                 stringTemp = "Confirm TSOP (whole)?";
+            } else if (xeniumBank != NULL) {
+                sprintf(xeniumQuestion, "Confirm flash %s?", xeniumBank->name);
+                stringTemp = xeniumQuestion;
             }
             // The case below shouldn't happen.
             else {
@@ -409,7 +421,7 @@ static bool executeFlashDriverUI(void) {
             VIDEO_ATTR = 0xffef37;
 
             if (mustRestart) {
-                printk("\n           \2%s\n\2\n", (isXBlastOnLPC()) ? "Updating XBlast OS..." : "Updating flash bank...");
+                printk("\n           \2%s\n\2\n", (isXBlastOnLPC() || isXenium()) ? "Updating XBlast OS..." : "Updating flash bank...");
                 VIDEO_ATTR = 0xffffff;
                 printk("\n\n\n           WARNING!\n");
                 printk("           Do not turn off your console during this process!\n");

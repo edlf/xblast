@@ -111,15 +111,15 @@ Startup, switching TSOP banks and anything else that needs the real hardware isn
 
 This project is available in both "BIOS" and "XBE"(Xbox executable) form. The features for the 2 versions are not all the same. Generally speaking, the XBE version contains less feature.
 
-Also note that this software can detect if a firmware replacement device is inserted onto the LPC port. Certain options specifically related to XBlast Mod will not be available if the proper hardware is not detected. However, HD44780 LCD ouput is supported on the whole range of SmartXX devices and on Xecuter 3(CE).
+Also note that this software can detect if a firmware replacement device is inserted onto the LPC port. Certain options specifically related to XBlast Mod will not be available if the proper hardware is not detected. However, HD44780 LCD ouput is supported on the whole range of SmartXX devices and on Xecuter 3(CE). The flash banks of Xenium and OpenXenium modchips are supported too, see below.
 
 Notable feature available on both versions are:
 
 * Change video settings (includes DVD,Game and Video region).
 * 128MB and 256MB RAM tester
 * Reset user settings in Xbox EEPROM
-* Flash LPC/TSOP with image from HDD/CD/HTTP (limited to current bank on non XBlast mod). Images can be anywhere on C:, E:, F: or G:
-* Save the BIOS in LPC/TSOP flash to `E:\XBlast\bios` (limited to current bank on non XBlast mod)
+* Flash LPC/TSOP with image from HDD/CD/HTTP (limited to current bank on modchips other than XBlast and Xenium). Images can be anywhere on C:, E:, F: or G:
+* Save the BIOS in LPC/TSOP flash to `E:\XBlast\bios` (limited to current bank on modchips other than XBlast and Xenium)
 * Save the EEPROM to `E:\XBlast\eeproms`, restore it from a file anywhere on C:, E:, F: or G:
 * Run a script, or save it to flash, from a file anywhere on C:, E:, F: or G:
 * These files can also be on Xbox memory units and USB drives (usb0:, usb1:...), and the BIOS and EEPROM can be saved there too. Drives can be formatted as FAT32, FAT16, FAT12 or exFAT (with an MBR or GPT partition table, or without one), or as FATX without a partition table
@@ -140,4 +140,13 @@ Notable features only available on XBlast mod
 * Custom names for flash banks(outputs on LCD too)
 * Quickboot bank(bypass OS)
 * TSOP control for multiple BIOS banks (Xbox 1.0/1.1 only).
+
+Notable features on Xenium and OpenXenium
+
+* Boot, flash and save the user banks: 4x 256KB, 2x 512KB or 1MB. They share the same 1MB of flash, so flashing one replaces the others at the same place.
+* Boot the onboard BIOS
+* Settings are read from `C:\XBlast\xblast.cfg` at startup. They're never saved in the user banks, so Quickboot, the EEPROM backup and scripts in flash aren't available when XBlast OS runs from one of them
+* RGB LED follows the front LED color
+
+To use the BIOS version, flash `XBlast OS.bin` to a 256KB user bank and start it from XeniumOS. XBlast OS never writes to XeniumOS, its recovery, or the bank it's running from (other than its own updates). The LCD isn't supported. This was written from the source code of OpenXenium and only tested with a fake chip so far.
 

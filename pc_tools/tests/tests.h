@@ -25,5 +25,6 @@ void testScripts(void);
 void testSettings(void);
 void testUsb(void);
 void testUsbStorage(void);
+void testXenium(void);
 
 #endif /* TESTS_TESTS_H_ */

@@ -61,6 +61,8 @@
 #define BNK256 0x86u
 #define BNKOS  0x87u
 
+// Xenium user banks. The lower half is the value of its register.
+#define XENIUM_BANK_FLAG 0x90u
 
 typedef enum {
     FlashBank_OSBank         = BNKOS,
@@ -69,6 +71,13 @@ typedef enum {
     FlashBank_FullTSOPBank   = BNKFULLTSOP,
     FlashBank_SplitTSOP0Bank = BNKTSOPSPLIT0,
     FlashBank_SplitTSOP1Bank = BNKTSOPSPLIT1,
+    FlashBank_Xenium256Bank1 = XENIUM_BANK_FLAG | 0x3u,
+    FlashBank_Xenium256Bank2 = XENIUM_BANK_FLAG | 0x4u,
+    FlashBank_Xenium256Bank3 = XENIUM_BANK_FLAG | 0x5u,
+    FlashBank_Xenium256Bank4 = XENIUM_BANK_FLAG | 0x6u,
+    FlashBank_Xenium512Bank1 = XENIUM_BANK_FLAG | 0x7u,
+    FlashBank_Xenium512Bank2 = XENIUM_BANK_FLAG | 0x8u,
+    FlashBank_Xenium1MBBank  = XENIUM_BANK_FLAG | 0x9u,
     FlashBank_NoBank         = NOBNKID
 } FlashBank;
 
@@ -92,6 +101,11 @@ typedef enum {
 #define X3_DISP_O_LIGHT   0xF503u
 
 
+// Xenium LPC registers
+#define XENIUM_LED            0x00EEu // Write: bit0=red, bit1=green, bit2=blue
+#define XENIUM_LED_READ_VALUE 0x55u
+#define XENIUM_CONTROL        0x00EFu // Lower half is the flash bank. It keeps its value when the console reboots.
+
 #define SYSCON_REG 0xF701u
 // For XBlast Lite
 #define SYSCON_ID_V1             0x15u // Spoof SmartXX OPX using lower nibble. Highest nibble is what's different from SmartXX.
@@ -109,6 +123,8 @@ typedef enum {
 #define SYSCON_ID_XX3   0xF8u
 
 #define SYSCON_ID_X3 0x2Au
+
+#define SYSCON_ID_XENIUM 0x2055u // Arbitrary value, it doesn't have this register.
 
 #define SYSCON_ID_CHAM 0xAAu // Xodus Chameleon ID at 0x00FE
 

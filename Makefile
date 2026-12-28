@@ -165,6 +165,7 @@ OBJECTS-CROM += $(TOPDIR)/obj/FlashHelpers.o
 OBJECTS-CROM += $(TOPDIR)/obj/FlashUi.o
 OBJECTS-CROM += $(TOPDIR)/obj/BootEEPROM.o
 OBJECTS-CROM += $(TOPDIR)/obj/BootLPCMod.o
+OBJECTS-CROM += $(TOPDIR)/obj/Xenium.o
 OBJECTS-CROM += $(TOPDIR)/obj/BootLCD.o
 OBJECTS-CROM += $(TOPDIR)/obj/LCDRingBuffer.o
 OBJECTS-CROM += $(TOPDIR)/obj/BootFAT.o

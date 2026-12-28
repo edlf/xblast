@@ -4,7 +4,7 @@
 #ifndef _DEFAULTICONS_H_
 #define _DEFAULTICONS_H_
 
-#define DEFAULT_ICON_COUNT 6
+#define DEFAULT_ICON_COUNT 7
 #define DEFAULT_ICON_SIZE  32
 
 static const struct {
@@ -214,6 +214,40 @@ static const char defaultIcons[DEFAULT_ICON_COUNT][DEFAULT_ICON_SIZE][DEFAULT_IC
         "...KKKKKKKWWKKKKWWKKKWWKKKKKKK..",
         "...KKWWKKKWWKKKKWWKKKWWKKKWWKK..",
         "...KKKWWWWWKKKWWWWWWKWWWWWWWKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "......PPP...PPP...PPP...PPP.....",
+        "......PPP...PPP...PPP...PPP.....",
+        "......PPP...PPP...PPP...PPP.....",
+        "................................",
+        "................................",
+        "................................",
+    },
+    { // 1MB bank
+        "................................",
+        "................................",
+        "................................",
+        "......PPP...PPP...PPP...PPP.....",
+        "......PPP...PPP...PPP...PPP.....",
+        "......PPP...PPP...PPP...PPP.....",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKWWKKKWWKKKWWKKWWWWWWKKK..",
+        "...KKKWWWKKKWWWKWWWKKWWKKKWWKK..",
+        "...KKWWWWKKKWWWWWWWKKWWKKKWWKK..",
+        "...KKKKWWKKKWWWWWWWKKWWKKKWWKK..",
+        "...KKKKWWKKKWWKWKWWKKWWWWWWKKK..",
+        "...KKKKWWKKKWWKWKWWKKWWKKKWWKK..",
+        "...KKKKWWKKKWWKKKWWKKWWKKKWWKK..",
+        "...KKKKWWKKKWWKKKWWKKWWKKKWWKK..",
+        "...KKKKWWKKKWWKKKWWKKWWKKKWWKK..",
+        "...KKWWWWWWKWWKKKWWKKWWWWWWKKK..",
         "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
         "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",
         "...KKKKKKKKKKKKKKKKKKKKKKKKKKK..",

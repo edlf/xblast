@@ -302,7 +302,7 @@ extern void BootResetAction(void) {
             debugSPIPrint(DEBUG_BOOT_LOG, "Boot script execution done.\n");
         }
 
-        if (isXBlastOnLPC() && isXBE() == false) // Quickboot only if on the right hardware.
+        if ((isXBlastOnLPC() || isXenium()) && isXBE() == false) // Quickboot only if on the right hardware.
         {
             if (LPCmodSettings.OSsettings.Quickboot) {
                 debugSPIPrint(DEBUG_BOOT_LOG, "Check any Quickboot or EjectButton boot rule.\n");
@@ -372,8 +372,8 @@ extern void BootResetAction(void) {
             }
         }
 
-        // Without a modchip there are no settings in flash, whatever fFirstBoot says.
-        if (isXBE() && isXBlastOnLPC() == false) {
+        // Whatever fFirstBoot says.
+        if (areSettingsInFlash() == false) {
             debugSPIPrint(DEBUG_BOOT_LOG, "Trying to load settings from cfg file on HDD.\n");
             _LPCmodSettings    tempLPCmodSettings;
             _settingsPtrStruct tempSettingsPtrStruct;

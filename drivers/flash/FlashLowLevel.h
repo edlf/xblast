@@ -11,6 +11,7 @@
 #include "FlashHelpers.h"
 
 void FlashLowLevel_Init(void);
+void FlashLowLevel_SetByteMode(bool enable); // For the chip of the Xenium. Off after FlashLowLevel_Init().
 bool FlashLowLevel_ReadDevice(void);
 bool FlashLowLevel_DeviceIsBusy(void);
 void FlashLowLevel_InititiateSectorErase(unsigned int addr); // 4KB

@@ -191,18 +191,25 @@ static void         addVariables(_variableList *variables, int paramCount, const
         const char *name;
         int         value;
     } constants[] = {
-        {       "BNK512",                     BNK512},
-        {       "BNK256",                     BNK256},
-        {        "BNKOS",                      BNKOS},
-        {  "BNKFULLTSOP",                BNKFULLTSOP},
-        {"BNKTSOPSPLIT0",              BNKTSOPSPLIT0},
-        {"BNKTSOPSPLIT1",              BNKTSOPSPLIT1},
-        {        "xpadA",     TRIGGER_XPAD_KEY_A + 1},
-        {        "xpadB",     TRIGGER_XPAD_KEY_B + 1},
-        {        "xpadX",     TRIGGER_XPAD_KEY_X + 1},
-        {        "xpadY",     TRIGGER_XPAD_KEY_Y + 1},
-        {       "xpadBl", TRIGGER_XPAD_KEY_BLACK + 1},
-        {        "xpadW", TRIGGER_XPAD_KEY_WHITE + 1},
+        {        "BNK512",                     BNK512},
+        {        "BNK256",                     BNK256},
+        {         "BNKOS",                      BNKOS},
+        {   "BNKFULLTSOP",                BNKFULLTSOP},
+        { "BNKTSOPSPLIT0",              BNKTSOPSPLIT0},
+        { "BNKTSOPSPLIT1",              BNKTSOPSPLIT1},
+        {"BNKXENIUM256_1",   FlashBank_Xenium256Bank1},
+        {"BNKXENIUM256_2",   FlashBank_Xenium256Bank2},
+        {"BNKXENIUM256_3",   FlashBank_Xenium256Bank3},
+        {"BNKXENIUM256_4",   FlashBank_Xenium256Bank4},
+        {"BNKXENIUM512_1",   FlashBank_Xenium512Bank1},
+        {"BNKXENIUM512_2",   FlashBank_Xenium512Bank2},
+        {  "BNKXENIUM1MB",    FlashBank_Xenium1MBBank},
+        {         "xpadA",     TRIGGER_XPAD_KEY_A + 1},
+        {         "xpadB",     TRIGGER_XPAD_KEY_B + 1},
+        {         "xpadX",     TRIGGER_XPAD_KEY_X + 1},
+        {         "xpadY",     TRIGGER_XPAD_KEY_Y + 1},
+        {        "xpadBl", TRIGGER_XPAD_KEY_BLACK + 1},
+        {         "xpadW", TRIGGER_XPAD_KEY_WHITE + 1},
     };
     char name[20];
 

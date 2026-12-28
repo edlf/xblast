@@ -20,7 +20,7 @@
 // Some entries depend on the script saved in flash.
 void XBlastScriptMenuDynamic(void *unused) {
     const bool hasScript = LPCmodSettings.flashScript.scriptSize > 0;
-    const bool canSave   = isXBE() == false || isXBlastOnLPC();
+    const bool canSave   = areSettingsInFlash();
     TEXTMENU  *menuPtr   = newTextMenu("XBlast scripts");
 
     addMenuItem(menuPtr, "Run script from HDD/USB", runScriptFromHDD, NULL);

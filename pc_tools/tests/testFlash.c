@@ -99,7 +99,7 @@ static void testUserBanks(void) {
     CHECK(flashBank(FlashBank_256Bank, 512 * KB) == FlashErrorcodes_FileSizeError);
     CHECK(flashBank(FlashBank_512Bank, 1024 * KB) == FlashErrorcodes_FileSizeError);
     CHECK(flashBank(FlashBank_256Bank, 256 * KB - 1) == FlashErrorcodes_FileSizeError);
-    CHECK(isUnchanged(0, sizeof(flashMemory)));
+    CHECK(isUnchanged(0, FLASH_SIZE));
 }
 
 static void testEraseMethods(void) {
@@ -123,7 +123,7 @@ static void testEraseMethods(void) {
     flash.sectorErase = false;
     flash.blockErase  = false;
     CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_FailedErase);
-    CHECK(isUnchanged(0, sizeof(flashMemory)));
+    CHECK(isUnchanged(0, FLASH_SIZE));
 
     resetWithFlash(NO_MODCHIP);
     flash.sectorErase = false;
@@ -144,7 +144,7 @@ static void testFlashFailures(void) {
     resetWithFlash(SYSCON_ID_V1);
     flash.isWriteProtected = true;
     CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_UnknownFlash);
-    CHECK(isUnchanged(0, sizeof(flashMemory)));
+    CHECK(isUnchanged(0, FLASH_SIZE));
 
     resetWithFlash(SYSCON_ID_X3);
     flash.isWriteProtected = true;
@@ -231,7 +231,7 @@ static void test28xxx(void) {
         flashOnScreen();
         CHECK(contains(screen, "Erasing failed, please reflash.\n           Master Lock SET  Block(64KB) Locks: 1111111111111111\n"));
     }
-    CHECK(isUnchanged(0, sizeof(flashMemory)));
+    CHECK(isUnchanged(0, FLASH_SIZE));
     flash.isLocked = false;
     flashOnScreen();
     CHECK(contains(screen, "Flashing successful!!!"));
@@ -263,7 +263,7 @@ static void testOSUpdate(void) {
     makeOSImage(150 * KB);
     image[256 * KB - sizeof(struct BiosIdentifier) + offsetof(struct BiosIdentifier, Name)] = 'Y';
     CHECK(flashOS() == FlashErrorcodes_InvalidUpdateFile);
-    CHECK(isUnchanged(0, sizeof(flashMemory)));
+    CHECK(isUnchanged(0, FLASH_SIZE));
 
     makeOSImage(150 * KB);
     LPCmodSettings.OSsettings.fanSpeed = 44;
@@ -312,7 +312,7 @@ static void testSaveSettings(void) {
     LPCmodSettings.OSsettings.fanSpeed = 60;
     Flash_SaveXBlastOSSettings();
     CHECK(finish() == FlashErrorcodes_FailedErase);
-    CHECK(isUnchanged(0, sizeof(flashMemory)));
+    CHECK(isUnchanged(0, FLASH_SIZE));
 
     // Damaged settings are replaced by the default ones
     flashMemory[BANKOS_START + 204 * KB + 20] ^= 1;
@@ -337,7 +337,7 @@ static void testSaveSettings(void) {
     memcpy(before, flashMemory, sizeof(before));
     Flash_SaveXBlastOSSettings();
     CHECK(finish() == FlashErrorcodes_FlashContentError);
-    CHECK(isUnchanged(0, sizeof(flashMemory)));
+    CHECK(isUnchanged(0, FLASH_SIZE));
 }
 
 static bool isDumped(char *name, const unsigned char *content, unsigned int size) {
@@ -371,7 +371,7 @@ static void testDump(void) {
     resetWithFlash(NO_MODCHIP);
     formatDisk();
     flash.isWriteProtected = true;
-    for (int i = 0; i < sizeof(flashMemory); i++) {
+    for (int i = 0; i < FLASH_SIZE; i++) {
         flashMemory[i] = (i % (256 * KB)) >> 10;
     }
     dumpBank(&wholeChip);

@@ -16,6 +16,7 @@
 #include "IconMenu.h"
 #include "BootFATX.h"
 #include "BootIde.h"
+#include "FlashDriver.h"
 #include "MenuActions.h"
 #include "boot.h"
 #include "config.h"
@@ -48,6 +49,7 @@ ICON               *selectedIcon;
 
 ICON               *icon512BankIcon;
 ICON               *icon256BankIcon;
+ICON               *iconXeniumBankIcons[XENIUM_BANK_COUNT];
 ICON               *iconFullTSOPBankIcon;
 ICON               *iconSplitTSOPBank0Icon;
 ICON               *iconSplitTSOPBank1Icon;
@@ -103,6 +105,14 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
         default:
             firstVisibleIcon = firstIcon;
             selectedIcon     = firstVisibleIcon;
+            // The banks of the Xenium. Empty ones have no icon.
+            for (iconPtr = firstIcon; iconPtr != NULL; iconPtr = iconPtr->nextIcon) {
+                if (iconPtr->bankID == LPCmodSettings.OSsettings.activeBank) {
+                    selectedIcon     = iconPtr;
+                    firstVisibleIcon = iconPtr->previousIcon != NULL ? iconPtr->previousIcon : iconPtr;
+                    break;
+                }
+            }
             break;
         case BNK512:
             firstVisibleIcon = firstIcon;
@@ -436,6 +446,14 @@ static void generateIconMenuStructure(void) {
                 icon256BankIcon->szCaption = "Boot 256KB bank";
             }
             AddIcon(icon256BankIcon);
+        }
+
+        if (isXenium()) {
+            for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+                if (Xenium_isUsedByOS(xeniumBanks[i].bank) == false && Flash_isBankEmpty(xeniumBanks[i].bank) == false) {
+                    AddIcon(iconXeniumBankIcons[i]);
+                }
+            }
         }
 
         if (LPCmodSettings.OSsettings.TSOPhide == false) {

@@ -65,6 +65,7 @@ int main(void) {
     testNetwork();
     testUsb();
     testUsbStorage();
+    testXenium();
 
     print("\n%u tests, %u checks, %u failed\n", testCount, checkCount, failureCount);
     return failureCount != 0;
