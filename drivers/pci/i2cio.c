@@ -270,7 +270,7 @@ void I2CRebootQuick(void) {
 // Turns the power off and on again. Unlike a reset, modchips then start from their first bank.
 void I2CRebootSlow(void) {
     if (canPowerDown()) {
-        BootIdePark();
+        BootIdeStandby(); // Only parking the heads is faster, but then they can be heard when the power goes off
         smcWrite(SMC_REG_POWER, SMC_POWER_CYCLE);
         while (1)
             ;
@@ -289,6 +289,7 @@ void I2CPowerOff(void) {
 // The second half of the power button, see IntHandlerCSmc(). While flashing, it has to wait: the SMC gives us 5 s.
 void smcPowerOffIfRequested(void) {
     if (isPowerButtonPressed && canPowerDown()) {
+        showStoppingDrive("Power off");
         BootIdeStandby();
         while (smcWrite(SMC_REG_RESPONSE, SMC_RESPONSE_POWER_OFF_READY) != ERR_SUCCESS)
             ;

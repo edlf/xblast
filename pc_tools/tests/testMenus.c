@@ -25,7 +25,6 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 
 void HDDOperationsMenuDynamic(void* drive);
-void HDDSMARTOperationsMenuDynamic(void* drive);
 void HDDFormatMenuDynamic(void* drive);
 void HDDLockUnlockMenuDynamic(void* drive);
 
@@ -46,7 +45,6 @@ static void (*const openers[])(void*) = {
     XBlastScriptMenuDynamic,
     UncommittedChangesMenuDynamic,
     HDDOperationsMenuDynamic,
-    HDDSMARTOperationsMenuDynamic,
     HDDFormatMenuDynamic,
     HDDLockUnlockMenuDynamic,
     LargeHDDMenuDynamic,
@@ -141,7 +139,7 @@ static void testHardwareEntries(void) {
     CHECK(contains(menusShown, "Boot settings") == false && contains(menusShown, "<XBlast Mod settings>System settings;"));
     LPCmodSettings.OSsettings.TSOPcontrol = 1;
     showAllMenus();
-    CHECK(contains(menusShown, "<Boot settings>TSOP recover force bank : ;<System settings>"));
+    CHECK(contains(menusShown, "<Boot settings>TSOP recover force bank ;<System settings>"));
 
     // Nothing can be saved
     resetXbox(NO_MODCHIP, true);
@@ -157,6 +155,71 @@ static void testMenuPlaces(void) {
     CHECK(contains(menusShown, ";File explorer;Drives;Scripts;Diagnostics;") && contains(menusShown, "<EEPROM>Save EEPROM to modchip;"));
     SELECT("Drives", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "Open tray;Close tray;"));
+
+    tsaHarddiskInfo[0].m_securitySettings      = 1;
+    tsaHarddiskInfo[0].m_fHasSMARTcapabilities = 1;
+    tsaHarddiskInfo[0].m_fSMARTEnabled         = 1;
+    SELECT("Drives|Master", ResetDrawChildTextMenu(TextMenuInit()));
+    CHECK(contains(menusShown, "<Master HDD>HDD info;Lock/Unlock menu;Read S.M.A.R.T. values;Disable;Partition info;Partition format menu;"));
+}
+
+static uint32_t getPartitionInfoColor(const char* text) {
+    uint8_t drive = 0;
+
+    watchedColor  = 0;
+    watchedText   = text;
+    DisplayPartitionInfo(&drive);
+    watchedText = NULL;
+    return watchedColor;
+}
+
+static void testPartitionMenus(void) {
+    static const char standard[] = "<Partition format menu : Master>Format C drive;Format E drive;Format cache drives;Large HDD format;";
+    static const char split[]    = "<Partition format menu : Master>Format C drive;Format E drive;Format F drive;Format G drive;Format cache drives;Large HDD format;";
+    uint8_t           drive      = 0;
+
+    startTest("Menus: a format entry for each partition in the table");
+    resetXbox(NO_MODCHIP, false);
+    tsaHarddiskInfo[0].m_dwCountSectorsTotal = 976773168;
+    tsaHarddiskInfo[0].m_enumDriveType       = EDT_XBOXFS;
+    CHECK(getPartitionInfoColor("Yes") == COLOR_GREEN);
+    HDDFormatMenuDynamic(&drive);
+    CHECK(contains(menusShown, standard));
+
+    // The format menu gets the new entries when the other one is closed
+    clearScreen();
+    breakOutOfMenu = 0;
+    SELECT("Large HDD format|F:, G: Split evenly", HDDFormatMenuDynamic(&drive));
+    CHECK(strncmp(menusShown, standard, strlen(standard)) == 0 && contains(menusShown, split));
+    CHECK(breakOutOfMenu == 1 && partitionsReplaced == false);
+    clearScreen();
+    SELECT("Format G drive", HDDFormatMenuDynamic(&drive));
+    CHECK(contains(screen, "Confirm format G: drive?") && contains(screen, "[ !! ]") == false && contains(screen, "partition table") == false);
+
+    tsaHarddiskInfo[0].m_enumDriveType = EDT_UNKNOWN; // The only "No": both partitions are active
+    CHECK(getPartitionInfoColor("No") == COLOR_RED && getPartitionInfoColor("Active: No") == 0);
+    tsaHarddiskInfo[0].m_enumDriveType = EDT_XBOXFS;
+
+    // No menu to close when it's opened at boot
+    drive                              = F_NOG;
+    FormatDriveFG(&drive);
+    DrawLargeHDDTextMenu(0);
+    CHECK(partitionsReplaced && breakOutOfMenu == 0);
+    partitionsReplaced = false;
+    drive              = 0;
+    clearScreen();
+    HDDFormatMenuDynamic(&drive);
+    CHECK(contains(menusShown, "Format F drive;Format cache drives;"));
+
+    CHECK(getPartitionInfoColor("Active: No") == COLOR_WHITE); // G:
+    CHECK(getPartitionInfoColor("05: XBOX EXTRA F") == COLOR_ORANGE && getPartitionInfoColor("Active: Yes") == COLOR_WHITE);
+    CHECK(getPartitionInfoColor("07:") == 0);
+    FATXFormatExtendedDrive(0, 7, SECTOR_EXTEND + 1000000, 1000000);
+    clearScreen();
+    CHECK(getPartitionInfoColor("07: Drive H") == COLOR_ORANGE);
+    for (const char* text = screen; *text != '\0'; text++) {
+        CHECK(*text >= ' ' || *text == '\n' || *text == '\2');
+    }
 }
 
 static void testMainMenu(void) {
@@ -178,8 +241,8 @@ static void testRefresh(void) {
     resetXbox(MODCHIP_ID_V1, false);
     LPCmodSettings.OSsettings.activeBank = BNKFULLTSOP;
     breakOutOfMenu                       = 0;
-    SELECT("TSOP|Control Xbox TSOP : ", BootSettingsMenuDynamic(NULL));
-    CHECK(contains(menusShown, "<TSOP>Control Xbox TSOP : ;Hide TSOP boot icon : ;<TSOP>Control Xbox TSOP : ;Hide TSOP boot icon : ;TSOP recover force bank : ;<Boot settings>"));
+    SELECT("TSOP|Control Xbox TSOP ", BootSettingsMenuDynamic(NULL));
+    CHECK(contains(menusShown, "<TSOP>Control Xbox TSOP ;Hide TSOP boot icon ;<TSOP>Control Xbox TSOP ;Hide TSOP boot icon ;TSOP recover force bank ;<Boot settings>"));
     CHECK(breakOutOfMenu == 1 && LPCmodSettings.OSsettings.activeBank == BNKTSOPSPLIT0);
 
     breakOutOfMenu = 0;
@@ -640,19 +703,19 @@ static void testValueColumn(void) {
     startTest("Menus: values in a column");
     menu->hasValueColumn = true;
     addMenuItem(menu, "Without a value", NULL, NULL);
-    addMenuSetting(menu, "Long name : ", "No", NULL, addLetters, NULL);
-    addMenuSetting(menu, "Name : ", "Letters", NULL, NULL, NULL);
+    addMenuSetting(menu, "Long name ", "No", NULL, addLetters, NULL);
+    addMenuSetting(menu, "Name ", "Letters", NULL, NULL, NULL);
     clearScreen();
     // The longest name and the longest value aren't on the same line
-    CHECK(getLeft(menu, "", "Name") == (640 - (13 + 10) * 8) / 2);
-    CHECK(contains(screen, "Without a value\n") && contains(screen, "Long name : \2[No]\n") && contains(screen, "Name : \2[Letters]\n"));
+    CHECK(getLeft(menu, "", "Name") == (640 - (11 + 10) * 8) / 2);
+    CHECK(contains(screen, "Without a value\n") && contains(screen, "Long name \2[No]\n") && contains(screen, "Name \2[Letters]\n"));
     CHECK(VIDEO_CURSOR_POSY == 97 + 3 * 32);
-    CHECK(getLeft(menu, "", "Letters") == (640 - (13 + 10) * 8) / 2 + 13 * 8);
+    CHECK(getLeft(menu, "", "Letters") == (640 - (11 + 10) * 8) / 2 + 11 * 8);
 
     // Doesn't move while a value changes, unless it doesn't fit anymore
-    CHECK(getLeft(menu, "dll", "Name") == (640 - (13 + 10) * 8) / 2 && contains(screen, "[Noabcdabcd]"));
-    CHECK(getLeft(menu, "", "Name") == (640 - (13 + 13) * 8) / 2);
-    CHECK(getLeft(menu, "dlllllllll", "Name") < (640 - (13 + 13) * 8) / 2);
+    CHECK(getLeft(menu, "dll", "Name") == (640 - (11 + 10) * 8) / 2 && contains(screen, "[Noabcdabcd]"));
+    CHECK(getLeft(menu, "", "Name") == (640 - (11 + 13) * 8) / 2);
+    CHECK(getLeft(menu, "dlllllllll", "Name") < (640 - (11 + 13) * 8) / 2);
     freeTextMenuAllocMem(menu);
 }
 
@@ -719,6 +782,7 @@ static void runEveryEntry(TEXTMENU* menu) {
 static void testCancel(void) {
     static uint8_t drive   = 0;
     static uint8_t driveFG = F_NOG;
+    static uint8_t driveH  = 7 << 4;
     static char    text[50];
     static const struct {
         void (*function)(void*);
@@ -729,6 +793,7 @@ static void testCancel(void) {
         {                FormatDriveC,   &drive,               "Confirm format C: drive?"},
         {                FormatDriveE,   &drive,               "Confirm format E: drive?"},
         {               FormatDriveFG, &driveFG, "Confirm format:\n\2F: take all, no G:?"},
+        {         FormatExtendedDrive,  &driveH,               "Confirm format H: drive?"},
         {               resetSettings,     NULL,      "Confirm reset XBlast OS settings?"},
         {         incrementGameRegion,     text,            "Confirm change Game region?"},
         {         decrementGameRegion,     text,            "Confirm change Game region?"},
@@ -801,6 +866,7 @@ void testMenus(void) {
     testHardwareEntries();
     testMainMenu();
     testMenuPlaces();
+    testPartitionMenus();
     testRefresh();
     testUncommittedChanges();
     testBanks();

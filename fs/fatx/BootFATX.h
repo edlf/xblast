@@ -26,7 +26,8 @@
 #define SECTORS_CACHE3 (SECTOR_SYSTEM - SECTOR_CACHE3)
 
 
-#define XboxPartitionTableEntryCount 14
+#define XboxPartitionTableEntryCount  14
+#define FATX_FIRST_EXTENDED_PARTITION 5 // F:, the ones after it are G:, H:...
 
 // XboxPartitionTable.Version
 #define TABLE_VERSION_32BIT 0x00 // LBA48 v3
@@ -183,6 +184,8 @@ typedef struct
 bool           FATXSetBRFR(const uint8_t driveId);
 uint64_t       FATXGetUsableEnd(const uint8_t driveId); // Partitions have to end there, the table is after it
 bool           FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable* table);
+bool           FATXIsExtendedPartition(const uint8_t driveId, const XboxPartitionTable* table, const uint8_t partition); // In use, and between E: and the end of the drive
+char           FATXGetExtendedLetter(const uint8_t partition);
 bool           FATXCheckMBR(const uint8_t driveId);
 bool           FATXSetMBR(const uint8_t driveId, const XboxPartitionTable* p_table);
 void           FATXSetInitMBR(const uint8_t driveId);
@@ -192,7 +195,8 @@ uint32_t       CalculateClusterSize(const uint64_t lba_size);
 void           FATXFormatCacheDrives(const uint8_t driveId, const bool verbose);
 void           FATXFormatDriveC(const uint8_t driveId, const bool verbose);
 void           FATXFormatDriveE(const uint8_t driveId, const bool verbose);
-void           FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t partition, const uint64_t lbaStart, const uint64_t lbaSize);
+void           FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t partition, const uint64_t lbaStart, const uint64_t lbaSize); // Adds it to the partition table. Removes the ones that were there.
+void           FATXFormatExistingDrive(const uint8_t driveId, const uint8_t partition);                                                  // Where the partition table says it is
 
 // Open/Close/Check
 bool           FATXCheckFATXMagic(const uint8_t driveId);

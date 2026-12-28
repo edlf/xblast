@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+extern bool partitionsReplaced; // By FormatDriveFG()
+
 #define F_GEQUAL 0x10
 #define F137_G   0x20
 #define F_NOG    0x40
@@ -31,6 +33,7 @@ void DisplayHDDInfo(void* driveId);
 void DisplayPartitionInfo(void* driveId);
 
 void FormatDriveFG(void* driveId);
+void FormatExtendedDrive(void* driveId); // F: and the ones after it. The number of the partition is in the 4 high bits.
 
 void AssertSMARTEnableDisable(void* customString);
 void ReadSMARTValues(void* customString);

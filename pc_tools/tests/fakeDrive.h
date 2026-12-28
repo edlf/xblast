@@ -22,14 +22,12 @@ typedef struct {
     bool     needsAttention;  // ATAPI: fails until it gets REQUEST SENSE
     bool     isAlwaysAsking;  // ATAPI: REQUEST SENSE doesn't help
     bool     isFailing;       // What SMART RETURN STATUS says
-    bool     isUnloadFailing;
-    uint8_t  hangingCommand; // Stays busy forever after this one, if not 0
+    uint8_t  hangingCommand;  // Stays busy forever after this one, if not 0
 
     // What it received
     uint8_t  transferMode;
     int      flushCount;
     int      standbyCount;
-    int      unloadCount;
     uint64_t lastSector; // Of the last read or write command
     uint32_t lastCount;
     uint8_t  lastCommand;

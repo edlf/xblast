@@ -223,12 +223,6 @@ static void runCommand(FakeDrive* drive) {
     case 0xE0:
         drive->standbyCount++;
         break;
-    case 0xE1:
-        if (feature == 0x44 && lbaLow[0] == 0x4C && lbaMid[0] == 0x4E && lbaHigh[0] == 0x55 && (drive->identify[84] & 0x2000)) {
-            drive->unloadCount++;
-            lbaLow[0] = drive->isUnloadFailing ? 0x4C : 0xC4;
-        }
-        break;
     case 0xE7:
     case 0xEA:
         drive->flushCount++;

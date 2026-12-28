@@ -15,6 +15,7 @@ void SlowReboot(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
         BootStopUSB();
+        showStoppingDrive("Reboot");
         I2CRebootSlow();
     }
 }
@@ -30,12 +31,14 @@ void QuickReboot(void* ignored) {
 void PowerOff(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
+        showStoppingDrive("Power off");
         I2CPowerOff();
     }
 }
 
 void SlowRebootNoSave(void* ignored) {
     BootStopUSB();
+    showStoppingDrive("Reboot");
     I2CRebootSlow();
 }
 
@@ -61,6 +64,7 @@ void ReturnToDashboard(void* ignored) {
 }
 
 void PowerOffNoSave(void* ignored) {
+    showStoppingDrive("Power off");
     I2CPowerOff();
 }
 

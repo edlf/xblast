@@ -170,6 +170,7 @@ static bool FlashPrintResult(void) {
             // Set LED to oxox.
             inputLED();
             Flash_freeFlashFSM();
+            printk("\n\nStopping the hard drive...");
             I2CRebootSlow();
             while (1)
                 ;

@@ -28,10 +28,10 @@ static void     outputDword(uint16_t port, uint32_t value);
 #define IoOutputDword            outputDword
 #define getMotherboardRevision() revision
 #define canPowerDown()           (isFlashing == false)
+#define showStoppingDrive(title) (isMessageShown = isDriveStopped == false)
 #define BootIdeStandby()         (isDriveStopped = true)
-#define BootIdePark()            (isDriveParked = true)
 static XboxMotherboardRevision revision;
-static bool                    isFlashing, isDriveStopped, isDriveParked;
+static bool                    isFlashing, isDriveStopped, isMessageShown;
 #include "drivers/pci/BootInterrupts.c"
 #include "drivers/pci/i2cio.c"
 #include "drivers/pci/pci.c"
@@ -349,11 +349,11 @@ static void testPowerButton(void) {
     isFlashing     = false;
     bus.errorsLeft = 60; // More than the retries of a single write
     CHECK(runMainLoop());
-    CHECK(isDriveStopped);
+    CHECK(isDriveStopped && isMessageShown);
 }
 
 static bool isPowerCutBy(void (*function)(void), uint8_t value) {
-    isDriveStopped = isDriveParked = false;
+    isDriveStopped = false;
     if (__builtin_setjmp(bus.powerOff)) {
         return bus.registers[SMC_REG_POWER] == value;
     }
@@ -365,10 +365,10 @@ static void testReboot(void) {
     startTest("I2C: reboot and power off");
     start();
     isFlashing = true;
-    CHECK(isPowerCutBy(I2CRebootSlow, SMC_POWER_CYCLE) == false && isDriveParked == false);
+    CHECK(isPowerCutBy(I2CRebootSlow, SMC_POWER_CYCLE) == false && isDriveStopped == false);
     isFlashing = false;
-    CHECK(isPowerCutBy(I2CRebootSlow, SMC_POWER_CYCLE) && isDriveParked && isDriveStopped == false); // Stopping it is slow
-    CHECK(isPowerCutBy(I2CRebootQuick, SMC_POWER_RESET) && isDriveParked == false && isDriveStopped == false);
+    CHECK(isPowerCutBy(I2CRebootSlow, SMC_POWER_CYCLE) && isDriveStopped); // Before the SMC gets the command
+    CHECK(isPowerCutBy(I2CRebootQuick, SMC_POWER_RESET) && isDriveStopped == false);
     CHECK(isPowerCutBy(I2CPowerOff, SMC_POWER_OFF) && isDriveStopped);
 }
 

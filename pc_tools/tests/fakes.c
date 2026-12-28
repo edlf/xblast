@@ -166,12 +166,13 @@ volatile uint32_t  VIDEO_CURSOR_POSX, VIDEO_CURSOR_POSY, VIDEO_LEFT_MARGIN;
 volatile VideoMode vmode = {.width = 640, .height = 480};
 
 const char*        watchedText;
-uint32_t           watchedLeft, watchedTop;
+uint32_t           watchedLeft, watchedTop, watchedColor;
 
 static void        printText(const char* text) {
     if (watchedText != NULL && strstr(text, watchedText) != NULL) {
-        watchedLeft = VIDEO_CURSOR_POSX;
-        watchedTop  = VIDEO_CURSOR_POSY;
+        watchedLeft  = VIDEO_CURSOR_POSX;
+        watchedTop   = VIDEO_CURSOR_POSY;
+        watchedColor = VIDEO_ATTR;
     }
     append(screen, sizeof(screen), text);
     for (const char* line = text; (line = strchr(line, '\n')) != NULL; line++) {

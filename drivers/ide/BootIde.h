@@ -33,7 +33,6 @@ typedef struct tsHarddiskInfo { // this is the retained knowledge about an IDE d
     enumDriveType m_enumDriveType;
     uint8_t       m_bCableConductors; // 40, 80 or 0 if unknown. Same for both devices, they share the cable
     bool          m_fSATA;            // true if it's a SATA drive behind an adapter
-    bool          m_fCanUnload;       // true if it can park its heads without stopping
     uint16_t      m_wAtaRevisionSupported;
     uint8_t       s_length;
     uint8_t       m_length;
@@ -60,7 +59,6 @@ typedef enum {
     IDE_CMD_WRITE_MULTIPLE        = 0xC5,
     IDE_CMD_SET_MULTIPLE_MODE     = 0xC6,
     IDE_CMD_STANDBY_IMMEDIATE     = 0xE0,
-    IDE_CMD_IDLE_IMMEDIATE        = 0xE1,
     IDE_CMD_CACHE_FLUSH           = 0xE7,
     IDE_CMD_CACHE_FLUSH_EXT       = 0xEA,
 
@@ -89,7 +87,6 @@ int  BootIdeReadSector(const int nDriveIndex, void* pbBuffer, const uint64_t blo
 int  BootIdeWriteSector(const int nDriveIndex, const void* pbBuffer, const uint64_t block, uint8_t retry);
 int  BootIdeWriteMultiple(const int nDriveIndex, const void* pbBuffer, const uint64_t startLBA, uint16_t len, uint8_t retry);
 int  BootIdeFlushCache(const int nDriveIndex);
-void BootIdePark(void);
 void BootIdeStandby(void);
 
 bool driveToggleSMARTFeature(const int nDriveIndex, uint16_t smart_cmd);

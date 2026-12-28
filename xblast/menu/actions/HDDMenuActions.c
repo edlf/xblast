@@ -311,13 +311,17 @@ void DisplayHDDInfo(void* driveId) {
     UIFooter();
 }
 
+static const char* getColoredYesNo(bool isYes) {
+    return isYes ? TEXT_GREEN "Yes" TEXT_WHITE : TEXT_RED "No" TEXT_WHITE;
+}
+
 void DisplayPartitionInfo(void* driveId) {
     const uint8_t      nIndexDrive = *(uint8_t*)driveId;
     XboxPartitionTable table;
     char               text[128 * (XboxPartitionTableEntryCount + 1)], *end = text;
 
-    end += sprintf(end, "\nFATX Formatted? : %s ", tsaHarddiskInfo[nIndexDrive].m_enumDriveType == EDT_XBOXFS ? "Yes" : "No");
-    end += sprintf(end, "\nXbox MBR on HDD? : %s", tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable ? "Yes" : "No");
+    end += sprintf(end, "\nFATX Formatted? : %s", getColoredYesNo(tsaHarddiskInfo[nIndexDrive].m_enumDriveType == EDT_XBOXFS));
+    end += sprintf(end, "\nXbox MBR on HDD? : %s", getColoredYesNo(tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable));
     end += sprintf(end, "\n");
 
     if (tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable == 0) {
@@ -328,14 +332,17 @@ void DisplayPartitionInfo(void* driveId) {
         for (int i = 0; i < XboxPartitionTableEntryCount; i++) {
             const XboxPartitionTableEntry* entry = &table.TableEntries[i];
 
-            if (entry->Name[0] != ' ' && entry->LBAStart != 0) { // Valid partition entry only
+            if ((entry->Name[0] != ' ' || FATXIsExtendedPartition(nIndexDrive, &table, i)) && entry->LBAStart != 0) { // Valid partition entry only
                 const uint64_t size = ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
                 char           name[sizeof(entry->Name) + 1];
 
                 memcpy(name, entry->Name, sizeof(entry->Name)); // Not always terminated
                 name[sizeof(entry->Name)] = '\0';
+                if (name[0] == ' ') { // The ones after G: often don't have a name
+                    sprintf(name, "Drive %c", FATXGetExtendedLetter(i));
+                }
 
-                end += sprintf(end, "\n%02d: %s", i, name);
+                end += sprintf(end, TEXT_ORANGE "\n%02d: %s" TEXT_WHITE, i, name);
                 end += sprintf(end, "\n    Active: %s", entry->Flags == PE_PARTFLAGS_IN_USE ? "Yes" : "No");
                 end += sprintf(end, "    Size: %uMB   Cluster: %uKB", (uint32_t)(size / 2048), CalculateClusterSize(size));
             }
@@ -348,14 +355,15 @@ void DisplayPartitionInfo(void* driveId) {
     UIFooter();
 }
 
-void FormatDriveFG(void* driveId) {
-    const uint8_t      nDriveIndex  = (*(uint8_t*)driveId) & 0x0f;
-    const uint8_t      formatOption = (*(uint8_t*)driveId) & 0xf0;
-    uint64_t           fsize, gstart = SECTOR_EXTEND, gsize = 0;
-    char               buffer[64];
-    XboxPartitionTable table;
+bool partitionsReplaced = false;
 
-    uint64_t           nExtendSectors = FATXGetUsableEnd(nDriveIndex) - SECTOR_EXTEND;
+void FormatDriveFG(void* driveId) {
+    const uint8_t nDriveIndex  = (*(uint8_t*)driveId) & 0x0f;
+    const uint8_t formatOption = (*(uint8_t*)driveId) & 0xf0;
+    uint64_t      fsize, gstart = SECTOR_EXTEND, gsize = 0;
+    char          buffer[64];
+
+    uint64_t      nExtendSectors = FATXGetUsableEnd(nDriveIndex) - SECTOR_EXTEND;
 
     // Clamp hdd size to the max of LBA48
     if (nExtendSectors > LBA_MAX_SIZE) {
@@ -389,6 +397,7 @@ void FormatDriveFG(void* driveId) {
 
 
     if (ConfirmDialog(buffer)) {
+        partitionsReplaced = true;
         UiHeader("Format F: drive");
         FATXFormatExtendedDrive(nDriveIndex, 5, SECTOR_EXTEND, fsize); // F: drive is partition 5 in table
         UIFooter();
@@ -397,25 +406,21 @@ void FormatDriveFG(void* driveId) {
             UiHeader("Format G: drive");
             FATXFormatExtendedDrive(nDriveIndex, 6, gstart, gsize); // G: drive is partition 6 in table
             UIFooter();
-        } else // Print G drive entry in partition table being inactive and of null size.
-        {
-            if (tsaHarddiskInfo[nDriveIndex].m_fHasPartitionTable == 1) // No need to do anything if no MBR is on disk.
-            {
-                if (FATXReadPartitionTable(nDriveIndex, &table) == false) {
-                    VIDEO_ATTR = COLOR_RED;
-                    printk("\nUnable to read the partition table...\n");
-                    UIFooter();
-                    return;
-                } else {
-                    table.TableEntries[6].Flags         = 0;
-                    table.TableEntries[6].LBAStart      = SECTOR_EXTEND;
-                    table.TableEntries[6].LBAStart_high = 0;
-                    table.TableEntries[6].LBASize       = 0;
-                    table.TableEntries[6].LBASize_high  = 0;
-                    FATXSetMBR(nDriveIndex, &table);
-                }
-            }
         }
+    }
+}
+
+void FormatExtendedDrive(void* driveId) {
+    const uint8_t nDriveIndex = (*(uint8_t*)driveId) & 0x0f;
+    const uint8_t partition   = (*(uint8_t*)driveId) >> 4;
+    char          text[40];
+
+    sprintf(text, "Confirm format %c: drive?", FATXGetExtendedLetter(partition));
+    if (ConfirmDialog(text)) {
+        sprintf(text, "Format %c: drive", FATXGetExtendedLetter(partition));
+        UiHeader(text);
+        FATXFormatExistingDrive(nDriveIndex, partition);
+        UIFooter();
     }
 }
 

@@ -30,6 +30,12 @@ void UiHeader(const char* title);
 // At the bottom of the screen, or under the text if that doesn't leave enough room. Then waits for B or Back.
 void UIFooter(void);
 
+// In the text of printCenteredBlock(), the color from there on
+#define TEXT_WHITE  "\3"
+#define TEXT_ORANGE "\4"
+#define TEXT_GREEN  "\5"
+#define TEXT_RED    "\6"
+
 // The longest line is in the center, and the others start where it does.
 void printCenteredBlock(const char* text);
 

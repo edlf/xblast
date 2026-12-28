@@ -19,4 +19,7 @@ void BootModBios(FlashBank bank);
 
 bool canPowerDown(void);
 
+// For right before a function that stops the hard drive, that can take several seconds
+void showStoppingDrive(const char* title);
+
 #endif /* POWERMANAGEMENT_H_ */

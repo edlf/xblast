@@ -37,7 +37,6 @@ static uint32_t inputTicks(uint16_t port) {
 #define BootIdeWriteMultiple ideWriteMultiple
 #define BootIdeFlushCache    ideFlushCache
 #define BootIdeStandby       ideStandby
-#define BootIdePark          idePark
 #include "drivers/ide/BootIde.c"
 
 static uint8_t written[256 * 512], readBack[2048];
@@ -190,45 +189,6 @@ static void testStandby(void) {
     }
 }
 
-static void startWithUnload(uint16_t word84) {
-    start();
-    drives[0].identify[84] = word84;
-    BootIdeInit();
-}
-
-static void testPark(void) {
-    startTest("IDE: parked before the power is cut for a moment");
-    startWithUnload(0x6003);
-    drives[1].lastCommand = 0;
-    idePark();
-    CHECK(drives[0].flushCount == 1 && drives[0].unloadCount == 1 && drives[0].standbyCount == 0);
-    CHECK(drives[0].lastCommand == IDE_CMD_IDLE_IMMEDIATE); // After the flush
-    CHECK(drives[1].lastCommand == 0);
-
-    // Still stopped to turn the power off
-    startWithUnload(0x6003);
-    ideStandby();
-    CHECK(drives[0].flushCount == 1 && drives[0].unloadCount == 0 && drives[0].standbyCount == 1);
-
-    // Drives that can't do it are stopped, also if what they say isn't valid
-    for (int i = 0; i < 3; i++) {
-        static const uint16_t words[] = {0x4003, 0x2003, 0xFFFF};
-        startWithUnload(words[i]);
-        idePark();
-        CHECK(drives[0].flushCount == 1 && drives[0].unloadCount == 0 && drives[0].standbyCount == 1);
-    }
-
-    // And if it fails or is refused
-    startWithUnload(0x6003);
-    drives[0].isUnloadFailing = true;
-    idePark();
-    CHECK(drives[0].unloadCount == 1 && drives[0].standbyCount == 1);
-    startWithUnload(0x6003);
-    drives[0].refusedCommand = IDE_CMD_IDLE_IMMEDIATE;
-    idePark();
-    CHECK(drives[0].unloadCount == 0 && drives[0].standbyCount == 1);
-}
-
 static void testErrors(void) {
     startTest("IDE: errors");
     start();
@@ -318,7 +278,6 @@ void testIde(void) {
     testBrokenDVDDrive();
     testSectors();
     testStandby();
-    testPark();
     testErrors();
     testPasswords();
     testSMART();

@@ -1333,6 +1333,17 @@ bool FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable* table) {
     return endSector != 0 && BootIdeReadSector(driveId, table, endSector, 0, sizeof(*table)) == 0 && isTableUsable(driveId, table);
 }
 
+bool FATXIsExtendedPartition(const uint8_t driveId, const XboxPartitionTable* table, const uint8_t partition) {
+    const XboxPartitionTableEntry* entry = &table->TableEntries[partition];
+
+    return partition >= FATX_FIRST_EXTENDED_PARTITION && partition < XboxPartitionTableEntryCount && isEntryInUse(entry) && entrySize(entry) != 0 &&
+           entryStart(entry) >= SECTOR_EXTEND && entryStart(entry) + entrySize(entry) <= tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
+}
+
+char FATXGetExtendedLetter(const uint8_t partition) {
+    return 'F' + partition - FATX_FIRST_EXTENDED_PARTITION;
+}
+
 bool FATXCheckMBR(const uint8_t driveId) {
     XboxPartitionTable table;
 
@@ -1644,6 +1655,15 @@ static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partitio
         return false;
     }
 
+    // This one replaces the ones that were in the same place
+    for (int i = FATX_FIRST_EXTENDED_PARTITION; i < XboxPartitionTableEntryCount; i++) {
+        const XboxPartitionTableEntry* other = &table.TableEntries[i];
+
+        if (i != partition && lbaStart < entryStart(other) + entrySize(other) && entryStart(other) < lbaStart + lbaSize) {
+            table.TableEntries[i] = BackupPartTbl.TableEntries[i];
+        }
+    }
+
     printk("\n\n\nWriting partition table in MBR.   ");
     entry->Flags         = PE_PARTFLAGS_IN_USE;
     entry->LBAStart      = (uint32_t)(lbaStart & LBA_LOWER_BITS);
@@ -1657,11 +1677,11 @@ static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partitio
     return true;
 }
 
-void FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t partition, const uint64_t lbaStart, const uint64_t lbaSize) {
+static void formatExtendedDrive(const uint8_t driveId, const uint8_t partition, const uint64_t lbaStart, const uint64_t lbaSize, const bool isInTable) {
     const uint32_t     clusterSize = CalculateClusterSize(lbaSize) * 2; // From KB to sectors
     const FormatParams params      = {
              .driveId      = driveId,
-             .volumeID     = partition <= 5 ? 'F' : 'G',
+             .volumeID     = FATXGetExtendedLetter(partition),
              .verbose      = true,
              .start        = lbaStart,
              .size         = lbaSize,
@@ -1687,7 +1707,23 @@ void FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t partition, con
 
     VIDEO_ATTR = COLOR_LIGHT_GRAY;
 
-    if (prepareDrive(driveId) && setPartitionTableEntry(driveId, partition, lbaStart, lbaSize) && formatPartition(&params, "Finalizing.")) {
+    if (prepareDrive(driveId) && (isInTable || setPartitionTableEntry(driveId, partition, lbaStart, lbaSize)) && formatPartition(&params, "Finalizing.")) {
         endStep(&params);
     }
+}
+
+void FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t partition, const uint64_t lbaStart, const uint64_t lbaSize) {
+    formatExtendedDrive(driveId, partition, lbaStart, lbaSize, false);
+}
+
+void FATXFormatExistingDrive(const uint8_t driveId, const uint8_t partition) {
+    XboxPartitionTable table;
+
+    if (FATXReadPartitionTable(driveId, &table) == false || FATXIsExtendedPartition(driveId, &table, partition) == false) {
+        VIDEO_ATTR = COLOR_RED;
+        printk("\n\1                Partition not found");
+        cromwellWarning();
+        return;
+    }
+    formatExtendedDrive(driveId, partition, entryStart(&table.TableEntries[partition]), entrySize(&table.TableEntries[partition]), true);
 }

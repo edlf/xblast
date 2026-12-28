@@ -372,6 +372,92 @@ static void testFormatMenu(void) {
     }
 }
 
+static FATXPartition* openEntry(const XboxPartitionTableEntry* entry) {
+    return OpenFATXPartition(0, entry->LBAStart, (uint64_t)entry->LBASize * 512);
+}
+
+// F: to N:, each formatted on its own
+static void testFormatExisting(void) {
+    const uint32_t     size   = 1000000;
+    uint8_t            option = F_NOG;
+    XboxPartitionTable table, after;
+
+    startTest("FATX: format the partitions that are in the table");
+    resetXbox(NO_MODCHIP, false);
+    fillData(5);
+    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + 10 * size;
+    for (int i = FATX_FIRST_EXTENDED_PARTITION; i < XboxPartitionTableEntryCount; i++) {
+        FATXFormatExtendedDrive(0, i, SECTOR_EXTEND + (i - FATX_FIRST_EXTENDED_PARTITION) * size, size);
+    }
+    CHECK(readTable(0, &table));
+    for (int i = FATX_FIRST_EXTENDED_PARTITION; i < XboxPartitionTableEntryCount; i++) {
+        CHECK(FATXIsExtendedPartition(0, &table, i));
+        checkNewPartition(openEntry(&table.TableEntries[i]), 'F' + i - 5); // Leaves a file in it
+    }
+
+    for (int i = FATX_FIRST_EXTENDED_PARTITION; i < XboxPartitionTableEntryCount; i++) {
+        DirEntry entry;
+
+        clearScreen();
+        FATXFormatExistingDrive(0, i);
+        CHECK(contains(screen, "[ ok ]") && contains(screen, "[ !! ]") == false);
+        for (int j = i + 1; j < XboxPartitionTableEntryCount; j++) { // Still have it
+            FATXPartition* partition = openEntry(&table.TableEntries[j]);
+            CHECK(partition != NULL && FATXReadDir(partition, FATX_ROOT_FAT_CLUSTER, &entry, 1) == 1);
+            CloseFATXPartition(partition);
+        }
+        checkNewPartition(openEntry(&table.TableEntries[i]), 'F' + i - 5);
+    }
+    CHECK(readTable(0, &after) && memcmp(&table, &after, sizeof(table)) == 0);
+
+    // Nothing is written if the entry can't be right
+    xbox.writesLeft = 1000000;
+    for (int i = 0; i < 6; i++) {
+        after                              = table;
+        XboxPartitionTableEntry* entry     = &after.TableEntries[7];
+        uint8_t                  partition = 7;
+
+        switch (i) {
+        case 0:
+            entry->Flags = 0;
+            break;
+        case 1:
+            entry->LBASize = 0;
+            break;
+        case 2:
+            entry->LBAStart = SECTOR_STORE;
+            break;
+        case 3:
+            entry->LBASize = 9 * size;
+            break; // Past the end
+        case 4:
+            partition = 1;
+            break; // C:
+        case 5:
+            partition = XboxPartitionTableEntryCount;
+            break;
+        }
+        hostWriteDisk(0, &after, sizeof(after));
+        clearScreen();
+        CHECK(FATXIsExtendedPartition(0, &after, partition) == false);
+        FATXFormatExistingDrive(0, partition);
+        CHECK(contains(screen, "Partition not found") && xbox.writesLeft == 1000000);
+    }
+    xbox.writesLeft = -1;
+    hostWriteDisk(0, &table, sizeof(table));
+
+    // A new partition removes the ones it overlaps, and only those
+    FATXFormatExtendedDrive(0, 6, SECTOR_EXTEND + size, 2 * size);
+    CHECK(readTable(0, &after) && FATXIsExtendedPartition(0, &after, 5) && FATXIsExtendedPartition(0, &after, 6));
+    CHECK(FATXIsExtendedPartition(0, &after, 7) == false && after.TableEntries[7].LBASize == 0 && FATXIsExtendedPartition(0, &after, 8));
+    CHECK(memcmp(&table, &after, offsetof(XboxPartitionTable, TableEntries[5])) == 0);
+    FormatDriveFG(&option);
+    CHECK(readTable(0, &after) && FATXIsExtendedPartition(0, &after, 5));
+    for (int i = 6; i < XboxPartitionTableEntryCount; i++) {
+        CHECK(after.TableEntries[i].Flags == 0 && after.TableEntries[i].LBASize == 0);
+    }
+}
+
 static void formatC(void) {
     FATXFormatDriveC(0, true);
 }
@@ -775,6 +861,7 @@ void testFatx(void) {
     testChainMapSizes();
     testTableCopies();
     testFormatMenu();
+    testFormatExisting();
     testFormatFailures();
     testFileSizes();
     testFolders();

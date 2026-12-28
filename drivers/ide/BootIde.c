@@ -451,7 +451,6 @@ static void readDriveInfo(tsHarddiskInfo* info, const uint16_t* drive_info) {
     readSectorSizes(info, drive_info);
     info->m_fSATA            = isSATADrive(drive_info);
     info->m_bCableConductors = getCableConductors(drive_info);
-    info->m_fCanUnload       = (drive_info[84] & 0xe000) == 0x6000; // Bit 13, if bits 14 and 15 say that the word is valid
     debugSPIPrint(DEBUG_IDE_DRIVER, "Cable detection: word 93=%04X, word 76=%04X, conductors=%u\n", drive_info[93], drive_info[76], info->m_bCableConductors);
 
     /* 48-bit LBA - we should check bits 83 AND 86 to check both
@@ -1105,22 +1104,9 @@ static bool waitUntilIdle(uint32_t uIoBase) {
     return true;
 }
 
-// Parks the heads, the disks keep spinning. Usually takes less than half a second. Returns false if they aren't parked.
-static bool unloadHeads(uint32_t uIoBase) {
-    // The feature and the address make it park. The command alone would only leave the heads where they are.
-    IoOutputByte(IDE_REG_FEATURE(uIoBase), 0x44);
-    IoOutputByte(IDE_REG_SECTOR_COUNT(uIoBase), 0);
-    IoOutputByte(IDE_REG_SECTOR_NUMBER(uIoBase), 0x4C);
-    IoOutputByte(IDE_REG_CYLINDER_LSB(uIoBase), 0x4E);
-    IoOutputByte(IDE_REG_CYLINDER_MSB(uIoBase), 0x55);
-    IoOutputByte(IDE_REG_COMMAND(uIoBase), IDE_CMD_IDLE_IMMEDIATE);
-
-    return waitUntilIdle(uIoBase) && (IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x01) == 0 &&
-           IoInputByte(IDE_REG_SECTOR_NUMBER(uIoBase)) == 0xC4; // What it answers once they are
-}
-
+// Write the caches of the hard drives, park their heads and stop them. Only for right before the power is cut.
 // Errors don't matter: old or locked drives can refuse to flush, and the power goes off anyway.
-static void prepareForPowerCut(const bool isStopping) {
+void BootIdeStandby(void) {
     for (int i = 0; i < 2; i++) {
         const uint32_t uIoBase = tsaHarddiskInfo[i].m_fwPortBase;
 
@@ -1138,28 +1124,11 @@ static void prepareForPowerCut(const bool isStopping) {
         if (!waitUntilIdle(uIoBase)) {
             return;
         }
-        if (!isStopping && tsaHarddiskInfo[i].m_fCanUnload && unloadHeads(uIoBase)) {
-            continue;
-        }
-        if (!waitUntilIdle(uIoBase)) {
-            return;
-        }
         IoOutputByte(IDE_REG_COMMAND(uIoBase), IDE_CMD_STANDBY_IMMEDIATE);
         if (!waitUntilIdle(uIoBase)) {
             return;
         }
     }
-}
-
-// Write the caches of the hard drives and park their heads. For right before the power is cut for a moment: stopping
-// the disks takes seconds, and starting them again even more. Drives that can't only park are stopped.
-void BootIdePark(void) {
-    prepareForPowerCut(false);
-}
-
-// Write the caches of the hard drives, park their heads and stop them. Only for right before the power is turned off.
-void BootIdeStandby(void) {
-    prepareForPowerCut(true);
 }
 
 // params must come from selectDrive(). smart_cmd is the SMART subcommand.

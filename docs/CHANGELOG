@@ -18,7 +18,7 @@ Not released yet
 -Pressing left on "Eject button boot" goes to the previous bank
 -Holding up or down scrolls through menus
 -Borders around the lists of files, and a title for the file explorer
--The values of the video, network, LCD and boot settings are in a column
+-The values of the video, network, LCD and boot settings are in a column, in square brackets
 -The DVD and game regions are in "Video/Region settings"
 -Titles, menus and the other pages are in the center of the screen, in all video modes
 -Added 720p, fixed a crash with 480p and fixed colors, including with digital HDMI mods
@@ -26,10 +26,13 @@ Not released yet
 -Show the CPUID, the platform and the microcode revision of the CPU in the info menu
 -Added microcode updates for Tualatin CPUs
 -The S.M.A.R.T. status is shown with the values, in a table that uses the whole height of the screen
+-S.M.A.R.T. is in the menu of each drive
+-F:, G: and the other partitions of the partition table can be formatted one by one
+-"Large HDD format" also removes the partitions after G:, the new ones are in their place
 -HDD info shows the cable, the sector size and if the drive is IDE or SATA
 -Hold only Start to confirm flashing
 -Don't erase the other banks of a flash chip that can only be erased completely
--The hard drive is stopped before the power is turned off. For a reboot it only parks its heads if it can, stopping it takes several seconds
+-The hard drive is stopped before the power is turned off, also for a reboot that isn't fast. There's a message while that happens
 -Cancelling "Load C:\XBlast\xblast.cfg" goes back to the menu instead of showing an error
 -Starts even if a DVD drive or a hard drive stops answering, after 31 seconds
 -Lock drives only after the new HDD key is in the EEPROM

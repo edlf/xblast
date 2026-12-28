@@ -32,6 +32,7 @@ void ResetDrawChildTextMenu(TEXTMENU* menu) {
 void DrawLargeHDDTextMenu(uint8_t drive) {
     breakOutOfMenu = 1;
     LargeHDDMenuDynamic((void*)&drive);
+    breakOutOfMenu = 0; // There's no other menu to close
     // Memory allocation freeing is done in ResetDrawChildTextMenu which is called by LargeHDDMenuInit.
 }
 
@@ -71,29 +72,66 @@ void UiHeader(const char* title) {
     drawTitle(title, COLOR_YELLOW);
 }
 
+// 0 if it's not one of the TEXT_ colors
+static uint32_t getTextColor(char character) {
+    static const struct {
+        const char* code;
+        uint32_t    color;
+    } colors[] = {
+        { TEXT_WHITE,  COLOR_WHITE},
+        {TEXT_ORANGE, COLOR_ORANGE},
+        { TEXT_GREEN,  COLOR_GREEN},
+        {   TEXT_RED,    COLOR_RED},
+    };
+
+    for (int i = 0; i < sizeof(colors) / sizeof(colors[0]); i++) {
+        if (colors[i].code[0] == character) {
+            return colors[i].color;
+        }
+    }
+    return 0;
+}
+
 void printCenteredBlock(const char* text) {
     char     line[128];
-    uint32_t width = 0;
+    uint32_t width = 0, length = 0;
 
-    for (const char* start = text; *start != '\0';) {
-        const char*  end    = strchr(start, '\n');
-        const size_t length = end != NULL ? end - start : strlen(start);
-
-        if (length < sizeof(line)) {
-            memcpy(line, start, length);
+    for (const char* next = text;; next++) {
+        if (*next == '\n' || *next == '\0') {
             line[length]             = '\0';
             const uint32_t lineWidth = BootVideoGetStringTotalWidth(line);
             if (lineWidth > width) {
                 width = lineWidth;
             }
+            length = 0;
+        } else if (getTextColor(*next) == 0 && length < sizeof(line) - 1) {
+            line[length++] = *next;
         }
-        start += end != NULL ? length + 1 : length;
+        if (*next == '\0') {
+            break;
+        }
     }
 
     const uint32_t left = width < vmode.width - 2 * vmode.xmargin ? (vmode.width - width) / 2 : vmode.xmargin;
     VIDEO_LEFT_MARGIN   = left - vmode.xmargin;
     VIDEO_CURSOR_POSX   = left;
-    BootVideoChunkedPrint(text);
+
+    // Up to the next color each time
+    while (*text != '\0') {
+        const uint32_t color = getTextColor(*text);
+
+        if (color != 0) {
+            VIDEO_ATTR = color;
+            text++;
+            continue;
+        }
+        for (length = 0; text[length] != '\0' && getTextColor(text[length]) == 0 && length < sizeof(line) - 1; length++) {
+            line[length] = text[length];
+        }
+        line[length] = '\0';
+        BootVideoChunkedPrint(line);
+        text += length;
+    }
 }
 
 void UIFooter(void) {

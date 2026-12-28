@@ -286,7 +286,7 @@ static void testXeniumMenus(void) {
     SELECT("Flash menu|512KB bank 2", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "<Flash menu : 512KB bank 2>") && currentFlashBank == FlashBank_Xenium512Bank2);
     SELECT("Boot settings", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "Quickboot : ;Power button boot : ;Eject button boot : ;Hide TSOP boot icon : ;TSOP BIOS name;Reset all settings;"));
+    CHECK(contains(menusShown, "Quickboot ;Power button boot ;Eject button boot ;Hide TSOP boot icon ;TSOP BIOS name;Reset all settings;"));
 
     // Settings can't be saved in a user bank
     SELECT("Diagnostics|EEPROM", ResetDrawChildTextMenu(TextMenuInit()));

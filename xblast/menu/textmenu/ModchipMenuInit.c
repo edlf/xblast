@@ -24,11 +24,11 @@ bool hasBootSettings(void) {
 }
 
 static void addForcedBank(TEXTMENU* menu) {
-    addMenuSetting(menu, "TSOP recover force bank : ", getForcedBankText(), nextA19controlModBootValue, prevA19controlModBootValue, nextA19controlModBootValue);
+    addMenuSetting(menu, "TSOP recover force bank ", getForcedBankText(), nextA19controlModBootValue, prevA19controlModBootValue, nextA19controlModBootValue);
 }
 
 static void addTSOPhide(TEXTMENU* menu) {
-    addMenuToggle(menu, "Hide TSOP boot icon : ", LPCmodSettings.OSsettings.TSOPhide, toggleTSOPhide);
+    addMenuToggle(menu, "Hide TSOP boot icon ", LPCmodSettings.OSsettings.TSOPhide, toggleTSOPhide);
 }
 
 static TEXTMENU* newBootSettingsMenu(void) {
@@ -45,10 +45,10 @@ static TEXTMENU* newBootSettingsMenu(void) {
     }
 
     sprintf(value, "%ds", LPCmodSettings.OSsettings.bootTimeout);
-    addMenuSlider(menuPtr, "Idle timeout : ", value, decrementbootTimeout, incrementbootTimeout);
-    addMenuToggle(menuPtr, "Quickboot : ", LPCmodSettings.OSsettings.Quickboot, toggleQuickboot);
-    addMenuSetting(menuPtr, "Power button boot : ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank), incrementActiveBank, decrementActiveBank, incrementActiveBank);
-    addMenuSetting(menuPtr, "Eject button boot : ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank), incrementAltBank, decrementAltBank, incrementAltBank);
+    addMenuSlider(menuPtr, "Idle timeout ", value, decrementbootTimeout, incrementbootTimeout);
+    addMenuToggle(menuPtr, "Quickboot ", LPCmodSettings.OSsettings.Quickboot, toggleQuickboot);
+    addMenuSetting(menuPtr, "Power button boot ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank), incrementActiveBank, decrementActiveBank, incrementActiveBank);
+    addMenuSetting(menuPtr, "Eject button boot ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank), incrementAltBank, decrementAltBank, incrementAltBank);
 
     if (isTSOPSplitCapable()) {
         addMenuItem(menuPtr, "TSOP", TSOPMenuDynamic, NULL);
@@ -81,7 +81,7 @@ static TEXTMENU* newTSOPMenu(void) {
     TEXTMENU* menuPtr       = newTextMenu("TSOP");
 
     menuPtr->hasValueColumn = true;
-    addMenuToggle(menuPtr, "Control Xbox TSOP : ", LPCmodSettings.OSsettings.TSOPcontrol, toggleTSOPcontrol);
+    addMenuToggle(menuPtr, "Control Xbox TSOP ", LPCmodSettings.OSsettings.TSOPcontrol, toggleTSOPcontrol);
     addTSOPhide(menuPtr);
     if (canForceTSOPBank()) {
         addForcedBank(menuPtr);

@@ -18,16 +18,16 @@ TEXTMENU* VideoMenuInit(void) {
     }
 
     menuPtr->hasValueColumn = true;
-    addMenuSetting(menuPtr, "TV Standard : ", getVideoStandardText(*((EEPROM_VideoStandard*)&eeprom.VideoStandard)), incrementVideoStandard, decrementVideoStandard, incrementVideoStandard);
-    addMenuSetting(menuPtr, "Video format : ", getScreenFormatText(format), incrementVideoformat, decrementVideoformat, incrementVideoformat);
-    addMenuToggle(menuPtr, "Enable 480p : ", flags & EEPROM_VidResolutionEnable480p, toggle480p);
-    addMenuToggle(menuPtr, "Enable 720p : ", flags & EEPROM_VidResolutionEnable720p, toggle720p);
-    addMenuToggle(menuPtr, "Enable 1080i : ", flags & EEPROM_VidResolutionEnable1080i, toggle1080i);
+    addMenuSetting(menuPtr, "TV Standard ", getVideoStandardText(*((EEPROM_VideoStandard*)&eeprom.VideoStandard)), incrementVideoStandard, decrementVideoStandard, incrementVideoStandard);
+    addMenuSetting(menuPtr, "Video format ", getScreenFormatText(format), incrementVideoformat, decrementVideoformat, incrementVideoformat);
+    addMenuToggle(menuPtr, "Enable 480p ", flags & EEPROM_VidResolutionEnable480p, toggle480p);
+    addMenuToggle(menuPtr, "Enable 720p ", flags & EEPROM_VidResolutionEnable720p, toggle720p);
+    addMenuToggle(menuPtr, "Enable 1080i ", flags & EEPROM_VidResolutionEnable1080i, toggle1080i);
     if (isFrostySupport()) {
-        addMenuToggle(menuPtr, "Enable VGA : ", LPCmodSettings.OSsettings.enableVGA, toggleVGA);
+        addMenuToggle(menuPtr, "Enable VGA ", LPCmodSettings.OSsettings.enableVGA, toggleVGA);
     }
-    addMenuSetting(menuPtr, "DVD region : ", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]), NULL, decrementDVDRegion, incrementDVDRegion);
-    addMenuSetting(menuPtr, "Game region : ", getGameRegionText(getGameRegionValue(&eeprom)), NULL, decrementGameRegion, incrementGameRegion);
+    addMenuSetting(menuPtr, "DVD region ", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]), NULL, decrementDVDRegion, incrementDVDRegion);
+    addMenuSetting(menuPtr, "Game region ", getGameRegionText(getGameRegionValue(&eeprom)), NULL, decrementGameRegion, incrementGameRegion);
 
     return menuPtr;
 }

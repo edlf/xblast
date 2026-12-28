@@ -10,10 +10,14 @@
 #include "PowerManagement.h"
 #include "BootEEPROM.h"
 #include "BootFATX.h"
+#include "BootIde.h"
+#include "BootVideo.h"
 #include "FlashUi.h"
+#include "MenuActions.h"
 #include "XBlastScriptMenuActions.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
+#include "lib/cromwell/cromString.h"
 #include "lpcmod_v1.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
@@ -90,4 +94,17 @@ void BootModBios(FlashBank bank) {
 bool canPowerDown(void) {
     FlashProgress progress = Flash_getProgress();
     return (progress.currentFlashOp == FlashOp_Idle);
+}
+
+void showStoppingDrive(const char* title) {
+    bool hasHardDrive = false;
+
+    for (int i = 0; i < 2; i++) {
+        hasHardDrive |= tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi == 0;
+    }
+    if (hasHardDrive && canPowerDown()) {
+        UiHeader(title);
+        VIDEO_ATTR = COLOR_WHITE;
+        centerScreenPrintk(VIDEO_CURSOR_POSY, "\nStopping the hard drive...");
+    }
 }
