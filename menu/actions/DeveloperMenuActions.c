@@ -15,6 +15,7 @@
 #include "i2c.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/LPCMod/Xenium.h"
+#include "lib/LPCMod/XeniumBanks.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
@@ -437,5 +438,14 @@ void printBiosIdentifier(void *ignored) {
         printk(" %02X", biosID.MD5Hash[i]);
     }
 
+    UIFooter();
+}
+
+void printXeniumBanks(void *ignored) {
+    UiHeader("Xenium banks");
+    VIDEO_ATTR = 0xffc8c8c8;
+#ifdef DEV_FEATURES
+    XeniumBanks_print();
+#endif
     UIFooter();
 }

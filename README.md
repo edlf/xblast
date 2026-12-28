@@ -132,18 +132,19 @@ Notable features only available in BIOS version
 
 Notable features only available in XBE version
 
-* Return to dashboard (fast reboot into the BIOS, skips the boot animation)
+* Exit XBlast (fast reboot into the BIOS, skips the boot animation)
 
 Notable features only available on XBlast mod
 
-* Control multiple flash banks
+* Control multiple flash banks. Bank0 and bank1 can also be erased, from the flash menu
 * Custom names for flash banks(outputs on LCD too)
 * Quickboot bank(bypass OS)
 * TSOP control for multiple BIOS banks (Xbox 1.0/1.1 only).
 
 Notable features on Xenium and OpenXenium
 
-* Boot, flash and save the user banks: 4x 256KB, 2x 512KB or 1MB. They share the same 1MB of flash, so flashing one replaces the others at the same place.
+* Boot, flash, save and erase the user banks: 4x 256KB, 2x 512KB or 1MB. They share the same 1MB of flash, so flashing or erasing one also changes the others at the same place.
+* The boot menu only shows the banks that seem to have a complete BIOS, with the names given in PrometheOS (1.3 and up) or XeniumOS. Their settings are only read, so what XBlast OS flashes isn't added to their menus
 * Boot the onboard BIOS
 * Settings are read from `C:\XBlast\xblast.cfg` at startup. They're never saved in the user banks, so Quickboot, the EEPROM backup and scripts in flash aren't available when XBlast OS runs from one of them
 * RGB LED follows the front LED color

@@ -14,8 +14,10 @@
 #include <stddef.h>
 
 // The lower half of a user bank value is what the register needs.
-#define XENIUM_BANK_MASK 0x0Fu
-#define XENIUM_BANK_TSOP 0x00u
+#define XENIUM_BANK_MASK     0x0Fu
+#define XENIUM_BANK_TSOP     0x00u
+#define XENIUM_BANK_LOADER   0x01u
+#define XENIUM_BANK_RECOVERY 0x0Au
 
 #define XENIUM_LED_RED   0x01u
 #define XENIUM_LED_GREEN 0x02u
@@ -76,6 +78,15 @@ void Xenium_selectBank(FlashBank bank) {
     }
 }
 
+void Xenium_selectRecoveryBank(void) {
+    writeBankRegister(XENIUM_BANK_RECOVERY);
+}
+
+void Xenium_leaveRecoveryBank(void) {
+    writeBankRegister(XENIUM_BANK_LOADER); // As PrometheOS does
+    writeBankRegister(bootBank);
+}
+
 void Xenium_selectBootBank(FlashBank bank) {
     if (bank < BOOTFROMTSOP) {
         writeBankRegister(XENIUM_BANK_TSOP);
@@ -84,12 +95,16 @@ void Xenium_selectBootBank(FlashBank bank) {
     }
 }
 
-bool Xenium_isUsedByOS(FlashBank bank) {
+bool Xenium_isSharing(FlashBank bank, FlashBank otherBank) {
     const XeniumBank *first  = getXeniumBank(bank);
-    const XeniumBank *second = getXeniumBank(XENIUM_BANK_FLAG | bootBank);
+    const XeniumBank *second = getXeniumBank(otherBank);
 
-    return isXBE() == false && first != NULL && second != NULL &&
+    return first != NULL && second != NULL &&
            first->start < second->start + second->size && second->start < first->start + first->size;
+}
+
+bool Xenium_isUsedByOS(FlashBank bank) {
+    return isXBE() == false && Xenium_isSharing(bank, XENIUM_BANK_FLAG | bootBank);
 }
 
 bool Xenium_canWrite(FlashBank bank) {

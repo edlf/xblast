@@ -39,13 +39,12 @@ static void initXeniumIcons(void) {
         ICON *icon                              = calloc(1, sizeof(ICON));
         icon->iconSlot                          = getXeniumIconSlot(xeniumBanks[i].size);
         icon->bankID                            = xeniumBanks[i].bank;
-        icon->szCaption                         = malloc(30);
+        icon->szCaption                         = malloc(XENIUM_CAPTION_SIZE);
         icon->functionPtr                       = assertBankScriptExecBankBoot;
         icon->functionDataPtr                   = malloc(sizeof(unsigned char));
         *(unsigned char *)icon->functionDataPtr = xeniumBanks[i].bank;
         icon->dataPtrAlloc                      = true;
-        sprintf(icon->szCaption, "Boot %s", xeniumBanks[i].name);
-        iconXeniumBankIcons[i] = icon;
+        iconXeniumBankIcons[i]                  = icon;
     }
 }
 

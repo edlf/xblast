@@ -26,6 +26,8 @@ extern unsigned char lastScript[65536];
 extern unsigned int  lastScriptSize;
 extern unsigned int  lastFlashedSize;
 
+extern bool          isDialogRefused; // What ConfirmDialog() answers. Confirms by default.
+
 // A console with default settings, a valid EEPROM and a blank master HDD.
 void                 resetXbox(unsigned short modchip, bool isXBE);
 void                 formatDisk(void);

@@ -16,6 +16,7 @@ unsigned int        flashEraseCount;
 
 static unsigned int bankStart;
 static unsigned int busyReads;
+static bool         isLeavingRecovery;
 
 // What the chip returns when it's read
 static enum {
@@ -41,6 +42,7 @@ void                 resetFlash(void) {
 
     bankStart         = 0;
     busyReads         = 0;
+    isLeavingRecovery = false;
     readMode          = ReadMode_Data;
     command           = 0;
     unlockStep        = 0;
@@ -84,6 +86,9 @@ static unsigned int getXeniumAddress(unsigned int address) {
         {0x1C0000,  256 * 1024},
     };
 
+    if (flash.isRecoverySticky && xeniumBank == 10) {
+        address %= banks[xeniumBank].size; // Repeated, as in the real ones
+    }
     if (xeniumBank == 0 || xeniumBank >= sizeof(banks) / sizeof(banks[0]) || address >= banks[xeniumBank].size) {
         CHECK(false); // Silent, unknown bank, or out of the bank
         return 0;
@@ -107,7 +112,12 @@ void WriteToIO(unsigned short port, unsigned char value) {
         xeniumLED = value;
     } else if (port == 0xEF) {
         CHECK((value & 0xF0) == 0); // LCD connector
-        xeniumBank = value;
+        if (flash.isRecoverySticky && xeniumBank == 10 && isLeavingRecovery == false) {
+            isLeavingRecovery = true;
+            return;
+        }
+        isLeavingRecovery = false;
+        xeniumBank        = value;
     }
 }
 

@@ -46,7 +46,7 @@ TEXTMENU *TextMenuInit(void) {
     addMenuItem(menuPtr, "Uncommitted change(s)", UncommittedChangesMenuDynamic, NULL);
     addMenuItem(menuPtr, "Power menu", DrawChildTextMenu, ResetMenuInit());
     if (isXBE()) {
-        addMenuItem(menuPtr, "Return to dashboard", ReturnToDashboard, NULL);
+        addMenuItem(menuPtr, "Exit XBlast", ReturnToDashboard, NULL);
     }
 
     return menuPtr;

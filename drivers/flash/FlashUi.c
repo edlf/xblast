@@ -15,6 +15,7 @@
 #include "include/lpcmod_v1.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/LPCMod/Xenium.h"
+#include "lib/LPCMod/XeniumBanks.h"
 #include "lib/cromwell/cromSystem.h"
 #include "md5.h"
 #include "memory_layout.h"
@@ -36,6 +37,7 @@ static void          blockExecuteFlashJob(void);
 static bool          executeFlashDriverUI(void);
 
 static bool          mustRestart     = false;
+static bool          isErasing       = false; // Instead of flashing
 static unsigned char previousPercent = 0;
 
 // Selects which function should be called for flashing.
@@ -47,6 +49,47 @@ void                 FlashFileFromBuffer(unsigned char *fileBuf, unsigned int fi
     }
 
     blockExecuteFlashJob();
+}
+
+static bool isBootBankErased(FlashBank erasedBank, unsigned char bootBank) {
+    return erasedBank == bootBank || Xenium_isSharing(erasedBank, bootBank);
+}
+
+void EraseUserBank(FlashBank bank) {
+    const XeniumBank *xeniumBank = getXeniumBank(bank);
+    char              question[300];
+
+    if (Flash_getProgress().currentFlashOp != FlashOp_Idle || Flash_canEraseBank(bank) == false) {
+        return;
+    }
+
+    if (xeniumBank != NULL) {
+        sprintf(question, "Erase %s?", xeniumBank->name);
+    } else {
+        strcpy(question, bank == FlashBank_512Bank ? "Erase bank0(512KB)?" : "Erase bank1(256KB)?");
+    }
+    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+        if (xeniumBanks[i].bank != bank && Xenium_isSharing(xeniumBanks[i].bank, bank) && XeniumBanks_hasBIOS(xeniumBanks[i].bank)) {
+            sprintf(&question[strlen(question)], "\n\2Also erases %s!", xeniumBanks[i].name);
+        }
+    }
+    if (isBootBankErased(bank, LPCmodSettings.OSsettings.activeBank)) {
+        sprintf(&question[strlen(question)], "\n\2Power button boot uses it!");
+    }
+    if (isBootBankErased(bank, LPCmodSettings.OSsettings.altBank)) {
+        sprintf(&question[strlen(question)], "\n\2Eject button boot uses it!");
+    }
+
+    if (ConfirmDialog(question, 1)) {
+        return;
+    }
+
+    mustRestart = false;
+    isErasing   = true;
+    switchOSBank(bank); // Goes back to the OS bank once done
+    Flash_eraseUserBank(bank);
+    blockExecuteFlashJob();
+    isErasing = false;
 }
 
 
@@ -114,11 +157,11 @@ static bool FlashPrintResult(void) {
     FlashErrorcodes res = Flash_getProgress().flashErrorCode;
 
     if (res == FlashErrorcodes_NoError) {
-        printk("\n           \2Flashing success...\n\2\n\n\n");
+        printk("\n           \2%s success...\n\2\n\n\n", isErasing ? "Erasing" : "Flashing");
         VIDEO_ATTR = 0xffffff;
         printk("           ");
         cromwellSuccess();
-        printk("\n           Flashing successful!!!");
+        printk("\n           %s successful!!!", isErasing ? "Erasing" : "Flashing");
 
 #ifndef DEV_FEATURES
         if (mustRestart == true) // Only restart if there were no errors
@@ -133,7 +176,7 @@ static bool FlashPrintResult(void) {
         }
 #endif
     } else {
-        printk("\n           \2Flashing failed...\n\2\n\n\n");
+        printk("\n           \2%s failed...\n\2\n\n\n", isErasing ? "Erasing" : "Flashing");
         VIDEO_ATTR = 0xffffff;
         switch (res) {
         case FlashErrorcodes_UserAbort:
@@ -430,7 +473,7 @@ static bool executeFlashDriverUI(void) {
                 printk("           do so by pressing the power button once the LED has\n");
                 printk("           turned flashing amber (oxox)\n");
             } else {
-                printk("\n           \2Updating BIOS bank...\n\2\n");
+                printk("\n           \2%s\n\2\n", isErasing ? "Erasing bank..." : "Updating BIOS bank...");
                 VIDEO_ATTR = 0xffffff;
                 printk("\n\n\n           WARNING!\n");
                 printk("           Do not turn off your console during this process!\n");

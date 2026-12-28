@@ -47,9 +47,6 @@ void                  Flash_forceError(FlashErrorcodes errorCode);
 // verified is false when both banks have the same content, there is no way to tell in that case.
 FlashErrorcodes       Flash_checkTSOPBanks(FlashBank target, bool *verified);
 
-// A BIOS always has something at the start. Goes back to the OS bank.
-bool                  Flash_isBankEmpty(FlashBank bank);
-
 FlashProgress         Flash_getProgress(void);
 
 // Read flash device info. Returns immediately
@@ -64,6 +61,11 @@ unsigned int          getBiosBuffer(const unsigned char **const output);
 FlashProgress         Flash_XBlastOSBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset, bool overrideChecks);
 FlashProgress         Flash_XBlastUserBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset, FlashBank bank);
 FlashProgress         Flash_SimpleBIOSBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset);
+
+// If Flash_eraseUserBank() accepts it. Never the bank of XBlast OS, or the TSOP: the console needs one to start.
+bool                  Flash_canEraseBank(FlashBank bank);
+// Same as a write call, but leaves the bank empty.
+FlashProgress         Flash_eraseUserBank(FlashBank bank);
 
 // To initiate read. Won't stall the system.
 // To call once getting data from flash is done.

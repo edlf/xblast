@@ -42,8 +42,17 @@ unsigned int            Xenium_getBankSize(FlashBank bank);
 // Make a user bank, or the one we were started from, readable.
 void                    Xenium_selectBank(FlashBank bank);
 
+// PrometheOS and XeniumOS have their settings there. Only to read them, Xenium_canWrite() refuses this bank.
+void                    Xenium_selectRecoveryBank(void);
+
+// Back to the bank we were started from. Don't select another one directly: a console kept reading the recovery bank after that.
+void                    Xenium_leaveRecoveryBank(void);
+
 // To call right before a reboot. All the TSOP banks are the same here: the modchip goes silent until a power cycle.
 void                    Xenium_selectBootBank(FlashBank bank);
+
+// True if these user banks share a part of the flash, or are the same.
+bool                    Xenium_isSharing(FlashBank bank, FlashBank otherBank);
 
 // True if XBlast OS was started from this bank, or from one that shares a part of it.
 bool                    Xenium_isUsedByOS(FlashBank bank);

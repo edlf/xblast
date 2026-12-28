@@ -10,4 +10,7 @@
 
 unsigned int crc32buf(unsigned char *buf, int len);
 
+// One byte at a time. Starts with 0xFFFFFFFF.
+unsigned int crc32update(unsigned int state, unsigned char octet);
+
 #endif /* CRC32_H_ */

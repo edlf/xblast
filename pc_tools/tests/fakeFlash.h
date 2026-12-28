@@ -28,6 +28,7 @@ typedef struct {
 
     // 2MB behind the bank register of a Xenium. The commands are at other addresses.
     bool         isXenium;
+    bool         isRecoverySticky; // Xenium: the first bank selected after the recovery one is ignored
 } FakeFlash;
 
 extern FakeFlash     flash;

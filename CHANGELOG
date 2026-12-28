@@ -4,7 +4,7 @@ Not released yet
 -Save the BIOS and the EEPROM to the hard drive or USB
 -Support for hard drives bigger than 137GB when formatting. The partition table is also saved at the end of the drive, for BIOSes with the Titan patch
 -Added a full RAM test, which includes the RAM that XBlast OS runs from
--(XBE)Added "Return to dashboard"
+-(XBE)Added "Exit XBlast"
 -Added support for USB keyboards and the DVD remote
 -Holding up or down scrolls through menus
 -Added 720p, fixed a crash with 480p and fixed colors, including with digital HDMI mods

@@ -23,6 +23,9 @@ TEXTMENU *DeveloperMenuInit(void) {
     if (fHasHardware == SYSCON_ID_V1 || fHasHardware == SYSCON_ID_V1_TSOP) {
         addMenuItem(menuPtr, "Read XBlast GPI/O port", GPIORead, NULL);
     }
+    if (isXenium()) {
+        addMenuItem(menuPtr, "Print Xenium banks", printXeniumBanks, NULL);
+    }
     addMenuItem(menuPtr, "Print BIOS Identifier", printBiosIdentifier, NULL);
     addMenuItem(menuPtr, "Print settings values", settingsPrintData, NULL);
 

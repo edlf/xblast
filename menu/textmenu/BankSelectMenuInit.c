@@ -8,6 +8,7 @@
  ***************************************************************************
  */
 
+#include "FlashDriver.h"
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
 #include "WebServerOps.h"
@@ -126,6 +127,9 @@ void BankSelectDynamic(void *bank) {
     }
     // The other way around: flash to file.
     addMenuItemWithValue(menuPtr, "Dump BIOS to HDD/USB", dumpBank, target);
+    if (Flash_canEraseBank(target)) {
+        addMenuItemWithValue(menuPtr, "Erase bank", eraseBank, target);
+    }
 
     ResetDrawChildTextMenu(menuPtr);
 }

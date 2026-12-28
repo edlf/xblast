@@ -29,6 +29,7 @@
 #include "i2c.h"
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/XeniumBanks.h"
 #include "lib/time/timeManagement.h"
 #include "lpcmod_v1.h"
 #include "memory_layout.h"
@@ -51,6 +52,16 @@ volatile CURRENT_VIDEO_MODE_DETAILS vmode;
 
 void                                ClearScreen(void) {
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+}
+
+// For the icon menu. videosavepage must be allocated.
+static void checkXeniumBanks(void) {
+    memcpy(videosavepage, (void *)FB_START, FB_SIZE);
+    VIDEO_ATTR = 0xffffffff;
+    centerScreenPrintk(vmode.height - 180, "\2Checking banks...\2"); // Where the icon menu has its own text
+    Flash_freeFlashFSM();                                            // Nothing is being flashed at this point, and the check is skipped if it looks like it
+    XeniumBanks_scan();
+    memcpy((void *)FB_START, videosavepage, FB_SIZE);
 }
 
 static void printMainMenuHeader(void) {
@@ -458,6 +469,10 @@ extern void BootResetAction(void) {
                 memcpy((void *)FB_START, videosavepage, FB_SIZE);
             }
         }
+    }
+
+    if (isXenium()) {
+        checkXeniumBanks();
     }
 
     IconMenuInit();

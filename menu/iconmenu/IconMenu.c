@@ -16,13 +16,13 @@
 #include "IconMenu.h"
 #include "BootFATX.h"
 #include "BootIde.h"
-#include "FlashDriver.h"
 #include "MenuActions.h"
 #include "boot.h"
 #include "config.h"
 #include "cpu.h"
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/LPCMod/XeniumBanks.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
@@ -105,7 +105,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
         default:
             firstVisibleIcon = firstIcon;
             selectedIcon     = firstVisibleIcon;
-            // The banks of the Xenium. Empty ones have no icon.
+            // The banks of the Xenium. The ones without a BIOS have no icon.
             for (iconPtr = firstIcon; iconPtr != NULL; iconPtr = iconPtr->nextIcon) {
                 if (iconPtr->bankID == LPCmodSettings.OSsettings.activeBank) {
                     selectedIcon     = iconPtr;
@@ -305,6 +305,8 @@ bool IconMenu(void) {
     VIDEO_CURSOR_POSY = nTempCursorY - 100;
 
     if (LPCmodSettings.OSsettings.bootTimeout == 0 || isXBE() || LPCmodSettings.OSsettings.activeBank == BNKOS ||
+        // No countdown if the bank was erased, it would boot another one.
+        (getXeniumBank(LPCmodSettings.OSsettings.activeBank) != NULL && XeniumBanks_isInMenu(LPCmodSettings.OSsettings.activeBank) == false) ||
         // No countdown if activeBank is set to a TSOP bank and TSOP boot icon are hidden.
         (LPCmodSettings.OSsettings.TSOPhide && (LPCmodSettings.OSsettings.activeBank == BNKTSOPSPLIT0 ||
                                                 LPCmodSettings.OSsettings.activeBank == BNKTSOPSPLIT1 ||
@@ -419,6 +421,22 @@ bool IconMenu(void) {
     return 1; // Always return 1 to stay in while loop in BootResetAction.
 }
 
+static void addXeniumIcons(void) {
+    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+        const XeniumBank *bank = &xeniumBanks[i];
+        const char       *name = XeniumBanks_getName(bank->bank);
+
+        if (XeniumBanks_isInMenu(bank->bank)) {
+            if (name != NULL) {
+                sprintf(iconXeniumBankIcons[i]->szCaption, "%s (%s)", name, bank->name);
+            } else {
+                sprintf(iconXeniumBankIcons[i]->szCaption, "Boot %s", bank->name);
+            }
+            AddIcon(iconXeniumBankIcons[i]);
+        }
+    }
+}
+
 static void generateIconMenuStructure(void) {
     firstIcon                        = NULL;
 
@@ -449,11 +467,7 @@ static void generateIconMenuStructure(void) {
         }
 
         if (isXenium()) {
-            for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-                if (Xenium_isUsedByOS(xeniumBanks[i].bank) == false && Flash_isBankEmpty(xeniumBanks[i].bank) == false) {
-                    AddIcon(iconXeniumBankIcons[i]);
-                }
-            }
+            addXeniumIcons();
         }
 
         if (LPCmodSettings.OSsettings.TSOPhide == false) {

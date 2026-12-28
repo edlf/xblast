@@ -105,7 +105,8 @@ static void testHardwareEntries(void) {
     showAllMenus();
     CHECK(contains(menusShown, "XBlast settings") && contains(menusShown, "<Select flash bank>"));
     CHECK(contains(menusShown, "Save EEPROM to modchip;Restore EEPROM from modchip;"));
-    CHECK(contains(menusShown, "Return to dashboard") == false);
+    CHECK(contains(menusShown, "<Flash menu : 256KB bank>HDD/USB;") && contains(menusShown, "Dump BIOS to HDD/USB;Erase bank;<Flash menu : OS bank>"));
+    CHECK(contains(menusShown, "Exit XBlast") == false);
     CHECK(contains(menusShown, "Run script from HDD/USB;Save script to flash;Enable Boot script"));
 
     // Files can also come from a USB drive
@@ -122,8 +123,8 @@ static void testHardwareEntries(void) {
     // Nothing can be saved
     resetXbox(NO_MODCHIP, true);
     showAllMenus();
-    CHECK(contains(menusShown, "XBlast settings") == false && contains(menusShown, "Save EEPROM to modchip") == false);
-    CHECK(contains(menusShown, "Return to dashboard") && contains(menusShown, "Save script to flash") == false);
+    CHECK(contains(menusShown, "XBlast settings") == false && contains(menusShown, "Save EEPROM to modchip") == false && contains(menusShown, "Erase bank") == false);
+    CHECK(contains(menusShown, "Exit XBlast") && contains(menusShown, "Save script to flash") == false);
 }
 
 static void testUncommittedChanges(void) {

@@ -160,8 +160,9 @@ int                   __wrap_printk(const char *format, ...) {
 }
 
 bool ConfirmDialog(char *title, bool critical) {
+    CHECK(strlen(title) < 300);
     append(screen, sizeof(screen), title);
-    return false; // Confirmed
+    return isDialogRefused; // False is confirmed
 }
 
 struct xpad_data XPAD_current[4];
@@ -246,6 +247,7 @@ int BootIdeFlushCache(const int drive) {
 // The rest of the hardware
 
 unsigned int            cromwell_config;
+bool                    isDialogRefused;
 unsigned int            video_encoder = ENCODER_CONEXANT;
 FlashBank               currentFlashBank;
 bool                    TSOPRecoveryMode;

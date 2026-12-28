@@ -122,6 +122,10 @@ unsigned int        crc32buf(unsigned char *buf, int len) {
     return state;
 }
 
+unsigned int crc32update(unsigned int state, unsigned char octet) {
+    return UPDC32(octet, state);
+}
+
 static unsigned int UPDC32(unsigned char octet, unsigned int crc) {
     // The original code had this as a #define
     return table[(crc ^ octet) & 0xFF] ^ (crc >> 8);

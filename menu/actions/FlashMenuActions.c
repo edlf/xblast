@@ -161,6 +161,12 @@ void dumpBank(void *bank) {
     }
 }
 
+void eraseBank(void *bank) {
+#ifdef FLASH
+    EraseUserBank(*(FlashBank *)bank);
+#endif
+}
+
 void enableNetflash(void *flashType) {
 #ifdef FLASH
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);

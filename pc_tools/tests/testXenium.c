@@ -14,6 +14,8 @@
 #include "fakes.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/LPCMod/Xenium.h"
+#include "lib/LPCMod/XeniumBanks.h"
+#include "lib/misc/crc32.h"
 #include "md5.h"
 #include "string.h"
 #include "tests.h"
@@ -345,11 +347,6 @@ static void testScreen(void) {
     __real_FlashFileFromBuffer(image, 256 * KB, true);
     CHECK(contains(screen, "Cannot write to device.") && isOnlyChange(0, 0));
 
-    CHECK(Flash_isBankEmpty(FlashBank_Xenium256Bank1) == false);
-    memset(flashMemory, 0xFF, 256 * KB);
-    CHECK(Flash_isBankEmpty(FlashBank_Xenium256Bank1) && xeniumBank == 1);
-    CHECK(Flash_isBankEmpty(FlashBank_Xenium256Bank2) == false);
-
     formatDisk();
     for (int i = 0; i < BANK_COUNT; i++) {
         FlashBank bank = banks[i].bank;
@@ -364,6 +361,470 @@ static void testScreen(void) {
     CHECK(file.fileSize == 1024 * KB && memcmp(file.buffer, flashMemory, 1024 * KB) == 0);
     free(file.buffer);
     CloseFATXPartition(partition);
+}
+
+// Fills the 4 blocks of 256KB. Uppercase: a BIOS starts there, lowercase: rest of a BIOS, '.': empty, '?': starts in another way.
+// The same letter gives the same content.
+static void fillBlocks(const char *content) {
+    for (int block = 0; block < 4; block++) {
+        unsigned char *data = &flashMemory[block * 256 * KB];
+
+        if (content[block] == '.') {
+            memset(data, 0xFF, 256 * KB);
+            continue;
+        }
+        for (int i = 0; i < 256 * KB; i++) {
+            data[i] = (i * 7 + (i >> 8) * content[block]) | 0x40;
+        }
+        data[1] = 0x55;
+        if (content[block] >= 'A' && content[block] <= 'M') { // MCPX values. The first byte depends on the modchip.
+            memcpy(data, "\x03\x00\x00\xFF\x08\x00\x00\xFF", 8);
+        } else if (content[block] >= 'N' && content[block] <= 'Z') { // Only X-codes
+            data[0x80] = 0x04;
+            data[0x89] = 0x11;
+            data[0x92] = 0x08;
+            data[0x9B] = 0xEE;
+        }
+    }
+}
+
+// Register values of the banks that have a BIOS
+static bool isKnown(const char *expected) {
+    char text[20] = "";
+
+    for (int i = 0; i < BANK_COUNT; i++) {
+        if (XeniumBanks_hasBIOS(banks[i].bank)) {
+            sprintf(&text[strlen(text)], "%u", banks[i].value);
+        }
+    }
+    if (strcmp(text, expected) != 0) {
+        print("  Got \"%s\" instead of \"%s\"\n", text, expected);
+        return false;
+    }
+    return true;
+}
+
+// After checking the flash again
+static bool isReported(const char *expected) {
+    const unsigned char bank = xeniumBank;
+
+    memcpy(before, flashMemory, sizeof(before));
+    XeniumBanks_scan();
+    CHECK(xeniumBank == bank && isOnlyChange(0, 0));
+    return isKnown(expected);
+}
+
+static bool isNamed(FlashBank bank, const char *expected) {
+    const char *name = XeniumBanks_getName(bank);
+
+    return name != NULL && strcmp(name, expected) == 0;
+}
+
+// A digit for each block: how many of them the BIOS uses. The size is the one of the whole settings.
+static void savePrometheOS(unsigned char minor, unsigned int size, const char *slots) {
+    unsigned char     *data      = &flashMemory[0x1F8000];
+    const unsigned int entrySize = minor >= 4 ? 68 : 44;
+    unsigned int       state     = 0xFFFFFFFF;
+
+    memset(data, 0xFF, 8 * KB);
+    memset(data, 0x00, size);
+    data[4] = 1;
+    data[5] = minor;
+    for (int i = 0; i < 4; i++) {
+        data[8 + i * entrySize + 1] = slots[i] - '0';
+        sprintf((char *)&data[8 + i * entrySize + (minor >= 4 ? 4 : 2)], "BIOS number %d with a long name", i);
+    }
+    data[size - 1] = 0x33;
+    for (int i = 4; i < size; i++) {
+        state = crc32update(state, data[i]);
+    }
+    state = ~state;
+    memcpy(data, &state, 4);
+}
+
+static void saveXeniumOS(const char *items) {
+    char         *data = (char *)&flashMemory[0x1FC000];
+    char         *text = &data[37];
+    unsigned char hash[16];
+    unsigned int  size;
+    MD5_CTX       md5;
+
+    memset(data, 0xFF, 16 * KB);
+    sprintf(text, "DefaultBank=0\nConfigVersion=200\nFlashBank1Used=1\n%sFTPEnabled=1\nEepromValid=0\nEeprom=", items);
+    size = strlen(text);
+    memset(&text[size], '0', 512);
+    text[size + 512] = '\n';
+    size += 513;
+    MD5Init(&md5);
+    MD5Update(&md5, (unsigned char *)text, size);
+    MD5Final(hash, &md5);
+    for (int i = 0; i < 16; i++) {
+        sprintf(&data[4 + i * 2], "%02x", hash[i]);
+    }
+    memcpy(data, &size, 4);
+}
+
+static void testBankContent(void) {
+    startTest("Xenium: finding the banks that have a BIOS");
+    static const struct {
+        const char *content, *expected;
+    } tests[] = {
+        {"....",     ""},
+        {"A...",    "3"},
+        {".A..",    "4"},
+        {"...N",    "6"},
+        {"ABCD", "3456"},
+        {"NOPQ", "3456"},
+        {"Ab..",   "37"}, // Or the rest of an older BIOS, there is no way to tell
+        {"..Ab",   "58"},
+        {"AbCd", "3578"},
+        {"AbC.",  "357"},
+        {"ABc.",  "345"},
+        {"Abcd",  "379"},
+        {"AA..",    "7"}, // Same BIOS twice, to fill the bank
+        {"AAB.",   "57"},
+        {"AAAA",    "9"},
+        {"AbAb",    "9"},
+        {"ABAB", "3456"},
+        {"abcd",  "379"}, // Unknown BIOS
+        {".b..",    "4"},
+        {"Bc.d", "3679"},
+    };
+    for (int i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
+        for (int isXBE = 0; isXBE <= 1; isXBE++) {
+            startXenium(1, isXBE);
+            fillBlocks(tests[i].content);
+            CHECK(isReported(tests[i].expected));
+            CHECK(XeniumBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+        }
+    }
+
+    // Never the one we run from
+    startXenium(3, false);
+    fillBlocks("ABCd");
+    CHECK(isReported("458"));
+    fillBlocks("AA..");
+    CHECK(isReported("4"));
+    CHECK(XeniumBanks_hasBIOS(FlashBank_OSBank) == false && XeniumBanks_hasBIOS(XENIUM_BANK_FLAG | 2) == false);
+
+    // Can't look while something is being flashed
+    startXenium(3, false);
+    fillBlocks("A...");
+    Flash_forceUserAbort();
+    XeniumBanks_scan();
+    CHECK(XeniumBanks_hasBIOS(FlashBank_Xenium256Bank2) && XeniumBanks_hasBIOS(FlashBank_Xenium256Bank1) == false);
+    Flash_freeFlashFSM();
+}
+
+static void testFlashedBanks(void) {
+    static const struct {
+        const char *content;
+        FlashBank   bank;
+        const char *expected;
+    } tests[] = {
+        {"....", FlashBank_Xenium256Bank3,    "5"},
+        {"....", FlashBank_Xenium512Bank2,    "8"},
+        {"ABCD",  FlashBank_Xenium1MBBank,    "9"},
+        {"ABCD", FlashBank_Xenium512Bank1,  "567"},
+        {"ABCD", FlashBank_Xenium256Bank2, "3456"},
+        {"AA..", FlashBank_Xenium256Bank1,   "34"}, // The copy is still there
+        {"AAAA", FlashBank_Xenium512Bank2,   "78"},
+    };
+
+    startTest("Xenium: banks flashed since they were checked");
+    makeOSImage();
+    memcpy(image, "\x09\x00\x00\xFF\x08\x00\x00\xFF", 8); // As a real BIOS
+    for (int i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
+        startXenium(1, false);
+        fillBlocks(tests[i].content);
+        XeniumBanks_scan();
+        CHECK(flashBank(tests[i].bank, 256 * KB) == FlashErrorcodes_NoError);
+        CHECK(isKnown(tests[i].expected));
+        CHECK(isReported(tests[i].expected)); // Same thing once restarted
+    }
+
+    // The old names are gone, not the other ones
+    startXenium(1, false);
+    fillBlocks("AbCD");
+    savePrometheOS(6, 1553, "2011");
+    XeniumBanks_scan();
+    CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError);
+    CHECK(isKnown("567") && XeniumBanks_getName(FlashBank_Xenium256Bank3) == NULL);
+    CHECK(isNamed(FlashBank_Xenium512Bank1, "BIOS number 0 with a") && isNamed(FlashBank_Xenium256Bank4, "BIOS number 3 with a"));
+    CHECK(flashBank(FlashBank_Xenium256Bank1, 256 * KB) == FlashErrorcodes_NoError);
+    CHECK(XeniumBanks_hasBIOS(FlashBank_Xenium256Bank1) && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+
+    // Refused, nothing was flashed
+    CHECK(flashBank(FlashBank_NoBank, 256 * KB) != FlashErrorcodes_NoError);
+    CHECK(XeniumBanks_hasBIOS(FlashBank_Xenium256Bank1) && isNamed(FlashBank_Xenium256Bank4, "BIOS number 3 with a"));
+}
+
+static void eraseFromMenu(FlashBank bank) {
+    memcpy(before, flashMemory, sizeof(before));
+    clearScreen();
+    eraseBank(&bank);
+    CHECK(xeniumBank == 1 || xeniumBank == 3);
+}
+
+static bool isErased(unsigned int start, unsigned int size) {
+    for (unsigned int i = 0; i < size; i++) {
+        if (flashMemory[start + i] != 0xFF) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void testErase(void) {
+    startTest("Xenium: erasing each bank, without changing anything else");
+    for (int i = 0; i < BANK_COUNT; i++) {
+        startXenium(1, false);
+        fillBlocks("ABCD");
+        XeniumBanks_scan();
+        eraseFromMenu(banks[i].bank);
+        CHECK(contains(screen, "Erasing successful!!!") && contains(screen, "Flashing") == false);
+        CHECK(isErased(banks[i].start, banks[i].size) && isOnlyChange(banks[i].start, banks[i].size));
+        CHECK(XeniumBanks_hasBIOS(banks[i].bank) == false);
+
+        // Nothing left to erase
+        flashEraseCount = 0;
+        eraseFromMenu(banks[i].bank);
+        CHECK(contains(screen, "Erasing successful!!!") && flashEraseCount == 0 && isOnlyChange(0, 0));
+    }
+
+    static const struct {
+        const char *content;
+        FlashBank   bank;
+        const char *expected;
+    } tests[] = {
+        {"ABCD", FlashBank_Xenium256Bank2, "356"},
+        {"ABCD", FlashBank_Xenium512Bank2,  "34"},
+        {"AbC.", FlashBank_Xenium512Bank1,   "5"},
+        {"AbC.", FlashBank_Xenium256Bank2,  "35"}, // What is left of the first one
+        {"AAAA", FlashBank_Xenium512Bank1,   "8"},
+        {"AB..",  FlashBank_Xenium1MBBank,    ""},
+    };
+    for (int i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
+        startXenium(1, false);
+        fillBlocks(tests[i].content);
+        XeniumBanks_scan();
+        eraseFromMenu(tests[i].bank);
+        CHECK(isKnown(tests[i].expected));
+        CHECK(isReported(tests[i].expected)); // Same thing once restarted
+    }
+
+    // The bank of the power button is trusted, but not once it's empty. The setting is still there after a restart.
+    for (int isXBE = 0; isXBE <= 1; isXBE++) {
+        startXenium(1, isXBE);
+        fillBlocks("ABcd");
+        XeniumBanks_scan();
+        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium256Bank3) && XeniumBanks_isInMenu(FlashBank_Xenium256Bank4) == false);
+        LPCmodSettings.OSsettings.activeBank = FlashBank_Xenium256Bank4;
+        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium256Bank4) && XeniumBanks_hasBIOS(FlashBank_Xenium256Bank4) == false);
+        LPCmodSettings.OSsettings.activeBank = FlashBank_Xenium512Bank2;
+        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium512Bank2) && XeniumBanks_isInMenu(FlashBank_Xenium256Bank4) == false);
+        eraseFromMenu(FlashBank_Xenium512Bank2);
+        for (int restart = 0; restart <= 1; restart++) {
+            for (int i = 0; i < BANK_COUNT; i++) {
+                CHECK(XeniumBanks_isInMenu(banks[i].bank) == (banks[i].value == 3 || banks[i].value == 4));
+            }
+            XeniumBanks_scan();
+        }
+        // Only one half
+        fillBlocks("ABCd");
+        eraseFromMenu(FlashBank_Xenium256Bank4);
+        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium512Bank2) == false);
+        XeniumBanks_scan();
+        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium512Bank2) == false && XeniumBanks_isInMenu(FlashBank_Xenium256Bank3));
+    }
+
+#ifdef DEV_FEATURES
+    startXenium(1, true);
+    fillBlocks("Ab..");
+    flashMemory[0x0C1234] = 0x12;
+    XeniumBanks_scan();
+    memcpy(before, flashMemory, sizeof(before));
+    clearScreen();
+    XeniumBanks_print();
+    CHECK(contains(screen, "Checked:1  Power button:87  XBE:1") && contains(screen, "3 empty  1MB:0  256KB:0\n"));
+    CHECK(contains(screen, "1MB:1 @01234=12  256KB:1 @01234=12\n") && contains(screen, "512KB bank 2: menu:0 BIOS:0 list:0 in use:0"));
+    CHECK(xeniumBank == 1 && isOnlyChange(0, 0));
+#endif
+
+    // What the question says
+    startXenium(1, false);
+    fillBlocks("AbCD");
+    savePrometheOS(6, 1553, "2011");
+    XeniumBanks_scan();
+    LPCmodSettings.OSsettings.activeBank = FlashBank_Xenium512Bank1;
+    LPCmodSettings.OSsettings.altBank    = FlashBank_Xenium256Bank3;
+    isDialogRefused                      = true;
+    eraseFromMenu(FlashBank_Xenium256Bank2);
+    CHECK(contains(screen, "Erase 256KB bank 2?\n\2Also erases 512KB bank 1!\n\2Power button boot uses it!"));
+    CHECK(contains(screen, "Eject") == false && contains(screen, "256KB bank 1") == false);
+    CHECK(contains(screen, "Erasing") == false && isOnlyChange(0, 0) && isKnown("567"));
+    eraseFromMenu(FlashBank_Xenium256Bank3);
+    CHECK(contains(screen, "Erase 256KB bank 3?\n\2Eject button boot uses it!") && isOnlyChange(0, 0));
+    eraseFromMenu(FlashBank_Xenium256Bank4);
+    CHECK(contains(screen, "Erase 256KB bank 4?") && contains(screen, "!") == false && isOnlyChange(0, 0));
+    isDialogRefused = false;
+    eraseFromMenu(FlashBank_Xenium256Bank4);
+    CHECK(isKnown("57") && isNamed(FlashBank_Xenium512Bank1, "BIOS number 0 with a"));
+    CHECK(XeniumBanks_getName(FlashBank_Xenium256Bank4) == NULL);
+
+    // Never the one we run from, or what isn't a user bank
+    startXenium(3, false);
+    fillBlocks("ABCD");
+    static const FlashBank refused[] = {FlashBank_Xenium256Bank1, FlashBank_Xenium512Bank1, FlashBank_Xenium1MBBank, FlashBank_OSBank,
+                                        FlashBank_NoBank, FlashBank_FullTSOPBank, FlashBank_512Bank, FlashBank_256Bank, XENIUM_BANK_FLAG | 1, XENIUM_BANK_FLAG | 2, XENIUM_BANK_FLAG | 10};
+    for (int i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+        eraseFromMenu(refused[i]);
+        CHECK(screen[0] == '\0' && isOnlyChange(0, 0));
+        switchOSBank(refused[i]);
+        Flash_eraseUserBank(refused[i]);
+        CHECK(finish() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
+    }
+    eraseFromMenu(FlashBank_Xenium256Bank2);
+    CHECK(isErased(0x040000, 256 * KB) && isOnlyChange(0x040000, 256 * KB));
+
+    // Also when the banks can't be checked: what was erased since is still known
+    startXenium(1, true);
+    fillBlocks("AbCd");
+    XeniumBanks_scan();
+    eraseFromMenu(FlashBank_Xenium512Bank2);
+    Flash_forceUserAbort();
+    XeniumBanks_scan();
+    CHECK(isKnown("37"));
+    Flash_freeFlashFSM();
+    startXenium(3, false);
+
+    // Two steps, without writing
+    unsigned int steps = 0;
+    fillBlocks("ABCD");
+    switchOSBank(FlashBank_Xenium256Bank2);
+    Flash_eraseUserBank(FlashBank_Xenium256Bank2);
+    for (int i = 0; i < 50000000 && Flash_getProgress().currentFlashOp != FlashOp_Completed; i++) {
+        Flash_executeFlashFSM();
+        steps |= 1u << Flash_getProgress().currentFlashOp;
+    }
+    CHECK(steps == (1u << FlashOp_EraseInProgress | 1u << FlashOp_VerifyInProgress | 1u << FlashOp_Completed));
+    Flash_freeFlashFSM();
+    CHECK(isErased(0x040000, 256 * KB));
+
+    // Flashing after an erase
+    makeOSImage();
+    CHECK(flashBank(FlashBank_Xenium256Bank2, 256 * KB) == FlashErrorcodes_NoError);
+    CHECK(memcmp(&flashMemory[0x040000], image, 256 * KB) == 0 && XeniumBanks_hasBIOS(FlashBank_Xenium256Bank2));
+}
+
+static void testPrometheOS(void) {
+    static const struct {
+        unsigned char minor;
+        unsigned int  size;
+    } versions[] = {
+        {3,  322},
+        {4, 1273},
+        {5, 1275},
+        {6, 1553},
+        {7, 3000}
+    };
+
+    startTest("Xenium: banks listed by PrometheOS");
+    for (int i = 0; i < sizeof(versions) / sizeof(versions[0]); i++) {
+        startXenium(1, false);
+        fillBlocks("AbCd");
+        savePrometheOS(versions[i].minor, versions[i].size, "2011");
+        CHECK(isReported("567"));
+        CHECK(isNamed(FlashBank_Xenium512Bank1, "BIOS number 0 with a")); // Cut
+        CHECK(isNamed(FlashBank_Xenium256Bank4, "BIOS number 3 with a"));
+        CHECK(XeniumBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+
+        flashMemory[0x1F8000 + versions[i].size - 1] ^= 1;
+        CHECK(isReported("3578") && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+    }
+
+    startXenium(1, false);
+    fillBlocks("Abcd");
+    savePrometheOS(6, 1553, "4000");
+    CHECK(isReported("9") && isNamed(FlashBank_Xenium1MBBank, "BIOS number 0 with a"));
+
+    // Not known by PrometheOS
+    fillBlocks("AbC.");
+    savePrometheOS(6, 1553, "2000");
+    CHECK(isReported("57") && XeniumBanks_getName(FlashBank_Xenium256Bank3) == NULL);
+    // Copy left behind by PrometheOS when it moves a bank
+    fillBlocks("A.BA");
+    savePrometheOS(6, 1553, "0011");
+    CHECK(isReported("356"));
+    fillBlocks("AA..");
+    savePrometheOS(6, 1553, "0100");
+    CHECK(isReported("4"));
+
+    // Flashed over since
+    fillBlocks("AB..");
+    savePrometheOS(6, 1553, "2000");
+    CHECK(isReported("34") && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+    fillBlocks("Ab..");
+    savePrometheOS(6, 1553, "1000");
+    CHECK(isReported("37"));
+    fillBlocks("....");
+    CHECK(isReported("") && XeniumBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+
+    // Sizes that don't exist
+    fillBlocks("ABCD");
+    savePrometheOS(6, 1553, "3209");
+    CHECK(isReported("3456") && XeniumBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+    // Its version isn't supported
+    savePrometheOS(1, 322, "1111");
+    CHECK(isReported("3456") && XeniumBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+}
+
+// Seen on a console: the empty banks showed up, as the check was still reading the recovery bank
+static void testStickyRecovery(void) {
+    startTest("Xenium: a modchip that stays in the recovery bank");
+    for (int isXBE = 0; isXBE < 2; isXBE++) {
+        startXenium(1, isXBE);
+        flash.isRecoverySticky = true;
+        memset(&flashMemory[0x1C0000], 0xFF, 256 * KB);
+        fillBlocks("A...");
+        savePrometheOS(6, 1553, "1000");
+        CHECK(isReported("3") && isNamed(FlashBank_Xenium256Bank1, "BIOS number 0 with a"));
+        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium512Bank2) == false);
+        savePrometheOS(6, 1553, "1020"); // Still listed after erasing it
+        CHECK(isReported("3"));
+        fillBlocks("A.B.");
+        CHECK(isReported("35"));
+    }
+}
+
+static void testXeniumOS(void) {
+    static const char items[] = "VirtualBank0.Name=Main\nVirtualBank0.Type=2\nVirtualBank0.Path=\nVirtualBank0.Bank=7\nVirtualBank0.LedColor=2\n"
+                                "VirtualBank1.Name=On the hard drive\nVirtualBank1.Type=1\nVirtualBank1.Path=E:\\bios.bin\nVirtualBank1.Bank=5\n"
+                                "VirtualBank2.Name=\nVirtualBank2.Type=0\nVirtualBank2.Path=\nVirtualBank2.Bank=0\n"
+                                "VirtualBank7.Name=\nVirtualBank7.Type=2\nVirtualBank7.Path=\nVirtualBank7.Bank=131\n"
+                                "VirtualBank11.Name=Last one\x01 with a very long name that does not fit on a line\nVirtualBank11.Type=2\nVirtualBank11.Bank=6\n"
+                                "VirtualBank99.Name=Too many\nVirtualBank99.Type=2\nVirtualBank99.Bank=5\nVirtualBank\nVirtualBank3\n";
+
+    startTest("Xenium: banks listed by XeniumOS");
+    startXenium(1, false);
+    fillBlocks("AbCd");
+    saveXeniumOS(items);
+    CHECK(isReported("567"));
+    CHECK(isNamed(FlashBank_Xenium512Bank1, "Main") && isNamed(FlashBank_Xenium256Bank4, "Last one? with a ver"));
+    CHECK(XeniumBanks_getName(FlashBank_Xenium256Bank3) == NULL);
+
+    // The one that is installed. The settings of the other can be older.
+    savePrometheOS(6, 1553, "1000");
+    CHECK(isReported("3578") && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+    memset(&flashMemory[0x1F8000], 0x63, 16 * KB);
+
+    saveXeniumOS(items);
+    flashMemory[0x1FC000 + 60] ^= 1;
+    CHECK(isReported("3578") && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+    memset(&flashMemory[0x1FC000], 0xFF, 16 * KB);
+    CHECK(isReported("3578"));
+    memset(&flashMemory[0x1FC000], 0x00, 16 * KB);
+    CHECK(isReported("3578"));
 }
 
 static bool loadCFG(void) {
@@ -410,5 +871,11 @@ void testXenium(void) {
     testRegisters();
     testXeniumMenus();
     testScreen();
+    testBankContent();
+    testFlashedBanks();
+    testErase();
+    testPrometheOS();
+    testStickyRecovery();
+    testXeniumOS();
     testSettingsFile();
 }

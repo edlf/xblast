@@ -11,6 +11,7 @@
 #include "config.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/LPCMod/Xenium.h"
+#include "lib/LPCMod/XeniumBanks.h"
 #include "lib/LPCMod/xblastDebug.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/misc/crc32.h"
@@ -41,6 +42,8 @@ typedef enum {
 // Variables
 static unsigned char         biosBuffer[ImageSize1024KB];
 static unsigned int          biosBufferSize;
+static FlashBank             writtenBank; // By FlashTask_WriteBios
+static bool                  isErasing;   // Same, but leaves it empty
 static FlashOp               currentFlashOp;
 static FlashErrorcodes       flashErrorCode;
 static unsigned int          startingOffset;
@@ -110,8 +113,9 @@ void Flash_executeFlashFSM(void) {
 
                 if (currentAddr >= biosBufferSize) // Erase is actually over
                 {
-                    debugSPIPrint(DEBUG_FLASH_DRIVER, "Desired range erased! Moving to Write.   biosBufferSize=%u\n", biosBufferSize);
-                    currentFlashOp = FlashOp_WriteInProgress;
+                    debugSPIPrint(DEBUG_FLASH_DRIVER, "Desired range erased!   biosBufferSize=%u\n", biosBufferSize);
+                    // Nothing to write after a bank erase
+                    currentFlashOp = (currentFlashTask == FlashTask_WriteBios && isErasing) ? FlashOp_VerifyInProgress : FlashOp_WriteInProgress;
                     currentAddr    = 0;
                     return;
                 }
@@ -202,6 +206,9 @@ void Flash_executeFlashFSM(void) {
         if (FlashLowLevel_DeviceIsBusy() == false) {
             if (currentAddr >= biosBufferSize) {
                 debugSPIPrint(DEBUG_FLASH_DRIVER, "Verify completed.\n");
+                if (isXenium() && currentFlashTask == FlashTask_WriteBios) {
+                    XeniumBanks_setContent(writtenBank, isErasing == false);
+                }
                 currentFlashOp = FlashOp_Completed;
             } else {
                 unsigned char byteFromFlash = FlashLowLevel_ReadByte(startingOffset + currentAddr);
@@ -373,6 +380,21 @@ FlashProgress Flash_SimpleBIOSBankFlash(const unsigned char *inBuf, unsigned int
     return Flash_XBlastUserBankFlash(inBuf, size, offset, FlashBank_NoBank);
 }
 
+bool Flash_canEraseBank(FlashBank bank) {
+    if (isXenium()) {
+        return getXeniumBank(bank) != NULL && Xenium_isUsedByOS(bank) == false;
+    }
+    return isXBlastOnLPC() && (bank == FlashBank_512Bank || bank == FlashBank_256Bank);
+}
+
+FlashProgress Flash_eraseUserBank(FlashBank bank) {
+    if (Flash_canEraseBank(bank) == false) {
+        Flash_forceError(FlashErrorcodes_WriteProtect);
+        return Flash_getProgress();
+    }
+    return Flash_XBlastUserBankFlash(NULL, ImageSize256KB, 0, bank); // Repeated to fill the bank
+}
+
 static FlashProgress Flash_ReadXBlastOSSettingsRequest(void) {
     if (currentFlashOp == FlashOp_Idle) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Flash FSM idle.\n");
@@ -522,7 +544,13 @@ static FlashErrorcodes Flash_WriteBios(const unsigned char *buf, unsigned int si
 
                 biosBufferSize      = size;
                 startingOffset      = offset;
-                memcpy(biosBuffer, buf, size);
+                writtenBank         = flashBank;
+                isErasing           = buf == NULL;
+                if (isErasing) {
+                    memset(biosBuffer, 0xFF, size);
+                } else {
+                    memcpy(biosBuffer, buf, size);
+                }
                 mirrorimage(flashBank);
 
                 debugSPIPrint(DEBUG_FLASH_DRIVER, "WriteBIOS param set. flashBank=%02X    biosBufferSize=%u    startingOffset=%u.\n", flashBank, biosBufferSize, startingOffset);
@@ -611,22 +639,6 @@ static FlashErrorcodes checkImageSize(unsigned int size, FlashBank flashBank) {
     }
 
     return returnValue;
-}
-
-bool Flash_isBankEmpty(FlashBank bank) {
-    bool isEmpty = true;
-
-    if (currentFlashOp != FlashOp_Idle) {
-        return false; // Can't tell
-    }
-
-    switchOSBank(bank);
-    for (unsigned int i = 0; i < 256 && isEmpty; i++) {
-        isEmpty = FlashLowLevel_ReadByte(i) == 0xFF;
-    }
-    switchOSBank(FlashBank_OSBank);
-
-    return isEmpty;
 }
 
 static unsigned int getBankSize(FlashBank flashBank) {

@@ -102,6 +102,53 @@ static void testUserBanks(void) {
     CHECK(isUnchanged(0, FLASH_SIZE));
 }
 
+static void testEraseBank(void) {
+    FlashBank bank = FlashBank_256Bank;
+
+    startTest("Flash: erasing the user banks");
+    resetWithFlash(SYSCON_ID_V1);
+    LPCmodSettings.OSsettings.activeBank = BNKOS;
+    LPCmodSettings.OSsettings.altBank    = BNK256;
+    memset(flashMemory, 0x25, FLASH_SIZE);
+    memcpy(before, flashMemory, sizeof(before));
+    clearScreen();
+    eraseBank(&bank);
+    CHECK(contains(screen, "Erase bank1(256KB)?\n\2Eject button boot uses it!") && contains(screen, "Power") == false);
+    CHECK(contains(screen, "Erasing successful!!!"));
+    CHECK(flashMemory[BANK256_START] == 0xFF && memcmp(&flashMemory[BANK256_START], &flashMemory[BANK256_START + 1], 256 * KB - 1) == 0);
+    CHECK(isUnchanged(BANK512_START, 512 * KB) && isUnchanged(BANKOS_START, 256 * KB));
+
+    bank = FlashBank_512Bank;
+    memcpy(before, flashMemory, sizeof(before));
+    clearScreen();
+    eraseBank(&bank);
+    CHECK(contains(screen, "Erase bank0(512KB)?") && contains(screen, "button") == false);
+    CHECK(flashMemory[BANK512_START] == 0xFF && memcmp(&flashMemory[BANK512_START], &flashMemory[BANK512_START + 1], 512 * KB - 1) == 0);
+    CHECK(isUnchanged(BANK256_START, 512 * KB));
+
+    // Can only erase the whole chip
+    bank = FlashBank_256Bank;
+    resetWithFlash(SYSCON_ID_V1);
+    memset(flashMemory, 0x25, FLASH_SIZE);
+    memcpy(before, flashMemory, sizeof(before));
+    flash.sectorErase = false;
+    flash.blockErase  = false;
+    clearScreen();
+    eraseBank(&bank);
+    CHECK(contains(screen, "Erasing failed") && isUnchanged(0, FLASH_SIZE));
+
+    static const unsigned short modchips[] = {SYSCON_ID_V1, SYSCON_ID_V1_TSOP, SYSCON_ID_X3, NO_MODCHIP};
+    for (int i = 0; i < sizeof(modchips) / sizeof(modchips[0]); i++) {
+        resetWithFlash(modchips[i]);
+        CHECK(Flash_canEraseBank(FlashBank_256Bank) == (i == 0) && Flash_canEraseBank(FlashBank_512Bank) == (i == 0));
+        CHECK(Flash_canEraseBank(FlashBank_OSBank) == false && Flash_canEraseBank(FlashBank_NoBank) == false);
+        CHECK(Flash_canEraseBank(FlashBank_FullTSOPBank) == false && Flash_canEraseBank(FlashBank_SplitTSOP0Bank) == false);
+        memcpy(before, flashMemory, sizeof(before));
+        Flash_eraseUserBank(FlashBank_OSBank);
+        CHECK(finish() == FlashErrorcodes_WriteProtect && isUnchanged(0, FLASH_SIZE));
+    }
+}
+
 static void testEraseMethods(void) {
     startTest("Flash: chips that erase differently");
     for (int i = 0; i < 3; i++) {
@@ -380,6 +427,7 @@ static void testDump(void) {
 
 void testFlash(void) {
     testUserBanks();
+    testEraseBank();
     testEraseMethods();
     testFlashFailures();
     testErrorScreen();

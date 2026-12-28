@@ -23,6 +23,8 @@
 #define ICON_SOURCE_SLOT7 ICON_WIDTH * 7
 #define ICON_SOURCE_SLOT8 ICON_WIDTH * 8
 
+#define XENIUM_CAPTION_SIZE 50
+
 struct ICON;
 
 typedef struct ICON {
