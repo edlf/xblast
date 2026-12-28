@@ -87,6 +87,8 @@ Run `make`. The finished files are in `output/`:
 * `XBlast OS habibi.xbe`: the same, signed with the habibi key
 * `XBlast OS.bin`: 256KB BIOS image to flash
 
+Only what changed is compiled again, also after changing options like `DEBUG=1`. `make -j4` is faster, `make clean` starts over.
+
 ### Tests ###
 
 `make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, IDE, EEPROM, settings, scripts, flashing, the on-screen keyboard and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.

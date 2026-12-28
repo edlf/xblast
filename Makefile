@@ -83,7 +83,7 @@ LDFLAGS-ROM     = -s -S -T $(TOPDIR)/scripts/ldscript-crom.ld
 LDFLAGS-XBEBOOT = -s -S -T $(TOPDIR)/scripts/xbeboot.ld
 LDFLAGS-ROMBOOT = -s -S -T $(TOPDIR)/boot_rom/bootrom.ld
 
-OBJECTS-XBE = $(TOPDIR)/boot_xbe/xbeboot.o
+OBJECTS-XBE = $(TOPDIR)/obj/xbeboot.o
 
 OBJECTS-ROMBOOT = $(TOPDIR)/obj/2bBootStartup.o
 OBJECTS-ROMBOOT += $(TOPDIR)/obj/2bPicResponseAction.o
@@ -228,22 +228,33 @@ OBJECTS-CROM += $(OBJECTS-LWIP)
 export INCLUDE
 export TOPDIR
 
-.PHONY: all clean test scriptchecker
+.PHONY: all clean test scriptchecker dummy ethsubdirs cromsubdirs 2blsubdirs
+.DELETE_ON_ERROR:
 
-all: makefsdata
-	@$(MAKE) --no-print-directory ethsubdirs cromsubdirs xbeboot xromwell.xbe obj/image-crom.bin cromwell.bin imagecompress habibi 256KBBinGen crcbin INCLUDE_ALL="$(INCLUDE_ALL)"
+# Only what changed is compiled again. "make clean" starts over.
+all: output/XBlast\ OS.xbe output/XBlast\ OS\ habibi.xbe output/XBlast\ OS.bin
+
+$(shell mkdir -p obj bin output)
+
+# Changes when the options do (DEBUG=1...), then everything is compiled again
+ALL_FLAGS = $(CC) $(LD) $(CFLAGS) $(CROM_CFLAGS) $(ETH_CFLAGS) $(2BL_CFLAGS)
+$(TOPDIR)/obj/flags: dummy
+	@echo '$(subst ','\'',$(ALL_FLAGS))' | cmp -s - $@ || echo '$(subst ','\'',$(ALL_FLAGS))' > $@
 
 ethsubdirs: $(patsubst %, _dir_%, $(ETH_SUBDIRS))
-$(patsubst %, _dir_%, $(ETH_SUBDIRS)) : dummy
+$(patsubst %, _dir_%, $(ETH_SUBDIRS)) : dummy $(TOPDIR)/obj/flags
 	$(MAKE) CFLAGS="$(ETH_CFLAGS)" -C $(patsubst _dir_%, %, $@) INCLUDE_ALL="$(INCLUDE_ALL)"
 
 cromsubdirs: $(patsubst %, _dir_%, $(SUBDIRS))
-$(patsubst %, _dir_%, $(SUBDIRS)) : dummy
+$(patsubst %, _dir_%, $(SUBDIRS)) : dummy $(TOPDIR)/obj/flags
 	$(MAKE) CFLAGS="$(CFLAGS) $(CROM_CFLAGS)" -C $(patsubst _dir_%, %, $@) INCLUDE_ALL="$(INCLUDE_ALL)"
 
 2blsubdirs: $(patsubst %, _dir_%, boot_rom)
-$(patsubst %, _dir_%, boot_rom) : dummy
+$(patsubst %, _dir_%, boot_rom) : dummy $(TOPDIR)/obj/flags
 	$(MAKE) CFLAGS="$(2BL_CFLAGS) $(INCLUDE)" -C $(patsubst _dir_%, %, $@) INCLUDE_ALL="$(INCLUDE_ALL)"
+
+# Compiled by the Makefiles of their folders. The empty command makes this one look if they changed.
+$(sort $(OBJECTS-CROM) $(OBJECTS-ROMBOOT)): ethsubdirs cromsubdirs 2blsubdirs ;
 
 dummy:
 
@@ -255,83 +266,82 @@ test: scriptchecker
 	bin/scriptChecker pc_tools/scriptChecker/bad.script | diff pc_tools/scriptChecker/bad.expected -
 
 clean:
-	find . \( -name '*.[oas]' -o -name core -o -name '.*.flags' \) -type f -delete
-	rm -rf $(TOPDIR)/obj/tests*
-	rm -f $(TOPDIR)/obj/*.gz
-	rm -f $(TOPDIR)/obj/*.bin
-	rm -f $(TOPDIR)/obj/*.elf
-	rm -f $(TOPDIR)/obj/*.map
-	rm -f $(TOPDIR)/obj/*.xbe
+	rm -rf $(TOPDIR)/obj/*
 	rm -f $(TOPDIR)/output/*.bin
 	rm -f $(TOPDIR)/output/*.xbe
-	rm -f $(TOPDIR)/bin/imagebld*
-	rm -f $(TOPDIR)/bin/crcbin*
-	rm -f $(TOPDIR)/bin/scriptChecker*
+	rm -f $(TOPDIR)/bin/imagebld
+	rm -f $(TOPDIR)/bin/crcbin
+	rm -f $(TOPDIR)/bin/scriptChecker
 	rm -f $(TOPDIR)/bin/makefsdata
-	rm -f $(TOPDIR)/$(LWIPFOLDER)/src/apps/http/fsdata.c
-	mkdir -p $(TOPDIR)/output
-	mkdir -p $(TOPDIR)/obj
-	mkdir -p $(TOPDIR)/bin
+	rm -f $(TOPDIR)/bin/xbedump
+	rm -f $(FSDATA)
 	$(MAKE) -C $(TOPDIR)/xbedump clean
-	rm -f $(TOPDIR)/out.xbe
 
-obj/image-crom.bin: cromsubdirs
+obj/image-crom.bin: $(OBJECTS-CROM) scripts/ldscript-crom.ld Makefile
 	${LD} -o obj/image-crom.elf ${OBJECTS-CROM} ${LDFLAGS-ROM} -Map $(TOPDIR)/obj/image-crom.map
 	${OBJCOPY} --output-target=binary --strip-all obj/image-crom.elf $@
 
-xromwell.xbe: xbeboot
+$(OBJECTS-XBE): boot_xbe/xbeboot.S $(TOPDIR)/obj/flags Makefile
+	$(CC) ${CFLAGS} -MMD -MP -c -o $@ $<
+
+obj/xbeboot.bin: $(OBJECTS-XBE) scripts/xbeboot.ld
 	${LD} -o $(TOPDIR)/obj/xbeboot.elf ${OBJECTS-XBE} ${LDFLAGS-XBEBOOT}
-	${OBJCOPY} --output-target=binary --strip-all $(TOPDIR)/obj/xbeboot.elf $(TOPDIR)/obj/xbeboot.xbe
+	${OBJCOPY} --output-target=binary --strip-all $(TOPDIR)/obj/xbeboot.elf $@
 
-xbeboot:
-	$(CC) ${CFLAGS} -c -o ${OBJECTS-XBE} boot_xbe/xbeboot.S
-
-cromwell.bin: cromsubdirs 2blsubdirs
+obj/2blimage.bin: $(OBJECTS-ROMBOOT) boot_rom/bootrom.ld Makefile
 	${LD} -o $(TOPDIR)/obj/2lbimage.elf ${OBJECTS-ROMBOOT} ${LDFLAGS-ROMBOOT} -Map $(TOPDIR)/obj/2lbimage.map
-	${OBJCOPY} --output-target=binary --strip-all $(TOPDIR)/obj/2lbimage.elf $(TOPDIR)/obj/2blimage.bin
+	${OBJCOPY} --output-target=binary --strip-all $(TOPDIR)/obj/2lbimage.elf $@
 
-# This is a local executable, so don't use a cross compiler...
-bin/xbedump:
+# These run on this computer, so don't use a cross compiler...
+vpath %.c pc_tools/imagebld pc_tools/crcbin lib/crypt lib/misc
+obj/host_%.o: %.c $(TOPDIR)/obj/flags Makefile
+	gcc $(INCLUDE_ALL) -Ilib/crypt -MMD -MP -o $@ -c $<
+
+bin/imagebld: obj/host_imagebld.o obj/host_sha1.o obj/host_md5.o
+	gcc -o $@ $^
+
+bin/crcbin: obj/host_crcbin.o obj/host_crc32.o
+	gcc -o $@ $^
+
+bin/xbedump: $(wildcard xbedump/*.c xbedump/*.h) xbedump/Makefile lib/crypt/sha1.c lib/crypt/sha1.h
 	$(MAKE) -C $(TOPDIR)/xbedump
-	cp $(TOPDIR)/xbedump/xbe $(TOPDIR)/bin/xbedump
+	cp $(TOPDIR)/xbedump/xbe $@
 
-# Same here
-bin/imagebld:
-	gcc $(INCLUDE_ALL) -Ilib/crypt -o bin/sha1.o -c lib/crypt/sha1.c
-	gcc $(INCLUDE_ALL) -Ilib/crypt -o bin/md5.o -c lib/crypt/md5.c
-	gcc $(INCLUDE_ALL) -Ilib/crypt -o bin/imagebld.o -c pc_tools/imagebld/imagebld.c
-	gcc $(INCLUDE_ALL) -o bin/imagebld bin/imagebld.o bin/sha1.o bin/md5.o
+# The pages of the web server, as C code. The folder itself changes when a page is added or removed.
+HTTPDIR := $(TOPDIR)/$(LWIPFOLDER)/src/apps/http
+FSDATA  := $(HTTPDIR)/fsdata.c
+_dir_$(LWIPFOLDER): $(FSDATA)
 
-# Same here
-crcbin:
-	gcc -o bin/crcbin.o -c pc_tools/crcbin/crcbin.c
-	gcc -o bin/crc32.o -c lib/misc/crc32.c
-	gcc -o bin/crcbin bin/crcbin.o bin/crc32.o
+bin/makefsdata: $(HTTPDIR)/makefsdata/makefsdata.c Makefile
+	gcc -I"$(TOPDIR)/$(LWIPFOLDER)" -I"$(TOPDIR)/$(LWIPFOLDER)/src/include" -I"$(TOPDIR)" -Og -Wall -MMD -MP -MF obj/makefsdata.d -MT $@ -o $@ $<
+
+$(FSDATA): bin/makefsdata $(shell find $(HTTPDIR)/fs)
+	bin/makefsdata "$(HTTPDIR)/fs" -e -nossi
+	mv fsdata.c $@
+
+-include $(wildcard obj/xbeboot.d obj/host_*.d obj/makefsdata.d)
 
 # Finds mistakes in a script: bin/scriptChecker file.script
 SCRIPTCHECKER := pc_tools/scriptChecker/scriptChecker.c pc_tools/scriptChecker/functionsAccessor.c xblast/scriptEngine/xblastScriptEngine.c
 scriptchecker:
-	mkdir -p bin
 	gcc -g -Wall -Werror -fsanitize=address -DSCRIPTCHECKER -Ipc_tools/scriptChecker -idirafter include -o bin/scriptChecker $(SCRIPTCHECKER)
 
+# -n: without the time, so the same code always gives the same file
+obj/c.gz: obj/image-crom.bin
+	gzip -9n < $< > $@
+
 # Only finished files go to output/
-imagecompress: obj/image-crom.bin bin/imagebld xromwell.xbe
-	cp obj/image-crom.bin obj/c
-	gzip -9 obj/c
+output/XBlast\ OS.xbe: obj/xbeboot.bin obj/image-crom.bin bin/imagebld
+	cp obj/xbeboot.bin obj/xbeboot.xbe
 	bin/imagebld -xbe obj/xbeboot.xbe obj/image-crom.bin
-	mv obj/xbeboot.xbe output/XBlast\ OS.xbe
+	mv obj/xbeboot.xbe "$@"
 
-habibi: imagecompress bin/xbedump
-	bin/xbedump $(TOPDIR)/output/XBlast\ OS.xbe -habibi
-	mv $(TOPDIR)/out.xbe $(TOPDIR)/output/XBlast\ OS\ habibi.xbe
+# xbedump writes to out.xbe in the current folder
+output/XBlast\ OS\ habibi.xbe: output/XBlast\ OS.xbe bin/xbedump
+	cd obj && ../bin/xbedump "../$<" -habibi
+	mv obj/out.xbe "$@"
 
-256KBBinGen: imagecompress crcbin cromwell.bin
+output/XBlast\ OS.bin: obj/2blimage.bin obj/c.gz bin/imagebld bin/crcbin
 	bin/imagebld -rom obj/2blimage.bin obj/c.gz obj/XBlast\ OS.bin
 	bin/crcbin obj/XBlast\ OS.bin obj/XBlast\ OS.bin
-	mv obj/XBlast\ OS.bin output/XBlast\ OS.bin
-
-makefsdata: clean
-	gcc -I"$(TOPDIR)/$(LWIPFOLDER)" -I"$(TOPDIR)/$(LWIPFOLDER)/src/include" -I"$(TOPDIR)" -Og -Wall -c -o "obj/makefsdata.o" "$(TOPDIR)/$(LWIPFOLDER)/src/apps/http/makefsdata/makefsdata.c"
-	gcc -o bin/makefsdata obj/makefsdata.o
-	bin/makefsdata "$(TOPDIR)/$(LWIPFOLDER)/src/apps/http/fs" -e -nossi
-	mv fsdata.c "$(TOPDIR)/$(LWIPFOLDER)/src/apps/http/fsdata.c"
+	mv obj/XBlast\ OS.bin "$@"

@@ -9,7 +9,7 @@ STANDALONE_CFLAGS := -Os -march=pentium3 -mno-mmx -mno-sse -mno-80387 -m32 -Werr
 	-U_FORTIFY_SOURCE -I$(TOPDIR)/lib/cromwell/font
 STANDALONE_SRC    := ramtestStandaloneStart.S ramtestStandalone.c ramtestEngine.c
 STANDALONE_OBJ    := $(addprefix $(TOPDIR)/obj/standalone_, $(addsuffix .o, $(basename $(STANDALONE_SRC))))
-STANDALONE_DEPS   := Makefile $(wildcard *.h) $(TOPDIR)/lib/cromwell/font/fontvga.h
+STANDALONE_DEPS   := Makefile $(TOPDIR)/obj/flags $(wildcard *.h) $(TOPDIR)/lib/cromwell/font/fontvga.h
 
 $(TOPDIR)/obj/standalone_%.o: %.c $(STANDALONE_DEPS)
 	$(CC) $(STANDALONE_CFLAGS) -o $@ -c $<
@@ -26,5 +26,5 @@ $(STANDALONE).bin: $(STANDALONE_OBJ) ramtestStandalone.ld
 	cmp $@ $(STANDALONE)_moved.bin || { rm -f $@; echo "Standalone RAM tester is not position independent"; exit 1; }
 
 # CFLAGS comes from the command line, so it takes an override to add to it
-ramtestBlob.o: override CFLAGS += -DRAMTEST_STANDALONE_BIN='"$(STANDALONE).bin"'
-ramtestBlob.o: $(STANDALONE).bin
+$(TOPDIR)/obj/ramtestBlob.o: override CFLAGS += -DRAMTEST_STANDALONE_BIN='"$(STANDALONE).bin"'
+$(TOPDIR)/obj/ramtestBlob.o: $(STANDALONE).bin

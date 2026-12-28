@@ -14,27 +14,30 @@ unexport subdirs
 
 comma	:= ,
 
+OBJECTS := $(addprefix $(TOPDIR)/obj/,$(sort $(O_TARGET)))
+
 #
 # Get things started.
 #
-first_rule: sub_dirs
-	$(MAKE) all_targets
+first_rule: sub_dirs $(OBJECTS)
+
+.DELETE_ON_ERROR:
 
 SUB_DIRS	:= $(subdir)
 
 #
-# Common rules
+# Common rules. The compiler writes the headers that each file uses to a .d file.
+# -MP: a deleted header isn't an error. obj/flags changes when the options do.
 #
+DEPEND := -MMD -MP
 
-%.o     : %.c
-	$(CC) $(INCLUDE_ALL) $(CFLAGS) $(EXTRA_CFLAGS) -o $(TOPDIR)/obj/$@ -c $<
+$(TOPDIR)/obj/%.o: %.c Makefile $(TOPDIR)/Rules.make $(TOPDIR)/obj/flags
+	$(CC) $(INCLUDE_ALL) $(CFLAGS) $(EXTRA_CFLAGS) $(DEPEND) -o $@ -c $<
 
-%.o     : %.S
-	$(CC) $(INCLUDE_ALL) -DASSEMBLER $(CFLAGS)  -o $(TOPDIR)/obj/$@ -c $<
+$(TOPDIR)/obj/%.o: %.S Makefile $(TOPDIR)/Rules.make $(TOPDIR)/obj/flags
+	$(CC) $(INCLUDE_ALL) -DASSEMBLER $(CFLAGS) $(DEPEND) -o $@ -c $<
 
-all_targets: $(O_TARGET)
-
-$(O_TARGET): $(obj)
+-include $(wildcard $(OBJECTS:.o=.d))
 
 #
 # A rule to make subdirectories
