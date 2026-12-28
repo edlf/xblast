@@ -14,8 +14,10 @@
  */
 
 #include "IconMenu.h"
-#include "boot.h"
+#include "BootEEPROM.h"
+#include "BootVideo.h"
 #include "config.h"
+#include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"

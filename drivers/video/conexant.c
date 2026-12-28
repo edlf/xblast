@@ -18,6 +18,21 @@
 #include "focus.h"
 #include "string.h"
 #include "xblast/settings/xblastSettingsDefs.h"
+#include <stdlib.h>
+
+static inline double min(double a, double b) {
+    if (a < b)
+        return a;
+    else
+        return b;
+}
+
+static inline double max(double a, double b) {
+    if (a > b)
+        return a;
+    else
+        return b;
+}
 
 #define ADR(x) (x / 2 - 0x17)
 

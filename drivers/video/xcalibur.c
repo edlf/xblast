@@ -15,6 +15,7 @@
 #include "encoder.h"
 #include "string.h"
 #include "xcalibur-regs.h"
+#include <stdlib.h>
 
 typedef struct {
     unsigned char reg;

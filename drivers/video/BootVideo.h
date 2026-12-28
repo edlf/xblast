@@ -24,6 +24,18 @@ typedef struct {
     double        voc;
 } CURRENT_VIDEO_MODE_DETAILS;
 
-void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode);
+extern volatile CURRENT_VIDEO_MODE_DETAILS vmode;
+extern unsigned int                        video_encoder;
+extern unsigned char                       VIDEO_AV_MODE;
+
+// Where and how text is printed
+extern volatile unsigned int               VIDEO_CURSOR_POSX;
+extern volatile unsigned int               VIDEO_CURSOR_POSY;
+extern volatile unsigned int               VIDEO_ATTR;
+
+// Global for convenience.
+extern unsigned char                      *videosavepage;
+
+void                                       BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode);
 
 #endif // _BootVideo_H_

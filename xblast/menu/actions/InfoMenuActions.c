@@ -9,9 +9,9 @@
 
 #include "InfoMenuActions.h"
 #include "BootEEPROM.h"
+#include "BootVideo.h"
 #include "FlashUi.h"
 #include "MenuActions.h"
-#include "boot.h"
 #include "i2c.h"
 #include "lib/cromwell/cromString.h"
 #include "string.h"

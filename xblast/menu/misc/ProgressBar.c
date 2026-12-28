@@ -1,5 +1,6 @@
 #include "ProgressBar.h"
-#include "boot.h"
+#include "BootVideo.h"
+#include "memory_layout.h"
 
 void DisplayProgressBar(int currentVal, int maxVal, unsigned long color) {
     int           x, y, l, w, h, m;

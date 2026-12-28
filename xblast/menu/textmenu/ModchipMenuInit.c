@@ -1,6 +1,5 @@
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
-#include "boot.h"
 #include "config.h"
 #include "lpcmod_v1.h"
 #include "string.h"

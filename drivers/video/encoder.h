@@ -20,7 +20,6 @@
 #define encoder_h
 
 #include "VideoInitialization.h"
-#include "boot.h"
 
 typedef struct {
     double       m_dHzBurstFrequency;

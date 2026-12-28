@@ -1,5 +1,6 @@
 #include "config.h"
 #include "drivers/usb/core/usb.h"
+#include "drivers/usb/sys/xpad.h"
 #include "usbkey.h"
 #include "xremote.h"
 

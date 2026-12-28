@@ -7,12 +7,14 @@
  *                                                                         *
  ***************************************************************************/
 #include "FlashMenuActions.h"
+#include "BootVideo.h"
 #include "FlashDriver.h"
 #include "FlashUi.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
 #include "WebServerOps.h"
-#include "boot.h"
+#include "config.h"
+#include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
@@ -23,6 +25,7 @@
 #include "xblast/menu/misc/FileBrowser.h"
 #include "xblast/menu/misc/ProgressBar.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include <stdlib.h>
 
 extern int  eth_start(void);
 

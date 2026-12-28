@@ -26,6 +26,7 @@
 #include "usb.h"
 
 #include "hcd.h"
+#include <stdbool.h>
 
 
 /*

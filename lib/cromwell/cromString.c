@@ -6,7 +6,7 @@
  */
 
 #include "cromString.h"
-#include "boot.h"
+#include "BootVideo.h"
 #include "stdio.h"
 #include "string.h"
 #include "video.h"

@@ -19,6 +19,7 @@
 #include "video.h"
 #include "xblast/PowerManagement.h"
 #include <stddef.h>
+#include <stdlib.h>
 
 static int getXeniumIconSlot(unsigned int bankSize) {
     if (bankSize == 256 * 1024) {

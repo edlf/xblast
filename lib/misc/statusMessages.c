@@ -17,7 +17,8 @@
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-#include "boot.h"
+#include "BootVideo.h"
+#include "LED.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 

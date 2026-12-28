@@ -1,10 +1,11 @@
 #include "BootFATX.h"
+#include "BootIde.h"
 #include "HDDMenuActions.h"
-#include "boot.h"
 #include "fakes.h"
 #include "host.h"
 #include "string.h"
 #include "tests.h"
+#include <stdlib.h>
 
 #define E_START ((uint64_t)SECTOR_STORE * 512)
 #define E_SIZE  ((uint64_t)SECTORS_STORE * 512)

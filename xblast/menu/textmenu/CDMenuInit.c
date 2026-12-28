@@ -9,7 +9,7 @@
 
 #include "CDMenuActions.h"
 #include "MenuInits.h"
-#include "include/boot.h"
+#include <stddef.h>
 
 TEXTMENU *CDMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("CD Menu");

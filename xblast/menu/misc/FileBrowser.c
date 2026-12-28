@@ -10,10 +10,13 @@
 #include "FileBrowser.h"
 #include "BootFAT.h"
 #include "BootFATX.h"
+#include "BootIde.h"
+#include "BootInterrupts.h"
+#include "BootVideo.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
 #include "USBDrives.h"
-#include "boot.h"
+#include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
 #include "iso_fs.h"
 #include "lib/cromwell/cromString.h"
@@ -24,6 +27,7 @@
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include <stdlib.h>
 
 #define MAX_ENTRIES 4096
 

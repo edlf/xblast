@@ -1,6 +1,6 @@
-#include "boot.h"
 #include "config.h"
 #include "cpu.h"
+#include "ioports.h"
 #include "lib/time/timeManagement.h"
 
 extern void cpuid(int op, unsigned int *eax, unsigned int *ebx, unsigned int *ecx, unsigned int *edx) {

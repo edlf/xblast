@@ -6,7 +6,7 @@
  */
 
 #include "WebServerOps.h"
-#include "boot.h"
+#include "drivers/usb/sys/BootUSB.h"
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/LCDRingBuffer.h"
 

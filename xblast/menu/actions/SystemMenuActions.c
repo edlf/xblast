@@ -7,7 +7,7 @@
  *                                                                         *
  ***************************************************************************/
 #include "SystemMenuActions.h"
-#include "boot.h"
+#include "BootEEPROM.h"
 #include "i2c.h"
 #include "string.h"
 #include "video.h"

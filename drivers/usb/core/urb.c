@@ -1,6 +1,7 @@
 #include "hcd.h"
 #include "string.h"
 #include "usb.h"
+#include <stdlib.h>
 
 /* How often to try to clear the same stall */
 #define MAX_CLEAR_TRIES 3

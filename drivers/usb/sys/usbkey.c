@@ -4,6 +4,7 @@
 
 #include "usbkey.h"
 #include "drivers/usb/core/usb.h"
+#include <stdlib.h>
 
 /* HID class requests, see HID 1.11 section 7.2 */
 #define HID_REQ_SET_IDLE     0x0A

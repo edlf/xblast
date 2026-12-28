@@ -7,8 +7,8 @@
 
 #include "xblastSettings.h"
 #include "LEDMenuActions.h"
-#include "boot.h"
 #include "config.h"
+#include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
 #include "lpcmod_v1.h"
 #include "string.h"

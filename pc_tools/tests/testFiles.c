@@ -4,7 +4,6 @@
 #include "FlashMenuActions.h"
 #include "ToolsMenuActions.h"
 #include "XBlastScriptMenuActions.h"
-#include "boot.h"
 #include "fakes.h"
 #include "lpcmod_v1.h"
 #include "string.h"

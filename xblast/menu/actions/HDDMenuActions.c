@@ -7,13 +7,14 @@
  *                                                                         *
  ***************************************************************************/
 #include "HDDMenuActions.h"
+#include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "BootIde.h"
+#include "BootVideo.h"
 #include "FlashMenuActions.h"
 #include "MenuActions.h"
 #include "TextMenu.h"
 #include "WebServerOps.h"
-#include "boot.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 #include "statusMessages.h"

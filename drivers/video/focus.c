@@ -14,6 +14,8 @@
 #include "focus.h"
 #include "encoder.h"
 #include "string.h"
+#include <stdbool.h>
+#include <stdlib.h>
 
 
 typedef struct _focus_pll_settings {

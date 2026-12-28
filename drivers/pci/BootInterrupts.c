@@ -9,14 +9,24 @@
 
  */
 
-#include "boot.h"
+#include "BootInterrupts.h"
+#include "BootVideo.h"
 #include "cpu.h"
+#include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
+#include "ioports.h"
 #include "lib/time/timeManagement.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 
 static volatile int nCountInterruptsSmc;
+typedef struct { // inside an 8-byte protected mode interrupt vector
+    unsigned short m_wHandlerHighAddressLow16;
+    unsigned short m_wSelector;
+    unsigned short m_wType;
+    unsigned short m_wHandlerLinearAddressHigh16;
+} ts_pm_interrupt;
+
 volatile TRAY_STATE traystate;
 
 volatile int        nInteruptable = 0;

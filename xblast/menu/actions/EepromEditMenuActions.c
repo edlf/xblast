@@ -7,9 +7,9 @@
  *                                                                         *
  ***************************************************************************/
 #include "EepromEditMenuActions.h"
+#include "BootEEPROM.h"
 #include "MenuActions.h"
 #include "ToolsMenuActions.h"
-#include "boot.h"
 #include "lib/cromwell/cromString.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
@@ -18,6 +18,7 @@
 #include "xblast/menu/misc/OnScreenKeyboard.h"
 #include "xblast/modchip/xblastDebug.h"
 #include <stddef.h>
+#include <stdlib.h>
 
 static bool bruteForceFixEEprom(void);
 

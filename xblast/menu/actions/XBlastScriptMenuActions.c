@@ -17,6 +17,7 @@
 #include "xblast/menu/misc/FileBrowser.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 #include "xblast/settings/xblastSettingsDefs.h"
+#include <stdlib.h>
 
 #define SCRIPT_FILE_MAX_SIZE (64 * 1024) // Bigger files are not scripts, don't list them
 

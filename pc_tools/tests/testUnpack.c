@@ -1,6 +1,6 @@
-#include "boot.h"
 #include "string.h"
 #include "tests.h"
+#include <stdlib.h>
 
 // The code that unpacks XBlast OS in the XBE
 #include "boot_xbe/unpack.c"

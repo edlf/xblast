@@ -3,7 +3,6 @@
 
 #include "bitops.h"
 #include "errno.h"
-#include "boot.h"
 #include "config.h"
 #include "xblast/modchip/xblastDebug.h"
 #include "lib/cromwell/cromString.h"

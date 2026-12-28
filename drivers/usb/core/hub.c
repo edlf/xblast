@@ -13,6 +13,7 @@
 #include "usb.h"
 
 #include "xblast/modchip/BootLPCMod.h"
+#include <stdlib.h>
 
 static LIST_HEAD(hub_event_list); /* List of hubs needing servicing */
 

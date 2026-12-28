@@ -9,20 +9,26 @@
 
 #include "RamTestMenuActions.h"
 #include "BootEEPROM.h"
+#include "BootVideo.h"
 #include "FlashUi.h"
 #include "MenuActions.h"
 #include "boot.h"
+#include "consts.h"
 #include "cpu.h"
+#include "drivers/usb/sys/BootUSB.h"
+#include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/ramtest/ramtestEngine.h"
 #include "lib/ramtest/ramtestStandalone.h"
 #include "lib/time/timeManagement.h"
 #include "memory_layout.h"
+#include "pci.h"
 #include "string.h"
 #include "xblast/PowerManagement.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/menu/misc/ProgressBar.h"
+#include <stdlib.h>
 
 #define MB           (1024 * 1024)
 #define HOLD_MS      2000 // Way past the 64ms in which RAM has to be refreshed

@@ -259,7 +259,7 @@ int main(int argc, char *argv[]) {
 #endif
 
 #if NJ_USE_LIBC
-#include "boot.h"
+#include "stdlib.h"
 #include "string.h"
 #define njAllocMem malloc
 #define njFreeMem  free

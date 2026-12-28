@@ -44,6 +44,8 @@
 
 #include "usbstorage.h"
 #include "drivers/usb/core/usb.h"
+#include "drivers/usb/sys/BootUSB.h"
+#include <stdlib.h>
 
 #define US_CLASS_MASS_STORAGE 0x08
 #define US_SC_SCSI            0x06 /* Transparent SCSI */

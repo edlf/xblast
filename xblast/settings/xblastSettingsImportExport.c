@@ -10,6 +10,7 @@
 
 #include "xblastSettingsImportExport.h"
 #include "BootFATX.h"
+#include "BootVideo.h"
 #include "LEDMenuActions.h"
 #include "NetworkMenuActions.h"
 #include "i2c.h"

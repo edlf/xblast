@@ -14,7 +14,7 @@
 
 int sprintf(char *buf, const char *fmt, ...);
 
-#include "boot.h"
+#include "BootVideo.h"
 #include "defaulticons.h"
 #include "fontvga.h" // brings in font struct
 #include "lib/cromwell/cromString.h"
@@ -27,6 +27,7 @@ int sprintf(char *buf, const char *fmt, ...);
 #include "xblast/settings/xblastSettingsDefs.h"
 
 #include <stdarg.h>
+#include <stdlib.h>
 
 #define WIDTH_SPACE_PIXELS 5
 // TODO: define

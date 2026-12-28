@@ -10,7 +10,7 @@
 #include "BootLPCMod.h"
 #include "BootFATX.h"
 #include "Xenium.h"
-#include "boot.h"
+#include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
 #include "lib/time/timeManagement.h"
 #include "lpcmod_v1.h"

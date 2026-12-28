@@ -1,6 +1,11 @@
+#include "pci.h"
 #include "boot.h"
+#include "consts.h"
 #include "i2c.h"
+#include "ioports.h"
 #include "string.h"
+#include <stdint.h>
+#include <stdlib.h>
 // by ozpaulb@hotmail.com 2002-07-14
 
 /***************************************************************************

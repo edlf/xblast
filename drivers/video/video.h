@@ -9,6 +9,9 @@ typedef unsigned long RGBA; // LSB=R -> MSB = A
 #define BACKDROP_WIDTH  1280
 #define BACKDROP_HEIGHT 768
 
+#define ICON_WIDTH  64
+#define ICON_HEIGHT 64
+
 // video helpers
 typedef struct {
     unsigned char *pData;
