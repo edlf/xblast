@@ -2,7 +2,7 @@ CXX       = g++
 OPT       = -O2
 FLAGS     = $(OPT) -ansi -Wall -Wextra -pedantic -I../../lib/crypt
 
-THINGS =  giants.o sha1.o xboxlib.o xbedump.o  xbevalidate.o main.o 
+THINGS =  bigNumber.o sha1.o xboxlib.o xbedump.o  xbevalidate.o main.o 
 
 # One after the other, also with make -j
 all:

@@ -26,7 +26,6 @@
  *    v1.0	01-31-2004	timlegge	Initial port of Linux driver
  *    v1.1	02-03-2004	timlegge	Large Clean up, first release
  *
- *    Indent Options: indent -kr -i8
  ***************************************************************************/
 
 /* to get some global routines like printf */
@@ -45,7 +44,6 @@
 /*
  * Hardware access:
  */
-
 #define DEV_NEED_LASTPACKET1 0x0001
 #define DEV_IRQMASK_1        0x0002
 #define DEV_IRQMASK_2        0x0004

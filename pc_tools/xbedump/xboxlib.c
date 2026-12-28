@@ -11,12 +11,11 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
-#include <assert.h>
 #include "xboxlib.h"
 #include "xbestructure.h"
    
 
-#include "giants.h"
+#include "bigNumber.h"
 extern "C" {
 #include "sha1.h"
 }
@@ -108,49 +107,18 @@ const unsigned char RSApkcs1paddingtable[3][16] = {
 };
 
 
-void gigimport(giant g, const unsigned char *buff, int len) {
-
-	// copy buffered 'number' into giant's number buffer
-	memcpy(g->n, buff, len);
-
-	assert((len % 2) == 0);
-
-	// Get number of shorts
-	g->sign = len / 2;
-
-	// Only count used shorts
-	while((g->sign >= 1) && (g->n[g->sign - 1] == 0)) {
-		g->sign -= 1;
-	}
-
-}
-
 // DE - Crypting
 int decrypt_signature(unsigned char *c_number,unsigned char *cryptbuffer) {
-	
-	giant n = newgiant(GIANT_INFINITY);	
-	giant e = newgiant(GIANT_INFINITY);	
-	giant sig = newgiant(GIANT_INFINITY);	
-	
-        gigimport(sig,c_number,256);
+	BigNumber n, e, sig;
 
-	gigimport(n,xePublicKeyData.Modulus,256);
+	numberFromBytes(&sig, c_number, 256);
+	numberFromBytes(&n, xePublicKeyData.Modulus, 256);
+	numberFromBytes(&e, xePublicKeyData.Exponent, 4);
 
-	gigimport(e,xePublicKeyData.Exponent,4);
+	powerModulo(&sig, &sig, &e, &n);
+	numberToBytes(cryptbuffer, &sig);
 
-
-	/* x := x^n (mod z). */
-	powermodg(sig,e, n);	
-
-	//gout(n);
-	//gout(e);
-	//gout(sig);
-
-	memset(cryptbuffer,0x00,256);
-	memcpy(cryptbuffer,sig->n,256);
-	//for (count=0; count < 256;count++) printf("%02X",cryptbuffer[count]);
-	
-	 return 1;
+	return 1;
 }
 
 // END DE-Crypting
@@ -236,16 +204,11 @@ int crypt_signature(unsigned char *c_number,unsigned char *cryptbuffer){
     	unsigned char c_hash[20];
     	unsigned int a;
 
-	giant n = newgiant(GIANT_INFINITY);	
-	giant e = newgiant(GIANT_INFINITY);	
-	giant sig = newgiant(GIANT_INFINITY);	
-	
-	gigimport(n,xePublicKeyData.Modulus,256);
+	BigNumber n, e, sig;
 
-	
-	gigimport(e,xePublicKeyData.Privatekey,256);
+	numberFromBytes(&n, xePublicKeyData.Modulus, 256);
+	numberFromBytes(&e, xePublicKeyData.Privatekey, 256);
 
-	
     	for (count=0;count<20;count++) c_hash[count]=c_number[19-count];
     
     	int zero_position=20;
@@ -261,22 +224,10 @@ int crypt_signature(unsigned char *c_number,unsigned char *cryptbuffer){
     	c_signature[zero_position]=0x00;   
     	for (a=zero_position+1;a<(xePublicKeyData.ModulusSize-1);a++) c_signature[a]=0xFF;
  
-   //     for (count=0;count<256/2;count++) printf("%04x",n->n[count]);
-        
+	numberFromBytes(&sig, c_signature, 256);
+	powerModulo(&sig, &sig, &e, &n);
+	numberToBytes(cryptbuffer, &sig);
 
-        gigimport(sig,c_signature,256);
-
-//	gout(n);
-//	gout(e);
-//	gout(sig);   	
-
-
-	/* x := x^n (mod z). */
-	powermodg(sig,e, n);	
-	
-	memset(cryptbuffer,0x00,256);
-	memcpy(cryptbuffer,sig->n,256);
-    
     	return 1;
 }
 
@@ -329,28 +280,17 @@ int generate_habibi(void){
 	
 	unsigned int temp;
 	
-	giant p = newgiant(GIANT_INFINITY);	
-	giant phi = newgiant(GIANT_INFINITY);	
+	BigNumber modulus, exponent, privateKey;
 
 	memset(&Testkey[0],0x00,20+256+256);
 	memcpy(&Testkey[0],&xboxPublicKeyData[0],20+256);
 	temp = 0x899c906b;
 	memcpy(&Testkey[272],&temp,4); 
 
-	gigimport(phi,&Testkey[20],256);
-
-	idivg(3,phi); 	// phi = phi/3
-	itog(1, p);   	// p=1	
-	subg(p,phi);   	// phi = phi - p
-	
-	itog(2, p);	// p = 2
-	mulg(p, phi);	// phi = phi * p
-     
-	gigimport(p,&Testkey[16],4); 	
-	
-	invg(phi,p);
-        memcpy(&Testkey[20+256],p->n,256);
-	//gout(phi);
+	numberFromBytes(&modulus, &Testkey[20], 256);
+	numberFromBytes(&exponent, &Testkey[16], 4);
+	makeHabibiPrivateKey(&privateKey, &exponent, &modulus);
+	numberToBytes(&Testkey[20+256], &privateKey);
 	return 0;
 }
 
