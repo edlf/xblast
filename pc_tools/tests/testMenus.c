@@ -1,6 +1,7 @@
 #include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "BootIde.h"
+#include "DeveloperMenuActions.h"
 #include "HDDMenuActions.h"
 #include "MenuActions.h"
 #include "MenuInits.h"
@@ -272,6 +273,32 @@ static void testRevert(void) {
 }
 #endif
 
+// The number of bytes on screen after pressing these buttons
+static bool isSMBusCount(const char* pressed, const char* expected) {
+    const char* count = NULL;
+
+    clearScreen();
+    buttons = pressed;
+    SMBusRead(NULL);
+    buttons = NULL;
+    for (const char* text = screen; (text = strstr(text, "Count     : ")) != NULL; text++) {
+        count = text + strlen("Count     : ");
+    }
+    return count != NULL && strncmp(count, expected, strlen(expected)) == 0;
+}
+
+static void testSMBusCount(void) {
+    startTest("Menus: number of bytes to read from the SMBus stays between 1 and 16");
+    resetXbox(NO_MODCHIP, false);
+
+    CHECK(isSMBusCount("ddX", "0x01"));
+    CHECK(isSMBusCount("ddrrrX", "0x01"));
+    CHECK(isSMBusCount("ddrrrrX", "0x01"));
+    CHECK(isSMBusCount("ddrrrrrX", "0x02"));
+    CHECK(isSMBusCount("ddrrrrrrrrrrrrrrrr", "0x10"));
+    CHECK(isSMBusCount("ddrrrrrrrrrrrrrrrrX", "0x0C"));
+}
+
 void testMenus(void) {
     testAllMenus();
     testHardwareEntries();
@@ -280,6 +307,7 @@ void testMenus(void) {
     testUncommittedChanges();
     testBanks();
     testToggles();
+    testSMBusCount();
 #ifdef DEV_FEATURES
     testRevert();
 #endif

@@ -99,6 +99,8 @@ static void testUserBanks(void) {
     CHECK(flashBank(FlashBank_256Bank, 512 * KB) == FlashErrorcodes_FileSizeError);
     CHECK(flashBank(FlashBank_512Bank, 1024 * KB) == FlashErrorcodes_FileSizeError);
     CHECK(flashBank(FlashBank_256Bank, 256 * KB - 1) == FlashErrorcodes_FileSizeError);
+    CHECK(flashBank(FlashBank_256Bank, 1 * KB) == FlashErrorcodes_FileSizeError);
+    CHECK(flashBank(FlashBank_512Bank, 128 * KB) == FlashErrorcodes_FileSizeError);
     CHECK(isUnchanged(0, FLASH_SIZE));
 }
 

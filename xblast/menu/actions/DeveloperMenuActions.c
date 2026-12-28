@@ -291,7 +291,7 @@ void SMBusRead(void* ignored) {
             } else if (line == 1) {
                 registerAddr = (registerAddr - 0x10) % 0x7f;
             } else if (line == 2) {
-                byteCount = (byteCount - 0x04) % 16;
+                byteCount = byteCount > 4 ? byteCount - 4 : 1;
             }
 
             refresh = true;

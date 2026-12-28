@@ -21,13 +21,13 @@
 #include "xblast/settings/xblastSettings.h"
 
 // Constants
-#define ImageSize256KB  256 * 1024
-#define ImageSize512KB  512 * 1024
-#define ImageSize1024KB 1024 * 1024
+#define ImageSize256KB  (256 * 1024)
+#define ImageSize512KB  (512 * 1024)
+#define ImageSize1024KB (1024 * 1024)
 
-#define FlashSectorSize_4KB 4 * 1024
-#define FlashBlockSize_64KB 64 * 1024
-#define FlashChipSize_256KB 256 * 1024
+#define FlashSectorSize_4KB (4 * 1024)
+#define FlashBlockSize_64KB (64 * 1024)
+#define FlashChipSize_256KB (256 * 1024)
 
 #define EraseBusyCountMin 3
 
