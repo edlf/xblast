@@ -777,10 +777,10 @@ static FlashErrorcodes validateOSImage(const uint8_t* inBuf, uint32_t size) {
         return FlashErrorcodes_InvalidUpdateFile;
     }
 
-    MD5Init(&hashcontext);
+    MD5_Init(&hashcontext);
     debugSPIPrint(DEBUG_FLASH_DRIVER, "Calculating md5 hash on buffer size %u.\n", md5Size);
-    MD5Update(&hashcontext, inBuf, md5Size);
-    MD5Final(md5result, &hashcontext);
+    MD5_Update(&hashcontext, inBuf, md5Size);
+    MD5_Final(md5result, &hashcontext);
     for (i = 0; i < 16; i++) {
         if (md5result[i] != biosID->MD5Hash[i]) {
             debugSPIPrint(DEBUG_FLASH_DRIVER, "MD5 value mismatch!\n");

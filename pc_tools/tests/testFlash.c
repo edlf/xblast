@@ -38,9 +38,9 @@ static void    makeOSImage(uint32_t biosSize) {
     id->Option1       = Option1_SaveSettingsLocationBit;
     id->BiosSize      = biosSize;
     strcpy(id->Name, PROG_NAME);
-    MD5Init(&md5);
-    MD5Update(&md5, image, biosSize);
-    MD5Final(id->MD5Hash, &md5);
+    MD5_Init(&md5);
+    MD5_Update(&md5, image, biosSize);
+    MD5_Final(id->MD5Hash, &md5);
 }
 
 static void resetWithFlash(uint16_t modchip) {
@@ -375,9 +375,9 @@ static void testCancel(void) {
     struct BiosIdentifier* id = (struct BiosIdentifier*)&image[256 * KB - sizeof(struct BiosIdentifier)];
     MD5_CTX                md5;
     id->HeaderVersion = HeaderVersionV1;
-    MD5Init(&md5);
-    MD5Update(&md5, image, 252 * KB);
-    MD5Final(id->MD5Hash, &md5);
+    MD5_Init(&md5);
+    MD5_Update(&md5, image, 252 * KB);
+    MD5_Final(id->MD5Hash, &md5);
     resetWithFlash(MODCHIP_ID_V1);
     currentFlashBank = FlashBank_OSBank;
     CHECK(isCancelled(false, "Downgrade XBlast OS version?") && contains(screen, "Confirm update") == false);

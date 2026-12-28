@@ -1,5 +1,6 @@
 #include "BootEEPROM.h"
 #include "fakes.h"
+#include "md5.h"
 #include "rc4.h"
 #include "sha1.h"
 #include "string.h"
@@ -9,17 +10,25 @@
 static void testKnownResults(void) {
     static const uint8_t sha1Result[] = {0xA9, 0x99, 0x3E, 0x36, 0x47, 0x06, 0x81, 0x6A, 0xBA, 0x3E,
                                          0x25, 0x71, 0x78, 0x50, 0xC2, 0x6C, 0x9C, 0xD0, 0xD8, 0x9D};
+    static const uint8_t md5Result[]  = {0x90, 0x01, 0x50, 0x98, 0x3C, 0xD2, 0x4F, 0xB0,
+                                         0xD6, 0x96, 0x3F, 0x7D, 0x28, 0xE1, 0x7F, 0x72};
     static const uint8_t rc4Result[]  = {0xBB, 0xF3, 0x16, 0xE8, 0xD9, 0x40, 0xAF, 0x0A, 0xD3};
     SHA1Context          sha1;
+    MD5_CTX              md5;
     uint8_t              digest[20];
     rc4_key              key;
     uint8_t              text[] = "Plaintext";
 
-    startTest("SHA-1 and RC4: known results");
+    startTest("SHA-1, MD5 and RC4: known results");
     SHA1Reset(&sha1);
     SHA1Input(&sha1, (const uint8_t*)"abc", 3);
     SHA1Result(&sha1, digest);
     CHECK(memcmp(digest, sha1Result, sizeof(digest)) == 0);
+
+    MD5_Init(&md5);
+    MD5_Update(&md5, "abc", 3);
+    MD5_Final(digest, &md5);
+    CHECK(memcmp(digest, md5Result, sizeof(md5Result)) == 0);
 
     rc4_prepare_key((uint8_t*)"Key", 3, &key);
     rc4_crypt(text, 9, &key);

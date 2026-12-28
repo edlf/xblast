@@ -19,13 +19,13 @@ struct microcode {
 
 static const uint32_t microcode_updates[] = {
     /*
-          Copyright  Intel Corporation, 1995, 96, 97, 98, 99, 2000, 2001.
+        Copyright  Intel Corporation, 1995, 96, 97, 98, 99, 2000, 2001.
 
-          These microcode updates are distributed for the sole purpose of
-          installation in the BIOS or Operating System of computer systems
-          which include a Genuine Intel microprocessor sold or distributed
-          to or by you. You are not authorized to use this material for
-          any other purpose.
+        These microcode updates are distributed for the sole purpose of
+        installation in the BIOS or Operating System of computer systems
+        which include a Genuine Intel microprocessor sold or distributed
+        to or by you. You are not authorized to use this material for
+        any other purpose.
    */
 
     /*  MU168608.inc  */
@@ -1058,12 +1058,12 @@ static const uint32_t microcode_updates[] = {
     0xc1a3c3ec,
 };
 
-
 void display_cpuid_update_microcode(void) {
     uint32_t          eax, ebx, ecx, edx;
     uint32_t          pf, sig, val[2];
     uint32_t          x86_model, x86_family, i;
     struct microcode* m;
+
     /* cpuid sets msr 0x8B iff a microcode update has been loaded. */
     wrmsr(0x8B, 0, 0);
     cpuid(1, &eax, &ebx, &ecx, &edx);
@@ -1073,15 +1073,15 @@ void display_cpuid_update_microcode(void) {
     sig        = eax;
 
     pf         = 0;
+
     if ((x86_model >= 5) || (x86_family > 6)) {
         rdmsr(0x17, val[0], val[1]);
         pf = 1 << ((val[1] >> 18) & 7);
     }
 
-
     m = (struct microcode*)microcode_updates;
 
-    // We have 2 microocde Tables
+    // We have 2 microcode Tables
     for (i = 0; i < 2; i++) {
         if ((m[i].sig == sig) && (m[i].pf == pf)) {
             wrmsr(0x79, (uint32_t)&m[i].bits, 0);

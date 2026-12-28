@@ -61,9 +61,9 @@ static void makeOSImage(void) {
     id->Option1       = Option1_SaveSettingsLocationBit;
     id->BiosSize      = 150 * KB;
     strcpy(id->Name, PROG_NAME);
-    MD5Init(&md5);
-    MD5Update(&md5, image, id->BiosSize);
-    MD5Final(id->MD5Hash, &md5);
+    MD5_Init(&md5);
+    MD5_Update(&md5, image, id->BiosSize);
+    MD5_Final(id->MD5Hash, &md5);
 }
 
 // Goes through the real detection
@@ -451,9 +451,9 @@ static void saveXeniumOS(const char* items) {
     memset(&text[size], '0', 512);
     text[size + 512] = '\n';
     size += 513;
-    MD5Init(&md5);
-    MD5Update(&md5, (uint8_t*)text, size);
-    MD5Final(hash, &md5);
+    MD5_Init(&md5);
+    MD5_Update(&md5, (uint8_t*)text, size);
+    MD5_Final(hash, &md5);
     for (int i = 0; i < 16; i++) {
         sprintf(&data[4 + i * 2], "%02x", hash[i]);
     }

@@ -81,9 +81,9 @@ void writeBiosIdentifier(uint8_t* cromimage, int biosSize) {
     }
 
 
-    MD5Init(&hashcontext);
-    MD5Update(&hashcontext, cromimage, md5Size);
-    MD5Final(BiosHeader->MD5Hash, &hashcontext);
+    MD5_Init(&hashcontext);
+    MD5_Update(&hashcontext, cromimage, md5Size);
+    MD5_Final(BiosHeader->MD5Hash, &hashcontext);
 
     memcpy(temp, BiosHeader->Magic, 4);
     temp[4] = '\0';

@@ -160,12 +160,12 @@ static uint32_t getXeniumOSSize(void) {
         return 0;
     }
 
-    MD5Init(&context);
+    MD5_Init(&context);
     for (uint32_t i = 0; i < size; i++) {
         byte = readXeniumOS(XENIUMOS_HEADER_SIZE + i);
-        MD5Update(&context, &byte, 1);
+        MD5_Update(&context, &byte, 1);
     }
-    MD5Final(hash, &context);
+    MD5_Final(hash, &context);
 
     for (int i = 0; i < 16; i++) {
         sprintf(&hexHash[i * 2], "%02x", hash[i]);
