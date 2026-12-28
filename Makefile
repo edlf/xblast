@@ -43,6 +43,7 @@ INCLUDE = \
 	-I$(TOPDIR)/xblast/menu/iconmenu \
 	-I$(TOPDIR)/xblast/menu/textmenu \
 	-I$(TOPDIR)/xblast/modchip \
+	-I$(TOPDIR)/xblast/network \
 	-I$(TOPDIR)/$(LWIPFOLDER) \
 	-I$(TOPDIR)/$(LWIPFOLDER)/src/include \
 	-I$(TOPDIR)/$(LWIPFOLDER)/src/include/lwip/apps
@@ -193,6 +194,7 @@ OBJECTS-CROM += $(TOPDIR)/obj/xblastSettingsDefs.o
 OBJECTS-CROM += $(TOPDIR)/obj/xblastSettingsImportExport.o
 OBJECTS-CROM += $(TOPDIR)/obj/PowerManagement.o
 OBJECTS-CROM += $(TOPDIR)/obj/HardwareIdentifier.o
+OBJECTS-CROM += $(TOPDIR)/obj/WebServerOps.o
 # RAM test
 OBJECTS-CROM += $(TOPDIR)/obj/ramtestEngine.o
 OBJECTS-CROM += $(TOPDIR)/obj/ramtestBlob.o
@@ -312,6 +314,7 @@ bin/xbedump: $(wildcard pc_tools/xbedump/*.c pc_tools/xbedump/*.h) pc_tools/xbed
 	cp $(TOPDIR)/pc_tools/xbedump/xbe $@
 
 # The pages of the web server, as C code. The folder itself changes when a page is added or removed.
+WEBPAGES := $(TOPDIR)/xblast/network/pages
 HTTPDIR := $(TOPDIR)/$(LWIPFOLDER)/src/apps/http
 FSDATA  := $(HTTPDIR)/fsdata.c
 _dir_$(LWIPFOLDER): $(FSDATA)
@@ -319,11 +322,8 @@ _dir_$(LWIPFOLDER): $(FSDATA)
 bin/makefsdata: $(HTTPDIR)/makefsdata/makefsdata.c Makefile
 	gcc -I"$(TOPDIR)/$(LWIPFOLDER)" -I"$(TOPDIR)/$(LWIPFOLDER)/src/include" -I"$(TOPDIR)" -Og -Wall -MMD -MP -MF obj/makefsdata.d -MT $@ -o $@ $<
 
-# Without this, make tries to compile the "fs" folder from fs.c when that file is newer
-$(shell find $(HTTPDIR)/fs -type d): ;
-
-$(FSDATA): bin/makefsdata $(shell find $(HTTPDIR)/fs)
-	bin/makefsdata "$(HTTPDIR)/fs" -e -nossi
+$(FSDATA): bin/makefsdata $(shell find $(WEBPAGES))
+	bin/makefsdata "$(WEBPAGES)" -e -nossi
 	mv fsdata.c $@
 
 -include $(wildcard obj/xbeboot.d obj/unpack.d obj/host_*.d obj/makefsdata.d)
