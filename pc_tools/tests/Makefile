@@ -15,8 +15,8 @@ FIRMWARE := \
 	FlashDriver FlashHelpers FlashLowLevel FlashUi HardwareIdentifier xblastScriptEngine \
 	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
 	Xenium XeniumBanks TextMenu DumpFile FileBrowser USBDrives usbstorage \
-	BankSelectMenuInit CDMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
-	ModchipMenuInit NetworkMenuInit ResetMenuInit SystemMenuInit TextMenuInit ToolsMenuInit \
+	BankSelectMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
+	ModchipMenuInit NetworkMenuInit ResetMenuInit SystemMenuInit TextMenuInit EepromMenuInit DiagnosticsMenuInit \
 	UncommittedChangesMenuInit VideoMenuInit XBlastScriptMenuInit \
 	EepromEditMenuActions FlashMenuActions HDDMenuActions MenuActions ModchipMenuActions NetworkMenuActions \
 	SystemMenuActions ToolsMenuActions UncommittedChangesMenuActions VideoMenuActions XBlastScriptMenuActions

@@ -9,6 +9,7 @@
 
 #include "BootFATX.h"
 #include "BootIde.h"
+#include "CDMenuActions.h"
 #include "HDDMenuActions.h"
 #include "MenuInits.h"
 #include "string.h"
@@ -30,8 +31,8 @@ static TEXTMENU *newDriveMenu(const char *caption, uint8_t drive) {
     return menuPtr;
 }
 
-TEXTMENU *HDDMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("HDD Menu");
+TEXTMENU *DrivesMenuInit(void) {
+    TEXTMENU *menuPtr = newTextMenu("Drives");
 
     for (int i = 0; i < 2; ++i) {
         // If it's not ATAPI, it must be IDE
@@ -41,9 +42,8 @@ TEXTMENU *HDDMenuInit(void) {
         }
     }
 
-    if (menuPtr->firstMenuItem == NULL) {
-        addMenuItem(menuPtr, "No Hard Drive", NULL, NULL)->noSelect = NOSELECTERROR;
-    }
+    addMenuItem(menuPtr, "Eject CD", CDEject, NULL);
+    addMenuItem(menuPtr, "Inject CD", CDInject, NULL);
 
     return menuPtr;
 }

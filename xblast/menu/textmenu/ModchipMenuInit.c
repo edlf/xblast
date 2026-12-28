@@ -1,65 +1,121 @@
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
+#include "ToolsMenuActions.h"
 #include "config.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettings.h"
 
-TEXTMENU *ModchipMenuInit(void) {
-    static BankSelectCommonParams customParams;
-    TEXTMENU                     *menuPtr = newTextMenu("XBlast settings");
-    TEXTMENUITEM                 *itemPtr;
-    char                          value[20];
+// Quickboot and the like only matter when there is a modchip to save them to.
+static bool canEditModchipSettings(void) {
+    return isXBlastOnLPC() || (isXenium() && areSettingsInFlash());
+}
 
-    if (isXBlastOnLPC() == false && (isXenium() == false || isXBE())) {
-        addMenuItem(menuPtr, "Reboot from Modchip", NULL, NULL)->noSelect     = NOSELECTERROR;
-        addMenuItem(menuPtr, "to edit these settings.", NULL, NULL)->noSelect = NOSELECTERROR;
-        return menuPtr;
-    }
+// Only for motherboards 1.0/1.1, with TSOP split enabled.
+static bool canForceTSOPBank(void) {
+    return isTSOPSplitCapable() && LPCmodSettings.OSsettings.TSOPcontrol;
+}
 
-    if (isXenium() && areSettingsInFlash() == false) {
-        addMenuItem(menuPtr, "Not saved in this bank.", NULL, NULL)->noSelect    = NOSELECTERROR;
-        addMenuItem(menuPtr, "Use C:\\XBlast\\xblast.cfg", NULL, NULL)->noSelect = NOSELECTERROR;
+bool hasBootSettings(void) {
+    return canEditModchipSettings() || canForceTSOPBank();
+}
+
+static void addForcedBank(TEXTMENU *menu) {
+    addMenuSetting(menu, "TSOP recover force bank : ", getForcedBankText(), nextA19controlModBootValue, prevA19controlModBootValue, nextA19controlModBootValue);
+}
+
+static void addTSOPhide(TEXTMENU *menu) {
+    addMenuToggle(menu, "Hide TSOP boot icon : ", LPCmodSettings.OSsettings.TSOPhide, toggleTSOPhide);
+}
+
+static TEXTMENU *newBootSettingsMenu(void) {
+    TEXTMENU *menuPtr = newTextMenu("Boot settings");
+    char      value[20];
+
+    if (canEditModchipSettings() == false) {
+        if (canForceTSOPBank()) {
+            addForcedBank(menuPtr);
+        }
         return menuPtr;
     }
 
     sprintf(value, "%ds", LPCmodSettings.OSsettings.bootTimeout);
     addMenuSlider(menuPtr, "Idle timeout : ", value, decrementbootTimeout, incrementbootTimeout);
     addMenuToggle(menuPtr, "Quickboot : ", LPCmodSettings.OSsettings.Quickboot, toggleQuickboot);
+    addMenuSetting(menuPtr, "Power button boot : ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank), incrementActiveBank, decrementActiveBank, incrementActiveBank);
+    addMenuSetting(menuPtr, "Eject button boot : ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank), incrementAltBank, decrementAltBank, incrementAltBank);
 
-    itemPtr                     = addMenuSetting(menuPtr, "Power button boot : ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank), incrementActiveBank, decrementActiveBank, incrementActiveBank);
-    customParams.powerButString = itemPtr->szParameter;
-
-    itemPtr                     = addMenuSetting(menuPtr, "Eject button boot : ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank), incrementAltBank, incrementAltBank, incrementAltBank);
-    customParams.ejectButString = itemPtr->szParameter;
-
-    if (isPureXBlast() && isTSOPSplitCapable()) {
-        // Don't show this when Xbox motherboard is not 1.0/1.1.
-        itemPtr                        = addMenuToggle(menuPtr, "Control Xbox TSOP : ", LPCmodSettings.OSsettings.TSOPcontrol, toggleTSOPcontrol);
-        customParams.tsopControlString = itemPtr->szParameter;
-        // Changes the other entries too
-        itemPtr->functionDataPtr       = &customParams;
-        itemPtr->functionLeftDataPtr   = &customParams;
-        itemPtr->functionRightDataPtr  = &customParams;
+    if (isTSOPSplitCapable()) {
+        addMenuItem(menuPtr, "TSOP", TSOPMenuDynamic, NULL);
+    } else {
+        addTSOPhide(menuPtr);
     }
-
-    addMenuToggle(menuPtr, "Hide TSOP boot icon : ", LPCmodSettings.OSsettings.TSOPhide, toggleTSOPhide);
 
     if (isXenium()) {
         // Its banks have no custom names
         addMenuItemWithValue(menuPtr, "TSOP BIOS name", editBIOSName, FlashBank_FullTSOPBank);
-        addMenuItem(menuPtr, "Reset all settings", resetSettings, NULL);
-        return menuPtr;
+    } else {
+        addMenuItem(menuPtr, "BIOS names", BIOSNamesMenuDynamic, NULL);
     }
-
-    addMenuItemWithValue(menuPtr, "Bank0(512KB) BIOS name", editBIOSName, FlashBank_512Bank);
-    customParams.bank256ItemPtr   = addMenuItemWithValue(menuPtr, "Bank1(256KB) BIOS name", editBIOSName, FlashBank_256Bank);
-    customParams.tsopBank0ItemPtr = addMenuItemWithValue(menuPtr, "TSOP bank0 name", editBIOSName, FlashBank_SplitTSOP0Bank);
-    customParams.tsopBank1ItemPtr = addMenuItemWithValue(menuPtr, "TSOP bank1 name", editBIOSName, FlashBank_SplitTSOP1Bank);
-    customParams.tsopFullItemPtr  = addMenuItemWithValue(menuPtr, "TSOP BIOS name", editBIOSName, FlashBank_FullTSOPBank);
-    customParams.resetAllItemPtr  = addMenuItem(menuPtr, "Reset all settings", resetSettings, NULL);
-    reorderTSOPNameMenuEntries(&customParams);
+    addMenuItem(menuPtr, "Reset all settings", resetSettings, NULL);
 
     return menuPtr;
+}
+
+// Opened again when TSOP control changes, that can also change the banks to boot.
+void BootSettingsMenuDynamic(void *unused) {
+    uint8_t oldTSOPcontrol;
+
+    do {
+        oldTSOPcontrol = LPCmodSettings.OSsettings.TSOPcontrol;
+        ResetDrawChildTextMenu(newBootSettingsMenu());
+    } while (oldTSOPcontrol != LPCmodSettings.OSsettings.TSOPcontrol);
+}
+
+static TEXTMENU *newTSOPMenu(void) {
+    TEXTMENU *menuPtr = newTextMenu("TSOP");
+
+    addMenuToggle(menuPtr, "Control Xbox TSOP : ", LPCmodSettings.OSsettings.TSOPcontrol, toggleTSOPcontrol);
+    addTSOPhide(menuPtr);
+    if (canForceTSOPBank()) {
+        addForcedBank(menuPtr);
+    }
+    /*
+    // TSOP recovery entries. Do not show if already in TSOP recovery
+    if ((isXBE() == false || fHasHardware == SYSCON_ID_V1) && !TSOPRecoveryMode) {
+        addMenuItem(menuPtr, "TSOP Recovery", TSOPRecoveryReboot, NULL);
+    }
+    */
+
+    return menuPtr;
+}
+
+void TSOPMenuDynamic(void *unused) {
+    const uint8_t firstTSOPcontrol = LPCmodSettings.OSsettings.TSOPcontrol;
+    uint8_t       oldTSOPcontrol;
+
+    do {
+        oldTSOPcontrol = LPCmodSettings.OSsettings.TSOPcontrol;
+        ResetDrawChildTextMenu(newTSOPMenu());
+    } while (oldTSOPcontrol != LPCmodSettings.OSsettings.TSOPcontrol);
+
+    if (firstTSOPcontrol != LPCmodSettings.OSsettings.TSOPcontrol) {
+        breakOutOfMenu = 1; // BootSettingsMenuDynamic opens a new menu
+    }
+}
+
+void BIOSNamesMenuDynamic(void *unused) {
+    TEXTMENU *menuPtr = newTextMenu("BIOS names");
+
+    addMenuItemWithValue(menuPtr, "Bank0 (512KB)", editBIOSName, FlashBank_512Bank);
+    addMenuItemWithValue(menuPtr, "Bank1 (256KB)", editBIOSName, FlashBank_256Bank);
+    if (LPCmodSettings.OSsettings.TSOPcontrol) {
+        addMenuItemWithValue(menuPtr, "TSOP bank0", editBIOSName, FlashBank_SplitTSOP0Bank);
+        addMenuItemWithValue(menuPtr, "TSOP bank1", editBIOSName, FlashBank_SplitTSOP1Bank);
+    } else {
+        addMenuItemWithValue(menuPtr, "TSOP", editBIOSName, FlashBank_FullTSOPBank);
+    }
+
+    ResetDrawChildTextMenu(menuPtr);
 }

@@ -14,11 +14,14 @@
 #include <stddef.h>
 
 
-// Some entries depend on the script saved in flash.
-void XBlastScriptMenuDynamic(void *unused) {
-    const bool hasScript = LPCmodSettings.flashScript.scriptSize > 0;
+static bool hasFlashScript(void) {
+    return LPCmodSettings.flashScript.scriptSize > 0;
+}
+
+static TEXTMENU *newScriptMenu(void) {
+    const bool hasScript = hasFlashScript();
     const bool canSave   = areSettingsInFlash();
-    TEXTMENU  *menuPtr   = newTextMenu("XBlast scripts");
+    TEXTMENU  *menuPtr   = newTextMenu("Scripts");
 
     addMenuItem(menuPtr, "Run script from HDD/USB", runScriptFromHDD, NULL);
     if (canSave) {
@@ -30,11 +33,23 @@ void XBlastScriptMenuDynamic(void *unused) {
     if (hasScript) {
         addMenuItem(menuPtr, "Run script from flash", loadScriptFromFlash, NULL);
     }
-    // No need to show this item if there's no way to persist setting.
-    if (canSave) {
+    // Without a script these can't be enabled, only disabled.
+    if (canSave && (hasScript || LPCmodSettings.OSsettings.runBootScript)) {
         addMenuToggle(menuPtr, "Enable Boot script : ", LPCmodSettings.OSsettings.runBootScript, toggleRunBootScript);
     }
-    addMenuToggle(menuPtr, "Enable Bank script : ", LPCmodSettings.OSsettings.runBankScript, toggleRunBankScript);
+    if (LPCmodSettings.OSsettings.runBankScript || hasBankScript()) {
+        addMenuToggle(menuPtr, "Enable Bank script : ", LPCmodSettings.OSsettings.runBankScript, toggleRunBankScript);
+    }
 
-    ResetDrawChildTextMenu(menuPtr);
+    return menuPtr;
+}
+
+// Opened again when a script is added to flash or deleted, that changes the entries.
+void XBlastScriptMenuDynamic(void *unused) {
+    bool hadScript;
+
+    do {
+        hadScript = hasFlashScript();
+        ResetDrawChildTextMenu(newScriptMenu());
+    } while (hadScript != hasFlashScript());
 }

@@ -7,7 +7,6 @@
  *                                                                         *
  ***************************************************************************/
 
-#include "InfoMenuActions.h"
 #include "MenuInits.h"
 #include "ResetMenuActions.h"
 #include "config.h"
@@ -19,14 +18,10 @@
 TEXTMENU *TextMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("XBlast Mod settings");
 
-    if (isXBlastCompatible() || isXenium()) { // No need to display this menu if no modchip is present.
-        addChildMenu(menuPtr, "XBlast settings", ModchipMenuInit());
+    if (hasBootSettings()) {
+        addMenuItem(menuPtr, "Boot settings", BootSettingsMenuDynamic, NULL);
     }
-    addChildMenu(menuPtr, "System settings", SystemMenuInit())->functionPtr = openSystemMenu;
-    if (isLCDSupported()) { // LCD is supported on SmartXX & X3 chips.
-        addChildMenu(menuPtr, "LCD settings", LCDMenuInit());
-    }
-    addChildMenu(menuPtr, "Tools", ToolsMenuInit());
+    addMenuItem(menuPtr, "System settings", SystemMenuDynamic, NULL);
 
 #ifdef FLASH
     if (isXBlastOnLPC() || isXenium()) {
@@ -39,9 +34,10 @@ TEXTMENU *TextMenuInit(void) {
     }
 #endif
 
-    addChildMenu(menuPtr, "HDD menu", HDDMenuInit());
-    addChildMenu(menuPtr, "CD menu", CDMenuInit());
-    addMenuItem(menuPtr, "Xbox information", ShowInfo, NULL);
+    addChildMenu(menuPtr, "Drives", DrivesMenuInit());
+    addChildMenu(menuPtr, "EEPROM", EepromMenuInit());
+    addMenuItem(menuPtr, "Scripts", XBlastScriptMenuDynamic, NULL);
+    addChildMenu(menuPtr, "Diagnostics", DiagnosticsMenuInit());
     addMenuItem(menuPtr, "Uncommitted change(s)", UncommittedChangesMenuDynamic, NULL);
     addChildMenu(menuPtr, "Power menu", ResetMenuInit());
     if (isXBE()) {

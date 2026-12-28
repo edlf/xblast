@@ -22,7 +22,10 @@ void HDDLockUnlockMenuDynamic(void *drive);
 // Entries that open another menu
 static void (*const openers[])(void *) = {
     DrawChildTextMenu,
-    openSystemMenu,
+    BootSettingsMenuDynamic,
+    TSOPMenuDynamic,
+    BIOSNamesMenuDynamic,
+    SystemMenuDynamic,
     BankSelectDynamic,
     TSOPBankSelectMenuDynamic,
     XBlastScriptMenuDynamic,
@@ -100,11 +103,11 @@ static void testHardwareEntries(void) {
     startTest("Menus: entries that depend on the hardware");
     resetXbox(SYSCON_ID_V1, false);
     showAllMenus();
-    CHECK(contains(menusShown, "XBlast settings") && contains(menusShown, "<Select flash bank>"));
+    CHECK(contains(menusShown, "<Boot settings>") && contains(menusShown, "<TSOP>") && contains(menusShown, "<BIOS names>") && contains(menusShown, "<Select flash bank>"));
     CHECK(contains(menusShown, "Save EEPROM to modchip;Restore EEPROM from modchip;"));
     CHECK(contains(menusShown, "<Flash menu : 256KB bank>HDD/USB;") && contains(menusShown, "Dump BIOS to HDD/USB;Erase bank;<Flash menu : OS bank>"));
     CHECK(contains(menusShown, "Exit XBlast") == false);
-    CHECK(contains(menusShown, "Run script from HDD/USB;Save script to flash;Enable Boot script"));
+    CHECK(contains(menusShown, "<Scripts>Run script from HDD/USB;Save script to flash;<"));
 
     // Files can also come from a USB drive
     tsaHarddiskInfo[0].m_fDriveExists = 0;
@@ -117,11 +120,52 @@ static void testHardwareEntries(void) {
     showAllMenus();
     CHECK(contains(menusShown, "Save EEPROM to modchip;Edit EEPROM content;"));
 
+    // Settings of a modchip that isn't in use
+    resetXbox(SYSCON_ID_V1_TSOP, false);
+    showAllMenus();
+    CHECK(contains(menusShown, "Boot settings") == false && contains(menusShown, "<XBlast Mod settings>System settings;"));
+    LPCmodSettings.OSsettings.TSOPcontrol = 1;
+    showAllMenus();
+    CHECK(contains(menusShown, "<Boot settings>TSOP recover force bank : ;<System settings>"));
+
     // Nothing can be saved
     resetXbox(NO_MODCHIP, true);
     showAllMenus();
-    CHECK(contains(menusShown, "XBlast settings") == false && contains(menusShown, "Save EEPROM to modchip") == false && contains(menusShown, "Erase bank") == false);
+    CHECK(contains(menusShown, "Boot settings") == false && contains(menusShown, "Save EEPROM to modchip") == false && contains(menusShown, "Erase bank") == false);
     CHECK(contains(menusShown, "Exit XBlast") && contains(menusShown, "Save script to flash") == false);
+}
+
+static void testMainMenu(void) {
+    TEXTMENU *menu;
+    int       count = 0;
+
+    startTest("Menus: the main menu fits on the screen");
+    resetXbox(SYSCON_ID_V1, true); // Has every entry
+    menu = TextMenuInit();
+    for (TEXTMENUITEM *item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
+        count++;
+    }
+    CHECK(count == 10);
+    freeTextMenuAllocMem(menu);
+}
+
+static void testRefresh(void) {
+    startTest("Menus: entries that change others");
+    resetXbox(SYSCON_ID_V1, false);
+    LPCmodSettings.OSsettings.activeBank = BNKFULLTSOP;
+    breakOutOfMenu                       = 0;
+    SELECT("TSOP|Control Xbox TSOP : ", BootSettingsMenuDynamic(NULL));
+    CHECK(contains(menusShown, "<TSOP>Control Xbox TSOP : ;Hide TSOP boot icon : ;<TSOP>Control Xbox TSOP : ;Hide TSOP boot icon : ;TSOP recover force bank : ;<Boot settings>"));
+    CHECK(breakOutOfMenu == 1 && LPCmodSettings.OSsettings.activeBank == BNKTSOPSPLIT0);
+
+    breakOutOfMenu = 0;
+    SELECT("Reset system settings", SystemMenuDynamic(NULL));
+    CHECK(breakOutOfMenu == 1 && strstr(&menusShown[1], "<System settings>") != NULL);
+
+    // Nothing to load
+    breakOutOfMenu = 0;
+    SELECT("Load C:\\XBlast\\xblast.cfg", SystemMenuDynamic(NULL));
+    CHECK(breakOutOfMenu == 0 && strstr(&menusShown[1], "<System settings>") == NULL);
 }
 
 static void testUncommittedChanges(void) {
@@ -163,6 +207,8 @@ static void testBanks(void) {
         for (int i = 3; i >= 0; i--) {
             decrementActiveBank(text);
             CHECK(LPCmodSettings.OSsettings.activeBank == order[split][i]);
+            decrementAltBank(text);
+            CHECK(LPCmodSettings.OSsettings.altBank == order[split][i]);
         }
     }
 
@@ -229,6 +275,8 @@ static void testRevert(void) {
 void testMenus(void) {
     testAllMenus();
     testHardwareEntries();
+    testMainMenu();
+    testRefresh();
     testUncommittedChanges();
     testBanks();
     testToggles();

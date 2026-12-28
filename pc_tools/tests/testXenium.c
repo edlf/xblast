@@ -280,23 +280,21 @@ static void testXeniumMenus(void) {
     startXenium(1, false);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "<Select flash bank>256KB bank 1;256KB bank 2;256KB bank 3;256KB bank 4;512KB bank 1;512KB bank 2;1MB bank;XBlast OS bank;"));
-    CHECK(contains(menusShown, "XBlast settings;") && contains(menusShown, "LCD settings;") == false);
+    CHECK(contains(menusShown, "Boot settings;") && contains(menusShown, "LCD settings;") == false);
     SELECT("Flash menu|512KB bank 2", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "<Flash menu : 512KB bank 2>") && currentFlashBank == FlashBank_Xenium512Bank2);
-    SELECT("XBlast settings", ResetDrawChildTextMenu(TextMenuInit()));
+    SELECT("Boot settings", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "Quickboot : ;Power button boot : ;Eject button boot : ;Hide TSOP boot icon : ;TSOP BIOS name;Reset all settings;"));
 
     // Settings can't be saved in a user bank
-    CHECK(contains(menusShown, "Not saved in this bank.") == false);
-    SELECT("Tools", ResetDrawChildTextMenu(TextMenuInit()));
+    SELECT("EEPROM", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "Save EEPROM to modchip;"));
     startXenium(3, false);
-    SELECT("XBlast settings", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<XBlast settings>Not saved in this bank.;Use C:\\XBlast\\xblast.cfg;"));
-    SELECT("Tools", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<Tools>Edit EEPROM content;"));
-    SELECT("Tools|XBlast scripts", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<XBlast scripts>") && contains(menusShown, "Save script to flash") == false && contains(menusShown, "Enable Boot script") == false);
+    SELECT("EEPROM", ResetDrawChildTextMenu(TextMenuInit()));
+    CHECK(contains(menusShown, "Boot settings") == false);
+    CHECK(contains(menusShown, "<EEPROM>Edit EEPROM content;"));
+    SELECT("Scripts", ResetDrawChildTextMenu(TextMenuInit()));
+    CHECK(contains(menusShown, "<Scripts>") && contains(menusShown, "Save script to flash") == false && contains(menusShown, "Enable Boot script") == false);
 
     // Only what can be flashed
     startXenium(5, false);
@@ -305,8 +303,7 @@ static void testXeniumMenus(void) {
     startXenium(5, true);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "256KB bank 3;") && contains(menusShown, "1MB bank;") && contains(menusShown, "XBlast OS bank") == false);
-    SELECT("XBlast settings", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "Reboot from Modchip;to edit these settings.;"));
+    CHECK(contains(menusShown, "Boot settings") == false);
 
     // Quickboot
     startXenium(1, false);

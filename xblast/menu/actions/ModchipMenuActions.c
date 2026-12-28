@@ -19,8 +19,6 @@
 #include "xblast/modchip/Xenium.h"
 #include "xblast/settings/xblastSettings.h"
 
-static void    interlinkMenuItems(TEXTMENUITEM *first, TEXTMENUITEM *second);
-
 // Menu, every user bank, TSOP, and back to the menu. Skips the ones XBlast OS is in.
 static uint8_t getNextXeniumBank(uint8_t bank, int direction) {
     const int count    = XENIUM_BANK_COUNT + 2;
@@ -99,6 +97,11 @@ void incrementActiveBank(void *itemStr) {
     strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
 }
 
+void decrementAltBank(void *itemStr) {
+    LPCmodSettings.OSsettings.altBank = getPreviousBank(LPCmodSettings.OSsettings.altBank);
+    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
+}
+
 void incrementAltBank(void *itemStr) {
     LPCmodSettings.OSsettings.altBank = getNextBank(LPCmodSettings.OSsettings.altBank);
     strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
@@ -157,11 +160,7 @@ void editBIOSName(void *bankID) {
 }
 
 
-// The function below requires that the menu items be in that order:
-// Quickboot bank->Alternative Bank->TSOP Control
-void toggleTSOPcontrol(void *customStruct) {
-    BankSelectCommonParams *params = (BankSelectCommonParams *)customStruct;
-
+void toggleTSOPcontrol(void *itemStr) {
     if (LPCmodSettings.OSsettings.TSOPcontrol) // If already active
     {
         LPCmodSettings.OSsettings.TSOPcontrol = 0x00; // turn OFF.
@@ -187,29 +186,11 @@ void toggleTSOPcontrol(void *customStruct) {
         }
     }
 
-    reorderTSOPNameMenuEntries(params);
-    strcpy(params->powerButString, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
-    strcpy(params->ejectButString, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
-    setMenuToggleText(params->tsopControlString, LPCmodSettings.OSsettings.TSOPcontrol);
+    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.TSOPcontrol);
+    breakOutOfMenu = 1; // TSOPMenuDynamic opens a new menu
 }
 
 void toggleTSOPhide(void *itemStr) {
     LPCmodSettings.OSsettings.TSOPhide = LPCmodSettings.OSsettings.TSOPhide ? 0 : 1;
     setMenuToggleText(itemStr, LPCmodSettings.OSsettings.TSOPhide);
-}
-
-void reorderTSOPNameMenuEntries(BankSelectCommonParams *params) {
-    if (LPCmodSettings.OSsettings.TSOPcontrol) {
-        interlinkMenuItems(params->bank256ItemPtr, params->tsopBank0ItemPtr);
-        interlinkMenuItems(params->tsopBank0ItemPtr, params->tsopBank1ItemPtr);
-        interlinkMenuItems(params->tsopBank1ItemPtr, params->resetAllItemPtr);
-    } else {
-        interlinkMenuItems(params->bank256ItemPtr, params->tsopFullItemPtr);
-        interlinkMenuItems(params->tsopFullItemPtr, params->resetAllItemPtr);
-    }
-}
-
-static void interlinkMenuItems(TEXTMENUITEM *first, TEXTMENUITEM *second) {
-    first->nextMenuItem      = second;
-    second->previousMenuItem = first;
 }

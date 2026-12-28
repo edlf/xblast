@@ -22,6 +22,8 @@
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 #include <stdlib.h>
+bool          systemSettingsReplaced = false;
+
 TEXTMENUITEM *saveEEPROMPtr;
 TEXTMENUITEM *restoreEEPROMPtr;
 TEXTMENUITEM *editEEPROMPtr;
@@ -99,6 +101,12 @@ void warningDisplayEepromEditMenu(void *ignored) {
     editeeprom = NULL;
 }
 
+// The values on screen are out of date. Close the menu, SystemMenuDynamic opens a new one.
+static void refreshSystemMenu(void) {
+    systemSettingsReplaced = true;
+    breakOutOfMenu         = 1;
+}
+
 void wipeEEPromUserSettings(void *ignored) {
     if (ConfirmDialog("Reset user EEProm settings(safe)?", 1)) {
         return;
@@ -108,6 +116,7 @@ void wipeEEPromUserSettings(void *ignored) {
     memset(eeprom.TimeZoneBias, 0x00, 0x5b); // Start from Checksum3 address in struct and write 0x00 up to UNKNOWN6.
     UiHeader("Reset user EEProm settings successful");
     UIFooter();
+    refreshSystemMenu();
 }
 
 /*
@@ -152,7 +161,7 @@ void loadXBlastcfg(void *ignored) {
     _LPCmodSettings    tempSettings;
     _settingsPtrStruct tempSettingsPtrStruct;
     if (ConfirmDialog("Restore settings from \"xblast.cfg\"?", 1)) {
-        UiHeader("Loading from C:\\xblast.cfg aborted.");
+        UiHeader("Loading from C:\\XBlast\\xblast.cfg aborted.");
         result = 1;
     } else {
         // Settings read from the file must go in tempSettings, not in the current settings.
@@ -162,6 +171,7 @@ void loadXBlastcfg(void *ignored) {
 
     if (result == 0) {
         importNewSettingsFromCFGLoad(&tempSettings);
+        refreshSystemMenu();
         UiHeader("Success.");
         printk("\n           Settings loaded from \"C:\\XBlast\\xblast.cfg\".");
     } else {

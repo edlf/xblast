@@ -13,6 +13,7 @@
 #include <stdbool.h>
 
 bool loadScriptFromHDD(char *filename, FATXFILEINFO *fileinfo);
+bool hasBankScript(void);
 void runScriptFromHDD(void *ignored);
 
 void saveScriptToFlash(void *ignored);

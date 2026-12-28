@@ -10,37 +10,45 @@
 #include "BootEEPROM.h"
 #include "MenuInits.h"
 #include "SystemMenuActions.h"
+#include "ToolsMenuActions.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettings.h"
 
-static char *fanSpeedText;
-
-TEXTMENU    *SystemMenuInit(void) {
+static TEXTMENU *newSystemMenu(void) {
     TEXTMENU *menuPtr = newTextMenu("System settings");
+    char      value[MENUCAPTIONSIZE + 1];
 
-    if (fSpecialEdition == SYSCON_ID_V1_PRE_EDITION) {
-        char color[MENUCAPTIONSIZE + 1];
-
-        bgColorString(color);
-        addMenuSetting(menuPtr, "Background color : ", color, NULL, toggleBGColor, toggleBGColor);
-    }
-
-    addChildMenu(menuPtr, "LED", LEDMenuInit());
-    // Filled when the menu is opened
-    fanSpeedText = addMenuSlider(menuPtr, "Fan speed : ", "", decrementFanSpeed, incrementFanSpeed)->szParameter;
     addChildMenu(menuPtr, "Video settings", VideoMenuInit());
     addChildMenu(menuPtr, "Network settings", NetworkMenuInit());
+    if (isLCDSupported()) { // LCD is supported on SmartXX & X3 chips.
+        addChildMenu(menuPtr, "LCD settings", LCDMenuInit());
+    }
+    addChildMenu(menuPtr, "LED", LEDMenuInit());
+    sprintf(value, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
+    addMenuSlider(menuPtr, "Fan speed : ", value, decrementFanSpeed, incrementFanSpeed);
+    if (fSpecialEdition == SYSCON_ID_V1_PRE_EDITION) {
+        bgColorString(value);
+        addMenuSetting(menuPtr, "Background color : ", value, NULL, toggleBGColor, toggleBGColor);
+    }
     addMenuSetting(menuPtr, "DVD region : ", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]), NULL, decrementDVDRegion, incrementDVDRegion);
     addMenuSetting(menuPtr, "Game region : ", getGameRegionText(getGameRegionValue(&eeprom)), NULL, decrementGameRegion, incrementGameRegion);
+#ifdef DEV_FEATURES
+    addMenuItem(menuPtr, "Save C:\\XBlast\\xblast.cfg", saveXBlastcfg, NULL);
+#endif
+    addMenuItem(menuPtr, "Load C:\\XBlast\\xblast.cfg", loadXBlastcfg, NULL);
+    // Wipe EEPROM section that holds non-vital data.
+    addMenuItem(menuPtr, "Reset system settings", wipeEEPromUserSettings, NULL);
 
     return menuPtr;
 }
 
-// The fan speed may have changed since the menu was built.
-void openSystemMenu(void *menu) {
-    followSMCFanSpeed();
-    sprintf(fanSpeedText, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
-    DrawChildTextMenu(menu);
+// Opened again when all the settings are replaced, to show the new ones.
+void SystemMenuDynamic(void *unused) {
+    do {
+        systemSettingsReplaced = false;
+        followSMCFanSpeed(); // May have changed since the last time
+        ResetDrawChildTextMenu(newSystemMenu());
+    } while (systemSettingsReplaced);
 }

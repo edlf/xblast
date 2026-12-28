@@ -25,7 +25,7 @@ This code is based on the excellent Gentoox Loader software which is based on Cr
 
 ## RAM testing
 
-The full RAM test and separate tests for the upper RAM of 128MB and 256MB consoles are in the Tools menu. There is also a special **RAMTESTER** version of the BIOS which checks the original 4 RAM chips in either a `Stock` machine or an Xbox with `256Mbit` memory.
+The full RAM test and separate tests for the upper RAM of 128MB and 256MB consoles are in the Diagnostics menu. There is also a special **RAMTESTER** version of the BIOS which checks the original 4 RAM chips in either a `Stock` machine or an Xbox with `256Mbit` memory.
 
 ### RAMTESTER version
 
@@ -58,7 +58,7 @@ RAM chip bank locations can be found [here](docs/RAM%20locations/Stock%20memory%
 
 ### Full RAM test
 
-Tools menu, `Full RAM test (needs reboot)`. Tests all of the RAM that was detected, including the part Xblast OS runs from. Xblast OS is gone once it starts, so controllers do not work and the only way out is a reboot. Unsaved settings are saved first.
+Diagnostics menu, `Full RAM test (needs reboot)`. Tests all of the RAM that was detected, including the part Xblast OS runs from. Xblast OS is gone once it starts, so controllers do not work and the only way out is a reboot. Unsaved settings are saved first.
 
 It keeps running until stopped, which helps with RAM that only fails now and then. Press eject to reboot or power to turn the console off.
 
@@ -72,7 +72,7 @@ If the RAM is too bad for Xblast OS to boot, use the RAMTESTER version instead.
 
 ### 128MB and 256MB tests
 
-These are the normal tests available via the Tools menu in Xblast OS. They check only the upper RAM and run even if it was not detected, so use them to check a RAM upgrade. `No answer, got the lower RAM` means nothing at all responded for that chip. RAM chip bank locations can be found [here](docs/RAM%20locations/Extended%20memory%20chip%20locations.jpg).
+These are the normal tests available via the Diagnostics menu in Xblast OS. They check only the upper RAM and run even if it was not detected, so use them to check a RAM upgrade. `No answer, got the lower RAM` means nothing at all responded for that chip. RAM chip bank locations can be found [here](docs/RAM%20locations/Extended%20memory%20chip%20locations.jpg).
 
 ### Required setup to build ###
 

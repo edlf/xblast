@@ -13,21 +13,10 @@
 
 #define BIOSNAMEMAXLENGTH 20
 
-typedef struct
-{
-    char         *powerButString;
-    char         *ejectButString;
-    char         *tsopControlString;
-    TEXTMENUITEM *bank256ItemPtr;
-    TEXTMENUITEM *tsopBank0ItemPtr;
-    TEXTMENUITEM *tsopBank1ItemPtr;
-    TEXTMENUITEM *tsopFullItemPtr;
-    TEXTMENUITEM *resetAllItemPtr;
-} BankSelectCommonParams;
-
 void decrementActiveBank(void *itemStr);
 void incrementActiveBank(void *itemStr);
 
+void decrementAltBank(void *itemStr);
 void incrementAltBank(void *itemStr);
 
 void decrementbootTimeout(void *itemStr);
@@ -39,9 +28,7 @@ void resetSettings(void *ignored);
 
 void editBIOSName(void *bankID);
 
-void toggleTSOPcontrol(void *customStruct);
+void toggleTSOPcontrol(void *itemStr);
 void toggleTSOPhide(void *itemStr);
-
-void reorderTSOPNameMenuEntries(BankSelectCommonParams *params);
 
 #endif

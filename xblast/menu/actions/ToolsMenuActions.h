@@ -34,6 +34,8 @@ void                 nextA19controlModBootValue(void *itemPtr);
 
 bool                 replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr);
 
+extern bool          systemSettingsReplaced;
+
 extern TEXTMENUITEM *saveEEPROMPtr;
 extern TEXTMENUITEM *restoreEEPROMPtr;
 extern TEXTMENUITEM *editEEPROMPtr;

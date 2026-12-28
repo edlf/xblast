@@ -1,7 +1,9 @@
 #include "BootEEPROM.h"
 #include "BootFATX.h"
+#include "BootIde.h"
 #include "EepromEditMenuActions.h"
 #include "FlashMenuActions.h"
+#include "MenuInits.h"
 #include "ToolsMenuActions.h"
 #include "XBlastScriptMenuActions.h"
 #include "fakes.h"
@@ -132,9 +134,44 @@ static void testSaveScript(void) {
     CHECK(LPCmodSettings.flashScript.scriptSize == maxSize);
 }
 
+static void testScriptMenu(void) {
+    startTest("Scripts: only entries that can be used are shown");
+    resetXbox(SYSCON_ID_V1, false);
+    formatDisk();
+    XBlastScriptMenuDynamic(NULL);
+    CHECK(strcmp(menusShown, "<Scripts>Run script from HDD/USB;Save script to flash;") == 0);
+
+    // The menu follows what is in flash
+    writeFile('C', "scripts", "bank.script", "RUN(1)\n", 7);
+    breakOutOfMenu = 0;
+    SELECT("Save script to flash|C:|[XBlast]|[scripts]|bank.script", XBlastScriptMenuDynamic(NULL));
+    CHECK(breakOutOfMenu == 1 && isSaved("RUN(1)"));
+    CHECK(contains(menusShown, "Save script to flash;Delete script from flash;Run script from flash;Enable Boot script : ;Enable Bank script : ;"));
+    breakOutOfMenu = 0;
+    SELECT("Save script to flash|C:|[XBlast]|[scripts]|bank.script", XBlastScriptMenuDynamic(NULL));
+    CHECK(breakOutOfMenu == 0); // Same entries
+    SELECT("Delete script from flash", XBlastScriptMenuDynamic(NULL));
+    CHECK(breakOutOfMenu == 1 && contains(menusShown, "Save script to flash;Enable Bank script : ;"));
+    breakOutOfMenu                    = 0;
+
+    // bank.script is on the master HDD
+    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    clearScreen();
+    XBlastScriptMenuDynamic(NULL);
+    CHECK(contains(menusShown, "Enable Bank script") == false);
+
+    // What is enabled can always be disabled
+    LPCmodSettings.OSsettings.runBootScript = 1;
+    LPCmodSettings.OSsettings.runBankScript = 1;
+    clearScreen();
+    XBlastScriptMenuDynamic(NULL);
+    CHECK(contains(menusShown, "Save script to flash;Enable Boot script : ;Enable Bank script : ;"));
+}
+
 void testFiles(void) {
     testEepromFiles();
     testBiosFiles();
     testRunScript();
     testSaveScript();
+    testScriptMenu();
 }

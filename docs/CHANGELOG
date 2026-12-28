@@ -10,6 +10,9 @@ Not released yet
 -Added editing of the serial number, HDD key and online key in the EEPROM
 -Fixed the EEPROM checksum after editing the MAC address
 -(XBE)The file is compressed, a lot smaller
+-Reorganized the menus: boot settings, drives, EEPROM, scripts and diagnostics each have their own
+-Boot settings and the boot and bank script settings are hidden when they can't be used
+-Pressing left on "Eject button boot" goes to the previous bank
 -Holding up or down scrolls through menus
 -Added 720p, fixed a crash with 480p and fixed colors, including with digital HDMI mods
 -New font and icons

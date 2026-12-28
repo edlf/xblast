@@ -41,6 +41,26 @@ bool loadScriptFromHDD(char *filename, FATXFILEINFO *fileinfo) {
     return true;
 }
 
+// The one that runs before booting a bank
+bool hasBankScript(void) {
+    char           filename[] = "\\XBlast\\scripts\\bank.script"; // Changed by FATXFindFile()
+    bool           isFound;
+    FATXFILEINFO   fileinfo;
+    FATXPartition *partition;
+
+    if (tsaHarddiskInfo[0].m_fDriveExists == 0 || tsaHarddiskInfo[0].m_fAtapi) {
+        return false;
+    }
+
+    partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
+    if (partition == NULL) {
+        return false;
+    }
+    isFound = FATXFindFile(partition, filename, FATX_ROOT_FAT_CLUSTER, &fileinfo) && fileinfo.fileSize > 0;
+    CloseFATXPartition(partition);
+    return isFound;
+}
+
 static bool isScriptSize(const uint32_t size) {
     return size > 0 && size <= SCRIPT_FILE_MAX_SIZE;
 }
@@ -102,7 +122,12 @@ void saveScriptToFlash(void *ignored) {
         .useFile        = saveScriptFile,
     };
 
+    const bool hadScript = LPCmodSettings.flashScript.scriptSize > 0;
+
     browseDriveFiles(&saveBrowser);
+    if (hadScript == false && LPCmodSettings.flashScript.scriptSize > 0) {
+        breakOutOfMenu = 1; // XBlastScriptMenuDynamic opens a new menu
+    }
 }
 
 void loadScriptFromFlash(void *ignored) {
@@ -160,4 +185,5 @@ void deleteFlashScriptFromFlash(void *ignored) {
     LPCmodSettings.flashScript.scriptSize = 0;
     UiHeader("Boot script deleted from flash.");
     UIFooter();
+    breakOutOfMenu = 1; // XBlastScriptMenuDynamic opens a new menu
 }

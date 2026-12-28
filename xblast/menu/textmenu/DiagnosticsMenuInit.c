@@ -7,15 +7,21 @@
  *                                                                         *
  ***************************************************************************/
 
-#include "CDMenuActions.h"
+#include "InfoMenuActions.h"
 #include "MenuInits.h"
+#include "RamTestMenuActions.h"
 #include <stddef.h>
 
-TEXTMENU *CDMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("CD Menu");
+TEXTMENU *DiagnosticsMenuInit(void) {
+    TEXTMENU *menuPtr = newTextMenu("Diagnostics");
 
-    addMenuItem(menuPtr, "Eject CD", CDEject, NULL);
-    addMenuItem(menuPtr, "Inject CD", CDInject, NULL);
+    addMenuItem(menuPtr, "Xbox information", ShowInfo, NULL);
+    addMenuItem(menuPtr, "Full RAM test (needs reboot)", showFullRamTest, NULL);
+    addMenuItem(menuPtr, "128MB RAM test", showMemTest, NULL);
+    addMenuItem(menuPtr, "256MB RAM test", showMemTest256, NULL);
+#ifdef DEV_FEATURES
+    addChildMenu(menuPtr, "Developer tools", DeveloperMenuInit());
+#endif
 
     return menuPtr;
 }

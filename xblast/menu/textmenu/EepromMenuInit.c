@@ -8,15 +8,13 @@
  ***************************************************************************/
 
 #include "MenuInits.h"
-#include "RamTestMenuActions.h"
 #include "ToolsMenuActions.h"
-#include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsDefs.h"
+#include <stddef.h>
 
-
-TEXTMENU *ToolsMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("Tools");
+TEXTMENU *EepromMenuInit(void) {
+    TEXTMENU *menuPtr = newTextMenu("EEPROM");
 
     saveEEPROMPtr     = NULL; // Not the one of a previous menu
     if (areSettingsInFlash()) {
@@ -32,32 +30,6 @@ TEXTMENU *ToolsMenuInit(void) {
 
     // Not before the entry above, its links are changed when there is no EEPROM backup on the modchip.
     addMenuItem(menuPtr, "Dump EEPROM to HDD/USB", dumpEEPROM, NULL);
-
-    // Wipe EEPROM section that holds non-vital data.
-    addMenuItem(menuPtr, "Reset system settings", wipeEEPromUserSettings, NULL);
-
-    addMenuItem(menuPtr, "Full RAM test (needs reboot)", showFullRamTest, NULL);
-    addMenuItem(menuPtr, "128MB RAM test", showMemTest, NULL);
-    addMenuItem(menuPtr, "256MB RAM test", showMemTest256, NULL);
-
-    // Don't show this when Xbox motherboard is not 1.0/1.1 or TSOP split is not enabled.
-    if (isTSOPSplitCapable() && LPCmodSettings.OSsettings.TSOPcontrol) {
-        addMenuSetting(menuPtr, "TSOP recover force bank : ", getForcedBankText(), nextA19controlModBootValue, prevA19controlModBootValue, nextA19controlModBootValue);
-    }
-    /*
-    // TSOP recovery entries. Do not show if already in TSOP recovery
-    if ((isXBE() == false || fHasHardware == SYSCON_ID_V1) && !TSOPRecoveryMode) {
-        addMenuItem(menuPtr, "TSOP Recovery", TSOPRecoveryReboot, NULL);
-    }
-    */
-#ifdef DEV_FEATURES
-    addMenuItem(menuPtr, "Save C:\\xblast.cfg", saveXBlastcfg, NULL);
-#endif
-    addMenuItem(menuPtr, "Load C:\\xblast.cfg", loadXBlastcfg, NULL);
-    addMenuItem(menuPtr, "XBlast scripts", XBlastScriptMenuDynamic, NULL);
-#ifdef DEV_FEATURES
-    addChildMenu(menuPtr, "Developer tools", DeveloperMenuInit());
-#endif
 
     // The backup entries don't exist without a modchip to save to.
     if (saveEEPROMPtr != NULL && EepromSanityCheck(&LPCmodSettings.bakeeprom) == EEPROM_EncryptInvalid) {
