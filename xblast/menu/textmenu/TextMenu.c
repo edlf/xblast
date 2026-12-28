@@ -7,8 +7,8 @@
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
-#include "memory_layout.h"
 #include "misc/ConfirmDialog.h"
+#include "misc/ScrollBar.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/BootLCD.h"
@@ -17,6 +17,12 @@
 #include <stdlib.h>
 
 #define DEFAULT_VISIBLE_COUNT 10
+
+// In pixels
+#define TITLE_TOP     45
+#define TITLE_HEIGHT  52 // With the space under it
+#define BOTTOM_MARGIN 63 // Has the number of uncommitted changes
+#define LINE_HEIGHT   32 // Of big characters
 
 int         breakOutOfMenu = 0;
 
@@ -177,18 +183,13 @@ static void drawTableRow(const TEXTMENU* menu, const char* text) {
 
 // Column titles with a line under them
 static void drawTableHeader(const TEXTMENU* menu) {
-    uint32_t*      fb   = (uint32_t*)FB_START;
     const uint32_t left = (vmode.width - menu->tableWidth) / 2;
 
     VIDEO_ATTR          = COLOR_GRAY;
     drawTableRow(menu, menu->columnTitles);
 
     // 2 lines thick so it doesn't flicker on interlaced TVs
-    for (uint32_t y = VIDEO_CURSOR_POSY; y < VIDEO_CURSOR_POSY + 2; y++) {
-        for (uint32_t x = left; x < left + menu->tableWidth; x++) {
-            fb[y * vmode.width + x] = COLOR_GRAY;
-        }
-    }
+    BootVideoFillRectangle(left, VIDEO_CURSOR_POSY, menu->tableWidth, 2, COLOR_GRAY);
     VIDEO_CURSOR_POSY += 4;
 }
 
@@ -256,13 +257,34 @@ static int getVisibleCount(const TEXTMENU* menu) {
     return menu->visibleCount != 0 ? menu->visibleCount : DEFAULT_VISIBLE_COUNT;
 }
 
+int getFittingItemCount(void) {
+    return (vmode.height - TITLE_TOP - TITLE_HEIGHT - BOTTOM_MARGIN) / LINE_HEIGHT;
+}
+
+// Next to the items that were just drawn, from top to the cursor
+static void drawMenuScrollBar(const TEXTMENU* menu, const TEXTMENUITEM* firstVisibleMenuItem, uint32_t top) {
+    uint32_t first = 0, count = 0;
+    uint32_t left = vmode.width - SCROLL_BAR_MARGIN - SCROLL_BAR_WIDTH;
+
+    for (const TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
+        if (item == firstVisibleMenuItem) {
+            first = count;
+        }
+        count++;
+    }
+    if (menu->columns != NULL) {
+        left = (vmode.width + menu->tableWidth) / 2 + 2 * SCROLL_BAR_GAP;
+    }
+    drawScrollBar(left, top, VIDEO_CURSOR_POSY - top, first, getVisibleCount(menu), count);
+}
+
 static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEXTMENUITEM* selectedItem) {
     const int     visibleCount = getVisibleCount(menu);
     TEXTMENUITEM* item         = firstVisibleMenuItem;
 
     VIDEO_LEFT_MARGIN          = 0;
     VIDEO_CURSOR_POSX          = 19 << 2; // In bytes, must be a multiple of 4 or colours get shifted
-    VIDEO_CURSOR_POSY          = 45;
+    VIDEO_CURSOR_POSY          = TITLE_TOP;
     VIDEO_ATTR                 = COLOR_PURPLE;
     printk("\2          %s\n\2", menu->szCaption);
     VIDEO_CURSOR_POSY += 20;
@@ -271,6 +293,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
         drawTableHeader(menu);
     }
 
+    const uint32_t top = VIDEO_CURSOR_POSY;
     for (int i = 0; i < visibleCount && item != NULL; i++) {
         VIDEO_ATTR = getItemColor(item, item == selectedItem);
         if (menu->columns != NULL) {
@@ -284,6 +307,8 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
         }
         item = item->nextMenuItem;
     }
+
+    drawMenuScrollBar(menu, firstVisibleMenuItem, top);
 
     if (menu->hideUncommittedChangesLabel == false) {
         drawUncommittedChanges();

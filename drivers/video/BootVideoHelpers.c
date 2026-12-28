@@ -191,6 +191,17 @@ void BootVideoClearScreen(int nStartLine, int nEndLine) {
     }
 }
 
+void BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, uint32_t height, uint32_t color) {
+    volatile uint32_t* line = (uint32_t*)FB_START + vmode.width * top + left;
+
+    for (uint32_t y = 0; y < height; y++) {
+        for (uint32_t x = 0; x < width; x++) {
+            line[x] = color;
+        }
+        line += vmode.width;
+    }
+}
+
 void BootVideoChunkedPrint(const char* szBuffer) {
     int     n       = 0;
     int     nDone   = 0;

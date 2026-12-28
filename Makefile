@@ -181,6 +181,7 @@ OBJECTS-CROM += $(TOPDIR)/output/obj/BootFAT.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FATFolder.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/BootFATX.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/ProgressBar.o
+OBJECTS-CROM += $(TOPDIR)/output/obj/ScrollBar.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/ConfirmDialog.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/DumpFile.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FileBrowser.o

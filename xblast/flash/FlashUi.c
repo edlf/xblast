@@ -67,14 +67,17 @@ void EraseUserBank(FlashBank bank) {
     } else {
         strcpy(question, bank == FlashBank_512Bank ? "Erase bank0(512KB)?" : "Erase bank1(256KB)?");
     }
+
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
         if (xeniumBanks[i].bank != bank && Xenium_isSharing(xeniumBanks[i].bank, bank) && XeniumBanks_hasBIOS(xeniumBanks[i].bank)) {
             sprintf(&question[strlen(question)], "\n\2Also erases %s!", xeniumBanks[i].name);
         }
     }
+
     if (isBootBankErased(bank, LPCmodSettings.OSsettings.activeBank)) {
         sprintf(&question[strlen(question)], "\n\2Power button boot uses it!");
     }
+
     if (isBootBankErased(bank, LPCmodSettings.OSsettings.altBank)) {
         sprintf(&question[strlen(question)], "\n\2Eject button boot uses it!");
     }
@@ -101,6 +104,7 @@ static void drawFlashProgress(FlashProgress progress) {
     } else if (progress.isFinalCheck) {
         color = COLOR_BLUE;
     }
+
     DisplayTwoColorProgressBar(progress.verifiedInPercent, progress.progressInPercent, 100, COLOR_PURPLE, color);
 }
 
@@ -122,7 +126,6 @@ void BootShowFlashDevice(void) {
         printk("\n           No valid Flash device Detected!!!");
         return;
     }
-
 
     VIDEO_ATTR = COLOR_GRAY;
     printk("\n           Manufacturer ID : ");

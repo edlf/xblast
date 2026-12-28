@@ -8,6 +8,7 @@
 #include "MenuActions.h"
 #include "OnScreenKeyboard.h"
 #include "ProgressBar.h"
+#include "ScrollBar.h"
 #include "USBDrives.h"
 #include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
@@ -316,7 +317,7 @@ static int getVisibleCount(void) {
 }
 
 static void drawPanel(Panel* panel) {
-    const uint32_t width = (vmode.width - 2 * MARGIN - COLUMN_GAP) / 2;
+    uint32_t       width = (vmode.width - 2 * MARGIN - COLUMN_GAP) / 2;
     const uint32_t left  = panel == &panels[0] ? MARGIN : MARGIN + width + COLUMN_GAP;
     const int      rows  = getVisibleCount();
     char           text[DIRENTRY_NAME_MAX + 10], name[DIRENTRY_NAME_MAX + 5];
@@ -331,6 +332,12 @@ static void drawPanel(Panel* panel) {
     }
     if (panel->count == 0) {
         drawAt(left, LIST_TOP, COLOR_INACTIVE, panel->drive == NULL ? "No drive connected" : "Empty folder");
+    }
+
+    if (panel->count > rows) {
+        width -= SCROLL_BAR_WIDTH;
+        drawScrollBar(left + width, LIST_TOP, rows * LINE_HEIGHT, panel->firstVisible, rows, panel->count);
+        width -= SCROLL_BAR_GAP;
     }
 
     for (int i = panel->firstVisible; i < panel->count && i < panel->firstVisible + rows; i++) {

@@ -9,6 +9,7 @@
 #include "FileOperations.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
+#include "ScrollBar.h"
 #include "USBDrives.h"
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
@@ -117,6 +118,7 @@ static void browseFolder(const DirEntry* folder) {
     TEXTMENUITEM* items;
     DirEntry *    entries, *shown;
     int           count, kept = 0, first = 0;
+    uint32_t      indent = 120;
     char          name[DIRENTRY_NAME_MAX + 3];
 
     if (isDiscStillThere() == false) {
@@ -163,6 +165,7 @@ static void browseFolder(const DirEntry* folder) {
 
     memset(&menu, 0, sizeof(menu));
     menu.firstMenuItem = items;
+    menu.visibleCount  = getFittingItemCount();
     setFittingCaption(menu.szCaption, browsedPath, 100);
 
     if (browsedType == NULL) {
@@ -179,11 +182,14 @@ static void browseFolder(const DirEntry* folder) {
         }
     }
 
+    if (first + kept > menu.visibleCount) {
+        indent += SCROLL_BAR_MARGIN + SCROLL_BAR_WIDTH + SCROLL_BAR_GAP;
+    }
     for (int i = 0; i < kept; i++) {
         TEXTMENUITEM* item = &items[first + i];
 
         sprintf(name, shown[i].isDirectory ? "[%s]" : "%s", shown[i].name);
-        setFittingCaption(item->szCaption, name, 120);
+        setFittingCaption(item->szCaption, name, indent);
         item->functionPtr     = shown[i].isDirectory ? openFolder : openFile;
         item->functionDataPtr = &shown[i];
     }

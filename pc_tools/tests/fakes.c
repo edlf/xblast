@@ -171,6 +171,9 @@ int                __wrap_printk(const char* format, ...) {
     vsprintf(text, format, args);
     va_end(args);
     append(screen, sizeof(screen), text);
+    for (const char* line = text; (line = strchr(line, '\n')) != NULL; line++) {
+        VIDEO_CURSOR_POSY += text[0] == '\2' ? 32 : 16; // Big or small characters
+    }
     return 0;
 }
 
@@ -262,6 +265,17 @@ void LPCMod_ReadIO(struct _GenPurposeIOs* GPIOstruct) {
 }
 
 void BootVideoClearScreen(int start, int end) {
+}
+
+Rectangle scrollThumb;
+uint32_t  scrollBarsDrawn;
+
+void      BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, uint32_t height, uint32_t color) {
+    CHECK(left + width <= vmode.width && top + height <= vmode.height);
+    if (color == COLOR_LIGHT_GRAY) {
+        scrollThumb = (Rectangle){left, top, width, height};
+        scrollBarsDrawn++;
+    }
 }
 
 void BootVideoChunkedPrint(const char* szBuffer) {

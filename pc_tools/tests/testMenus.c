@@ -3,6 +3,7 @@
 #include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "BootIde.h"
+#include "BootVideo.h"
 #include "DeveloperMenuActions.h"
 #include "EepromEditMenuActions.h"
 #include "HDDMenuActions.h"
@@ -16,6 +17,7 @@
 #include "fakes.h"
 #include "lpcmod_v1.h"
 #include "misc/ConfirmDialog.h"
+#include "misc/ScrollBar.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/settings/xblastSettings.h"
@@ -474,6 +476,48 @@ static void testMenuScrolling(void) {
     freeTextMenuAllocMem(menu);
 }
 
+static bool isThumb(uint32_t top, uint32_t bottom) {
+    return scrollThumb.top == top && scrollThumb.top + scrollThumb.height == bottom;
+}
+
+static void testScrollBar(void) {
+    startTest("Menus: scroll bar");
+    scrollBarsDrawn = 0;
+    drawScrollBar(100, 50, 320, 0, 10, 0);
+    drawScrollBar(100, 50, 320, 0, 10, 10);
+    CHECK(scrollBarsDrawn == 0); // Everything fits
+    drawScrollBar(100, 50, 320, 0, 10, 20);
+    CHECK(scrollBarsDrawn == 1 && isThumb(50, 210));
+    drawScrollBar(100, 50, 320, 5, 10, 20);
+    CHECK(isThumb(130, 290));
+    drawScrollBar(100, 50, 320, 10, 10, 20);
+    CHECK(isThumb(210, 370));
+
+    // Still visible in a huge folder
+    drawScrollBar(100, 50, 320, 0, 10, 4096);
+    CHECK(scrollThumb.top == 50 && scrollThumb.height >= 8);
+    drawScrollBar(100, 50, 320, 4086, 10, 4096);
+    CHECK(scrollThumb.top + scrollThumb.height == 370 && scrollThumb.height >= 8);
+
+    // 10 of the 12 entries fit, on 320 lines
+    TEXTMENU* menu = newButtonsMenu();
+    CHECK(isMenuDoing(menu, "dddddddddA", "j") && isThumb(97, 363));
+    CHECK(isMenuDoing(menu, "ddddddddddA", "k") && isThumb(124, 390));
+    CHECK(isMenuDoing(menu, "dddddddddddA", "l") && isThumb(151, 417));
+    CHECK(isMenuDoing(menu, "ddddddddddduuuuuuuuuuuA", "a") && isThumb(97, 363));
+    menu->visibleCount = 12;
+    scrollBarsDrawn    = 0;
+    CHECK(isMenuDoing(menu, "dddddddddddA", "l") && scrollBarsDrawn == 0);
+    freeTextMenuAllocMem(menu);
+
+    CHECK(getFittingItemCount() == 10);
+    vmode.width  = 1280;
+    vmode.height = 720;
+    CHECK(getFittingItemCount() == 17);
+    vmode.width  = 640;
+    vmode.height = 480;
+}
+
 // Back is pressed after the buttons
 static bool isConfirmed(bool (*dialog)(char*), char* question, const char* pressed) {
     bool result;
@@ -629,6 +673,7 @@ void testMenus(void) {
     testStaticAddresses();
     testMenuButtons();
     testMenuScrolling();
+    testScrollBar();
     testConfirmDialog();
     testCancel();
 #ifdef DEV_FEATURES

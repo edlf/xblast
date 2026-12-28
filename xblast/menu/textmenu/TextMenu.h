@@ -84,6 +84,8 @@ TEXTMENUITEM* addMenuSlider(TEXTMENU* menu, const char* caption, const char* val
 // Fill a zeroed caption with something that fits on the screen, next to indent pixels. Names that are too long lose their
 // middle part, and what can't be shown becomes a question mark.
 void          setFittingCaption(char* caption, const char* text, uint32_t indent);
+// How many items a menu with big characters has room for. More than the default visibleCount if the screen is taller than 480 lines.
+int           getFittingItemCount(void);
 // What a function of a Yes/No setting calls to update its text
 void          setMenuToggleText(void* itemStr, bool enabled);
 // Yes/No setting
