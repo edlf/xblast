@@ -41,9 +41,7 @@ static int usb_start_wait_urb(struct urb *urb, int timeout, int *actual_length) 
 
     if (!timeout && !awd.done) {
         if (urb->status != -EINPROGRESS) { /* No callback?!! */
-            printk(KERN_ERR "usb: raced timeout, "
-                            "pipe 0x%x status %d time left %d\n",
-                   urb->pipe, urb->status, timeout);
+            usbprintk("usb: raced timeout, pipe 0x%x status %d\n", urb->pipe, urb->status);
             status = urb->status;
         } else {
             usbprintk("usb_control/bulk_msg: timeout\n");

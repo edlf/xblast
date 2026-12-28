@@ -44,9 +44,6 @@ int usb_hcd_pci_probe(struct pci_dev *dev, const struct pci_device_id *id) {
     struct usb_hcd   *hcd;
     int               retval;
     char              buf[8];
-#ifdef DEBUG_MODE
-    char *bufp = buf;
-#endif
 
     if (!id || !(driver = (struct hc_driver *)id->driver_data)) {
         return -EINVAL;
@@ -88,14 +85,14 @@ int usb_hcd_pci_probe(struct pci_dev *dev, const struct pci_device_id *id) {
     sprintf(buf, "%d", dev->irq);
     if (request_irq(dev->irq, usb_hcd_irq, hcd) != 0) {
         dev_err(hcd->controller,
-                "request interrupt %s failed\n", bufp);
+                "request interrupt %s failed\n", buf);
         retval = -EBUSY;
         goto clean_3;
     }
     hcd->irq  = dev->irq;
 
     hcd->regs = base;
-    dev_info(hcd->controller, "irq %s, pci mem %p\n", bufp, base);
+    dev_info(hcd->controller, "irq %s, pci mem %p\n", buf, base);
 
     usb_bus_init(&hcd->self);
     hcd->self.op     = &usb_hcd_operations;
@@ -135,8 +132,10 @@ void usb_hcd_pci_remove(struct pci_dev *dev) {
         return;
     dev_info(hcd->controller, "remove, state %x\n", hcd->state);
 
-    hub        = hcd->self.root_hub;
-    hcd->state = USB_STATE_QUIESCING;
+    hub = hcd->self.root_hub;
+    /* A dead controller was already stopped, its interrupts must stay ignored */
+    if (HCD_IS_RUNNING(hcd->state))
+        hcd->state = USB_STATE_QUIESCING;
 
     dev_dbg(hcd->controller, "roothub graceful disconnect\n");
     usb_disconnect(&hub);

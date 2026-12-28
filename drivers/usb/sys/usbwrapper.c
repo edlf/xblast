@@ -8,38 +8,6 @@
 #include "boot.h"
 #include "stdio.h"
 #include "string.h"
-#include "video.h"
-
-/*------------------------------------------------------------------------*/
-// Output window for USB messages
-int  usb_curs_x = 0;
-int  usb_curs_y = 0;
-
-void zxprintf(char *fmt, ...) {
-    va_list ap;
-    char    buffer[1024];
-    int     tmp_x, tmp_y;
-    tmp_x             = VIDEO_CURSOR_POSX;
-    tmp_y             = VIDEO_CURSOR_POSY;
-
-    VIDEO_CURSOR_POSX = usb_curs_x;
-    VIDEO_CURSOR_POSY = usb_curs_y;
-
-    if ((VIDEO_CURSOR_POSY == 0) || (VIDEO_CURSOR_POSY > (vmode.height - 16))) {
-        BootVideoClearScreen(&jpegBackdrop, 3 * vmode.height / 4, vmode.height);
-        VIDEO_CURSOR_POSY = 3 * vmode.height / 4;
-    }
-
-    va_start(ap, fmt);
-    vsprintf(buffer, fmt, ap);
-    // printk(buffer);
-    va_end(ap);
-
-    usb_curs_x        = VIDEO_CURSOR_POSX;
-    usb_curs_y        = VIDEO_CURSOR_POSY;
-    VIDEO_CURSOR_POSX = tmp_x;
-    VIDEO_CURSOR_POSY = tmp_y;
-}
 
 // There is no vsnprintf. The longest string formatted here is made of two USB
 // string descriptors (126 characters each at most) and a couple of numbers.

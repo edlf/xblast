@@ -61,6 +61,7 @@ int main(void) {
     testKeyboard();
     testMenus();
     testNetwork();
+    testUsb();
     testUsbStorage();
 
     print("\n%u tests, %u checks, %u failed\n", testCount, checkCount, failureCount);

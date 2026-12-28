@@ -56,10 +56,6 @@ struct timer_list {
     struct list_head timer_list;
 };
 
-struct work_struct {
-    void (*func)(void *);
-};
-
 struct device {
     char                  name[128];
     struct bus_type      *bus;
@@ -133,8 +129,7 @@ struct usb_device_id {
 /* imported functions from top-level */
 /*------------------------------------------------------------------------*/
 
-void zxprintf(char *fmt, ...);
-int  zxsnprintf(char *buffer, size_t s, char *fmt, ...);
+int zxsnprintf(char *buffer, size_t s, char *fmt, ...);
 
 /*------------------------------------------------------------------------*/
 /* PCI structs (taken from linux/pci.h et al., but slightly modified) */
@@ -198,15 +193,12 @@ struct pci_device_id {
 #define kfree(x)      free(x)
 
 #define snprintf(a, b, format, arg...) zxsnprintf((a), (b), format, ##arg)
-#define printk(format, arg...)         zxprintf(format, ##arg)
 
 #define atomic_inc(x)          *(x) += 1
 #define atomic_dec_and_test(x) (*(x) -= 1, (*(x)) == 0)
 #define atomic_set(x, a)       *(x) = a
 #define atomic_read(x)         *(x)
 #define ATOMIC_INIT(x)         (x)
-
-#define DECLARE_COMPLETION(x) struct completion x
 
 /* The USB controller uses physical addresses: the CPU's without the top bits. */
 static dma_addr_t __inline__ dma_address(void *ptr) {
@@ -234,8 +226,6 @@ void wait_for_completion(struct completion *);
 
 #define IRQ_NONE    0
 #define IRQ_HANDLED 1
-
-#define INIT_WORK(a, b, c) (a)->func = b
 
 
 /*------------------------------------------------------------------------*/
@@ -338,10 +328,6 @@ void       usb_hcd_pci_remove(struct pci_dev *dev);
  * wait_ms() may wait forever for the timer interrupt and reenters whatever
  * cromwellLoop() was doing (LwIP for example). */
 
-#define udelay(x) wait_ms_blocking(x)
-
-#define mdelay(x) wait_ms_blocking(1 + (x / 1000))
-
 /*------------------------------------------------------------------------*/
 /* Timer management */
 /*------------------------------------------------------------------------*/
@@ -381,8 +367,6 @@ static void __inline__ mod_timer(struct timer_list *t, int ex) {
 /*------------------------------------------------------------------------*/
 /* Device driver and process related stuff */
 /*------------------------------------------------------------------------*/
-
-static void __inline__ schedule_work(void *p) {}
 
 void           device_initialize(struct device *dev);
 

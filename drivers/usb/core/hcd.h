@@ -1,3 +1,6 @@
+#ifndef USB_CORE_HCD_H_
+#define USB_CORE_HCD_H_
+
 /*
  * Copyright (c) 2001-2002 by David Brownell
  *
@@ -39,25 +42,24 @@ struct usb_hcd { /* usb_bus.hcpriv points to this */
     /*
      * housekeeping
      */
-    struct usb_bus     self; /* hcd is-a bus */
+    struct usb_bus    self; /* hcd is-a bus */
 
-    const char        *product_desc; /* product/vendor string */
-    const char        *description;  /* "ehci-hcd" etc */
+    const char       *product_desc; /* product/vendor string */
+    const char       *description;  /* "ehci-hcd" etc */
 
-    struct timer_list  rh_timer; /* drives root hub */
-    struct list_head   dev_list; /* devices on this bus */
-    struct work_struct work;
+    struct timer_list rh_timer; /* drives root hub */
+    struct list_head  dev_list; /* devices on this bus */
 
     /*
      * hardware info/state
      */
-    struct hc_driver  *driver;     /* hw-specific hooks */
-    int                irq;        /* irq allocated */
-    void              *regs;       /* device memory/io */
-    struct device     *controller; /* handle to hardware */
+    struct hc_driver *driver;     /* hw-specific hooks */
+    int               irq;        /* irq allocated */
+    void             *regs;       /* device memory/io */
+    struct device    *controller; /* handle to hardware */
 
     /* a few non-PCI controllers exist, mostly for OHCI */
-    struct pci_dev    *pdev; /* pci is typical */
+    struct pci_dev   *pdev; /* pci is typical */
 
 #define HCD_BUFFER_POOLS 4
     struct pci_pool *pool[HCD_BUFFER_POOLS];
@@ -282,3 +284,5 @@ extern void             usb_bus_put(struct usb_bus *bus);
 /* hub.h ... DeviceRemovable in 2.4.2-ac11, gone in 2.4.10 */
 // bleech -- resurfaced in 2.4.11 or 2.4.12
 #define bitmap DeviceRemovable
+
+#endif /* USB_CORE_HCD_H_ */

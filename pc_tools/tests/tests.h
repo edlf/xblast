@@ -21,6 +21,7 @@ void testMenus(void);
 void testNetwork(void);
 void testScripts(void);
 void testSettings(void);
+void testUsb(void);
 void testUsbStorage(void);
 
 #endif /* TESTS_TESTS_H_ */

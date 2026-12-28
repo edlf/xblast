@@ -17,7 +17,6 @@
 static LIST_HEAD(hub_event_list); /* List of hubs needing servicing */
 static LIST_HEAD(hub_list);       /* List of all hubs (for cleanup) */
 
-static DECLARE_COMPLETION(khubd_exited);
 
 #ifdef DEBUG
 
@@ -904,8 +903,6 @@ int usb_hub_init(void) {
 }
 
 void usb_hub_cleanup(void) {
-    wait_for_completion(&khubd_exited);
-
     /*
      * Hub resources are freed for us by usb_deregister. It calls
      * usb_driver_purge on every device which in turn calls that

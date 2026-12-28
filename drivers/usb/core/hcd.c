@@ -982,9 +982,18 @@ irqreturn_t usb_hcd_irq(int irq, void *__hcd, struct pt_regs *r) {
 }
 
 
-static void hcd_panic(void *_hcd) {
-    struct usb_hcd *hcd = _hcd;
-    hcd->driver->stop(hcd);
+/* The next transfer that nobody finished yet */
+static struct urb *next_pending_urb(struct usb_hcd *hcd) {
+    struct hcd_dev *dev;
+    struct urb     *urb;
+
+    list_for_each_entry(dev, &hcd->dev_list, dev_list) {
+        list_for_each_entry(urb, &dev->urb_list, urb_list) {
+            if (urb->status == -EINPROGRESS)
+                return urb;
+        }
+    }
+    return NULL;
 }
 
 /**
@@ -996,26 +1005,17 @@ static void hcd_panic(void *_hcd) {
  * by the PCI glue, so only glue for non-PCI busses should need to call it.
  */
 void usb_hc_died(struct usb_hcd *hcd) {
-    struct list_head *devlist, *urblist;
-    struct hcd_dev   *dev;
-    struct urb       *urb;
+    struct urb *urb;
 
-    /* flag every pending urb as done */
-    list_for_each(devlist, &hcd->dev_list) {
-        dev = list_entry(devlist, struct hcd_dev, dev_list);
-        list_for_each(urblist, &dev->urb_list) {
-            urb = list_entry(urblist, struct urb, urb_list);
-            dev_dbg(hcd->controller, "shutdown %s urb %p pipe %x, current status %d\n",
-                    hcd->self.bus_name, urb, urb->pipe, urb->status);
-            if (urb->status == -EINPROGRESS)
-                urb->status = -ESHUTDOWN;
-        }
-    }
-    urb = (struct urb *)hcd->rh_timer.data;
-    if (urb)
+    /* The controller won't finish these anymore. Give them back, someone may
+     * be waiting. That can change the lists, so always start from the beginning.
+     */
+    while ((urb = next_pending_urb(hcd)) != NULL) {
+        dev_dbg(hcd->controller, "shutdown %s urb %p pipe %x\n",
+                hcd->self.bus_name, urb, urb->pipe);
         urb->status = -ESHUTDOWN;
+        unlink1(hcd, urb);
+    }
 
-    /* hcd->stop() needs a task context */
-    INIT_WORK(&hcd->work, hcd_panic, hcd);
-    (void)schedule_work(&hcd->work);
+    hcd->driver->stop(hcd);
 }

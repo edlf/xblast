@@ -263,8 +263,11 @@ rescan:
     if (!ed)
         goto done;
 
-    if (!HCD_IS_RUNNING(ohci->hcd.state) || ohci->disabled)
+    if (!HCD_IS_RUNNING(ohci->hcd.state) || ohci->disabled) {
         ed->state = ED_IDLE;
+        /* ohci_urb_dequeue() freed the TDs without taking them off this list */
+        INIT_LIST_HEAD(&ed->td_list);
+    }
     switch (ed->state) {
     case ED_UNLINK: /* wait for hw to finish? */
         schedule_timeout(1);
@@ -328,15 +331,16 @@ static int hc_reset(struct ohci_hcd *ohci) {
     (void)readl(&ohci->regs->control);
     wait_ms_blocking(50);
 
-    /* HC Reset requires max 10 us delay */
+    /* HC Reset requires max 10 us delay. It must be OPERATIONAL within 2 ms
+     * after that, so don't wait for longer than needed. */
     writel(OHCI_HCR, &ohci->regs->cmdstatus);
-    temp = 30; /* ... allow extra time */
+    temp = 1000; /* ... allow extra time */
     while ((readl(&ohci->regs->cmdstatus) & OHCI_HCR) != 0) {
         if (--temp == 0) {
             ohci_err(ohci, "USB HC reset timed out!\n");
             return -1;
         }
-        udelay(1);
+        wait_us_blocking(1);
     }
 
     /* now we're in the SUSPEND state ... must go OPERATIONAL
@@ -415,7 +419,7 @@ static int hc_start(struct ohci_hcd *ohci) {
     (void)readl(&ohci->regs->control);
 
     // POTPGT delay is bits 24-31, in 2 ms units.
-    mdelay((roothub_a(ohci) >> 23) & 0x1fe);
+    wait_ms_blocking((roothub_a(ohci) >> 23) & 0x1fe);
 
     /* connect the virtual root hub */
     bus           = hcd_to_bus(&ohci->hcd);

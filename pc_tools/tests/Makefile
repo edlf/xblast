@@ -7,7 +7,7 @@ DEPEND := -MMD -MP
 # A folder for each set of options
 BUILD := $(TOPDIR)/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
-TESTS := tests fakes fakeDrive fakeFlash testCrypto testEeprom testFatx testFiles testFlash testIde testKeyboard testMenus testNetwork testScripts testSettings testUsbStorage
+TESTS := tests fakes fakeDrive fakeFlash testCrypto testEeprom testFatx testFiles testFlash testIde testKeyboard testMenus testNetwork testScripts testSettings testUsb testUsbStorage
 
 # The code to test
 FIRMWARE := \
@@ -58,6 +58,11 @@ $(BUILD)/%.o: %.c Makefile | $(BUILD)
 
 # Includes the network driver, which has its own headers
 $(BUILD)/testNetwork.o: TEST_CFLAGS := $(addprefix -I$(TOPDIR)/,etherboot/include etherboot/arch/i386/include) $(TEST_CFLAGS)
+
+# Includes the USB code, which has the same names as the fakes of other tests
+$(BUILD)/testUsb.o: testUsb.c Makefile | $(BUILD)
+	@$(CC) $(TEST_CFLAGS) $(DEPEND) -c $< -o $@
+	@objcopy --keep-global-symbol=testUsb $@
 
 $(BUILD):
 	@mkdir -p $@
