@@ -9,24 +9,12 @@
  *
  * VGA SoG/internal sync not yet implemented
  */
+
 #include "focus.h"
-#include "encoder.h"
 #include "string.h"
-#include <stdbool.h>
 #include <stdlib.h>
 
-
-typedef struct _focus_pll_settings {
-    int32_t dotclock;
-    int     vga_htotal;
-    int     vga_vtotal;
-    int     tv_htotal;
-    int     tv_vtotal;
-} focus_pll_settings;
-
-static int           focus_calc_pll_settings(focus_pll_settings* settings, uint8_t* regs);
-
-static const uint8_t focus_defaults[0xc4] =
+static const uint8_t focus_defaults[FOCUS_REGISTER_COUNT] =
     {
         /*0x00*/ 0x00, 0x00, 0x00, 0x00, 0x80, 0x02, 0xaa, 0x0a,
         /*0x08*/ 0x00, 0x10, 0x00, 0x00, 0x03, 0x21, 0x15, 0x04,
@@ -54,357 +42,289 @@ static const uint8_t focus_defaults[0xc4] =
         /*0xb8*/ 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
         /*0xc0*/ 0x00, 0x00, 0xee, 0x00};
 
-int focus_calc_hdtv_mode(
-    xbox_hdtv_mode hdtv_mode,
-    uint8_t        pll_int,
-    void**         encoder_regs) {
-    uint8_t* regs;
+typedef struct {
+    uint8_t address;
+    uint8_t value;
+} Register;
 
-    // This can be reduced
-    *encoder_regs = (void*)malloc(256 * sizeof(char));
-    regs          = (uint8_t*)*encoder_regs;
-    memcpy(regs, focus_defaults, sizeof(focus_defaults));
-    /* Uncomment for HDTV 480p colour bars */
-    // regs[0x0d]|=0x02;
+// What NTSC needs, the defaults are for PAL
+static const Register ntscRegisters[] = {
+    {0x0d, 0x20},
+    {0x40, 0x21},
+    {0x41, 0xF0},
+    {0x42, 0x7C},
+    {0x43, 0x1F},
+    {0x49, 0x44},
+    {0x4a, 0x76},
+    {0x4b, 0x3B},
+    {0x4c, 0x00},
+    {0x60, 0x89},
+    {0x62, 0x89},
+    {0x69, 0x16},
+    {0x6C, 0x20},
+    {0x74, 0x04},
+    {0x75, 0x10},
+    {0x80, 0x67},
+    {0x81, 0x21},
+    {0x82, 0x0C},
+    {0x83, 0x18},
+    {0x86, 0x18},
+    {0x89, 0x13},
+    {0x8A, 0x13},
+};
 
-    /* Turn on bridge bypass */
-    regs[0x0a] |= 0x10;
-    /* Turn on the HDTV clock, and turn off the SDTV one */
-    regs[0xa1] = 0x04;
-    /* HDTV Hor start */
-    regs[0xb8] = 0xbe;
+static const Register hdtv480pRegisters[] = {
+    {0x0a, 0x10}, // Bridge bypass
+    // HDTV, progressive, YUV input. With the matrix bypass bit (0x93 bit 6) set by the defaults this gives 0x483e, which is
+    // what a retail 1.4 uses for 480p
+    {0x92, 0x3E},
+    // Porches/HSync width/Luma offset
+    {0x94, 0x3F},
+    {0x95, 0x2D},
+    {0x96, 0x3B},
+    {0x97, 0x00},
+    {0x98, 0x1B},
+    {0x99, 0x03},
+    // Colour scaling
+    {0xA2, 0x4D},
+    {0xA4, 0x96},
+    {0xA6, 0x1D},
+    {0xA8, 0x58},
+    {0xAA, 0x8A},
+    {0xAC, 0x4A},
+    // Horizontal start
+    {0xB8, 0xBE},
+};
 
-    /* Set up video mode to HDTV, progressive, YUV input. With the matrix bypass bit (0x93 bit 6)
-     * set by the defaults this gives 0x483e, which is what a retail 1.4 uses for 480p */
-    regs[0x92] = 0x3e;
+// Retail BIOS values, as documented by the OXOS project (https://github.com/kooscode/oxos, GPLv2)
+static const Register hdtv720pRegisters[] = {
+    {0x0d, 0x20},
+    // HDTV, progressive, YUV input
+    {0x92, 0x2E},
+    {0x93, 0x58},
+    // Porches/HSync width/Luma offset
+    {0x94, 0x28},
+    {0x95, 0x46},
+    {0x96, 0xDC},
+    {0x97, 0x00},
+    {0x98, 0x2C},
+    {0x99, 0x06},
+    {0x9A, 0x00},
+    {0x9B, 0x40},
+    // Colour matrix is bypassed, only the scaling is used
+    {0xA2, 0x00},
+    {0xA3, 0x00},
+    {0xA4, 0x00},
+    {0xA5, 0x00},
+    {0xA6, 0x00},
+    {0xA7, 0x00},
+    {0xA8, 0x9D},
+    {0xAA, 0xA5},
+    {0xAC, 0x9D},
+    {0xB2, 0x00},
+    {0xB3, 0x00},
+    // Horizontal start (370), active pixels (1280), vertical start (24), active lines (720)
+    {0xB8, 0x72},
+    {0xB9, 0x01},
+    {0xBA, 0x00},
+    {0xBB, 0x05},
+    {0xBC, 0x18},
+    {0xBD, 0x00},
+    {0xBE, 0xD0},
+    {0xBF, 0x02},
+};
+
+// Nothing uses this yet
+static const Register hdtv1080iRegisters[] = {
+    {0x0a, 0x10}, // Bridge bypass
+    {0x92, 0xBE}, // HDTV, interlaced, YUV input
+    // Porches/HSync width/Luma offset
+    {0x94, 0x2C},
+    {0x95, 0x2C},
+    {0x96, 0x58},
+    {0x97, 0x00},
+    {0x98, 0x6C},
+    {0x99, 0x08},
+    // Colour scaling
+    {0xA2, 0x36},
+    {0xA4, 0xB7},
+    {0xA6, 0x13},
+    {0xA8, 0x58},
+    {0xAA, 0x8A},
+    {0xAC, 0x4A},
+    // Horizontal start
+    {0xB8, 0xBE},
+};
+
+static void setRegisters(uint8_t* regs, const Register* values, int count) {
+    for (int i = 0; i < count; i++) {
+        regs[values[i].address] = values[i].value;
+    }
+}
+#define SET_REGISTERS(regs, values) setRegisters(regs, values, sizeof(values) / sizeof(values[0]))
+
+// The lowest byte goes first
+static void setRegister16(uint8_t* regs, uint8_t address, uint16_t value) {
+    regs[address]     = value;
+    regs[address + 1] = value >> 8;
+}
+
+static void setRegister32(uint8_t* regs, uint8_t address, uint32_t value) {
+    setRegister16(regs, address, value);
+    setRegister16(regs, address + 2, value >> 16);
+}
+
+static uint8_t* createRegisters(void) {
+    uint8_t* regs = malloc(FOCUS_REGISTER_COUNT);
+
+    memcpy(regs, focus_defaults, FOCUS_REGISTER_COUNT);
+    return regs;
+}
+
+// ----------------------------------------------------------------------------
+// The pixel clock is made in two steps:
+// - The NCO multiplies the reference clock by a fraction. HDTV doesn't need one.
+// - The PLL divides that by N, multiplies it by M and divides it by P
+
+#define REFERENCE_CLOCK 27000000 // Hz
+
+static void setNCO(uint8_t* regs, uint32_t numerator, uint32_t denominator) {
+    setRegister32(regs, 0x10, numerator);
+    setRegister32(regs, 0x14, denominator);
+}
+
+static void setPLL(uint8_t* regs, int m, int n, int p) {
+    setRegister16(regs, 0x18, m - 17);
+    setRegister16(regs, 0x1A, n - 1);
+    regs[0x1C] = p - 1;
+    regs[0x1D] = p - 1;
+}
+
+// The picture of the GPU has to take exactly as long as the one of the TV, so the clocks have the same ratio as the number
+// of pixels. Returns false if there is no setting for this pixel clock.
+static bool calculateClocks(uint8_t* regs, uint32_t gpuPixels, uint32_t tvPixels, int pixelClock) {
+    // The output clock can't be over 150 MHz. The lower P is, the more stable the PLL (theoretically)
+    for (int p = 4; p < 6; p++) {
+        const uint32_t denominator = tvPixels * p;
+        const int      ncoClock    = ((uint64_t)REFERENCE_CLOCK * gpuPixels + denominator / 2) / denominator;
+
+        for (int n = 2; n < 270; n++) {
+            const int inputClock = ncoClock / n;
+
+            if (inputClock < 100000 || inputClock > 1000000) { // The range of the PLL
+                continue;
+            }
+
+            const int m        = (pixelClock * p + inputClock / 2) / inputClock; // The closest one
+            const int pllClock = inputClock * m;
+            const int error    = pllClock / p - pixelClock;
+
+            if (pllClock >= 100000000 && pllClock <= 300000000 && error >= -1 && error <= 1) {
+                setNCO(regs, gpuPixels, denominator);
+                setPLL(regs, m, n, p);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// ----------------------------------------------------------------------------
+
+bool focus_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, void** encoder_regs) {
+    uint8_t* regs = createRegisters();
+
+    // Uncomment for HDTV 480p colour bars
+    // regs[0x0d] |= 0x02;
+
+    regs[0xa1]    = 0x04; // Turn on the HDTV clock, and turn off the SDTV one
+    setNCO(regs, 0, 0);
 
     switch (hdtv_mode) {
     case HDTV_480p:
-        /* PLL settings */
-        regs[0x10] = 0x00;
-        regs[0x11] = 0x00;
-        regs[0x12] = 0x00;
-        regs[0x13] = 0x00;
-        regs[0x14] = 0x00;
-        regs[0x15] = 0x00;
-        regs[0x16] = 0x00;
-        regs[0x17] = 0x00;
-        regs[0x18] = 0xD7;
-        regs[0x19] = 0x03;
-        regs[0x1A] = 0x7C;
-        regs[0x1B] = 0x00;
-        regs[0x1C] = 0x07;
-        regs[0x1D] = 0x07;
-        /* Porches/HSync width/Luma offset */
-        regs[0x94] = 0x3F;
-        regs[0x95] = 0x2D;
-        regs[0x96] = 0x3B;
-        regs[0x97] = 0x00;
-        regs[0x98] = 0x1B;
-        regs[0x99] = 0x03;
-        /* Colour scaling */
-        regs[0xA2] = 0x4D;
-        regs[0xA4] = 0x96;
-        regs[0xA6] = 0x1D;
-        regs[0xA8] = 0x58;
-        regs[0xAA] = 0x8A;
-        regs[0xAC] = 0x4A;
+        SET_REGISTERS(regs, hdtv480pRegisters);
+        setPLL(regs, 1000, 125, 8); // 27 MHz
         break;
     case HDTV_720p:
-        /* Retail BIOS values, as documented by the OXOS project
-         * (https://github.com/kooscode/oxos, GPLv2) */
-        regs[0x0a] = 0x00;
-        regs[0x0d] = 0x20;
-        /* PLL settings: 27 MHz * (0x118 + 17) / (0x1a + 1) / (3 + 1) = 74.25 MHz, NCO not used */
-        memset(&regs[0x10], 0x00, 8);
-        regs[0x18] = 0x18;
-        regs[0x19] = 0x41;
-        regs[0x1A] = 0x1A;
-        regs[0x1B] = 0x00;
-        regs[0x1C] = 0x03;
-        regs[0x1D] = 0x03;
-        /* HDTV, progressive, YUV input */
-        regs[0x92] = 0x2E;
-        regs[0x93] = 0x58;
-        /* Porches/HSync width/Luma offset */
-        regs[0x94] = 0x28;
-        regs[0x95] = 0x46;
-        regs[0x96] = 0xDC;
-        regs[0x97] = 0x00;
-        regs[0x98] = 0x2C;
-        regs[0x99] = 0x06;
-        regs[0x9A] = 0x00;
-        regs[0x9B] = 0x40;
-        /* Colour matrix is bypassed, only the scaling is used */
-        memset(&regs[0xA2], 0x00, 6);
-        regs[0xA8] = 0x9D;
-        regs[0xAA] = 0xA5;
-        regs[0xAC] = 0x9D;
-        regs[0xB2] = 0x00;
-        regs[0xB3] = 0x00;
-        /* Horizontal start (370), active pixels (1280), vertical start (24), active lines (720) */
-        regs[0xB8] = 0x72;
-        regs[0xB9] = 0x01;
-        regs[0xBA] = 0x00;
-        regs[0xBB] = 0x05;
-        regs[0xBC] = 0x18;
-        regs[0xBD] = 0x00;
-        regs[0xBE] = 0xD0;
-        regs[0xBF] = 0x02;
+        SET_REGISTERS(regs, hdtv720pRegisters);
+        setPLL(regs, 297, 27, 4); // 74.25 MHz
+        regs[0x19] |= 0x40;       // Straight from the reference clock, without the NCO
         break;
     case HDTV_1080i:
-        /* PLL settings */
-        regs[0x10] = 0x00;
-        regs[0x11] = 0x00;
-        regs[0x12] = 0x00;
-        regs[0x13] = 0x00;
-        regs[0x14] = 0x00;
-        regs[0x15] = 0x00;
-        regs[0x16] = 0x00;
-        regs[0x17] = 0x00;
-        regs[0x18] = 0x3B;
-        regs[0x19] = 0x04;
-        regs[0x1A] = 0xC7;
-        regs[0x1B] = 0x00;
-        regs[0x1C] = 0x01;
-        regs[0x1D] = 0x01;
-        /* Porches/HSync width/Luma offset */
-        regs[0x94] = 0x2C;
-        regs[0x95] = 0x2C;
-        regs[0x96] = 0x58;
-        regs[0x97] = 0x00;
-        regs[0x98] = 0x6C;
-        regs[0x99] = 0x08;
-        /* Colour scaling */
-        regs[0xA2] = 0x36;
-        regs[0xA4] = 0xB7;
-        regs[0xA6] = 0x13;
-        regs[0xA8] = 0x58;
-        regs[0xAA] = 0x8A;
-        regs[0xAC] = 0x4A;
-        /* Set mode to interlaced */
-        regs[0x92] |= 0x80;
+        SET_REGISTERS(regs, hdtv1080iRegisters);
+        setPLL(regs, 1100, 200, 2); // 74.25 MHz
         break;
     }
-
-    return 1;
+    *encoder_regs = regs;
+    return true;
 }
 
-int focus_calc_mode(xbox_video_mode* mode, struct riva_regs* riva_out) {
-    uint8_t            b;
+// The encoder makes the picture smaller or bigger, so that it fits in the part of the screen that the TV shows
+static void setScale(uint8_t* regs, int width, int gpuLines, int tvActivePixels, int tvLines) {
+    const int horizontalScale = 128 * (tvActivePixels - width) / width;
 
-    uint8_t*           regs;
-    int                tv_htotal, tv_vtotal, tv_vactive, tv_hactive;
-    int                vga_htotal, vga_vtotal;
-    int                vsc, hsc;
-    int32_t            dotclock;
-    focus_pll_settings pll_settings;
+    setRegister16(regs, 0x04, width + 64);
 
-    riva_out->encoder_regs = (void*)malloc(256 * sizeof(char));
-    regs                   = (uint8_t*)riva_out->encoder_regs;
-
-    memcpy(regs, focus_defaults, sizeof(focus_defaults));
-
-    /* Uncomment for SDTV colour bars */
-    // regs[0x45]=0x02;
-
-    switch (mode->tv_encoding) {
-    case TV_ENC_NTSC:
-        tv_vtotal  = 525;
-        tv_vactive = 480;
-        tv_hactive = 710;
-        tv_htotal  = 858;
-        regs[0x0d] &= ~0x01;
-        regs[0x40] = 0x21;
-        regs[0x41] = 0xF0;
-        regs[0x42] = 0x7C;
-        regs[0x43] = 0x1F;
-        regs[0x49] = 0x44;
-        regs[0x4a] = 0x76;
-        regs[0x4b] = 0x3B;
-        regs[0x4c] = 0x00;
-        regs[0x60] = 0x89;
-        regs[0x62] = 0x89;
-        regs[0x69] = 0x16;
-        regs[0x6C] = 0x20;
-        regs[0x74] = 0x04;
-        regs[0x75] = 0x10;
-        regs[0x80] = 0x67;
-        regs[0x81] = 0x21;
-        regs[0x82] = 0x0C;
-        regs[0x83] = 0x18;
-        regs[0x86] = 0x18;
-        regs[0x89] = 0x13;
-        regs[0x8A] = 0x13;
-        break;
-    case TV_ENC_PALBDGHI:
-        tv_vtotal  = 625;
-        tv_vactive = 576;
-        tv_hactive = 702;
-        tv_htotal  = 864;
-        break;
-    default:
-        /* Default to PAL */
-        tv_vtotal  = 625;
-        tv_vactive = 576;
-        tv_hactive = 702;
-        tv_htotal  = 864;
-        break;
+    // 65536 is the original size. That bit isn't in the register: it only has what comes after the point.
+    setRegister16(regs, 0x06, tvLines * 65536 / gpuLines);
+    if (tvLines > gpuLines) {
+        regs[0x38] = 0x82; // FIFO_LAT (FIFO latency), for making it bigger
     }
 
-    /* Video control  - set to RGB input*/
-    if (mode->av_type == AV_SCART_RGB || mode->av_type == AV_VGA_SOG || mode->av_type == AV_VGA) {
-        b          = (regs[0x92] &= ~0x04);
-        regs[0x92] = (b |= 0x01);
-        /* disable YUV matrix bypass */
-        regs[0x93] &= ~0x40;
+    // One register for making it smaller, and one for making it bigger
+    regs[0x08] = tvActivePixels > width ? 0 : horizontalScale;
+    regs[0x09] = tvActivePixels > width ? horizontalScale : 0;
+}
+
+static void setOutput(uint8_t* regs, xbox_av_type avType) {
+    if (avType == AV_SVIDEO || avType == AV_COMPOSITE) {
+        regs[0x47] |= 0x04; // COMP_YUV - set to 1 to output YUV
+        regs[0x92] = 0xC4;  // YUV input, SVIDEO/COMPOSITE
+        regs[0x93] |= 0x40; // YUV matrix bypass
     } else {
-        regs[0x92] |= 0x04;
-        /* enable YUV matrix bypass */
-        regs[0x93] |= 0x40;
+        regs[0x92] = 0xC1; // RGB input
+        regs[0x93] &= ~0x40;
     }
 
-    /* Colour scaling */
+    // Colour scaling
     regs[0xA2] = 0x4D;
     regs[0xA4] = 0x96;
     regs[0xA6] = 0x1D;
     regs[0xA8] = 0xA0;
     regs[0xAA] = 0xDB;
     regs[0xAC] = 0x7E;
-
-    switch (mode->av_type) {
-    case AV_SVIDEO:
-        /* COMP_YUV - set to 1 to output YUV */
-        regs[0x47] |= 0x04;
-        /* VID_MODE to 0 - SVIDEO/COMPOSITE */
-        regs[0x92] &= ~0x01;
-        break;
-    case AV_COMPOSITE:
-        regs[0x47] |= 0x04;
-        /* VID_MODE to 0 - SVIDEO/COMPOSITE */
-        regs[0x92] &= ~0x01;
-        break;
-    default:
-        /*Nothing as yet */
-        break;
-    }
-
-    tv_vactive = tv_vactive * (1.0f - mode->voc);
-    vga_vtotal = mode->yres * ((float)tv_vtotal / tv_vactive);
-    vga_htotal = mode->xres * 1.25f;
-    tv_hactive = tv_hactive * (1.0f - mode->hoc);
-
-    regs[0x04] = (mode->xres + 64) & 0xFF;
-    regs[0x05] = ((mode->xres + 64) >> 8) & 0xFF;
-
-    if (tv_vtotal > vga_vtotal) {
-        /* Upscaling */
-        vsc        = ((((float)tv_vtotal / (float)vga_vtotal) - 1) * 65536);
-        /* For upscaling, adjust FIFO_LAT (FIFO latency) */
-        regs[0x38] = 0x82;
-    } else {
-        /* Downscaling */
-        vsc = ((((float)tv_vtotal / (float)vga_vtotal)) * 65536);
-    }
-    regs[0x06] = (vsc) & 0xFF;
-    regs[0x07] = (vsc >> 8) & 0xFF;
-
-    hsc        = 128 * ((float)tv_hactive / (float)mode->xres - 1);
-    if (tv_hactive > mode->xres) {
-        /* Upscaling */
-        regs[0x08] = 0;
-        regs[0x09] = hsc & 0xFF;
-    } else /* Downscaling */
-    {
-        hsc        = 256 + hsc;
-        regs[0x08] = hsc & 0xFF;
-        regs[0x09] = 0;
-    }
-
-    // PLL calculations
-    if (mode->tv_encoding == TV_ENC_NTSC) {
-        dotclock = vga_htotal * vga_vtotal * 59.94;
-    } else {
-        dotclock = vga_htotal * vga_vtotal * 50;
-    }
-
-    pll_settings.dotclock   = dotclock;
-    pll_settings.vga_htotal = vga_htotal;
-    pll_settings.vga_vtotal = vga_vtotal;
-    pll_settings.tv_htotal  = tv_htotal;
-    pll_settings.tv_vtotal  = tv_vtotal;
-
-    if (focus_calc_pll_settings(&pll_settings, regs) == false) {
-        // Unable to calculate a valid PLL solution
-        return 1;
-    }
-
-    /* Guesswork */
-    riva_out->ext.vsyncstart = vga_vtotal * 0.95;
-    riva_out->ext.hsyncstart = vga_htotal * 0.95;
-
-    riva_out->ext.htotal     = vga_htotal - 1;
-    riva_out->ext.vtotal     = vga_vtotal - 1;
-
-    return 1;
 }
 
-static int focus_calc_pll_settings(focus_pll_settings* settings, uint8_t* regs) {
-    int     m, n;
-    int32_t dotclock = (*settings).dotclock;
-    int     pll_multiplier;
-    int32_t ncon, ncod;
+bool focus_calc_mode(const xbox_video_mode* mode, struct riva_regs* riva_out) {
+    const bool isNTSC         = mode->tv_encoding == TV_ENC_NTSC; // The rest is PAL
+    const int  tvPixels       = isNTSC ? 858 : 864;               // Per line
+    const int  tvLines        = isNTSC ? 525 : 625;
+    const int  tvActivePixels = (isNTSC ? 710 : 702) * (1.0 - mode->hoc);
+    const int  tvActiveLines  = (isNTSC ? 480 : 576) * (1.0 - mode->voc);
+    const int  gpuPixels      = mode->xres * 5 / 4;
+    const int  gpuLines       = mode->yres * tvLines / tvActiveLines;
+    const int  total          = gpuPixels * gpuLines;
+    const int  pixelClock     = isNTSC ? (uint64_t)total * 5994 / 100 : total * 50; // 59.94 or 50 Hz
+    uint8_t*   regs           = createRegisters();
 
-    ncon = (*settings).vga_htotal * (*settings).vga_vtotal;
+    // Uncomment for SDTV colour bars
+    // regs[0x45] = 0x02;
 
-    // Multipliers between 1 and 6 are the limit as output clock cant be >150MHz
-    // The lower the multiplier, the more stable the PLL (theoretically)
-    for (pll_multiplier = 4; pll_multiplier < 6; pll_multiplier++) {
-        int32_t nco_out_clk;
-        ncod        = (*settings).tv_htotal * (*settings).tv_vtotal * pll_multiplier;
-        // NCO output clock is the reference clock (27MHz) multiplied by
-        // the ncon/ncod fraction.
-        nco_out_clk = 27000000 * (ncon / (float)ncod);
-        for (n = 2; n < 270; ++n) {
-            // PLL input clock is NCO output clock divided by N
-            // Valid range is 100kHz to 1000kHz
-            int32_t pll_in_clk = nco_out_clk / n;
-
-            if (pll_in_clk >= 100000 && pll_in_clk <= 1000000) {
-                for (m = 2; m < 3000; ++m) {
-                    // PLL output clock is PLL input clock multiplied
-                    // by M. Valid range is 100MHz to 300MHz
-                    int32_t pll_out_clk = pll_in_clk * m;
-                    if (pll_out_clk >= 100000000 && pll_out_clk <= 300000000) {
-                        // Output clocks are PLL output clock divided by P.
-                        // Valid range is anything LESS than 150MHz, but
-                        // it must match the incoming pixel clock rate.
-                        int32_t output_clk = pll_out_clk / pll_multiplier;
-                        if (output_clk == dotclock || output_clk + 1 == dotclock || output_clk - 1 == dotclock) {
-                            // Got it - the pll is now correctly aligned
-                            // Set up the PLL registers
-                            regs[0x10] = (ncon) & 0xFF;
-                            regs[0x11] = (ncon >> 8) & 0xFF;
-                            regs[0x12] = (ncon >> 16) & 0xFF;
-                            regs[0x13] = (ncon >> 24) & 0xFF;
-                            regs[0x14] = (ncod) & 0xFF;
-                            regs[0x15] = (ncod >> 8) & 0xFF;
-                            regs[0x16] = (ncod >> 16) & 0xFF;
-                            regs[0x17] = (ncod >> 24) & 0xFF;
-
-                            regs[0x18] = (m - 17) & 0xFF;
-                            regs[0x19] = ((m - 17) >> 8) & 0xFF;
-                            regs[0x1A] = (n - 1) & 0xFF;
-                            regs[0x1B] = ((n - 1) >> 8) & 0xFF;
-                            regs[0x1C] = (pll_multiplier - 1) & 0xFF;
-                            regs[0x1D] = (pll_multiplier - 1) & 0xFF;
-                            return 1;
-                        }
-                    }
-                }
-            }
-        }
+    if (isNTSC) {
+        SET_REGISTERS(regs, ntscRegisters);
     }
-    // Seems no valid solution was possible
-    return 0;
+    setOutput(regs, mode->av_type);
+    setScale(regs, mode->xres, gpuLines, tvActivePixels, tvLines);
+    if (calculateClocks(regs, total, tvPixels * tvLines, pixelClock) == false) {
+        free(regs);
+        return false;
+    }
+    riva_out->encoder_regs   = regs;
+
+    // Guesswork: the sync starts just before 95%
+    riva_out->ext.vsyncstart = (gpuLines * 95 - 1) / 100;
+    riva_out->ext.hsyncstart = (gpuPixels * 95 - 1) / 100;
+    riva_out->ext.htotal     = gpuPixels - 1;
+    riva_out->ext.vtotal     = gpuLines - 1;
+    return true;
 }

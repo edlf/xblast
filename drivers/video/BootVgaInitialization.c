@@ -39,8 +39,6 @@
 #define CONEXANT_OUTPUT         0xC4
 #define CONEXANT_LEVELS         0xA8 // Of the output, also 0xAA and 0xAC. The picture is black when they are 0.
 
-#define FOCUS_REGISTER_COUNT 0xC4
-
 #define XCALIBUR_OUTPUT         0x00
 #define XCALIBUR_DACS           0x04
 #define XCALIBUR_REGISTER_COUNT 0x90
@@ -147,7 +145,7 @@ static bool prepareHDTV(xbox_hdtv_mode hdtvMode, GPUMode* gpuMode, struct riva_r
     case ENCODER_CONEXANT:
         return conexant_calc_hdtv_mode(hdtvMode, pll, &registers->encoder_regs);
     case ENCODER_FOCUS:
-        return focus_calc_hdtv_mode(hdtvMode, pll, &registers->encoder_regs);
+        return focus_calc_hdtv_mode(hdtvMode, &registers->encoder_regs);
     default:
         return xcalibur_calc_hdtv_mode(hdtvMode, pll, &registers->encoder_regs);
     }
