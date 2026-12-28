@@ -22,11 +22,8 @@
 
 
 typedef unsigned int   __u32;
-// typedef __u32 unsigned int;
 typedef unsigned short __u16;
-// typedef __u16 unsigned short;
 typedef unsigned char  __u8;
-// typedef __u8 unsigned char;
 
 typedef short          s16;
 
@@ -37,7 +34,6 @@ typedef int            atomic_t;
 typedef int            pid_t;
 
 typedef int            irqreturn_t;
-typedef unsigned long  kernel_ulong_t;
 
 typedef int            wait_queue_head_t;
 /*------------------------------------------------------------------------*/
@@ -111,26 +107,26 @@ struct completion {
 
 struct usb_device_id {
     /* which fields to match against? */
-    __u16          match_flags;
+    __u16         match_flags;
 
     /* Used for product specific matches; range is inclusive */
-    __u16          idVendor;
-    __u16          idProduct;
-    __u16          bcdDevice_lo;
-    __u16          bcdDevice_hi;
+    __u16         idVendor;
+    __u16         idProduct;
+    __u16         bcdDevice_lo;
+    __u16         bcdDevice_hi;
 
     /* Used for device class matches */
-    __u8           bDeviceClass;
-    __u8           bDeviceSubClass;
-    __u8           bDeviceProtocol;
+    __u8          bDeviceClass;
+    __u8          bDeviceSubClass;
+    __u8          bDeviceProtocol;
 
     /* Used for interface class matches */
-    __u8           bInterfaceClass;
-    __u8           bInterfaceSubClass;
-    __u8           bInterfaceProtocol;
+    __u8          bInterfaceClass;
+    __u8          bInterfaceSubClass;
+    __u8          bInterfaceProtocol;
 
     /* not matched against */
-    kernel_ulong_t driver_info;
+    unsigned long driver_info;
 };
 
 /* Some useful macros to use to create struct usb_device_id */
@@ -175,7 +171,7 @@ struct pci_device_id {
     __u32 vendor, device;       /* Vendor and device ID or PCI_ANY_ID*/
     __u32 subvendor, subdevice; /* Subsystem ID's or PCI_ANY_ID */
     __u32 class, class_mask;    /* (class,subclass,prog-if) triplet */
-    kernel_ulong_t driver_data; /* Data private to the driver */
+    unsigned long driver_data;  /* Data private to the driver */
 };
 
 /*------------------------------------------------------------------------*/
@@ -193,6 +189,7 @@ struct pci_device_id {
 #define GFP_NOIO             0
 #define SLAB_ATOMIC          0
 #define PCI_ANY_ID           (~0)
+#define PCI_CLASS_SERIAL_USB 0x0c03
 #define SIGKILL              9
 #define THIS_MODULE          0
 
@@ -355,7 +352,6 @@ static void __inline__ *my_pci_alloc_consistent(struct pci_dev *hwdev, size_t si
 
 #define DMA_TO_DEVICE   0
 #define DMA_FROM_DEVICE 0
-#define PCI_DMA_TODEVICE
 #define PCI_DMA_FROMDEVICE
 #define PCI_DMA_TODEVICE
 
@@ -490,9 +486,8 @@ void my_wait_for_completion(struct completion *);
 /* Stuff from kernel */
 /*------------------------------------------------------------------------*/
 
+#include "asm/bitops.h"
 #include "asm/errno.h"
-#include "linux/bitops.h"
-#include "linux/pci_ids.h"
 
 /*------------------------------------------------------------------------*/
 /* global variables */
@@ -657,5 +652,3 @@ void handle_irqs(int irq);
 void inc_jiffies(int);
 void init_wrapper(void);
 void do_all_timers(void);
-
-#define __KERNEL_DS 0x18

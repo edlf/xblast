@@ -61,7 +61,7 @@ TOPDIR  := $(shell /bin/pwd)
 SUBDIRS	= fs drivers lib boot menu $(LWIPFOLDER) xblast
 # NIC Drivers
 ETH_SUBDIRS = etherboot
-ETH_INCLUDE =  -I$(TOPDIR)/include/linux -I$(TOPDIR)/etherboot/include -I$(TOPDIR)/etherboot/arch/i386/include -I$(TOPDIR)
+ETH_INCLUDE =  -I$(TOPDIR)/etherboot/include -I$(TOPDIR)/etherboot/arch/i386/include -I$(TOPDIR)
 ETH_CFLAGS  =  -Os -march=pentium3 -m32 -Werror -Wreturn-type $(ETH_INCLUDE) -Wstrict-prototypes -fomit-frame-pointer -pipe -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -fno-zero-initialized-in-bss -fno-PIC -Wall
 
 ifeq ($(DEBUG), 1)

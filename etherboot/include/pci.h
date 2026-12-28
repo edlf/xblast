@@ -22,7 +22,6 @@
  * your option) any later version.
  */
 
-#include "pci_ids.h"
 
 #define PCI_COMMAND_IO          0x1   /* Enable response in I/O space */
 #define PCI_COMMAND_MEM         0x2   /* Enable response in mem space */
