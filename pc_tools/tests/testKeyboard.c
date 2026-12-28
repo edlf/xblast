@@ -104,14 +104,15 @@ static int isStatePressed(uint8_t state) {
     return state == pressedState;
 }
 
-#define OnScreenKeyboard            keyboardUnderTest
-#define cromwellLoop                pressNext
-#define UsbKeyBoardGetCharacter     nextTypedKey
-#define risefall_xpad_BUTTON        isPressed
-#define risefall_xpad_STATE         isStatePressed
-#define printk                      printKeyboard
-#define centerScreenPrintk(y, text) printKeyboard(text)
-#define xLCD                        keyboardLCD
+#define OnScreenKeyboard           keyboardUnderTest
+#define cromwellLoop               pressNext
+#define UsbKeyBoardGetCharacter    nextTypedKey
+#define risefall_xpad_BUTTON       isPressed
+#define risefall_xpad_STATE        isStatePressed
+#define printk                     printKeyboard
+#define centerScreenPrintk(y, ...) printKeyboard(__VA_ARGS__)
+#define centerPrintK(x, y, ...)    ((void)(x), (void)(y), printKeyboard(__VA_ARGS__))
+#define xLCD                       keyboardLCD
 #include "xblast/menu/misc/OnScreenKeyboard.c"
 
 static bool wasAccepted;
@@ -151,7 +152,7 @@ static void testFullKeyboard(void) {
     CHECK(gives(FULL_KEYBOARD, "1234567890", 8, ERASE ERASE ERASE "AB", "1234567A"));
 
     // From 1, around the edges
-    CHECK(gives(FULL_KEYBOARD, "", 20, UP SELECT_KEY DOWN SELECT_KEY, "U1"));
+    CHECK(gives(FULL_KEYBOARD, "", 20, UP SELECT_KEY DOWN SELECT_KEY, "Z1"));
     CHECK(gives(FULL_KEYBOARD, "", 20, LEFT SELECT_KEY RIGHT SELECT_KEY, "01"));
     CHECK(gives(FULL_KEYBOARD, "", 20, SHIFT SELECT_KEY SHIFT SELECT_KEY, "!1"));
 }

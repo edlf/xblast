@@ -37,6 +37,7 @@ static uint32_t inputTicks(uint16_t port) {
 #define BootIdeWriteMultiple ideWriteMultiple
 #define BootIdeFlushCache    ideFlushCache
 #define BootIdeStandby       ideStandby
+#define BootIdePark          idePark
 #include "drivers/ide/BootIde.c"
 
 static uint8_t written[256 * 512], readBack[2048];
@@ -74,6 +75,36 @@ static void testDetection(void) {
     CHECK(ideReadSector(0, readBack, 5, 0, 512) == 0); // The master is selected again
     CHECK(ideReadSector(1, readBack, 5, 0, 512) == 4);
     CHECK(ideReadSector(2, readBack, 5, 0, 512) == 1);
+}
+
+// XBlast has to start anyway, with the hard drive
+static void testBrokenDVDDrive(void) {
+    static const uint8_t hanging[] = {IDE_CMD_IDENTIFY, IDE_CMD_PACKET_IDENTIFY, IDE_CMD_ATAPI_PACKET};
+
+    startTest("IDE: a DVD drive that doesn't answer");
+    for (int i = 0; i < sizeof(hanging); i++) {
+        start();
+        drives[1].hangingCommand  = hanging[i];
+        const uint32_t startTicks = ticks;
+        BootIdeInit();
+        CHECK((ticks - startTicks) / 3580 >= 30000 && (ticks - startTicks) / 3580 < 33000);
+        CHECK(ideInfo[0].m_fDriveExists && ideReadSector(0, readBack, 5, 0, 512) == 0);
+        CHECK(ideInfo[1].m_fDriveExists == (hanging[i] == IDE_CMD_ATAPI_PACKET));
+    }
+
+    start();
+    drives[1].isAlwaysAsking  = true;
+    const uint32_t startTicks = ticks;
+    BootIdeInit();
+    CHECK((ticks - startTicks) / 3580 < 1000);
+    CHECK(ideInfo[1].m_fDriveExists && ideReadSector(0, readBack, 5, 0, 512) == 0);
+
+    // Without one it doesn't wait at all
+    start();
+    drives[1].exists            = false;
+    const uint32_t withoutDrive = ticks;
+    BootIdeInit();
+    CHECK((ticks - withoutDrive) / 3580 < 1000);
 }
 
 static void testSectors(void) {
@@ -157,6 +188,45 @@ static void testStandby(void) {
         CHECK(drives[0].lastCommand == hanging[i]);
         CHECK((ticks - startTicks) / 3580 >= 9900 && (ticks - startTicks) / 3580 < 11000);
     }
+}
+
+static void startWithUnload(uint16_t word84) {
+    start();
+    drives[0].identify[84] = word84;
+    BootIdeInit();
+}
+
+static void testPark(void) {
+    startTest("IDE: parked before the power is cut for a moment");
+    startWithUnload(0x6003);
+    drives[1].lastCommand = 0;
+    idePark();
+    CHECK(drives[0].flushCount == 1 && drives[0].unloadCount == 1 && drives[0].standbyCount == 0);
+    CHECK(drives[0].lastCommand == IDE_CMD_IDLE_IMMEDIATE); // After the flush
+    CHECK(drives[1].lastCommand == 0);
+
+    // Still stopped to turn the power off
+    startWithUnload(0x6003);
+    ideStandby();
+    CHECK(drives[0].flushCount == 1 && drives[0].unloadCount == 0 && drives[0].standbyCount == 1);
+
+    // Drives that can't do it are stopped, also if what they say isn't valid
+    for (int i = 0; i < 3; i++) {
+        static const uint16_t words[] = {0x4003, 0x2003, 0xFFFF};
+        startWithUnload(words[i]);
+        idePark();
+        CHECK(drives[0].flushCount == 1 && drives[0].unloadCount == 0 && drives[0].standbyCount == 1);
+    }
+
+    // And if it fails or is refused
+    startWithUnload(0x6003);
+    drives[0].isUnloadFailing = true;
+    idePark();
+    CHECK(drives[0].unloadCount == 1 && drives[0].standbyCount == 1);
+    startWithUnload(0x6003);
+    drives[0].refusedCommand = IDE_CMD_IDLE_IMMEDIATE;
+    idePark();
+    CHECK(drives[0].unloadCount == 0 && drives[0].standbyCount == 1);
 }
 
 static void testErrors(void) {
@@ -245,8 +315,10 @@ static void testDVD(void) {
 
 void testIde(void) {
     testDetection();
+    testBrokenDVDDrive();
     testSectors();
     testStandby();
+    testPark();
     testErrors();
     testPasswords();
     testSMART();

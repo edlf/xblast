@@ -165,18 +165,29 @@ volatile uint32_t  VIDEO_ATTR;
 volatile uint32_t  VIDEO_CURSOR_POSX, VIDEO_CURSOR_POSY, VIDEO_LEFT_MARGIN;
 volatile VideoMode vmode = {.width = 640, .height = 480};
 
-int                __wrap_printk(const char* format, ...) {
+const char*        watchedText;
+uint32_t           watchedLeft, watchedTop;
+
+static void        printText(const char* text) {
+    if (watchedText != NULL && strstr(text, watchedText) != NULL) {
+        watchedLeft = VIDEO_CURSOR_POSX;
+        watchedTop  = VIDEO_CURSOR_POSY;
+    }
+    append(screen, sizeof(screen), text);
+    for (const char* line = text; (line = strchr(line, '\n')) != NULL; line++) {
+        VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
+        VIDEO_CURSOR_POSY += text[0] == '\2' ? 32 : 16; // Big or small characters
+    }
+}
+
+int __wrap_printk(const char* format, ...) {
     char    text[1024];
     va_list args;
 
     va_start(args, format);
     vsprintf(text, format, args);
     va_end(args);
-    append(screen, sizeof(screen), text);
-    for (const char* line = text; (line = strchr(line, '\n')) != NULL; line++) {
-        VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
-        VIDEO_CURSOR_POSY += text[0] == '\2' ? 32 : 16; // Big or small characters
-    }
+    printText(text);
     return 0;
 }
 
@@ -282,7 +293,7 @@ void      BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, ui
 }
 
 void BootVideoChunkedPrint(const char* szBuffer) {
-    append(screen, sizeof(screen), szBuffer);
+    printText(szBuffer);
 }
 
 uint32_t BootVideoGetStringTotalWidth(const char* text) {

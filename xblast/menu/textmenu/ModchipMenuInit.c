@@ -35,6 +35,8 @@ static TEXTMENU* newBootSettingsMenu(void) {
     TEXTMENU* menuPtr = newTextMenu("Boot settings");
     char      value[20];
 
+    menuPtr->hasValueColumn = true;
+
     if (canEditModchipSettings() == false) {
         if (canForceTSOPBank()) {
             addForcedBank(menuPtr);
@@ -76,8 +78,9 @@ void BootSettingsMenuDynamic(void* unused) {
 }
 
 static TEXTMENU* newTSOPMenu(void) {
-    TEXTMENU* menuPtr = newTextMenu("TSOP");
+    TEXTMENU* menuPtr       = newTextMenu("TSOP");
 
+    menuPtr->hasValueColumn = true;
     addMenuToggle(menuPtr, "Control Xbox TSOP : ", LPCmodSettings.OSsettings.TSOPcontrol, toggleTSOPcontrol);
     addTSOPhide(menuPtr);
     if (canForceTSOPBank()) {

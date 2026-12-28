@@ -3,6 +3,7 @@
 #include "USBDrives.h"
 #include "BootVideo.h"
 #include "MenuActions.h"
+#include "ScrollBar.h"
 #include "drivers/usb/core/errno.h"
 #include "lib/cromwell/cromString.h"
 #include "statusMessages.h"
@@ -16,7 +17,7 @@ void addUSBDrives(TEXTMENU* menu, void (*open)(void* drive)) {
             char        caption[MENUCAPTIONSIZE + 1] = "", text[160];
 
             snprintf(text, sizeof(text), "usb%d:%s%s", i, name[0] != '\0' ? " " : "", name);
-            setFittingCaption(caption, text, PAGE_MARGIN);
+            setFittingCaption(caption, text, MENU_INDENT);
             addMenuItemWithValue(menu, caption, open, i);
         }
     }

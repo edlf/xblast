@@ -8,21 +8,29 @@ Not released yet
 -(XBE)Added "Exit XBlast"
 -Added support for USB keyboards and the DVD remote
 -Text can be typed with a USB keyboard
+-The on-screen keyboard is QWERTY
 -Added editing of the serial number, HDD key and online key in the EEPROM
 -Fixed the EEPROM checksum after editing the MAC address
 -(XBE)The file is compressed, a lot smaller
--Reorganized the menus: boot settings, drives, EEPROM, scripts and diagnostics each have their own
+-Reorganized the menus: boot settings, drives, scripts and diagnostics each have their own. EEPROM is in diagnostics
+-Renamed "Eject CD" and "Inject CD" to "Open tray" and "Close tray"
 -Boot settings and the boot and bank script settings are hidden when they can't be used
 -Pressing left on "Eject button boot" goes to the previous bank
 -Holding up or down scrolls through menus
+-Borders around the lists of files, and a title for the file explorer
+-The values of the video, network, LCD and boot settings are in a column
+-The DVD and game regions are in "Video/Region settings"
+-Titles, menus and the other pages are in the center of the screen, in all video modes
 -Added 720p, fixed a crash with 480p and fixed colors, including with digital HDMI mods
 -New font and icons
 -Show the CPUID, the platform and the microcode revision of the CPU in the info menu
 -Added microcode updates for Tualatin CPUs
+-The S.M.A.R.T. status is shown with the values, in a table that uses the whole height of the screen
 -HDD info shows the cable, the sector size and if the drive is IDE or SATA
 -Hold only Start to confirm flashing
 -Don't erase the other banks of a flash chip that can only be erased completely
--The hard drive is stopped before the power is turned off, also for a reboot that isn't fast
+-The hard drive is stopped before the power is turned off. For a reboot it only parks its heads if it can, stopping it takes several seconds
+-Starts even if a DVD drive or a hard drive stops answering, after 31 seconds
 -Lock drives only after the new HDD key is in the EEPROM
 -Fixed several FATX bugs
 -Fixed DHCP crash

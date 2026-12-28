@@ -23,6 +23,7 @@ TEXTMENU* LCDMenuInit(void) {
     TEXTMENU* menuPtr = newTextMenu("LCD settings");
     char      value[20];
 
+    menuPtr->hasValueColumn = true;
     addMenuToggle(menuPtr, "Enable LCD : ", LPCmodSettings.LCDsettings.enable5V, LCDToggleEN5V);
     addMenuSetting(menuPtr, "LCD type : ", getLCDTypeText(), LCDChangeLCDType, LCDChangeLCDType, LCDChangeLCDType);
 

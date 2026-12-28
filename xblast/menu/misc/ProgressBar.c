@@ -6,7 +6,7 @@
 
 // Where the bar ends on the screen
 static int getEnd(int value, int maxVal) {
-    return ((vmode.width - 155) >> 2) * value / maxVal * 4 + 50;
+    return ((vmode.width - 105) >> 2) * value / maxVal * 4 + 50;
 }
 
 void DisplayProgressBar(int currentVal, int maxVal, uint32_t color) {
@@ -23,7 +23,7 @@ void DisplayTwoColorProgressBar(int doneVal, int currentVal, int maxVal, uint32_
 
     w       = vmode.width;
     h       = vmode.height;
-    l       = w - 100;
+    l       = w - 50;
     y       = h - 100;
     m       = getEnd(currentVal, maxVal);
     doneEnd = getEnd(doneVal, maxVal);

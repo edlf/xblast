@@ -20,13 +20,16 @@ typedef struct {
     int      failingReads;    // The next ones that don't send their data
     int      failingWrites;   // The next blocks of data that can't be written
     bool     needsAttention;  // ATAPI: fails until it gets REQUEST SENSE
+    bool     isAlwaysAsking;  // ATAPI: REQUEST SENSE doesn't help
     bool     isFailing;       // What SMART RETURN STATUS says
-    uint8_t  hangingCommand;  // Stays busy forever after this one, if not 0
+    bool     isUnloadFailing;
+    uint8_t  hangingCommand; // Stays busy forever after this one, if not 0
 
     // What it received
     uint8_t  transferMode;
     int      flushCount;
     int      standbyCount;
+    int      unloadCount;
     uint64_t lastSector; // Of the last read or write command
     uint32_t lastCount;
     uint8_t  lastCommand;

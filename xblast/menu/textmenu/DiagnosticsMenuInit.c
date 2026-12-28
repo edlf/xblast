@@ -12,6 +12,7 @@ TEXTMENU* DiagnosticsMenuInit(void) {
     addMenuItem(menuPtr, "Full RAM test (needs reboot)", showFullRamTest, NULL);
     addMenuItem(menuPtr, "128MB RAM test", showMemTest, NULL);
     addMenuItem(menuPtr, "256MB RAM test", showMemTest256, NULL);
+    addChildMenu(menuPtr, "EEPROM", EepromMenuInit());
 #ifdef DEV_FEATURES
     addChildMenu(menuPtr, "Developer tools", DeveloperMenuInit());
 #endif

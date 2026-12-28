@@ -29,8 +29,9 @@ static void     outputDword(uint16_t port, uint32_t value);
 #define getMotherboardRevision() revision
 #define canPowerDown()           (isFlashing == false)
 #define BootIdeStandby()         (isDriveStopped = true)
+#define BootIdePark()            (isDriveParked = true)
 static XboxMotherboardRevision revision;
-static bool                    isFlashing, isDriveStopped;
+static bool                    isFlashing, isDriveStopped, isDriveParked;
 #include "drivers/pci/BootInterrupts.c"
 #include "drivers/pci/i2cio.c"
 #include "drivers/pci/pci.c"
@@ -100,6 +101,10 @@ static void transfer(uint8_t command) {
         memcpy(bus.lastWrite, bus.data, 4);
     }
     if (bus.address == SMC_ADDRESS << 1 && bus.reg == SMC_REG_RESPONSE && bus.data[0] == SMC_RESPONSE_POWER_OFF_READY) {
+        __builtin_longjmp(bus.powerOff, 1);
+    }
+    if (isRead == false && bus.address == SMC_ADDRESS << 1 && bus.reg == SMC_REG_POWER) {
+        bus.registers[SMC_REG_POWER] = bus.data[0];
         __builtin_longjmp(bus.powerOff, 1);
     }
     if (bus.smcVersion[0] != '\0' && bus.address >> 1 == SMC_ADDRESS && bus.reg == SMC_REG_VERSION) {
@@ -347,6 +352,26 @@ static void testPowerButton(void) {
     CHECK(isDriveStopped);
 }
 
+static bool isPowerCutBy(void (*function)(void), uint8_t value) {
+    isDriveStopped = isDriveParked = false;
+    if (__builtin_setjmp(bus.powerOff)) {
+        return bus.registers[SMC_REG_POWER] == value;
+    }
+    function();
+    return false;
+}
+
+static void testReboot(void) {
+    startTest("I2C: reboot and power off");
+    start();
+    isFlashing = true;
+    CHECK(isPowerCutBy(I2CRebootSlow, SMC_POWER_CYCLE) == false && isDriveParked == false);
+    isFlashing = false;
+    CHECK(isPowerCutBy(I2CRebootSlow, SMC_POWER_CYCLE) && isDriveParked && isDriveStopped == false); // Stopping it is slow
+    CHECK(isPowerCutBy(I2CRebootQuick, SMC_POWER_RESET) && isDriveParked == false && isDriveStopped == false);
+    CHECK(isPowerCutBy(I2CPowerOff, SMC_POWER_OFF) && isDriveStopped);
+}
+
 static void testTrayEvents(void) {
     startTest("I2C: tray events");
     start();
@@ -382,6 +407,7 @@ void testBus(void) {
     testMotherboardRevision();
     testSMC();
     testPowerButton();
+    testReboot();
     testTrayEvents();
     testPci();
 }

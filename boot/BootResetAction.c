@@ -61,35 +61,39 @@ static void checkXeniumBanks(void) {
     memcpy((void*)FB_START, videosavepage, FB_SIZE);
 }
 
+// Prints two parts of a line that's in the center, each in its own color
+static void printCentered(const char* first, uint32_t firstColor, const char* second, uint32_t secondColor) {
+    VIDEO_CURSOR_POSX = (vmode.width - BootVideoGetStringTotalWidth(first) - BootVideoGetStringTotalWidth(second)) / 2;
+    VIDEO_ATTR        = firstColor;
+    printk("%s", first);
+    VIDEO_ATTR = secondColor;
+    printk("%s\n", second);
+}
+
 static void printMainMenuHeader(void) {
+    char first[100], second[100];
+
     ClearScreen();
 
     VIDEO_LEFT_MARGIN = MAIN_MENU_MARGIN;
-    VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
-    VIDEO_CURSOR_POSY = vmode.ymargin;
-    printk("\n\n\2" PROG_NAME " (%s) v" VERSION " Mod\n\n\2", isXBE() ? "XBE" : "ROM");
+    centerScreenPrintk(vmode.ymargin + 32, "\2" PROG_NAME " (%s) v" VERSION " Mod", isXBE() ? "XBE" : "ROM");
 
-    VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
     VIDEO_CURSOR_POSY = vmode.ymargin + 64;
-    VIDEO_ATTR        = COLOR_GREEN;
 #ifdef DEV_FEATURES
-    printk("Modchip: %s    fHasHardware: 0x%04x   fSpecialEdition: %02x\n", getModchipName(), fHasHardware, fSpecialEdition);
-    VIDEO_ATTR                    = COLOR_GRAY;
     const OBJECT_FLASH* bootFlash = NULL;
+
+    sprintf(first, "Modchip: %s    fHasHardware: 0x%04x   fSpecialEdition: %02x", getModchipName(), fHasHardware, fSpecialEdition);
+    printCentered(first, COLOR_GREEN, "", COLOR_GREEN);
     Flash_ReadDeviceInfo(&bootFlash);
-    printk("THIS IS A WIP BUILD, flash manID= %x  devID= %x\n", bootFlash->flashType.m_bManufacturerId, bootFlash->flashType.m_bDeviceId);
+    sprintf(first, "THIS IS A WIP BUILD, flash manID= %x  devID= %x", bootFlash->flashType.m_bManufacturerId, bootFlash->flashType.m_bDeviceId);
+    printCentered(first, COLOR_GRAY, "", COLOR_GRAY);
 #else
-    printk("Modchip: ");
-    if (fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION) {
-        VIDEO_ATTR = COLOR_YELLOW;
-    }
-    printk("%s\n", getModchipName());
+    printCentered("Modchip: ", COLOR_GREEN, getModchipName(), fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION ? COLOR_YELLOW : COLOR_GREEN);
 #endif
 
-    VIDEO_ATTR = COLOR_GREEN;
-    printk("Xbox revision: %s ", getMotherboardRevisionString());
-    VIDEO_ATTR = xbox_ram > 64 ? COLOR_GREEN : COLOR_ORANGE;
-    printk("  CPU: %uMHz   RAM: %dMiB\n", getCPUSPeedInMHz(), xbox_ram);
+    sprintf(first, "Xbox revision: %s ", getMotherboardRevisionString());
+    sprintf(second, "  CPU: %uMHz   RAM: %dMiB", getCPUSPeedInMHz(), xbox_ram);
+    printCentered(first, COLOR_GREEN, second, xbox_ram > 64 ? COLOR_GREEN : COLOR_ORANGE);
 
     VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
     VIDEO_ATTR        = COLOR_WHITE;

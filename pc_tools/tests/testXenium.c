@@ -289,10 +289,10 @@ static void testXeniumMenus(void) {
     CHECK(contains(menusShown, "Quickboot : ;Power button boot : ;Eject button boot : ;Hide TSOP boot icon : ;TSOP BIOS name;Reset all settings;"));
 
     // Settings can't be saved in a user bank
-    SELECT("EEPROM", ResetDrawChildTextMenu(TextMenuInit()));
+    SELECT("Diagnostics|EEPROM", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "Save EEPROM to modchip;"));
     startXenium(3, false);
-    SELECT("EEPROM", ResetDrawChildTextMenu(TextMenuInit()));
+    SELECT("Diagnostics|EEPROM", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "Boot settings") == false);
     CHECK(contains(menusShown, "<EEPROM>Edit EEPROM content;"));
     SELECT("Scripts", ResetDrawChildTextMenu(TextMenuInit()));
@@ -337,7 +337,7 @@ static void testScreen(void) {
     currentFlashBank = FlashBank_Xenium256Bank2;
     clearScreen();
     __real_FlashFileFromBuffer(image, 256 * KB, true);
-    CHECK(contains(screen, "Confirm flash 256KB bank 2?") && contains(screen, "Flashing successful!!!"));
+    CHECK(contains(screen, "Confirm flash 256KB bank 2?") && contains(screen, "Flashing successful"));
     CHECK(memcmp(&flashMemory[0x040000], image, 256 * KB) == 0 && isOnlyChange(0x040000, 256 * KB));
 
     memcpy(before, flashMemory, sizeof(before));
@@ -580,14 +580,14 @@ static void testErase(void) {
         fillBlocks("ABCD");
         XeniumBanks_scan();
         eraseFromMenu(banks[i].bank);
-        CHECK(contains(screen, "Erasing successful!!!") && contains(screen, "Flashing") == false);
+        CHECK(contains(screen, "Erasing successful") && contains(screen, "Flashing") == false);
         CHECK(isErased(banks[i].start, banks[i].size) && isOnlyChange(banks[i].start, banks[i].size));
         CHECK(XeniumBanks_hasBIOS(banks[i].bank) == false);
 
         // Nothing left to erase
         flashEraseCount = 0;
         eraseFromMenu(banks[i].bank);
-        CHECK(contains(screen, "Erasing successful!!!") && flashEraseCount == 0 && isOnlyChange(0, 0));
+        CHECK(contains(screen, "Erasing successful") && flashEraseCount == 0 && isOnlyChange(0, 0));
     }
 
     static const struct {
@@ -1038,7 +1038,7 @@ static void testPrometheOSSave(void) {
     clearScreen();
     currentFlashBank = FlashBank_Xenium256Bank1;
     __real_FlashFileFromBuffer(image, 256 * KB, true);
-    CHECK(contains(screen, "Flashing successful!!!") && contains(screen, "Unable to update the list of PrometheOS."));
+    CHECK(contains(screen, "Flashing successful") && contains(screen, "Unable to update the list of PrometheOS."));
     CHECK(isBankAndListChange(0, 256 * KB) && xeniumBank == 1);
 
     startXenium(1, false);
@@ -1054,7 +1054,7 @@ static void testPrometheOSSave(void) {
     clearScreen();
     memcpy(before, flashMemory, sizeof(before));
     SELECT("E:|[XBlast]|[bios]|256_1_1.bin", flashFromHDD(NULL));
-    CHECK(contains(screen, "Flashing successful!!!") && contains(screen, "Unable") == false);
+    CHECK(contains(screen, "Flashing successful") && contains(screen, "Unable") == false);
     CHECK(isNamed(FlashBank_Xenium512Bank2, "256_1_1") && isListValid(&listFormats[3], "1120"));
     __real_FlashFileFromBuffer(image, 256 * KB, true); // Without a file, as from the network
     CHECK(isNamed(FlashBank_Xenium512Bank2, "BIOS"));

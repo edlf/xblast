@@ -30,6 +30,8 @@ extern char        screen[16384];       // All the text since clearScreen()
 extern char        progressBar[100][8]; // The colors each percent had, by their first letter
 extern Rectangle   scrollThumb;         // What moves on the last scroll bar that was drawn
 extern uint32_t    scrollBarsDrawn;
+extern const char* watchedText; // Where the last line that has it was drawn
+extern uint32_t    watchedLeft, watchedTop;
 extern uint32_t    loopTime;          // In ms, how long each cromwellLoop() takes
 extern char        menusShown[16384]; // "<Title>entry;entry;" for each menu
 extern uint8_t     lastScript[65536];

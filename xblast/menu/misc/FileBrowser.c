@@ -118,7 +118,6 @@ static void browseFolder(const DirEntry* folder) {
     TEXTMENUITEM* items;
     DirEntry *    entries, *shown;
     int           count, kept = 0, first = 0;
-    uint32_t      indent = PAGE_MARGIN;
     char          name[DIRENTRY_NAME_MAX + 3];
 
     if (isDiscStillThere() == false) {
@@ -166,7 +165,8 @@ static void browseFolder(const DirEntry* folder) {
     memset(&menu, 0, sizeof(menu));
     menu.firstMenuItem = items;
     menu.visibleCount  = getFittingItemCount();
-    setFittingCaption(menu.szCaption, browsedPath, TITLE_LEFT);
+    menu.hasBorder     = true;
+    setFittingCaption(menu.szCaption, browsedPath, TITLE_INDENT);
 
     if (browsedType == NULL) {
         if (browsedPath[strlen(browsedPath) - 1] == '\\') {
@@ -182,14 +182,11 @@ static void browseFolder(const DirEntry* folder) {
         }
     }
 
-    if (first + kept > menu.visibleCount) {
-        indent += SCROLL_BAR_MARGIN + SCROLL_BAR_WIDTH + SCROLL_BAR_GAP;
-    }
     for (int i = 0; i < kept; i++) {
         TEXTMENUITEM* item = &items[first + i];
 
         sprintf(name, shown[i].isDirectory ? "[%s]" : "%s", shown[i].name);
-        setFittingCaption(item->szCaption, name, indent);
+        setFittingCaption(item->szCaption, name, MENU_INDENT);
         item->functionPtr     = shown[i].isDirectory ? openFolder : openFile;
         item->functionDataPtr = &shown[i];
     }

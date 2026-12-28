@@ -234,6 +234,19 @@ static uint32_t drawText(uint32_t x, uint32_t row, uint32_t color, const char* t
     return x;
 }
 
+static uint32_t getTextWidth(const char* text) {
+    uint32_t width = 0;
+
+    for (; *text; text++) {
+        width += *text < FONT_FIRST_CHAR || *text > FONT_LAST_CHAR ? SPACE_WIDTH : fontGlyphs[*text - FONT_FIRST_CHAR].width;
+    }
+    return width;
+}
+
+static void drawCentered(uint32_t row, uint32_t color, const char* text) {
+    drawText((state.params.fbWidth - getTextWidth(text)) / 2, row, color, text);
+}
+
 static uint32_t drawNumber(uint32_t x, uint32_t row, uint32_t color, uint32_t value) {
     char     text[11];
     uint32_t i = sizeof(text) - 1;
@@ -351,8 +364,8 @@ static void drawBar(uint32_t done, uint32_t total) {
 
 static void drawScreen(void) {
     fillRect(0, 0, state.params.fbWidth, state.params.fbHeight, COLOR_BACKGROUND);
-    drawText(leftX(), ROW_TITLE, COLOR_TITLE, "XBlast OS full RAM test");
-    drawText(leftX(), ROW_BUTTONS, COLOR_TEXT, "Runs until stopped. Eject: reboot     Power: turn off");
+    drawCentered(ROW_TITLE, COLOR_TITLE, "XBlast OS full RAM test");
+    drawCentered(ROW_BUTTONS, COLOR_TEXT, "Runs until stopped. Eject: reboot     Power: turn off");
     state.shownStep = UINT32_MAX;
     state.shownBar  = 0;
     drawStatus();

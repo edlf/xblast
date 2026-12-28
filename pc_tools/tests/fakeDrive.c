@@ -11,21 +11,21 @@
 
 #define ERROR_ABORTED 0x04
 
-FakeDrive       drives[2];
+FakeDrive               drives[2];
 
 // The registers are shared by both drives. Each of these four remembers two values, for 48 bits commands.
-static uint8_t  sectorCount[2], lbaLow[2], lbaMid[2], lbaHigh[2]; // 0 is the last one that was written
-static uint8_t  feature, device, status, error;
-static int      busyReads;
-static bool     isHanging;
+static uint8_t          sectorCount[2], lbaLow[2], lbaMid[2], lbaHigh[2]; // 0 is the last one that was written
+static uint8_t          feature, device, status, error;
+static int              busyReads;
+static const FakeDrive* hangingDrive;
 
 // Data being sent or received, a block at a time
-static uint8_t  command;
-static uint8_t  data[256 * 512];
-static uint32_t dataSize, dataPosition, blockSize;
-static bool     isReceiving;
+static uint8_t          command;
+static uint8_t          data[256 * 512];
+static uint32_t         dataSize, dataPosition, blockSize;
+static bool             isReceiving;
 
-static uint16_t word(const char* text, int index) {
+static uint16_t         word(const char* text, int index) {
     return (text[index * 2] << 8) | text[index * 2 + 1];
 }
 
@@ -36,7 +36,7 @@ void resetDrives(void) {
     feature = device = error = 0;
     status                   = STATUS_READY;
     busyReads                = 0;
-    isHanging                = false;
+    hangingDrive             = NULL;
     dataSize = dataPosition = 0;
 
     for (int i = 0; i < 2; i++) {
@@ -164,7 +164,7 @@ static void runCommand(FakeDrive* drive) {
     dataSize = dataPosition = 0;
 
     if (drive->hangingCommand && command == drive->hangingCommand) {
-        isHanging = true;
+        hangingDrive = drive;
         return;
     }
     if (command == drive->refusedCommand) {
@@ -223,6 +223,12 @@ static void runCommand(FakeDrive* drive) {
     case 0xE0:
         drive->standbyCount++;
         break;
+    case 0xE1:
+        if (feature == 0x44 && lbaLow[0] == 0x4C && lbaMid[0] == 0x4E && lbaHigh[0] == 0x55 && (drive->identify[84] & 0x2000)) {
+            drive->unloadCount++;
+            lbaLow[0] = drive->isUnloadFailing ? 0x4C : 0xC4;
+        }
+        break;
     case 0xE7:
     case 0xEA:
         drive->flushCount++;
@@ -260,7 +266,7 @@ static void runPacket(FakeDrive* drive) {
     if (data[0] == 0x03) { // REQUEST SENSE
         memset(data, 0, 18);
         data[2]               = drive->needsAttention ? 6 : 0;
-        drive->needsAttention = false;
+        drive->needsAttention = drive->isAlwaysAsking;
         startData(18, 18, false);
     } else if (drive->needsAttention) {
         fail();
@@ -356,7 +362,7 @@ uint8_t fakeInputByte(uint16_t port) {
         return device;
     case 0x1F7:
     case 0x3F6:
-        if (isHanging) {
+        if (hangingDrive == getSelected()) {
             return STATUS_BUSY;
         }
         if (busyReads > 0) {
@@ -413,7 +419,7 @@ void fakeOutputByte(uint16_t port, uint8_t value) {
         break;
     case 0x1F7:
         if (getSelected()->exists) {
-            CHECK(busyReads == 0 && isHanging == false); // It isn't ready for a command
+            CHECK(busyReads == 0 && hangingDrive != getSelected()); // It isn't ready for a command
             command = value;
             runCommand(getSelected());
         }

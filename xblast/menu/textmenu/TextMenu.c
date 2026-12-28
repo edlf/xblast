@@ -22,6 +22,13 @@
 #define BOTTOM_MARGIN 63 // Has the number of uncommitted changes
 #define LINE_HEIGHT   32 // Of big characters
 
+#define SMALL_LINE_HEIGHT 16
+#define TABLE_LINE_HEIGHT 4  // The line under the column titles, with the space under it
+#define TABLE_BOTTOM      40 // Under the table
+#define MAX_ROW_HEIGHT    32
+#define STATUS_TOP        (TITLE_TOP + TITLE_HEIGHT - 12)
+#define STATUS_HEIGHT     24 // With the space under it
+
 int         breakOutOfMenu = 0;
 
 static void TextMenuAddItem(TEXTMENU* menu, TEXTMENUITEM* newMenuItem) {
@@ -128,7 +135,7 @@ static bool fitsScreen(const char* caption, uint32_t maxWidth) {
 }
 
 void setFittingCaption(char* caption, const char* text, uint32_t indent) {
-    const uint32_t maxWidth = vmode.width - 2 * vmode.xmargin - indent;
+    const uint32_t maxWidth = vmode.width - indent;
     char           clean[FITTING_CAPTION_MAX], shortened[FITTING_CAPTION_MAX + 4];
     uint32_t       length;
 
@@ -176,7 +183,7 @@ static void drawTableRow(const TEXTMENU* menu, const char* text) {
     }
 
     VIDEO_CURSOR_POSX = vmode.xmargin + PAGE_MARGIN;
-    VIDEO_CURSOR_POSY = posY + 16;
+    VIDEO_CURSOR_POSY = posY + SMALL_LINE_HEIGHT;
 }
 
 // Column titles with a line under them
@@ -188,17 +195,36 @@ static void drawTableHeader(const TEXTMENU* menu) {
 
     // 2 lines thick so it doesn't flicker on interlaced TVs
     BootVideoFillRectangle(left, VIDEO_CURSOR_POSY, menu->tableWidth, 2, COLOR_GRAY);
-    VIDEO_CURSOR_POSY += 4;
+    VIDEO_CURSOR_POSY += TABLE_LINE_HEIGHT;
+}
+
+static void drawTableStatus(const TEXTMENU* menu) {
+    VIDEO_ATTR = menu->statusColor;
+    centerScreenPrintk(STATUS_TOP, "%s", menu->status);
+    VIDEO_CURSOR_POSY = STATUS_TOP + STATUS_HEIGHT;
+}
+
+void fillScreenWithTable(TEXTMENU* menu) {
+    const uint32_t top    = (menu->status != NULL ? STATUS_TOP + STATUS_HEIGHT : TITLE_TOP + TITLE_HEIGHT) + SMALL_LINE_HEIGHT + TABLE_LINE_HEIGHT;
+    const uint32_t height = vmode.height - TABLE_BOTTOM - top;
+    uint32_t       count  = 0;
+
+    for (const TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
+        count++;
+    }
+    menu->visibleCount = height / SMALL_LINE_HEIGHT;
+    menu->rowHeight    = SMALL_LINE_HEIGHT;
+    if (count > 0 && count < menu->visibleCount) {
+        menu->rowHeight = height / count < MAX_ROW_HEIGHT ? height / count : MAX_ROW_HEIGHT;
+    }
 }
 
 static void drawUncommittedChanges(void) {
     const uint8_t count = countUncommittedChanges();
 
     if (count > 0) {
-        VIDEO_CURSOR_POSY = vmode.height - 30;
-        VIDEO_CURSOR_POSX = vmode.xmargin + PAGE_MARGIN;
-        VIDEO_ATTR        = COLOR_GRAY;
-        printk("Uncommitted changes: %u", count);
+        VIDEO_ATTR = COLOR_GRAY;
+        centerScreenPrintk(vmode.height - 30, "Uncommitted changes: %u", count);
     }
 }
 
@@ -262,7 +288,7 @@ int getFittingItemCount(void) {
 // Next to the items that were just drawn, from top to the cursor
 static void drawMenuScrollBar(const TEXTMENU* menu, const TEXTMENUITEM* firstVisibleMenuItem, uint32_t top) {
     uint32_t first = 0, count = 0;
-    uint32_t left = vmode.width - SCROLL_BAR_MARGIN - SCROLL_BAR_WIDTH;
+    uint32_t left = vmode.width - MENU_MARGIN - SCROLL_BAR_WIDTH;
 
     for (const TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
         if (item == firstVisibleMenuItem) {
@@ -276,23 +302,126 @@ static void drawMenuScrollBar(const TEXTMENU* menu, const TEXTMENUITEM* firstVis
     drawScrollBar(left, top, VIDEO_CURSOR_POSY - top, first, getVisibleCount(menu), count);
 }
 
+static void drawMenuBorder(const TEXTMENU* menu, uint32_t top) {
+    const uint32_t gap  = BORDER_WIDTH + BORDER_GAP;
+    const uint32_t left = MENU_MARGIN - gap;
+
+    drawBorder(left, top - gap, vmode.width - 2 * left, getVisibleCount(menu) * LINE_HEIGHT + 2 * gap, COLOR_BORDER);
+}
+
+static uint32_t getTextWidth(const TEXTMENU* menu, const char* format, const char* caption, const char* value) {
+    char text[2 * MENUCAPTIONSIZE + 4] = "\2";
+
+    sprintf(&text[menu->smallChars ? 0 : 1], format, caption, value);
+    return BootVideoGetStringTotalWidth(text);
+}
+
+// Where the values start, from the left of the menu
+static uint32_t getValueColumn(const TEXTMENU* menu) {
+    uint32_t column = 0;
+
+    for (const TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
+        const uint32_t width = getTextWidth(menu, "%s%s", item->szCaption, "");
+
+        if (item->szParameter[0] != '\0' && width > column) {
+            column = width;
+        }
+    }
+    return column;
+}
+
+static uint32_t getItemWidth(const TEXTMENU* menu, const TEXTMENUITEM* item, uint32_t valueColumn) {
+    if (menu->hasValueColumn && item->szParameter[0] != '\0') {
+        return valueColumn + getTextWidth(menu, "%s[%s]", "", item->szParameter);
+    }
+    return getTextWidth(menu, "%s%s", item->szCaption, item->szParameter);
+}
+
+// Next to the scroll bar if it would be under it
+static uint32_t getCenteredLeft(const TEXTMENU* menu, uint32_t width) {
+    const uint32_t left  = (vmode.width - width) / 2;
+    uint32_t       right = vmode.width - MENU_MARGIN;
+    int            count = 0;
+
+    for (const TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
+        count++;
+    }
+    if (count > getVisibleCount(menu)) {
+        right -= SCROLL_BAR_WIDTH + SCROLL_BAR_GAP;
+    }
+
+    if (width >= right - MENU_MARGIN) {
+        return MENU_MARGIN;
+    }
+    return left + width <= right ? left : right - width;
+}
+
+// With a column of values, the widest item is in the center and the others start where it does. The menu only moves if
+// that item gets wider, or it would jump each time a value is changed.
+static uint32_t getValueMenuLeft(const TEXTMENU* menu) {
+    const uint32_t valueColumn = getValueColumn(menu);
+    uint32_t       width       = 0;
+
+    for (const TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
+        const uint32_t itemWidth = getItemWidth(menu, item, valueColumn);
+
+        if (itemWidth > width) {
+            width = itemWidth;
+        }
+    }
+    if (menu->left != 0 && menu->left + width <= vmode.width - MENU_INDENT + MENU_MARGIN) {
+        return menu->left;
+    }
+    return getCenteredLeft(menu, width);
+}
+
+// Every item is in the center, except in lists of files and in menus with a column of values
+static uint32_t getItemLeft(const TEXTMENU* menu, const TEXTMENUITEM* item) {
+    if (menu->hasBorder) {
+        return MENU_MARGIN;
+    }
+    if (menu->hasValueColumn) {
+        return menu->left;
+    }
+    return getCenteredLeft(menu, getItemWidth(menu, item, 0));
+}
+
 static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEXTMENUITEM* selectedItem) {
     const int     visibleCount = getVisibleCount(menu);
     TEXTMENUITEM* item         = firstVisibleMenuItem;
 
     drawTitle(menu->szCaption, COLOR_PURPLE);
 
+    if (menu->status != NULL) {
+        drawTableStatus(menu);
+    }
     if (menu->columns != NULL) {
         drawTableHeader(menu);
     }
 
     const uint32_t top = VIDEO_CURSOR_POSY;
+    if (menu->hasValueColumn) {
+        menu->left = getValueMenuLeft(menu);
+    }
+    if (menu->hasBorder) {
+        drawMenuBorder(menu, top);
+    }
     for (int i = 0; i < visibleCount && item != NULL; i++) {
-        VIDEO_ATTR = getItemColor(item, item == selectedItem);
+        VIDEO_ATTR        = getItemColor(item, item == selectedItem);
+        VIDEO_CURSOR_POSX = getItemLeft(menu, item);
+        VIDEO_LEFT_MARGIN = VIDEO_CURSOR_POSX - vmode.xmargin;
         if (menu->columns != NULL) {
             char row[2 * MENUCAPTIONSIZE + 1];
             sprintf(row, "%s%s", item->szCaption, item->szParameter);
             drawTableRow(menu, row);
+            if (menu->rowHeight > SMALL_LINE_HEIGHT) {
+                VIDEO_CURSOR_POSY += menu->rowHeight - SMALL_LINE_HEIGHT;
+            }
+        } else if (menu->hasValueColumn && item->szParameter[0] != '\0') {
+            const char* size = menu->smallChars ? "" : "\2";
+            printk("%s%s", size, item->szCaption);
+            VIDEO_CURSOR_POSX = menu->left + getValueColumn(menu);
+            printk("%s[%s]\n", size, item->szParameter);
         } else if (menu->smallChars) {
             printk("%s%s\n", item->szCaption, item->szParameter);
         } else {
@@ -300,6 +429,8 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
         }
         item = item->nextMenuItem;
     }
+
+    VIDEO_LEFT_MARGIN = PAGE_MARGIN; // For what the items open
 
     drawMenuScrollBar(menu, firstVisibleMenuItem, top);
 
@@ -352,6 +483,7 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     }
 
     BootVideoClearScreen(0, 0xffff);
+    menu->left = 0; // It's in the center again each time it's opened
     TextMenuDraw(menu, firstVisible, selected);
     repeat_xpad_stop();
 

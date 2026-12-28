@@ -46,14 +46,16 @@ extern volatile uint32_t  VIDEO_ATTR; // One of the colors below
 #define COLOR_BLUE          0xff3080ff
 #define COLOR_PURPLE        0xffff00ff
 #define COLOR_BLACK         0xff000000
-#define COLOR_SCROLL_TRACK  0xff506070 // Visible on both backgrounds, darker than what moves on it
+#define COLOR_SCROLL_TRACK  0xff506070         // Visible on both backgrounds, darker than what moves on it
+#define COLOR_BORDER        COLOR_SCROLL_TRACK // Around lists
 
 #define COLOR_BACKGROUND_BLUE   0xff012f53
 #define COLOR_BACKGROUND_PURPLE 0xff330155 // Only on the Pre-Edition
 
 // In pixels, where new lines start after the margin of the video mode. Text must not be moved with spaces: they are wider
 // in big letters. Clearing the screen sets the one of the pages.
-#define PAGE_MARGIN      120
+#define PAGE_WIDTH       400 // Of most text, that's what is in the center. Longer lines continue on the right.
+#define PAGE_MARGIN      ((vmode.width - PAGE_WIDTH) / 2 - vmode.xmargin)
 #define MAIN_MENU_MARGIN 55
 extern volatile uint32_t VIDEO_LEFT_MARGIN;
 

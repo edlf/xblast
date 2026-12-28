@@ -26,3 +26,11 @@ void drawScrollBar(uint32_t left, uint32_t top, uint32_t height, uint32_t first,
     BootVideoFillRectangle(left, thumbTop, SCROLL_BAR_WIDTH, thumbHeight, COLOR_LIGHT_GRAY);
     BootVideoFillRectangle(left, thumbBottom, SCROLL_BAR_WIDTH, top + height - thumbBottom, COLOR_SCROLL_TRACK);
 }
+
+// 2 lines thick so it doesn't flicker on interlaced TVs
+void drawBorder(uint32_t left, uint32_t top, uint32_t width, uint32_t height, uint32_t color) {
+    BootVideoFillRectangle(left, top, width, BORDER_WIDTH, color);
+    BootVideoFillRectangle(left, top + height - BORDER_WIDTH, width, BORDER_WIDTH, color);
+    BootVideoFillRectangle(left, top + BORDER_WIDTH, BORDER_WIDTH, height - 2 * BORDER_WIDTH, color);
+    BootVideoFillRectangle(left + width - BORDER_WIDTH, top + BORDER_WIDTH, BORDER_WIDTH, height - 2 * BORDER_WIDTH, color);
+}

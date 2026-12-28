@@ -154,7 +154,7 @@ void dumpBank(void* bank) {
     if (size != 0) {
         saveDump("bios", getDumpName(source), data, size);
     } else {
-        UiHeader("Error!!!");
+        UiHeader("Error");
         printk("\nUnable to read this bank.");
         UIFooter();
     }

@@ -57,7 +57,10 @@ uint32_t centerPrintK(int XPos, int YPos, const char* szFormat, ...) {
     VIDEO_CURSOR_POSY = YPos;
 
     while (i <= wLength) {
-        if ((i - startPos) > 0) {
+        if (i == startPos && szBuffer[i] == '\n') {
+            BootVideoChunkedPrint("\n"); // Empty line
+            startPos = i + 1;
+        } else if ((i - startPos) > 0) {
             if (szBuffer[i] == '\n' || szBuffer[i] == '\0') {
                 singleLineLength = i - startPos >= (SingleLineMaxLength - 1) ? (SingleLineMaxLength - 2) : i - startPos + 1;
                 strncpy(singleLine, szBuffer + startPos, singleLineLength);

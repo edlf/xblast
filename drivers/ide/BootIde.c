@@ -90,6 +90,12 @@ typedef struct {
 // How long a drive can take to write its cache or to stop, before the power is cut anyway
 #define IDE_STANDBY_TIMEOUT_TICKS (10 * 3579545u)
 
+// How long a drive can be busy: it may have to spin up first, which can take up to 31 seconds
+#define IDE_BUSY_TIMEOUT_TICKS (31 * 3579545u)
+
+// How many times a DVD drive can ask for attention
+#define ATAPI_ATTENTION_TRIES 5
+
 // The first sector that needs 48 bits
 #define IDE_LBA48_START 0x10000000
 
@@ -108,11 +114,17 @@ tsHarddiskInfo tsaHarddiskInfo[2];
 //
 /* -------------------------------------------------------------------------------- */
 
+// Returns -1 if there's no drive, or if it stopped answering
 static int     BootIdeWaitNotBusy(uint32_t uIoBase) {
-    uint8_t b = 0x80;                   // Start being busy
-    while ((b & 0x80) && !(b & 0x08)) { // Device is not ready until bit7(BSY) is cleared and bit3(DRQ) is set.
+    const uint32_t start = IoInputDword(0x8008); // Counts at 3.58 MHz
+    uint8_t        b     = 0x80;                 // Start being busy
+    while ((b & 0x80) && !(b & 0x08)) {          // Device is not ready until bit7(BSY) is cleared and bit3(DRQ) is set.
         b = IoInputByte(IDE_REG_STATUS(uIoBase));
         if (b == 0 || (b & 0x20)) { // No device
+            return -1;
+        }
+        if ((b & 0x80) && IoInputDword(0x8008) - start > IDE_BUSY_TIMEOUT_TICKS) {
+            debugSPIPrint(DEBUG_IDE_DRIVER, "The drive stays busy, giving up.\n");
             return -1;
         }
     }
@@ -319,8 +331,7 @@ static int BootIdeIssueAtapiPacketCommandAndPacket(const int nDriveIndex, uint8_
     tsIdeCommandParams tsicp   = selectDrive(nDriveIndex);
 
     tsicp.m_wCylinder          = ATAPI_SECTOR_SIZE;
-    BootIdeWaitNotBusy(uIoBase);
-    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_ATAPI_PACKET, &tsicp)) {
+    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_ATAPI_PACKET, &tsicp)) { // Waits until it's ready
         return 1;
     }
 
@@ -440,6 +451,7 @@ static void readDriveInfo(tsHarddiskInfo* info, const uint16_t* drive_info) {
     readSectorSizes(info, drive_info);
     info->m_fSATA            = isSATADrive(drive_info);
     info->m_bCableConductors = getCableConductors(drive_info);
+    info->m_fCanUnload       = (drive_info[84] & 0xe000) == 0x6000; // Bit 13, if bits 14 and 15 say that the word is valid
     debugSPIPrint(DEBUG_IDE_DRIVER, "Cable detection: word 93=%04X, word 76=%04X, conductors=%u\n", drive_info[93], drive_info[76], info->m_bCableConductors);
 
     /* 48-bit LBA - we should check bits 83 AND 86 to check both
@@ -507,7 +519,7 @@ static void clearAtapiReset(const int nIndexDrive) {
     uint8_t ba[128];
 
     ba[2] = 0x06; // Ask again if the answer can't be read
-    while (ba[2] == 0x06) {
+    for (int i = 0; i < ATAPI_ATTENTION_TRIES && ba[2] == 0x06; i++) {
         // while bitching that it 'needs attention', give it REQUEST SENSE
         if (BootIdeAtapiAdditionalSenseCode(nIndexDrive, ba, sizeof(ba)) < 12) {
             break;
@@ -1080,7 +1092,7 @@ int BootIdeFlushCache(const int nDriveIndex) {
     return 0;
 }
 
-// Unlike BootIdeWaitNotBusy(), gives up on a drive that stopped answering. Returns false then.
+// Like BootIdeWaitNotBusy(), with less patience as the power goes off anyway. Returns false if it stays busy.
 static bool waitUntilIdle(uint32_t uIoBase) {
     const uint32_t start = IoInputDword(0x8008); // Counts at 3.58 MHz
 
@@ -1093,9 +1105,22 @@ static bool waitUntilIdle(uint32_t uIoBase) {
     return true;
 }
 
-// Write the caches of the hard drives, park their heads and stop them. Only for right before the power is cut.
+// Parks the heads, the disks keep spinning. Usually takes less than half a second. Returns false if they aren't parked.
+static bool unloadHeads(uint32_t uIoBase) {
+    // The feature and the address make it park. The command alone would only leave the heads where they are.
+    IoOutputByte(IDE_REG_FEATURE(uIoBase), 0x44);
+    IoOutputByte(IDE_REG_SECTOR_COUNT(uIoBase), 0);
+    IoOutputByte(IDE_REG_SECTOR_NUMBER(uIoBase), 0x4C);
+    IoOutputByte(IDE_REG_CYLINDER_LSB(uIoBase), 0x4E);
+    IoOutputByte(IDE_REG_CYLINDER_MSB(uIoBase), 0x55);
+    IoOutputByte(IDE_REG_COMMAND(uIoBase), IDE_CMD_IDLE_IMMEDIATE);
+
+    return waitUntilIdle(uIoBase) && (IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x01) == 0 &&
+           IoInputByte(IDE_REG_SECTOR_NUMBER(uIoBase)) == 0xC4; // What it answers once they are
+}
+
 // Errors don't matter: old or locked drives can refuse to flush, and the power goes off anyway.
-void BootIdeStandby(void) {
+static void prepareForPowerCut(const bool isStopping) {
     for (int i = 0; i < 2; i++) {
         const uint32_t uIoBase = tsaHarddiskInfo[i].m_fwPortBase;
 
@@ -1113,11 +1138,28 @@ void BootIdeStandby(void) {
         if (!waitUntilIdle(uIoBase)) {
             return;
         }
+        if (!isStopping && tsaHarddiskInfo[i].m_fCanUnload && unloadHeads(uIoBase)) {
+            continue;
+        }
+        if (!waitUntilIdle(uIoBase)) {
+            return;
+        }
         IoOutputByte(IDE_REG_COMMAND(uIoBase), IDE_CMD_STANDBY_IMMEDIATE);
         if (!waitUntilIdle(uIoBase)) {
             return;
         }
     }
+}
+
+// Write the caches of the hard drives and park their heads. For right before the power is cut for a moment: stopping
+// the disks takes seconds, and starting them again even more. Drives that can't only park are stopped.
+void BootIdePark(void) {
+    prepareForPowerCut(false);
+}
+
+// Write the caches of the hard drives, park their heads and stop them. Only for right before the power is turned off.
+void BootIdeStandby(void) {
+    prepareForPowerCut(true);
 }
 
 // params must come from selectDrive(). smart_cmd is the SMART subcommand.

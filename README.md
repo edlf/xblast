@@ -128,7 +128,7 @@ Notable feature available on both versions are:
 * Save the BIOS in LPC/TSOP flash to `\XBlast\bios` or any other folder of the hard drive or a USB drive (limited to current bank on modchips other than XBlast and Xenium)
 * Save the EEPROM to `\XBlast\eeproms` or any other folder, restore it from a file anywhere on C:, E:, F: or G:
 * Run a script, or save it to flash, from a file anywhere on C:, E:, F: or G:
-* Copy, move and delete files and folders on C:, E:, F:, G: and USB drives with a two-panel file explorer, in the Drives menu. Same buttons as UnleashX: LT/RT (or Left/Right): panel, A: open, X: select, Black: invert the selection, Start/White: options, B: up. The left stick (or PgUp/PgDn) moves a page at a time. It never replaces an existing file
+* Copy, move and delete files and folders on C:, E:, F:, G: and USB drives with a two-panel file explorer, in the main menu. Same buttons as UnleashX: LT/RT (or Left/Right): panel, A: open, X: select, Black: invert the selection, Start/White: options, B: up. The left stick (or PgUp/PgDn) moves a page at a time. It never replaces an existing file
 * These files can also be on Xbox memory units and USB drives (usb0:, usb1:...), and the BIOS and EEPROM can be saved there too. Drives can be formatted as FAT32, FAT16, FAT12 or exFAT (with an MBR or GPT partition table, or without one), or as FATX without a partition table
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
 * LCD ouput supported on all SmartXX/Xecuter3 and XBlast mod

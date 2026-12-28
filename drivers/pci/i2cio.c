@@ -267,10 +267,10 @@ void I2CRebootQuick(void) {
 }
 
 
-// Turns the power off and on again
+// Turns the power off and on again. Unlike a reset, modchips then start from their first bank.
 void I2CRebootSlow(void) {
     if (canPowerDown()) {
-        BootIdeStandby();
+        BootIdePark();
         smcWrite(SMC_REG_POWER, SMC_POWER_CYCLE);
         while (1)
             ;

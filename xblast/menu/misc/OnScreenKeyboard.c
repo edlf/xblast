@@ -16,36 +16,29 @@
 // Longer texts are only as wide as the screen with the small font
 #define BIG_TEXT_LENGTH 20
 
+// In pixels. The keys are in the center.
+#define TEXT_TOP     114
+#define KEYS_TOP     226
+#define ROW_HEIGHT   64
+#define COLUMN_WIDTH 48
+
 typedef struct {
     const char* keys[ROWS];
     const char* shiftedKeys[ROWS];
-    uint8_t     textIndent; // In spaces, like the others
-    uint8_t     keyIndents[ROWS];
 } Keyboard;
 
+// Keys that are a space can't be selected
+// clang-format off
 static const Keyboard keyboards[] = {
     [FULL_KEYBOARD] = {
-                       .keys        = {"1234567890", "ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ,.';"},
-                       .shiftedKeys = {"!@#$%?&*()", "abcdefghij", "klmnopqrst", "uvwxyz-+\":"},
-                       .textIndent  = 17,
-                       .keyIndents  = {11, 11, 11, 11},
-                       },
-    [IP_KEYPAD] = {
-                       .keys       = {"123", "456", "789", " 0."}, // The space can't be selected
-        .textIndent = 24,
-                       .keyIndents = {46, 46, 46, 48}, // The space is narrower than the numbers
+        .keys        = {"1234567890", "QWERTYUIOP", "ASDFGHJKL;", "ZXCVBNM,.'"},
+        .shiftedKeys = {"!@#$%?&*()", "qwertyuiop", "asdfghjkl:", "zxcvbnm-+\""},
     },
-    [HEX_KEYPAD] = {
-                       .keys       = {"A123", "B456", "C789", "DEF0"},
-                       .textIndent = 24,
-                       .keyIndents = {34, 34, 34, 34},
-                       },
-    [DIGIT_KEYPAD] = {
-                       .keys       = {"123", "456", "789", " 0 "}, // Like the IP one
-        .textIndent = 24,
-                       .keyIndents = {46, 46, 46, 48},
-                       },
+    [IP_KEYPAD]    = {.keys = {"123", "456", "789", " 0."}},
+    [HEX_KEYPAD]   = {.keys = {"A123", "B456", "C789", "DEF0"}},
+    [DIGIT_KEYPAD] = {.keys = {"123", "456", "789", " 0 "}},
 };
+// clang-format on
 
 static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int selectedX, int selectedY, const char* string, uint8_t maxLength) {
     BootVideoClearScreen(0, 0xffff);
@@ -58,23 +51,22 @@ static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int 
     }
     centerScreenPrintk(72, "Keyboard: type the text   Esc=Cancel   Enter=Confirm");
 
-    VIDEO_ATTR        = COLOR_ORANGE;
-    VIDEO_LEFT_MARGIN = 0;
-    VIDEO_CURSOR_POSY = 50;
+    VIDEO_ATTR = COLOR_ORANGE;
     if (maxLength <= BIG_TEXT_LENGTH) {
-        printk("\n\n\n\n\2%*s%s", keyboard->textIndent, "", string);
-        printk("\n\n\n");
+        centerScreenPrintk(TEXT_TOP, "\2%s", string);
     } else {
-        // As high as the big one. The length is hard to see when it's this long.
-        printk("\n\n\n\n%*s%s", keyboard->textIndent, "", string);
-        printk("\n\n%*s%u / %u", keyboard->textIndent, "", strlen(string), maxLength);
-        printk("\n");
+        // The length is hard to see when it's this long
+        centerScreenPrintk(TEXT_TOP, "%s", string);
+        centerScreenPrintk(TEXT_TOP + 32, "%u / %u", strlen(string), maxLength);
     }
     for (int y = 0; y < ROWS; y++) {
-        printk("\n\n\n%*s", keyboard->keyIndents[y], "");
-        for (int x = 0; keys[y][x] != '\0'; x++) {
-            VIDEO_ATTR = (x == selectedX && y == selectedY) ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\2%c    ", keys[y][x]);
+        const int columns = strlen(keys[y]);
+
+        for (int x = 0; x < columns; x++) {
+            const int middle = vmode.width / 2 + (2 * x - (columns - 1)) * COLUMN_WIDTH / 2;
+
+            VIDEO_ATTR       = (x == selectedX && y == selectedY) ? COLOR_YELLOW : COLOR_WHITE;
+            centerPrintK(middle, KEYS_TOP + y * ROW_HEIGHT, "\2%c", keys[y][x]);
         }
     }
 }

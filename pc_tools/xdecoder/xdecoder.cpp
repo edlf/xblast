@@ -146,7 +146,7 @@ int main(int argc, char* argv[]) {
                     xcodeString = "xcode_outb_a";
                     break;
                 default:
-                    xcodeString = "err0x7!!!!";
+                    xcodeString = "err0x7!";
                     break;
                 }
                 op1Print = 0;

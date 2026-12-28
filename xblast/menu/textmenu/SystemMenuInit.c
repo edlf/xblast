@@ -13,7 +13,7 @@ static TEXTMENU* newSystemMenu(void) {
     TEXTMENU* menuPtr = newTextMenu("System settings");
     char      value[MENUCAPTIONSIZE + 1];
 
-    addChildMenu(menuPtr, "Video settings", VideoMenuInit());
+    addChildMenu(menuPtr, "Video/Region settings", VideoMenuInit());
     addChildMenu(menuPtr, "Network settings", NetworkMenuInit());
     if (isLCDSupported()) { // LCD is supported on SmartXX & X3 chips.
         addChildMenu(menuPtr, "LCD settings", LCDMenuInit());
@@ -25,8 +25,6 @@ static TEXTMENU* newSystemMenu(void) {
         bgColorString(value);
         addMenuSetting(menuPtr, "Background color : ", value, NULL, toggleBGColor, toggleBGColor);
     }
-    addMenuSetting(menuPtr, "DVD region : ", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]), NULL, decrementDVDRegion, incrementDVDRegion);
-    addMenuSetting(menuPtr, "Game region : ", getGameRegionText(getGameRegionValue(&eeprom)), NULL, decrementGameRegion, incrementGameRegion);
 #ifdef DEV_FEATURES
     addMenuItem(menuPtr, "Save C:\\XBlast\\xblast.cfg", saveXBlastcfg, NULL);
 #endif

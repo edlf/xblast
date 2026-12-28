@@ -33,7 +33,6 @@ void DisplayPartitionInfo(void* driveId);
 void FormatDriveFG(void* driveId);
 
 void AssertSMARTEnableDisable(void* customString);
-void CheckSMARTRETURNSTATUS(void* customString);
 void ReadSMARTValues(void* customString);
 
 #endif

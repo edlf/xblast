@@ -6,6 +6,7 @@
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/menu/misc/FileExplorer.h"
 #include "xblast/modchip/BootLPCMod.h"
 
 TEXTMENU* TextMenuInit(void) {
@@ -27,8 +28,8 @@ TEXTMENU* TextMenuInit(void) {
     }
 #endif
 
+    addMenuItem(menuPtr, "File explorer", openFileExplorer, NULL);
     addChildMenu(menuPtr, "Drives", DrivesMenuInit());
-    addChildMenu(menuPtr, "EEPROM", EepromMenuInit());
     addMenuItem(menuPtr, "Scripts", XBlastScriptMenuDynamic, NULL);
     addChildMenu(menuPtr, "Diagnostics", DiagnosticsMenuInit());
     addMenuItem(menuPtr, "Uncommitted change(s)", UncommittedChangesMenuDynamic, NULL);

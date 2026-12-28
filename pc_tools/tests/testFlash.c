@@ -120,7 +120,7 @@ static void testEraseBank(void) {
     clearScreen();
     eraseBank(&bank);
     CHECK(contains(screen, "Erase bank1(256KB)?\n\2Eject button boot uses it!") && contains(screen, "Power") == false);
-    CHECK(contains(screen, "Erasing successful!!!"));
+    CHECK(contains(screen, "Erasing successful"));
     CHECK(flashMemory[BANK256_START] == 0xFF && memcmp(&flashMemory[BANK256_START], &flashMemory[BANK256_START + 1], 256 * KB - 1) == 0);
     CHECK(isUnchanged(BANK512_START, 512 * KB) && isUnchanged(BANKOS_START, 256 * KB));
 
@@ -326,13 +326,13 @@ static void testErrorScreen(void) {
 
     resetWithFlash(MODCHIP_ID_V1);
     flashOnScreen();
-    CHECK(contains(screen, "Flashing successful!!!") && contains(screen, "failed") == false);
+    CHECK(contains(screen, "Flashing successful") && contains(screen, "failed") == false);
 
     // Nothing more to say on other chips
     flash.brokenByte = BANK256_START + 1000;
     memset(&flashMemory[BANK256_START], 0x25, 256 * KB);
     flashOnScreen();
-    CHECK(contains(screen, "Verification failed, please reflash.\n") && contains(screen, "Chip status") == false);
+    CHECK(contains(screen, "Verification failed, please reflash.") && contains(screen, "Chip status") == false);
 }
 
 // Returns true if this is asked, and if nothing gets flashed after refusing
@@ -405,7 +405,7 @@ static void testProgressBar(void) {
     clearScreen();
     currentFlashBank = FlashBank_512Bank; // In two parts
     __real_FlashFileFromBuffer(image, 256 * KB, true);
-    CHECK(contains(screen, "Flashing successful!!!"));
+    CHECK(contains(screen, "Flashing successful"));
     CHECK(contains(screen, "This bank is flashed in 2 parts of 256KB."));
     for (int i = 0; i < 100; i++) {
         CHECK(strcmp(progressBar[i], "ygpb") == 0); // Erased, written, verified, final check
@@ -416,7 +416,7 @@ static void testProgressBar(void) {
     clearScreen();
     currentFlashBank = FlashBank_256Bank;
     __real_FlashFileFromBuffer(image, 256 * KB, true);
-    CHECK(contains(screen, "Flashing successful!!!") && contains(screen, "parts of") == false);
+    CHECK(contains(screen, "Flashing successful") && contains(screen, "parts of") == false);
     for (int i = 0; i < 100; i++) {
         CHECK(strcmp(progressBar[i], "ygp") == 0);
     }
@@ -444,12 +444,12 @@ static void test28xxx(void) {
     memcpy(before, flashMemory, sizeof(before));
     for (int i = 0; i < 2; i++) {
         flashOnScreen();
-        CHECK(contains(screen, "Erasing failed, please reflash.\nMaster Lock SET  Block(64KB) Locks: 1111111111111111\n"));
+        CHECK(contains(screen, "Erasing failed, please reflash.\nMaster Lock SET  Block(64KB) Locks: 1111111111111111"));
     }
     CHECK(isUnchanged(0, FLASH_SIZE));
     flash.isLocked = false;
     flashOnScreen();
-    CHECK(contains(screen, "Flashing successful!!!"));
+    CHECK(contains(screen, "Flashing successful"));
 
     reset28xxx();
     flash.blockErase = false;

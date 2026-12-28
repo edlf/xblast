@@ -65,12 +65,14 @@ static void     AddIcon(ICON* newIcon) {
     iconPtr->previousIcon = currentIcon;
 }
 
-static void IconMenuDraw(int nXOffset, int nYOffset) {
+static void IconMenuDraw(int nYOffset) {
     ICON*   iconPtr;                         // Icon the code is currently working on.
     ICON*   iconSeeker;                      // Pointer to the icon we want to be selected at boot.
     ICON*   firstVisibleIcon = selectedIcon; // Could also have been named rightIcon
     ICON*   lastVisibleIcon  = selectedIcon; // and leftIcon since only 3 icons are shown on the iconMenu.
     int     iconcount;
+    int     visibleCount = 0;
+    int     middle       = vmode.width / 2;
     uint8_t opaqueness;
     int     tempX, tempY;
 
@@ -180,6 +182,9 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
         }
     }
 
+    for (iconPtr = firstVisibleIcon; iconPtr != NULL && visibleCount < 3; iconPtr = iconPtr->nextIcon) {
+        visibleCount++;
+    }
     iconPtr = firstVisibleIcon;
 
     // There are max 3 (three) 'bays' for displaying icons in - we only draw the 3.
@@ -189,7 +194,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
             return;
         }
 
-        tempX = nXOffset + 140 * (iconcount + 1);
+        tempX = middle + 70 * (2 * iconcount - (visibleCount - 1)) - ICON_WIDTH / 2;
 
         if (iconPtr == selectedIcon) {
             // Selected icon has less transparency
@@ -208,17 +213,16 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
 
     // If there is an icon off screen to the left, draw this icon.
     if (firstVisibleIcon->previousIcon != NULL) {
-        BootVideoDrawIcon(ICON_LEFT_ARROW, nXOffset + 50, nYOffset - 74, SELECTED);
+        BootVideoDrawIcon(ICON_LEFT_ARROW, middle - 230 - ICON_WIDTH / 2, nYOffset - 74, SELECTED);
     }
 
     // If there is an icon off screen to the right, draw this icon.
     if (lastVisibleIcon->nextIcon != NULL) {
-        BootVideoDrawIcon(ICON_RIGHT_ARROW, nXOffset + 510, nYOffset - 74, SELECTED);
+        BootVideoDrawIcon(ICON_RIGHT_ARROW, middle + 230 - ICON_WIDTH / 2, nYOffset - 74, SELECTED);
     }
 
     tempX             = VIDEO_CURSOR_POSX;
     tempY             = VIDEO_CURSOR_POSY;
-    VIDEO_CURSOR_POSX = 172 + (vmode.width - 640) / 2;
     VIDEO_CURSOR_POSY = vmode.height - 250;
 
     if (temp != 0) {
@@ -229,10 +233,8 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
 
     if (uncommittedChanges > 0) {
         // There are settings that have changed.
-        VIDEO_CURSOR_POSY = vmode.height - 30;
-        VIDEO_CURSOR_POSX = vmode.xmargin + MAIN_MENU_MARGIN;
-        VIDEO_ATTR        = COLOR_GRAY;
-        printk("Uncommitted changes: %u", uncommittedChanges);
+        VIDEO_ATTR = COLOR_GRAY;
+        centerScreenPrintk(vmode.height - 30, "Uncommitted changes: %u", uncommittedChanges);
     }
 
     VIDEO_CURSOR_POSX = tempX;
@@ -246,9 +248,8 @@ bool IconMenu(void) {
     extern int nTempCursorMbrX, nTempCursorMbrY;
     int        nTempCursorResumeX, nTempCursorResumeY;
     int        nTempCursorY;
-    int        nModeDependentOffset = (vmode.width - 640) / 2;
-    uint32_t   varBootTimeWait      = LPCmodSettings.OSsettings.bootTimeout * 1000; // Just to have a default value.
-    char       timeoutString[21];                                                   // To display timeout countdown on xLCD
+    uint32_t   varBootTimeWait = LPCmodSettings.OSsettings.bootTimeout * 1000; // Just to have a default value.
+    char       timeoutString[21];                                              // To display timeout countdown on xLCD
     timeoutString[20]  = 0;
 
     nTempCursorResumeX = nTempCursorMbrX;
@@ -259,7 +260,6 @@ bool IconMenu(void) {
     // We save the complete framebuffer to memory (we restore at exit)
     memcpy(videosavepage, (void*)FB_START, FB_SIZE);
 
-    VIDEO_CURSOR_POSX = 252 + nModeDependentOffset;
     VIDEO_CURSOR_POSY = nTempCursorY - 100;
 
     if (LPCmodSettings.OSsettings.bootTimeout == 0 || isXBE() || LPCmodSettings.OSsettings.activeBank == BNKOS ||
@@ -274,7 +274,7 @@ bool IconMenu(void) {
     }
 
     VIDEO_ATTR = COLOR_WHITE;
-    IconMenuDraw(nModeDependentOffset, nTempCursorY);
+    IconMenuDraw(nTempCursorY);
 
     // Initial LCD string print.
     if (xLCD.enable == 1) {
@@ -356,7 +356,7 @@ bool IconMenu(void) {
                 BootVideoClearScreen(nTempCursorY, VIDEO_CURSOR_POSY + 1);
             }
 
-            IconMenuDraw(nModeDependentOffset, nTempCursorY);
+            IconMenuDraw(nTempCursorY);
 
             // LCD string print.
             if (xLCD.enable == 1) {

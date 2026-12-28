@@ -26,10 +26,12 @@
 
 // In pixels
 #define MARGIN      40
-#define COLUMN_GAP  20
-#define PATH_TOP    40
-#define LIST_TOP    64
-#define LIST_BOTTOM 88 // From the bottom of the screen
+#define COLUMN_GAP  12
+#define PATH_TOP    80 // Under the title
+#define LIST_TOP    110
+#define LIST_BOTTOM 82 // From the bottom of the screen, like the next ones
+#define COUNT_TOP   68
+#define HELP_TOP    52
 #define LINE_HEIGHT 16
 #define SIZE_COLUMN 70
 
@@ -317,13 +319,17 @@ static int getVisibleCount(void) {
 }
 
 static void drawPanel(Panel* panel) {
-    uint32_t       width = (vmode.width - 2 * MARGIN - COLUMN_GAP) / 2;
-    const uint32_t left  = panel == &panels[0] ? MARGIN : MARGIN + width + COLUMN_GAP;
-    const int      rows  = getVisibleCount();
+    const uint32_t margin     = BORDER_WIDTH + BORDER_GAP;
+    const uint32_t panelWidth = (vmode.width - 2 * MARGIN - COLUMN_GAP) / 2;
+    const uint32_t panelLeft  = panel == &panels[0] ? MARGIN : MARGIN + panelWidth + COLUMN_GAP;
+    const uint32_t left       = panelLeft + margin;
+    uint32_t       width      = panelWidth - 2 * margin;
+    const int      rows       = getVisibleCount();
     char           text[DIRENTRY_NAME_MAX + 10], name[DIRENTRY_NAME_MAX + 5];
 
-    getPath(panel, text, width);
-    drawAt(left, PATH_TOP, panel == active ? COLOR_SELECTED : COLOR_INACTIVE, text);
+    getPath(panel, text, panelWidth);
+    drawAt(panelLeft, PATH_TOP, panel == active ? COLOR_SELECTED : COLOR_INACTIVE, text);
+    drawBorder(panelLeft, LIST_TOP - margin, panelWidth, rows * LINE_HEIGHT + 2 * margin, panel == active ? COLOR_SELECTED : COLOR_BORDER);
 
     if (panel->selected < panel->firstVisible) {
         panel->firstVisible = panel->selected;
@@ -362,16 +368,16 @@ static void drawPanel(Panel* panel) {
 }
 
 static void draw(void) {
-    char text[40];
-
     BootVideoClearScreen(0, 0xffff);
+    drawTitle(TITLE, COLOR_PURPLE); // As in menus
     drawPanel(&panels[0]);
     drawPanel(&panels[1]);
     if (active->markedCount > 0) {
-        sprintf(text, "%d selected", active->markedCount);
-        drawAt(MARGIN, vmode.height - LIST_BOTTOM + LINE_HEIGHT, COLOR_MARKED, text);
+        VIDEO_ATTR = COLOR_MARKED;
+        centerScreenPrintk(vmode.height - COUNT_TOP, "%d selected", active->markedCount);
     }
-    drawAt(MARGIN, vmode.height - LIST_BOTTOM + 2 * LINE_HEIGHT, COLOR_HELP, "A: open  X: select  Black: invert  Start: options  B: up  LT/RT: panel  Back: exit");
+    VIDEO_ATTR = COLOR_HELP;
+    centerScreenPrintk(vmode.height - HELP_TOP, "A: open  X: select  Black: invert  Start: options  B: up  LT/RT: panel  Back: exit");
 }
 
 // Actions
@@ -392,13 +398,12 @@ static bool showProgress(const char* name, uint64_t done, uint64_t total) {
         UiHeader(progress.title);
         printk("\n");
         progress.nameTop = VIDEO_CURSOR_POSY;
-        printk("\n\nPress Button 'B' to cancel.");
+        centerScreenPrintk(progress.nameTop + 2 * LINE_HEIGHT, "Press Button 'B' to cancel.");
     }
     if (progress.isShown == false || strcmp(text, progress.name) != 0) {
         BootVideoClearScreen(progress.nameTop, progress.nameTop + LINE_HEIGHT);
-        VIDEO_CURSOR_POSY = progress.nameTop;
-        VIDEO_ATTR        = COLOR_SELECTED;
-        printk("%s", text);
+        VIDEO_ATTR = COLOR_SELECTED;
+        centerScreenPrintk(progress.nameTop, "%s", text);
         strcpy(progress.name, text);
     }
     if (percent < progress.percent) { // Moving: copied, now it's deleting
@@ -525,7 +530,7 @@ static void showActions(void) {
         if (active->markedCount > 0) {
             sprintf(menuPtr->szCaption, "%d selected", count);
         } else {
-            setFittingCaption(menuPtr->szCaption, files[0].name, TITLE_LEFT);
+            setFittingCaption(menuPtr->szCaption, files[0].name, TITLE_INDENT);
         }
         if (other->drive != NULL) {
             addMenuItemWithValue(menuPtr, "Copy to the other panel", chooseAction, ACTION_COPY);

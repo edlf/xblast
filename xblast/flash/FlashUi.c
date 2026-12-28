@@ -121,7 +121,7 @@ void BootShowFlashDevice(void) {
 
     if (progress.currentFlashOp == FlashOp_Error) {
         VIDEO_ATTR = COLOR_GRAY;
-        printk("\nNo valid Flash device Detected!!!");
+        printk("\nNo valid Flash device Detected");
         return;
     }
 
@@ -157,7 +157,7 @@ static bool FlashPrintResult(void) {
         VIDEO_ATTR = COLOR_WHITE;
         printk("\n");
         cromwellSuccess();
-        printk("\n%s successful!!!", isErasing ? "Erasing" : "Flashing");
+        printk("\n%s successful", isErasing ? "Erasing" : "Flashing");
         if (isXenium() && XeniumBanks_isSaveFailed()) {
             VIDEO_ATTR = COLOR_YELLOW;
             printk("\n\nUnable to update the list of PrometheOS.");

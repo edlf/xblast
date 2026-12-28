@@ -13,8 +13,9 @@ static void addAddress(TEXTMENU* menu, const char* caption, const uint8_t addres
 }
 
 TEXTMENU* NetworkMenuInit(void) {
-    TEXTMENU* menuPtr = newTextMenu("Network Settings Menu");
+    TEXTMENU* menuPtr       = newTextMenu("Network Settings Menu");
 
+    menuPtr->hasValueColumn = true;
     addMenuToggle(menuPtr, "Use DHCP : ", LPCmodSettings.OSsettings.useDHCP, toggleUseDHCP);
     addAddress(menuPtr, "Static IP : ", LPCmodSettings.OSsettings.staticIP, editStaticIP);
     addAddress(menuPtr, "Static Mask : ", LPCmodSettings.OSsettings.staticMask, editStaticMask);

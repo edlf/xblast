@@ -21,44 +21,46 @@ void        displayEditEEPROMBuffer(void* ignored) {
     uint8_t decryptedWholeBuffer[0x30];
     uint8_t version;
     char    serialString[13];
+    char    text[512], *end = text;
 
     version = decryptEEPROMData((uint8_t*)editeeprom, decryptedWholeBuffer);
     UiHeader("Modified EEPROM buffer content");
 
-    printk("\n\nEEPROM version: %u", version);
+    end += sprintf(end, "\nEEPROM version: %u", version);
     if (version < EEPROM_EncryptV1_0 || version > EEPROM_EncryptV1_6) {
-        printk(" (corrupted!)");
+        end += sprintf(end, " (corrupted!)");
     }
 
-    printk("\nDecrypted Confounder:");
+    end += sprintf(end, "\nDecrypted Confounder:");
     for (i = 0; i < 8; i++) {
-        printk(" %02X", decryptedWholeBuffer[20 + i]);
+        end += sprintf(end, " %02X", decryptedWholeBuffer[20 + i]);
     }
-    printk("\nDecrypted HDDKey:");
+    end += sprintf(end, "\nDecrypted HDDKey:");
     for (i = 0; i < 16; i++) {
-        printk(" %02X", decryptedWholeBuffer[28 + i]);
+        end += sprintf(end, " %02X", decryptedWholeBuffer[28 + i]);
     }
 
-    printk("\nDecrypted GameRegion:");
+    end += sprintf(end, "\nDecrypted GameRegion:");
     for (i = 0; i < 4; i++) {
-        printk(" %02X", decryptedWholeBuffer[44 + i]);
+        end += sprintf(end, " %02X", decryptedWholeBuffer[44 + i]);
     }
 
-    printk(" (%s)", getGameRegionText((decryptedWholeBuffer[44] <= 4) ? decryptedWholeBuffer[44] : EEPROM_XBERegionInvalid)); // Hopefully, everything we need is in first byte.
+    end += sprintf(end, " (%s)", getGameRegionText((decryptedWholeBuffer[44] <= 4) ? decryptedWholeBuffer[44] : EEPROM_XBERegionInvalid)); // Hopefully, everything we need is in first byte.
 
-    printk("\nMAC address: %02X:%02X:%02X:%02X:%02X:%02X",
-                  editeeprom->MACAddress[0], editeeprom->MACAddress[1], editeeprom->MACAddress[2],
-                  editeeprom->MACAddress[3], editeeprom->MACAddress[4], editeeprom->MACAddress[5]);
+    end += sprintf(end, "\nMAC address: %02X:%02X:%02X:%02X:%02X:%02X",
+                          editeeprom->MACAddress[0], editeeprom->MACAddress[1], editeeprom->MACAddress[2],
+                          editeeprom->MACAddress[3], editeeprom->MACAddress[4], editeeprom->MACAddress[5]);
 
     memcpy(serialString, editeeprom->SerialNumber, 12);
     serialString[12] = '\0';
-    printk("\nSerial Number: %s", serialString);
+    end += sprintf(end, "\nSerial Number: %s", serialString);
 
-    printk("\nOnline Key:");
+    end += sprintf(end, "\nOnline Key:");
     for (i = 0; i < 16; i++) {
-        printk(" %02X", editeeprom->OnlineKey[i]);
+        end += sprintf(end, " %02X", editeeprom->OnlineKey[i]);
     }
 
+    printCenteredBlock(text);
     UIFooter();
 }
 

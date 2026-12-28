@@ -125,15 +125,15 @@ void saveXBlastcfg(void* ignored) {
     if (ConfirmDialog("Write C:\\XBlast\\xblast.cfg?")) {
         switch (LPCMod_SaveCFGToHDD()) {
         case 0:
-            UiHeader("Success.");
+            UiHeader("Success");
             printk("\nSettings saved to \"C:\\XBlast\\xblast.cfg\".");
             break;
         case 2:
-            UiHeader("Error!!!");
+            UiHeader("Error");
             printk("\nUnable to open partition. Is drive formatted?");
             break;
         default:
-            UiHeader("Error!!!");
+            UiHeader("Error");
             printk("\nUnable to write \"C:\\XBlast\\xblast.cfg\". Is drive full?");
             break;
         }
@@ -158,7 +158,7 @@ void loadXBlastcfg(void* ignored) {
         UiHeader("Success.");
         printk("\nSettings loaded from \"C:\\XBlast\\xblast.cfg\".");
     } else {
-        UiHeader("Error!!!");
+        UiHeader("Error");
         switch (result) {
         default:
             break;

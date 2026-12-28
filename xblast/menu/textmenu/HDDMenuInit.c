@@ -6,7 +6,6 @@
 #include "HDDMenuActions.h"
 #include "MenuInits.h"
 #include "string.h"
-#include "xblast/menu/misc/FileExplorer.h"
 #include <stdlib.h>
 
 void               HDDOperationsMenuDynamic(void* drive);
@@ -28,7 +27,6 @@ static TEXTMENU* newDriveMenu(const char* caption, uint8_t drive) {
 TEXTMENU* DrivesMenuInit(void) {
     TEXTMENU* menuPtr = newTextMenu("Drives");
 
-    addMenuItem(menuPtr, "File explorer", openFileExplorer, NULL);
     for (int i = 0; i < 2; ++i) {
         // If it's not ATAPI, it must be IDE
         if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi == 0) {
@@ -37,8 +35,8 @@ TEXTMENU* DrivesMenuInit(void) {
         }
     }
 
-    addMenuItem(menuPtr, "Eject CD", CDEject, NULL);
-    addMenuItem(menuPtr, "Inject CD", CDInject, NULL);
+    addMenuItem(menuPtr, "Open tray", CDEject, NULL);
+    addMenuItem(menuPtr, "Close tray", CDInject, NULL);
 
     return menuPtr;
 }
@@ -98,7 +96,6 @@ void HDDSMARTOperationsMenuDynamic(void* drive) {
 
     customStruct->driveIndex = nDriveIndex;
 
-    addMenuItem(menuPtr, "Read S.M.A.R.T. status", CheckSMARTRETURNSTATUS, customStruct);
     addMenuItem(menuPtr, "Read S.M.A.R.T. values", ReadSMARTValues, customStruct);
 
     itemPtr = addMenuItem(menuPtr, tsaHarddiskInfo[nDriveIndex].m_fSMARTEnabled ? "Disable" : "Enable", AssertSMARTEnableDisable, customStruct);

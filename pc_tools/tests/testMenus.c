@@ -15,6 +15,7 @@
 #include "ToolsMenuActions.h"
 #include "VideoMenuActions.h"
 #include "fakes.h"
+#include "lib/cromwell/cromString.h"
 #include "lpcmod_v1.h"
 #include "misc/ConfirmDialog.h"
 #include "misc/ScrollBar.h"
@@ -147,6 +148,15 @@ static void testHardwareEntries(void) {
     showAllMenus();
     CHECK(contains(menusShown, "Boot settings") == false && contains(menusShown, "Save EEPROM to modchip") == false && contains(menusShown, "Erase bank") == false);
     CHECK(contains(menusShown, "Exit XBlast") && contains(menusShown, "Save script to flash") == false);
+}
+
+static void testMenuPlaces(void) {
+    startTest("Menus: where entries are");
+    resetXbox(MODCHIP_ID_V1, false);
+    SELECT("Diagnostics|EEPROM", ResetDrawChildTextMenu(TextMenuInit()));
+    CHECK(contains(menusShown, ";File explorer;Drives;Scripts;Diagnostics;") && contains(menusShown, "<EEPROM>Save EEPROM to modchip;"));
+    SELECT("Drives", ResetDrawChildTextMenu(TextMenuInit()));
+    CHECK(contains(menusShown, "Open tray;Close tray;"));
 }
 
 static void testMainMenu(void) {
@@ -518,6 +528,134 @@ static void testScrollBar(void) {
     vmode.height = 480;
 }
 
+static void addLetters(void* parameter) {
+    char* text = parameter;
+
+    strcpy(&text[strlen(text)], "abcd");
+}
+
+// Where the line with this text is
+static uint32_t getLeft(TEXTMENU* menu, const char* pressed, const char* text) {
+    watchedText = text;
+    watchedLeft = 0;
+    buttons     = pressed;
+    __real_TextMenu(menu, NULL);
+    buttons     = NULL;
+    watchedText = NULL;
+    return watchedLeft;
+}
+
+// Characters are 8 pixels wide here, also the one that makes them big
+static void testCentering(void) {
+    TEXTMENU*     menu = newTextMenu("Menu");
+    TEXTMENUITEM* item;
+
+    startTest("Menus: in the center");
+    addMenuItem(menu, "short", NULL, NULL);
+    item = addMenuSetting(menu, "0123456789", "", NULL, addLetters, NULL);
+    CHECK(getLeft(menu, "", "short") == (640 - 6 * 8) / 2);
+    CHECK(getLeft(menu, "", "0123") == (640 - 11 * 8) / 2);
+    CHECK(getLeft(menu, "dll", "0123") == (640 - 19 * 8) / 2);
+
+    memset(item->szCaption, 'x', MENUCAPTIONSIZE);
+    item->szParameter[0] = '\0';
+    CHECK(getLeft(menu, "", "xxx") == 50);
+
+    // Not under the scroll bar
+    memset(item->szCaption, 0, sizeof(item->szCaption));
+    memset(item->szCaption, 'x', 63);
+    CHECK(getLeft(menu, "", "xxx") == (640 - 64 * 8) / 2);
+    menu->visibleCount = 1;
+    CHECK(getLeft(menu, "d", "xxx") == 640 - 50 - 16 - 64 * 8);
+    CHECK(getLeft(menu, "", "short") == (640 - 6 * 8) / 2);
+    menu->hasBorder = true;
+    CHECK(getLeft(menu, "", "short") == 50);
+    freeTextMenuAllocMem(menu);
+}
+
+static void testCenteredText(void) {
+    startTest("Pages: text in the center");
+    watchedText = "abcd";
+    centerScreenPrintk(100, "\nab\n\nabcd\n");
+    CHECK(watchedLeft == (640 - 5 * 8) / 2 && watchedTop == 100 + 3 * 16); // Line breaks are 8 pixels wide here too
+
+    printCenteredBlock("\nab\n\nabcdefgh\n");
+    CHECK(watchedLeft == (640 - 8 * 8) / 2);
+
+    // The footer is at the bottom, or under what's there
+    watchedText       = "to return";
+    buttons           = "";
+    VIDEO_CURSOR_POSY = 100;
+    UIFooter();
+    CHECK(watchedTop == 480 - 44);
+    VIDEO_CURSOR_POSY = 430;
+    UIFooter();
+    CHECK(watchedTop == 446);
+    buttons     = NULL;
+    watchedText = NULL;
+}
+
+static uint32_t getRowTop(TEXTMENU* menu, const char* text) {
+    getLeft(menu, "", text);
+    return watchedTop;
+}
+
+static void testTable(void) {
+    static const TEXTMENUCOLUMN columns[] = {
+        {  0, false},
+        {100,  true}
+    };
+    TEXTMENU* menu = newTextMenu("Table");
+    char      text[10];
+
+    startTest("Menus: a table as high as the screen");
+    menu->smallChars   = true;
+    menu->columns      = columns;
+    menu->columnCount  = 2;
+    menu->tableWidth   = 100;
+    menu->columnTitles = "Name\tValue";
+    menu->status       = "All fine";
+    for (int i = 1; i <= 30; i++) {
+        sprintf(text, "row%02d\t%d", i, i);
+        addMenuItem(menu, text, NULL, NULL);
+        if (i == 5 || i == 15) {
+            fillScreenWithTable(menu);
+            CHECK(getRowTop(menu, "row01") == 129);
+            CHECK(getRowTop(menu, i == 5 ? "row05" : "row15") == (i == 5 ? 129 + 4 * 32 : 129 + 14 * 20));
+        }
+    }
+    fillScreenWithTable(menu);
+    CHECK(getRowTop(menu, "All fine") == 85);
+    CHECK(menu->visibleCount == 19 && getRowTop(menu, "row19") == 129 + 18 * 16);
+    vmode.height = 720;
+    fillScreenWithTable(menu);
+    CHECK(menu->visibleCount >= 30 && getRowTop(menu, "row30") == 129 + 29 * 18);
+    vmode.height = 480;
+    freeTextMenuAllocMem(menu);
+}
+
+static void testValueColumn(void) {
+    TEXTMENU* menu = newTextMenu("Menu");
+
+    startTest("Menus: values in a column");
+    menu->hasValueColumn = true;
+    addMenuItem(menu, "Without a value", NULL, NULL);
+    addMenuSetting(menu, "Long name : ", "No", NULL, addLetters, NULL);
+    addMenuSetting(menu, "Name : ", "Letters", NULL, NULL, NULL);
+    clearScreen();
+    // The longest name and the longest value aren't on the same line
+    CHECK(getLeft(menu, "", "Name") == (640 - (13 + 10) * 8) / 2);
+    CHECK(contains(screen, "Without a value\n") && contains(screen, "Long name : \2[No]\n") && contains(screen, "Name : \2[Letters]\n"));
+    CHECK(VIDEO_CURSOR_POSY == 97 + 3 * 32);
+    CHECK(getLeft(menu, "", "Letters") == (640 - (13 + 10) * 8) / 2 + 13 * 8);
+
+    // Doesn't move while a value changes, unless it doesn't fit anymore
+    CHECK(getLeft(menu, "dll", "Name") == (640 - (13 + 10) * 8) / 2 && contains(screen, "[Noabcdabcd]"));
+    CHECK(getLeft(menu, "", "Name") == (640 - (13 + 13) * 8) / 2);
+    CHECK(getLeft(menu, "dlllllllll", "Name") < (640 - (13 + 13) * 8) / 2);
+    freeTextMenuAllocMem(menu);
+}
+
 // Back is pressed after the buttons
 static bool isConfirmed(bool (*dialog)(char*), char* question, const char* pressed) {
     bool result;
@@ -664,6 +802,7 @@ void testMenus(void) {
     testAllMenus();
     testHardwareEntries();
     testMainMenu();
+    testMenuPlaces();
     testRefresh();
     testUncommittedChanges();
     testBanks();
@@ -674,6 +813,10 @@ void testMenus(void) {
     testMenuButtons();
     testMenuScrolling();
     testScrollBar();
+    testCentering();
+    testCenteredText();
+    testTable();
+    testValueColumn();
     testConfirmDialog();
     testCancel();
 #ifdef DEV_FEATURES
