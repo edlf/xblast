@@ -264,7 +264,7 @@ dummy:
 test: scriptchecker
 	@$(MAKE) --no-print-directory CFLAGS="$(CFLAGS) $(CROM_CFLAGS)" -C pc_tools/tests
 	bin/scriptChecker pc_tools/scriptChecker/good.script
-	for script in example_scripts/*.script; do bin/scriptChecker $$script || exit 1; done
+	for script in docs/example_scripts/*.script; do bin/scriptChecker $$script || exit 1; done
 	bin/scriptChecker pc_tools/scriptChecker/bad.script | diff pc_tools/scriptChecker/bad.expected -
 
 clean:
