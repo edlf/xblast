@@ -36,7 +36,7 @@ uint32_t                Xenium_getBankSize(FlashBank bank);
 // Make a user bank, or the one we were started from, readable.
 void                    Xenium_selectBank(FlashBank bank);
 
-// PrometheOS and XeniumOS have their settings there. Only to read them, Xenium_canWrite() refuses this bank.
+// PrometheOS and XeniumOS have their settings there. Xenium_canWrite() refuses this bank, only XeniumBanks.c writes to the ones of PrometheOS.
 void                    Xenium_selectRecoveryBank(void);
 
 // Back to the bank we were started from. Don't select another one directly: a console kept reading the recovery bank after that.

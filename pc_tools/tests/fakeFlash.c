@@ -15,6 +15,7 @@ uint8_t         flashMemory[XENIUM_FLASH_SIZE];
 uint8_t         xeniumBank;
 uint8_t         xeniumLED;
 uint32_t        flashEraseCount;
+uint32_t        flashReadCount;
 
 static uint32_t bankStart;
 static uint32_t busyReads;
@@ -135,6 +136,11 @@ static uint32_t getAddress(uint32_t address) {
 }
 
 static void erase(uint32_t address, uint32_t size) {
+    // The last 64KB of a Xenium is split: 32KB, 8KB, 8KB and 16KB
+    if (flash.isXenium && size == 64 * 1024 && address >= 0x1F0000) {
+        size = address < 0x1F8000 ? 32 * 1024 : address < 0x1FC000 ? 8 * 1024
+                                                                   : 16 * 1024;
+    }
     memset(&flashMemory[address & ~(size - 1)], 0xFF, size);
     flashEraseCount++;
     busyReads = 10;
@@ -262,6 +268,7 @@ void FlashLowLevel_BusWrite(uint32_t address, uint8_t byte) {
 }
 
 uint8_t FlashLowLevel_ReadByte(uint32_t address) {
+    flashReadCount++;
     if (busyReads != 0) {
         busyReads--;
         if (flash.is28xxx) {

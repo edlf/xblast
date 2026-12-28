@@ -23,7 +23,7 @@ typedef struct {
     char* emptyText; // Shown for a folder without folders or matching files
     bool (*isMatchingSize)(uint32_t size);
     // Called with the content of the selected file. Has to free the buffer.
-    void (*useFile)(uint8_t* buffer, uint32_t size);
+    void (*useFile)(uint8_t* buffer, uint32_t size, const char* name);
 } FileBrowserType;
 
 // To select a folder instead of a file

@@ -151,10 +151,11 @@ Notable features only available on XBlast mod
 Notable features on Xenium and OpenXenium
 
 * Boot, flash, save and erase the user banks: 4x 256KB, 2x 512KB or 1MB. They share the same 1MB of flash, so flashing or erasing one also changes the others at the same place.
-* The boot menu only shows the banks that seem to have a complete BIOS, with the names given in PrometheOS (1.3 and up) or XeniumOS. Their settings are only read, so what XBlast OS flashes isn't added to their menus
+* With PrometheOS 1.3 to 1.6, the boot menu shows the banks that are in its list, with their names. What XBlast OS flashes and erases is updated there, and a BIOS gets the name of its file. A BIOS that was flashed by something else, or by an older version of XBlast OS, has to be flashed again to be in the list
+* Otherwise, the boot menu shows the banks that seem to have a complete BIOS, which takes longer to check. The names given in XeniumOS are shown too, but its settings are only read. Same thing for newer versions of PrometheOS
 * Boot the onboard BIOS
 * Settings are read from `C:\XBlast\xblast.cfg` at startup. They're never saved in the user banks, so Quickboot, the EEPROM backup and scripts in flash aren't available when XBlast OS runs from one of them
 * RGB LED follows the front LED color
 
-To use the BIOS version, flash `XBlast OS.bin` to a 256KB user bank and start it from XeniumOS. XBlast OS never writes to XeniumOS, its recovery, or the bank it's running from (other than its own updates). The LCD isn't supported. This was written from the source code of OpenXenium and mostly tested with a fake chip so far.
+To use the BIOS version, flash `XBlast OS.bin` to a 256KB user bank and start it from XeniumOS. XBlast OS never writes to XeniumOS, PrometheOS (except for its list of banks), their recovery, or the bank it's running from (other than its own updates). The LCD isn't supported. This was written from the source code of OpenXenium and mostly tested with a fake chip so far.
 

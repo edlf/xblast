@@ -58,15 +58,19 @@ static void addToList(int bank, const char* name) {
 }
 
 // Settings of PrometheOS: CRC32 of what follows, version (major, minor, patch, unused), then an entry for each
-// 256KB block. What comes after the entries changes with each version.
+// 256KB block. What comes after the entries changes with each version. PrometheOS resets all of it if the version isn't
+// its own, or if the CRC32 is wrong.
 #define PROMETHEOS_OFFSET      (0x1F8000 - RECOVERY_START)
-#define PROMETHEOS_MAX_SIZE    (8 * 1024) // The flash sector it's in
+#define PROMETHEOS_SECTOR_SIZE (8 * 1024) // Nothing else is in there
 #define PROMETHEOS_HEADER_SIZE 8
+#define PROMETHEOS_LAST_MINOR  6  // Of the versions that were checked. The next ones could have something else in the entries.
+#define PROMETHEOS_NAME_SIZE   39 // The longest that it saves
+#define PROMETHEOS_LED_GREEN   2
 
 typedef struct {
     uint8_t firstMinor; // Of version 1.x
     uint8_t entryCount;
-    uint8_t entrySize;
+    uint8_t entrySize;   // The first byte is the color of the LED
     uint8_t slotsOffset; // Number of blocks the BIOS uses. 0: no BIOS starts in this block.
     uint8_t nameOffset;
 } PrometheOSFormat;
@@ -77,55 +81,178 @@ static const PrometheOSFormat prometheOSFormats[] = {
     {2,  4, 44, 1, 2},
 };
 
-static uint8_t readPrometheOS(uint32_t offset) {
-    return FlashLowLevel_ReadByte(PROMETHEOS_OFFSET + offset);
+static uint8_t  prometheOS[PROMETHEOS_SECTOR_SIZE]; // Copy of the sector
+static bool     isPrometheOSUsed;                   // Its list is trusted, and updated
+static bool     isSaveFailed;
+static char     nextName[PROMETHEOS_NAME_SIZE + 1];
+
+// Size of the settings, 0 if they're not valid. It isn't saved, and depends on the version.
+static uint32_t getPrometheOSSize(const PrometheOSFormat* format) {
+    const uint32_t minSize = PROMETHEOS_HEADER_SIZE + format->entryCount * format->entrySize;
+    uint32_t       checksum;
+    uint32_t       state = 0xFFFFFFFF;
+
+    memcpy(&checksum, prometheOS, sizeof(checksum));
+    for (uint32_t i = sizeof(checksum); i < PROMETHEOS_SECTOR_SIZE; i++) {
+        state = crc32update(state, prometheOS[i]);
+        if (i + 1 >= minSize && ~state == checksum) {
+            return i + 1;
+        }
+    }
+    return 0;
 }
 
-static bool isPrometheOSValid(const PrometheOSFormat* format) {
-    const uint32_t minSize  = PROMETHEOS_HEADER_SIZE + format->entryCount * format->entrySize;
-    uint32_t       checksum = 0;
-    uint32_t       state    = 0xFFFFFFFF;
-
-    for (int i = 3; i >= 0; i--) {
-        checksum = (checksum << 8) | readPrometheOS(i);
+// The recovery bank has to be selected. NULL if there are no valid settings.
+static const PrometheOSFormat* loadPrometheOS(uint32_t* size) {
+    for (uint32_t i = 0; i < PROMETHEOS_SECTOR_SIZE; i++) {
+        prometheOS[i] = FlashLowLevel_ReadByte(PROMETHEOS_OFFSET + i);
     }
 
-    // The total size isn't saved, and depends on the version.
-    for (uint32_t i = 4; i < PROMETHEOS_MAX_SIZE; i++) {
-        state = crc32update(state, readPrometheOS(i));
-        if (i + 1 >= minSize && ~state == checksum) {
+    for (int i = 0; i < sizeof(prometheOSFormats) / sizeof(prometheOSFormats[0]); i++) {
+        if (prometheOS[4] == 1 && prometheOS[5] >= prometheOSFormats[i].firstMinor) {
+            *size = getPrometheOSSize(&prometheOSFormats[i]);
+            return *size != 0 ? &prometheOSFormats[i] : NULL;
+        }
+    }
+    return NULL;
+}
+
+static bool readPrometheOSList(void) {
+    uint32_t                size;
+    const PrometheOSFormat* format = loadPrometheOS(&size);
+    char                    name[NAME_SIZE + 1];
+
+    if (format == NULL) {
+        return false;
+    }
+
+    for (int block = 0; block < BLOCK_COUNT; block++) {
+        const uint8_t* entry = &prometheOS[PROMETHEOS_HEADER_SIZE + block * format->entrySize];
+        const int      bank  = findBank(block * BLOCK_SIZE, entry[format->slotsOffset] * BLOCK_SIZE);
+
+        if (bank >= 0) {
+            memcpy(name, &entry[format->nameOffset], NAME_SIZE);
+            name[NAME_SIZE] = '\0';
+            addToList(bank, name);
+        }
+    }
+    isPrometheOSUsed = prometheOS[5] <= PROMETHEOS_LAST_MINOR;
+    return true;
+}
+
+static bool waitForFlash(void) {
+    for (uint32_t i = 0; i < 30000000; i++) { // Each one reads the flash, so this is more than the 15 seconds an erase can take
+        if (FlashLowLevel_DeviceIsBusy() == false) {
             return true;
         }
     }
     return false;
 }
 
-static bool readPrometheOSList(void) {
-    const PrometheOSFormat* format = NULL;
-    char                    name[NAME_SIZE + 1];
-
-    for (int i = 0; i < sizeof(prometheOSFormats) / sizeof(prometheOSFormats[0]) && format == NULL; i++) {
-        if (readPrometheOS(4) == 1 && readPrometheOS(5) >= prometheOSFormats[i].firstMinor) {
-            format = &prometheOSFormats[i];
-        }
-    }
-    if (format == NULL || isPrometheOSValid(format) == false) {
+// Same as what PrometheOS does. Only this sector is erased, not what is next to it.
+static bool writePrometheOS(void) {
+    FlashLowLevel_InititiateSectorErase(PROMETHEOS_OFFSET);
+    if (waitForFlash() == false) {
         return false;
     }
 
-    for (int block = 0; block < BLOCK_COUNT; block++) {
-        const uint32_t entry = PROMETHEOS_HEADER_SIZE + block * format->entrySize;
-        const int      bank  = findBank(block * BLOCK_SIZE, readPrometheOS(entry + format->slotsOffset) * BLOCK_SIZE);
-
-        if (bank >= 0) {
-            for (int i = 0; i < NAME_SIZE; i++) {
-                name[i] = readPrometheOS(entry + format->nameOffset + i);
+    for (uint32_t i = 0; i < PROMETHEOS_SECTOR_SIZE; i++) {
+        if (prometheOS[i] != 0xFF) {
+            FlashLowLevel_WriteByte(prometheOS[i], PROMETHEOS_OFFSET + i);
+            if (waitForFlash() == false) {
+                return false;
             }
-            name[NAME_SIZE] = '\0';
-            addToList(bank, name);
+        }
+    }
+
+    for (uint32_t i = 0; i < PROMETHEOS_SECTOR_SIZE; i++) {
+        if (FlashLowLevel_ReadByte(PROMETHEOS_OFFSET + i) != prometheOS[i]) {
+            return false;
         }
     }
     return true;
+}
+
+// Returns true if something is different
+static bool updatePrometheOS(const PrometheOSFormat* format, uint32_t size, int bank, bool hasBIOS) {
+    static uint8_t previous[PROMETHEOS_SECTOR_SIZE];
+    const uint32_t first = xeniumBanks[bank].start / BLOCK_SIZE;
+    const uint32_t count = xeniumBanks[bank].size / BLOCK_SIZE;
+    uint32_t       state = 0xFFFFFFFF;
+
+    memcpy(previous, prometheOS, sizeof(previous));
+    for (uint32_t block = 0; block < BLOCK_COUNT; block++) {
+        uint8_t*       entry = &prometheOS[PROMETHEOS_HEADER_SIZE + block * format->entrySize];
+        const uint32_t slots = entry[format->slotsOffset];
+
+        if (hasBIOS && block == first) {
+            if (slots != count) { // Keep the color, and if it starts by itself, when a bank is flashed again
+                memset(entry, 0, format->entrySize);
+                entry[0]                   = PROMETHEOS_LED_GREEN;
+                entry[format->slotsOffset] = count;
+            }
+            memset(&entry[format->nameOffset], 0, PROMETHEOS_NAME_SIZE + 1);
+            strcpy((char*)&entry[format->nameOffset], nextName);
+        } else if (slots != 0 && block < first + count && first < block + slots) {
+            memset(entry, 0, format->entrySize); // It was there
+        }
+    }
+
+    for (uint32_t i = sizeof(state); i < size; i++) {
+        state = crc32update(state, prometheOS[i]);
+    }
+    state = ~state;
+    memcpy(prometheOS, &state, sizeof(state));
+    return memcmp(previous, prometheOS, sizeof(previous)) != 0;
+}
+
+static bool savePrometheOSList(int bank, bool hasBIOS) {
+    const PrometheOSFormat* format;
+    uint32_t                size;
+    bool                    isSaved = false;
+
+    Xenium_selectRecoveryBank();
+    // Being able to read valid settings is also what proves that the right sector is about to be erased.
+    format = loadPrometheOS(&size);
+    if (format != NULL && prometheOS[5] <= PROMETHEOS_LAST_MINOR) {
+        isSaved = updatePrometheOS(format, size, bank, hasBIOS) == false;
+        for (int tries = 0; tries < 3 && isSaved == false; tries++) {
+            isSaved = writePrometheOS();
+        }
+    }
+    Xenium_leaveRecoveryBank();
+    return isSaved;
+}
+
+void XeniumBanks_setNextName(const char* fileName) {
+    uint32_t length = 0;
+
+    if (fileName == NULL || fileName[0] == '\0') {
+        fileName = "BIOS";
+    }
+    for (uint32_t i = 1; fileName[i] != '\0'; i++) {
+        if (fileName[i] == '.') {
+            length = i;
+        }
+    }
+    if (length == 0) {
+        length = strlen(fileName);
+    }
+    if (length > PROMETHEOS_NAME_SIZE) {
+        length = PROMETHEOS_NAME_SIZE;
+    }
+
+    for (uint32_t i = 0; i < length; i++) {
+        const char c = fileName[i];
+
+        // Its web page doesn't expect quotes and backslashes
+        nextName[i]  = (c >= ' ' && c <= '~' && c != '"' && c != '\\') ? c : '_';
+    }
+    nextName[length] = '\0';
+}
+
+bool XeniumBanks_isSaveFailed(void) {
+    return isSaveFailed;
 }
 
 // Settings of XeniumOS: size of the text (32 bits), its MD5 in hexadecimal, 0, then a "Key=value" text.
@@ -236,6 +363,19 @@ static uint8_t readBlock(int block, uint32_t offset) {
     return FlashLowLevel_ReadByte(block * BLOCK_SIZE + offset);
 }
 
+// The console needs both ends of a BIOS to start. A bigger one can have only one of them in each block.
+static bool areBlockEndsEmpty(int block) {
+    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
+        if (i == 256) {
+            i = BLOCK_SIZE - 1024;
+        }
+        if (readBlock(block, i) != 0xFF) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool isBlockEmpty(int block) {
     for (uint32_t i = 0; i < BLOCK_SIZE; i += (i < 256 || i >= BLOCK_SIZE - 1024) ? 1 : 64) {
         if (readBlock(block, i) != 0xFF) {
@@ -315,21 +455,9 @@ static bool isContinuation(int block) {
     return block % 2 == 1 || isSingleBIOS(findBank(0, 4 * BLOCK_SIZE));
 }
 
-void XeniumBanks_scan(void) {
-    if (Flash_getProgress().currentFlashOp != FlashOp_Idle) {
-        return; // Keep what is already known
-    }
-
-    memset(banks, 0, sizeof(banks));
-    memset(isSameBlock, 0, sizeof(isSameBlock));
-
+// Reads the whole MB several times
+static void checkBlocks(void) {
     Xenium_selectBank(FlashBank_Xenium1MBBank);
-#ifdef DEV_FEATURES
-    scanRegister = ReadFromIO(XENIUM_CONTROL);
-    for (int i = 0; i < BLOCK_COUNT * 4; i++) {
-        scanStart[i] = readBlock(i / 4, i % 4);
-    }
-#endif
     for (int i = 0; i < BLOCK_COUNT; i++) {
         blocks[i].isEmpty = isBlockEmpty(i);
         blocks[i].isStart = blocks[i].isEmpty == false && isBIOSStart(i);
@@ -340,23 +468,53 @@ void XeniumBanks_scan(void) {
     isSameBlock[1][3] = compareBlocks(1, 3);
     Xenium_selectBank(FlashBank_OSBank);
 
-    // Last, see Xenium_leaveRecoveryBank()
+    // The lists don't know what was flashed by something else.
+    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+        if (isSingleBIOS(i) == false && isMirrored(i) == false) {
+            banks[i].isListed = false;
+        }
+    }
+}
+
+void XeniumBanks_scan(void) {
+    if (Flash_getProgress().currentFlashOp != FlashOp_Idle) {
+        return; // Keep what is already known
+    }
+
+    memset(banks, 0, sizeof(banks));
+    memset(isSameBlock, 0, sizeof(isSameBlock));
+    isPrometheOSUsed = false;
+    isSaveFailed     = false;
+    XeniumBanks_setNextName(NULL);
+
+    // Before the recovery bank, see Xenium_leaveRecoveryBank()
+    Xenium_selectBank(FlashBank_Xenium1MBBank);
+#ifdef DEV_FEATURES
+    scanRegister = ReadFromIO(XENIUM_CONTROL);
+    for (int i = 0; i < BLOCK_COUNT * 4; i++) {
+        scanStart[i] = readBlock(i / 4, i % 4);
+    }
+#endif
+    for (int i = 0; i < BLOCK_COUNT; i++) {
+        blocks[i].isEmpty = areBlockEndsEmpty(i);
+        blocks[i].isStart = false;
+    }
+    Xenium_selectBank(FlashBank_OSBank);
+
     Xenium_selectRecoveryBank();
     if (readPrometheOSList() == false) { // XeniumOS has something else there. Its settings can be left from before.
         readXeniumOSList();
     }
     Xenium_leaveRecoveryBank();
 
-    // They don't know what was flashed by something else.
-    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        if (isSingleBIOS(i) == false && isMirrored(i) == false) {
-            banks[i].isListed = false;
-        }
+    if (isPrometheOSUsed == false) {
+        checkBlocks();
     }
     isScanned = true;
 }
 
 void XeniumBanks_setContent(FlashBank bank, bool hasBIOS) {
+    isSaveFailed = false;
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
         if (xeniumBanks[i].bank != bank) {
             continue;
@@ -380,13 +538,19 @@ void XeniumBanks_setContent(FlashBank bank, bool hasBIOS) {
                 memset(&banks[other], 0, sizeof(banks[other]));
             }
         }
+        if (isPrometheOSUsed) {
+            if (hasBIOS) {
+                addToList(i, nextName);
+            }
+            isSaveFailed = savePrometheOSList(i, hasBIOS) == false;
+        }
         banks[i].isListed = hasBIOS;
     }
 }
 
 static bool hasBIOS(int bank) {
-    if (banks[bank].isListed) {
-        return true;
+    if (banks[bank].isListed || isPrometheOSUsed) {
+        return banks[bank].isListed;
     }
     if (isMirrored(bank) == false && (isSingleBIOS(bank) == false || isContinuation(xeniumBanks[bank].start / BLOCK_SIZE))) {
         return false;
@@ -476,7 +640,7 @@ void XeniumBanks_print(void) {
         return;
     }
 
-    printk("\nChecked:%u  Power button:%02X  XBE:%u", isScanned, LPCmodSettings.OSsettings.activeBank, isXBE());
+    printk("\nChecked:%u  Power button:%02X  XBE:%u  PrometheOS:%u", isScanned, LPCmodSettings.OSsettings.activeBank, isXBE(), isPrometheOSUsed);
     printk("\nBytes that aren't FF, with the 1MB bank and the 256KB one:");
     for (int i = 0; i < BLOCK_COUNT; i++) {
         printk("\n%u %s", i + 1, blocks[i].isEmpty ? "empty" : blocks[i].isStart ? "start"

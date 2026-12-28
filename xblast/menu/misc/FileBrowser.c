@@ -89,7 +89,7 @@ static void openFile(void* data) {
     }
 
     if (loaded) {
-        browsedType->useFile(buffer, file->size);
+        browsedType->useFile(buffer, file->size, file->name);
     } else {
         free(buffer);
         showMessage("Unable to read this file.");

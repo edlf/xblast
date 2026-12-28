@@ -230,7 +230,7 @@ static bool isEEPROMSize(const uint32_t size) {
     return size == sizeof(EEPROMDATA);
 }
 
-static void useEEPROMFile(uint8_t* buffer, const uint32_t size) {
+static void useEEPROMFile(uint8_t* buffer, const uint32_t size, const char* name) {
     UiHeader("Load EEPROM image from file");
     updateEEPROMEditBufferFromInputBuffer(buffer, size, true);
     free(buffer);

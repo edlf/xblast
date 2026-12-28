@@ -33,6 +33,7 @@ char            menusShown[16384];
 uint8_t         lastScript[65536];
 uint32_t        lastScriptSize;
 uint32_t        lastFlashedSize;
+bool            isFlashingAllowed;
 const char*     typedText;
 const char*     buttons;
 static uint32_t loopsWithoutButton;
@@ -55,6 +56,7 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     loopTime          = 0;
     lastScriptSize    = 0;
     lastFlashedSize   = 0;
+    isFlashingAllowed = false;
     clearScreen();
 
     // Set again if these entries exist
@@ -397,6 +399,10 @@ void __wrap_runScript(uint8_t* file, uint32_t size, int paramCount, int* params)
     lastScriptSize = size;
 }
 
+void __real_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm);
 void __wrap_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm) {
     lastFlashedSize = size;
+    if (isFlashingAllowed) {
+        __real_FlashFileFromBuffer(buffer, size, askConfirm);
+    }
 }

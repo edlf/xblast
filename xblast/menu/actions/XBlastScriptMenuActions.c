@@ -59,7 +59,7 @@ static bool isScriptSize(const uint32_t size) {
     return size > 0 && size <= SCRIPT_FILE_MAX_SIZE;
 }
 
-static void runScriptFile(uint8_t* buffer, uint32_t size) {
+static void runScriptFile(uint8_t* buffer, uint32_t size, const char* name) {
     size = trimScript(&buffer, size);
 
     if (size > 0) {
@@ -74,7 +74,7 @@ static void runScriptFile(uint8_t* buffer, uint32_t size) {
     UIFooter();
 }
 
-static void saveScriptFile(uint8_t* buffer, uint32_t size) {
+static void saveScriptFile(uint8_t* buffer, uint32_t size, const char* name) {
     size = trimScript(&buffer, size);
 
     if (size == 0) {

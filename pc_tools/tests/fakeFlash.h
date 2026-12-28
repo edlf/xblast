@@ -39,6 +39,7 @@ extern uint8_t   flashMemory[XENIUM_FLASH_SIZE]; // Only the first MB is used by
 extern uint8_t   xeniumBank;                     // Its registers
 extern uint8_t   xeniumLED;
 extern uint32_t  flashEraseCount;
+extern uint32_t  flashReadCount;
 
 // A 29xxx chip of 1MB, 4KB sectors, and different content in every bank.
 void             resetFlash(void);

@@ -35,6 +35,7 @@ extern char        menusShown[16384]; // "<Title>entry;entry;" for each menu
 extern uint8_t     lastScript[65536];
 extern uint32_t    lastScriptSize;
 extern uint32_t    lastFlashedSize;
+extern bool        isFlashingAllowed; // FlashFileFromBuffer() does it for real
 
 extern bool        isDialogRefused; // Cancels in ConfirmDialog(). Confirms by default.
 

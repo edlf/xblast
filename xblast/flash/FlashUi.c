@@ -158,6 +158,10 @@ static bool FlashPrintResult(void) {
         printk("\n");
         cromwellSuccess();
         printk("\n%s successful!!!", isErasing ? "Erasing" : "Flashing");
+        if (isXenium() && XeniumBanks_isSaveFailed()) {
+            VIDEO_ATTR = COLOR_YELLOW;
+            printk("\n\nUnable to update the list of PrometheOS.");
+        }
 
 #ifndef DEV_FEATURES
         if (mustRestart == true) // Only restart if there were no errors
