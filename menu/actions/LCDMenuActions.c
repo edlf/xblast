@@ -18,14 +18,14 @@
 
 void LCDToggleEN5V(void *itemStr) {
     LPCmodSettings.LCDsettings.enable5V = LPCmodSettings.LCDsettings.enable5V ? 0 : 1;
-    sprintf(itemStr, "%s", LPCmodSettings.LCDsettings.enable5V ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.LCDsettings.enable5V);
     assertInitLCD();
 }
 
 void LCDChangeLCDType(void *itemStr) {
     BootLCDSwitchType();
     LPCmodSettings.LCDsettings.lcdType = LPCmodSettings.LCDsettings.lcdType ? LCDTYPE_HD44780 : LCDTYPE_KS0073;
-    sprintf(itemStr, "%s", LPCmodSettings.LCDsettings.lcdType ? "KS0073" : "HD44780");
+    strcpy(itemStr, LPCmodSettings.LCDsettings.lcdType ? "KS0073" : "HD44780");
 }
 
 void LCDIncrementBacklight(void *itemStr) {
@@ -62,62 +62,29 @@ void LCDDecrementContrast(void *itemStr) {
 
 void LCDToggleDisplayBootMsg(void *itemStr) {
     LPCmodSettings.LCDsettings.displayMsgBoot = LPCmodSettings.LCDsettings.displayMsgBoot ? 0 : 1;
-    sprintf(itemStr, "%s", LPCmodSettings.LCDsettings.displayMsgBoot ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.LCDsettings.displayMsgBoot);
 }
 
 void LCDToggledisplayBIOSNameBoot(void *itemStr) {
     LPCmodSettings.LCDsettings.displayBIOSNameBoot = LPCmodSettings.LCDsettings.displayBIOSNameBoot ? 0 : 1;
-    sprintf(itemStr, "%s", LPCmodSettings.LCDsettings.displayBIOSNameBoot ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.LCDsettings.displayBIOSNameBoot);
 }
 
 void LCDToggledisplayCustomTextBoot(void *itemStr) {
     LPCmodSettings.LCDsettings.customTextBoot = LPCmodSettings.LCDsettings.customTextBoot ? 0 : 1;
-    sprintf(itemStr, "%s", LPCmodSettings.LCDsettings.customTextBoot ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.LCDsettings.customTextBoot);
     initialLCDPrint();
 }
 
-void editCustomString0(void *whatever) {
-    unsigned char line = 3;
-    if (LPCmodSettings.LCDsettings.customTextBoot) {
-        line = 0;
-    }
-    OnScreenKeyboard(LPCmodSettings.LCDsettings.customString0, LPCmodSettings.LCDsettings.lineLength, line, FULL_KEYBOARD);
-    BootLCDUpdateLinesOwnership(0, 0);
-    if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[0] != SCRIPT_OWNER) {
-        xLCD.PrintLine[0](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString0);
-    }
-}
+void editCustomString(void *lineNumber) {
+    const int line   = *(const int *)lineNumber;
+    char     *string = getLCDCustomString(line);
 
-void editCustomString1(void *whatever) {
-    unsigned char line = 3;
-    if (LPCmodSettings.LCDsettings.customTextBoot) {
-        line = 1;
-    }
-    OnScreenKeyboard(LPCmodSettings.LCDsettings.customString1, LPCmodSettings.LCDsettings.lineLength, line, FULL_KEYBOARD);
-    BootLCDUpdateLinesOwnership(1, 0);
-    if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[1] != SCRIPT_OWNER) {
-        xLCD.PrintLine[1](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString1);
-    }
-}
-
-void editCustomString2(void *whatever) {
-    unsigned char line = 3;
-    if (LPCmodSettings.LCDsettings.customTextBoot) {
-        line = 2;
-    }
-    OnScreenKeyboard(LPCmodSettings.LCDsettings.customString2, LPCmodSettings.LCDsettings.lineLength, line, FULL_KEYBOARD);
-    BootLCDUpdateLinesOwnership(2, 0);
-    if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[2] != SCRIPT_OWNER) {
-        xLCD.PrintLine[2](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString2);
-    }
-}
-
-void editCustomString3(void *whatever) {
-    unsigned char line = 3;
-    OnScreenKeyboard(LPCmodSettings.LCDsettings.customString3, LPCmodSettings.LCDsettings.lineLength, line, FULL_KEYBOARD);
-    BootLCDUpdateLinesOwnership(3, 0);
-    if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[3] != SCRIPT_OWNER) {
-        xLCD.PrintLine[3](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString3);
+    // The text is only shown where it goes when custom text is used
+    OnScreenKeyboard(string, LPCmodSettings.LCDsettings.lineLength, LPCmodSettings.LCDsettings.customTextBoot ? line : 3, FULL_KEYBOARD);
+    BootLCDUpdateLinesOwnership(line, 0);
+    if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[line] != SCRIPT_OWNER) {
+        xLCD.PrintLine(line, JUSTIFYLEFT, string);
     }
 }
 

@@ -17,17 +17,6 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 
 
-static const char *getForcedBankText(void) {
-    switch (A19controlModBoot) {
-    case BNKTSOPSPLIT0:
-        return "Bank0";
-    case BNKTSOPSPLIT1:
-        return "Bank1";
-    default:
-        return "No";
-    }
-}
-
 TEXTMENU *ToolsMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("Tools");
 

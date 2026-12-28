@@ -124,7 +124,7 @@ static bool _28xxxDeviceIsBusy(void) {
     if (lastStatusRegisterState & 0x7e) {
         flashDevice.m_fIsBelievedCapableOfWriteAndErase = false;
         if (lastStatusRegisterState & 0x08) {
-            sprintf(flashDevice.m_szAdditionalErrorInfo, "%s", "This chip requires +5V on pin 11 (Vpp).");
+            strcpy(flashDevice.m_szAdditionalErrorInfo, "This chip requires +5V on pin 11 (Vpp).");
         } else if ((lastStatusRegisterState & 0x02) == 0 || flashDevice.m_szAdditionalErrorInfo[0] == '\0') { // For a locked block, keep the lock details
             sprintf(flashDevice.m_szAdditionalErrorInfo, "Chip status: 0x%02X", lastStatusRegisterState);
         }
@@ -196,7 +196,7 @@ static void _28xxxReadLocks(void) {
     }
 
     flashDevice.m_fIsBelievedCapableOfWriteAndErase = false;
-    length                                          = sprintf(flashDevice.m_szAdditionalErrorInfo, "%s", "Master Lock SET  Block(64KB) Locks: ");
+    length                                          = sprintf(flashDevice.m_szAdditionalErrorInfo, "Master Lock SET  Block(64KB) Locks: ");
     for (unsigned int block = 0; block < flashDevice.flashType.m_dwLengthInBytes; block += 0x10000) {
         FlashLowLevel_RawWrite(0x5555, 0x90);
         length += sprintf(&flashDevice.m_szAdditionalErrorInfo[length], "%u", FlashLowLevel_ReadByte(block | 0x0002) & 1);

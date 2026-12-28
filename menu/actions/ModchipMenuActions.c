@@ -11,6 +11,7 @@
 #include "IconMenu.h"
 #include "LEDMenuActions.h"
 #include "ResetMenuActions.h"
+#include "TextMenu.h"
 #include "boot.h"
 #include "lib/LPCMod/BootLCD.h"
 #include "lpcmod_v1.h"
@@ -46,69 +47,38 @@ void        decrementActiveBank(void *itemStr) {
         break;
     }
 
-    sprintf(itemStr, "%s", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
+    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
     return;
 }
 
+
+static unsigned char getNextBank(unsigned char bank) {
+    switch (bank) {
+    case BNKOS:
+        return BNK512;
+    case BNK512:
+        return BNK256;
+    case BNK256:
+        return LPCmodSettings.OSsettings.TSOPcontrol ? BNKTSOPSPLIT0 : BNKFULLTSOP;
+    case BNKTSOPSPLIT0:
+        return BNKTSOPSPLIT1;
+    case BNKTSOPSPLIT1:
+    case BNKFULLTSOP:
+        return BNKOS;
+    default:
+        return bank;
+    }
+}
 
 void incrementActiveBank(void *itemStr) {
-    switch (LPCmodSettings.OSsettings.activeBank) {
-    case BNKOS:
-        LPCmodSettings.OSsettings.activeBank = BNK512;
-        break;
-    case BNK512:
-        LPCmodSettings.OSsettings.activeBank = BNK256;
-        break;
-    case BNK256:
-
-        if (LPCmodSettings.OSsettings.TSOPcontrol) {
-            LPCmodSettings.OSsettings.activeBank = BNKTSOPSPLIT0;
-        } else {
-            LPCmodSettings.OSsettings.activeBank = BNKFULLTSOP;
-        }
-        break;
-    case BNKTSOPSPLIT1:
-    case BNKFULLTSOP:
-        LPCmodSettings.OSsettings.activeBank = BNKOS;
-        break;
-    case BNKTSOPSPLIT0:
-        LPCmodSettings.OSsettings.activeBank = BNKTSOPSPLIT1;
-        break;
-    }
-
-    sprintf(itemStr, "%s", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
-    return;
+    LPCmodSettings.OSsettings.activeBank = getNextBank(LPCmodSettings.OSsettings.activeBank);
+    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
 }
-
 
 void incrementAltBank(void *itemStr) {
-    switch (LPCmodSettings.OSsettings.altBank) {
-    case BNKOS:
-        LPCmodSettings.OSsettings.altBank = BNK512;
-        break;
-    case BNK512:
-        LPCmodSettings.OSsettings.altBank = BNK256;
-        break;
-    case BNK256:
-        if (LPCmodSettings.OSsettings.TSOPcontrol) {
-            LPCmodSettings.OSsettings.altBank = BNKTSOPSPLIT0;
-        } else {
-            LPCmodSettings.OSsettings.altBank = BNKFULLTSOP;
-        }
-        break;
-    case BNKTSOPSPLIT1:
-    case BNKFULLTSOP:
-        LPCmodSettings.OSsettings.altBank = BNKOS;
-        break;
-    case BNKTSOPSPLIT0:
-        LPCmodSettings.OSsettings.altBank = BNKTSOPSPLIT1;
-        break;
-    }
-
-    sprintf(itemStr, "%s", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
-    return;
+    LPCmodSettings.OSsettings.altBank = getNextBank(LPCmodSettings.OSsettings.altBank);
+    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
 }
-
 
 void decrementbootTimeout(void *itemStr) {
     if (LPCmodSettings.OSsettings.bootTimeout > 0) // Logic
@@ -130,7 +100,7 @@ void incrementbootTimeout(void *itemStr) {
 
 void toggleQuickboot(void *itemStr) {
     (LPCmodSettings.OSsettings.Quickboot) = (LPCmodSettings.OSsettings.Quickboot) ? 0 : 1;
-    sprintf(itemStr, "%s", LPCmodSettings.OSsettings.Quickboot ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.Quickboot);
 }
 
 void resetSettings(void *ignored) {
@@ -158,7 +128,7 @@ void editBIOSName(void *bankID) {
         break;
     }
     if (LPCmodSettings.LCDsettings.customTextBoot) {
-        xLCD.PrintLine[3](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString3);
+        xLCD.PrintLine(3, JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString3);
     }
 }
 
@@ -194,14 +164,14 @@ void toggleTSOPcontrol(void *customStruct) {
     }
 
     reorderTSOPNameMenuEntries(params);
-    sprintf(params->powerButString, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
-    sprintf(params->ejectButString, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
-    sprintf(params->tsopControlString, "%s", (LPCmodSettings.OSsettings.TSOPcontrol) ? "Yes" : "No");
+    strcpy(params->powerButString, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
+    strcpy(params->ejectButString, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
+    setMenuToggleText(params->tsopControlString, LPCmodSettings.OSsettings.TSOPcontrol);
 }
 
 void toggleTSOPhide(void *itemStr) {
     LPCmodSettings.OSsettings.TSOPhide = LPCmodSettings.OSsettings.TSOPhide ? 0 : 1;
-    sprintf(itemStr, "%s", LPCmodSettings.OSsettings.TSOPhide ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.TSOPhide);
 }
 
 void reorderTSOPNameMenuEntries(BankSelectCommonParams *params) {

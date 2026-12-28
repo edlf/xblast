@@ -36,7 +36,7 @@ void bgColorString(char *stringOut) {
         return;
     }
 
-    sprintf(stringOut, "%s", BackgroundColor[LPCmodSettings.OSsettings.backgroundColorPreset]);
+    strcpy(stringOut, BackgroundColor[LPCmodSettings.OSsettings.backgroundColorPreset]);
 }
 
 void incrementFanSpeed(void *itemStr) {
@@ -75,7 +75,7 @@ void incrementGameRegion(void *itemStr) {
         gameRegion = setGameRegionValue(EEPROM_XBERegionNorthAmerica);
         break;
     }
-    sprintf(itemStr, "%s", getGameRegionText(gameRegion));
+    strcpy(itemStr, getGameRegionText(gameRegion));
 }
 
 void decrementGameRegion(void *itemStr) {
@@ -96,19 +96,19 @@ void decrementGameRegion(void *itemStr) {
         gameRegion = setGameRegionValue(EEPROM_XBERegionNorthAmerica);
         break;
     }
-    sprintf(itemStr, "%s", getGameRegionText(gameRegion));
+    strcpy(itemStr, getGameRegionText(gameRegion));
 }
 
 void incrementDVDRegion(void *itemStr) {
     if (eeprom.DVDPlaybackKitZone[0] < 8)
         eeprom.DVDPlaybackKitZone[0] += 1;
-    sprintf(itemStr, "%s", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
+    strcpy(itemStr, getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
     EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
 }
 
 void decrementDVDRegion(void *itemStr) {
     if (eeprom.DVDPlaybackKitZone[0] > 0)
         eeprom.DVDPlaybackKitZone[0] -= 1;
-    sprintf(itemStr, "%s", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
+    strcpy(itemStr, getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
     EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
 }

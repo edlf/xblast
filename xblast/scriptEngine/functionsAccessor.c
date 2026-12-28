@@ -75,7 +75,7 @@ bool lcdPrintFunction(unsigned char line, char *text, unsigned char stringLength
     tempString[stringLength] = '\0';
 
     BootLCDUpdateLinesOwnership(line, SCRIPT_OWNER);
-    xLCD.PrintLine[line](0, tempString); // 0 for justify text on left
+    xLCD.PrintLine(line, JUSTIFYLEFT, tempString);
 
     return true;
 }

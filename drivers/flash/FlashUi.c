@@ -136,44 +136,44 @@ static bool FlashPrintResult(void) {
         VIDEO_ATTR = 0xffffff;
         switch (res) {
         case FlashErrorcodes_UserAbort:
-            sprintf(string, "%s", "Flashing aborted.");
+            strcpy(string, "Flashing aborted.");
             break;
         case FlashErrorcodes_MD5Mismatch:
-            sprintf(string, "%s", "MD5 mismatch.");
+            strcpy(string, "MD5 mismatch.");
             break;
         case FlashErrorcodes_InvalidUpdateFile:
-            sprintf(string, "%s", "Invalid XBlast OS update file.");
+            strcpy(string, "Invalid XBlast OS update file.");
             break;
         case FlashErrorcodes_UnknownFlash:
-            sprintf(string, "%s", "Unknown flash device.\n           Write-Protect is enabled?");
+            strcpy(string, "Unknown flash device.\n           Write-Protect is enabled?");
             break;
         case FlashErrorcodes_WriteProtect:
-            sprintf(string, "%s", "Cannot write to device.");
+            strcpy(string, "Cannot write to device.");
             break;
         case FlashErrorcodes_FileSizeError:
-            sprintf(string, "File size error.");
+            strcpy(string, "File size error.");
             break;
         case FlashErrorcodes_FailedErase:
-            sprintf(string, "%s", "Erasing failed, please reflash.");
+            strcpy(string, "Erasing failed, please reflash.");
             isError    = true;
             isCritical = true;
             break;
         case FlashErrorcodes_FailedProgram:
-            sprintf(string, "%s", "Programming failed, please reflash.");
+            strcpy(string, "Programming failed, please reflash.");
             isError    = true;
             isCritical = true;
             break;
         case FlashErrorcodes_FailedVerify:
-            sprintf(string, "%s", "Verification failed, please reflash.");
+            strcpy(string, "Verification failed, please reflash.");
             isError    = true;
             isCritical = true;
             break;
         case FlashErrorcodes_FlashContentError:
-            sprintf(string, "%s", "Active flash bank does not contain XBlast OS image.\n           Not saving.");
+            strcpy(string, "Active flash bank does not contain XBlast OS image.\n           Not saving.");
             isError = true;
             break;
         case FlashErrorcodes_BankSwitchFailed:
-            sprintf(string, "%s", "Cannot switch TSOP banks. Nothing was flashed.");
+            strcpy(string, "Cannot switch TSOP banks. Nothing was flashed.");
             break;
         case FlashErrorcodes_UndefinedError:
         default:

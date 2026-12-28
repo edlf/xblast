@@ -12,7 +12,7 @@
 
 void        populateSettingsStructWithDefault(_LPCmodSettings *LPCmodSettings);
 
-void        LPCMod_LCDBankString(char *string, unsigned char bankID);
+const char *LPCMod_LCDBankString(unsigned char bankID);
 
 const char *getSpecialSettingString(unsigned char SpecialSettingindex, unsigned char value);
 

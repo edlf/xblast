@@ -19,16 +19,10 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static void WriteLCDCenterString(char *StringOut, char *stringIn);
 static void WriteLCDData(unsigned char value);
-static void WriteLCDFitString(char *StringOut, char *stringIn);
 static void WriteLCDIO(unsigned char data, unsigned char RS, unsigned short wait);
 static void WriteLCDInit(void);
-static void WriteLCDLine0(bool centered, char *lineText);
-static void WriteLCDLine1(bool centered, char *lineText);
-static void WriteLCDLine2(bool centered, char *lineText);
-static void WriteLCDLine3(bool centered, char *lineText);
-static void WriteLCDSetPos(unsigned char pos, unsigned char line);
+static void WriteLCDLine(unsigned char line, bool centered, const char *lineText);
 
 _xLCD       xLCD;
 
@@ -37,24 +31,20 @@ void        BootLCDInit(void) {
     xLCD.TimingCMD  = 1700; // Arbitrary but safe.
     xLCD.TimingData = 50;
 
-    BootLCDUpdateLinesOwnership(0, 0);
-    BootLCDUpdateLinesOwnership(1, 0);
-    BootLCDUpdateLinesOwnership(2, 0);
-    BootLCDUpdateLinesOwnership(3, 0);
+    for (int line = 0; line < 4; line++) {
+        BootLCDUpdateLinesOwnership(line, 0);
+    }
     BootLCDSwitchType();
 
     // Function pointers included in struct for easier access throughout the program.
-    xLCD.Init         = WriteLCDInit;
-    xLCD.Command      = WriteLCDCommand;
-    xLCD.Data         = WriteLCDData;
+    xLCD.Init      = WriteLCDInit;
+    xLCD.Command   = WriteLCDCommand;
+    xLCD.Data      = WriteLCDData;
 
-    xLCD.WriteIO      = WriteLCDIO;
+    xLCD.WriteIO   = WriteLCDIO;
 
-    xLCD.PrintLine[0] = WriteLCDLine0;
-    xLCD.PrintLine[1] = WriteLCDLine1;
-    xLCD.PrintLine[2] = WriteLCDLine2;
-    xLCD.PrintLine[3] = WriteLCDLine3;
-    xLCD.ClearLine    = WriteLCDClearLine;
+    xLCD.PrintLine = WriteLCDLine;
+    xLCD.ClearLine = WriteLCDClearLine;
 }
 
 // These come from flash or from xblast.cfg. Everything here assumes they are sane,
@@ -75,16 +65,16 @@ void BootLCDSwitchType(void) {
 
     switch (LPCmodSettings.LCDsettings.lcdType) {
     case LCDTYPE_KS0073:
-        xLCD.Line1Start = 0x00;
-        xLCD.Line2Start = 0x20; // Check the datasheet if you don't believe me.
-        xLCD.Line3Start = 0x40;
-        xLCD.Line4Start = 0x60;
+        xLCD.LineStart[0] = 0x00;
+        xLCD.LineStart[1] = 0x20; // Check the datasheet if you don't believe me.
+        xLCD.LineStart[2] = 0x40;
+        xLCD.LineStart[3] = 0x60;
         break;
-    default:                    // HD44780 by default
-        xLCD.Line1Start = 0x00; // 4 lines config is good for smaller LCD too.
-        xLCD.Line2Start = 0x40;
-        xLCD.Line3Start = xLCD.Line1Start + LPCmodSettings.LCDsettings.lineLength;
-        xLCD.Line4Start = xLCD.Line2Start + LPCmodSettings.LCDsettings.lineLength;
+    default:                      // HD44780 by default
+        xLCD.LineStart[0] = 0x00; // 4 lines config is good for smaller LCD too.
+        xLCD.LineStart[1] = 0x40;
+        xLCD.LineStart[2] = xLCD.LineStart[0] + LPCmodSettings.LCDsettings.lineLength;
+        xLCD.LineStart[3] = xLCD.LineStart[1] + LPCmodSettings.LCDsettings.lineLength;
     }
 }
 
@@ -196,209 +186,61 @@ static void WriteLCDIO(unsigned char data, unsigned char RS, unsigned short wait
     putInLCDRingBuffer(data, RS, wait);
 }
 
-static void WriteLCDLine0(bool centered, char *lineText) {
-    int  i;
-    char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
+static void WriteLCDLine(unsigned char line, bool centered, const char *lineText) {
+    int length = 0;
+    int indent = 0;
 
-    if (xLCD.enable != 1)
+    if (xLCD.enable != 1 || line >= xLCD.nbLines) {
         return;
+    }
 
+    // Big characters only exist on the screen
+    if (lineText[0] == '\2') {
+        lineText++;
+    }
+    while (length < xLCD.LineSize && lineText[length] != '\0') {
+        length++;
+    }
     if (centered) {
-        // Play with the string to center it on the LCD unit.
-        WriteLCDCenterString(LineBuffer, lineText);
-    } else
-        WriteLCDFitString(LineBuffer, lineText);
-
-
-    // Place cursor
-    WriteLCDSetPos(0, 0); // Write to first line
-
-    // Send every character of the string to LCD unit.
-    for (i = 0; i < xLCD.LineSize; i++) {
-        xLCD.Data(LineBuffer[i]);
-    }
-}
-
-static void WriteLCDLine1(bool centered, char *lineText) {
-    int  i;
-    char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
-
-    if (xLCD.enable != 1 || xLCD.nbLines <= 1)
-        return;
-
-    if (centered) {
-        // Play with the string to center it on the LCD unit.
-        WriteLCDCenterString(LineBuffer, lineText);
-    } else
-        WriteLCDFitString(LineBuffer, lineText);
-
-
-    // Place cursor
-    WriteLCDSetPos(0, 1); // Write to second line
-
-    // Send every character of the string to LCD unit.
-    for (i = 0; i < xLCD.LineSize; i++) {
-        xLCD.Data(LineBuffer[i]);
-    }
-}
-
-static void WriteLCDLine2(bool centered, char *lineText) {
-    int  i;
-    char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
-
-    if (xLCD.enable != 1 || xLCD.nbLines <= 2)
-        return;
-
-    if (centered) {
-        // Play with the string to center it on the LCD unit.
-        WriteLCDCenterString(LineBuffer, lineText);
-    } else
-        WriteLCDFitString(LineBuffer, lineText);
-
-    // Place cursor
-    WriteLCDSetPos(0, 2); // Write to third line
-
-    // Send every character of the string to LCD unit.
-    for (i = 0; i < xLCD.LineSize; i++) {
-        xLCD.Data(LineBuffer[i]);
-    }
-}
-
-static void WriteLCDLine3(bool centered, char *lineText) {
-    int  i;
-    char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
-
-    if (xLCD.enable != 1 || xLCD.nbLines <= 3)
-        return;
-
-    if (centered) {
-        // Play with the string to center it on the LCD unit.
-        WriteLCDCenterString(LineBuffer, lineText);
-    } else
-        WriteLCDFitString(LineBuffer, lineText);
-
-
-    // Place cursor
-    WriteLCDSetPos(0, 3); // Write to fourth line
-
-    // Send every character of the string to LCD unit.
-    for (i = 0; i < xLCD.LineSize; i++) {
-        xLCD.Data(LineBuffer[i]);
-    }
-}
-
-
-static void WriteLCDCenterString(char *StringOut, char *stringIn) {
-    int i;
-    memset(StringOut, 0x0, xLCD.LineSize); // Let's get clean a little.
-
-    if (xLCD.enable != 1)
-        return;
-
-    // Skip first character.
-    if (stringIn[0] == '\2') {
-        strncpy(StringOut, &stringIn[1], xLCD.LineSize - 1); // We skipped the first character.
-    } else {
-        strncpy(StringOut, stringIn, xLCD.LineSize); // Line length is variable
-    }
-    StringOut[xLCD.LineSize] = 0; // Escape character at the end that's for sure
-    i                        = strlen(StringOut);
-    // String length is shorter than what can be displayed on a single line of the LCD unit.
-    if (i < xLCD.LineSize) {
-        char          szTemp1[xLCD.LineSize];
-        unsigned char rest = (xLCD.LineSize - i) / 2;
-
-        // Print "space"(0x20 in ascii) in the whole array.
-        memset(szTemp1, 0x20, xLCD.LineSize);
-        memcpy(&szTemp1[rest], StringOut, i); // Place actual text in the middle of the array.
-        memcpy(StringOut, szTemp1, xLCD.LineSize);
-        // LineBuffer now contains our text, centered on a single LCD unit's line.
-    }
-}
-
-static void WriteLCDFitString(char *StringOut, char *stringIn) {
-    int i;
-    memset(StringOut, 0x0, xLCD.LineSize); // Let's get clean a little.
-
-    if (xLCD.enable != 1)
-        return;
-
-    // Skip first character.
-    if (stringIn[0] == '\2') {
-        strncpy(StringOut, &stringIn[1], xLCD.LineSize - 1); // We skipped the first character.
-    } else {
-        strncpy(StringOut, stringIn, xLCD.LineSize); // Line length is variable
-    }
-    StringOut[xLCD.LineSize] = 0; // Escape character at the end that's for sure
-    i                        = strlen(StringOut);
-    // String length is shorter than what can be displayed on a single line of the LCD unit.
-    if (i < xLCD.LineSize) {
-        char szTemp1[xLCD.LineSize];
-
-        // Print "space"(0x20 in ascii) in the whole array.
-        memset(szTemp1, 0x20, xLCD.LineSize);
-        memcpy(szTemp1, StringOut, i); // Place actual text justified to the left.
-        memcpy(StringOut, szTemp1, xLCD.LineSize);
-        // LineBuffer now contains our text, centered on a single LCD unit's line.
-    }
-}
-
-static void WriteLCDSetPos(unsigned char pos, unsigned char line) {
-    unsigned char cursorPtr = pos % xLCD.LineSize;
-
-    if (xLCD.enable != 1)
-        return;
-
-    if (line == 0) {
-        cursorPtr += xLCD.Line1Start;
-    }
-    if (line == 1) {
-        cursorPtr += xLCD.Line2Start;
-    }
-    if (line == 2) {
-        cursorPtr += xLCD.Line3Start;
-    }
-    if (line == 3) {
-        cursorPtr += xLCD.Line4Start;
+        indent = (xLCD.LineSize - length) / 2;
     }
 
-    xLCD.Command(DISP_DDRAM_SET | cursorPtr);
+    xLCD.Command(DISP_DDRAM_SET | xLCD.LineStart[line]);
+    for (int i = 0; i < xLCD.LineSize; i++) {
+        xLCD.Data((i >= indent && i < indent + length) ? lineText[i - indent] : ' ');
+    }
 }
 
 void WriteLCDClearLine(unsigned char line) {
-    char empty[xLCD.LineSize];
+    WriteLCDLine(line, JUSTIFYLEFT, "");
+}
 
-    if (xLCD.enable != 1)
-        return;
+char *getLCDCustomString(unsigned char line) {
+    char *const customStrings[4] = {LPCmodSettings.LCDsettings.customString0, LPCmodSettings.LCDsettings.customString1,
+                                    LPCmodSettings.LCDsettings.customString2, LPCmodSettings.LCDsettings.customString3};
 
-    memset(empty, ' ', xLCD.LineSize);
-
-    // Call the proper function for the desired line.
-    xLCD.PrintLine[line](JUSTIFYLEFT, empty);
+    return customStrings[line];
 }
 
 void initialLCDPrint(void) {
     if (LPCmodSettings.LCDsettings.customTextBoot == 1) {
-        xLCD.PrintLine[0](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString0);
-        xLCD.PrintLine[1](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString1);
-        xLCD.PrintLine[2](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString2);
-        xLCD.PrintLine[3](JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString3);
+        for (int line = 0; line < 4; line++) {
+            xLCD.PrintLine(line, JUSTIFYLEFT, getLCDCustomString(line));
+        }
     } else {
         xLCD.Command(DISP_CLEAR);
-        xLCD.PrintLine[0](CENTERSTRING, "XBlast mod V1");
+        xLCD.PrintLine(0, CENTERSTRING, "XBlast mod V1");
     }
 }
 
 void BootLCDUpdateLinesOwnership(unsigned char line, unsigned char fromScript) {
-    char customStringsFirstCharacterArray[4] = {LPCmodSettings.LCDsettings.customString0[0], LPCmodSettings.LCDsettings.customString1[0], LPCmodSettings.LCDsettings.customString2[0], LPCmodSettings.LCDsettings.customString3[0]};
-
     if (fromScript == SCRIPT_OWNER) {
         xLCD.LineOwner[line] = SCRIPT_OWNER;
         return;
     }
 
     if (xLCD.LineOwner[line] != SCRIPT_OWNER) {
-        if (LPCmodSettings.LCDsettings.customTextBoot && customStringsFirstCharacterArray[line] != '\0')
+        if (LPCmodSettings.LCDsettings.customTextBoot && getLCDCustomString(line)[0] != '\0')
             xLCD.LineOwner[line] = CUSTOM_OWNER;
         else
             xLCD.LineOwner[line] = SYSTEM_OWNER;

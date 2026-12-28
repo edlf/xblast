@@ -10,6 +10,7 @@
 #include "BootIde.h"
 #include "Gentoox.h"
 #include "MenuActions.h"
+#include "TextMenu.h"
 #include "ToolsMenuActions.h"
 #include "lib/cromwell/cromString.h"
 #include "lpcmod_v1.h"
@@ -135,7 +136,7 @@ void toggleRunBootScript(void *itemStr) {
             UIFooter();
         }
     }
-    sprintf(itemStr, "%s", LPCmodSettings.OSsettings.runBootScript ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.runBootScript);
 }
 
 void toggleRunBankScript(void *itemStr) {
@@ -154,7 +155,7 @@ void toggleRunBankScript(void *itemStr) {
             UIFooter();
         }
     }
-    sprintf(itemStr, "%s", LPCmodSettings.OSsettings.runBankScript ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.runBankScript);
 }
 
 void deleteFlashScriptFromFlash(void *ignored) {

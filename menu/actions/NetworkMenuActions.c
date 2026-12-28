@@ -7,6 +7,7 @@
  *                                                                         *
  ***************************************************************************/
 #include "NetworkMenuActions.h"
+#include "TextMenu.h"
 #include "boot.h"
 #include "menu/misc/OnScreenKeyboard.h"
 #include "string.h"
@@ -16,7 +17,7 @@ static bool editIPfield(unsigned char *addr);
 
 void        toggleUseDHCP(void *itemStr) {
     (LPCmodSettings.OSsettings.useDHCP) = (LPCmodSettings.OSsettings.useDHCP) ? 0 : 1;
-    sprintf(itemStr, "%s", LPCmodSettings.OSsettings.useDHCP ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.useDHCP);
 }
 
 void editStaticIP(void *itemStr) {

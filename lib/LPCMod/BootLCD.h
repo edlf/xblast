@@ -21,10 +21,7 @@ typedef struct _xLCD {
     int           TimingCMD;
     int           TimingData;
 
-    unsigned char Line1Start;
-    unsigned char Line2Start;
-    unsigned char Line3Start;
-    unsigned char Line4Start;
+    unsigned char LineStart[4];
 
     unsigned char LineOwner[4];
 
@@ -34,7 +31,8 @@ typedef struct _xLCD {
 
     void (*WriteIO)(unsigned char data, unsigned char RS, unsigned short wait);
 
-    void (*PrintLine[4])(bool centered, char *lineText);
+    // Lines that the display doesn't have are ignored. Text that is too long is cut.
+    void (*PrintLine)(unsigned char line, bool centered, const char *lineText);
 
     void (*ClearLine)(unsigned char line);
 } __attribute__((packed)) _xLCD; // Will be know as xLCD from now on.
@@ -90,17 +88,19 @@ extern _xLCD              xLCD;
 #define SCRIPT_OWNER 2 // Script engine
 
 
-void BootLCDInit(void);
-void BootLCDSwitchType(void);
-void BootLCDUpdateLinesOwnership(unsigned char line, unsigned char fromScript);
+void  BootLCDInit(void);
+void  BootLCDSwitchType(void);
+void  BootLCDUpdateLinesOwnership(unsigned char line, unsigned char fromScript);
 
-void setLCDContrast(unsigned char value);
-void setLCDBacklight(unsigned char value);
+void  setLCDContrast(unsigned char value);
+void  setLCDBacklight(unsigned char value);
 
-void assertInitLCD(void);
-void initialLCDPrint(void);
+char *getLCDCustomString(unsigned char line);
 
-void WriteLCDCommand(unsigned char value);
-void WriteLCDClearLine(unsigned char line);
+void  assertInitLCD(void);
+void  initialLCDPrint(void);
+
+void  WriteLCDCommand(unsigned char value);
+void  WriteLCDClearLine(unsigned char line);
 
 #endif // _BootLCD_H_

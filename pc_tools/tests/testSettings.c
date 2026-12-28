@@ -120,9 +120,22 @@ static void testFanSpeedOfSMC(void) {
     CHECK(LPCmodSettings.OSsettings.fanSpeed == LPCmodSettingsOrigFromFlash.OSsettings.fanSpeed);
 }
 
+static void testLongNames(void) {
+    OSSettingsChangeList list = {0};
+
+    startTest("Settings: changes with long names");
+    resetXbox(SYSCON_ID_V1, false);
+    strcpy(LPCmodSettingsOrigFromFlash.OSsettings.biosName512Bank, "12345678901234567890");
+    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "ABCDEFGHIJKLMNOPQRST");
+    CHECK(LPCMod_CountNumberOfChangesInSettings(true, &list) == 1);
+    CHECK(strcmp(list.firstChangeEntry->changeString, "\"12345678901234567890\" -> \"ABCDEFGHIJKLMNOPQRST\"") == 0);
+    cleanOSSettingsChangeListStruct(&list);
+}
+
 void testSettings(void) {
     testSaveAndLoad();
     testLoadedFiles();
     testFanLimits();
     testFanSpeedOfSMC();
+    testLongNames();
 }

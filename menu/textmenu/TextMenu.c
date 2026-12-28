@@ -104,8 +104,16 @@ TEXTMENUITEM *addMenuSlider(TEXTMENU *menu, const char *caption, const char *val
     return item;
 }
 
+static const char *getYesNoText(bool enabled) {
+    return enabled ? "Yes" : "No";
+}
+
+void setMenuToggleText(void *itemStr, bool enabled) {
+    strcpy(itemStr, getYesNoText(enabled));
+}
+
 TEXTMENUITEM *addMenuToggle(TEXTMENU *menu, const char *caption, bool enabled, void (*toggle)(void *)) {
-    return addMenuSetting(menu, caption, enabled ? "Yes" : "No", toggle, toggle, toggle);
+    return addMenuSetting(menu, caption, getYesNoText(enabled), toggle, toggle, toggle);
 }
 
 // Draw one line of a table, text gets split at each tab
@@ -455,7 +463,7 @@ static void textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
     if (xLCD.enable == 1) {
         if (LPCmodSettings.LCDsettings.customTextBoot == 0) {
             bool colon = false;
-            xLCD.PrintLine[1](JUSTIFYLEFT, menu->szCaption);
+            xLCD.PrintLine(1, JUSTIFYLEFT, menu->szCaption);
             titleLine[xLCD.LineSize] = 0;           // End of line character.
             memset(titleLine, 0x20, xLCD.LineSize); // Fill with "Space" characters.
             for (i = 0; i < strlen(selectedItem->szCaption); i++) {
@@ -474,21 +482,22 @@ static void textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
                 }
             }
             if (LPCmodSettings.LCDsettings.nbLines >= 4) {
-                xLCD.PrintLine[2](JUSTIFYLEFT, titleLine);
+                xLCD.PrintLine(2, JUSTIFYLEFT, titleLine);
                 if (colon) {
-                    memset(titleLine, 0x20, xLCD.LineSize);                    // Fill with "Space" characters.
-                    unsigned char nbChars = strlen(selectedItem->szParameter); // Number of character in string
-                    for (i = 0; i < nbChars; i++)                              // Justify text to the right of the screen.
-                    {
-                        titleLine[xLCD.LineSize - nbChars + i] = selectedItem->szParameter[i];
+                    int length = strlen(selectedItem->szParameter);
+
+                    if (length > xLCD.LineSize) {
+                        length = xLCD.LineSize;
                     }
-                    xLCD.PrintLine[3](JUSTIFYLEFT, titleLine);
+                    memset(titleLine, 0x20, xLCD.LineSize);                                        // Fill with "Space" characters.
+                    memcpy(&titleLine[xLCD.LineSize - length], selectedItem->szParameter, length); // Justify text to the right of the screen.
+                    xLCD.PrintLine(3, JUSTIFYLEFT, titleLine);
                     colon = false;
                 } else {
                     xLCD.ClearLine(3);
                 }
             } else if (LPCmodSettings.LCDsettings.nbLines == 2) {
-                xLCD.PrintLine[1](JUSTIFYLEFT, titleLine); // Show current highlighted menu entry on 2 lines LCD.
+                xLCD.PrintLine(1, JUSTIFYLEFT, titleLine); // Show current highlighted menu entry on 2 lines LCD.
             }
         }
     }

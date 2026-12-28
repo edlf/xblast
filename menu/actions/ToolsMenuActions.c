@@ -184,40 +184,47 @@ void loadXBlastcfg(void *ignored) {
     UIFooter();
 }
 
+const char *getForcedBankText(void) {
+    switch (A19controlModBoot) {
+    case BNKTSOPSPLIT0:
+        return "Bank0";
+    case BNKTSOPSPLIT1:
+        return "Bank1";
+    default:
+        return "No";
+    }
+}
+
 void nextA19controlModBootValue(void *itemPtr) {
     switch (A19controlModBoot) {
     case BNKFULLTSOP:
         A19controlModBoot = BNKTSOPSPLIT0;
-        sprintf(itemPtr, "%s", "Bank0");
         break;
     case BNKTSOPSPLIT0:
         A19controlModBoot = BNKTSOPSPLIT1;
-        sprintf(itemPtr, "%s", "Bank1");
         break;
     case BNKTSOPSPLIT1:
     default:
         A19controlModBoot = BNKFULLTSOP;
-        sprintf(itemPtr, "%s", "No");
         break;
     }
+    strcpy(itemPtr, getForcedBankText());
 }
 
 void prevA19controlModBootValue(void *itemPtr) {
     switch (A19controlModBoot) {
     case BNKTSOPSPLIT1:
         A19controlModBoot = BNKTSOPSPLIT0;
-        sprintf(itemPtr, "%s", "Bank0");
         break;
     case BNKFULLTSOP:
         A19controlModBoot = BNKTSOPSPLIT1;
-        sprintf(itemPtr, "%s", "Bank1");
         break;
     case BNKTSOPSPLIT0:
     default:
         A19controlModBoot = BNKFULLTSOP;
-        sprintf(itemPtr, "%s", "No");
         break;
     }
+    strcpy(itemPtr, getForcedBankText());
 }
 
 bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {

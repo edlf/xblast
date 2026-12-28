@@ -13,67 +13,39 @@
  *                                                                         *
  ***************************************************************************/
 
-uint8_t PciReadByte(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off) {
-    uint32_t base_addr = 0x80000000;
-    base_addr |= ((bus & 0xFF) << 16); // bus #
-    base_addr |= ((dev & 0x1F) << 11); // device #
-    base_addr |= ((func & 0x07) << 8); // func #
+// The 4 bytes that hold this register can then be accessed at 0xcfc
+static void selectPciRegister(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off) {
+    IoOutputDword(0xcf8, 0x80000000 | ((bus & 0xFF) << 16) | ((dev & 0x1F) << 11) | ((func & 0x07) << 8) | (reg_off & 0xFC));
+}
 
-    IoOutputDword(0xcf8, (base_addr + (reg_off & 0xfc)));
+uint8_t PciReadByte(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off) {
+    selectPciRegister(bus, dev, func, reg_off);
     return IoInputByte(0xcfc + (reg_off & 3));
 }
 
 void PciWriteByte(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off, uint8_t byteval) {
-    uint32_t base_addr = 0x80000000;
-    base_addr |= ((bus & 0xFF) << 16); // bus #
-    base_addr |= ((dev & 0x1F) << 11); // device #
-    base_addr |= ((func & 0x07) << 8); // func #
-
-    IoOutputDword(0xcf8, (base_addr + (reg_off & 0xfc)));
+    selectPciRegister(bus, dev, func, reg_off);
     IoOutputByte(0xcfc + (reg_off & 3), byteval);
 }
 
 uint16_t PciReadWord(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off) {
-    uint32_t base_addr = 0x80000000;
-    base_addr |= ((bus & 0xFF) << 16); // bus #
-    base_addr |= ((dev & 0x1F) << 11); // device #
-    base_addr |= ((func & 0x07) << 8); // func #
-
-    IoOutputDword(0xcf8, (base_addr + (reg_off & 0xfc)));
+    selectPciRegister(bus, dev, func, reg_off);
     return IoInputWord(0xcfc + (reg_off & 2));
 }
 
 void PciWriteWord(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off, uint16_t w) {
-    uint32_t base_addr = 0x80000000;
-    base_addr |= ((bus & 0xFF) << 16); // bus #
-    base_addr |= ((dev & 0x1F) << 11); // device #
-    base_addr |= ((func & 0x07) << 8); // func #
-
-    IoOutputDword(0xcf8, (base_addr + (reg_off & 0xfc)));
+    selectPciRegister(bus, dev, func, reg_off);
     IoOutputWord(0xcfc + (reg_off & 2), w);
 }
 
 uint32_t PciReadDword(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off) {
-    uint32_t base_addr = 0x80000000;
-    base_addr |= ((bus & 0xFF) << 16); // bus #
-    base_addr |= ((dev & 0x1F) << 11); // device #
-    base_addr |= ((func & 0x07) << 8); // func #
-    base_addr |= ((func & 0x07) << 8);
-    base_addr |= ((reg_off & 0xff));
-
-    IoOutputDword(0xcf8, base_addr);
+    selectPciRegister(bus, dev, func, reg_off);
     return IoInputDword(0xcfc);
 }
 
 
 uint32_t PciWriteDword(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off, uint32_t dw) {
-    uint32_t base_addr = 0x80000000;
-    base_addr |= ((bus & 0xFF) << 16); // bus #
-    base_addr |= ((dev & 0x1F) << 11); // device #
-    base_addr |= ((func & 0x07) << 8); // func #
-    base_addr |= ((reg_off & 0xff));
-
-    IoOutputDword(0xcf8, base_addr);
+    selectPciRegister(bus, dev, func, reg_off);
     IoOutputDword(0xcfc, dw);
 
     return 0;

@@ -36,12 +36,12 @@ void        AssertLockUnlock(void *customStructPtr) {
     }
 
     if ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0002) == 0x0002) {
-        sprintf(tempItemPtr->string1, "Unl");
-        sprintf(tempItemPtr->string2, "Unl");
+        strcpy(tempItemPtr->string1, "Unl");
+        strcpy(tempItemPtr->string2, "Unl");
 
     } else {
-        sprintf(tempItemPtr->string1, "L");
-        sprintf(tempItemPtr->string2, "L");
+        strcpy(tempItemPtr->string1, "L");
+        strcpy(tempItemPtr->string2, "L");
     }
 }
 
@@ -57,12 +57,12 @@ void AssertLockUnlockFromNetwork(void *customStructPtr) {
     enableNetflash((void *)&temp);
 
     if ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0002) == 0x0002) {
-        sprintf(tempItemPtr->string1, "Unl");
-        sprintf(tempItemPtr->string2, "Unl");
+        strcpy(tempItemPtr->string1, "Unl");
+        strcpy(tempItemPtr->string2, "Unl");
 
     } else {
-        sprintf(tempItemPtr->string1, "L");
-        sprintf(tempItemPtr->string2, "L");
+        strcpy(tempItemPtr->string1, "L");
+        strcpy(tempItemPtr->string2, "L");
     }
 }
 
@@ -391,18 +391,18 @@ void FormatDriveFG(void *driveId) {
     case F_GEQUAL:
         // Split amount of sectors evenly on 2 partitions. Both start on a 4KB boundary.
         fsize = (nExtendSectors / 2) & ~(uint64_t)(SECTORS_PER_4KB - 1);
-        sprintf(buffer, "%s", "Confirm format:\n\2F:, G: Split evenly?");
+        strcpy(buffer, "Confirm format:\n\2F:, G: Split evenly?");
         break;
 
     case F137_G:
         // F = LBASIZE_137GB and G takes the rest (legacy)
         fsize = LBASIZE_137GB;
-        sprintf(buffer, "%s", "Confirm format:\n\2F: = 120GB, G: takes the rest?");
+        strcpy(buffer, "Confirm format:\n\2F: = 120GB, G: takes the rest?");
         break;
     case F_NOG:
         // F takes all
         fsize = nExtendSectors;
-        sprintf(buffer, "%s", "Confirm format:\n\2F: take all, no G:?");
+        strcpy(buffer, "Confirm format:\n\2F: take all, no G:?");
         break;
     default:
         return;
@@ -455,9 +455,9 @@ void AssertSMARTEnableDisable(void *customString) {
         driveToggleSMARTFeature(nIndexDrive, 0xD8); // 0xD8 is subcommand for enabling SMART.
     }
     if (tsaHarddiskInfo[nIndexDrive].m_fSMARTEnabled) {
-        sprintf(tempItemPtr->string1, "%s", "Disable");
+        strcpy(tempItemPtr->string1, "Disable");
     } else {
-        sprintf(tempItemPtr->string1, "%s", "Enable");
+        strcpy(tempItemPtr->string1, "Enable");
     }
 }
 

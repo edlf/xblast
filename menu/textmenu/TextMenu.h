@@ -82,6 +82,8 @@ TEXTMENUITEM *addMenuItemWithValue(TEXTMENU *menu, const char *caption, void (*f
 TEXTMENUITEM *addMenuSetting(TEXTMENU *menu, const char *caption, const char *value, void (*select)(void *), void (*left)(void *), void (*right)(void *));
 // Same, going left and right also works with the triggers.
 TEXTMENUITEM *addMenuSlider(TEXTMENU *menu, const char *caption, const char *value, void (*left)(void *), void (*right)(void *));
+// What a function of a Yes/No setting calls to update its text
+void          setMenuToggleText(void *itemStr, bool enabled);
 // Yes/No setting
 TEXTMENUITEM *addMenuToggle(TEXTMENU *menu, const char *caption, bool enabled, void (*toggle)(void *));
 void          TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem);

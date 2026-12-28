@@ -9,6 +9,7 @@
 
 #include "VideoMenuActions.h"
 #include "BootEEPROM.h"
+#include "TextMenu.h"
 #include "VideoInitialization.h"
 #include "boot.h"
 #include "lib/LPCMod/xblastDebug.h"
@@ -33,7 +34,7 @@ void incrementVideoStandard(void *itemStr) {
     }
 
     EepromSetVideoStandard(newValue);
-    sprintf(itemStr, "%s", getVideoStandardText(newValue));
+    strcpy(itemStr, getVideoStandardText(newValue));
 }
 
 void decrementVideoStandard(void *itemStr) {
@@ -55,7 +56,7 @@ void decrementVideoStandard(void *itemStr) {
     }
 
     EepromSetVideoStandard(newValue);
-    sprintf(itemStr, "%s", getVideoStandardText(newValue));
+    strcpy(itemStr, getVideoStandardText(newValue));
 }
 
 void incrementVideoformat(void *itemStr) {
@@ -72,7 +73,7 @@ void incrementVideoformat(void *itemStr) {
     }
     EepromSetVideoFormat(format);
 
-    sprintf(itemStr, "%s", getScreenFormatText(format));
+    strcpy(itemStr, getScreenFormatText(format));
 }
 
 void decrementVideoformat(void *itemStr) {
@@ -88,43 +89,25 @@ void decrementVideoformat(void *itemStr) {
         format = EEPROM_VidScreenLetterbox; // Set to Letterbox
     }
     EepromSetVideoFormat(format);
-    sprintf(itemStr, "%s", getScreenFormatText(format));
+    strcpy(itemStr, getScreenFormatText(format));
+}
+
+static void toggleResolution(void *itemStr, unsigned char flag) {
+    eeprom.VideoFlags[2] ^= flag;
+    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    setMenuToggleText(itemStr, eeprom.VideoFlags[2] & flag);
 }
 
 void toggle480p(void *itemStr) {
-    if (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable480p) // 480p already enabled?
-    {
-        eeprom.VideoFlags[2] &= ~EEPROM_VidResolutionEnable480p; // Disable
-        sprintf(itemStr, "%s", "No");
-    } else {
-        eeprom.VideoFlags[2] |= EEPROM_VidResolutionEnable480p;
-        sprintf(itemStr, "%s", "Yes");
-    }
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    toggleResolution(itemStr, EEPROM_VidResolutionEnable480p);
 }
 
 void toggle720p(void *itemStr) {
-    if (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) // 720p already enabled?
-    {
-        eeprom.VideoFlags[2] &= ~EEPROM_VidResolutionEnable720p; // Disable
-        sprintf(itemStr, "%s", "No");
-    } else {
-        eeprom.VideoFlags[2] |= EEPROM_VidResolutionEnable720p;
-        sprintf(itemStr, "%s", "Yes");
-    }
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    toggleResolution(itemStr, EEPROM_VidResolutionEnable720p);
 }
 
 void toggle1080i(void *itemStr) {
-    if (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable1080i) // 1080i already enabled?
-    {
-        eeprom.VideoFlags[2] &= ~EEPROM_VidResolutionEnable1080i; // Disable
-        sprintf(itemStr, "%s", "No");
-    } else {
-        eeprom.VideoFlags[2] |= EEPROM_VidResolutionEnable1080i;
-        sprintf(itemStr, "%s", "Yes");
-    }
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    toggleResolution(itemStr, EEPROM_VidResolutionEnable1080i);
 }
 
 void toggleVGA(void *itemStr) {
@@ -136,5 +119,5 @@ void toggleVGA(void *itemStr) {
 
     BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS *)&vmode);
 
-    sprintf(itemStr, "%s", LPCmodSettings.OSsettings.enableVGA ? "Yes" : "No");
+    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.enableVGA);
 }

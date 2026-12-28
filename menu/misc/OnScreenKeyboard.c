@@ -137,13 +137,14 @@ void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
     bool               refresh  = true;
     char               oldString[32];
 
-    sprintf(oldString, "%s", string); // In case the user cancels
+    strncpy(oldString, string, sizeof(oldString) - 1); // In case the user cancels
+    oldString[sizeof(oldString) - 1] = '\0';
 
     while (cromwellLoop()) {
         if (refresh) {
             drawKeyboard(keyboard, keys, x, y, string);
             if (xLCD.enable == 1 && xLCD.LineOwner[line] != SCRIPT_OWNER) {
-                xLCD.PrintLine[line](JUSTIFYLEFT, string);
+                xLCD.PrintLine(line, JUSTIFYLEFT, string);
             }
             refresh = false;
         }

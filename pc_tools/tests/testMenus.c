@@ -3,14 +3,17 @@
 #include "HDDMenuActions.h"
 #include "MenuActions.h"
 #include "MenuInits.h"
+#include "ModchipMenuActions.h"
 #include "ToolsMenuActions.h"
 #include "UncommittedChangesMenuActions.h"
+#include "VideoMenuActions.h"
 #include "boot.h"
 #include "fakes.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "tests.h"
+#include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
@@ -139,6 +142,62 @@ static void testUncommittedChanges(void) {
     CHECK(contains(menusShown, "No uncommitted change.") == false);
 }
 
+static void testBanks(void) {
+    static const unsigned char order[2][5] = {
+        { BNKOS, BNK512,        BNK256,   BNKFULLTSOP, BNKOS},
+        {BNK512, BNK256, BNKTSOPSPLIT0, BNKTSOPSPLIT1, BNKOS}
+    };
+    char text[MENUCAPTIONSIZE + 1];
+
+    startTest("Menus: banks");
+    resetXbox(SYSCON_ID_V1_TSOP, false);
+    for (int split = 0; split < 2; split++) {
+        LPCmodSettings.OSsettings.TSOPcontrol = split;
+        LPCmodSettings.OSsettings.activeBank  = order[split][0];
+        LPCmodSettings.OSsettings.altBank     = order[split][0];
+        for (int i = 1; i < 5; i++) {
+            incrementActiveBank(text);
+            CHECK(LPCmodSettings.OSsettings.activeBank == order[split][i]);
+            CHECK(strcmp(text, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, order[split][i])) == 0);
+            incrementAltBank(text);
+            CHECK(LPCmodSettings.OSsettings.altBank == order[split][i]);
+        }
+        for (int i = 3; i >= 0; i--) {
+            decrementActiveBank(text);
+            CHECK(LPCmodSettings.OSsettings.activeBank == order[split][i]);
+        }
+    }
+
+    // Banks without a name use the text of the setting
+    LPCmodSettings.OSsettings.biosName512Bank[0]        = '\0';
+    LPCmodSettings.OSsettings.biosNameTSOPFullSplit0[0] = '\0';
+    LPCmodSettings.OSsettings.TSOPcontrol               = 0;
+    CHECK(strcmp(LPCMod_LCDBankString(BNK512), getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, BNK512)) == 0);
+    CHECK(strcmp(LPCMod_LCDBankString(BNKTSOPSPLIT0), getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, BNKFULLTSOP)) == 0);
+    CHECK(strcmp(LPCMod_LCDBankString(BNKOS), "Menu") == 0);
+    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "12345678901234567890");
+    CHECK(strcmp(LPCMod_LCDBankString(BNK512), "12345678901234567890") == 0);
+}
+
+static void testToggles(void) {
+    char text[MENUCAPTIONSIZE + 1];
+
+    startTest("Menus: Yes/No settings");
+    resetXbox(SYSCON_ID_V1, false);
+    eeprom.VideoFlags[2] = EEPROM_VidScreenLetterbox | EEPROM_VidResolutionEnable720p;
+    toggle480p(text);
+    CHECK(strcmp(text, "Yes") == 0);
+    toggle720p(text);
+    CHECK(strcmp(text, "No") == 0);
+    toggle1080i(text);
+    CHECK(strcmp(text, "Yes") == 0);
+    CHECK(eeprom.VideoFlags[2] == (EEPROM_VidScreenLetterbox | EEPROM_VidResolutionEnable480p | EEPROM_VidResolutionEnable1080i));
+
+    LPCmodSettings.OSsettings.Quickboot = 1;
+    toggleQuickboot(text);
+    CHECK(strcmp(text, "No") == 0 && LPCmodSettings.OSsettings.Quickboot == 0);
+}
+
 #ifdef DEV_FEATURES
 static unsigned int menusOpened;
 
@@ -173,6 +232,8 @@ void testMenus(void) {
     testAllMenus();
     testHardwareEntries();
     testUncommittedChanges();
+    testBanks();
+    testToggles();
 #ifdef DEV_FEATURES
     testRevert();
 #endif

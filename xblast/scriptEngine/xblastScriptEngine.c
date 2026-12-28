@@ -748,7 +748,7 @@ bool variableFunction(const char *name, int initValue, _variableList *variableLi
     newEntry->name  = (char *)malloc(strlen(name) + 1);
     if (newEntry->name == NULL)
         return false;
-    sprintf(newEntry->name, "%s", name);
+    strcpy(newEntry->name, name);
     newEntry->readOnly = readOnly;
 
     variableList->last = newEntry;

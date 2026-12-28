@@ -43,10 +43,10 @@ TEXTMENU *LCDMenuInit(void) {
     addMenuToggle(menuPtr, "Display message at boot : ", LPCmodSettings.LCDsettings.displayMsgBoot, LCDToggleDisplayBootMsg);
     addMenuToggle(menuPtr, "Display booting BIOS name : ", LPCmodSettings.LCDsettings.displayBIOSNameBoot, LCDToggledisplayBIOSNameBoot);
     addMenuToggle(menuPtr, "Display custom text : ", LPCmodSettings.LCDsettings.customTextBoot, LCDToggledisplayCustomTextBoot);
-    addMenuItem(menuPtr, "Custom line 1", editCustomString0, NULL);
-    addMenuItem(menuPtr, "Custom line 2", editCustomString1, NULL);
-    addMenuItem(menuPtr, "Custom line 3", editCustomString2, NULL);
-    addMenuItem(menuPtr, "Custom line 4", editCustomString3, NULL);
+    addMenuItemWithValue(menuPtr, "Custom line 1", editCustomString, 0);
+    addMenuItemWithValue(menuPtr, "Custom line 2", editCustomString, 1);
+    addMenuItemWithValue(menuPtr, "Custom line 3", editCustomString, 2);
+    addMenuItemWithValue(menuPtr, "Custom line 4", editCustomString, 3);
 
     return menuPtr;
 }

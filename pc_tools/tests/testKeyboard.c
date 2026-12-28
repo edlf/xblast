@@ -42,8 +42,10 @@ static int         printKeyboard(const char *format, ...) {
     return 0;
 }
 
-static void printLCD(bool centered, char *text) {
-    strcpy(lcdText, text);
+static void printLCD(unsigned char line, bool centered, const char *text) {
+    if (line == 2) {
+        strcpy(lcdText, text);
+    }
 }
 
 static unsigned char pressNext(void) {
@@ -178,8 +180,8 @@ static void testHexKeypad(void) {
 
 static void testLCD(void) {
     startTest("Keyboard: LCD");
-    keyboardLCD.enable       = 1;
-    keyboardLCD.PrintLine[2] = printLCD;
+    keyboardLCD.enable    = 1;
+    keyboardLCD.PrintLine = printLCD;
     CHECK(gives(FULL_KEYBOARD, "AB", 20, "C", "ABC") && strcmp(lcdText, "ABC") == 0);
     keyboardLCD.LineOwner[2] = SCRIPT_OWNER;
     CHECK(gives(FULL_KEYBOARD, "AB", 20, "C", "ABC") && lcdText[0] == '\0');

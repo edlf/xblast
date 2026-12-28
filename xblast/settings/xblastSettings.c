@@ -102,44 +102,29 @@ void populateSettingsStructWithDefault(_LPCmodSettings *inout) {
     inout->flashScript.scriptSize = 0;
 }
 
-void LPCMod_LCDBankString(char *string, unsigned char bankID) {
+const char *LPCMod_LCDBankString(unsigned char bankID) {
+    const char *name;
+
     switch (bankID) {
     case BNK512:
-        if (LPCmodSettings.OSsettings.biosName512Bank[0] != 0) {
-            sprintf(string, "%s", LPCmodSettings.OSsettings.biosName512Bank);
-        } else {
-            sprintf(string, "%s", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, BNK512));
-        }
+        name = LPCmodSettings.OSsettings.biosName512Bank;
         break;
     case BNK256:
-        if (LPCmodSettings.OSsettings.biosName256Bank[0] != 0) {
-            sprintf(string, "%s", LPCmodSettings.OSsettings.biosName256Bank);
-        } else {
-            sprintf(string, "%s", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, BNK256));
-        }
+        name = LPCmodSettings.OSsettings.biosName256Bank;
         break;
     case BNKTSOPSPLIT0:
     case BNKFULLTSOP:
-        if (LPCmodSettings.OSsettings.biosNameTSOPFullSplit0[0] != 0) {
-            sprintf(string, "%s", LPCmodSettings.OSsettings.biosNameTSOPFullSplit0);
-        } else {
-            if (LPCmodSettings.OSsettings.TSOPcontrol)
-                sprintf(string, "%s", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, BNKTSOPSPLIT0));
-            else
-                sprintf(string, "%s", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, BNKFULLTSOP));
-        }
+        name   = LPCmodSettings.OSsettings.biosNameTSOPFullSplit0;
+        bankID = LPCmodSettings.OSsettings.TSOPcontrol ? BNKTSOPSPLIT0 : BNKFULLTSOP;
         break;
     case BNKTSOPSPLIT1:
-        if (LPCmodSettings.OSsettings.biosNameTSOPSplit1[0] != 0) {
-            sprintf(string, "%s", LPCmodSettings.OSsettings.biosNameTSOPSplit1);
-        } else {
-            sprintf(string, "%s", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, BNKTSOPSPLIT1));
-        }
+        name = LPCmodSettings.OSsettings.biosNameTSOPSplit1;
         break;
     default:
-        sprintf(string, "%s", "Menu");
-        break;
+        return "Menu";
     }
+
+    return (name[0] != '\0') ? name : getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, bankID);
 }
 
 const char *getSpecialSettingString(unsigned char SpecialSettingindex, unsigned char value) {

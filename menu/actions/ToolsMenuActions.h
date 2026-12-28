@@ -28,6 +28,7 @@ void saveXBlastcfg(void *ignored);
 #endif
 void                 loadXBlastcfg(void *ignored);
 
+const char          *getForcedBankText(void);
 void                 prevA19controlModBootValue(void *itemPtr);
 void                 nextA19controlModBootValue(void *itemPtr);
 
