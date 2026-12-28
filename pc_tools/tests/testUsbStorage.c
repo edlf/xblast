@@ -10,8 +10,8 @@
 #include "host.h"
 #include "linux/usb.h"
 #include "lpcmod_v1.h"
-#include "menu/misc/DumpFile.h"
 #include "tests.h"
+#include "xblast/menu/misc/DumpFile.h"
 
 // A drive that follows the bulk-only protocol and complains if the driver doesn't.
 

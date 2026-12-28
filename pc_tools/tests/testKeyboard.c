@@ -1,8 +1,8 @@
 #include "boot.h"
-#include "lib/LPCMod/BootLCD.h"
 #include "lib/cromwell/cromString.h"
 #include "string.h"
 #include "tests.h"
+#include "xblast/modchip/BootLCD.h"
 
 // What to press. Any other character is searched on the keyboard, then selected.
 #define UP         "\1"
@@ -111,7 +111,7 @@ static int isStatePressed(unsigned char state) {
 #define printk                      printKeyboard
 #define centerScreenPrintk(y, text) printKeyboard(text)
 #define xLCD                        keyboardLCD
-#include "menu/misc/OnScreenKeyboard.c"
+#include "xblast/menu/misc/OnScreenKeyboard.c"
 
 static bool wasAccepted;
 

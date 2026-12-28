@@ -5,7 +5,7 @@
 #include "asm/errno.h"
 #include "boot.h"
 #include "config.h"
-#include "lib/LPCMod/xblastDebug.h"
+#include "xblast/modchip/xblastDebug.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 #include "list.h"

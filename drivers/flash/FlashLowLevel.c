@@ -8,9 +8,9 @@
 #include "FlashLowLevel.h"
 #include "FlashHelpers.h"
 #include "flashtypes.h"
-#include "lib/LPCMod/xblastDebug.h"
 #include "memory_layout.h"
 #include "string.h"
+#include "xblast/modchip/xblastDebug.h"
 
 // Variables
 static bool          is28xxxProtocol;

@@ -113,7 +113,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 
-#include "lib/LPCMod/BootLPCMod.h"
+#include "xblast/modchip/BootLPCMod.h"
 #include "WebServerOps.h"
 extern bool netFlashOver;
 

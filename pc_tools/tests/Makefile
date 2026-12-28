@@ -21,7 +21,7 @@ FIRMWARE := \
 	EepromEditMenuActions FlashMenuActions HDDMenuActions MenuActions ModchipMenuActions NetworkMenuActions \
 	SystemMenuActions ToolsMenuActions UncommittedChangesMenuActions VideoMenuActions XBlastScriptMenuActions
 
-vpath %.c $(sort $(dir $(shell find $(addprefix $(TOPDIR)/,drivers fs lib menu xblast) -name '*.c')))
+vpath %.c $(sort $(dir $(shell find $(addprefix $(TOPDIR)/,drivers fs lib xblast) -name '*.c')))
 
 # Replaced by the __wrap_ functions of fakes.c, even though the original is in a file that's being tested.
 WRAP := TextMenu printk runScript FlashFileFromBuffer getMotherboardRevision isTSOPSplitCapable

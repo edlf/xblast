@@ -12,9 +12,9 @@
 #include "cpu.h"
 #include "encoder.h"
 #include "i2c.h"
-#include "lib/LPCMod/BootLPCMod.h"
-#include "lib/LPCMod/Xenium.h"
 #include "lpcmod_v1.h"
+#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/Xenium.h"
 
 // Global to hide code when running in XBE without modchip detected.
 // TODO: make static to hide

@@ -13,13 +13,13 @@
 #include "LEDMenuActions.h"
 #include "NetworkMenuActions.h"
 #include "i2c.h"
-#include "lib/LPCMod/BootLCD.h"
-#include "lib/LPCMod/Xenium.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
 #include "stdlib.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/BootLCD.h"
+#include "xblast/modchip/Xenium.h"
 #include "xblastSettings.h"
 #include <stddef.h>
 

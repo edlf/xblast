@@ -11,9 +11,9 @@
 #include "XBlastScriptMenuActions.h"
 #include "boot.h"
 #include "i2c.h"
-#include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 
 void assertBankScriptExecBankBoot(void *data) {

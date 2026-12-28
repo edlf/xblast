@@ -12,11 +12,11 @@
 #include <string.h>
 #else
 #include "boot.h"
-#include "lib/LPCMod/BootLCD.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
 #include "stdlib.h"
 #include "string.h"
+#include "xblast/modchip/BootLCD.h"
 #include "xblastScriptEngine.h"
 
 // Only the PC script checker reports errors. It goes through all the lines once, without following IF, GOTO and END.

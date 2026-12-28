@@ -70,7 +70,7 @@
 #include "BootIde.h"
 #include "string.h"
 #include "stdlib.h"
-#include "lib/LPCMod/xblastDebug.h"
+#include "xblast/modchip/xblastDebug.h"
 #include <stdarg.h>
 
 bool netFlashOver;

@@ -37,10 +37,12 @@ INCLUDE = \
 	-I$(TOPDIR)/lib/eeprom \
 	-I$(TOPDIR)/lib/jpeg/ \
 	-I$(TOPDIR)/lib/misc \
-	-I$(TOPDIR)/menu \
-	-I$(TOPDIR)/menu/actions \
-	-I$(TOPDIR)/menu/iconmenu \
-	-I$(TOPDIR)/menu/textmenu \
+	-I$(TOPDIR)/xblast/flash \
+	-I$(TOPDIR)/xblast/menu \
+	-I$(TOPDIR)/xblast/menu/actions \
+	-I$(TOPDIR)/xblast/menu/iconmenu \
+	-I$(TOPDIR)/xblast/menu/textmenu \
+	-I$(TOPDIR)/xblast/modchip \
 	-I$(TOPDIR)/$(LWIPFOLDER) \
 	-I$(TOPDIR)/$(LWIPFOLDER)/src/include \
 	-I$(TOPDIR)/$(LWIPFOLDER)/src/include/lwip/apps
@@ -58,7 +60,7 @@ OBJCOPY = ${PREFIX}objcopy
 export CC LD OBJCOPY
 
 TOPDIR  := $(shell /bin/pwd)
-SUBDIRS	= fs drivers lib boot menu $(LWIPFOLDER) xblast
+SUBDIRS	= fs drivers lib boot $(LWIPFOLDER) xblast
 # The network driver. Not in drivers/Makefile, because it has its own options and headers.
 ETH_SUBDIRS = drivers/ethernet
 ETH_INCLUDE =  -I$(TOPDIR)/drivers/ethernet/include -I$(TOPDIR)
@@ -329,7 +331,7 @@ $(FSDATA): bin/makefsdata $(shell find $(HTTPDIR)/fs)
 # Finds mistakes in a script: bin/scriptChecker file.script
 SCRIPTCHECKER := pc_tools/scriptChecker/scriptChecker.c pc_tools/scriptChecker/functionsAccessor.c xblast/scriptEngine/xblastScriptEngine.c
 scriptchecker:
-	gcc -g -Wall -Werror -fsanitize=address -DSCRIPTCHECKER -Ipc_tools/scriptChecker -idirafter include -o bin/scriptChecker $(SCRIPTCHECKER)
+	gcc -g -Wall -Werror -fsanitize=address -DSCRIPTCHECKER -Ipc_tools/scriptChecker -idirafter include -idirafter xblast/modchip -o bin/scriptChecker $(SCRIPTCHECKER)
 
 # -n: without the time, so the same code always gives the same file
 obj/c.gz: obj/image-crom.bin
