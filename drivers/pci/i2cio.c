@@ -7,6 +7,7 @@
  *                                                                         *
  ***************************************************************************/
 
+#include "BootIde.h"
 #include "consts.h"
 #include "i2c.h"
 #include "ioports.h"
@@ -245,6 +246,7 @@ bool I2CGetCPUTemperature(int *temperature) {
     return true;
 }
 
+// The power stays on, so the hard drive keeps spinning
 void I2CRebootQuick(void) {
     if (canPowerDown()) {
         WriteToSMBus(0x10, 0x02, 1, 0x01);
@@ -254,8 +256,10 @@ void I2CRebootQuick(void) {
 }
 
 
+// Turns the power off and on again
 void I2CRebootSlow(void) {
     if (canPowerDown()) {
+        BootIdeStandby();
         WriteToSMBus(0x10, 0x02, 1, 0x40);
         while (1)
             ;
@@ -264,6 +268,7 @@ void I2CRebootSlow(void) {
 
 void I2CPowerOff(void) {
     if (canPowerDown()) {
+        BootIdeStandby();
         WriteToSMBus(0x10, 0x02, 1, 0x80);
         while (1)
             ;

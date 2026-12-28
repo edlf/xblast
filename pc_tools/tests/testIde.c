@@ -8,15 +8,22 @@
 #include "string.h"
 #include "tests.h"
 
-static uint32_t pciTimings;
+static uint32_t pciTimings, ticks;
 
 static void     setPciTimings(uint32_t value) {
     pciTimings = value;
 }
 
+// Only the timer is read this way. Every read takes 1 ms.
+static uint32_t inputTicks(uint16_t port) {
+    CHECK(port == 0x8008);
+    return ticks += 3580;
+}
+
 // The other tests replace the whole driver. This has its own copy, that talks to the drives of fakeDrive.c
 #define IoInputByte                               fakeInputByte
 #define IoInputWord                               fakeInputWord
+#define IoInputDword                              inputTicks
 #define IoOutputByte                              fakeOutputByte
 #define IoOutputWord                              fakeOutputWord
 #define PciWriteDword(bus, dev, func, reg, value) setPciTimings(value)
@@ -27,6 +34,7 @@ static void     setPciTimings(uint32_t value) {
 #define BootIdeWriteSector   ideWriteSector
 #define BootIdeWriteMultiple ideWriteMultiple
 #define BootIdeFlushCache    ideFlushCache
+#define BootIdeStandby       ideStandby
 #include "drivers/ide/BootIde.c"
 
 static uint8_t written[256 * 512], readBack[2048];
@@ -108,6 +116,45 @@ static void testSectors(void) {
     CHECK(ideWriteMultiple(0, written, 123456, 5, 1) == 0);
     CHECK(drives[0].lastSector == 123460 && drives[0].lastCommand == IDE_CMD_WRITE_MULTI_RETRY);
     CHECK(ideReadSector(0, readBack, 123458, 0, 512) == 0 && memcmp(readBack, &written[2 * 512], 512) == 0);
+}
+
+static void testStandby(void) {
+    static const uint8_t hanging[] = {IDE_CMD_CACHE_FLUSH_EXT, IDE_CMD_STANDBY_IMMEDIATE};
+
+    startTest("IDE: standby before the power is cut");
+    start();
+    BootIdeInit();
+    drives[1].lastCommand = 0;
+    ideStandby();
+    CHECK(drives[0].flushCount == 1 && drives[0].standbyCount == 1);
+    CHECK(drives[0].lastCommand == IDE_CMD_STANDBY_IMMEDIATE); // After the flush
+    CHECK(drives[1].lastCommand == 0);                         // Nothing for the DVD drive
+
+    // Still stops if it can't flush
+    start();
+    BootIdeInit();
+    drives[0].refusedCommand = IDE_CMD_CACHE_FLUSH_EXT;
+    ideStandby();
+    CHECK(drives[0].flushCount == 0 && drives[0].standbyCount == 1);
+
+    // No drives
+    start();
+    drives[0].exists = drives[1].exists = false;
+    BootIdeInit();
+    ideStandby();
+    CHECK(drives[0].standbyCount == 0 && drives[1].standbyCount == 0);
+
+    // A drive that never answers can't prevent the power off. The timer starts again from 0 meanwhile.
+    for (int i = 0; i < sizeof(hanging); i++) {
+        start();
+        BootIdeInit();
+        drives[0].hangingCommand  = hanging[i];
+        ticks                     = 0xFFFFFFFF - 3580 * 5000;
+        const uint32_t startTicks = ticks;
+        ideStandby();
+        CHECK(drives[0].lastCommand == hanging[i]);
+        CHECK((ticks - startTicks) / 3580 >= 9900 && (ticks - startTicks) / 3580 < 11000);
+    }
 }
 
 static void testErrors(void) {
@@ -197,6 +244,7 @@ static void testDVD(void) {
 void testIde(void) {
     testDetection();
     testSectors();
+    testStandby();
     testErrors();
     testPasswords();
     testSMART();

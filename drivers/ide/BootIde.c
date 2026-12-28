@@ -87,6 +87,9 @@ typedef struct {
 
 } tsIdeCommandParams;
 
+// How long a drive can take to write its cache or to stop, before the power is cut anyway
+#define IDE_STANDBY_TIMEOUT_TICKS (10 * 3579545u)
+
 // The first sector that needs 48 bits
 #define IDE_LBA48_START 0x10000000
 
@@ -1055,6 +1058,10 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint
     return status;
 }
 
+static ide_command_t getFlushCommand(const int nDriveIndex) {
+    return tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal >= IDE_LBA48_START ? IDE_CMD_CACHE_FLUSH_EXT : IDE_CMD_CACHE_FLUSH;
+}
+
 // Wait until everything written so far is on the disk, not just in the drive's cache. Returns 0 if it is.
 int BootIdeFlushCache(const int nDriveIndex) {
     if (nDriveIndex < 0 || nDriveIndex >= 2 || !tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
@@ -1062,7 +1069,7 @@ int BootIdeFlushCache(const int nDriveIndex) {
     }
 
     const uint32_t           uIoBase = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    const ide_command_t      command = tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal >= IDE_LBA48_START ? IDE_CMD_CACHE_FLUSH_EXT : IDE_CMD_CACHE_FLUSH;
+    const ide_command_t      command = getFlushCommand(nDriveIndex);
     const tsIdeCommandParams tsicp   = selectDrive(nDriveIndex);
 
     if (BootIdeIssueAtaCommand(uIoBase, command, &tsicp)) {
@@ -1070,6 +1077,46 @@ int BootIdeFlushCache(const int nDriveIndex) {
         return (IoInputByte(IDE_REG_ERROR(uIoBase)) & 0x04) ? 0 : 1;
     }
     return 0;
+}
+
+// Unlike BootIdeWaitNotBusy(), gives up on a drive that stopped answering. Returns false then.
+static bool waitUntilIdle(uint32_t uIoBase) {
+    const uint32_t start = IoInputDword(0x8008); // Counts at 3.58 MHz
+
+    wait_us_blocking(1); // The busy bit takes 400ns to be valid after a command or after selecting a drive
+    while (IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x80) {
+        if (IoInputDword(0x8008) - start > IDE_STANDBY_TIMEOUT_TICKS) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Write the caches of the hard drives, park their heads and stop them. Only for right before the power is cut.
+// Errors don't matter: old or locked drives can refuse to flush, and the power goes off anyway.
+void BootIdeStandby(void) {
+    for (int i = 0; i < 2; i++) {
+        const uint32_t uIoBase = tsaHarddiskInfo[i].m_fwPortBase;
+
+        if (!tsaHarddiskInfo[i].m_fDriveExists || tsaHarddiskInfo[i].m_fAtapi) {
+            continue;
+        }
+        if (!waitUntilIdle(uIoBase)) {
+            return; // Both drives share the cable, the other one can't be used either
+        }
+        selectDrive(i);
+        if (!waitUntilIdle(uIoBase)) {
+            return;
+        }
+        IoOutputByte(IDE_REG_COMMAND(uIoBase), getFlushCommand(i));
+        if (!waitUntilIdle(uIoBase)) {
+            return;
+        }
+        IoOutputByte(IDE_REG_COMMAND(uIoBase), IDE_CMD_STANDBY_IMMEDIATE);
+        if (!waitUntilIdle(uIoBase)) {
+            return;
+        }
+    }
 }
 
 // params must come from selectDrive(). smart_cmd is the SMART subcommand.

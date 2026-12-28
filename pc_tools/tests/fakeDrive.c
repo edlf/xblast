@@ -15,6 +15,7 @@ FakeDrive       drives[2];
 static uint8_t  sectorCount[2], lbaLow[2], lbaMid[2], lbaHigh[2]; // 0 is the last one that was written
 static uint8_t  feature, device, status, error;
 static int      busyReads;
+static bool     isHanging;
 
 // Data being sent or received, a block at a time
 static uint8_t  command;
@@ -33,6 +34,7 @@ void resetDrives(void) {
     feature = device = error = 0;
     status                   = STATUS_READY;
     busyReads                = 0;
+    isHanging                = false;
     dataSize = dataPosition = 0;
 
     for (int i = 0; i < 2; i++) {
@@ -159,6 +161,10 @@ static void runCommand(FakeDrive *drive) {
     busyReads              = 2;
     dataSize = dataPosition = 0;
 
+    if (drive->hangingCommand && command == drive->hangingCommand) {
+        isHanging = true;
+        return;
+    }
     if (command == drive->refusedCommand) {
         fail();
         return;
@@ -211,6 +217,9 @@ static void runCommand(FakeDrive *drive) {
         } else {
             drive->identify[59] = 0x100 | sectorCount[0];
         }
+        break;
+    case 0xE0:
+        drive->standbyCount++;
         break;
     case 0xE7:
     case 0xEA:
@@ -345,6 +354,9 @@ uint8_t fakeInputByte(uint16_t port) {
         return device;
     case 0x1F7:
     case 0x3F6:
+        if (isHanging) {
+            return STATUS_BUSY;
+        }
         if (busyReads > 0) {
             busyReads--;
             return STATUS_BUSY;
@@ -399,7 +411,7 @@ void fakeOutputByte(uint16_t port, uint8_t value) {
         break;
     case 0x1F7:
         if (getSelected()->exists) {
-            CHECK(busyReads == 0); // It isn't ready for a command
+            CHECK(busyReads == 0 && isHanging == false); // It isn't ready for a command
             command = value;
             runCommand(getSelected());
         }
