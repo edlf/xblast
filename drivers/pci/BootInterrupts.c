@@ -189,10 +189,9 @@ void IntHandlerCSmc(void) {
         IoOutputWord(0x8000, temp);
     }
 
-    if (ReadfromSMBus(0x10, 0x11, 1, &temp) != ERR_SUCCESS) { // Query PIC for interrupt reason
+    if (!smcTryRead(SMC_REG_INTERRUPT_REASON, &bStatus)) {
         return;
     }
-    bStatus = temp;
 
     debugSPIPrintInt("\n\nreturn byte : 0x%02X\n\n", bStatus);
     // we do nothing, if there is not Interrupt reason
@@ -202,28 +201,29 @@ void IntHandlerCSmc(void) {
 
     while (nBit < 7) {
         if (bStatus & 1) {
-            uint8_t b = 0x04;
+            const uint8_t b = 0x04;
             switch (nBit) {
             case 0: // POWERDOWN EVENT
                 debugSPIPrintInt("SMC Interrupt %d: Powerdown\n", nCountInterruptsSmc);
-                I2CTransmitWord(0x10, 0x0200);
-                I2CTransmitWord(0x10, 0x0100 | b);
-                I2CTransmitWord(0x10, 0x0500 | b);
-                I2CTransmitWord(0x10, 0x0600 | b);
-                I2CTransmitWord(0x10, 0x0900 | b);
-                I2CTransmitWord(0x10, 0x0a00 | b);
-                I2CTransmitWord(0x10, 0x0b00 | b);
-                I2CTransmitWord(0x10, 0x0d00 | b);
-                I2CTransmitWord(0x10, 0x0e00 | b);
-                I2CTransmitWord(0x10, 0x0f00 | b);
-                I2CTransmitWord(0x10, 0x1000 | b);
-                I2CTransmitWord(0x10, 0x1200 | b);
-                I2CTransmitWord(0x10, 0x1300 | b);
-                I2CTransmitWord(0x10, 0x1400 | b);
-                I2CTransmitWord(0x10, 0x1500 | b);
-                I2CTransmitWord(0x10, 0x1600 | b);
-                I2CTransmitWord(0x10, 0x1700 | b);
-                I2CTransmitWord(0x10, 0x1800 | b);
+                // Inherited from Cromwell, nobody documented why.
+                smcWrite(SMC_REG_POWER, 0);
+                smcWrite(SMC_REG_VERSION, b);
+                smcWrite(0x05, b);
+                smcWrite(0x06, b);
+                smcWrite(0x09, b);
+                smcWrite(0x0A, b);
+                smcWrite(0x0B, b);
+                smcWrite(0x0D, b);
+                smcWrite(0x0E, b);
+                smcWrite(0x0F, b);
+                smcWrite(0x10, b);
+                smcWrite(0x12, b);
+                smcWrite(0x13, b);
+                smcWrite(0x14, b);
+                smcWrite(0x15, b);
+                smcWrite(0x16, b);
+                smcWrite(0x17, b);
+                smcWrite(0x18, b);
                 break;
 
             case 1: // CDROM TRAY IS NOW CLOSED
@@ -235,13 +235,13 @@ void IntHandlerCSmc(void) {
             case 2: // CDROM TRAY IS STARTING OPENING
                 traystate      = ETS_OPEN_OR_OPENING;
                 DVD_TRAY_STATE = DVD_OPENING;
-                I2CTransmitWord(0x10, 0x0d02);
+                smcWrite(SMC_REG_TRAY_EVENT, 0x02);
                 debugSPIPrintInt("SMC Interrupt %d: CDROM starting opening\n", nCountInterruptsSmc);
                 break;
 
             case 3: // AV CABLE HAS BEEN PLUGGED IN
 
-                temp_AV_mode = I2CTransmitByteGetReturn(0x10, 0x04);
+                temp_AV_mode = smcRead(SMC_REG_AV_PACK);
                 // Compare to global variable
                 if (VIDEO_AV_MODE != temp_AV_mode) {
                     VIDEO_AV_MODE = 0xff;
@@ -260,8 +260,8 @@ void IntHandlerCSmc(void) {
 
             case 5: // BUTTON PRESSED REQUESTING TRAY OPEN
                 traystate = ETS_OPEN_OR_OPENING;
-                I2CTransmitWord(0x10, 0x0d04);
-                I2CTransmitWord(0x10, 0x0c00);
+                smcWrite(SMC_REG_TRAY_EVENT, 0x04);
+                smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
                 debugSPIPrintInt("SMC Interrupt %d: CDROM tray opening by Button press\n", nCountInterruptsSmc);
                 bStatus &= ~0x02; // kill possibility of conflicting closing report
                 break;

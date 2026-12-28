@@ -8,14 +8,21 @@
 #ifndef INCLUDE_I2C_H_
 #define INCLUDE_I2C_H_
 
+#include "smc.h"
 #include <stdbool.h>
 #include <stdint.h>
+
+// Addresses on the bus. The one of the SMC is in smc.h.
+#define CONEXANT_ADDRESS    0x45
+#define TEMP_SENSOR_ADDRESS 0x4C // Not on 1.6
+#define EEPROM_ADDRESS      0x54
+#define FOCUS_ADDRESS       0x6A
+#define XCALIBUR_ADDRESS    0x70
 
 // Error codes, all have b31 set
 
 enum {
     ERR_SUCCESS           = 0, // completed without error
-
     ERR_I2C_ERROR_TIMEOUT = 0x80000001, // I2C action failed because it did not complete in a reasonable time
     ERR_I2C_ERROR_BUS     = 0x80000002, // I2C action failed due to non retryable bus error
 };
@@ -35,6 +42,6 @@ void    I2CPowerOff(void);
 uint8_t I2CGetFanSpeed(void);
 void    I2CSetFanSpeed(uint8_t speed);
 uint8_t I2CGetXboxMBRev(void);
-
+void    smcSkipBootAnimation(bool skip);
 
 #endif /* INCLUDE_I2C_H_ */

@@ -61,8 +61,7 @@ void ReturnToDashboard(void* ignored) {
             switchBootBank(LPCmodSettings.OSsettings.activeBank == BNK256 ? BNK256 : BNK512);
         }
 
-        // Kernel scratch register: 0x04 = skip boot animation, 0x08 = run dashboard even if there's a disc.
-        I2CTransmitWord(0x10, 0x1b0c);
+        smcWrite(SMC_REG_SCRATCH, SMC_SCRATCH_SKIP_ANIMATION | SMC_SCRATCH_RUN_DASHBOARD);
         I2CRebootQuick();
     }
 }

@@ -31,7 +31,7 @@ static void NvSetCrtc(volatile uint8_t* pbRegs, int nIndex, uint8_t b) {
 
 xbox_tv_encoding DetectVideoStd(void) {
     xbox_tv_encoding videoStd;
-    uint8_t          b = I2CTransmitByteGetReturn(0x54, 0x5A); // the eeprom defines the TV standard for the box
+    uint8_t          b = I2CTransmitByteGetReturn(EEPROM_ADDRESS, 0x5A); // the eeprom defines the TV standard for the box
     if (b == 0x40) {
         videoStd = TV_ENC_NTSC;
     } else {

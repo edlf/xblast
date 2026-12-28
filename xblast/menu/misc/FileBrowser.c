@@ -352,7 +352,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
 
     // See if we already have a CDROM in the drive
     // Try for 4 seconds - takes a while to 'spin up'.
-    I2CTransmitWord(0x10, 0x0c01); // close DVD tray
+    smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
     VIDEO_ATTR = 0xffc8c8c8;
     printk("\n           Checking disc");
     dots();
@@ -361,7 +361,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
     if (!found) {
         // Needs to be changed for non-xbox drives, which don't have an eject line
         // Need to send ATA eject command.
-        I2CTransmitWord(0x10, 0x0c00); // eject DVD tray
+        smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
         cromwellWarning();
         VIDEO_ATTR = 0xffeeeeff;
         printk("\n           Please insert a data disc, then press 'A' (keyboard: Enter).\n           Press 'B' to cancel (keyboard: Esc).\n");
@@ -372,7 +372,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
         while (cromwellLoop()) {
             // Make button 'A' close the DVD tray
             if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) {
-                I2CTransmitWord(0x10, 0x0c01);
+                smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
                 // May as well break here too incase the drive is
                 // a non-standard Xbox drive and can't report whether the
                 // tray is closing or not.
@@ -381,7 +381,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
             }
 
             if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
-                I2CTransmitWord(0x10, 0x0c01);
+                smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
                 initialSetLED(LPCmodSettings.OSsettings.LEDColor);
                 return false;
             }

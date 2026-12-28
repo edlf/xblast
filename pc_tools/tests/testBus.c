@@ -47,6 +47,9 @@ static struct {
     int      transferCount;
     uint32_t registers[256]; // Of any device
     uint8_t  lastWrite[4];
+    uint8_t  missingAddress; // No device answers there
+    char     smcVersion[4];
+    int      versionPosition; // In smcVersion
 
     uint32_t pciAddress;
     uint8_t  pciConfig[256];
@@ -75,7 +78,7 @@ static void transfer(uint8_t command) {
     if (bus.isStuck && hasGivenUp() == false) {
         return;
     }
-    if (bus.errorsLeft != 0) {
+    if (bus.errorsLeft != 0 || (bus.missingAddress != 0 && bus.address >> 1 == bus.missingAddress)) {
         bus.errorsLeft -= bus.errorsLeft > 0;
         bus.status |= STATUS_ERROR;
         return;
@@ -85,6 +88,13 @@ static void transfer(uint8_t command) {
         bus.count = 4;
     } else {
         memcpy(bus.lastWrite, bus.data, 4);
+    }
+    if (bus.smcVersion[0] != '\0' && bus.address >> 1 == SMC_ADDRESS && bus.reg == SMC_REG_VERSION) {
+        if (isRead) {
+            bus.data[0] = bus.smcVersion[bus.versionPosition++ % 3];
+        } else {
+            bus.versionPosition = bus.data[0];
+        }
     }
     bus.status |= STATUS_DONE;
 }
@@ -237,6 +247,62 @@ static void testTemperatures(void) {
     }
 }
 
+// What was written to a register of the SMC, or -1 if the last transfer wasn't that
+static int writtenToSMC(uint8_t smcRegister) {
+    return bus.address == SMC_ADDRESS << 1 && bus.reg == smcRegister ? bus.lastWrite[0] : -1;
+}
+
+static uint8_t revisionOf(const char* smcVersion, bool hasFocus) {
+    start();
+    strcpy(bus.smcVersion, smcVersion);
+    bus.versionPosition = 1; // Someone has read a part of it
+    bus.missingAddress  = hasFocus ? 0 : FOCUS_ADDRESS;
+    return I2CGetXboxMBRev();
+}
+
+static void testMotherboardRevision(void) {
+    startTest("I2C: motherboard revision");
+    CHECK(revisionOf("01D", false) == XboxMotherboardRevision_DEVKIT);
+    CHECK(revisionOf("DBG", false) == XboxMotherboardRevision_DEBUGKIT);
+    CHECK(revisionOf("P01", false) == XboxMotherboardRevision_1_0);
+    CHECK(revisionOf("P05", false) == XboxMotherboardRevision_1_1);
+    CHECK(revisionOf("P11", false) == XboxMotherboardRevision_1_2);
+    CHECK(revisionOf("P11", true) == XboxMotherboardRevision_1_4);
+    CHECK(revisionOf("P2L", false) == XboxMotherboardRevision_1_6);
+    CHECK(revisionOf("XYZ", false) == XboxMotherboardRevision_UNKNOWN);
+
+    start();
+    bus.errorsLeft = -1;
+    CHECK(I2CGetXboxMBRev() == XboxMotherboardRevision_UNKNOWN);
+}
+
+static void testSMC(void) {
+    uint8_t value = 0;
+
+    startTest("I2C: system management controller");
+    start();
+    bus.registers[0x04] = 0x06;
+    CHECK(smcRead(SMC_REG_AV_PACK) == 0x06);
+    CHECK(smcTryRead(SMC_REG_AV_PACK, &value) && value == 0x06);
+    bus.errorsLeft = -1;
+    CHECK(smcTryRead(SMC_REG_AV_PACK, &value) == false && value == 0x06);
+    bus.errorsLeft = 0;
+    smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
+    CHECK(writtenToSMC(0x0C) == 1);
+    smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
+    CHECK(writtenToSMC(0x0C) == 0);
+
+    // The other bits of the scratch register stay as they are
+    bus.registers[0x1B] = 0x0B;
+    smcSkipBootAnimation(true);
+    CHECK(writtenToSMC(0x1B) == 0x0F);
+    smcSkipBootAnimation(false);
+    CHECK(writtenToSMC(0x1B) == 0x0B);
+    bus.registers[0x1B] = 0x0F;
+    smcSkipBootAnimation(false);
+    CHECK(writtenToSMC(0x1B) == 0x0B);
+}
+
 static void testPci(void) {
     startTest("PCI: 16 bit registers");
     start();
@@ -254,5 +320,7 @@ void testBus(void) {
     testTransfers();
     testStuck();
     testTemperatures();
+    testMotherboardRevision();
+    testSMC();
     testPci();
 }

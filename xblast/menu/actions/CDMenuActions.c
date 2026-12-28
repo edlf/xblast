@@ -11,9 +11,9 @@
 #include "i2c.h"
 
 void CDEject(void* whatever) {
-    I2CTransmitWord(0x10, 0x0c00);
+    smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
 }
 
 void CDInject(void* whatever) {
-    I2CTransmitWord(0x10, 0x0c01);
+    smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
 }

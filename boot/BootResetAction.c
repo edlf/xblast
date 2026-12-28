@@ -197,12 +197,12 @@ extern void BootResetAction(void) {
     BootPciPeripheralInitialization();
 
 
-    I2CTransmitWord(0x10, 0x1901); // no reset on eject
-    if (I2CTransmitByteGetReturn(0x10, 0x03) & 0x01) {
+    smcWrite(SMC_REG_RESET_ON_EJECT, SMC_RESET_ON_EJECT_DISABLED);
+    if (smcRead(SMC_REG_TRAY_STATE) & 0x01) {
         EjectButtonPressed = 1;
-        I2CTransmitByteGetReturn(0x10, 0x11);     // dummy Query IRQ
-        I2CWriteBytetoRegister(0x10, 0x03, 0x00); // Clear Tray Register
-        I2CTransmitWord(0x10, 0x0c01);            // close DVD tray
+        smcRead(SMC_REG_INTERRUPT_REASON); // dummy Query IRQ
+        smcWrite(SMC_REG_TRAY_STATE, 0);   // Clear Tray Register
+        smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
     }
 
     /* Here, the interrupts are Switched on now */
@@ -220,8 +220,8 @@ extern void BootResetAction(void) {
     // Reset the AGP bus and start with good condition
     BootAGPBUSInitialization();
 
-    I2CTransmitByteGetReturn(0x10, 0x11); // dummy Query IRQ
-    I2CTransmitWord(0x10, 0x1a01);        // Enable PIC interrupts. Cannot be deactivated once set.
+    smcRead(SMC_REG_INTERRUPT_REASON); // dummy Query IRQ
+    smcWrite(SMC_REG_INTERRUPT_ENABLE, 1); // Enable PIC interrupts. Cannot be deactivated once set.
 
     if (EjectButtonPressed == 0 && isXBE() == false) {
         setLED("rrrr"); // Signal the user to press Eject button to avoid Quickboot.
@@ -245,8 +245,10 @@ extern void BootResetAction(void) {
         } else if (LPCmodSettings.OSsettings.fanSpeed > 100) {
             LPCmodSettings.OSsettings.fanSpeed = 100;
         }
+
         I2CSetFanSpeed(LPCmodSettings.OSsettings.fanSpeed); // Else we're booting in ROM mode and have a fan speed to set.
     }
+
     debugSPIPrint(DEBUG_BOOT_LOG, "Fan speed adjustment if needed.\n");
 
     if (isPureXBlast() && isXBlastOnTSOP()) {
@@ -289,7 +291,7 @@ extern void BootResetAction(void) {
     memcpy(&origEeprom, &eeprom, sizeof(EEPROMDATA));
     debugSPIPrint(DEBUG_BOOT_LOG, "Initial EEprom read.\n");
 
-    I2CTransmitWord(0x10, 0x1b04); // unknown
+    smcWrite(SMC_REG_SCRATCH, SMC_SCRATCH_SKIP_ANIMATION);
 
     // Let's set that up right here.
     settingsTrackerInit();
@@ -341,9 +343,9 @@ extern void BootResetAction(void) {
                 }
             }
 
-            I2CTransmitByteGetReturn(0x10, 0x11);     // dummy Query IRQ
-            I2CWriteBytetoRegister(0x10, 0x03, 0x00); // Clear Tray Register
-            I2CTransmitWord(0x10, 0x0c01);            // close DVD tray
+            smcRead(SMC_REG_INTERRUPT_REASON); // dummy Query IRQ
+            smcWrite(SMC_REG_TRAY_STATE, 0);   // Clear Tray Register
+            smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
         }
 
         debugSPIPrint(DEBUG_BOOT_LOG, "No Quickboot or EjectButton boot this time.\n");

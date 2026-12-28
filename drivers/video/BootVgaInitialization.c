@@ -37,9 +37,9 @@
 #include <stdlib.h>
 
 static void DetectVideoEncoder(void) {
-    if (I2CTransmitByteGetReturn(0x45, 0x00) != ERR_I2C_ERROR_BUS) {
+    if (I2CTransmitByteGetReturn(CONEXANT_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
         video_encoder = ENCODER_CONEXANT;
-    } else if (I2CTransmitByteGetReturn(0x6a, 0x00) != ERR_I2C_ERROR_BUS) {
+    } else if (I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
         video_encoder = ENCODER_FOCUS;
     } else {
         video_encoder = ENCODER_XCALIBUR;
@@ -122,7 +122,7 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
     }
 
     // Dump to global variable
-    VIDEO_AV_MODE = I2CTransmitByteGetReturn(0x10, 0x04);
+    VIDEO_AV_MODE = smcRead(SMC_REG_AV_PACK);
     av_type       = DetectAvType();
     gpu.av_type   = av_type;
 
@@ -148,7 +148,7 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
 
     (*(uint32_t*)0xFD600800)     = (FB_START & 0x0fffffff);
 
-    pvmode->m_bAvPack            = I2CTransmitByteGetReturn(0x10, 0x04);
+    pvmode->m_bAvPack            = smcRead(SMC_REG_AV_PACK);
     pvmode->m_pbBaseAddressVideo = (uint8_t*)0xfd000000;
 
     // The values for hoc and voc are stolen from nvtv small mode
@@ -399,15 +399,15 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
             for (i = 0x2e, n1 = 0; i < 0x100; i += 2, n1++) {
                 switch (i) {
                 case 0x6c: // reset
-                    I2CWriteBytetoRegister(0x45, i, regs[n1] & 0x7f);
+                    I2CWriteBytetoRegister(CONEXANT_ADDRESS, i, regs[n1] & 0x7f);
                     break;
                 case 0xc4: // EN_OUT
-                    I2CWriteBytetoRegister(0x45, i, regs[n1] & 0xfe);
+                    I2CWriteBytetoRegister(CONEXANT_ADDRESS, i, regs[n1] & 0xfe);
                     break;
                 case 0xb8: // autoconfig
                     break;
                 default:
-                    I2CWriteBytetoRegister(0x45, i, regs[n1]);
+                    I2CWriteBytetoRegister(CONEXANT_ADDRESS, i, regs[n1]);
                     break;
                 }
                 wait_us_blocking(500);
@@ -419,16 +419,16 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
             }
 
             // Timing Reset
-            b = I2CTransmitByteGetReturn(0x45, 0x6c) & (0x7f);
-            I2CWriteBytetoRegister(0x45, 0x6c, 0x80 | b);
-            b = I2CTransmitByteGetReturn(0x45, 0xc4) & (0xfe);
-            I2CWriteBytetoRegister(0x45, 0xc4, 0x01 | b); // EN_OUT = 1
+            b = I2CTransmitByteGetReturn(CONEXANT_ADDRESS, 0x6c) & (0x7f);
+            I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0x6c, 0x80 | b);
+            b = I2CTransmitByteGetReturn(CONEXANT_ADDRESS, 0xc4) & (0xfe);
+            I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0xc4, 0x01 | b); // EN_OUT = 1
             break;
 
         case ENCODER_FOCUS:
             regs = (uint8_t*)newmode.encoder_regs;
             for (i = 0; i < 0xc4; ++i) {
-                I2CWriteBytetoRegister(0x6a, i, regs[i]);
+                I2CWriteBytetoRegister(FOCUS_ADDRESS, i, regs[i]);
                 wait_us_blocking(500);
             }
             break;
@@ -438,10 +438,10 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
             XCal_Reg = (uint32_t*)newmode.encoder_regs;
 
             // All DACs off, then the encoder output
-            ReadfromSMBus(0x70, 4, 4, &i);
-            WriteToSMBus(0x70, 4, 4, 0x0000000F);
-            ReadfromSMBus(0x70, 0, 4, &i);
-            WriteToSMBus(0x70, 0, 4, 0x00000000);
+            ReadfromSMBus(XCALIBUR_ADDRESS, 4, 4, &i);
+            WriteToSMBus(XCALIBUR_ADDRESS, 4, 4, 0x0000000F);
+            ReadfromSMBus(XCALIBUR_ADDRESS, 0, 4, &i);
+            WriteToSMBus(XCALIBUR_ADDRESS, 0, 4, 0x00000000);
 
             // The tables are stored byte swapped
             for (i = 1; i < 0x90; i++) {
@@ -453,12 +453,12 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
                 if (av_type == AV_HDTV && (i == 5 || i == 6)) {
                     continue;
                 }
-                WriteToSMBus(0x70, i, 4, __builtin_bswap32(XCal_Reg[i]));
+                WriteToSMBus(XCALIBUR_ADDRESS, i, 4, __builtin_bswap32(XCal_Reg[i]));
                 wait_us_blocking(500);
             }
 
             // Mode is loaded, turn the encoder output back on
-            WriteToSMBus(0x70, 0, 4, __builtin_bswap32(XCal_Reg[0]));
+            WriteToSMBus(XCALIBUR_ADDRESS, 0, 4, __builtin_bswap32(XCal_Reg[0]));
             xcal_dac = __builtin_bswap32(XCal_Reg[4]);
             break;
         }
@@ -479,9 +479,9 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
 
     // Dim Conexant video out.
     if (video_encoder == ENCODER_CONEXANT) {
-        I2CTransmitWord(0x45, (0xa8 << 8) | 0);
-        I2CTransmitWord(0x45, (0xaa << 8) | 0);
-        I2CTransmitWord(0x45, (0xac << 8) | 0);
+        I2CTransmitWord(CONEXANT_ADDRESS, 0xa8 << 8);
+        I2CTransmitWord(CONEXANT_ADDRESS, 0xaa << 8);
+        I2CTransmitWord(CONEXANT_ADDRESS, 0xac << 8);
     }
 
     NVWriteSeq(&riva, 0x01, 0x01); /* reenable display */
@@ -489,25 +489,25 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
     // Turn on the output
     switch (video_encoder) {
     case ENCODER_CONEXANT:
-        I2CWriteBytetoRegister(0x45, 0xA8, 0x81);
-        I2CWriteBytetoRegister(0x45, 0xAA, 0x49);
-        I2CWriteBytetoRegister(0x45, 0xAC, 0x8C);
+        I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0xA8, 0x81);
+        I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0xAA, 0x49);
+        I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0xAC, 0x8C);
         break;
     case ENCODER_FOCUS:
-        b = I2CTransmitByteGetReturn(0x6a, 0x0c);
+        b = I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x0c);
         b &= ~0x01;
         if (hdtv_mode == HDTV_720p) {
             b &= ~0x02; // The PLL runs straight from the 27 MHz clock, without the NCO
         }
-        I2CWriteBytetoRegister(0x6a, 0x0c, b);
-        b = I2CTransmitByteGetReturn(0x6a, 0x0d);
-        I2CWriteBytetoRegister(0x6a, 0x0d, b);
+        I2CWriteBytetoRegister(FOCUS_ADDRESS, 0x0c, b);
+        b = I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x0d);
+        I2CWriteBytetoRegister(FOCUS_ADDRESS, 0x0d, b);
         break;
     case ENCODER_XCALIBUR:
         // Give the encoder three frames to settle before turning the DACs on
         if (encoder_ok) {
             wait_ms_blocking(60);
-            WriteToSMBus(0x70, 4, 4, xcal_dac);
+            WriteToSMBus(XCALIBUR_ADDRESS, 4, 4, xcal_dac);
         }
         break;
     }

@@ -59,12 +59,12 @@ void BootOriginalBios(FlashBank bank) {
                 switchBootBank(bank); // switch to original bios but modchip listen to LPC commands.
             }
 
-            I2CTransmitWord(0x10, 0x1b00 + (I2CTransmitByteGetReturn(0x10, 0x1b) & 0xfb)); // clear noani-bit
+            smcSkipBootAnimation(false);
         } else if (isXenium()) {
-            switchBootBank(FlashBank_FullTSOPBank);                                        // Same on every Xbox revision
-            I2CTransmitWord(0x10, 0x1b00 + (I2CTransmitByteGetReturn(0x10, 0x1b) & 0xfb)); // clear noani-bit
+            switchBootBank(FlashBank_FullTSOPBank); // Same on every Xbox revision
+            smcSkipBootAnimation(false);
         } else {
-            I2CTransmitWord(0x10, 0x1b00 + (I2CTransmitByteGetReturn(0x10, 0x1b) | 0x04)); // set noani-bit
+            smcSkipBootAnimation(true);
         }
 
         I2CRebootQuick();
@@ -80,9 +80,9 @@ void BootModBios(FlashBank bank) {
         BootStopUSB();
 
         if (isXBE() == false || fHasHardware == SYSCON_ID_V1_TSOP || fHasHardware == SYSCON_ID_XT_TSOP) {
-            I2CTransmitWord(0x10, 0x1b00 + (I2CTransmitByteGetReturn(0x10, 0x1b) & 0xfb)); // clear noani-bit
+            smcSkipBootAnimation(false);
         } else {
-            I2CTransmitWord(0x10, 0x1b00 + (I2CTransmitByteGetReturn(0x10, 0x1b) | 0x04)); // set noani-bit
+            smcSkipBootAnimation(true);
         }
 
         I2CRebootQuick();

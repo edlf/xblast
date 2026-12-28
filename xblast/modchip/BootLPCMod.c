@@ -118,7 +118,7 @@ void quickboot(uint8_t bank) {
                                   // Lock flash bank control with OSBNKCTRLBIT.
         }
     }
-    I2CTransmitWord(0x10, 0x1b00 + (I2CTransmitByteGetReturn(0x10, 0x1b) & 0xfb)); // clear noani-bit
+    smcSkipBootAnimation(false);
     BootStopUSB();
     I2CRebootQuick();
     while (1)

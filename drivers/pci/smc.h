@@ -1,0 +1,67 @@
+/*
+ * The System Management Controller: a PIC that handles the power, the fan, the front LED and the DVD tray.
+ * See https://xboxdevwiki.net/PIC
+ */
+
+#ifndef DRIVERS_PCI_SMC_H_
+#define DRIVERS_PCI_SMC_H_
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define SMC_ADDRESS 0x10 // On the I2C bus
+
+#define SMC_REG_VERSION          0x01 // One character per read. Write 0 to start again from the first one.
+#define SMC_REG_POWER            0x02
+#define SMC_REG_TRAY_STATE       0x03
+#define SMC_REG_AV_PACK          0x04
+#define SMC_REG_FAN_MODE         0x05
+#define SMC_REG_FAN_SPEED        0x06 // From 0 to 50
+#define SMC_REG_LED_MODE         0x07
+#define SMC_REG_LED_SEQUENCE     0x08 // 4 steps, red in the upper half and green in the lower half
+#define SMC_REG_BOARD_TEMP       0x0A
+#define SMC_REG_AUDIO            0x0B // Undocumented. 0 allows audio, according to Cromwell.
+#define SMC_REG_TRAY             0x0C
+#define SMC_REG_TRAY_EVENT       0x0D // Undocumented. Written when the tray opens or its button is pressed.
+#define SMC_REG_FAN_READBACK     0x10
+#define SMC_REG_INTERRUPT_REASON 0x11 // One bit per event, see IntHandlerCSmc()
+#define SMC_REG_RESET_ON_EJECT   0x19
+#define SMC_REG_INTERRUPT_ENABLE 0x1A // Can't be disabled again
+#define SMC_REG_SCRATCH          0x1B // Tells the Xbox kernel what to do, it's kept during a reset
+
+// SMC_REG_POWER
+#define SMC_POWER_RESET 0x01
+#define SMC_POWER_CYCLE 0x40 // Off and on again
+#define SMC_POWER_OFF   0x80
+
+// SMC_REG_FAN_MODE and SMC_REG_LED_MODE
+#define SMC_MODE_CUSTOM 1
+
+// SMC_REG_TRAY
+#define SMC_TRAY_EJECT 0
+#define SMC_TRAY_CLOSE 1
+
+// SMC_REG_RESET_ON_EJECT
+#define SMC_RESET_ON_EJECT_DISABLED 1
+
+// SMC_REG_SCRATCH
+#define SMC_SCRATCH_SKIP_ANIMATION 0x04
+#define SMC_SCRATCH_RUN_DASHBOARD  0x08 // Even if there is a disc
+
+// In i2cio.c. The 2BL has its own I2CTransmitWord(), and can't read.
+int               I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
+int               I2CTransmitByteGetReturn(const uint8_t bPicAddressI2cFormat, const uint8_t bDataToWrite);
+
+static inline int smcWrite(const uint8_t smcRegister, const uint8_t value) {
+    return I2CTransmitWord(SMC_ADDRESS, smcRegister << 8 | value);
+}
+
+// Returns the byte, or ERR_I2C_ERROR_BUS for any error
+static inline int smcRead(const uint8_t smcRegister) {
+    return I2CTransmitByteGetReturn(SMC_ADDRESS, smcRegister);
+}
+
+// Returns false if it can't be read, and leaves the value as it was
+bool smcTryRead(const uint8_t smcRegister, uint8_t* value);
+
+#endif /* DRIVERS_PCI_SMC_H_ */

@@ -285,7 +285,7 @@ void BootPciPeripheralInitialization(void) {
     IoOutputByte(0x8002, IoInputByte(0x8002) | 1); // KERN: Enable SCI interrupt when timer status goes high
     IoOutputWord(0x8028, IoInputByte(0x8028) | 1); // KERN: setting readonly trap event???
 
-    I2CTransmitWord(0x10, 0x0b00); // Allow audio
+    smcWrite(SMC_REG_AUDIO, 0); // Allow audio
 
     // Bus 0, Device 1, Function 0 = nForce HUB Interface - ISA Bridge
     PciWriteDword(BUS_0, DEV_1, FUNC_0, 0x6c, 0x0e065491);

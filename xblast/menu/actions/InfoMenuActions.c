@@ -35,10 +35,10 @@ static void printTemperature(const char* label, bool isRead, int temperature) {
 }
 
 void ShowInfo(void* whatever) {
-    uint32_t smcChar;
-    int      temperature = 0;
-    bool     isRead;
-    char     serial[sizeof(eeprom.SerialNumber) + 1];
+    uint8_t smcChar;
+    int     temperature = 0;
+    bool    isRead;
+    char    serial[sizeof(eeprom.SerialNumber) + 1];
 
     UiHeader("Xbox information");
 
@@ -60,9 +60,9 @@ void ShowInfo(void* whatever) {
     printk("0x%02X", getMCPXRevision());
 
     printInfoLabel("SMC version");
-    WriteToSMBus(0x10, 0x01, 1, 0); // Reset version string index.
+    smcWrite(SMC_REG_VERSION, 0); // Reset version string index.
     for (int i = 0; i < 3; i++) {
-        if (ReadfromSMBus(0x10, 0x01, 1, &smcChar) != ERR_SUCCESS) {
+        if (!smcTryRead(SMC_REG_VERSION, &smcChar)) {
             smcChar = '?';
         }
         printk("%c", (char)smcChar);

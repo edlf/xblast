@@ -201,9 +201,19 @@ int I2CWriteBytetoRegister(const uint8_t bPicAddressI2cFormat, const uint8_t bRe
 
 // ----------------------------  PIC challenge/response -----------------------------------------------------------
 
+bool smcTryRead(const uint8_t smcRegister, uint8_t* value) {
+    uint32_t data;
+
+    if (ReadfromSMBus(SMC_ADDRESS, smcRegister, 1, &data) != ERR_SUCCESS) {
+        return false;
+    }
+    *value = data;
+    return true;
+}
+
 int I2cSetFrontpanelLed(const uint8_t b) {
-    I2CTransmitWord(0x10, 0x800 | b); // sequencing thanks to Jarin the Penguin!
-    I2CTransmitWord(0x10, 0x701);
+    smcWrite(SMC_REG_LED_SEQUENCE, b); // sequencing thanks to Jarin the Penguin!
+    smcWrite(SMC_REG_LED_MODE, SMC_MODE_CUSTOM);
 
 
     return ERR_SUCCESS;
@@ -211,9 +221,9 @@ int I2cSetFrontpanelLed(const uint8_t b) {
 
 // Returns false if it can't be read
 bool I2CGetBoardTemperature(int* temperature) {
-    uint32_t value;
+    uint8_t value;
 
-    if (ReadfromSMBus(0x10, 0x0A, 1, &value) != ERR_SUCCESS) {
+    if (!smcTryRead(SMC_REG_BOARD_TEMP, &value)) {
         return false;
     }
     if (getMotherboardRevision() == XboxMotherboardRevision_1_6) {
@@ -228,7 +238,7 @@ bool I2CGetCPUTemperature(int* temperature) {
     uint32_t value, sum = 0;
 
     if (getMotherboardRevision() != XboxMotherboardRevision_1_6) {
-        if (ReadfromSMBus(0x4c, 0x01, 1, &value) != ERR_SUCCESS) {
+        if (ReadfromSMBus(TEMP_SENSOR_ADDRESS, 0x01, 1, &value) != ERR_SUCCESS) {
             return false;
         }
         *temperature = value;
@@ -237,7 +247,7 @@ bool I2CGetCPUTemperature(int* temperature) {
 
     // The 1.6 gets it from the Xcalibur. It's very jumpy, so this is the average of 10 samples.
     for (int i = 0; i < 10; i++) {
-        if (ReadfromSMBus(0x70, 0xC1, 4, &value) != ERR_SUCCESS) {
+        if (ReadfromSMBus(XCALIBUR_ADDRESS, 0xC1, 4, &value) != ERR_SUCCESS) {
             return false;
         }
         sum += value & 0xffff; // In 1/256 degrees
@@ -246,10 +256,17 @@ bool I2CGetCPUTemperature(int* temperature) {
     return true;
 }
 
+// Whether the Xbox kernel shows its animation after the next reset
+void smcSkipBootAnimation(const bool skip) {
+    const uint8_t scratch = smcRead(SMC_REG_SCRATCH);
+
+    smcWrite(SMC_REG_SCRATCH, skip ? scratch | SMC_SCRATCH_SKIP_ANIMATION : scratch & ~SMC_SCRATCH_SKIP_ANIMATION);
+}
+
 // The power stays on, so the hard drive keeps spinning
 void I2CRebootQuick(void) {
     if (canPowerDown()) {
-        WriteToSMBus(0x10, 0x02, 1, 0x01);
+        smcWrite(SMC_REG_POWER, SMC_POWER_RESET);
         while (1)
             ;
     }
@@ -260,7 +277,7 @@ void I2CRebootQuick(void) {
 void I2CRebootSlow(void) {
     if (canPowerDown()) {
         BootIdeStandby();
-        WriteToSMBus(0x10, 0x02, 1, 0x40);
+        smcWrite(SMC_REG_POWER, SMC_POWER_CYCLE);
         while (1)
             ;
     }
@@ -269,41 +286,41 @@ void I2CRebootSlow(void) {
 void I2CPowerOff(void) {
     if (canPowerDown()) {
         BootIdeStandby();
-        WriteToSMBus(0x10, 0x02, 1, 0x80);
+        smcWrite(SMC_REG_POWER, SMC_POWER_OFF);
         while (1)
             ;
     }
 }
 
 uint8_t I2CGetFanSpeed(void) {
-    return (I2CTransmitByteGetReturn(0x10, 0x10) << 1);
+    return (smcRead(SMC_REG_FAN_READBACK) << 1);
 }
 
 void I2CSetFanSpeed(const uint8_t speed) {
-    WriteToSMBus(0x10, 0x06, 1, speed >> 1); // Send new speed to PIC, divide incoming value by 2.
+    smcWrite(SMC_REG_FAN_SPEED, speed >> 1); // Send new speed to PIC, divide incoming value by 2.
     wait_us_blocking(5);
 
-    WriteToSMBus(0x10, 0x05, 1, 1); // Activate manual fan speed control
+    smcWrite(SMC_REG_FAN_MODE, SMC_MODE_CUSTOM); // Activate manual fan speed control
     wait_us_blocking(5);
-    WriteToSMBus(0x10, 0x06, 1, speed >> 1); // Send new speed to PIC
+    smcWrite(SMC_REG_FAN_SPEED, speed >> 1); // Send new speed to PIC
 }
 
 
-// Return coded Xbox revision. Check enum in boot.h
+// Return coded Xbox revision. See XboxMotherboardRevision
 // Thanks XBMC team for the code.
 // TODO: switch case for cleaner look?
 uint8_t I2CGetXboxMBRev(void) {
-    uint8_t  result  = XboxMotherboardRevision_UNKNOWN;
-    uint32_t temp[3] = {0};
-    char     ver[4];
-    ver[3] = 0;                    // Terminator.
-    I2CTransmitWord(0x10, 0x0100); // Reset ID counter.
-    ReadfromSMBus(0x10, 0x01, 1, &temp[0]);
-    ReadfromSMBus(0x10, 0x01, 1, &temp[1]);
-    ReadfromSMBus(0x10, 0x01, 1, &temp[2]);
-    ver[0] = (char)temp[0];
-    ver[1] = (char)temp[1];
-    ver[2] = (char)temp[2];
+    uint8_t  result = XboxMotherboardRevision_UNKNOWN;
+    uint32_t unused;
+    uint8_t  character;
+    char     ver[4] = {0};
+
+    smcWrite(SMC_REG_VERSION, 0); // Reset ID counter.
+    for (int i = 0; i < 3; i++) {
+        if (smcTryRead(SMC_REG_VERSION, &character)) {
+            ver[i] = character;
+        }
+    }
 
     if (!strcmp(ver, ("01D")) || !strcmp(ver, ("D01")) || !strcmp(ver, ("1D0")) || !strcmp(ver, ("0D1"))) {
         result = XboxMotherboardRevision_DEVKIT;
@@ -314,7 +331,7 @@ uint8_t I2CGetXboxMBRev(void) {
     } else if (!strcmp(ver, ("P05"))) {
         result = XboxMotherboardRevision_1_1;
     } else if (!strcmp(ver, ("P11")) || !strcmp(ver, ("1P1")) || !strcmp(ver, ("11P"))) {
-        if (ReadfromSMBus(0x6A, 0x00, 0, temp) == 0) {
+        if (ReadfromSMBus(FOCUS_ADDRESS, 0x00, 0, &unused) == 0) {
             result = XboxMotherboardRevision_1_4;
         } else {
             result = XboxMotherboardRevision_1_2;

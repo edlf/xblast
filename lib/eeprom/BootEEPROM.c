@@ -30,7 +30,7 @@ static void      putNewChangeInList(EEPROMChangeList* list, EEPROMChangeEntry_t*
 void             BootEepromReadEntireEEPROM() {
     uint8_t* pb = (uint8_t*)&eeprom;
     for (int i = 0; i < sizeof(EEPROMDATA); i++) {
-        *pb++ = I2CTransmitByteGetReturn(0x54, i);
+        *pb++ = I2CTransmitByteGetReturn(EEPROM_ADDRESS, i);
     }
 }
 
@@ -49,7 +49,7 @@ static void BootEepromCompareAndWriteEEPROM(EEPROMDATA* realeeprom) {
     for (int i = 0; i < sizeof(EEPROMDATA); i++) {
         if (pb[i] != pc[i]) // Compare byte by byte.
         {
-            WriteToSMBus(0x54, i, 1, pb[i]); // Physical EEPROM's content is different from what's held in memory.
+            WriteToSMBus(EEPROM_ADDRESS, i, 1, pb[i]); // Physical EEPROM's content is different from what's held in memory.
         }
     }
 }
