@@ -22,7 +22,7 @@
  * are evil.
  */
 
-#include "linux/usb.h"
+#include "usb.h"
 #include "hcd.h"
 
 

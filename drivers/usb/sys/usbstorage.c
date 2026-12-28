@@ -43,7 +43,7 @@
  */
 
 #include "usbstorage.h"
-#include "linux/usb.h"
+#include "drivers/usb/core/usb.h"
 
 #define US_CLASS_MASS_STORAGE 0x08
 #define US_SC_SCSI            0x06 /* Transparent SCSI */

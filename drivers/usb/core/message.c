@@ -1,8 +1,8 @@
 /*
  * message.c - synchronous message handling
  */
-#include "linux/usb.h"
 #include "string.h"
+#include "usb.h"
 
 #include "hcd.h"
 

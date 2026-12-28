@@ -20,7 +20,7 @@
 
 
 #include "../core/hcd.h"
-#include "linux/usb.h"
+#include "drivers/usb/core/usb.h"
 #include "string.h"
 
 /* For initializing controller (mask in an HCFS mode too) */

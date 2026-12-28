@@ -1,7 +1,6 @@
 *.o
 
 bin/
-obj/
 output/
 pc_tools/xbedump/xbe
 

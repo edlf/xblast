@@ -32,7 +32,7 @@
  *
  */
 
-#include "linux/usb.h"
+#include "drivers/usb/core/usb.h"
 
 #define BUFFER_LENGTH 8
 

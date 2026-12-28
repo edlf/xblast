@@ -1,5 +1,5 @@
 #include "drivers/usb/core/hcd.h"
-#include "linux/usb.h"
+#include "drivers/usb/core/usb.h"
 #include "tests.h"
 
 static unsigned int readRegister(unsigned int address);

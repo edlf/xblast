@@ -5,7 +5,7 @@
 DEPEND := -MMD -MP
 
 # A folder for each set of options
-BUILD := $(TOPDIR)/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
+BUILD := $(TOPDIR)/output/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
 TESTS := tests fakes fakeDrive fakeFlash testBus testCrypto testEeprom testFatx testFiles testFlash testIconMenu testIde testKeyboard testLcd testLoader testMenus testNetwork testScripts testSettings testUnpack testUsb testUsbKeyboard testUsbStorage testXenium
 
