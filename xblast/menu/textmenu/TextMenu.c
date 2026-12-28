@@ -390,7 +390,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
     const int     visibleCount = getVisibleCount(menu);
     TEXTMENUITEM* item         = firstVisibleMenuItem;
 
-    drawTitle(menu->szCaption, COLOR_PURPLE);
+    drawTitle(menu->szCaption, COLOR_YELLOW);
 
     if (menu->status != NULL) {
         drawTableStatus(menu);

@@ -369,7 +369,7 @@ static void drawPanel(Panel* panel) {
 
 static void draw(void) {
     BootVideoClearScreen(0, 0xffff);
-    drawTitle(TITLE, COLOR_PURPLE); // As in menus
+    drawTitle(TITLE, COLOR_YELLOW);
     drawPanel(&panels[0]);
     drawPanel(&panels[1]);
     if (active->markedCount > 0) {

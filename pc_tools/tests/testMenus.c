@@ -735,6 +735,7 @@ static void testCancel(void) {
         {           saveEEPromToFlash,     NULL,      "Overwrite back up EEProm content?"},
         {warningDisplayEepromEditMenu,     NULL,      "Use these tools at your own risk!"},
         {      wipeEEPromUserSettings,     NULL,      "Reset user EEProm settings(safe)?"},
+        {               loadXBlastcfg,     NULL,  "Restore settings from \"xblast.cfg\"?"},
         {          LastResortRecovery,     NULL,   "Overwrite EEPROM with generic image?"},
 #ifdef DEV_FEATURES
         {               saveXBlastcfg,     NULL,          "Write C:\\XBlast\\xblast.cfg?"},
@@ -765,9 +766,6 @@ static void testCancel(void) {
         CHECK(memcmp(&oldEeprom, &eeprom, sizeof(eeprom)) == 0);
         CHECK(editeeprom == &edited && edited.Checksum2[0] == 0x55);
     }
-
-    loadXBlastcfg(NULL);
-    CHECK(contains(screen, "aborted") && memcmp(&settings, &LPCmodSettings, sizeof(settings)) == 0);
 
     clearScreen();
     CHECK(lockDriveC() == false && strcmp(screen, "Confirm Lock HDD?") == 0);

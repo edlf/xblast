@@ -145,13 +145,12 @@ void saveXBlastcfg(void* ignored) {
 void loadXBlastcfg(void* ignored) {
     int             result;
     _LPCmodSettings tempSettings;
-    if (ConfirmDialog("Restore settings from \"xblast.cfg\"?")) {
-        result = LPCMod_ReadCFGFromHDD(&tempSettings);
-    } else {
-        UiHeader("Loading settings aborted.");
-        result = 1;
+
+    if (ConfirmDialog("Restore settings from \"xblast.cfg\"?") == false) {
+        return;
     }
 
+    result = LPCMod_ReadCFGFromHDD(&tempSettings);
     if (result == 0) {
         importNewSettingsFromCFGLoad(&tempSettings);
         refreshSystemMenu();

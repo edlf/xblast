@@ -30,6 +30,7 @@ Not released yet
 -Hold only Start to confirm flashing
 -Don't erase the other banks of a flash chip that can only be erased completely
 -The hard drive is stopped before the power is turned off. For a reboot it only parks its heads if it can, stopping it takes several seconds
+-Cancelling "Load C:\XBlast\xblast.cfg" goes back to the menu instead of showing an error
 -Starts even if a DVD drive or a hard drive stops answering, after 31 seconds
 -Lock drives only after the new HDD key is in the EEPROM
 -Fixed several FATX bugs
