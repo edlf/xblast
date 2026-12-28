@@ -1,18 +1,11 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef _ICONMENU_H_
 #define _ICONMENU_H_
 
 #include "xblast/modchip/Xenium.h"
 #include <stdbool.h>
 #include <stdint.h>
-
-/***************************************************************************
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- ***************************************************************************/
 
 #define ICON_SOURCE_SLOT0 0
 #define ICON_SOURCE_SLOT1 ICON_WIDTH

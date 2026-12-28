@@ -64,6 +64,7 @@ int main(void) {
     testLoader();
     testMenus();
     testNetwork();
+    testNumbers();
     testUnpack();
     testUsb();
     testUsbKeyboard();

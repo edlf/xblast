@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 /*
  * video-related stuff
  * 2004-03-03  dmp@davidmpye.dyndns.org    Synced with kernel fb driver, added proper focus support etc
@@ -6,15 +8,6 @@
                      Consolidated init tables into a big struct (see boot.h)
  * 2002-12-04  andy@warmcat.com  Video now working :-)
  */
-
-/***************************************************************************
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- ***************************************************************************/
 
 #include "BootVgaInitialization.h"
 #include "BootEEPROM.h"

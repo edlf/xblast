@@ -23,6 +23,7 @@ void testLcd(void);
 void testLoader(void);
 void testMenus(void);
 void testNetwork(void);
+void testNumbers(void);
 void testScripts(void);
 void testSettings(void);
 void testUnpack(void);

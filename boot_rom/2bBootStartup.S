@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 /*
  *
  *  BIOS ROM Startup Assembler
@@ -6,14 +8,6 @@
  * -- NOTE: Comment removed, the top / bottom Code changed to turnaround code.
  */
 
-/***************************************************************************
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- ***************************************************************************/
 /*
     Rewritten from Original .bin linking to compiler system by Lehner Franz (franz@caos.at)
     Rewritten to Dual Boot concept for 2BL loading

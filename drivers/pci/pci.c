@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "pci.h"
 #include "boot.h"
 #include "consts.h"
@@ -7,15 +9,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 // by ozpaulb@hotmail.com 2002-07-14
-
-/***************************************************************************
- *                                                                         *
- *   This program is free software; you can redistribute it and/or modify  *
- *   it under the terms of the GNU General Public License as published by  *
- *   the Free Software Foundation; either version 2 of the License, or     *
- *   (at your option) any later version.                                   *
- *                                                                         *
- ***************************************************************************/
 
 // The 4 bytes that hold this register can then be accessed at 0xcfc
 static void selectPciRegister(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off) {

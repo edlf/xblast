@@ -1,6 +1,4 @@
 /* microcode.c:    Microcode update for PIII and later CPUS
- *
- *
  */
 #include "config.h"
 #include "cpu.h"
