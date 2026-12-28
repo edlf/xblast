@@ -23,14 +23,21 @@ HEADER = 0x10000;
 HEADER_LOAD = 0;
 
 SECTIONS {
+	/DISCARD/ : { *(.eh_frame) *(.note.*) *(.comment) }
 
 
 		/* ROM allocations */
 	.text ( HEADER ) : AT ( HEADER_LOAD ) {
 		_start_text = . ;
 		*(.text);
+		*(.text.*);
 		*(.rodata);
+		*(.rodata.*);
 		_end_text = . ;
+
+		/* Imagebld adds the compressed image here. The link fails if there isn't enough space before it. */
+		. = 0x3000;
+		kernel = . ;
 	}
 		/* ram allocations */
 
@@ -56,4 +63,7 @@ SECTIONS {
 		_ebss = . ;
 		_heap = . ;
 	}
+
+	/* They would be where the compressed image goes */
+	ASSERT (SIZEOF(.data) == 0 && SIZEOF(.bss) == 0, "The XBE loader can't have variables outside of .text")
 }

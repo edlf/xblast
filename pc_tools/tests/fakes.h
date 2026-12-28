@@ -34,6 +34,10 @@ void                 formatDisk(void);
 void                 clearScreen(void);
 bool                 contains(const char *text, const char *what);
 
+// OnScreenKeyboard() replaces the text with this one. NULL cancels.
+extern const char   *typedText;
+extern char          editedText[64]; // What it was before
+
 // Selects entries in the menus that get opened by call: "E:|[XBlast]|file.bin". Fails if one isn't found.
 #define SELECT(path, call)  \
     do {                    \

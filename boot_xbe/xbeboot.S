@@ -129,7 +129,7 @@ NtAllocateVirtualMemory:
 cromwellstart:
     .long 0x3000   // Start of the ROM image
 cromwellsize:    
-    .long 0x00060000    // Size  of the ROM image   (this Value will be overwritten by Imagebld)
+    .long 0x00060000    // Size  of the ROM image, compressed with gzip   (this Value will be overwritten by Imagebld)
 
 .org 0x1100
 entry:                // this should be 0x11100
@@ -202,15 +202,22 @@ _start:
     call strhexout 
     #endif
 
-// 2. put kernel there
-    
-    // UWEI
+// 2. unpack the kernel there. See unpack.c
+
     push ecx
-    mov esi, offset kernel
-    mov edi, dword ptr [kernelram]
-    mov ecx, [cromwellsize]    
-    rep movsb
+
+        push    (KERNEL_MAX_SIZE)
+        push    dword ptr [kernelram]
+        push    dword ptr [cromwellsize]
+        push    offset kernel
+        cld
+        call    unpackGzip
+        add     esp, 16
+
     pop ecx
+
+    test eax, eax    // damaged file
+    jz newflash
 
 // 4. use MmAllocateContiguousMemoryEx to allocate 4096 bytes of memory
 //      for the boot loader between 16 MB and 32 MB (virtual memory should
@@ -640,6 +647,4 @@ phys_bootloaderram:
 
 #include "font.S"
 
-//.align 4096.
-.org 0x3000
-kernel:
+// "kernel" comes after unpack.c, see xbeboot.ld

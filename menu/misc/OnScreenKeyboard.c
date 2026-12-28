@@ -11,6 +11,7 @@
 #include "NetworkMenuActions.h"
 #include "boot.h"
 #include "cromwell.h"
+#include "drivers/usb/sys/usbkey.h"
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
@@ -18,6 +19,9 @@
 #include "video.h"
 
 #define ROWS 4
+
+// Longer texts are only as wide as the screen with the small font
+#define BIG_TEXT_LENGTH 20
 
 typedef struct {
     const char   *keys[ROWS];
@@ -43,26 +47,36 @@ static const Keyboard keyboards[] = {
                        .textIndent = 24,
                        .keyIndents = {34, 34, 34, 34},
                        },
+    [DIGIT_KEYPAD] = {
+                       .keys       = {"123", "456", "789", " 0 "}, // Like the IP one
+        .textIndent = 24,
+                       .keyIndents = {46, 46, 46, 48},
+                       },
 };
 
-static void drawKeyboard(const Keyboard *keyboard, const char *const *keys, int selectedX, int selectedY, const char *string) {
+static void drawKeyboard(const Keyboard *keyboard, const char *const *keys, int selectedX, int selectedY, const char *string, unsigned char maxLength) {
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
 
     VIDEO_ATTR = 0xffffffff; // White
     if (keyboard == &keyboards[FULL_KEYBOARD]) {
         centerScreenPrintk(56, "Back=Cancel   Start=Confirm   B=Backspace   X=Space   Y=Shift");
-        centerScreenPrintk(72, "Keyboard: Esc=Cancel   F1=Confirm   Enter=Select   Tab=Shift");
     } else {
         centerScreenPrintk(56, "Back=Cancel   Start=Confirm   B=Backspace");
-        centerScreenPrintk(72, "Keyboard: Esc=Cancel   F1=Confirm   Enter=Select   Backspace");
     }
+    centerScreenPrintk(72, "Keyboard: type the text   Esc=Cancel   Enter=Confirm");
 
     VIDEO_ATTR        = 0xffff9f00; // Orangeish
     VIDEO_CURSOR_POSX = 75;
     VIDEO_CURSOR_POSY = 50;
-    printk("\n\n\n\n\2%*s%s", keyboard->textIndent, "", string);
-
-    printk("\n\n\n");
+    if (maxLength <= BIG_TEXT_LENGTH) {
+        printk("\n\n\n\n\2%*s%s", keyboard->textIndent, "", string);
+        printk("\n\n\n");
+    } else {
+        // As high as the big one. The length is hard to see when it's this long.
+        printk("\n\n\n\n%*s%s", keyboard->textIndent, "", string);
+        printk("\n\n%*s%u / %u", keyboard->textIndent, "", strlen(string), maxLength);
+        printk("\n");
+    }
     for (int y = 0; y < ROWS; y++) {
         printk("\n\n\n%*s", keyboard->keyIndents[y], "");
         for (int x = 0; keys[y][x] != '\0'; x++) {
@@ -127,35 +141,78 @@ static void removeCharacter(char *string, unsigned char kbType) {
     }
 }
 
+// Only what can also be selected on the screen
+static bool isOnKeyboard(const Keyboard *keyboard, char character) {
+    for (int y = 0; y < ROWS; y++) {
+        if (strchr(keyboard->keys[y], character) != NULL ||
+            (keyboard->shiftedKeys[y] != NULL && strchr(keyboard->shiftedKeys[y], character) != NULL)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void typeCharacter(char *string, unsigned char maxLength, unsigned char kbType, char character) {
+    if (kbType == HEX_KEYPAD && character >= 'a' && character <= 'f') {
+        character -= 'a' - 'A';
+    }
+
+    if (character == ' ') { // In the layouts, it's where there's no key
+        if (kbType == FULL_KEYBOARD) {
+            addCharacter(string, maxLength, character);
+        }
+    } else if (isOnKeyboard(&keyboards[kbType], character)) {
+        if (kbType == IP_KEYPAD) {
+            addIPCharacter(string, maxLength, character);
+        } else {
+            addCharacter(string, maxLength, character);
+        }
+    }
+}
+
 // maxLength doesn't include the terminating character. "string" must be at least 1 byte longer.
-void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line, unsigned char kbType) {
+bool OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line, unsigned char kbType) {
     const Keyboard    *keyboard = &keyboards[kbType];
     const char *const *keys     = keyboard->keys;
     const int          columns  = strlen(keys[0]);
     int                x        = 0;
     int                y        = 0;
     bool               refresh  = true;
-    char               oldString[32];
+    bool               accepted = false;
+    char               typed;
+    char               oldString[KEYBOARD_MAX_LENGTH + 1];
 
     strncpy(oldString, string, sizeof(oldString) - 1); // In case the user cancels
     oldString[sizeof(oldString) - 1] = '\0';
 
     while (cromwellLoop()) {
         if (refresh) {
-            drawKeyboard(keyboard, keys, x, y, string);
+            drawKeyboard(keyboard, keys, x, y, string, maxLength);
             if (xLCD.enable == 1 && xLCD.LineOwner[line] != SCRIPT_OWNER) {
                 xLCD.PrintLine(line, JUSTIFYLEFT, string);
             }
             refresh = false;
         }
 
-        if (risefall_xpad_STATE(XPAD_STATE_BACK)) { // Cancel
+        // Before the buttons, which some of these keys are used for in the menus
+        typed = UsbKeyBoardGetCharacter();
+
+        if (typed == '\x1b' || risefall_xpad_STATE(XPAD_STATE_BACK)) { // Cancel
             strcpy(string, oldString);
             break;
         }
 
-        if (risefall_xpad_STATE(XPAD_STATE_START)) { // Accept
+        if (typed == '\n' || risefall_xpad_STATE(XPAD_STATE_START)) { // Accept
+            accepted = true;
             break;
+        }
+
+        if (typed == '\b') {
+            removeCharacter(string, kbType);
+            refresh = true;
+        } else if (typed != 0) {
+            typeCharacter(string, maxLength, kbType, typed);
+            refresh = true;
         }
 
         if (kbType == FULL_KEYBOARD) {
@@ -217,4 +274,5 @@ void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
     VIDEO_CURSOR_POSX = 0;
     VIDEO_CURSOR_POSY = 0;
+    return accepted;
 }

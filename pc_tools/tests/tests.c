@@ -61,9 +61,12 @@ int main(void) {
     testIde();
     testKeyboard();
     testLcd();
+    testLoader();
     testMenus();
     testNetwork();
+    testUnpack();
     testUsb();
+    testUsbKeyboard();
     testUsbStorage();
     testXenium();
     testIconMenu();

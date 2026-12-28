@@ -83,7 +83,9 @@ LDFLAGS-ROM     = -s -S -T $(TOPDIR)/scripts/ldscript-crom.ld
 LDFLAGS-XBEBOOT = -s -S -T $(TOPDIR)/scripts/xbeboot.ld
 LDFLAGS-ROMBOOT = -s -S -T $(TOPDIR)/boot_rom/bootrom.ld
 
+# xbeboot.o has the header, it must be the first one
 OBJECTS-XBE = $(TOPDIR)/obj/xbeboot.o
+OBJECTS-XBE += $(TOPDIR)/obj/unpack.o
 
 OBJECTS-ROMBOOT = $(TOPDIR)/obj/2bBootStartup.o
 OBJECTS-ROMBOOT += $(TOPDIR)/obj/2bPicResponseAction.o
@@ -283,8 +285,12 @@ obj/image-crom.bin: $(OBJECTS-CROM) scripts/ldscript-crom.ld Makefile
 	${LD} -o obj/image-crom.elf ${OBJECTS-CROM} ${LDFLAGS-ROM} -Map $(TOPDIR)/obj/image-crom.map
 	${OBJCOPY} --output-target=binary --strip-all obj/image-crom.elf $@
 
-$(OBJECTS-XBE): boot_xbe/xbeboot.S $(TOPDIR)/obj/flags Makefile
+$(TOPDIR)/obj/xbeboot.o: boot_xbe/xbeboot.S $(TOPDIR)/obj/flags Makefile
 	$(CC) ${CFLAGS} -MMD -MP -c -o $@ $<
+
+# No SSE, it runs in a thread of the Xbox kernel
+$(TOPDIR)/obj/unpack.o: boot_xbe/unpack.c $(TOPDIR)/obj/flags Makefile
+	$(CC) ${CFLAGS} -march=pentium -MMD -MP -c -o $@ $<
 
 obj/xbeboot.bin: $(OBJECTS-XBE) scripts/xbeboot.ld
 	${LD} -o $(TOPDIR)/obj/xbeboot.elf ${OBJECTS-XBE} ${LDFLAGS-XBEBOOT}
@@ -324,7 +330,7 @@ $(FSDATA): bin/makefsdata $(shell find $(HTTPDIR)/fs)
 	bin/makefsdata "$(HTTPDIR)/fs" -e -nossi
 	mv fsdata.c $@
 
--include $(wildcard obj/xbeboot.d obj/host_*.d obj/makefsdata.d)
+-include $(wildcard obj/xbeboot.d obj/unpack.d obj/host_*.d obj/makefsdata.d)
 
 # Finds mistakes in a script: bin/scriptChecker file.script
 SCRIPTCHECKER := pc_tools/scriptChecker/scriptChecker.c pc_tools/scriptChecker/functionsAccessor.c xblast/scriptEngine/xblastScriptEngine.c
@@ -336,9 +342,9 @@ obj/c.gz: obj/image-crom.bin
 	gzip -9n < $< > $@
 
 # Only finished files go to output/
-output/XBlast\ OS.xbe: obj/xbeboot.bin obj/image-crom.bin bin/imagebld
+output/XBlast\ OS.xbe: obj/xbeboot.bin obj/c.gz bin/imagebld
 	cp obj/xbeboot.bin obj/xbeboot.xbe
-	bin/imagebld -xbe obj/xbeboot.xbe obj/image-crom.bin
+	bin/imagebld -xbe obj/xbeboot.xbe obj/c.gz
 	mv obj/xbeboot.xbe "$@"
 
 # xbedump writes to out.xbe in the current folder

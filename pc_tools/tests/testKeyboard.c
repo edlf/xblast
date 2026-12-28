@@ -21,6 +21,7 @@
 #define YELLOW 0xffffef37
 
 static const char *presses;
+static const char *typedKeys;    // On a USB keyboard, before the presses
 static int         pressed;      // Button of this poll, or -1
 static int         pressedState; // The same for Start and Back
 static int         searchedKeys;
@@ -55,7 +56,10 @@ static unsigned char pressNext(void) {
 
     pressed                     = -1;
     pressedState                = -1;
-    drawing                     = !drawing;
+    if (*typedKeys != '\0') {
+        return 1;
+    }
+    drawing = !drawing;
     if (drawing) {
         return 1; // What the last button did is only shown now
     }
@@ -90,6 +94,10 @@ static unsigned char pressNext(void) {
     return 1;
 }
 
+static char nextTypedKey(void) {
+    return *typedKeys != '\0' ? *typedKeys++ : 0;
+}
+
 static int isPressed(unsigned char button) {
     return button == pressed;
 }
@@ -100,6 +108,7 @@ static int isStatePressed(unsigned char state) {
 
 #define OnScreenKeyboard            keyboardUnderTest
 #define cromwellLoop                pressNext
+#define UsbKeyBoardGetCharacter     nextTypedKey
 #define risefall_xpad_BUTTON        isPressed
 #define risefall_xpad_STATE         isStatePressed
 #define printk                      printKeyboard
@@ -107,20 +116,27 @@ static int isStatePressed(unsigned char state) {
 #define xLCD                        keyboardLCD
 #include "menu/misc/OnScreenKeyboard.c"
 
-static bool gives(unsigned char kbType, const char *before, unsigned char maxLength, const char *keys, const char *after) {
-    char text[32];
+static bool wasAccepted;
+
+static bool typingGives(unsigned char kbType, const char *before, unsigned char maxLength, const char *typed, const char *keys, const char *after) {
+    char text[KEYBOARD_MAX_LENGTH + 1];
 
     strcpy(text, before);
+    typedKeys    = typed;
     presses      = keys;
     searchedKeys = 0;
     drawing      = false;
     lcdText[0]   = '\0';
-    keyboardUnderTest(text, maxLength, 2, kbType);
+    wasAccepted  = keyboardUnderTest(text, maxLength, 2, kbType);
     if (strcmp(text, after) != 0) {
         print("  \"%s\" instead of \"%s\"\n", text, after);
         return false;
     }
     return true;
+}
+
+static bool gives(unsigned char kbType, const char *before, unsigned char maxLength, const char *keys, const char *after) {
+    return typingGives(kbType, before, maxLength, "", keys, after);
 }
 
 static void testFullKeyboard(void) {
@@ -178,6 +194,37 @@ static void testHexKeypad(void) {
     CHECK(gives(HEX_KEYPAD, "", 12, UP SELECT_KEY LEFT SELECT_KEY, "D0"));
 }
 
+static void testDigitKeypad(void) {
+    startTest("Keyboard: serial number");
+    CHECK(gives(DIGIT_KEYPAD, "", 12, "0123456789012", "012345678901"));
+
+    // Around the empty keys next to 0
+    CHECK(gives(DIGIT_KEYPAD, "", 12, UP SELECT_KEY DOWN SELECT_KEY, "71"));
+    CHECK(gives(DIGIT_KEYPAD, "", 12, RIGHT UP LEFT SELECT_KEY RIGHT SELECT_KEY, "00"));
+}
+
+static void testTyping(void) {
+    static const char key[] = "0123456789ABCDEF0123456789ABCDEF";
+
+    startTest("Keyboard: typing on a USB keyboard");
+    // Letters that are also buttons in the menus
+    CHECK(typingGives(FULL_KEYBOARD, "", 20, "XBlast baxyskw S", "", "XBlast baxyskw S") && wasAccepted);
+    CHECK(typingGives(FULL_KEYBOARD, "Old", 20, "\b\bK 2.0!\nmore", "", "OK 2.0!") && wasAccepted);
+    CHECK(typingGives(FULL_KEYBOARD, "Old", 20, "New\x1bmore", "", "Old") && wasAccepted == false);
+    CHECK(typingGives(FULL_KEYBOARD, "", 20, "a=[b]_\\|~c", "", "abc")); // The ones that aren't on the screen
+    CHECK(typingGives(FULL_KEYBOARD, "", 4, "abcdef", "", "abcd"));
+    CHECK(typingGives(FULL_KEYBOARD, "", 20, "ab", ERASE "1", "a1")); // Both can be used
+
+    CHECK(typingGives(HEX_KEYPAD, "", 32, "0123456789abcdefghxyz 0123456789ABCDEFabc\n", "", key) && wasAccepted);
+    CHECK(typingGives(HEX_KEYPAD, key, 32, "\b\b\b1\x1b", "", key) && wasAccepted == false);
+    CHECK(gives(HEX_KEYPAD, key, 32, ERASE ERASE CANCEL, key) && wasAccepted == false);
+    CHECK(typingGives(DIGIT_KEYPAD, "", 12, "12a b.34567890123", "", "123456789012"));
+
+    CHECK(typingGives(IP_KEYPAD, "", 15, "192.168.1.20\n", "", "192.168.1.20"));
+    CHECK(typingGives(IP_KEYPAD, "", 15, "19216812 a", "", "192.168.12"));
+    CHECK(typingGives(IP_KEYPAD, "1.2.3.4", 15, "\b5", "", "1.2.3.5"));
+}
+
 static void testLCD(void) {
     startTest("Keyboard: LCD");
     keyboardLCD.enable    = 1;
@@ -192,5 +239,7 @@ void testKeyboard(void) {
     testFullKeyboard();
     testIPKeypad();
     testHexKeypad();
+    testDigitKeypad();
+    testTyping();
     testLCD();
 }

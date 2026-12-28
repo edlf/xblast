@@ -17,7 +17,10 @@ void LastResortRecovery(void *ignored);
 void bruteForceFixDisplayresult(void *ignored);
 
 void confirmSaveToEEPROMChip(void *ignored);
+void editSerialNumber(void *ignored);
 void editMACAddress(void *ignored);
+void editHDDKey(void *ignored);
+void editOnlineKey(void *ignored);
 
 void restoreEEPROMFromFile(void *unused);
 

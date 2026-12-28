@@ -7,7 +7,7 @@ This has been modified to build on newer gcc versions and some fixes from cromwe
 
 ### Notes
 * LBA48 support, can format big HDDs (takes a while). The partition table is also saved at the end of the drive, where BIOSes with the Titan patch look for it
-* Enabled keyboard support. Arrows: move, Enter/A: A, Esc/Backspace/B: B, X/Space: X, Y/Tab: Y, K: Black, W: White, PgUp/PgDn: triggers, F1/S: Start, F2/Esc: Back
+* Enabled keyboard support. Arrows: move, Enter/A: A, Esc/Backspace/B: B, X/Space: X, Y/Tab: Y, K: Black, W: White, PgUp/PgDn: triggers, F1/S: Start, F2/Esc: Back. Text can be typed where the on-screen keyboard is shown (US layout): Enter confirms, Esc cancels
 * Enabled DVD playback remote support
 * Sends YUV over the GPU bus to match stock behavior. This fixes the funky colors with digital hdmi mods
 * Uses [arith64](https://github.com/glitchub/arith64/) and some iPXE code to circumvent gcc shenaningans
@@ -91,7 +91,7 @@ Only what changed is compiled again, also after changing options like `DEBUG=1`.
 
 ### Tests ###
 
-`make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, IDE, EEPROM, settings, scripts, flashing, the on-screen keyboard and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.
+`make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, IDE, EEPROM, settings, scripts, flashing, unpacking the XBE, the on-screen keyboard and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.
 
 Startup, switching TSOP banks and anything else that needs the real hardware isn't covered. The fake flash chip understands the commands of 29xxx and 28xxx chips, but not their timing.
 
@@ -118,6 +118,7 @@ Notable feature available on both versions are:
 * Change video settings (includes DVD,Game and Video region).
 * 128MB and 256MB RAM tester
 * Reset user settings in Xbox EEPROM
+* Edit the serial number, MAC address, HDD key and online key in the Xbox EEPROM. Connected drives that are locked get the new HDD key, any other drive stays locked with the old one
 * Flash LPC/TSOP with image from HDD/CD/HTTP (limited to current bank on modchips other than XBlast and Xenium). Images can be anywhere on C:, E:, F: or G:
 * Save the BIOS in LPC/TSOP flash to `E:\XBlast\bios` (limited to current bank on modchips other than XBlast and Xenium)
 * Save the EEPROM to `E:\XBlast\eeproms`, restore it from a file anywhere on C:, E:, F: or G:

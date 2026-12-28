@@ -7,7 +7,7 @@ DEPEND := -MMD -MP
 # A folder for each set of options
 BUILD := $(TOPDIR)/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
-TESTS := tests fakes fakeDrive fakeFlash testBus testCrypto testEeprom testFatx testFiles testFlash testIconMenu testIde testKeyboard testLcd testMenus testNetwork testScripts testSettings testUsb testUsbStorage testXenium
+TESTS := tests fakes fakeDrive fakeFlash testBus testCrypto testEeprom testFatx testFiles testFlash testIconMenu testIde testKeyboard testLcd testLoader testMenus testNetwork testScripts testSettings testUnpack testUsb testUsbKeyboard testUsbStorage testXenium
 
 # The code to test
 FIRMWARE := \
@@ -60,7 +60,7 @@ $(BUILD)/%.o: %.c Makefile | $(BUILD)
 $(BUILD)/testNetwork.o: TEST_CFLAGS := $(addprefix -I$(TOPDIR)/,etherboot/include etherboot/arch/i386/include) $(TEST_CFLAGS)
 
 # These include firmware code that has the same names as the fakes of other tests
-$(patsubst %,$(BUILD)/%.o,testBus testIconMenu testLcd testUsb): $(BUILD)/%.o: %.c Makefile | $(BUILD)
+$(patsubst %,$(BUILD)/%.o,testBus testIconMenu testLcd testLoader testUsb): $(BUILD)/%.o: %.c Makefile | $(BUILD)
 	@$(CC) $(TEST_CFLAGS) $(DEPEND) -c $< -o $@
 	@objcopy --keep-global-symbol=$* $@
 

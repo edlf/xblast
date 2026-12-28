@@ -1,0 +1,309 @@
+/***************************************************************************
+ *                                                                         *
+ *   This program is free software; you can redistribute it and/or modify  *
+ *   it under the terms of the GNU General Public License as published by  *
+ *   the Free Software Foundation; either version 2 of the License, or     *
+ *   (at your option) any later version.                                   *
+ *                                                                         *
+ ***************************************************************************/
+
+// Unpacks XBlast OS when it's started from the XBE. The Xbox kernel is still running, so unlike lib/gzip this can't use
+// fixed addresses. It has no variables outside of the stack and must stay small: what's before the compressed image in
+// the XBE is limited by xbeboot.ld. The formats are described in RFC 1951 and 1952.
+
+#include "unpack.h"
+#include <stdbool.h>
+
+#define MAX_CODE_BITS  15
+#define LITERAL_CODES  288
+#define DISTANCE_CODES 32
+#define LENGTH_CODES   19
+#define END_OF_BLOCK   256
+#define GZIP_HEADER    10 // Without a file name or other optional fields. That's what gzip -n gives.
+#define GZIP_TRAILER   8
+
+typedef struct {
+    const unsigned char *in;
+    const unsigned char *inEnd;
+    unsigned char       *out;
+    unsigned int         outSize;
+    unsigned int         outMax;
+    unsigned int         bits; // Read but not used yet, from the lowest
+    unsigned int         bitCount;
+    bool                 failed;
+} Stream;
+
+typedef struct {
+    unsigned short count[MAX_CODE_BITS + 1]; // Codes of each length
+    unsigned short symbols[LITERAL_CODES];   // Sorted by code
+} HuffmanTable;
+
+// Up to 16
+static unsigned int getBits(Stream *stream, unsigned int count) {
+    unsigned int value;
+
+    while (stream->bitCount < count) {
+        if (stream->in == stream->inEnd) {
+            stream->failed = true;
+            return 0;
+        }
+        stream->bits |= *stream->in++ << stream->bitCount;
+        stream->bitCount += 8;
+    }
+
+    value = stream->bits & ((1 << count) - 1);
+    stream->bits >>= count;
+    stream->bitCount -= count;
+    return value;
+}
+
+static void putByte(Stream *stream, unsigned char value) {
+    if (stream->outSize == stream->outMax) {
+        stream->failed = true;
+        return;
+    }
+    stream->out[stream->outSize++] = value;
+}
+
+// A length of 0 is a symbol that isn't used
+static void makeTable(Stream *stream, HuffmanTable *table, const unsigned char *lengths, unsigned int symbolCount) {
+    unsigned short next[MAX_CODE_BITS + 1];
+    int            unusedCodes = 1;
+
+    for (int i = 0; i <= MAX_CODE_BITS; i++) {
+        table->count[i] = 0;
+    }
+    for (int i = 0; i < symbolCount; i++) {
+        table->count[lengths[i]]++;
+    }
+    table->count[0] = 0;
+
+    next[0]         = 0;
+    for (int i = 1; i <= MAX_CODE_BITS; i++) {
+        next[i]     = next[i - 1] + table->count[i - 1];
+        unusedCodes = unusedCodes * 2 - table->count[i];
+        if (unusedCodes < 0) { // More codes than what's possible
+            stream->failed = true;
+            return;
+        }
+    }
+
+    for (int i = 0; i < symbolCount; i++) {
+        if (lengths[i] != 0) {
+            table->symbols[next[lengths[i]]++] = i;
+        }
+    }
+}
+
+static unsigned int getSymbol(Stream *stream, const HuffmanTable *table) {
+    unsigned int code  = 0; // Relative to the first one of this length
+    unsigned int index = 0;
+
+    for (int length = 1; length <= MAX_CODE_BITS; length++) {
+        code = code * 2 + getBits(stream, 1);
+        if (code < table->count[length]) {
+            return table->symbols[index + code];
+        }
+        index += table->count[length];
+        code -= table->count[length];
+    }
+
+    stream->failed = true;
+    return END_OF_BLOCK;
+}
+
+static void copyStored(Stream *stream) {
+    unsigned int size;
+
+    stream->bits     = 0; // Starts at the next byte. There's never more than 7 bits here.
+    stream->bitCount = 0;
+    size             = getBits(stream, 16);
+    if (getBits(stream, 16) != (size ^ 0xFFFF)) {
+        stream->failed = true;
+    }
+    while (size-- > 0 && stream->failed == false) {
+        putByte(stream, getBits(stream, 8));
+    }
+}
+
+static void unpackBlock(Stream *stream, const HuffmanTable *literals, const HuffmanTable *distances) {
+    while (stream->failed == false) {
+        const unsigned int symbol = getSymbol(stream, literals);
+        unsigned int       length, distance, extraBits;
+
+        if (symbol < END_OF_BLOCK) {
+            putByte(stream, symbol);
+            continue;
+        }
+        if (symbol == END_OF_BLOCK) {
+            return;
+        }
+
+        // 257 to 264 are lengths of 3 to 10. Then every 4 symbols have one more bit. 285 is alone.
+        length = symbol - 257;
+        if (length >= 29) {
+            stream->failed = true;
+            return;
+        }
+        if (length == 28) {
+            length = 258;
+        } else if (length < 8) {
+            length += 3;
+        } else {
+            extraBits = length / 4 - 1;
+            length    = ((4 + length % 4) << extraBits) + 3 + getBits(stream, extraBits);
+        }
+
+        // The same with 2 symbols
+        distance = getSymbol(stream, distances);
+        if (distance >= 30) {
+            stream->failed = true;
+            return;
+        }
+        if (distance < 4) {
+            distance += 1;
+        } else {
+            extraBits = distance / 2 - 1;
+            distance  = ((2 + distance % 2) << extraBits) + 1 + getBits(stream, extraBits);
+        }
+
+        if (distance > stream->outSize) {
+            stream->failed = true;
+        }
+        while (length-- > 0 && stream->failed == false) {
+            putByte(stream, stream->out[stream->outSize - distance]);
+        }
+    }
+}
+
+static void unpackFixed(Stream *stream, HuffmanTable *literals, HuffmanTable *distances) {
+    unsigned char lengths[LITERAL_CODES];
+
+    for (int i = 0; i < LITERAL_CODES; i++) {
+        lengths[i] = i < 144 ? 8 : i < 256 ? 9
+                               : i < 280   ? 7
+                                           : 8;
+    }
+    makeTable(stream, literals, lengths, LITERAL_CODES);
+    for (int i = 0; i < DISTANCE_CODES; i++) {
+        lengths[i] = 5;
+    }
+    makeTable(stream, distances, lengths, DISTANCE_CODES);
+    unpackBlock(stream, literals, distances);
+}
+
+static void unpackDynamic(Stream *stream, HuffmanTable *literals, HuffmanTable *distances) {
+    static const unsigned char order[LENGTH_CODES] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+    unsigned char              lengths[LITERAL_CODES + DISTANCE_CODES];
+    const unsigned int         literalCount  = getBits(stream, 5) + 257;
+    const unsigned int         distanceCount = getBits(stream, 5) + 1;
+    const unsigned int         lengthCount   = getBits(stream, 4) + 4;
+    unsigned int               i;
+
+    if (literalCount > LITERAL_CODES) {
+        stream->failed = true;
+        return;
+    }
+
+    // The lengths are compressed too
+    for (i = 0; i < LENGTH_CODES; i++) {
+        lengths[order[i]] = i < lengthCount ? getBits(stream, 3) : 0;
+    }
+    makeTable(stream, literals, lengths, LENGTH_CODES);
+
+    i = 0;
+    while (i < literalCount + distanceCount && stream->failed == false) {
+        const unsigned int symbol = getSymbol(stream, literals);
+        unsigned char      value  = 0;
+        unsigned int       repeat = 1;
+
+        if (symbol < 16) {
+            value = symbol;
+        } else if (symbol == 16) {
+            if (i == 0) {
+                stream->failed = true;
+                return;
+            }
+            value  = lengths[i - 1];
+            repeat = 3 + getBits(stream, 2);
+        } else if (symbol == 17) {
+            repeat = 3 + getBits(stream, 3);
+        } else {
+            repeat = 11 + getBits(stream, 7);
+        }
+
+        if (i + repeat > literalCount + distanceCount) {
+            stream->failed = true;
+            return;
+        }
+        while (repeat-- > 0) {
+            lengths[i++] = value;
+        }
+    }
+    if (stream->failed) {
+        return;
+    }
+
+    makeTable(stream, literals, lengths, literalCount);
+    makeTable(stream, distances, &lengths[literalCount], distanceCount);
+    unpackBlock(stream, literals, distances);
+}
+
+static unsigned int getCRC32(const unsigned char *data, unsigned int size) {
+    unsigned int crc = 0xFFFFFFFF;
+
+    while (size-- > 0) {
+        crc ^= *data++;
+        for (int bit = 0; bit < 8; bit++) {
+            crc = (crc >> 1) ^ ((crc & 1) ? 0xEDB88320 : 0);
+        }
+    }
+    return ~crc;
+}
+
+static unsigned int readInt(const unsigned char *data) {
+    return data[0] | data[1] << 8 | data[2] << 16 | (unsigned int)data[3] << 24;
+}
+
+unsigned int unpackGzip(const unsigned char *in, unsigned int inSize, unsigned char *out, unsigned int outMax) {
+    HuffmanTable literals, distances;
+    Stream       stream;
+    bool         isLast;
+
+    if (inSize < GZIP_HEADER + GZIP_TRAILER || readInt(in) != 0x00088B1F) { // Deflate, no optional fields
+        return 0;
+    }
+
+    stream.in       = in + GZIP_HEADER;
+    stream.inEnd    = in + inSize - GZIP_TRAILER;
+    stream.out      = out;
+    stream.outSize  = 0;
+    stream.outMax   = outMax;
+    stream.bits     = 0;
+    stream.bitCount = 0;
+    stream.failed   = false;
+
+    do {
+        isLast = getBits(&stream, 1);
+        switch (getBits(&stream, 2)) {
+        case 0:
+            copyStored(&stream);
+            break;
+        case 1:
+            unpackFixed(&stream, &literals, &distances);
+            break;
+        case 2:
+            unpackDynamic(&stream, &literals, &distances);
+            break;
+        default:
+            stream.failed = true;
+            break;
+        }
+    } while (isLast == false && stream.failed == false);
+
+    if (stream.failed || stream.in != stream.inEnd ||
+        readInt(stream.inEnd) != getCRC32(out, stream.outSize) || readInt(stream.inEnd + 4) != stream.outSize) {
+        return 0;
+    }
+    return stream.outSize;
+}

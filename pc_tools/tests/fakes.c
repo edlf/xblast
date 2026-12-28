@@ -10,6 +10,7 @@
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
+#include "menu/misc/OnScreenKeyboard.h"
 #include "string.h"
 #include "tests.h"
 #include "video.h"
@@ -26,6 +27,8 @@ char          menusShown[16384];
 unsigned char lastScript[65536];
 unsigned int  lastScriptSize;
 unsigned int  lastFlashedSize;
+const char   *typedText;
+char          editedText[64];
 void (*onMenu)(TEXTMENU *menu);
 
 static char        selectPath[200];
@@ -39,6 +42,7 @@ void               resetXbox(unsigned short modchip, bool isXBE) {
     xbox.fanSpeed     = 20;
     xbox.writesLeft   = -1;
     onMenu            = NULL;
+    typedText         = NULL;
     lastScriptSize    = 0;
     lastFlashedSize   = 0;
     clearScreen();
@@ -163,6 +167,17 @@ bool ConfirmDialog(char *title, bool critical) {
     CHECK(strlen(title) < 300);
     append(screen, sizeof(screen), title);
     return isDialogRefused; // False is confirmed
+}
+
+bool OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line, unsigned char kbType) {
+    CHECK(strlen(string) <= maxLength && maxLength <= KEYBOARD_MAX_LENGTH);
+    strcpy(editedText, string);
+    if (typedText == NULL) {
+        return false;
+    }
+    CHECK(strlen(typedText) <= maxLength);
+    strcpy(string, typedText);
+    return true;
 }
 
 struct xpad_data XPAD_current[4];

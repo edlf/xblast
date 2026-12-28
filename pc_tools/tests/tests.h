@@ -20,11 +20,14 @@ void testIconMenu(void);
 void testIde(void);
 void testKeyboard(void);
 void testLcd(void);
+void testLoader(void);
 void testMenus(void);
 void testNetwork(void);
 void testScripts(void);
 void testSettings(void);
+void testUnpack(void);
 void testUsb(void);
+void testUsbKeyboard(void);
 void testUsbStorage(void);
 void testXenium(void);
 

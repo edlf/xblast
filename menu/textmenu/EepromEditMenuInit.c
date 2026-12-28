@@ -18,9 +18,10 @@ TEXTMENU *eepromEditMenuDynamic(void) {
     TEXTMENU *menuPtr = newTextMenu("Edit EEPROM content");
 
     addMenuItem(menuPtr, "Show edited EEPROM image content", displayEditEEPROMBuffer, NULL);
-    // Not done: "Edit HDD password", "Edit Serial number"
+    addMenuItem(menuPtr, "Edit serial number", editSerialNumber, NULL);
     addMenuItem(menuPtr, "Edit MAC address", editMACAddress, NULL);
-    // Not done: "Edit Online key"
+    addMenuItem(menuPtr, "Edit HDD key", editHDDKey, NULL);
+    addMenuItem(menuPtr, "Edit online key", editOnlineKey, NULL);
     addMenuItem(menuPtr, "Restore from file", restoreEEPROMFromFile, NULL);
     addMenuItemWithValue(menuPtr, "Restore from network", enableNetflash, WebServerOps_EEPROMFlash);
     addMenuItem(menuPtr, "Brute Force Fix EEPROM", bruteForceFixDisplayresult, NULL);

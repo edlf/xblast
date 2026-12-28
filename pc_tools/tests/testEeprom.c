@@ -1,5 +1,6 @@
 #include "BootEEPROM.h"
 #include "EEPROMStrings.h"
+#include "EepromEditMenuActions.h"
 #include "ToolsMenuActions.h"
 #include "fakes.h"
 #include "string.h"
@@ -178,9 +179,148 @@ static void testTexts(void) {
     CHECK(strcmp(eepromChangeList.firstChangeEntry->changeString, "\"111111111111\" -> \"222222222222\"") == 0);
 }
 
+static bool hasValidChecksums(EEPROMDATA *data) {
+    unsigned char checksum[4];
+
+    EepromCRC(checksum, data->SerialNumber, 0x28);
+    if (memcmp(checksum, data->Checksum2, sizeof(checksum)) != 0) {
+        return false;
+    }
+    EepromCRC(checksum, data->TimeZoneBias, 0x5b);
+    return memcmp(checksum, data->Checksum3, sizeof(checksum)) == 0;
+}
+
+// Compares everything but one field, and what protects it
+static bool isOnlyChange(const EEPROMDATA *edited, unsigned int offset, unsigned int size) {
+    EEPROMDATA copy;
+
+    memcpy(&copy, edited, sizeof(copy));
+    memcpy((unsigned char *)&copy + offset, (unsigned char *)&eeprom + offset, size);
+    memcpy(copy.Checksum2, eeprom.Checksum2, sizeof(copy.Checksum2));
+    return memcmp(&copy, &eeprom, sizeof(copy)) == 0;
+}
+
+static void testEditors(void) {
+    static const unsigned char newBytes[] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10};
+    EEPROMDATA                 edited;
+
+    startTest("EEPROM editor: serial number, MAC address and online key");
+    resetXbox(NO_MODCHIP, false);
+    EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
+    editeeprom = &edited;
+
+    memcpy(eeprom.SerialNumber, "111122223333", 12);
+    EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
+    memcpy(&edited, &eeprom, sizeof(edited));
+    typedText = "012345678901";
+    editSerialNumber(NULL);
+    CHECK(strcmp(editedText, "111122223333") == 0);
+    CHECK(memcmp(edited.SerialNumber, "012345678901", 12) == 0 && hasValidChecksums(&edited));
+    CHECK(isOnlyChange(&edited, offsetof(EEPROMDATA, SerialNumber), 12));
+
+    memcpy(&edited, &eeprom, sizeof(edited));
+    typedText = "0123456789AB";
+    editMACAddress(NULL);
+    CHECK(memcmp(edited.MACAddress, newBytes, 6) == 0 && hasValidChecksums(&edited));
+    CHECK(isOnlyChange(&edited, offsetof(EEPROMDATA, MACAddress), 6));
+
+    memcpy(&edited, &eeprom, sizeof(edited));
+    typedText = "0123456789ABCDEFFEDCBA9876543210";
+    editOnlineKey(NULL);
+    CHECK(memcmp(edited.OnlineKey, newBytes, 16) == 0 && hasValidChecksums(&edited));
+    CHECK(isOnlyChange(&edited, offsetof(EEPROMDATA, OnlineKey), 16));
+
+    // A blank chip. There's no serial number to start from.
+    memset(edited.SerialNumber, 0xFF, sizeof(edited.SerialNumber));
+    typedText = NULL;
+    editSerialNumber(NULL);
+    CHECK(editedText[0] == '\0' && edited.SerialNumber[0] == 0xFF);
+    editeeprom = NULL;
+}
+
+static void bytesToHex(char *text, const unsigned char *bytes) {
+    for (int i = 0; i < 16; i++) {
+        sprintf(&text[i * 2], "%02X", bytes[i]);
+    }
+}
+
+static void testHDDKeyEditor(void) {
+    static const XboxMotherboardRevision revisions[] = {XboxMotherboardRevision_1_0, XboxMotherboardRevision_1_4, XboxMotherboardRevision_1_6};
+    EEPROMDATA                           edited;
+    unsigned char                        before[0x30], after[0x30];
+    char                                 oldKey[33];
+
+    startTest("EEPROM editor: HDD key of each console version");
+    editeeprom = &edited;
+    for (int i = 0; i < sizeof(revisions) / sizeof(revisions[0]); i++) {
+        resetXbox(NO_MODCHIP, false);
+        xbox.revision = revisions[i];
+        memcpy(&edited, getRecoveryImage(), sizeof(edited));
+        const EEPROM_EncryptVersion version = decryptEEPROMData((unsigned char *)&edited, before);
+        bytesToHex(oldKey, &before[offsetof(EEPROMDATA, HDDKkey)]);
+
+        typedText = "0123456789ABCDEFFEDCBA9876543210";
+        editHDDKey(NULL);
+        CHECK(strcmp(editedText, oldKey) == 0);
+        CHECK(contains(screen, "old key"));
+        CHECK(EepromSanityCheck(&edited) == version);
+        CHECK(decryptEEPROMData((unsigned char *)&edited, after) == version);
+        CHECK(memcmp(&after[offsetof(EEPROMDATA, HDDKkey)], "\x01\x23\x45\x67\x89\xAB\xCD\xEF\xFE\xDC\xBA\x98\x76\x54\x32\x10", 16) == 0);
+        CHECK(memcmp(&after[offsetof(EEPROMDATA, Confounder)], &before[offsetof(EEPROMDATA, Confounder)], 8) == 0);
+        CHECK(memcmp(&after[offsetof(EEPROMDATA, XBERegion)], &before[offsetof(EEPROMDATA, XBERegion)], 4) == 0);
+        CHECK(memcmp(edited.Checksum2, getRecoveryImage()->Checksum2, sizeof(edited) - 0x30) == 0);
+
+        // Typing the old one gives the same EEPROM
+        typedText = oldKey;
+        editHDDKey(NULL);
+        CHECK(memcmp(&edited, getRecoveryImage(), sizeof(edited)) == 0);
+    }
+
+    // Can't be encrypted without knowing how it was
+    edited.HMAC_SHA1_Hash[0] ^= 1;
+    memcpy(&eeprom, &edited, sizeof(edited));
+    editedText[0] = '\0';
+    clearScreen();
+    editHDDKey(NULL);
+    CHECK(contains(screen, "can't be decrypted") && editedText[0] == '\0');
+    CHECK(memcmp(&edited, &eeprom, sizeof(edited)) == 0);
+    editeeprom = NULL;
+}
+
+static void testRefusedEdits(void) {
+    static void (*const editors[])(void *) = {editSerialNumber, editMACAddress, editHDDKey, editOnlineKey};
+    EEPROMDATA edited;
+
+    startTest("EEPROM editor: cancelled or too short");
+    resetXbox(NO_MODCHIP, false);
+    memcpy(&edited, &eeprom, sizeof(edited));
+    editeeprom = &edited;
+    for (int i = 0; i < sizeof(editors) / sizeof(editors[0]); i++) {
+        clearScreen();
+        typedText = NULL;
+        editors[i](NULL);
+        CHECK(contains(screen, "Exactly") == false);
+        typedText = "12345678901";
+        editors[i](NULL);
+        CHECK(contains(screen, i == 0 ? "Exactly 12 digits" : i == 1 ? "Exactly 12 characters"
+                                                                     : "Exactly 32 characters"));
+        CHECK(memcmp(&edited, &eeprom, sizeof(edited)) == 0);
+    }
+
+    isDialogRefused = true;
+    typedText       = "0123456789ABCDEFFEDCBA9876543210";
+    editHDDKey(NULL);
+    isDialogRefused = false;
+    CHECK(memcmp(&edited, &eeprom, sizeof(edited)) == 0);
+    editeeprom = NULL;
+}
+
 void testEeprom(void) {
     testSingleChanges();
     testAllChanges();
     testTexts();
     testAllTexts();
+    testEditors();
+    testHDDKeyEditor();
+    testRefusedEdits();
 }

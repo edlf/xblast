@@ -18,6 +18,7 @@
 #include "menu/misc/OnScreenKeyboard.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include <stddef.h>
 
 static bool bruteForceFixEEprom(void);
 
@@ -136,74 +137,103 @@ void confirmSaveToEEPROMChip(void *ignored) {
     }
 }
 
+static void showNotChanged(const char *reason) {
+    UiHeader("EEPROM buffer not changed");
+    printk("\n           %s", reason);
+    UIFooter();
+}
+
+static void showWrongLength(unsigned int length, const char *characters) {
+    char reason[50];
+
+    sprintf(reason, "Exactly %u %s are needed.", length, characters);
+    showNotChanged(reason);
+}
+
+// Serial number, MAC address, online key and video standard
+static void updateFactoryChecksum(void) {
+    EepromCRC(editeeprom->Checksum2, editeeprom->SerialNumber, 0x28);
+}
+
+static unsigned char hexDigitValue(char digit) {
+    return digit <= '9' ? digit - '0' : digit - 'A' + 10;
+}
+
+// Returns false if nothing was changed
+static bool editHexField(unsigned char *bytes, unsigned int size) {
+    char text[KEYBOARD_MAX_LENGTH + 1];
+
+    for (int i = 0; i < size; i++) {
+        sprintf(&text[i * 2], "%02X", bytes[i]);
+    }
+
+    if (OnScreenKeyboard(text, size * 2, 3, HEX_KEYPAD) == false) {
+        return false;
+    }
+    if (strlen(text) != size * 2) {
+        showWrongLength(size * 2, "characters");
+        return false;
+    }
+
+    for (int i = 0; i < size; i++) {
+        bytes[i] = hexDigitValue(text[i * 2]) << 4 | hexDigitValue(text[i * 2 + 1]);
+    }
+    return true;
+}
+
 void editMACAddress(void *ignored) {
-    unsigned char i, j;
-    char          macString[13];
-    unsigned char nibble[2];
+    if (editHexField(editeeprom->MACAddress, sizeof(editeeprom->MACAddress))) {
+        updateFactoryChecksum();
+    }
+}
 
-    sprintf(macString, "%02X%02X%02X%02X%02X%02X",
-            editeeprom->MACAddress[0], editeeprom->MACAddress[1], editeeprom->MACAddress[2],
-            editeeprom->MACAddress[3], editeeprom->MACAddress[4], editeeprom->MACAddress[5]);
+void editOnlineKey(void *ignored) {
+    if (editHexField(editeeprom->OnlineKey, sizeof(editeeprom->OnlineKey))) {
+        updateFactoryChecksum();
+    }
+}
 
-    OnScreenKeyboard(macString, sizeof(macString) - 1, 3, HEX_KEYPAD); // Function will add terminating character.
+void editSerialNumber(void *ignored) {
+    const unsigned int length = sizeof(editeeprom->SerialNumber);
+    char               text[sizeof(editeeprom->SerialNumber) + 1];
 
-    if (strlen(macString) == 12) {
-        for (i = 0; i < 6; i++) {
-            for (j = 0; j < 2; j++) {
-                // Dumdum way of converting string of hex into actual hex.
-                switch (macString[i * 2 + j]) {
-                case '0':
-                    nibble[j] = 0;
-                    break;
-                case '1':
-                    nibble[j] = 0x1;
-                    break;
-                case '2':
-                    nibble[j] = 0x2;
-                    break;
-                case '3':
-                    nibble[j] = 0x3;
-                    break;
-                case '4':
-                    nibble[j] = 0x4;
-                    break;
-                case '5':
-                    nibble[j] = 0x5;
-                    break;
-                case '6':
-                    nibble[j] = 0x6;
-                    break;
-                case '7':
-                    nibble[j] = 0x7;
-                    break;
-                case '8':
-                    nibble[j] = 0x8;
-                    break;
-                case '9':
-                    nibble[j] = 0x9;
-                    break;
-                case 'A':
-                    nibble[j] = 0xA;
-                    break;
-                case 'B':
-                    nibble[j] = 0xB;
-                    break;
-                case 'C':
-                    nibble[j] = 0xC;
-                    break;
-                case 'D':
-                    nibble[j] = 0xD;
-                    break;
-                case 'E':
-                    nibble[j] = 0xE;
-                    break;
-                case 'F':
-                    nibble[j] = 0xF;
-                    break;
-                }
-            }
-            editeeprom->MACAddress[i] = (nibble[0] << 4) | nibble[1];
+    memcpy(text, editeeprom->SerialNumber, length);
+    text[length] = '\0';
+    for (int i = 0; i < length; i++) {
+        if (text[i] < '0' || text[i] > '9') { // Corrupt, or never written
+            text[0] = '\0';
+            break;
         }
+    }
+
+    if (OnScreenKeyboard(text, length, 3, DIGIT_KEYPAD) == false) {
+        return;
+    }
+    if (strlen(text) != length) {
+        showWrongLength(length, "digits");
+        return;
+    }
+
+    memcpy(editeeprom->SerialNumber, text, length); // Not terminated in the EEPROM
+    updateFactoryChecksum();
+}
+
+void editHDDKey(void *ignored) {
+    unsigned char               decrypted[0x30];
+    const EEPROM_EncryptVersion version = decryptEEPROMData((unsigned char *)editeeprom, decrypted);
+
+    if (version == EEPROM_EncryptInvalid) {
+        showNotChanged("It can't be decrypted. Restore or fix it first.");
+        return;
+    }
+
+    // Connected drives are locked again with the new key when saving. Nothing can be done for the others.
+    if (ConfirmDialog("Drives that aren't connected\n\2stay locked with the old key!", 1)) {
+        return;
+    }
+
+    if (editHexField(&decrypted[offsetof(EEPROMDATA, HDDKkey)], sizeof(editeeprom->HDDKkey))) {
+        encryptEEPROMData(decrypted, editeeprom, version);
     }
 }
 

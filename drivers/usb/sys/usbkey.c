@@ -18,6 +18,15 @@
 /* Usages 0 to 3 are "no key" and error codes (e.g. 1 = too many keys pressed) */
 #define KBD_FIRST_VALID_USAGE 4
 
+/* Left and right shift, in the modifiers */
+#define KBD_SHIFT_MASK 0x22
+
+#define KBD_USAGE_A       0x04
+#define KBD_USAGE_Z       0x1d
+#define KBD_USAGE_SLASH   0x38 /* The last one of the main keys that types something */
+#define KBD_USAGE_KP_1ST  0x54
+#define KBD_USAGE_KP_LAST 0x63
+
 /* Must hold a full packet, whatever the size of the endpoint (64 is the full
  * speed maximum). A device sending more than we asked for halts the endpoint. */
 #define KBD_BUFFER_LENGTH 64
@@ -35,6 +44,7 @@ struct usb_kbd_info {
 /* Last key pressed, 0 when there is none */
 static volatile unsigned char pending_key;
 static volatile unsigned int  pending_key_time;
+static volatile bool          pending_key_shift;
 
 /* Keys down in the last report received */
 static volatile unsigned char held_keys[KBD_NUM_KEYS];
@@ -49,6 +59,33 @@ unsigned char                 UsbKeyBoardPeekKey(void) {
 
 void UsbKeyBoardConsumeKey(void) {
     pending_key = 0;
+}
+
+static char usb_kbd_get_character(unsigned char key, bool shift) {
+    /* From 1 to /. The # and ~ key next to Enter is only on non-US keyboards, where it's the same as the \ one. */
+    static const char normal[]  = "1234567890\n\x1b\b\0 -=[]\\\\;'`,./";
+    static const char shifted[] = "!@#$%^&*()\n\x1b\b\0 _+{}||:\"~<>?";
+    static const char keypad[]  = "/*-+\n1234567890.";
+
+    if (key >= KBD_USAGE_A && key <= KBD_USAGE_Z) {
+        return (shift ? 'A' : 'a') + key - KBD_USAGE_A;
+    }
+    if (key > KBD_USAGE_Z && key <= KBD_USAGE_SLASH) {
+        return (shift ? shifted : normal)[key - KBD_USAGE_Z - 1];
+    }
+    if (key >= KBD_USAGE_KP_1ST && key <= KBD_USAGE_KP_LAST) {
+        return keypad[key - KBD_USAGE_KP_1ST];
+    }
+    return 0;
+}
+
+char UsbKeyBoardGetCharacter(void) {
+    const char character = usb_kbd_get_character(UsbKeyBoardPeekKey(), pending_key_shift);
+
+    if (character != 0) {
+        UsbKeyBoardConsumeKey();
+    }
+    return character;
 }
 
 bool UsbKeyBoardIsKeyHeld(unsigned char key) {
@@ -97,8 +134,9 @@ static void usb_kbd_process_report(struct usb_kbd_info *kbd, int length) {
             }
         }
         if (!held) {
-            pending_key_time = getMS();
-            pending_key      = keys[i];
+            pending_key_time  = getMS();
+            pending_key_shift = (kbd->buffer[0] & KBD_SHIFT_MASK) != 0;
+            pending_key       = keys[i];
         }
     }
 
