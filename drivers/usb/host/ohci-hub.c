@@ -14,8 +14,9 @@
 
 #define read_roothub(register) ({ \
     uint32_t temp = readl (&OHCI_REGS->roothub.register); \
-    if (temp == -1) \
+    if (temp == -1) { \
         ohci_disable (); \
+    } \
     temp; })
 
 static uint32_t        roothub_a(void) { return read_roothub(a); }
@@ -47,13 +48,14 @@ static uint32_t        roothub_portstatus(int i) { return read_roothub(portstatu
 
 /* build "status change" packet (one or two bytes) from HC registers */
 
-int ohci_hub_status_data(char *buf) {
+int ohci_hub_status_data(char* buf) {
     int ports, i, changed = 0, length = 1;
 
     ports = roothub_a() & RH_A_NDP;
     if (ports > MAX_ROOT_PORTS) {
-        if (ohci.disabled)
+        if (ohci.disabled) {
             return -ESHUTDOWN;
+        }
         ohci_err("bogus NDP=%d, rereads as NDP=%d\n",
                  ports, readl(&OHCI_REGS->roothub.a) & RH_A_NDP);
         /* retry later; "should not happen" */
@@ -61,10 +63,11 @@ int ohci_hub_status_data(char *buf) {
     }
 
     /* init status */
-    if (roothub_status() & (RH_HS_LPSC | RH_HS_OCIC))
+    if (roothub_status() & (RH_HS_LPSC | RH_HS_OCIC)) {
         buf[0] = changed = 1;
-    else
+    } else {
         buf[0] = 0;
+    }
     if (ports > 7) {
         buf[1] = 0;
         length++;
@@ -77,10 +80,11 @@ int ohci_hub_status_data(char *buf) {
         status &= RH_PS_CSC | RH_PS_PESC | RH_PS_PSSC | RH_PS_OCIC | RH_PS_PRSC;
         if (status) {
             changed = 1;
-            if (i < 7)
+            if (i < 7) {
                 buf[0] |= 1 << (i + 1);
-            else
+            } else {
                 buf[1] |= 1 << (i - 7);
+            }
         }
     }
     return changed ? length : 0;
@@ -89,7 +93,7 @@ int ohci_hub_status_data(char *buf) {
 
 static void
 ohci_hub_descriptor(
-    struct usb_hub_descriptor *desc) {
+    struct usb_hub_descriptor* desc) {
     uint32_t rh    = roothub_a();
     int      ports = rh & RH_A_NDP;
     uint16_t temp;
@@ -103,12 +107,14 @@ ohci_hub_descriptor(
     desc->bDescLength      = 7 + 2 * temp;
 
     temp                   = 0;
-    if (rh & RH_A_PSM) /* per-port power switching? */
+    if (rh & RH_A_PSM) { /* per-port power switching? */
         temp |= 0x0001;
-    if (rh & RH_A_NOCP) /* no overcurrent reporting? */
+    }
+    if (rh & RH_A_NOCP) { /* no overcurrent reporting? */
         temp |= 0x0010;
-    else if (rh & RH_A_OCPM) /* per-port overcurrent reporting? */
+    } else if (rh & RH_A_OCPM) { /* per-port overcurrent reporting? */
         temp |= 0x0008;
+    }
     desc->wHubCharacteristics = temp;
 
     /* two bitmaps next to each other:  ports removable, and usb 1.0 legacy PortPwrCtrlMask */
@@ -117,8 +123,9 @@ ohci_hub_descriptor(
     if (ports > 7) {
         desc->DeviceRemovable[1] = (rh & RH_B_DR) >> 8;
         desc->DeviceRemovable[2] = 0xff;
-    } else
+    } else {
         desc->DeviceRemovable[1] = 0xff;
+    }
 }
 
 
@@ -126,7 +133,7 @@ int ohci_hub_control(
     uint16_t typeReq,
     uint16_t wValue,
     uint16_t wIndex,
-    uint8_t *buf,
+    uint8_t* buf,
     uint16_t wLength) {
     int      ports = usb_hcd.root_hub->maxchild;
     uint32_t temp;
@@ -145,8 +152,9 @@ int ohci_hub_control(
         }
         break;
     case ClearPortFeature:
-        if (!wIndex || wIndex > ports)
+        if (!wIndex || wIndex > ports) {
             goto error;
+        }
         wIndex--;
 
         switch (wValue) {
@@ -174,25 +182,28 @@ int ohci_hub_control(
         writel(temp, &OHCI_REGS->roothub.portstatus[wIndex]);
         break;
     case GetHubDescriptor:
-        ohci_hub_descriptor((struct usb_hub_descriptor *)buf);
+        ohci_hub_descriptor((struct usb_hub_descriptor*)buf);
         break;
     case GetHubStatus:
-        temp             = roothub_status() & ~(RH_HS_CRWE | RH_HS_DRWE);
-        *(uint32_t *)buf = temp;
+        temp            = roothub_status() & ~(RH_HS_CRWE | RH_HS_DRWE);
+        *(uint32_t*)buf = temp;
         break;
     case GetPortStatus:
-        if (!wIndex || wIndex > ports)
+        if (!wIndex || wIndex > ports) {
             goto error;
+        }
         wIndex--;
-        temp             = roothub_portstatus(wIndex);
-        *(uint32_t *)buf = temp;
+        temp            = roothub_portstatus(wIndex);
+        *(uint32_t*)buf = temp;
 
-        if (*(uint16_t *)(buf + 2)) /* only if wPortChange is interesting */
+        if (*(uint16_t*)(buf + 2)) { /* only if wPortChange is interesting */
             dbg_port("GetStatus", wIndex + 1, temp);
+        }
         break;
     case SetPortFeature:
-        if (!wIndex || wIndex > ports)
+        if (!wIndex || wIndex > ports) {
             goto error;
+        }
         wIndex--;
         switch (wValue) {
         case USB_PORT_FEAT_POWER:
@@ -201,9 +212,10 @@ int ohci_hub_control(
             break;
         case USB_PORT_FEAT_RESET:
             temp = readl(&OHCI_REGS->roothub.portstatus[wIndex]);
-            if (temp & RH_PS_CCS)
+            if (temp & RH_PS_CCS) {
                 writel(RH_PS_PRS,
                        &OHCI_REGS->roothub.portstatus[wIndex]);
+            }
             break;
         default:
             goto error;

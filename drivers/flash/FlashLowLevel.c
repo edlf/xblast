@@ -25,12 +25,12 @@ static void    _ResetFlashICStateMachine(void);
 static void    _28xxxResetFlashICStateMachine(void);
 static void    _29xxxResetFlashICStateMachine(void);
 
-static void    _ReadDeviceIDBytes(KNOWN_FLASH_TYPE *output);
-static void    _28xxxReadDeviceID(KNOWN_FLASH_TYPE *output);
-static void    _29xxxReadDeviceID(KNOWN_FLASH_TYPE *output);
+static void    _ReadDeviceIDBytes(KNOWN_FLASH_TYPE* output);
+static void    _28xxxReadDeviceID(KNOWN_FLASH_TYPE* output);
+static void    _29xxxReadDeviceID(KNOWN_FLASH_TYPE* output);
 
 static void    _28xxxReadLocks(void);
-static bool    _MatchDevice(const KNOWN_FLASH_TYPE *output);
+static bool    _MatchDevice(const KNOWN_FLASH_TYPE* output);
 
 static void    _28xxxWriteBytes(uint8_t byte, uint32_t addr);
 static void    _29xxxWriteBytes(uint8_t byte, uint32_t addr);
@@ -54,7 +54,7 @@ void FlashLowLevel_Init(void) {
     is28xxxProtocol = false;
     isByteMode      = false;
     memset(&flashDevice, 0x00, sizeof(flashDevice));
-    flashDevice.m_pbMemoryMappedStartAddress = (uint8_t *)LPCFlashadress;
+    flashDevice.m_pbMemoryMappedStartAddress = (uint8_t*)LPCFlashadress;
     debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Setting LPC address to 0x%08X\n", LPCFlashadress);
 }
 
@@ -178,21 +178,21 @@ static void _29xxxResetFlashICStateMachine(void) {
     _29xxxSendCommand(0xf0);
 }
 
-static void _ReadDeviceIDBytes(KNOWN_FLASH_TYPE *output) {
+static void _ReadDeviceIDBytes(KNOWN_FLASH_TYPE* output) {
     if (is28xxxProtocol) {
         _28xxxReadDeviceID(output);
     } else {
         _29xxxReadDeviceID(output);
     }
 }
-static void _28xxxReadDeviceID(KNOWN_FLASH_TYPE *output) {
+static void _28xxxReadDeviceID(KNOWN_FLASH_TYPE* output) {
     FlashLowLevel_RawWrite(0x5555, 0x90);
     output->m_bManufacturerId = FlashLowLevel_ReadByte(0);
     FlashLowLevel_RawWrite(0x5555, 0x90);
     output->m_bDeviceId = FlashLowLevel_ReadByte(1);
 }
 
-static void _29xxxReadDeviceID(KNOWN_FLASH_TYPE *output) {
+static void _29xxxReadDeviceID(KNOWN_FLASH_TYPE* output) {
     _29xxxSendCommand(0x90);
     output->m_bManufacturerId = FlashLowLevel_ReadByte(0);
     output->m_bDeviceId       = FlashLowLevel_ReadByte(isByteMode ? 2 : 1);
@@ -216,7 +216,7 @@ static void _28xxxReadLocks(void) {
     FlashLowLevel_RawWrite(0x5555, 0x50);
 }
 
-static bool _MatchDevice(const KNOWN_FLASH_TYPE *output) {
+static bool _MatchDevice(const KNOWN_FLASH_TYPE* output) {
     uint32_t i = 0;
 
     while (aknownflashtypesDefault[i].m_bDeviceId != 0) {

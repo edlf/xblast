@@ -44,8 +44,8 @@
 #define S44 21
 
 static void MD5Transform PROTO_LIST((UINT4[4], const uint8_t[64]));
-static void Encode       PROTO_LIST((uint8_t *, const UINT4 *, uint32_t));
-static void Decode       PROTO_LIST((UINT4 *, const uint8_t *, uint32_t));
+static void Encode       PROTO_LIST((uint8_t*, const UINT4*, uint32_t));
+static void Decode       PROTO_LIST((UINT4*, const uint8_t*, uint32_t));
 static void MD5_memcpy   PROTO_LIST((POINTER, POINTER, uint32_t));
 static void MD5_memset   PROTO_LIST((POINTER, int, uint32_t));
 
@@ -95,7 +95,7 @@ Rotation is separate from addition to prevent recomputation.
 
 /* MD5 initialization. Begins an MD5 operation, writing a new context.
  */
-void MD5Init(MD5_CTX *context)
+void MD5Init(MD5_CTX* context)
 /* context:  context */
 {
     context->count[0] = context->count[1] = 0;
@@ -110,7 +110,7 @@ void MD5Init(MD5_CTX *context)
   operation, processing another message block, and updating the
   context.
  */
-void MD5Update(MD5_CTX *context, const uint8_t *input, uint32_t inputLen)
+void MD5Update(MD5_CTX* context, const uint8_t* input, uint32_t inputLen)
 /* context:  context */
 /* input:    input block */
 /* inputlen: length of input block */
@@ -121,8 +121,9 @@ void MD5Update(MD5_CTX *context, const uint8_t *input, uint32_t inputLen)
     index = (uint32_t)((context->count[0] >> 3) & 0x3F);
 
     /* Update number of bits */
-    if ((context->count[0] += ((UINT4)inputLen << 3)) < ((UINT4)inputLen << 3))
+    if ((context->count[0] += ((UINT4)inputLen << 3)) < ((UINT4)inputLen << 3)) {
         context->count[1]++;
+    }
     context->count[1] += ((UINT4)inputLen >> 29);
     partLen = 64 - index;
 
@@ -147,7 +148,7 @@ void MD5Update(MD5_CTX *context, const uint8_t *input, uint32_t inputLen)
 /* MD5 finalization. Ends an MD5 message-digest operation, writing the
   the message digest and zeroizing the context.
  */
-void MD5Final(uint8_t digest[16], MD5_CTX *context)
+void MD5Final(uint8_t digest[16], MD5_CTX* context)
 /* digest:   message digest */
 /* context:  context */
 {
@@ -263,7 +264,7 @@ static void MD5Transform(UINT4 state[4], const uint8_t block[64]) {
 /* Encodes input (UINT4) into output (unsigned char). Assumes len is
   a multiple of 4.
  */
-static void Encode(uint8_t *output, const UINT4 *input, uint32_t len) {
+static void Encode(uint8_t* output, const UINT4* input, uint32_t len) {
     uint32_t i, j;
 
     for (i = 0, j = 0; j < len; i++, j += 4) {
@@ -277,12 +278,13 @@ static void Encode(uint8_t *output, const UINT4 *input, uint32_t len) {
 /* Decodes input (unsigned char) into output (UINT4). Assumes len is
   a multiple of 4.
  */
-static void Decode(UINT4 *output, const uint8_t *input, uint32_t len) {
+static void Decode(UINT4* output, const uint8_t* input, uint32_t len) {
     uint32_t i, j;
 
-    for (i = 0, j = 0; j < len; i++, j += 4)
+    for (i = 0, j = 0; j < len; i++, j += 4) {
         output[i] = ((UINT4)input[j]) | (((UINT4)input[j + 1]) << 8) |
                     (((UINT4)input[j + 2]) << 16) | (((UINT4)input[j + 3]) << 24);
+    }
 }
 
 /* Note: Replace "for loop" with standard memcpy if possible.
@@ -290,8 +292,9 @@ static void Decode(UINT4 *output, const uint8_t *input, uint32_t len) {
 static void MD5_memcpy(POINTER output, POINTER input, uint32_t len) {
     uint32_t i;
 
-    for (i = 0; i < len; i++)
+    for (i = 0; i < len; i++) {
         output[i] = input[i];
+    }
 }
 
 /* Note: Replace "for loop" with standard memset if possible.
@@ -300,6 +303,6 @@ static void MD5_memset(POINTER output, int value, uint32_t len) {
     uint32_t i;
 
     for (i = 0; i < len; i++) {
-        ((char *)output)[i] = (char)value;
+        ((char*)output)[i] = (char)value;
     }
 }

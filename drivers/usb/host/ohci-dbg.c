@@ -11,7 +11,7 @@
 #ifdef DEBUG
 
 static void ohci_dump_intr_mask(
-    char    *label,
+    char*    label,
     uint32_t mask) {
     ohci_dbg("%s 0x%08x%s%s%s%s%s%s%s%s%s\n",
              label,
@@ -28,13 +28,14 @@ static void ohci_dump_intr_mask(
 }
 
 static void maybe_print_eds(
-    char    *label,
+    char*    label,
     uint32_t value) {
-    if (value)
+    if (value) {
         ohci_dbg("%s %08x\n", label, value);
+    }
 }
 
-static char *hcfs2string(int state) {
+static char* hcfs2string(int state) {
     switch (state) {
     case OHCI_USB_RESET:
         return "reset";
@@ -108,8 +109,9 @@ ohci_dump_roothub(
     uint32_t temp, ndp, i;
 
     temp = roothub_a();
-    if (temp == ~(uint32_t)0)
+    if (temp == ~(uint32_t)0) {
         return;
+    }
     ndp = (temp & RH_A_NDP);
 
     if (verbose) {
@@ -148,8 +150,9 @@ static void ohci_dump(int verbose) {
 
     // dumps some of the state we know about
     ohci_dump_status();
-    if (ohci.hcca)
+    if (ohci.hcca) {
         ohci_dbg("hcca frame #%04x\n", ohci.hcca->frame_no);
+    }
     ohci_dump_roothub(verbose);
 }
 

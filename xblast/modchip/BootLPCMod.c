@@ -41,8 +41,8 @@ uint16_t         LPCMod_HW_rev(void) {
     return returnValue;
 }
 
-void LPCMod_ReadIO(struct _GenPurposeIOs *GPIOstruct) {
-    struct _GenPurposeIOs *localGPIOstruct;
+void LPCMod_ReadIO(struct _GenPurposeIOs* GPIOstruct) {
+    struct _GenPurposeIOs* localGPIOstruct;
     uint8_t                temp;
 
     // We have a XBlast Mod detected or else there's a strong possibility function will return 0xff;
@@ -53,10 +53,11 @@ void LPCMod_ReadIO(struct _GenPurposeIOs *GPIOstruct) {
     }
 
     // If no valid pointer is specified, take Global struct.
-    if (GPIOstruct == NULL)
+    if (GPIOstruct == NULL) {
         localGPIOstruct = &GenPurposeIOs;
-    else
+    } else {
         localGPIOstruct = GPIOstruct;
+    }
 
     localGPIOstruct->GPO3     = (temp & 0x80) >> 7;
     localGPIOstruct->GPO2     = (temp & 0x40) >> 6;
@@ -72,10 +73,11 @@ void LPCMod_WriteIO(uint8_t port, uint8_t value) {
     uint8_t temp;
 
     // We have a XBlast Mod detected or else there's a strong possibility function will return 0xff;
-    if (fHasHardware == SYSCON_ID_V1 || fHasHardware == SYSCON_ID_V1_TSOP)
+    if (fHasHardware == SYSCON_ID_V1 || fHasHardware == SYSCON_ID_V1_TSOP) {
         temp = ReadFromIO(XBLAST_IO);
-    else
+    } else {
         temp = 0;
+    }
 
     GenPurposeIOs.GPO3     = (port & 0x08) ? (value & 0x08) >> 3 : (temp & 0x80) >> 7;
     GenPurposeIOs.GPO2     = (port & 0x04) ? (value & 0x04) >> 2 : (temp & 0x40) >> 6;
@@ -123,9 +125,9 @@ void quickboot(uint8_t bank) {
         ;
 }
 
-int LPCMod_ReadJPGFromHDD(const char *jpgFilename) {
+int LPCMod_ReadJPGFromHDD(const char* jpgFilename) {
     FATXFILEINFO   fileinfo;
-    FATXPartition *partition;
+    FATXPartition* partition;
     int            res    = false;
     int            result = -1;
     int            dcluster;
@@ -135,9 +137,9 @@ int LPCMod_ReadJPGFromHDD(const char *jpgFilename) {
     if (partition != NULL) {
         dcluster = FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
         if ((dcluster != -1) && (dcluster != 1)) {
-            res = FATXFindFile(partition, (char *)jpgFilename, FATX_ROOT_FAT_CLUSTER, &fileinfo);
+            res = FATXFindFile(partition, (char*)jpgFilename, FATX_ROOT_FAT_CLUSTER, &fileinfo);
         }
-        if (LoadFATXFile(partition, (char *)jpgFilename, &fileinfo)) {
+        if (LoadFATXFile(partition, (char*)jpgFilename, &fileinfo)) {
             if (res && fileinfo.fileSize) { // File exist and is loaded.
                 BootVideoJpegUnpackAsRgb(fileinfo.buffer, &jpegBackdrop, fileinfo.fileSize);
                 result = 0;
@@ -215,7 +217,7 @@ uint8_t ReadFromIO(uint16_t address) {
 }
 
 #ifdef SPITRACE
-void printTextSPI(const char *functionName, char *buffer, ...) {
+void printTextSPI(const char* functionName, char* buffer, ...) {
     uint8_t pos;
     char    i;
     int     stringLength;
@@ -233,8 +235,9 @@ void printTextSPI(const char *functionName, char *buffer, ...) {
     }
 
     stringLength = strlen(outputBuf);
-    if (stringLength > 200)
+    if (stringLength > 200) {
         stringLength = 200;
+    }
 
     // Will NOT send null terminating character at the end.
     for (pos = 0; pos < stringLength; pos++) {

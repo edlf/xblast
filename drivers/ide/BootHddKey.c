@@ -5,7 +5,7 @@
 #include "string.h"
 #include <stdarg.h>
 
-int copy_swap_trim(uint8_t *dst, uint8_t *src, int len) {
+int copy_swap_trim(uint8_t* dst, uint8_t* src, int len) {
     uint8_t tmp;
     int     i;
     for (i = 0; i < len; i += 2) {
@@ -24,7 +24,7 @@ int copy_swap_trim(uint8_t *dst, uint8_t *src, int len) {
     return i;
 }
 
-static int HMAC1hddReset(int version, SHA1Context *context) {
+static int HMAC1hddReset(int version, SHA1Context* context) {
     SHA1Reset(context);
     switch (version) {
     case 9:
@@ -61,7 +61,7 @@ static int HMAC1hddReset(int version, SHA1Context *context) {
     return shaSuccess;
 }
 
-static int HMAC2hddReset(int version, SHA1Context *context) {
+static int HMAC2hddReset(int version, SHA1Context* context) {
     SHA1Reset(context);
     switch (version) {
     case 9:
@@ -98,19 +98,21 @@ static int HMAC2hddReset(int version, SHA1Context *context) {
     return shaSuccess;
 }
 
-void HMAC_SHA1(uint8_t *result,
-               uint8_t *key, int key_length,
-               uint8_t *text1, int text1_length,
-               uint8_t *text2, int text2_length) {
+void HMAC_SHA1(uint8_t* result,
+               uint8_t* key, int key_length,
+               uint8_t* text1, int text1_length,
+               uint8_t* text2, int text2_length) {
     uint8_t            state1[0x40];
     uint8_t            state2[0x40 + 0x14];
     int                i;
     struct SHA1Context context;
 
-    for (i = 0x40 - 1; i >= key_length; --i)
+    for (i = 0x40 - 1; i >= key_length; --i) {
         state1[i] = 0x36;
-    for (; i >= 0; --i)
+    }
+    for (; i >= 0; --i) {
         state1[i] = key[i] ^ 0x36;
+    }
 
     SHA1Reset(&context);
     SHA1Input(&context, state1, 0x40);
@@ -118,10 +120,12 @@ void HMAC_SHA1(uint8_t *result,
     SHA1Input(&context, text2, text2_length);
     SHA1Result(&context, &state2[0x40]);
 
-    for (i = 0x40 - 1; i >= key_length; --i)
+    for (i = 0x40 - 1; i >= key_length; --i) {
         state2[i] = 0x5C;
-    for (; i >= 0; --i)
+    }
+    for (; i >= 0; --i) {
         state2[i] = key[i] ^ 0x5C;
+    }
 
     SHA1Reset(&context);
     SHA1Input(&context, state2, 0x40 + 0x14);
@@ -129,7 +133,7 @@ void HMAC_SHA1(uint8_t *result,
 }
 
 
-void HMAC_hdd_calculation(int version, uint8_t *HMAC_result, ...) {
+void HMAC_hdd_calculation(int version, uint8_t* HMAC_result, ...) {
     va_list            args;
     struct SHA1Context context;
 
@@ -137,11 +141,12 @@ void HMAC_hdd_calculation(int version, uint8_t *HMAC_result, ...) {
 
     HMAC1hddReset(version, &context);
     while (1) {
-        uint8_t *buffer = va_arg(args, uint8_t *);
+        uint8_t* buffer = va_arg(args, uint8_t*);
         int      length;
 
-        if (buffer == NULL)
+        if (buffer == NULL) {
             break;
+        }
         length = va_arg(args, int);
         SHA1Input(&context, buffer, length);
     }
@@ -155,8 +160,8 @@ void HMAC_hdd_calculation(int version, uint8_t *HMAC_result, ...) {
 
 
 uint32_t BootHddKeyGenerateEepromKeyData(
-    uint8_t *pbEeprom_data,
-    uint8_t *pbResult
+    uint8_t* pbEeprom_data,
+    uint8_t* pbResult
 
 ) {
 

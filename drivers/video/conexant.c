@@ -21,17 +21,19 @@
 #include <stdlib.h>
 
 static inline double min(double a, double b) {
-    if (a < b)
+    if (a < b) {
         return a;
-    else
+    } else {
         return b;
+    }
 }
 
 static inline double max(double a, double b) {
-    if (a > b)
+    if (a > b) {
         return a;
-    else
+    } else {
         return b;
+    }
 }
 
 #define ADR(x) (x / 2 - 0x17)
@@ -79,25 +81,26 @@ static const uint8_t default_mode[] = {
 static const double pll_base = 13.5e6;
 
 static void         conexant_calc_blankings(
-            xbox_video_mode        *mode,
-            xbox_tv_mode_parameter *param);
+            xbox_video_mode*        mode,
+            xbox_tv_mode_parameter* param);
 
 static int conexant_calc_mode_params(
-    xbox_video_mode        *mode,
-    xbox_tv_mode_parameter *param);
+    xbox_video_mode*        mode,
+    xbox_tv_mode_parameter* param);
 
 static double fabs(double d) {
-    if (d > 0)
+    if (d > 0) {
         return d;
-    else
+    } else {
         return -d;
+    }
 }
 
 int conexant_calc_vga_mode(
     xbox_av_type av_type,
     uint8_t      pll_int,
-    void       **reg_ptr) {
-    uint8_t *regs;
+    void**       reg_ptr) {
+    uint8_t* regs;
     *reg_ptr = malloc(sizeof(char) * NUM_CONEXANT_REGS);
     regs     = *reg_ptr;
     memset(regs, 0, NUM_CONEXANT_REGS);
@@ -134,8 +137,8 @@ int conexant_calc_vga_mode(
 int conexant_calc_hdtv_mode(
     xbox_hdtv_mode hdtv_mode,
     uint8_t        pll_int,
-    void         **reg_ptr) {
-    uint8_t *regs;
+    void**         reg_ptr) {
+    uint8_t* regs;
     *reg_ptr = malloc(sizeof(char) * NUM_CONEXANT_REGS);
     regs     = *reg_ptr;
     memset(regs, 0, NUM_CONEXANT_REGS);
@@ -209,12 +212,12 @@ int conexant_calc_hdtv_mode(
     return 1;
 }
 
-int conexant_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
+int conexant_calc_mode(xbox_video_mode* mode, struct riva_regs* riva_out) {
     uint8_t                b;
     uint32_t               m = 0;
     double                 dPllOutputFrequency;
     xbox_tv_mode_parameter param;
-    char                  *regs;
+    char*                  regs;
 
     riva_out->encoder_regs = malloc((sizeof(char) * NUM_CONEXANT_REGS));
 
@@ -319,8 +322,9 @@ int conexant_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
 
             // update burst end position (note +128 is in hardware)
             m               = (vidstda[mode->tv_encoding].m_dSecBurstEnd) * dPllOutputFrequency + 0.5;
-            if (m < 128)
+            if (m < 128) {
                 m = 128;
+            }
             b               = regs[ADR(0x38)] & (~0x08);
             regs[ADR(0x38)] = (((m - 128) >> 5) & 0x08) | b;
             regs[ADR(0x7e)] = ((m - 128) & 0xff);
@@ -429,8 +433,8 @@ int conexant_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
 }
 
 static int conexant_calc_mode_params(
-    xbox_video_mode        *mode,
-    xbox_tv_mode_parameter *param) {
+    xbox_video_mode*        mode,
+    xbox_tv_mode_parameter* param) {
     const double dMinHBT       = 2.5e-6; // 2.5uSec time for horizontal syncing
     const double invalidMetric = 1000;
 
@@ -465,10 +469,12 @@ static int conexant_calc_mode_params(
     double       dMinVOC       = mode->voc - 0.02;
     double       dMaxVOC       = mode->voc + 0.02;
 
-    if (dMinHOC < 0)
+    if (dMinHOC < 0) {
         dMinHOC = 0;
-    if (dMinVOC < 0)
+    }
+    if (dMinVOC < 0) {
         dMinVOC = 0;
+    }
 
     minTLI   = (uint32_t)(mode->yres / ((1 - dMinVOC) * alo) * tlo);
     maxTLI   = min((uint32_t)(mode->yres / ((1 - dMaxVOC) * alo) * tlo), (uint32_t)1023);
@@ -478,8 +484,9 @@ static int conexant_calc_mode_params(
                           ((1 - dMaxHOC) * (ato / tto)));
     for (actCLKRATIO = 0; actCLKRATIO <= 1; actCLKRATIO++) {
         dTempCLKRATIO = 1.0;
-        if (actCLKRATIO)
+        if (actCLKRATIO) {
             dTempCLKRATIO = 3.0 / 2.0;
+        }
         for (tempTLI = minTLI; tempTLI <= maxTLI; tempTLI++) {
             dTempVACTIVEO = (int)((((double)mode->yres * tlo) +
                                    (tempTLI - 1)) /
@@ -528,8 +535,8 @@ static int conexant_calc_mode_params(
 }
 
 static void conexant_calc_blankings(
-    xbox_video_mode        *mode,
-    xbox_tv_mode_parameter *param) {
+    xbox_video_mode*        mode,
+    xbox_tv_mode_parameter* param) {
     double    dTotalHBlankI;
     double    dFrontPorchIn;
     double    dFrontPorchOut;

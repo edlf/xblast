@@ -39,7 +39,7 @@ extern FakeDrive drives[2];
 
 // A hard drive as master and a DVD drive as slave
 void             resetDrives(void);
-uint8_t         *getFakeSector(FakeDrive *drive, uint64_t number); // Zeros if it's a new one
+uint8_t*         getFakeSector(FakeDrive* drive, uint64_t number); // Zeros if it's a new one
 
 uint8_t          fakeInputByte(uint16_t port);
 uint16_t         fakeInputWord(uint16_t port);

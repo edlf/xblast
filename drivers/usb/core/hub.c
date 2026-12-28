@@ -17,22 +17,23 @@
 
 static LIST_HEAD(hub_event_list); /* List of hubs needing servicing */
 
-static int usb_reset_device(struct usb_device *dev);
+static int usb_reset_device(struct usb_device* dev);
 
 
 #ifdef DEBUG
 
-static inline char *portspeed(int portstatus) {
-    if (portstatus & (1 << USB_PORT_FEAT_LOWSPEED))
+static inline char* portspeed(int portstatus) {
+    if (portstatus & (1 << USB_PORT_FEAT_LOWSPEED)) {
         return "1.5 Mb/s";
-    else
+    } else {
         return "12 Mb/s";
+    }
 }
 
 #endif
 
 /* USB 2.0 spec Section 11.24.4.5 */
-static int get_hub_descriptor(struct usb_device *dev, void *data, int size) {
+static int get_hub_descriptor(struct usb_device* dev, void* data, int size) {
     return usb_control_msg(dev, usb_rcvctrlpipe(dev, 0),
                            USB_REQ_GET_DESCRIPTOR, USB_DIR_IN | USB_RT_HUB,
                            USB_DT_HUB << 8, 0, data, size, USB_CTRL_GET_TIMEOUT);
@@ -41,7 +42,7 @@ static int get_hub_descriptor(struct usb_device *dev, void *data, int size) {
 /*
  * USB 2.0 spec Section 11.24.2.1
  */
-static int clear_hub_feature(struct usb_device *dev, int feature) {
+static int clear_hub_feature(struct usb_device* dev, int feature) {
     return usb_control_msg(dev, usb_sndctrlpipe(dev, 0),
                            USB_REQ_CLEAR_FEATURE, USB_RT_HUB, feature, 0, NULL, 0, 1000);
 }
@@ -50,7 +51,7 @@ static int clear_hub_feature(struct usb_device *dev, int feature) {
  * USB 2.0 spec Section 11.24.2.2
  * BUG: doesn't handle port indicator selector in high byte of wIndex
  */
-static int clear_port_feature(struct usb_device *dev, int port, int feature) {
+static int clear_port_feature(struct usb_device* dev, int port, int feature) {
     return usb_control_msg(dev, usb_sndctrlpipe(dev, 0),
                            USB_REQ_CLEAR_FEATURE, USB_RT_PORT, feature, port, NULL, 0, 1000);
 }
@@ -59,7 +60,7 @@ static int clear_port_feature(struct usb_device *dev, int port, int feature) {
  * USB 2.0 spec Section 11.24.2.13
  * BUG: doesn't handle port indicator selector in high byte of wIndex
  */
-static int set_port_feature(struct usb_device *dev, int port, int feature) {
+static int set_port_feature(struct usb_device* dev, int port, int feature) {
     return usb_control_msg(dev, usb_sndctrlpipe(dev, 0),
                            USB_REQ_SET_FEATURE, USB_RT_PORT, feature, port, NULL, 0, 1000);
 }
@@ -67,8 +68,8 @@ static int set_port_feature(struct usb_device *dev, int port, int feature) {
 /*
  * USB 2.0 spec Section 11.24.2.6
  */
-static int get_hub_status(struct usb_device     *dev,
-                          struct usb_hub_status *data) {
+static int get_hub_status(struct usb_device*     dev,
+                          struct usb_hub_status* data) {
     return usb_control_msg(dev, usb_rcvctrlpipe(dev, 0),
                            USB_REQ_GET_STATUS, USB_DIR_IN | USB_RT_HUB, 0, 0,
                            data, sizeof(*data), USB_CTRL_GET_TIMEOUT);
@@ -77,16 +78,16 @@ static int get_hub_status(struct usb_device     *dev,
 /*
  * USB 2.0 spec Section 11.24.2.7
  */
-static int get_port_status(struct usb_device *dev, int port,
-                           struct usb_port_status *data) {
+static int get_port_status(struct usb_device* dev, int port,
+                           struct usb_port_status* data) {
     return usb_control_msg(dev, usb_rcvctrlpipe(dev, 0),
                            USB_REQ_GET_STATUS, USB_DIR_IN | USB_RT_PORT, 0, port,
                            data, sizeof(*data), USB_CTRL_GET_TIMEOUT);
 }
 
 /* completion function, fires on port status changes and various faults */
-static void hub_irq(struct urb *urb) {
-    struct usb_hub *hub = (struct usb_hub *)urb->context;
+static void hub_irq(struct urb* urb) {
+    struct usb_hub* hub = (struct usb_hub*)urb->context;
     int             status;
 
     switch (urb->status) {
@@ -97,8 +98,9 @@ static void hub_irq(struct urb *urb) {
     default: /* presumably an error */
         /* Cause a hub reset after 10 consecutive errors */
         usbprintk("transfer --> %d\n", urb->status);
-        if ((++hub->nerrors < 10) || hub->error)
+        if ((++hub->nerrors < 10) || hub->error) {
             goto resubmit;
+        }
         hub->error = urb->status;
         /* FALL THROUGH */
         break;
@@ -110,8 +112,9 @@ static void hub_irq(struct urb *urb) {
     hub->nerrors = 0;
 
     /* Something happened, let usb_hub_events() figure it out */
-    if (list_empty(&hub->event_list))
+    if (list_empty(&hub->event_list)) {
         list_add(&hub->event_list, &hub_event_list);
+    }
 
 resubmit:
     status = usb_submit_urb(hub->urb);
@@ -120,37 +123,40 @@ resubmit:
         usbprintk("resubmit --> %d\n", status);
         /* It stalled for example. It couldn't tell about changes anymore, so it has to be reset. */
         hub->error = status;
-        if (list_empty(&hub->event_list))
+        if (list_empty(&hub->event_list)) {
             list_add(&hub->event_list, &hub_event_list);
+        }
     }
 }
 
-static void hub_power_on(struct usb_hub *hub) {
-    struct usb_device *dev;
+static void hub_power_on(struct usb_hub* hub) {
+    struct usb_device* dev;
     int                i;
 
     /* Enable power to the ports */
     usbprintk("enabling power on all ports\n");
     dev = interface_to_usbdev(hub->intf);
 
-    for (i = 0; i < hub->descriptor->bNbrPorts; i++)
+    for (i = 0; i < hub->descriptor->bNbrPorts; i++) {
         set_port_feature(dev, i + 1, USB_PORT_FEAT_POWER);
+    }
 
     /* Wait for power to be enabled */
     usb_wait(hub->descriptor->bPwrOn2PwrGood * 2, NULL);
 }
 
-static int hub_hub_status(struct usb_hub *hub,
-                          uint16_t *status, uint16_t *change) {
-    struct usb_device *dev = interface_to_usbdev(hub->intf);
+static int hub_hub_status(struct usb_hub* hub,
+                          uint16_t* status, uint16_t* change) {
+    struct usb_device* dev = interface_to_usbdev(hub->intf);
     int                ret;
 
     ret = get_hub_status(dev, &hub->status->hub);
-    if (ret >= 0 && ret < sizeof(hub->status->hub))
+    if (ret >= 0 && ret < sizeof(hub->status->hub)) {
         ret = -EIO;
-    if (ret < 0)
+    }
+    if (ret < 0) {
         usbprintk("%s failed (err = %d)\n", __FUNCTION__, ret);
-    else {
+    } else {
         *status = hub->status->hub.wHubStatus;
         *change = hub->status->hub.wHubChange;
         ret     = 0;
@@ -158,12 +164,12 @@ static int hub_hub_status(struct usb_hub *hub,
     return ret;
 }
 
-static int hub_configure(struct usb_hub *hub, struct usb_endpoint_descriptor *endpoint) {
-    struct usb_device *dev = interface_to_usbdev(hub->intf);
+static int hub_configure(struct usb_hub* hub, struct usb_endpoint_descriptor* endpoint) {
+    struct usb_device* dev = interface_to_usbdev(hub->intf);
     uint16_t           hubstatus, hubchange;
     uint32_t           pipe;
     int                maxp, ret;
-    char              *message;
+    char*              message;
 
     hub->buffer = malloc(sizeof(*hub->buffer));
     if (!hub->buffer) {
@@ -276,8 +282,9 @@ static int hub_configure(struct usb_hub *hub, struct usb_endpoint_descriptor *en
     pipe = usb_rcvintpipe(dev, endpoint->bEndpointAddress);
     maxp = usb_maxpacket(dev, pipe, usb_pipeout(pipe));
 
-    if (maxp > sizeof(*hub->buffer))
+    if (maxp > sizeof(*hub->buffer)) {
         maxp = sizeof(*hub->buffer);
+    }
 
     hub->urb = usb_alloc_urb();
     if (!hub->urb) {
@@ -306,11 +313,12 @@ fail:
     return ret;
 }
 
-static void hub_disconnect(struct usb_interface *intf) {
-    struct usb_hub *hub = usb_get_intfdata(intf);
+static void hub_disconnect(struct usb_interface* intf) {
+    struct usb_hub* hub = usb_get_intfdata(intf);
 
-    if (!hub)
+    if (!hub) {
         return;
+    }
 
     usb_set_intfdata(intf, NULL);
 
@@ -341,10 +349,10 @@ static void hub_disconnect(struct usb_interface *intf) {
     free(hub);
 }
 
-static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id) {
-    struct usb_host_interface      *desc;
-    struct usb_endpoint_descriptor *endpoint;
-    struct usb_hub                 *hub;
+static int hub_probe(struct usb_interface* intf, const struct usb_device_id* id) {
+    struct usb_host_interface*      desc;
+    struct usb_endpoint_descriptor* endpoint;
+    struct usb_hub*                 hub;
 
     desc = intf->altsetting;
 
@@ -395,43 +403,48 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
 
     usb_set_intfdata(intf, hub);
 
-    if (hub_configure(hub, endpoint) >= 0)
+    if (hub_configure(hub, endpoint) >= 0) {
         return 0;
+    }
 
     hub_disconnect(intf);
     return -ENODEV;
 }
 
-static int hub_reset(struct usb_hub *hub) {
-    struct usb_device *dev = interface_to_usbdev(hub->intf);
+static int hub_reset(struct usb_hub* hub) {
+    struct usb_device* dev = interface_to_usbdev(hub->intf);
     int                i;
 
     /* Disconnect any attached devices */
     for (i = 0; i < hub->descriptor->bNbrPorts; i++) {
-        if (dev->children[i])
+        if (dev->children[i]) {
             usb_disconnect(&dev->children[i]);
+        }
     }
 
     /* Attempt to reset the hub */
-    if (hub->urb)
+    if (hub->urb) {
         usb_unlink_urb(hub->urb);
-    else
+    } else {
         return -1;
+    }
 
-    if (usb_reset_device(dev))
+    if (usb_reset_device(dev)) {
         return -1;
+    }
 
     hub->urb->dev = dev;
-    if (usb_submit_urb(hub->urb))
+    if (usb_submit_urb(hub->urb)) {
         return -1;
+    }
 
     hub_power_on(hub);
 
     return 0;
 }
 
-static void hub_start_disconnect(struct usb_device *dev) {
-    struct usb_device *parent = dev->parent;
+static void hub_start_disconnect(struct usb_device* dev) {
+    struct usb_device* parent = dev->parent;
     int                i;
 
     /* Find the device pointer to disconnect */
@@ -447,17 +460,18 @@ static void hub_start_disconnect(struct usb_device *dev) {
     err("cannot disconnect hub %s", dev->devpath);
 }
 
-static int hub_port_status(struct usb_device *dev, int port,
-                           uint16_t *status, uint16_t *change) {
-    struct usb_hub *hub = usb_get_intfdata(dev->actconfig->interface);
+static int hub_port_status(struct usb_device* dev, int port,
+                           uint16_t* status, uint16_t* change) {
+    struct usb_hub* hub = usb_get_intfdata(dev->actconfig->interface);
     int             ret;
 
     ret = get_port_status(dev, port + 1, &hub->status->port);
-    if (ret >= 0 && ret < sizeof(hub->status->port))
+    if (ret >= 0 && ret < sizeof(hub->status->port)) {
         ret = -EIO;
-    if (ret < 0)
+    }
+    if (ret < 0) {
         usbprintk("%s failed (err = %d)\n", __FUNCTION__, ret);
-    else {
+    } else {
         *status = hub->status->port.wPortStatus;
         *change = hub->status->port.wPortChange;
         ret     = 0;
@@ -472,8 +486,8 @@ static int hub_port_status(struct usb_device *dev, int port,
 #define HUB_RESET_TIMEOUT    500
 
 /* return: -1 on error, 0 on success, 1 on disconnect.  */
-static int hub_port_wait_reset(struct usb_device *hub, int port,
-                               struct usb_device *dev, uint32_t delay) {
+static int hub_port_wait_reset(struct usb_device* hub, int port,
+                               struct usb_device* dev, uint32_t delay) {
     int      delay_time, ret;
     uint16_t portstatus;
     uint16_t portchange;
@@ -491,26 +505,30 @@ static int hub_port_wait_reset(struct usb_device *hub, int port,
         }
 
         /* Device went away? */
-        if (!(portstatus & USB_PORT_STAT_CONNECTION))
+        if (!(portstatus & USB_PORT_STAT_CONNECTION)) {
             return 1;
+        }
 
         /* bomb out completely if something weird happened */
-        if ((portchange & USB_PORT_STAT_C_CONNECTION))
+        if ((portchange & USB_PORT_STAT_C_CONNECTION)) {
             return -1;
+        }
 
         /* if we`ve finished resetting, then break out of the loop */
         if (!(portstatus & USB_PORT_STAT_RESET) &&
             (portstatus & USB_PORT_STAT_ENABLE)) {
-            if (portstatus & USB_PORT_STAT_LOW_SPEED)
+            if (portstatus & USB_PORT_STAT_LOW_SPEED) {
                 dev->speed = USB_SPEED_LOW;
-            else
+            } else {
                 dev->speed = USB_SPEED_FULL;
+            }
             return 0;
         }
 
         /* switch to the long delay after two short delay failures */
-        if (delay_time >= 2 * HUB_SHORT_RESET_TIME)
+        if (delay_time >= 2 * HUB_SHORT_RESET_TIME) {
             delay = HUB_LONG_RESET_TIME;
+        }
 
         usbprintk("port %d not reset yet, waiting %dms\n", port + 1, delay);
     }
@@ -519,8 +537,8 @@ static int hub_port_wait_reset(struct usb_device *hub, int port,
 }
 
 /* return: -1 on error, 0 on success, 1 on disconnect.  */
-static int hub_port_reset(struct usb_device *hub, int port,
-                          struct usb_device *dev, uint32_t delay) {
+static int hub_port_reset(struct usb_device* hub, int port,
+                          struct usb_device* dev, uint32_t delay) {
     int i, status;
 
     /* Reset the port */
@@ -547,12 +565,13 @@ static int hub_port_reset(struct usb_device *hub, int port,
     return -1;
 }
 
-static int hub_port_disable(struct usb_device *hub, int port) {
+static int hub_port_disable(struct usb_device* hub, int port) {
     int ret;
 
     ret = clear_port_feature(hub, port + 1, USB_PORT_FEAT_ENABLE);
-    if (ret)
+    if (ret) {
         usbprintk("cannot disable port %d (err = %d)\n", port + 1, ret);
+    }
 
     return ret;
 }
@@ -576,7 +595,7 @@ static int hub_port_disable(struct usb_device *hub, int port) {
 #define HUB_DEBOUNCE_STABLE  4
 
 /* return: -1 on error, 0 on success, 1 on disconnect.  */
-static int hub_port_debounce(struct usb_device *hub, int port) {
+static int hub_port_debounce(struct usb_device* hub, int port) {
     int      ret;
     int      delay_time, stable_count;
     uint16_t portchange, portstatus;
@@ -588,13 +607,15 @@ static int hub_port_debounce(struct usb_device *hub, int port) {
         usb_wait(HUB_DEBOUNCE_STEP, NULL);
 
         ret = hub_port_status(hub, port, &portstatus, &portchange);
-        if (ret < 0)
+        if (ret < 0) {
             return -1;
+        }
 
         if ((portstatus & USB_PORT_STAT_CONNECTION) == connection) {
             if (connection) {
-                if (++stable_count == HUB_DEBOUNCE_STABLE)
+                if (++stable_count == HUB_DEBOUNCE_STABLE) {
                     break;
+                }
             }
         } else {
             stable_count = 0;
@@ -611,10 +632,10 @@ static int hub_port_debounce(struct usb_device *hub, int port) {
     return ((portstatus & USB_PORT_STAT_CONNECTION)) ? 0 : 1;
 }
 
-static void hub_port_connect_change(struct usb_hub *hubstate, int port,
+static void hub_port_connect_change(struct usb_hub* hubstate, int port,
                                     uint16_t portstatus, uint16_t portchange) {
-    struct usb_device *hub = interface_to_usbdev(hubstate->intf);
-    struct usb_device *dev;
+    struct usb_device* hub = interface_to_usbdev(hubstate->intf);
+    struct usb_device* dev;
     uint32_t           delay = HUB_SHORT_RESET_TIME;
     int                i;
 
@@ -624,13 +645,15 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
     clear_port_feature(hub, port + 1, USB_PORT_FEAT_C_CONNECTION);
 
     /* Disconnect any existing devices under this port */
-    if (hub->children[port])
+    if (hub->children[port]) {
         usb_disconnect(&hub->children[port]);
+    }
 
     /* Return now if nothing is connected */
     if (!(portstatus & USB_PORT_STAT_CONNECTION)) {
-        if (portstatus & USB_PORT_STAT_ENABLE)
+        if (portstatus & USB_PORT_STAT_ENABLE) {
             hub_port_disable(hub, port);
+        }
 
         return;
     }
@@ -643,11 +666,12 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
 
     /* Some low speed devices have problems with the quick delay, so */
     /*  be a bit pessimistic with those devices. RHbug #23670 */
-    if (portstatus & USB_PORT_STAT_LOW_SPEED)
+    if (portstatus & USB_PORT_STAT_LOW_SPEED) {
         delay = HUB_LONG_RESET_TIME;
+    }
 
     for (i = 0; i < HUB_PROBE_TRIES; i++) {
-        struct usb_device *pdev;
+        struct usb_device* pdev;
         int                len;
 
         /* Allocate a new device struct */
@@ -679,20 +703,24 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
          * (quite rare, since most hubs have 4-6 ports).
          */
         pdev = dev->parent;
-        if (pdev->devpath[0] != '0') /* parent not root? */
+        if (pdev->devpath[0] != '0') { /* parent not root? */
             len = snprintf(dev->devpath, sizeof dev->devpath,
                            "%s.%d", pdev->devpath, port + 1);
+        }
         /* root == "0", root port 2 == "2", port 3 that hub "2.3" */
-        else
+        else {
             len = snprintf(dev->devpath, sizeof dev->devpath,
                            "%d", port + 1);
-        if (len >= sizeof dev->devpath)
+        }
+        if (len >= sizeof dev->devpath) {
             usbprintk("devpath size! usb/%03d path %s\n", dev->devnum, dev->devpath);
+        }
         usbprintk("new USB device on port %d, assigned address %d\n", port + 1, dev->devnum);
 
         /* Run it through the hoops (find a driver, etc) */
-        if (!usb_new_device(dev))
+        if (!usb_new_device(dev)) {
             return;
+        }
 
         /* Free the endpoint used to talk to the device and the
          * configuration if there was an error */
@@ -709,9 +737,9 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
 
 /* Handles devices being plugged and unplugged. To be called regularly. */
 void usb_hub_events(void) {
-    struct list_head  *tmp;
-    struct usb_device *dev;
-    struct usb_hub    *hub;
+    struct list_head*  tmp;
+    struct usb_device* dev;
+    struct usb_hub*    hub;
     uint16_t           hubstatus;
     uint16_t           hubchange;
     uint16_t           portstatus;
@@ -728,8 +756,9 @@ void usb_hub_events(void) {
     while (m < 5) {
         m++;
 
-        if (list_empty(&hub_event_list))
+        if (list_empty(&hub_event_list)) {
             break;
+        }
 
         /* Grab the next entry from the beginning of the list */
         tmp = hub_event_list.next;
@@ -802,9 +831,9 @@ void usb_hub_events(void) {
         } /* end for i */
 
         /* deal with hub status changes */
-        if (hub_hub_status(hub, &hubstatus, &hubchange) < 0)
+        if (hub_hub_status(hub, &hubstatus, &hubchange) < 0) {
             usbprintk("get_hub_status failed\n");
-        else {
+        } else {
             if (hubchange & HUB_CHANGE_LOCAL_POWER) {
                 usbprintk("power change\n");
                 clear_hub_feature(dev, C_HUB_LOCAL_POWER);
@@ -847,9 +876,9 @@ int usb_hub_init(void) {
 /* Resets a device and restores its address and configuration. If that fails, it
  * has to be disconnected.
  */
-static int usb_reset_device(struct usb_device *dev) {
-    struct usb_device            *parent = dev->parent;
-    struct usb_device_descriptor *descriptor;
+static int usb_reset_device(struct usb_device* dev) {
+    struct usb_device*            parent = dev->parent;
+    struct usb_device_descriptor* descriptor;
     int                           i, ret, port = -1;
 
     if (!parent) {
@@ -857,14 +886,16 @@ static int usb_reset_device(struct usb_device *dev) {
         return -EINVAL;
     }
 
-    for (i = 0; i < parent->maxchild; i++)
+    for (i = 0; i < parent->maxchild; i++) {
         if (parent->children[i] == dev) {
             port = i;
             break;
         }
+    }
 
-    if (port < 0)
+    if (port < 0) {
         return -ENOENT;
+    }
 
     descriptor = malloc(sizeof *descriptor);
     if (!descriptor) {
@@ -895,8 +926,9 @@ static int usb_reset_device(struct usb_device *dev) {
      */
     ret = usb_get_descriptor(dev, USB_DT_DEVICE, 0, descriptor,
                              sizeof(*descriptor));
-    if (ret >= 0 && memcmp(&dev->descriptor, descriptor, sizeof(*descriptor)))
+    if (ret >= 0 && memcmp(&dev->descriptor, descriptor, sizeof(*descriptor))) {
         ret = -ENODEV;
+    }
     free(descriptor);
     if (ret < 0) {
         err("device %s changed or can't be read (error=%d)", dev->devpath, ret);

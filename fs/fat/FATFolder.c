@@ -116,7 +116,7 @@ typedef struct {
 // Reading the entries of a folder, one by one
 
 typedef struct {
-    FATVolume *volume;
+    FATVolume* volume;
     uint32_t   cluster; // 0 for the root of FAT12 and FAT16, it isn't made of clusters
     uint32_t   areaSize;
     uint32_t   offset;    // Of the next entry
@@ -127,7 +127,7 @@ typedef struct {
     uint64_t   address; // Of the last entry
 } FolderReader;
 
-static bool openFolder(FolderReader *reader, FATVolume *volume, const DirEntry *folder) {
+static bool openFolder(FolderReader* reader, FATVolume* volume, const DirEntry* folder) {
     const bool isFixedRoot = folder->start == 0 && volume->entryBits != 32;
 
     if (isFixedRoot == false && fatIsCluster(volume, folder->start) == false) {
@@ -146,8 +146,8 @@ static bool openFolder(FolderReader *reader, FATVolume *volume, const DirEntry *
 }
 
 // Returns NULL at the end, or if it can't be read.
-static const uint8_t *nextEntry(FolderReader *reader) {
-    FATVolume *volume = reader->volume;
+static const uint8_t* nextEntry(FolderReader* reader) {
+    FATVolume* volume = reader->volume;
 
     if (reader->offset == reader->areaSize && reader->cluster != 0 && reader->isContiguous == false) {
         uint32_t next;
@@ -210,7 +210,7 @@ typedef struct {
     DirEntry file;
 } EntryParser;
 
-static void addNamePart(EntryParser *parser, uint32_t position, const uint16_t *characters, uint32_t count) {
+static void addNamePart(EntryParser* parser, uint32_t position, const uint16_t* characters, uint32_t count) {
     for (; count > 0 && *characters != 0; count--, characters++, position++) {
         if (position < DIRENTRY_NAME_MAX) {
             parser->longName[position] = *characters > 0xFF ? '?' : *characters;
@@ -218,7 +218,7 @@ static void addNamePart(EntryParser *parser, uint32_t position, const uint16_t *
     }
 }
 
-static uint8_t shortNameChecksum(const uint8_t *name) {
+static uint8_t shortNameChecksum(const uint8_t* name) {
     uint8_t sum = 0;
 
     for (int i = 0; i < 11; i++) {
@@ -227,7 +227,7 @@ static uint8_t shortNameChecksum(const uint8_t *name) {
     return sum;
 }
 
-static void parseLongNameEntry(EntryParser *parser, const FATLongNameEntry *entry) {
+static void parseLongNameEntry(EntryParser* parser, const FATLongNameEntry* entry) {
     uint8_t  order = entry->order;
     uint16_t characters[FAT_LONG_NAME_CHARS];
 
@@ -250,7 +250,7 @@ static void parseLongNameEntry(EntryParser *parser, const FATLongNameEntry *entr
     addNamePart(parser, parser->next * FAT_LONG_NAME_CHARS, characters, FAT_LONG_NAME_CHARS);
 }
 
-static char *addShortNamePart(char *name, const uint8_t *part, int length, const bool isLowerCase) {
+static char* addShortNamePart(char* name, const uint8_t* part, int length, const bool isLowerCase) {
     while (length > 0 && part[length - 1] == ' ') {
         length--;
     }
@@ -266,8 +266,8 @@ static char *addShortNamePart(char *name, const uint8_t *part, int length, const
     return name;
 }
 
-static void copyShortName(char *name, const FATDirEntry *entry) {
-    char *end = addShortNamePart(name, entry->name, 8, entry->nameCase & FAT_CASE_LOWER_NAME);
+static void copyShortName(char* name, const FATDirEntry* entry) {
+    char* end = addShortNamePart(name, entry->name, 8, entry->nameCase & FAT_CASE_LOWER_NAME);
 
     if (entry->name[8] != ' ') {
         *end++ = '.';
@@ -276,7 +276,7 @@ static void copyShortName(char *name, const FATDirEntry *entry) {
     *end = '\0';
 }
 
-static bool parseFATEntry(const FATVolume *volume, EntryParser *parser, const FATDirEntry *entry, DirEntry *result) {
+static bool parseFATEntry(const FATVolume* volume, EntryParser* parser, const FATDirEntry* entry, DirEntry* result) {
     bool hasLongName;
 
     if (entry->name[0] == FAT_ENTRY_DELETED) {
@@ -284,7 +284,7 @@ static bool parseFATEntry(const FATVolume *volume, EntryParser *parser, const FA
         return false;
     }
     if ((entry->attributes & FAT_ATTR_MASK) == FAT_ATTR_LONG_NAME) {
-        parseLongNameEntry(parser, (const FATLongNameEntry *)entry);
+        parseLongNameEntry(parser, (const FATLongNameEntry*)entry);
         return false;
     }
 
@@ -316,7 +316,7 @@ static uint16_t addToSum(uint16_t sum, const uint8_t value) {
 }
 
 // Of a whole entry. The first one has the checksum itself, it's left out.
-static uint16_t addEntryToSum(uint16_t sum, const uint8_t *entry) {
+static uint16_t addEntryToSum(uint16_t sum, const uint8_t* entry) {
     for (int i = 0; i < FAT_ENTRY_SIZE; i++) {
         if (entry[0] != EXFAT_ENTRY_FILE || (i != 2 && i != 3)) {
             sum = addToSum(sum, entry[i]);
@@ -329,9 +329,9 @@ static uint32_t limitSize(const uint64_t size) {
     return size > 0xffffffff ? 0xffffffff : size; // Nothing that big can be used anyway
 }
 
-static bool parseExFATEntry(EntryParser *parser, const uint8_t *entry, DirEntry *result) {
+static bool parseExFATEntry(EntryParser* parser, const uint8_t* entry, DirEntry* result) {
     if (entry[0] == EXFAT_ENTRY_FILE) {
-        const ExFATFileEntry *file = (const ExFATFileEntry *)entry;
+        const ExFATFileEntry* file = (const ExFATFileEntry*)entry;
 
         memset(parser, 0, sizeof(*parser));
         parser->missing          = file->secondaryCount;
@@ -350,7 +350,7 @@ static bool parseExFATEntry(EntryParser *parser, const uint8_t *entry, DirEntry 
     parser->position++;
     parser->missing--;
     if (parser->position == 1) {
-        const ExFATStreamEntry *stream = (const ExFATStreamEntry *)entry;
+        const ExFATStreamEntry* stream = (const ExFATStreamEntry*)entry;
 
         if (stream->type != EXFAT_ENTRY_STREAM) {
             parser->missing = 0;
@@ -367,7 +367,7 @@ static bool parseExFATEntry(EntryParser *parser, const uint8_t *entry, DirEntry 
         const uint32_t left  = parser->nameLength - parser->nameRead;
         const uint32_t count = left < EXFAT_NAME_CHARS ? left : EXFAT_NAME_CHARS;
 
-        addNamePart(parser, parser->nameRead, ((const ExFATNameEntry *)entry)->name, count);
+        addNamePart(parser, parser->nameRead, ((const ExFATNameEntry*)entry)->name, count);
         parser->nameRead += count;
     }
 
@@ -380,13 +380,13 @@ static bool parseExFATEntry(EntryParser *parser, const uint8_t *entry, DirEntry 
 }
 
 // Returns true once a file or a folder is complete.
-static bool parseEntry(const FATVolume *volume, EntryParser *parser, const uint8_t *entry, DirEntry *result) {
-    return volume->isExFAT ? parseExFATEntry(parser, entry, result) : parseFATEntry(volume, parser, (const FATDirEntry *)entry, result);
+static bool parseEntry(const FATVolume* volume, EntryParser* parser, const uint8_t* entry, DirEntry* result) {
+    return volume->isExFAT ? parseExFATEntry(parser, entry, result) : parseFATEntry(volume, parser, (const FATDirEntry*)entry, result);
 }
 
 // List the files and folders of a folder, in the order they are on disk. Returns how many, or -1 if it can't be read.
-int FATReadDir(FATVolume *volume, const DirEntry *folder, DirEntry *entries, int maxEntries) {
-    const uint8_t *entry;
+int FATReadDir(FATVolume* volume, const DirEntry* folder, DirEntry* entries, int maxEntries) {
+    const uint8_t* entry;
     FolderReader   reader;
     EntryParser    parser;
     int            count = 0;
@@ -407,12 +407,12 @@ int FATReadDir(FATVolume *volume, const DirEntry *folder, DirEntry *entries, int
 
 // Finding a name, and room for a new one
 
-static bool isSameName(const char *a, const char *b) {
+static bool isSameName(const char* a, const char* b) {
     return strlen(a) == strlen(b) && _strncasecmp(a, b, strlen(a)) == 0;
 }
 
 // The number after the ~ of a short name, or 0
-static uint32_t getTail(const uint8_t *name) {
+static uint32_t getTail(const uint8_t* name) {
     uint32_t tail = 0;
     int      i    = 0;
 
@@ -426,8 +426,8 @@ static uint32_t getTail(const uint8_t *name) {
 }
 
 // Look for a name in a folder, and for enough free entries in a row to add a new one. Returns false if it can't be read.
-bool fatSearchFolder(FATVolume *volume, const DirEntry *folder, const char *name, const uint32_t needed, FATSearch *search) {
-    const uint8_t *entry;
+bool fatSearchFolder(FATVolume* volume, const DirEntry* folder, const char* name, const uint32_t needed, FATSearch* search) {
+    const uint8_t* entry;
     FolderReader   reader;
     EntryParser    parser;
     DirEntry       file;
@@ -477,13 +477,13 @@ bool fatSearchFolder(FATVolume *volume, const DirEntry *folder, const char *name
 
 // Removing
 
-static bool isSameFile(const DirEntry *a, const DirEntry *b) {
+static bool isSameFile(const DirEntry* a, const DirEntry* b) {
     return strcmp(a->name, b->name) == 0 && a->start == b->start && a->size == b->size && a->isDirectory == b->isDirectory;
 }
 
 // Several files can have the same name once it's cut, or without the characters that can't be shown.
-bool fatFindEntrySet(FATVolume *volume, const DirEntry *folder, const DirEntry *file, FATEntrySet *set) {
-    const uint8_t *entry;
+bool fatFindEntrySet(FATVolume* volume, const DirEntry* folder, const DirEntry* file, FATEntrySet* set) {
+    const uint8_t* entry;
     FolderReader   reader;
     EntryParser    parser;
     DirEntry       found;
@@ -517,7 +517,7 @@ bool fatFindEntrySet(FATVolume *volume, const DirEntry *folder, const DirEntry *
 }
 
 // The entry that the others depend on goes first: the first one on exFAT, the last one on FAT.
-bool fatRemoveEntrySet(FATVolume *volume, const FATEntrySet *set) {
+bool fatRemoveEntrySet(FATVolume* volume, const FATEntrySet* set) {
     for (uint32_t i = 0; i < set->count; i++) {
         const uint32_t index = volume->isExFAT ? i : set->count - 1 - i;
         const uint8_t  type  = volume->isExFAT ? set->types[index] & ~EXFAT_ENTRY_IN_USE : FAT_ENTRY_DELETED;
@@ -529,8 +529,8 @@ bool fatRemoveEntrySet(FATVolume *volume, const FATEntrySet *set) {
     return UsbStorageFlush(volume->usbDrive) == 0;
 }
 
-bool fatIsEmptyFolder(FATVolume *volume, const DirEntry *folder) {
-    const uint8_t *entry;
+bool fatIsEmptyFolder(FATVolume* volume, const DirEntry* folder) {
+    const uint8_t* entry;
     FolderReader   reader;
     EntryParser    parser;
     DirEntry       file;
@@ -547,15 +547,15 @@ bool fatIsEmptyFolder(FATVolume *volume, const DirEntry *folder) {
     return reader.hasFailed == false;
 }
 
-bool fatFindBitmap(FATVolume *volume, uint32_t *firstCluster, uint64_t *size) {
-    const uint8_t *entry;
+bool fatFindBitmap(FATVolume* volume, uint32_t* firstCluster, uint64_t* size) {
+    const uint8_t* entry;
     FolderReader   reader;
 
     if (openFolder(&reader, volume, &volume->root) == false) {
         return false;
     }
     while ((entry = nextEntry(&reader)) != NULL && entry[0] != FAT_ENTRY_END) {
-        const ExFATBitmapEntry *bitmap = (const ExFATBitmapEntry *)entry;
+        const ExFATBitmapEntry* bitmap = (const ExFATBitmapEntry*)entry;
 
         if (bitmap->type == EXFAT_ENTRY_BITMAP && (bitmap->flags & EXFAT_BITMAP_SECOND) == 0) {
             *firstCluster = bitmap->firstCluster;
@@ -577,7 +577,7 @@ static bool isShortNameCharacter(const char character) {
 }
 
 // Without a tail, returns false if the name doesn't fit. shortName isn't terminated.
-static bool makeShortName(const char *name, const uint32_t tail, uint8_t *shortName) {
+static bool makeShortName(const char* name, const uint32_t tail, uint8_t* shortName) {
     const uint32_t length = strlen(name);
     uint32_t       dot = length, end = 0, baseLength;
     bool           fits         = true;
@@ -625,7 +625,7 @@ static bool makeShortName(const char *name, const uint32_t tail, uint8_t *shortN
     return fits;
 }
 
-static bool hasLowerCase(const char *name) {
+static bool hasLowerCase(const char* name) {
     for (; *name != '\0'; name++) {
         if (*name != toUpperCase(*name)) {
             return true;
@@ -634,7 +634,7 @@ static bool hasLowerCase(const char *name) {
     return false;
 }
 
-uint32_t fatCountEntries(const FATVolume *volume, const char *name) {
+uint32_t fatCountEntries(const FATVolume* volume, const char* name) {
     const uint32_t length = strlen(name);
     uint8_t        shortName[11];
 
@@ -656,7 +656,7 @@ uint32_t fatCountEntries(const FATVolume *volume, const char *name) {
     return 1 + (length + FAT_LONG_NAME_CHARS - 1) / FAT_LONG_NAME_CHARS;
 }
 
-static void fillFATEntry(const FATVolume *volume, const uint8_t *shortName, const bool isDirectory, const uint32_t cluster, const uint32_t size, FATDirEntry *entry) {
+static void fillFATEntry(const FATVolume* volume, const uint8_t* shortName, const bool isDirectory, const uint32_t cluster, const uint32_t size, FATDirEntry* entry) {
     memset(entry, 0, sizeof(*entry));
     memcpy(entry->name, shortName, sizeof(entry->name));
     entry->attributes       = isDirectory ? FAT_ATTR_DIRECTORY : FAT_ATTR_ARCHIVE;
@@ -668,7 +668,7 @@ static void fillFATEntry(const FATVolume *volume, const uint8_t *shortName, cons
     entry->size             = size;
 }
 
-static void makeFATEntries(const FATVolume *volume, const char *name, const uint32_t tail, const DirEntry *file, uint8_t *entries, const uint32_t count) {
+static void makeFATEntries(const FATVolume* volume, const char* name, const uint32_t tail, const DirEntry* file, uint8_t* entries, const uint32_t count) {
     const uint32_t length = strlen(name);
     uint8_t        shortName[11];
 
@@ -677,7 +677,7 @@ static void makeFATEntries(const FATVolume *volume, const char *name, const uint
     }
 
     for (uint32_t i = 0; i < count - 1; i++) {
-        FATLongNameEntry *entry = (FATLongNameEntry *)&entries[i * FAT_ENTRY_SIZE];
+        FATLongNameEntry* entry = (FATLongNameEntry*)&entries[i * FAT_ENTRY_SIZE];
         const uint32_t    order = count - 1 - i;
         uint16_t          characters[FAT_LONG_NAME_CHARS];
 
@@ -694,12 +694,12 @@ static void makeFATEntries(const FATVolume *volume, const char *name, const uint
         memcpy(entry->name2, &characters[5], sizeof(entry->name2));
         memcpy(entry->name3, &characters[11], sizeof(entry->name3));
     }
-    fillFATEntry(volume, shortName, file->isDirectory, file->start, file->size, (FATDirEntry *)&entries[(count - 1) * FAT_ENTRY_SIZE]);
+    fillFATEntry(volume, shortName, file->isDirectory, file->start, file->size, (FATDirEntry*)&entries[(count - 1) * FAT_ENTRY_SIZE]);
 }
 
-static void makeExFATEntries(const char *name, const DirEntry *file, uint8_t *entries, const uint32_t count) {
-    ExFATFileEntry   *first  = (ExFATFileEntry *)entries;
-    ExFATStreamEntry *stream = (ExFATStreamEntry *)&entries[FAT_ENTRY_SIZE];
+static void makeExFATEntries(const char* name, const DirEntry* file, uint8_t* entries, const uint32_t count) {
+    ExFATFileEntry*   first  = (ExFATFileEntry*)entries;
+    ExFATStreamEntry* stream = (ExFATStreamEntry*)&entries[FAT_ENTRY_SIZE];
     const uint32_t    length = strlen(name);
     uint16_t          sum    = 0;
 
@@ -719,7 +719,7 @@ static void makeExFATEntries(const char *name, const DirEntry *file, uint8_t *en
     stream->size          = file->size;
 
     for (uint32_t i = 0; i < length; i++) {
-        ExFATNameEntry *entry             = (ExFATNameEntry *)&entries[(2 + i / EXFAT_NAME_CHARS) * FAT_ENTRY_SIZE];
+        ExFATNameEntry* entry             = (ExFATNameEntry*)&entries[(2 + i / EXFAT_NAME_CHARS) * FAT_ENTRY_SIZE];
 
         entry->type                       = EXFAT_ENTRY_NAME;
         entry->name[i % EXFAT_NAME_CHARS] = name[i];
@@ -733,7 +733,7 @@ static void makeExFATEntries(const char *name, const DirEntry *file, uint8_t *en
 }
 
 // entries must have room for fatCountEntries() of them.
-void fatMakeEntries(const FATVolume *volume, const char *name, const uint32_t tail, const DirEntry *file, uint8_t *entries) {
+void fatMakeEntries(const FATVolume* volume, const char* name, const uint32_t tail, const DirEntry* file, uint8_t* entries) {
     if (volume->isExFAT) {
         makeExFATEntries(name, file, entries, fatCountEntries(volume, name));
     } else {
@@ -742,15 +742,15 @@ void fatMakeEntries(const FATVolume *volume, const char *name, const uint32_t ta
 }
 
 // The first two entries of a folder: itself and its parent. exFAT doesn't have them.
-void fatMakeDotEntries(const FATVolume *volume, const DirEntry *parent, const uint32_t cluster, uint8_t *entries) {
+void fatMakeDotEntries(const FATVolume* volume, const DirEntry* parent, const uint32_t cluster, uint8_t* entries) {
     const uint32_t parentCluster = parent->start == volume->root.start ? 0 : parent->start;
 
-    fillFATEntry(volume, (const uint8_t *)".          ", true, cluster, 0, (FATDirEntry *)entries);
-    fillFATEntry(volume, (const uint8_t *)"..         ", true, parentCluster, 0, (FATDirEntry *)&entries[FAT_ENTRY_SIZE]);
+    fillFATEntry(volume, (const uint8_t*)".          ", true, cluster, 0, (FATDirEntry*)entries);
+    fillFATEntry(volume, (const uint8_t*)"..         ", true, parentCluster, 0, (FATDirEntry*)&entries[FAT_ENTRY_SIZE]);
 }
 
 // The first entry is written last, the others mean nothing without it.
-bool fatStoreEntries(FATVolume *volume, const FATSearch *search, const uint8_t *entries, const uint32_t count) {
+bool fatStoreEntries(FATVolume* volume, const FATSearch* search, const uint8_t* entries, const uint32_t count) {
     static const uint8_t endEntry[FAT_ENTRY_SIZE];
 
     // What's after the end of the folder may be old data.

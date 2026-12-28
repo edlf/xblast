@@ -52,8 +52,8 @@ static void testDetection(void) {
     start();
     BootIdeInit();
     CHECK(ideInfo[0].m_fDriveExists && ideInfo[0].m_fAtapi == false);
-    CHECK(strcmp((char *)ideInfo[0].m_szIdentityModelNumber, "FAKE HARD DRIVE") == 0);
-    CHECK(strcmp((char *)ideInfo[0].m_szSerial, "HDD-SERIAL") == 0);
+    CHECK(strcmp((char*)ideInfo[0].m_szIdentityModelNumber, "FAKE HARD DRIVE") == 0);
+    CHECK(strcmp((char*)ideInfo[0].m_szSerial, "HDD-SERIAL") == 0);
     CHECK(ideInfo[0].m_dwCountSectorsTotal == 0x74700000);
     CHECK(ideInfo[0].m_bLbaMode == IDE_DH_LBA);
     CHECK(ideInfo[0].m_maxBlockTransfer == 16);
@@ -190,7 +190,7 @@ static void testPasswords(void) {
     startTest("IDE: passwords");
     start();
     BootIdeInit();
-    CHECK(CalculateDrivePassword(0, password, (uint8_t *)&eeprom) == 0);
+    CHECK(CalculateDrivePassword(0, password, (uint8_t*)&eeprom) == 0);
     CHECK(DriveSecurityChange(IDE_BASE1, 0, IDE_CMD_SECURITY_SET_PASSWORD, password) == 0);
     CHECK(ideInfo[0].m_securitySettings & 0x0002);
     CHECK(memcmp(drives[0].password, password, 32) == 0);

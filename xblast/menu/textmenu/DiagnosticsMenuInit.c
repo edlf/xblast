@@ -12,8 +12,8 @@
 #include "RamTestMenuActions.h"
 #include <stddef.h>
 
-TEXTMENU *DiagnosticsMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("Diagnostics");
+TEXTMENU* DiagnosticsMenuInit(void) {
+    TEXTMENU* menuPtr = newTextMenu("Diagnostics");
 
     addMenuItem(menuPtr, "Xbox information", ShowInfo, NULL);
     addMenuItem(menuPtr, "Full RAM test (needs reboot)", showFullRamTest, NULL);

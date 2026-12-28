@@ -18,7 +18,7 @@
 static void WriteLCDData(uint8_t value);
 static void WriteLCDIO(uint8_t data, uint8_t RS, uint16_t wait);
 static void WriteLCDInit(void);
-static void WriteLCDLine(uint8_t line, bool centered, const char *lineText);
+static void WriteLCDLine(uint8_t line, bool centered, const char* lineText);
 
 _xLCD       xLCD;
 
@@ -138,8 +138,9 @@ void assertInitLCD(void) {
 
 
 static void WriteLCDInit(void) {
-    if (xLCD.enable != 1)
+    if (xLCD.enable != 1) {
         return;
+    }
 
     // Xecuter 3 only
     if (isXecuter3()) {
@@ -167,14 +168,16 @@ static void WriteLCDInit(void) {
 }
 
 void WriteLCDCommand(uint8_t value) {
-    if (xLCD.enable != 1)
+    if (xLCD.enable != 1) {
         return;
+    }
     xLCD.WriteIO(value, 0, xLCD.TimingCMD); // RS=0 for commands.
 }
 
 static void WriteLCDData(uint8_t value) {
-    if (xLCD.enable != 1)
+    if (xLCD.enable != 1) {
         return;
+    }
     xLCD.WriteIO(value, isXecuter3() ? X3_DISPLAY_RS : DISPLAY_RS, xLCD.TimingData);
 }
 
@@ -182,7 +185,7 @@ static void WriteLCDIO(uint8_t data, uint8_t RS, uint16_t wait) {
     putInLCDRingBuffer(data, RS, wait);
 }
 
-static void WriteLCDLine(uint8_t line, bool centered, const char *lineText) {
+static void WriteLCDLine(uint8_t line, bool centered, const char* lineText) {
     int length = 0;
     int indent = 0;
 
@@ -211,8 +214,8 @@ void WriteLCDClearLine(uint8_t line) {
     WriteLCDLine(line, JUSTIFYLEFT, "");
 }
 
-char *getLCDCustomString(uint8_t line) {
-    char *const customStrings[4] = {LPCmodSettings.LCDsettings.customString0, LPCmodSettings.LCDsettings.customString1,
+char* getLCDCustomString(uint8_t line) {
+    char* const customStrings[4] = {LPCmodSettings.LCDsettings.customString0, LPCmodSettings.LCDsettings.customString1,
                                     LPCmodSettings.LCDsettings.customString2, LPCmodSettings.LCDsettings.customString3};
 
     return customStrings[line];
@@ -236,9 +239,10 @@ void BootLCDUpdateLinesOwnership(uint8_t line, uint8_t fromScript) {
     }
 
     if (xLCD.LineOwner[line] != SCRIPT_OWNER) {
-        if (LPCmodSettings.LCDsettings.customTextBoot && getLCDCustomString(line)[0] != '\0')
+        if (LPCmodSettings.LCDsettings.customTextBoot && getLCDCustomString(line)[0] != '\0') {
             xLCD.LineOwner[line] = CUSTOM_OWNER;
-        else
+        } else {
             xLCD.LineOwner[line] = SYSTEM_OWNER;
+        }
     }
 }

@@ -33,8 +33,9 @@ static inline void restoreInterrupts(uint32_t flags) {
 
 
 int tolower(int ch) {
-    if ((uint32_t)(ch - 'A') < 26u)
+    if ((uint32_t)(ch - 'A') < 26u) {
         ch += 'a' - 'A';
+    }
     return ch;
 }
 
@@ -43,8 +44,8 @@ int tolower(int ch) {
 
 static uint32_t MemoryManagerStartAddress = 0;
 
-void            MemoryManagementInitialization(void *pvStartAddress, uint32_t dwTotalMemoryAllocLength) {
-    uint8_t *mem              = pvStartAddress;
+void            MemoryManagementInitialization(void* pvStartAddress, uint32_t dwTotalMemoryAllocLength) {
+    uint8_t* mem              = pvStartAddress;
 
     MemoryManagerStartAddress = (uint32_t)pvStartAddress;
 
@@ -57,8 +58,8 @@ void            MemoryManagementInitialization(void *pvStartAddress, uint32_t dw
 }
 
 
-static void *t_malloc(size_t size) {
-    uint8_t *memsmall = (void *)MemoryManagerStartAddress;
+static void* t_malloc(size_t size) {
+    uint8_t* memsmall = (void*)MemoryManagerStartAddress;
     uint32_t counter;
     uint32_t dummy      = 0;
     uint32_t blockcount = 0;
@@ -69,7 +70,7 @@ static void *t_malloc(size_t size) {
         for (counter = 1; counter < 0x400; counter++) {
             if (memsmall[counter] == 0) {
                 memsmall[counter] = 0xAA;
-                return (void *)(MemoryManagerStartAddress + counter * 0x4000);
+                return (void*)(MemoryManagerStartAddress + counter * 0x4000);
             }
         }
         // No free Memory found
@@ -82,7 +83,7 @@ static void *t_malloc(size_t size) {
             if (memcmp(&memsmall[counter], &dummy, 4) == 0) {
                 dummy = 0xB8BADCFE;
                 memcpy(&memsmall[counter], &dummy, 4);
-                return (void *)(MemoryManagerStartAddress + counter * 0x4000);
+                return (void*)(MemoryManagerStartAddress + counter * 0x4000);
             }
         }
         // No free Memory found
@@ -115,7 +116,7 @@ static void *t_malloc(size_t size) {
                 memsmall[counter + needsectory - 2] = 0xCC;
                 memsmall[counter + needsectory - 1] = 0xBB;
 
-                return (void *)(MemoryManagerStartAddress + counter * 0x4000);
+                return (void*)(MemoryManagerStartAddress + counter * 0x4000);
             }
         }
         return 0;
@@ -125,8 +126,8 @@ static void *t_malloc(size_t size) {
 }
 
 
-static void t_free(void *ptr) {
-    uint8_t *memsmall = (void *)MemoryManagerStartAddress;
+static void t_free(void* ptr) {
+    uint8_t* memsmall = (void*)MemoryManagerStartAddress;
     uint32_t temp;
     uint32_t dummy = 0;
     uint32_t point = (uint32_t)ptr;
@@ -176,12 +177,12 @@ static void t_free(void *ptr) {
 }
 
 
-void *malloc(size_t size) {
+void* malloc(size_t size) {
 
     size_t    temp;
-    uint8_t  *tempmalloc;
-    uint32_t *tempmalloc1;
-    uint32_t *tempmalloc2;
+    uint8_t*  tempmalloc;
+    uint32_t* tempmalloc1;
+    uint32_t* tempmalloc2;
     uint32_t  flags;
 
     temp = (size + 0x200) & 0xffFFff00;
@@ -195,10 +196,10 @@ void *malloc(size_t size) {
         restoreInterrupts(flags);
         return NULL;
     }
-    tempmalloc2 = (uint32_t *)tempmalloc;
+    tempmalloc2 = (uint32_t*)tempmalloc;
 
-    tempmalloc  = (uint8_t *)((uint32_t)(tempmalloc + 0x100) & 0xffFFff00);
-    tempmalloc1 = (uint32_t *)tempmalloc;
+    tempmalloc  = (uint8_t*)((uint32_t)(tempmalloc + 0x100) & 0xffFFff00);
+    tempmalloc1 = (uint32_t*)tempmalloc;
     tempmalloc1--;
     tempmalloc1--;
     tempmalloc1[0] = (uint32_t)tempmalloc2;
@@ -208,8 +209,8 @@ void *malloc(size_t size) {
     return tempmalloc;
 }
 
-void *calloc(size_t __nmemb, size_t __size) {
-    void *ptr;
+void* calloc(size_t __nmemb, size_t __size) {
+    void* ptr;
 
     if (__size && __nmemb > (size_t)-1 / __size) {
         return NULL;
@@ -223,20 +224,21 @@ void *calloc(size_t __nmemb, size_t __size) {
     return ptr;
 }
 
-void free(void *ptr) {
+void free(void* ptr) {
 
-    uint32_t *tempmalloc1;
+    uint32_t* tempmalloc1;
     uint32_t  flags;
 
-    if (ptr == NULL)
+    if (ptr == NULL) {
         return;
+    }
 
     flags       = disableInterrupts();
     tempmalloc1 = ptr;
     tempmalloc1 -= 2;
     if (tempmalloc1[1] == MEMORY_BLOCK_MAGIC) {
         tempmalloc1[1] = 0; // Freeing it twice must not free the next owner's block
-        t_free((void *)tempmalloc1[0]);
+        t_free((void*)tempmalloc1[0]);
     }
     restoreInterrupts(flags);
 }

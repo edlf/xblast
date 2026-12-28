@@ -33,7 +33,7 @@ typedef struct _xLCD {
     void (*WriteIO)(uint8_t data, uint8_t RS, uint16_t wait);
 
     // Lines that the display doesn't have are ignored. Text that is too long is cut.
-    void (*PrintLine)(uint8_t line, bool centered, const char *lineText);
+    void (*PrintLine)(uint8_t line, bool centered, const char* lineText);
 
     void (*ClearLine)(uint8_t line);
 } __attribute__((packed)) _xLCD; // Will be know as xLCD from now on.
@@ -96,7 +96,7 @@ void  BootLCDUpdateLinesOwnership(uint8_t line, uint8_t fromScript);
 void  setLCDContrast(uint8_t value);
 void  setLCDBacklight(uint8_t value);
 
-char *getLCDCustomString(uint8_t line);
+char* getLCDCustomString(uint8_t line);
 
 void  assertInitLCD(void);
 void  initialLCDPrint(void);

@@ -43,11 +43,11 @@ static struct {
 #define REGISTER(offset) card.registers[(offset) / 4]
 
 static void sendPackets(void) {
-    struct ring_desc *ring = (struct ring_desc *)REGISTER(NvRegTxRingPhysAddr);
+    struct ring_desc* ring = (struct ring_desc*)REGISTER(NvRegTxRingPhysAddr);
 
     while (ring != NULL && card.hasLink && (REGISTER(NvRegTransmitterControl) & NVREG_XMITCTL_START) &&
            (ring[card.txIndex].Flags & NV_TX_VALID) && card.time - card.sendTime >= SEND_DELAY_US) {
-        memcpy(card.lastSent, (void *)ring[card.txIndex].PacketBuffer, FRAME_SIZE);
+        memcpy(card.lastSent, (void*)ring[card.txIndex].PacketBuffer, FRAME_SIZE);
         ring[card.txIndex].Flags &= ~NV_TX_VALID;
         card.txIndex = (card.txIndex + 1) % TX_RING;
         card.sendTime += SEND_DELAY_US;
@@ -57,12 +57,12 @@ static void sendPackets(void) {
 
 // Returns false if the card didn't write it to the RAM
 static bool receivePacket(uint8_t content) {
-    struct ring_desc *ring = (struct ring_desc *)REGISTER(NvRegRxRingPhysAddr);
+    struct ring_desc* ring = (struct ring_desc*)REGISTER(NvRegRxRingPhysAddr);
 
     if (ring == NULL || (REGISTER(NvRegReceiverControl) & NVREG_RCVCTL_START) == 0 || (ring[card.rxIndex].Flags & NV_RX_AVAIL) == 0) {
         return false;
     }
-    memset((void *)ring[card.rxIndex].PacketBuffer, content, FRAME_SIZE);
+    memset((void*)ring[card.rxIndex].PacketBuffer, content, FRAME_SIZE);
     ring[card.rxIndex].Length = FRAME_SIZE;
     ring[card.rxIndex].Flags  = NV_RX_DESCRIPTORVALID;
     card.rxIndex              = (card.rxIndex + 1) % RX_RING;
@@ -129,7 +129,7 @@ static int fakeFindCard(void) {
 // The MAC address is backwards in the registers, like BootResetAction() writes it. The driver corrects it.
 static void setMac(void) {
     for (int i = 0; i < 6; i++) {
-        ((uint8_t *)&REGISTER(NvRegMacAddrA))[i] = mac[5 - i];
+        ((uint8_t*)&REGISTER(NvRegMacAddrA))[i] = mac[5 - i];
     }
 }
 

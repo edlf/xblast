@@ -12,14 +12,14 @@
 #include "BootFATX.h"
 #include <stdbool.h>
 
-bool loadScriptFromHDD(char *filename, FATXFILEINFO *fileinfo);
+bool loadScriptFromHDD(char* filename, FATXFILEINFO* fileinfo);
 bool hasBankScript(void);
-void runScriptFromHDD(void *ignored);
+void runScriptFromHDD(void* ignored);
 
-void saveScriptToFlash(void *ignored);
-void loadScriptFromFlash(void *ignored);
-void toggleRunBootScript(void *itemStr);
-void toggleRunBankScript(void *itemStr);
-void deleteFlashScriptFromFlash(void *ignored);
+void saveScriptToFlash(void* ignored);
+void loadScriptFromFlash(void* ignored);
+void toggleRunBootScript(void* itemStr);
+void toggleRunBankScript(void* itemStr);
+void deleteFlashScriptFromFlash(void* ignored);
 
 #endif

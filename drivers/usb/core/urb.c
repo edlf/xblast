@@ -19,10 +19,10 @@ static LIST_HEAD(stalled_urbs);
  *
  * The driver must call usb_free_urb() when it is finished with the urb.
  */
-struct urb *usb_alloc_urb(void) {
-    struct urb *urb;
+struct urb* usb_alloc_urb(void) {
+    struct urb* urb;
 
-    urb = (struct urb *)malloc(sizeof(struct urb));
+    urb = (struct urb*)malloc(sizeof(struct urb));
     if (!urb) {
         err("alloc_urb: malloc failed");
         return NULL;
@@ -43,11 +43,12 @@ struct urb *usb_alloc_urb(void) {
  * Note: The transfer buffer associated with the urb is not freed, that must be
  * done elsewhere.
  */
-void usb_free_urb(struct urb *urb) {
-    if (urb)
+void usb_free_urb(struct urb* urb) {
+    if (urb) {
         if (--urb->count == 0) {
             free(urb);
         }
+    }
 }
 
 /**
@@ -60,12 +61,13 @@ void usb_free_urb(struct urb *urb) {
  *
  * A pointer to the urb with the incremented reference counter is returned.
  */
-struct urb *usb_get_urb(struct urb *urb) {
+struct urb* usb_get_urb(struct urb* urb) {
     if (urb) {
         urb->count++;
         return urb;
-    } else
+    } else {
         return NULL;
+    }
 }
 
 
@@ -127,15 +129,17 @@ struct urb *usb_get_urb(struct urb *urb) {
  * they need, by reinitializing and resubmitting the just-completed urb
  * until the driver longer needs that periodic bandwidth.
  */
-int usb_submit_urb(struct urb *urb) {
+int usb_submit_urb(struct urb* urb) {
     int                pipe, temp, max;
-    struct usb_device *dev;
+    struct usb_device* dev;
     int                is_out;
-    if (!urb || urb->hcpriv || !urb->complete)
+    if (!urb || urb->hcpriv || !urb->complete) {
         return -EINVAL;
+    }
     if (!(dev = urb->dev) ||
-        (dev->state < USB_STATE_DEFAULT) || (dev->devnum <= 0))
+        (dev->state < USB_STATE_DEFAULT) || (dev->devnum <= 0)) {
         return -ENODEV;
+    }
 
     urb->status        = -EINPROGRESS;
     urb->actual_length = 0;
@@ -147,15 +151,17 @@ int usb_submit_urb(struct urb *urb) {
     temp               = usb_pipetype(pipe);
     is_out             = usb_pipeout(pipe);
 
-    if (!usb_pipecontrol(pipe) && dev->state < USB_STATE_CONFIGURED)
+    if (!usb_pipecontrol(pipe) && dev->state < USB_STATE_CONFIGURED) {
         return -ENODEV;
+    }
 
     /* (actually it may need to duplicate this, endpoint might yet
      * stall due to queued bulk/intr transactions that complete after
      * we check)
      */
-    if (usb_endpoint_halted(dev, usb_pipeendpoint(pipe), is_out))
+    if (usb_endpoint_halted(dev, usb_pipeendpoint(pipe), is_out)) {
         return -EPIPE;
+    }
 
     max = usb_maxpacket(dev, pipe, is_out);
     if (max <= 0) {
@@ -168,25 +174,29 @@ int usb_submit_urb(struct urb *urb) {
     }
 
     /* isochronous transfers aren't supported */
-    if (temp == PIPE_ISOCHRONOUS)
+    if (temp == PIPE_ISOCHRONOUS) {
         return -EINVAL;
+    }
 
     /* the I/O buffer must be mapped/unmapped, except when length=0 */
-    if (urb->transfer_buffer_length < 0)
+    if (urb->transfer_buffer_length < 0) {
         return -EMSGSIZE;
+    }
 
     /*
      * Force periodic transfer intervals to be legal values that are
      * a power of two (so ohci_urb_enqueue() doesn't need to).
      */
     if (temp == PIPE_INTERRUPT) {
-        if (urb->interval <= 0 || urb->interval > 255)
+        if (urb->interval <= 0 || urb->interval > 255) {
             return -EINVAL;
+        }
         // NOTE ohci only handles up to 32
         temp = 128;
         /* power of two? */
-        while (temp > urb->interval)
+        while (temp > urb->interval) {
             temp >>= 1;
+        }
         urb->interval = temp;
     }
 
@@ -205,7 +215,7 @@ int usb_submit_urb(struct urb *urb) {
  * If it can't be cleared, the urb completes with -ESHUTDOWN like when the
  * device is going away.
  */
-int usb_submit_int_urb(struct urb *urb) {
+int usb_submit_int_urb(struct urb* urb) {
     int status = usb_submit_urb(urb);
 
     if (status == -EPIPE) {
@@ -218,15 +228,16 @@ int usb_submit_int_urb(struct urb *urb) {
 /* Clears the endpoints that stalled and submits their urbs again. To be called
  * regularly by the main loop, this waits. */
 void usb_restart_stalled(void) {
-    struct list_head *pos;
+    struct list_head* pos;
     int               count = 0;
 
     /* Only the ones there are now. An endpoint could stall again right away. */
-    for (pos = stalled_urbs.next; pos != &stalled_urbs; pos = pos->next)
+    for (pos = stalled_urbs.next; pos != &stalled_urbs; pos = pos->next) {
         count++;
+    }
 
     while (count-- > 0) {
-        struct urb *urb = list_entry(stalled_urbs.next, struct urb, urb_list);
+        struct urb* urb = list_entry(stalled_urbs.next, struct urb, urb_list);
         int         status;
 
         list_del_init(&urb->urb_list);

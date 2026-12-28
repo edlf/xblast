@@ -18,4 +18,4 @@ volatile uint32_t DVD_TRAY_STATE;
 
 uint8_t           VIDEO_AV_MODE;
 
-uint8_t          *videosavepage;
+uint8_t*          videosavepage;

@@ -41,8 +41,8 @@
  */
 #define SHA1CircularShift(bits, word) \
     (((word) << (bits)) | ((word) >> (32 - (bits))))
-/* Local Function Prototyptes */ void SHA1PadMessage(SHA1Context *);
-void                                  SHA1ProcessMessageBlock(SHA1Context *);
+/* Local Function Prototyptes */ void SHA1PadMessage(SHA1Context*);
+void                                  SHA1ProcessMessageBlock(SHA1Context*);
 
 /*
  *  SHA1Reset
@@ -61,7 +61,7 @@ void                                  SHA1ProcessMessageBlock(SHA1Context *);
  */
 
 
-int                                   SHA1Reset(SHA1Context *context) {
+int                                   SHA1Reset(SHA1Context* context) {
     if (!context) {
         return shaNull;
     }
@@ -101,7 +101,7 @@ int                                   SHA1Reset(SHA1Context *context) {
  *      sha Error Code.
  *
  */
-int SHA1Result(SHA1Context *context,
+int SHA1Result(SHA1Context* context,
                uint8_t      Message_Digest[SHA1HashSize]) {
     int i;
 
@@ -151,8 +151,8 @@ int SHA1Result(SHA1Context *context,
  *      sha Error Code.
  *
  */
-int SHA1Input(SHA1Context   *context,
-              const uint8_t *message_array,
+int SHA1Input(SHA1Context*   context,
+              const uint8_t* message_array,
               uint32_t       length) {
     if (!length) {
         return shaSuccess;
@@ -215,7 +215,7 @@ int SHA1Input(SHA1Context   *context,
  *
  *
  */
-void SHA1ProcessMessageBlock(SHA1Context *context) {
+void SHA1ProcessMessageBlock(SHA1Context* context) {
     const uint32_t K[] = {/* Constants defined in SHA-1   */
                           0x5A827999,
                           0x6ED9EBA1,
@@ -319,7 +319,7 @@ void SHA1ProcessMessageBlock(SHA1Context *context) {
  *
  */
 
-void SHA1PadMessage(SHA1Context *context) {
+void SHA1PadMessage(SHA1Context* context) {
     /*
      *  Check to see if the current message block is too small to hold
      *  the initial padding bits and length.  If so, we will pad the

@@ -32,6 +32,6 @@ uint8_t            cromwellLoop(void);
 
 // position is in the trimmed script. Following errors are for that line.
 void checkedLine(int position);
-void scriptError(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void scriptError(const char* format, ...) __attribute__((format(printf, 1, 2)));
 
 #endif /* PC_TOOLS_SCRIPTCHECKER_WRAPPER_H_ */

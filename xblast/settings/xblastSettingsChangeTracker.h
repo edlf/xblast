@@ -12,27 +12,27 @@
 #include <stdint.h>
 
 typedef struct OSSettingsChangeEntry {
-    const char                   *label;
+    const char*                   label;
     char                          changeString[20 + 20 + 9]; // "old" -> "new"
-    void                         *newSetting;
-    void                         *origSettings;
+    void*                         newSetting;
+    void*                         origSettings;
     uint8_t                       settingSize;
-    struct OSSettingsChangeEntry *nextChange;
+    struct OSSettingsChangeEntry* nextChange;
 } OSSettingsChangeEntry_t;
 
 typedef struct
 {
     uint8_t                  changeCount;
-    OSSettingsChangeEntry_t *firstChangeEntry;
+    OSSettingsChangeEntry_t* firstChangeEntry;
 } OSSettingsChangeList;
 
 extern OSSettingsChangeList osSettingsChangeList;
 
 void                        settingsTrackerInit(void);
 
-uint8_t                     LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList *output);
+uint8_t                     LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList* output);
 bool                        LPCMod_checkForBootScriptChanges(void);
 bool                        LPCMod_checkForBackupEEPROMChange(void);
-void                        cleanOSSettingsChangeListStruct(OSSettingsChangeList *input);
+void                        cleanOSSettingsChangeListStruct(OSSettingsChangeList* input);
 
 #endif /* XBLASTSETTINGSCHANGETRACKER_H_ */

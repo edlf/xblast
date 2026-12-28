@@ -3,7 +3,7 @@
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
 
-extern void cpuid(int op, uint32_t *eax, uint32_t *ebx, uint32_t *ecx, uint32_t *edx) {
+extern void cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx) {
     __asm__("pushl %%ebx\n\t"
             "cpuid\n\t"
             "movl    %%ebx, %%esi\n\t"

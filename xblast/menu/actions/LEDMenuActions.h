@@ -19,12 +19,12 @@ enum LEDconfig {
     LED_FIRSTBOOT = 0x5
 };
 
-void LEDGreen(void *);
-void LEDRed(void *);
-void LEDOrange(void *);
-void LEDCycle(void *);
-void LEDOff(void *);
-void LEDFirstBoot(void *);
+void LEDGreen(void*);
+void LEDRed(void*);
+void LEDOrange(void*);
+void LEDCycle(void*);
+void LEDOff(void*);
+void LEDFirstBoot(void*);
 
 void initialSetLED(uint8_t ledChoice);
 

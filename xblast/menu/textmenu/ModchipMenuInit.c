@@ -21,16 +21,16 @@ bool hasBootSettings(void) {
     return canEditModchipSettings() || canForceTSOPBank();
 }
 
-static void addForcedBank(TEXTMENU *menu) {
+static void addForcedBank(TEXTMENU* menu) {
     addMenuSetting(menu, "TSOP recover force bank : ", getForcedBankText(), nextA19controlModBootValue, prevA19controlModBootValue, nextA19controlModBootValue);
 }
 
-static void addTSOPhide(TEXTMENU *menu) {
+static void addTSOPhide(TEXTMENU* menu) {
     addMenuToggle(menu, "Hide TSOP boot icon : ", LPCmodSettings.OSsettings.TSOPhide, toggleTSOPhide);
 }
 
-static TEXTMENU *newBootSettingsMenu(void) {
-    TEXTMENU *menuPtr = newTextMenu("Boot settings");
+static TEXTMENU* newBootSettingsMenu(void) {
+    TEXTMENU* menuPtr = newTextMenu("Boot settings");
     char      value[20];
 
     if (canEditModchipSettings() == false) {
@@ -64,7 +64,7 @@ static TEXTMENU *newBootSettingsMenu(void) {
 }
 
 // Opened again when TSOP control changes, that can also change the banks to boot.
-void BootSettingsMenuDynamic(void *unused) {
+void BootSettingsMenuDynamic(void* unused) {
     uint8_t oldTSOPcontrol;
 
     do {
@@ -73,8 +73,8 @@ void BootSettingsMenuDynamic(void *unused) {
     } while (oldTSOPcontrol != LPCmodSettings.OSsettings.TSOPcontrol);
 }
 
-static TEXTMENU *newTSOPMenu(void) {
-    TEXTMENU *menuPtr = newTextMenu("TSOP");
+static TEXTMENU* newTSOPMenu(void) {
+    TEXTMENU* menuPtr = newTextMenu("TSOP");
 
     addMenuToggle(menuPtr, "Control Xbox TSOP : ", LPCmodSettings.OSsettings.TSOPcontrol, toggleTSOPcontrol);
     addTSOPhide(menuPtr);
@@ -91,7 +91,7 @@ static TEXTMENU *newTSOPMenu(void) {
     return menuPtr;
 }
 
-void TSOPMenuDynamic(void *unused) {
+void TSOPMenuDynamic(void* unused) {
     const uint8_t firstTSOPcontrol = LPCmodSettings.OSsettings.TSOPcontrol;
     uint8_t       oldTSOPcontrol;
 
@@ -105,8 +105,8 @@ void TSOPMenuDynamic(void *unused) {
     }
 }
 
-void BIOSNamesMenuDynamic(void *unused) {
-    TEXTMENU *menuPtr = newTextMenu("BIOS names");
+void BIOSNamesMenuDynamic(void* unused) {
+    TEXTMENU* menuPtr = newTextMenu("BIOS names");
 
     addMenuItemWithValue(menuPtr, "Bank0 (512KB)", editBIOSName, FlashBank_512Bank);
     addMenuItemWithValue(menuPtr, "Bank1 (256KB)", editBIOSName, FlashBank_256Bank);

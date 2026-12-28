@@ -16,14 +16,15 @@
 
 using namespace std;
 
-string removeExtension(const std::string &filename) {
+string removeExtension(const std::string& filename) {
     size_t lastdot = filename.find_last_of(".");
-    if (lastdot == std::string::npos)
+    if (lastdot == std::string::npos) {
         return filename;
+    }
     return filename.substr(0, lastdot);
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
     uint8_t  buffer[0x3000];
     int      count = 0;
     int      inSize;
@@ -40,7 +41,7 @@ int main(int argc, char *argv[]) {
         uint8_t  opcode;
         uint32_t op1;
         uint32_t op2;
-    } *xcode;
+    }* xcode;
 
     if (argc != 2) {
         cout << "Specify filename of BIOS to decode.\nusage: " << argv[0]
@@ -82,10 +83,10 @@ int main(int argc, char *argv[]) {
             return -1;
         }
         inFile.seekg(0x80, ios::beg);
-        inFile.read((char *)buffer, 0x3000);
+        inFile.read((char*)buffer, 0x3000);
 
         for (count = 0; count < 0x3000; count += 9) {
-            xcode  = (xcodeStruct *)(buffer + count);
+            xcode  = (xcodeStruct*)(buffer + count);
             ignore = 0;
             sprintf(xcodeOp1, "%.2x%.2x%.2x%.2x", buffer[count + 4],
                     buffer[count + 3], buffer[count + 2], buffer[count + 1]);
@@ -204,10 +205,11 @@ int main(int argc, char *argv[]) {
             if (!xcodeString.compare("xcode_outb") || !xcodeString.compare("xcode_inb")) { // Check for SMBUS string swap
                 if (numOp1 >= SMBUS && numOp1 <= (SMBUS + 0xFF)) {                         // In proper range.
                     tempVar = numOp1 - SMBUS;
-                    if (tempVar)
+                    if (tempVar) {
                         sprintf(xcodeOp1, "SMBUS+%u", tempVar);
-                    else
+                    } else {
                         sprintf(xcodeOp1, "SMBUS");
+                    }
                 }
             }
 
@@ -237,13 +239,15 @@ int main(int argc, char *argv[]) {
             if (!outLine5.compare("xcode_outb(SMBUS, 0x00000010);") && !outLine4.compare("xcode_ifgoto(0x00000010, 0xffffffff);") && !outLine3.compare("xcode_inb(SMBUS);") && !outLine2.compare("xcode_outb(SMBUS+2, 0x0000000a);") && outLine1.find("xcode_outb(SMBUS+6, ") != std::string::npos && outLine0.find("xcode_outb(SMBUS+8, ") != std::string::npos) {
                 outLine5    = "SMB_xcode_Write(";
                 valPosition = outLine0.find("8, ");
-                if (valPosition != std::string::npos)
+                if (valPosition != std::string::npos) {
                     tempString = outLine0.substr(valPosition + 3, 10);
+                }
                 outLine5.append(tempString);
                 outLine5.append(", ");
                 valPosition = outLine1.find("6, ");
-                if (valPosition != std::string::npos)
+                if (valPosition != std::string::npos) {
                     tempString = outLine1.substr(valPosition + 3, 12);
+                }
                 outLine5.append(tempString);
                 outLine0 = outLine5;
                 outLine5 = "";

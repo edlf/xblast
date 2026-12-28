@@ -24,7 +24,7 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdlib.h>
 
-static void     textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
+static void     textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem);
 
 int             breakOutOfMenu = 0;
 static uint32_t temp, oldTemp;
@@ -32,11 +32,11 @@ static int      timeRemain    = 0;
 static int      oldTimeRemain = 0;
 static int      visibleCount  = 0;
 
-static void     TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUITEM *selectedItem);
+static void     TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEXTMENUITEM* selectedItem);
 
-static void     TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem) {
-    TEXTMENUITEM *menuItem        = menu->firstMenuItem;
-    TEXTMENUITEM *currentMenuItem = NULL;
+static void     TextMenuAddItem(TEXTMENU* menu, TEXTMENUITEM* newMenuItem) {
+    TEXTMENUITEM* menuItem        = menu->firstMenuItem;
+    TEXTMENUITEM* currentMenuItem = NULL;
 
     while (menuItem != NULL) {
         currentMenuItem = menuItem;
@@ -55,15 +55,15 @@ static void     TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem) {
     newMenuItem->previousMenuItem = currentMenuItem;
 }
 
-TEXTMENU *newTextMenu(const char *caption) {
-    TEXTMENU *menu = calloc(1, sizeof(TEXTMENU));
+TEXTMENU* newTextMenu(const char* caption) {
+    TEXTMENU* menu = calloc(1, sizeof(TEXTMENU));
 
     strncpy(menu->szCaption, caption, MENUCAPTIONSIZE);
     return menu;
 }
 
-TEXTMENUITEM *addMenuItem(TEXTMENU *menu, const char *caption, void (*function)(void *), void *data) {
-    TEXTMENUITEM *item = calloc(1, sizeof(TEXTMENUITEM));
+TEXTMENUITEM* addMenuItem(TEXTMENU* menu, const char* caption, void (*function)(void*), void* data) {
+    TEXTMENUITEM* item = calloc(1, sizeof(TEXTMENUITEM));
 
     strncpy(item->szCaption, caption, MENUCAPTIONSIZE);
     item->functionPtr     = function;
@@ -74,24 +74,24 @@ TEXTMENUITEM *addMenuItem(TEXTMENU *menu, const char *caption, void (*function)(
     return item;
 }
 
-TEXTMENUITEM *addChildMenu(TEXTMENU *menu, const char *caption, TEXTMENU *childMenu) {
-    TEXTMENUITEM *item = addMenuItem(menu, caption, DrawChildTextMenu, childMenu);
+TEXTMENUITEM* addChildMenu(TEXTMENU* menu, const char* caption, TEXTMENU* childMenu) {
+    TEXTMENUITEM* item = addMenuItem(menu, caption, DrawChildTextMenu, childMenu);
 
     item->childMenu    = childMenu;
     return item;
 }
 
-TEXTMENUITEM *addMenuItemWithValue(TEXTMENU *menu, const char *caption, void (*function)(void *), int value) {
-    int          *data = malloc(sizeof(int));
-    TEXTMENUITEM *item = addMenuItem(menu, caption, function, data);
+TEXTMENUITEM* addMenuItemWithValue(TEXTMENU* menu, const char* caption, void (*function)(void*), int value) {
+    int*          data = malloc(sizeof(int));
+    TEXTMENUITEM* item = addMenuItem(menu, caption, function, data);
 
     *data              = value;
     item->dataPtrAlloc = true;
     return item;
 }
 
-TEXTMENUITEM *addMenuSetting(TEXTMENU *menu, const char *caption, const char *value, void (*select)(void *), void (*left)(void *), void (*right)(void *)) {
-    TEXTMENUITEM *item = addMenuItem(menu, caption, select, NULL);
+TEXTMENUITEM* addMenuSetting(TEXTMENU* menu, const char* caption, const char* value, void (*select)(void*), void (*left)(void*), void (*right)(void*)) {
+    TEXTMENUITEM* item = addMenuItem(menu, caption, select, NULL);
 
     strncpy(item->szParameter, value, MENUCAPTIONSIZE);
     if (select != NULL) {
@@ -108,8 +108,8 @@ TEXTMENUITEM *addMenuSetting(TEXTMENU *menu, const char *caption, const char *va
     return item;
 }
 
-TEXTMENUITEM *addMenuSlider(TEXTMENU *menu, const char *caption, const char *value, void (*left)(void *), void (*right)(void *)) {
-    TEXTMENUITEM *item      = addMenuSetting(menu, caption, value, NULL, left, right);
+TEXTMENUITEM* addMenuSlider(TEXTMENU* menu, const char* caption, const char* value, void (*left)(void*), void (*right)(void*)) {
+    TEXTMENUITEM* item      = addMenuSetting(menu, caption, value, NULL, left, right);
 
     item->functionLTPtr     = left;
     item->functionLTDataPtr = item->szParameter;
@@ -118,21 +118,21 @@ TEXTMENUITEM *addMenuSlider(TEXTMENU *menu, const char *caption, const char *val
     return item;
 }
 
-static const char *getYesNoText(bool enabled) {
+static const char* getYesNoText(bool enabled) {
     return enabled ? "Yes" : "No";
 }
 
-void setMenuToggleText(void *itemStr, bool enabled) {
+void setMenuToggleText(void* itemStr, bool enabled) {
     strcpy(itemStr, getYesNoText(enabled));
 }
 
-TEXTMENUITEM *addMenuToggle(TEXTMENU *menu, const char *caption, bool enabled, void (*toggle)(void *)) {
+TEXTMENUITEM* addMenuToggle(TEXTMENU* menu, const char* caption, bool enabled, void (*toggle)(void*)) {
     return addMenuSetting(menu, caption, getYesNoText(enabled), toggle, toggle, toggle);
 }
 
 #define FITTING_CAPTION_MAX 256
 
-static bool fitsScreen(const char *caption, uint32_t maxWidth) {
+static bool fitsScreen(const char* caption, uint32_t maxWidth) {
     char wide[MENUCAPTIONSIZE + 2] = "\2"; // Menus are drawn with big characters
 
     if (strlen(caption) > MENUCAPTIONSIZE) {
@@ -142,7 +142,7 @@ static bool fitsScreen(const char *caption, uint32_t maxWidth) {
     return BootVideoGetStringTotalWidth(wide) <= maxWidth;
 }
 
-void setFittingCaption(char *caption, const char *text, uint32_t indent) {
+void setFittingCaption(char* caption, const char* text, uint32_t indent) {
     const uint32_t maxWidth = vmode.width - 2 * vmode.xmargin - indent;
     char           clean[FITTING_CAPTION_MAX], shortened[FITTING_CAPTION_MAX + 4];
     uint32_t       length;
@@ -164,7 +164,7 @@ void setFittingCaption(char *caption, const char *text, uint32_t indent) {
 }
 
 // Draw one line of a table, text gets split at each tab
-static void drawTableRow(const TEXTMENU *menu, const char *text) {
+static void drawTableRow(const TEXTMENU* menu, const char* text) {
     const uint32_t posY = VIDEO_CURSOR_POSY;
 
     for (uint32_t i = 0; i < menu->columnCount; i++) {
@@ -195,8 +195,8 @@ static void drawTableRow(const TEXTMENU *menu, const char *text) {
 }
 
 // Column titles with a line under them
-static void drawTableHeader(const TEXTMENU *menu) {
-    uint32_t      *fb   = (uint32_t *)FB_START;
+static void drawTableHeader(const TEXTMENU* menu) {
+    uint32_t*      fb   = (uint32_t*)FB_START;
     const uint32_t left = (vmode.width - menu->tableWidth) / 2;
 
     VIDEO_ATTR          = 0xffc8c8c8;
@@ -211,8 +211,8 @@ static void drawTableHeader(const TEXTMENU *menu) {
     VIDEO_CURSOR_POSY += 4;
 }
 
-static void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUITEM *selectedItem) {
-    TEXTMENUITEM *item = NULL;
+static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEXTMENUITEM* selectedItem) {
+    TEXTMENUITEM* item = NULL;
     int           menucount;
 
     VIDEO_LEFT_MARGIN = 0;
@@ -300,7 +300,7 @@ static void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEX
     textMenuLCDPrint(menu, selectedItem);
 }
 
-void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
+void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     if (menu->firstMenuItem == NULL) { // Nothing to show or select
         breakOutOfMenu = 0;
         return;
@@ -313,10 +313,11 @@ void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
     TEXTMENUITEM *selectedMenuItem, *firstVisibleMenuItem;
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
 
-    if (selectedItem != NULL)
+    if (selectedItem != NULL) {
         selectedMenuItem = selectedItem;
-    else
+    } else {
         selectedMenuItem = menu->firstMenuItem;
+    }
 
     firstVisibleMenuItem = menu->firstMenuItem;
     TextMenuDraw(menu, firstVisibleMenuItem, selectedMenuItem);
@@ -351,7 +352,7 @@ void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
             if (selectedMenuItem->nextMenuItem != NULL) {
                 if (selectedMenuItem->nextMenuItem->noSelect == 0) // Do not select items with noSelect flag
                 {
-                    TEXTMENUITEM *lastVisibleMenuItem = firstVisibleMenuItem;
+                    TEXTMENUITEM* lastVisibleMenuItem = firstVisibleMenuItem;
                     // 8 menu items per page.
                     for (i = 0; i < visibleCount - 1; i++) {
                         if (lastVisibleMenuItem->nextMenuItem == NULL) {
@@ -504,7 +505,7 @@ void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
     }
 }
 
-static void textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
+static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     int  i;
     char titleLine[xLCD.LineSize + 1];
 

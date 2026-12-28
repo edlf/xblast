@@ -120,7 +120,7 @@ typedef struct {
 
 extern EEPROMDATA         eeprom;
 extern EEPROMDATA         origEeprom; // Populated at boot and nowhere else.
-extern EEPROMDATA        *editeeprom;
+extern EEPROMDATA*        editeeprom;
 
 typedef enum {
     EEPROMModItem_HDDKkey = 0,
@@ -147,39 +147,39 @@ typedef enum {
 } EEPROMChangeSection;
 
 typedef struct EEPROMChangeEntry {
-    const char               *label;
+    const char*               label;
     char                      changeString[35 + 35 + 3];
-    struct EEPROMChangeEntry *nextChange;
+    struct EEPROMChangeEntry* nextChange;
     EEPROMModItem             eepromModItem;
 } EEPROMChangeEntry_t;
 
 typedef struct
 {
     uint8_t              changeCount;
-    EEPROMChangeEntry_t *firstChangeEntry;
+    EEPROMChangeEntry_t* firstChangeEntry;
 } EEPROMChangeList;
 
 extern EEPROMChangeList eepromChangeList;
 
 void                    BootEepromReadEntireEEPROM(void);
 void                    eepromChangeTrackerInit(void);
-void                    EepromCRC(uint8_t *crc, uint8_t *data, int32_t dataLen);
+void                    EepromCRC(uint8_t* crc, uint8_t* data, int32_t dataLen);
 void                    EepromSetVideoStandard(EEPROM_VideoStandard standard);
 void                    EepromSetVideoFormat(EEPROM_VidScreenFormat format);
-EEPROM_EncryptVersion   EepromSanityCheck(EEPROMDATA *eepromPtr);
-EEPROM_EncryptVersion   decryptEEPROMData(uint8_t *eepromPtr, uint8_t *decryptedBuf);
-void                    encryptEEPROMData(uint8_t decryptedInput[0x30], EEPROMDATA *targetEEPROMPtr, EEPROM_EncryptVersion targetVersion);
-const EEPROMDATA       *getRecoveryImage(void);
-uint8_t                 generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out);
-void                    cleanEEPROMSettingsChangeListStruct(EEPROMChangeList *input);
+EEPROM_EncryptVersion   EepromSanityCheck(EEPROMDATA* eepromPtr);
+EEPROM_EncryptVersion   decryptEEPROMData(uint8_t* eepromPtr, uint8_t* decryptedBuf);
+void                    encryptEEPROMData(uint8_t decryptedInput[0x30], EEPROMDATA* targetEEPROMPtr, EEPROM_EncryptVersion targetVersion);
+const EEPROMDATA*       getRecoveryImage(void);
+uint8_t                 generateEEPROMChangeList(bool genStrings, EEPROMChangeList* out);
+void                    cleanEEPROMSettingsChangeListStruct(EEPROMChangeList* input);
 void                    revertEEPROMItem(EEPROMModItem item);
 
 void                    assertWriteEEPROM(void);
-int                     getGameRegionValue(EEPROMDATA *eepromPtr);
+int                     getGameRegionValue(EEPROMDATA* eepromPtr);
 int                     setGameRegionValue(uint8_t value);
 
-const char             *getGameRegionText(EEPROM_XBERegion gameRegion);
-const char             *getDVDRegionText(EEPROM_DVDRegion dvdRegion);
-const char             *getVideoStandardText(EEPROM_VideoStandard vidStandard);
-const char             *getScreenFormatText(EEPROM_VidScreenFormat vidFormat);
+const char*             getGameRegionText(EEPROM_XBERegion gameRegion);
+const char*             getDVDRegionText(EEPROM_DVDRegion dvdRegion);
+const char*             getVideoStandardText(EEPROM_VideoStandard vidStandard);
+const char*             getScreenFormatText(EEPROM_VidScreenFormat vidFormat);
 #endif // _BootEEPROM_H_

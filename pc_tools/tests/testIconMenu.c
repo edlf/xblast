@@ -10,13 +10,13 @@
 
 #define KB 1024
 
-static const char *getIcons(void) {
+static const char* getIcons(void) {
     static char text[1000];
-    const ICON *previous = NULL;
+    const ICON* previous = NULL;
 
     text[0]              = '\0';
     generateIconMenuStructure();
-    for (const ICON *icon = firstIcon; icon != NULL; previous = icon, icon = icon->nextIcon) {
+    for (const ICON* icon = firstIcon; icon != NULL; previous = icon, icon = icon->nextIcon) {
         CHECK(icon->previousIcon == previous);
         sprintf(&text[strlen(text)], "%s;", icon->szCaption);
     }
@@ -43,7 +43,7 @@ static void startOS(void) {
     IconMenuInit();
 }
 
-static bool hasIcon(const char *caption) {
+static bool hasIcon(const char* caption) {
     return contains(getIcons(), caption);
 }
 

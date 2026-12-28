@@ -35,11 +35,11 @@ struct ed {
 
     /* rest are purely for the driver's use */
     uint32_t         dma;   /* addr of ED */
-    struct td       *dummy; /* next TD to activate */
+    struct td*       dummy; /* next TD to activate */
 
     /* host's view of schedule */
-    struct ed       *ed_next; /* on schedule or rm_list */
-    struct ed       *ed_prev; /* for non-interrupt EDs */
+    struct ed*       ed_next; /* on schedule or rm_list */
+    struct ed*       ed_prev; /* for non-interrupt EDs */
     struct list_head td_list; /* "shadow list" of our TDs */
 
     /* create --> IDLE --> OPER --> ... --> IDLE --> destroy
@@ -93,10 +93,10 @@ struct td {
 
     /* rest are purely for the driver's use */
     uint8_t          index;
-    struct ed       *ed;
-    struct td       *td_hash; /* dma-->td hashtable */
-    struct td       *next_dl_td;
-    struct urb      *urb;
+    struct ed*       ed;
+    struct td*       td_hash; /* dma-->td hashtable */
+    struct td*       next_dl_td;
+    struct urb*      urb;
 
     uint32_t         td_dma;   /* addr of this TD */
     uint32_t         data_dma; /* addr of data it points to */
@@ -281,11 +281,11 @@ struct ohci_regs {
 
 /* hcd-private per-urb state */
 typedef struct urb_priv {
-    struct ed *ed;
+    struct ed* ed;
     uint16_t   length; // # tds in this request
     uint16_t   td_cnt; // tds already serviced
     int        state;
-    struct td *td[0]; // all TDs in this request
+    struct td* td[0]; // all TDs in this request
 
 } urb_priv_t;
 
@@ -297,7 +297,7 @@ typedef struct urb_priv {
 
 
 /* I/O memory used to communicate with the HC */
-#define OHCI_REGS ((struct ohci_regs *)0xfed00000)
+#define OHCI_REGS ((struct ohci_regs*)0xfed00000)
 
 /* The state of the controller, usb_hcd has the rest */
 static struct {
@@ -307,18 +307,18 @@ static struct {
      * hcd adds to schedule for a live hc any time, but removals finish
      * only at the start of the next frame.
      */
-    struct ohci_hcca *hcca;
+    struct ohci_hcca* hcca;
 
-    struct ed        *ed_rm_list; /* to be removed */
+    struct ed*        ed_rm_list; /* to be removed */
 
-    struct ed        *ed_bulktail;        /* last in bulk list */
-    struct ed        *ed_controltail;     /* last in ctrl list */
-    struct ed        *periodic[NUM_INTS]; /* shadow int_table */
+    struct ed*        ed_bulktail;        /* last in bulk list */
+    struct ed*        ed_controltail;     /* last in ctrl list */
+    struct ed*        periodic[NUM_INTS]; /* shadow int_table */
 
     /*
      * memory management for queue data structures
      */
-    struct td        *td_hash[TD_HASH_SIZE];
+    struct td*        td_hash[TD_HASH_SIZE];
 
     /*
      * driver state

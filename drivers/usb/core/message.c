@@ -11,14 +11,14 @@ struct usb_api_data {
     int done;
 };
 
-static void usb_api_blocking_completion(struct urb *urb) {
-    struct usb_api_data *awd = (struct usb_api_data *)urb->context;
+static void usb_api_blocking_completion(struct urb* urb) {
+    struct usb_api_data* awd = (struct usb_api_data*)urb->context;
 
     awd->done                = 1;
 }
 
 // Starts urb and waits for completion or timeout
-static int usb_start_wait_urb(struct urb *urb, int timeout, int *actual_length) {
+static int usb_start_wait_urb(struct urb* urb, int timeout, int* actual_length) {
     struct usb_api_data awd;
     int                 status;
 
@@ -43,11 +43,13 @@ static int usb_start_wait_urb(struct urb *urb, int timeout, int *actual_length) 
             usb_unlink_urb(urb); // remove urb safely
             status = -ETIMEDOUT;
         }
-    } else
+    } else {
         status = urb->status;
+    }
 
-    if (actual_length)
+    if (actual_length) {
         *actual_length = urb->actual_length;
+    }
 
     usb_free_urb(urb);
     return status;
@@ -55,25 +57,27 @@ static int usb_start_wait_urb(struct urb *urb, int timeout, int *actual_length) 
 
 /*-------------------------------------------------------------------*/
 // returns status (negative) or length (positive)
-static int usb_internal_control_msg(struct usb_device *usb_dev, uint32_t pipe,
-                                    struct usb_ctrlrequest *cmd, void *data, int len, int timeout) {
-    struct urb *urb;
+static int usb_internal_control_msg(struct usb_device* usb_dev, uint32_t pipe,
+                                    struct usb_ctrlrequest* cmd, void* data, int len, int timeout) {
+    struct urb* urb;
     int         retv;
     int         length;
 
     urb = usb_alloc_urb();
-    if (!urb)
+    if (!urb) {
         return -ENOMEM;
+    }
 
-    usb_fill_control_urb(urb, usb_dev, pipe, (uint8_t *)cmd, data, len,
+    usb_fill_control_urb(urb, usb_dev, pipe, (uint8_t*)cmd, data, len,
                          usb_api_blocking_completion, 0);
 
     retv = usb_start_wait_urb(urb, timeout, &length);
 
-    if (retv < 0)
+    if (retv < 0) {
         return retv;
-    else
+    } else {
         return length;
+    }
 }
 
 /**
@@ -97,13 +101,14 @@ static int usb_internal_control_msg(struct usb_device *usb_dev, uint32_t pipe,
  *    This waits, so completion functions may not call it. They can use
  *    usb_submit_urb().
  */
-int usb_control_msg(struct usb_device *dev, uint32_t pipe, uint8_t request, uint8_t requesttype,
-                    uint16_t value, uint16_t index, void *data, uint16_t size, int timeout) {
-    struct usb_ctrlrequest *dr = malloc(sizeof(struct usb_ctrlrequest));
+int usb_control_msg(struct usb_device* dev, uint32_t pipe, uint8_t request, uint8_t requesttype,
+                    uint16_t value, uint16_t index, void* data, uint16_t size, int timeout) {
+    struct usb_ctrlrequest* dr = malloc(sizeof(struct usb_ctrlrequest));
     int                     ret;
 
-    if (!dr)
+    if (!dr) {
         return -ENOMEM;
+    }
 
     dr->bRequestType = requesttype;
     dr->bRequest     = request;
@@ -139,16 +144,18 @@ int usb_control_msg(struct usb_device *dev, uint32_t pipe, uint8_t request, uint
  *    This waits, so completion functions may not call it. They can use
  *    usb_submit_urb().
  */
-int usb_bulk_msg(struct usb_device *usb_dev, uint32_t pipe,
-                 void *data, int len, int *actual_length, int timeout) {
-    struct urb *urb;
+int usb_bulk_msg(struct usb_device* usb_dev, uint32_t pipe,
+                 void* data, int len, int* actual_length, int timeout) {
+    struct urb* urb;
 
-    if (len < 0)
+    if (len < 0) {
         return -EINVAL;
+    }
 
     urb = usb_alloc_urb();
-    if (!urb)
+    if (!urb) {
         return -ENOMEM;
+    }
 
     usb_fill_bulk_urb(urb, usb_dev, pipe, data, len,
                       usb_api_blocking_completion, 0);
@@ -180,7 +187,7 @@ int usb_bulk_msg(struct usb_device *usb_dev, uint32_t pipe,
  * Returns the number of bytes received on success, or else the status code
  * returned by the underlying usb_control_msg() call.
  */
-int usb_get_descriptor(struct usb_device *dev, uint8_t type, uint8_t index, void *buf, int size) {
+int usb_get_descriptor(struct usb_device* dev, uint8_t type, uint8_t index, void* buf, int size) {
     int i      = 5;
     int result = -1;
 
@@ -192,8 +199,9 @@ int usb_get_descriptor(struct usb_device *dev, uint8_t type, uint8_t index, void
                                       USB_REQ_GET_DESCRIPTOR, USB_DIR_IN,
                                       (type << 8) + index, 0, buf, size,
                                       USB_CTRL_GET_TIMEOUT)) > 0 ||
-            result == -EPIPE)
+            result == -EPIPE) {
             break;
+        }
     }
     return result;
 }
@@ -219,7 +227,7 @@ int usb_get_descriptor(struct usb_device *dev, uint8_t type, uint8_t index, void
  * Returns the number of bytes received on success, or else the status code
  * returned by the underlying usb_control_msg() call.
  */
-static int usb_get_string(struct usb_device *dev, uint16_t langid, uint8_t index, void *buf, int size) {
+static int usb_get_string(struct usb_device* dev, uint16_t langid, uint8_t index, void* buf, int size) {
     return usb_control_msg(dev, usb_rcvctrlpipe(dev, 0),
                            USB_REQ_GET_DESCRIPTOR, USB_DIR_IN,
                            (USB_DT_STRING << 8) + index, langid, buf, size,
@@ -244,24 +252,24 @@ static int usb_get_string(struct usb_device *dev, uint16_t langid, uint8_t index
  * Returns the number of bytes received on success, or else the status code
  * returned by the underlying usb_control_msg() call.
  */
-int usb_get_device_descriptor(struct usb_device *dev) {
+int usb_get_device_descriptor(struct usb_device* dev) {
     return usb_get_descriptor(dev, USB_DT_DEVICE, 0, &dev->descriptor,
                               sizeof(dev->descriptor));
 }
 
 // used when setting up a config
-static void usb_set_maxpacket(struct usb_device *dev) {
+static void usb_set_maxpacket(struct usb_device* dev) {
     int i, b;
 
     /* NOTE:  affects all endpoints _except_ ep0 */
     for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++) {
-        struct usb_interface      *ifp = dev->actconfig->interface + i;
-        struct usb_host_interface *as  = ifp->altsetting;
-        struct usb_host_endpoint  *ep  = as->endpoint;
+        struct usb_interface*      ifp = dev->actconfig->interface + i;
+        struct usb_host_interface* as  = ifp->altsetting;
+        struct usb_host_endpoint*  ep  = as->endpoint;
         int                        e;
 
         for (e = 0; e < as->desc.bNumEndpoints; e++) {
-            struct usb_endpoint_descriptor *d;
+            struct usb_endpoint_descriptor* d;
             d = &ep[e].desc;
             b = d->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK;
             if ((d->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) ==
@@ -269,11 +277,13 @@ static void usb_set_maxpacket(struct usb_device *dev) {
                 dev->epmaxpacketout[b] = d->wMaxPacketSize;
                 dev->epmaxpacketin[b]  = d->wMaxPacketSize;
             } else if (usb_endpoint_out(d->bEndpointAddress)) {
-                if (d->wMaxPacketSize > dev->epmaxpacketout[b])
+                if (d->wMaxPacketSize > dev->epmaxpacketout[b]) {
                     dev->epmaxpacketout[b] = d->wMaxPacketSize;
+                }
             } else {
-                if (d->wMaxPacketSize > dev->epmaxpacketin[b])
+                if (d->wMaxPacketSize > dev->epmaxpacketin[b]) {
                     dev->epmaxpacketin[b] = d->wMaxPacketSize;
+                }
             }
         }
     }
@@ -301,12 +311,13 @@ static void usb_set_maxpacket(struct usb_device *dev) {
  * Returns zero on success, or else the status code returned by the
  * underlying usb_control_msg() call.
  */
-int usb_clear_halt(struct usb_device *dev, int pipe) {
+int usb_clear_halt(struct usb_device* dev, int pipe) {
     int result;
     int endp = usb_pipeendpoint(pipe);
 
-    if (usb_pipein(pipe))
+    if (usb_pipein(pipe)) {
         endp |= USB_DIR_IN;
+    }
 
     /* we don't care if it wasn't halted first. in fact some devices
      * (like some ibmcam model 1 units) seem to expect hosts to make
@@ -317,8 +328,9 @@ int usb_clear_halt(struct usb_device *dev, int pipe) {
                              USB_CTRL_SET_TIMEOUT);
 
     /* don't un-halt or force to DATA0 except on success */
-    if (result < 0)
+    if (result < 0) {
         return result;
+    }
 
     /* NOTE:  seems like Microsoft and Apple don't bother verifying
      * the clear "took", so some devices could lock up if you check...
@@ -357,9 +369,9 @@ int usb_clear_halt(struct usb_device *dev, int pipe) {
  * Returns zero on success, or else the status code returned by the
  * underlying usb_control_msg() call.
  */
-int usb_set_configuration(struct usb_device *dev, int configuration) {
+int usb_set_configuration(struct usb_device* dev, int configuration) {
     int                     i, ret;
-    struct usb_host_config *cp = NULL;
+    struct usb_host_config* cp = NULL;
 
     for (i = 0; i < dev->descriptor.bNumConfigurations; i++) {
         if (dev->config[i].desc.bConfigurationValue == configuration) {
@@ -385,8 +397,9 @@ int usb_set_configuration(struct usb_device *dev, int configuration) {
 
     if ((ret = usb_control_msg(dev, usb_sndctrlpipe(dev, 0),
                                USB_REQ_SET_CONFIGURATION, 0, configuration, 0,
-                               NULL, 0, USB_CTRL_SET_TIMEOUT)) < 0)
+                               NULL, 0, USB_CTRL_SET_TIMEOUT)) < 0) {
         return ret;
+    }
     dev->state     = USB_STATE_CONFIGURED;
     dev->actconfig = cp;
 
@@ -420,17 +433,19 @@ int usb_set_configuration(struct usb_device *dev, int configuration) {
  *
  * Returns length of the string (>= 0) or usb_control_msg status (< 0).
  */
-int usb_string(struct usb_device *dev, int index, char *buf, size_t size) {
-    uint8_t *tbuf;
+int usb_string(struct usb_device* dev, int index, char* buf, size_t size) {
+    uint8_t* tbuf;
     int      err, len;
     uint32_t u, idx;
 
-    if (size <= 0 || !buf || !index)
+    if (size <= 0 || !buf || !index) {
         return -EINVAL;
+    }
     buf[0] = 0;
     tbuf   = malloc(256);
-    if (!tbuf)
+    if (!tbuf) {
         return -ENOMEM;
+    }
 
     /* get langid for strings if it's not yet known */
     if (!dev->have_langid) {
@@ -457,24 +472,28 @@ int usb_string(struct usb_device *dev, int index, char *buf, size_t size) {
 
     err = usb_get_string(dev, dev->string_langid, index, tbuf, 2);
     if (err < 2) {
-        if (err >= 0)
+        if (err >= 0) {
             err = -EINVAL;
+        }
         goto errout;
     }
     len = tbuf[0];
 
     err = usb_get_string(dev, dev->string_langid, index, tbuf, len);
-    if (err < 0)
+    if (err < 0) {
         goto errout;
+    }
 
     size--; /* leave room for trailing NULL char in output buffer */
     for (idx = 0, u = 2; u + 1 < err; u += 2) {
-        if (idx >= size)
+        if (idx >= size) {
             break;
-        if (tbuf[u + 1])      /* high byte */
+        }
+        if (tbuf[u + 1]) {    /* high byte */
             buf[idx++] = '?'; /* non ISO-8859-1 character */
-        else
+        } else {
             buf[idx++] = tbuf[u];
+        }
     }
     buf[idx] = 0;
     err      = idx;

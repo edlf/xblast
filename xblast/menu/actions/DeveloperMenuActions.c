@@ -22,7 +22,7 @@
 #include "xblast/modchip/Xenium.h"
 #include "xblast/modchip/XeniumBanks.h"
 
-void LPCIOWrite(void *ignored) {
+void LPCIOWrite(void* ignored) {
     uint16_t address = 0x00FF;
     uint8_t  data    = 0x00;
     uint8_t  line    = 0;
@@ -56,12 +56,13 @@ void LPCIOWrite(void *ignored) {
         }
 
         if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1 || risefall_xpad_STATE(XPAD_STATE_START) == 1) {
-            if (line == 0)
+            if (line == 0) {
                 address += 16;
-            else if (line == 1)
+            } else if (line == 1) {
                 data += 16;
-            else if (line == 2)
+            } else if (line == 2) {
                 WriteToIO(address, data);
+            }
 
             refresh = true;
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) == 1 || risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT) == 1) {
@@ -106,7 +107,7 @@ void LPCIOWrite(void *ignored) {
     }
 }
 
-void LPCIORead(void *ignored) {
+void LPCIORead(void* ignored) {
     uint16_t address = 0x00FF;
     uint8_t  data    = 0x00;
     uint8_t  line    = 0;
@@ -177,7 +178,7 @@ void LPCIORead(void *ignored) {
     return;
 }
 
-void SMBusRead(void *ignored) {
+void SMBusRead(void* ignored) {
     uint8_t  address      = 0x00;
     uint8_t  registerAddr = 0x00;
     uint8_t  byteCount    = 1;
@@ -312,7 +313,7 @@ void SMBusRead(void *ignored) {
     }
 }
 
-void GPIORead(void *ignored) {
+void GPIORead(void* ignored) {
 
     UiHeader("Read GPI/O");
     LPCMod_ReadIO(NULL);
@@ -324,7 +325,7 @@ void GPIORead(void *ignored) {
     return;
 }
 
-void settingsPrintData(void *ignored) {
+void settingsPrintData(void* ignored) {
     uint8_t i;
     char    specialCasesBuf[15];
     VIDEO_ATTR = 0xffffef37;
@@ -342,9 +343,9 @@ void settingsPrintData(void *ignored) {
                 printk("\n");
             }
             printk("           %s%u.%u.%u.%u", xblastcfgstrings[i], settingsPtrStruct.IPsettingsPtrArray[i - IPTEXTPARAMGROUP][0], settingsPtrStruct.IPsettingsPtrArray[i - IPTEXTPARAMGROUP][1], settingsPtrStruct.IPsettingsPtrArray[i - IPTEXTPARAMGROUP][2], settingsPtrStruct.IPsettingsPtrArray[i - IPTEXTPARAMGROUP][3]);
-        } else if (i < SPECIALPARAMGROUP)
+        } else if (i < SPECIALPARAMGROUP) {
             printk("\n           %s%s", xblastcfgstrings[i], settingsPtrStruct.textSettingsPtrArray[i - TEXTPARAMGROUP]);
-        else {
+        } else {
             switch (i) {
             case (SPECIALPARAMGROUP):
                 printk("\n");
@@ -403,12 +404,13 @@ void settingsPrintData(void *ignored) {
                 printk("\n           %s%s", xblastcfgstrings[i], specialCasesBuf);
                 break;
             case (SPECIALPARAMGROUP + 3):
-                if (*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP] == LCDTYPE_HD44780)
+                if (*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP] == LCDTYPE_HD44780) {
                     printk("\n           %s%s", xblastcfgstrings[i], "HD44780");
-                else if (*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP] == LCDTYPE_KS0073)
+                } else if (*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP] == LCDTYPE_KS0073) {
                     printk("\n           %s%s", xblastcfgstrings[i], "KS0073");
-                else
+                } else {
                     printk("\n           %s%s", xblastcfgstrings[i], "Error!");
+                }
                 break;
             }
         }
@@ -416,7 +418,7 @@ void settingsPrintData(void *ignored) {
     UIFooter();
 }
 
-void printBiosIdentifier(void *ignored) {
+void printBiosIdentifier(void* ignored) {
     uint8_t i;
     UiHeader("Print BIOS Identifier");
 
@@ -440,7 +442,7 @@ void printBiosIdentifier(void *ignored) {
     UIFooter();
 }
 
-void printXeniumBanks(void *ignored) {
+void printXeniumBanks(void* ignored) {
     UiHeader("Xenium banks");
     VIDEO_ATTR = 0xffc8c8c8;
 #ifdef DEV_FEATURES

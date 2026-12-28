@@ -18,40 +18,40 @@
 static struct {
     ProgressFunction showProgress;
     uint64_t         done, total; // In bytes
-    const Drive     *drive;       // Where the files are
+    const Drive*     drive;       // Where the files are
     uint32_t         target;      // Folder that can't be one of those that are copied, 0 if there's none
     char             error[DIRENTRY_NAME_MAX + 120];
 } operation;
 
 // The file being copied
 typedef struct {
-    const Drive    *drive;
-    const DirEntry *file;
+    const Drive*    drive;
+    const DirEntry* file;
     FilePosition    position;
     bool            hasFailed, isCancelled;
 } FileReader;
 
-const char *getFileError(void) {
+const char* getFileError(void) {
     return operation.error;
 }
 
-static bool fail(const char *error, const char *name) {
+static bool fail(const char* error, const char* name) {
     sprintf(operation.error, "%s\n           \"%s\"", error, name);
     return false;
 }
 
-static bool showProgress(const char *name) {
+static bool showProgress(const char* name) {
     return operation.showProgress(name, operation.done, operation.total);
 }
 
-static bool isAfter(const DirEntry *a, const DirEntry *b) {
+static bool isAfter(const DirEntry* a, const DirEntry* b) {
     if (a->isDirectory != b->isDirectory) {
         return b->isDirectory;
     }
     return strcmpbynum(a->name, b->name) > 0;
 }
 
-void sortEntries(DirEntry *entries, int count) {
+void sortEntries(DirEntry* entries, int count) {
     for (int gap = count / 2; gap > 0; gap /= 2) {
         for (int i = gap; i < count; i++) {
             const DirEntry entry = entries[i];
@@ -64,15 +64,15 @@ void sortEntries(DirEntry *entries, int count) {
     }
 }
 
-int readFolder(const Drive *drive, const DirEntry *folder, DirEntry *entries, int count) {
+int readFolder(const Drive* drive, const DirEntry* folder, DirEntry* entries, int count) {
     return drive->partition != NULL ? FATXReadDir(drive->partition, folder->start, entries, count) : FATReadDir(drive->volume, folder, entries, count);
 }
 
-static int findFile(const Drive *drive, const DirEntry *folder, const char *name, DirEntry *result) {
+static int findFile(const Drive* drive, const DirEntry* folder, const char* name, DirEntry* result) {
     return drive->partition != NULL ? FATXFind(drive->partition, folder->start, name, result) : FATFind(drive->volume, folder, name, result);
 }
 
-static bool makeFolder(const Drive *drive, const DirEntry *parent, const char *name, DirEntry *result) {
+static bool makeFolder(const Drive* drive, const DirEntry* parent, const char* name, DirEntry* result) {
     if (drive->partition == NULL) {
         return FATMakeDir(drive->volume, parent, name, result);
     }
@@ -80,9 +80,9 @@ static bool makeFolder(const Drive *drive, const DirEntry *parent, const char *n
 }
 
 // Everything in a folder, to be freed. Fails instead of leaving something out.
-static DirEntry *readWholeFolder(const DirEntry *folder, int *count) {
-    DirEntry *all = calloc(FOLDER_MAX_ENTRIES + 1, sizeof(DirEntry));
-    DirEntry *entries;
+static DirEntry* readWholeFolder(const DirEntry* folder, int* count) {
+    DirEntry* all = calloc(FOLDER_MAX_ENTRIES + 1, sizeof(DirEntry));
+    DirEntry* entries;
 
     if (all == NULL) {
         fail("Not enough memory.", folder->name);
@@ -107,8 +107,8 @@ static DirEntry *readWholeFolder(const DirEntry *folder, int *count) {
 }
 
 // Before anything is changed: finds out the total size, and if every folder can be read.
-static bool checkTree(const DirEntry *file, const int depth) {
-    DirEntry *entries;
+static bool checkTree(const DirEntry* file, const int depth) {
+    DirEntry* entries;
     int       count;
     bool      result = true;
 
@@ -137,7 +137,7 @@ static bool checkTree(const DirEntry *file, const int depth) {
     return result;
 }
 
-static bool startOperation(const Drive *drive, const DirEntry *files, const int count, const uint32_t target, ProgressFunction showProgress) {
+static bool startOperation(const Drive* drive, const DirEntry* files, const int count, const uint32_t target, ProgressFunction showProgress) {
     bool result            = true;
 
     operation.showProgress = showProgress;
@@ -151,8 +151,8 @@ static bool startOperation(const Drive *drive, const DirEntry *files, const int 
     return result;
 }
 
-static bool readNext(void *context, uint8_t *buffer, uint32_t length) {
-    FileReader *reader = context;
+static bool readNext(void* context, uint8_t* buffer, uint32_t length) {
+    FileReader* reader = context;
 
     if (showProgress(reader->file->name) == false) {
         reader->isCancelled = true;
@@ -167,7 +167,7 @@ static bool readNext(void *context, uint8_t *buffer, uint32_t length) {
     return reader->hasFailed == false;
 }
 
-static bool copyOneFile(const DirEntry *file, const Drive *to, const DirEntry *toFolder) {
+static bool copyOneFile(const DirEntry* file, const Drive* to, const DirEntry* toFolder) {
     FileReader       reader = {.drive = operation.drive, .file = file};
     const FileSource source = {.read = readNext, .context = &reader};
     bool             result;
@@ -189,9 +189,9 @@ static bool copyOneFile(const DirEntry *file, const Drive *to, const DirEntry *t
     return fail("Unable to write this file. The drive may be full or write\n           protected, or it can't have a file of that name:", file->name);
 }
 
-static bool copyTree(const DirEntry *file, const Drive *to, const DirEntry *toFolder) {
+static bool copyTree(const DirEntry* file, const Drive* to, const DirEntry* toFolder) {
     DirEntry  newFolder;
-    DirEntry *entries;
+    DirEntry* entries;
     int       count;
     bool      result = true;
 
@@ -216,7 +216,7 @@ static bool copyTree(const DirEntry *file, const Drive *to, const DirEntry *toFo
     return result;
 }
 
-static bool isNewName(const Drive *drive, const DirEntry *folder, const char *name) {
+static bool isNewName(const Drive* drive, const DirEntry* folder, const char* name) {
     DirEntry  existing;
     const int found = findFile(drive, folder, name, &existing);
 
@@ -226,7 +226,7 @@ static bool isNewName(const Drive *drive, const DirEntry *folder, const char *na
     return true;
 }
 
-bool createFolder(const Drive *drive, const DirEntry *parent, const char *name) {
+bool createFolder(const Drive* drive, const DirEntry* parent, const char* name) {
     DirEntry folder;
 
     return isNewName(drive, parent, name) &&
@@ -235,7 +235,7 @@ bool createFolder(const Drive *drive, const DirEntry *parent, const char *name) 
 }
 
 // Nothing is copied if one of them can't be.
-bool copyFiles(const Drive *from, const DirEntry *files, const int count, const Drive *to, const DirEntry *toFolder, ProgressFunction showProgress) {
+bool copyFiles(const Drive* from, const DirEntry* files, const int count, const Drive* to, const DirEntry* toFolder, ProgressFunction showProgress) {
     bool result = true;
 
     for (int i = 0; i < count && result; i++) {
@@ -248,9 +248,9 @@ bool copyFiles(const Drive *from, const DirEntry *files, const int count, const 
     return result;
 }
 
-static bool deleteTree(const DirEntry *parent, const DirEntry *file) {
-    const Drive *drive = operation.drive;
-    DirEntry    *entries;
+static bool deleteTree(const DirEntry* parent, const DirEntry* file) {
+    const Drive* drive = operation.drive;
+    DirEntry*    entries;
     int          count;
     bool         result = true;
 
@@ -277,7 +277,7 @@ static bool deleteTree(const DirEntry *parent, const DirEntry *file) {
     return result || fail("Unable to delete this one. The drive may be write protected:", file->name);
 }
 
-bool deleteFiles(const Drive *drive, const DirEntry *parent, const DirEntry *files, const int count, ProgressFunction showProgress) {
+bool deleteFiles(const Drive* drive, const DirEntry* parent, const DirEntry* files, const int count, ProgressFunction showProgress) {
     bool result = startOperation(drive, files, count, 0, showProgress);
 
     for (int i = 0; i < count && result; i++) {

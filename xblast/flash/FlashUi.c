@@ -28,8 +28,8 @@
 #endif
 
 static void    BootFlashUserInterface(FlashOp ee, uint32_t dwPos, uint32_t dwExtent);
-static void    setBiosJob(const uint8_t *data, uint32_t size, bool askConfirm);
-static void    setTSOPJob(const uint8_t *data, uint32_t size);
+static void    setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm);
+static void    setTSOPJob(const uint8_t* data, uint32_t size);
 static bool    FlashPrintResult(void);
 static void    blockExecuteFlashJob(void);
 static bool    executeFlashDriverUI(void);
@@ -39,7 +39,7 @@ static bool    isErasing       = false; // Instead of flashing
 static uint8_t previousPercent = 0;
 
 // Selects which function should be called for flashing.
-void           FlashFileFromBuffer(uint8_t *fileBuf, uint32_t fileSize, bool askConfirm) {
+void           FlashFileFromBuffer(uint8_t* fileBuf, uint32_t fileSize, bool askConfirm) {
     debugSPIPrint(DEBUG_FLASH_UI, "New image to flash. size=%u\n", fileSize);
 
     if (Flash_getProgress().currentFlashOp == FlashOp_Idle) {
@@ -54,7 +54,7 @@ static bool isBootBankErased(FlashBank erasedBank, uint8_t bootBank) {
 }
 
 void EraseUserBank(FlashBank bank) {
-    const XeniumBank *xeniumBank = getXeniumBank(bank);
+    const XeniumBank* xeniumBank = getXeniumBank(bank);
     char              question[300];
 
     if (Flash_getProgress().currentFlashOp != FlashOp_Idle || Flash_canEraseBank(bank) == false) {
@@ -105,7 +105,7 @@ static void BootFlashUserInterface(FlashOp ee, uint32_t dwPos, uint32_t dwExtent
 }
 
 void BootShowFlashDevice(void) {
-    const OBJECT_FLASH *of = NULL;
+    const OBJECT_FLASH* of = NULL;
 
     FlashProgress       progress;
     progress = Flash_getProgress();
@@ -281,11 +281,11 @@ bool SaveXBlastOSSettings(void) {
     return resultSuccess;
 }
 
-static void setBiosJob(const uint8_t *data, uint32_t size, bool askConfirm) {
+static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
     FlashProgress flashProgress;
     flashProgress.flashErrorCode = FlashErrorcodes_UserAbort;
     flashProgress.currentFlashOp = FlashOp_Error;
-    char *stringTemp;
+    char* stringTemp;
     char  xeniumQuestion[40];
 
     mustRestart = false;
@@ -330,7 +330,7 @@ static void setBiosJob(const uint8_t *data, uint32_t size, bool askConfirm) {
     }
 
     if (isXBlastOnLPC() || isXenium()) {
-        const XeniumBank *xeniumBank = getXeniumBank(currentFlashBank);
+        const XeniumBank* xeniumBank = getXeniumBank(currentFlashBank);
 
         if (currentFlashBank == FlashBank_OSBank) {
             if (askConfirm == false || ConfirmDialog("Confirm update XBlast OS?", 1) == false) {
@@ -393,9 +393,9 @@ static void setBiosJob(const uint8_t *data, uint32_t size, bool askConfirm) {
 }
 
 // Running from TSOP with a XBlast mod installed. Always ask for confirmation.
-static void setTSOPJob(const uint8_t *data, uint32_t size) {
+static void setTSOPJob(const uint8_t* data, uint32_t size) {
     FlashBank target   = FlashBank_FullTSOPBank;
-    char     *question = "Confirm TSOP (whole)?";
+    char*     question = "Confirm TSOP (whole)?";
 
     if (LPCmodSettings.OSsettings.TSOPcontrol) {
         bool verified;

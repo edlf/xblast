@@ -25,14 +25,14 @@
 #include <stdbool.h>
 
 /* Registers of the controller */
-#define readl(addr)     (*(volatile uint32_t *)(addr))
-#define writel(b, addr) (*(volatile uint32_t *)(addr) = (b))
+#define readl(addr)     (*(volatile uint32_t*)(addr))
+#define writel(b, addr) (*(volatile uint32_t*)(addr) = (b))
 
 /* Everything the controller has to see is written to memory before going on */
 #define wmb() __asm__ __volatile__("" : : : "memory")
 
 /* The controller uses physical addresses: the CPU's without the top bits. */
-static inline uint32_t dma_address(void *ptr) {
+static inline uint32_t dma_address(void* ptr) {
     return (uint32_t)ptr & 0xfffffff;
 }
 
@@ -50,8 +50,8 @@ struct usb_hcd {
     uint32_t           devmap[128 / (8 * sizeof(uint32_t))]; /* Device numbers in use */
 
     struct list_head   dev_list; /* Every device, the root hub included */
-    struct usb_device *root_hub;
-    struct urb        *rh_urb; /* status transfer of the root hub, NULL if none is waiting */
+    struct usb_device* root_hub;
+    struct urb*        rh_urb; /* status transfer of the root hub, NULL if none is waiting */
 };
 
 extern struct usb_hcd usb_hcd;
@@ -71,15 +71,15 @@ extern void usb_hcd_cancel(void);
 extern void usb_poll(void);
 
 /* usb_wait() for the code that manages the controller */
-extern void usb_hcd_wait(int ms, const int *done);
+extern void usb_hcd_wait(int ms, const int* done);
 
 /* Lets some time pass, see BootUSB.c. Returns how many milliseconds. */
 extern int  usb_pause(bool is_long);
 
 /* What's behind usb_submit_urb(), which checks the urb first */
-extern int  usb_hcd_submit_urb(struct urb *urb);
-extern void usb_hcd_giveback_urb(struct urb *urb);
-extern void usb_hcd_endpoint_disable(struct usb_device *udev, int endpoint);
+extern int  usb_hcd_submit_urb(struct urb* urb);
+extern void usb_hcd_giveback_urb(struct urb* urb);
+extern void usb_hcd_endpoint_disable(struct usb_device* udev, int endpoint);
 
 /* The hardware, see ohci-hcd.c */
 extern int  ohci_start(void);
@@ -87,25 +87,25 @@ extern void ohci_stop(void);
 extern void ohci_irq(void);
 extern void ohci_disable(void);
 extern void ohci_finish_unlinks(void);
-extern int  ohci_urb_enqueue(struct urb *urb);
-extern void ohci_urb_dequeue(struct urb *urb);
-extern void ohci_endpoint_disable(struct usb_device *dev, int ep);
-extern int  ohci_hub_status_data(char *buf);
+extern int  ohci_urb_enqueue(struct urb* urb);
+extern void ohci_urb_dequeue(struct urb* urb);
+extern void ohci_endpoint_disable(struct usb_device* dev, int ep);
+extern int  ohci_hub_status_data(char* buf);
 extern int  ohci_hub_control(uint16_t typeReq, uint16_t wValue, uint16_t wIndex,
-                             uint8_t *buf, uint16_t wLength);
+                             uint8_t* buf, uint16_t wLength);
 
 /* -------------------------------------------------------------------------- */
 
 /* Enumeration is only for the hub driver and the root hub */
-extern int  usb_new_device(struct usb_device *dev);
-extern void usb_connect(struct usb_device *dev);
-extern void usb_disconnect(struct usb_device **);
+extern int  usb_new_device(struct usb_device* dev);
+extern void usb_connect(struct usb_device* dev);
+extern void usb_disconnect(struct usb_device**);
 
-extern int  usb_get_configuration(struct usb_device *dev);
-extern void usb_destroy_configuration(struct usb_device *dev);
+extern int  usb_get_configuration(struct usb_device* dev);
+extern void usb_destroy_configuration(struct usb_device* dev);
 
 /* also for the hub driver, to reset a device */
-extern int  usb_set_address(struct usb_device *dev);
+extern int  usb_set_address(struct usb_device* dev);
 
 /* use these only before the device's address has been set */
 #define usb_snddefctrl(dev) ((PIPE_CONTROL << 30))

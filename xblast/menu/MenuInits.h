@@ -15,31 +15,31 @@ void      IconMenuInit(void);
 void      IconMenuFree(void);
 
 // Generated only once. Static entries.
-TEXTMENU *BankSelectMenuInit(void);
-TEXTMENU *DeveloperMenuInit(void);
-TEXTMENU *DiagnosticsMenuInit(void);
-TEXTMENU *DrivesMenuInit(void);
-TEXTMENU *eepromEditMenuDynamic(void);
-TEXTMENU *EepromMenuInit(void);
-TEXTMENU *LCDMenuInit(void);
-TEXTMENU *LEDMenuInit(void);
-TEXTMENU *NetworkMenuInit(void);
-TEXTMENU *ResetMenuInit(void);
-TEXTMENU *TextMenuInit(void);
-TEXTMENU *VideoMenuInit(void);
+TEXTMENU* BankSelectMenuInit(void);
+TEXTMENU* DeveloperMenuInit(void);
+TEXTMENU* DiagnosticsMenuInit(void);
+TEXTMENU* DrivesMenuInit(void);
+TEXTMENU* eepromEditMenuDynamic(void);
+TEXTMENU* EepromMenuInit(void);
+TEXTMENU* LCDMenuInit(void);
+TEXTMENU* LEDMenuInit(void);
+TEXTMENU* NetworkMenuInit(void);
+TEXTMENU* ResetMenuInit(void);
+TEXTMENU* TextMenuInit(void);
+TEXTMENU* VideoMenuInit(void);
 
 // If there's anything to show in BootSettingsMenuDynamic
 bool      hasBootSettings(void);
 
 // Generated on the fly. Must free any alloc on exit.
-void      BootSettingsMenuDynamic(void *unused);
-void      TSOPMenuDynamic(void *unused);
-void      BIOSNamesMenuDynamic(void *unused);
-void      SystemMenuDynamic(void *unused);
-void      UncommittedChangesMenuDynamic(void *unused);
-void      XBlastScriptMenuDynamic(void *unused);
-void      TSOPBankSelectMenuDynamic(void *bank);
-void      BankSelectDynamic(void *bank);
-void      LargeHDDMenuDynamic(void *drive);
+void      BootSettingsMenuDynamic(void* unused);
+void      TSOPMenuDynamic(void* unused);
+void      BIOSNamesMenuDynamic(void* unused);
+void      SystemMenuDynamic(void* unused);
+void      UncommittedChangesMenuDynamic(void* unused);
+void      XBlastScriptMenuDynamic(void* unused);
+void      TSOPBankSelectMenuDynamic(void* bank);
+void      BankSelectDynamic(void* bank);
+void      LargeHDDMenuDynamic(void* drive);
 
 #endif /* MENU_MENUINITS_H_ */

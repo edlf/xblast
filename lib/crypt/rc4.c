@@ -1,6 +1,6 @@
 /*rc4.c */
 #include "rc4.h"
-static void swap_byte(uint8_t *a, uint8_t *b) {
+static void swap_byte(uint8_t* a, uint8_t* b) {
     uint8_t swapByte;
 
     swapByte = *a;
@@ -8,16 +8,17 @@ static void swap_byte(uint8_t *a, uint8_t *b) {
     *b       = swapByte;
 }
 
-void rc4_prepare_key(uint8_t *key_data_ptr, int key_data_len, rc4_key *key) {
+void rc4_prepare_key(uint8_t* key_data_ptr, int key_data_len, rc4_key* key) {
 
     uint8_t  index1;
     uint8_t  index2;
-    uint8_t *state;
+    uint8_t* state;
     int16_t  counter;
 
     state = &key->state[0];
-    for (counter = 0; counter < 256; counter++)
+    for (counter = 0; counter < 256; counter++) {
         state[counter] = counter;
+    }
     key->x = 0;
     key->y = 0;
     index1 = 0;
@@ -30,10 +31,10 @@ void rc4_prepare_key(uint8_t *key_data_ptr, int key_data_len, rc4_key *key) {
     }
 }
 
-void rc4_crypt(uint8_t *buffer_ptr, int buffer_len, rc4_key *key) {
+void rc4_crypt(uint8_t* buffer_ptr, int buffer_len, rc4_key* key) {
     uint8_t  x;
     uint8_t  y;
-    uint8_t *state;
+    uint8_t* state;
     uint8_t  xorIndex;
     int      counter;
 

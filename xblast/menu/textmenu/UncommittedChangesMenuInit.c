@@ -12,7 +12,7 @@
 #include "UncommittedChangesMenuActions.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 
-void UncommittedChangesMenuDynamic(void *nothing) {
+void UncommittedChangesMenuDynamic(void* nothing) {
     do {
         changeReverted = false;
         ResetDrawChildTextMenu(generateMenuEntries());

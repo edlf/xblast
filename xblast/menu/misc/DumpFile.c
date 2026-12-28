@@ -20,19 +20,19 @@
 
 // What's being saved. The menu functions don't have room for it.
 static struct {
-    char          *folder;
-    const char    *name;
-    const uint8_t *data;
+    char*          folder;
+    const char*    name;
+    const uint8_t* data;
     uint32_t       size;
 } dump;
 
-static void setFilename(char *filename, const int number) {
+static void setFilename(char* filename, const int number) {
     sprintf(filename, "%s_%d.bin", dump.name, number);
 }
 
 // These never replace an older dump, it can be the only copy of the original. filename receives the name that was used.
 
-static bool writeToFATX(FATXPartition *partition, int folderCluster, const bool isDefault, char *filename) {
+static bool writeToFATX(FATXPartition* partition, int folderCluster, const bool isDefault, char* filename) {
     FATXFILEINFO fileinfo;
 
     if (isDefault) {
@@ -54,7 +54,7 @@ static bool writeToFATX(FATXPartition *partition, int folderCluster, const bool 
     return false;
 }
 
-static bool writeToFAT(FATVolume *volume, const DirEntry *selected, const bool isDefault, char *filename) {
+static bool writeToFAT(FATVolume* volume, const DirEntry* selected, const bool isDefault, char* filename) {
     DirEntry parent, folder = *selected, file;
 
     if (isDefault && (FATMakeDir(volume, selected, DUMP_FOLDER, &parent) == false || FATMakeDir(volume, &parent, dump.folder, &folder) == false)) {
@@ -73,7 +73,7 @@ static bool writeToFAT(FATVolume *volume, const DirEntry *selected, const bool i
     return false;
 }
 
-static bool saveToFolder(const BrowsedFolder *selected, const bool isDefault) {
+static bool saveToFolder(const BrowsedFolder* selected, const bool isDefault) {
     char       filename[FATX_FILENAME_MAX + 1], defaultFolder[40] = "";
     const bool isRoot = selected->path[strlen(selected->path) - 1] == '\\';
     bool       isWritten;
@@ -98,7 +98,7 @@ static bool saveToFolder(const BrowsedFolder *selected, const bool isDefault) {
     return isWritten; // Or select another folder
 }
 
-void saveDump(char *folder, const char *name, const uint8_t *data, const uint32_t size) {
+void saveDump(char* folder, const char* name, const uint8_t* data, const uint32_t size) {
     char                    defaultText[MENUCAPTIONSIZE + 1];
     const FolderBrowserType browser = {
         .title       = "Save to",

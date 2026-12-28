@@ -6,7 +6,7 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static const char *getLCDTypeText(void) {
+static const char* getLCDTypeText(void) {
     switch (LPCmodSettings.LCDsettings.lcdType) {
     case LCDTYPE_HD44780:
         return "HD44780";
@@ -17,8 +17,8 @@ static const char *getLCDTypeText(void) {
     }
 }
 
-TEXTMENU *LCDMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("LCD settings");
+TEXTMENU* LCDMenuInit(void) {
+    TEXTMENU* menuPtr = newTextMenu("LCD settings");
     char      value[20];
 
     addMenuToggle(menuPtr, "Enable LCD : ", LPCmodSettings.LCDsettings.enable5V, LCDToggleEN5V);

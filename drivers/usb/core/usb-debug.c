@@ -11,7 +11,7 @@
 /*
  * Parse and show the different USB descriptors.
  */
-static void usb_show_device_descriptor(struct usb_device_descriptor *desc) {
+static void usb_show_device_descriptor(struct usb_device_descriptor* desc) {
     if (!desc) {
         usbprintk("Invalid USB device descriptor (NULL POINTER)\n");
         return;
@@ -61,7 +61,7 @@ static void usb_show_device_descriptor(struct usb_device_descriptor *desc) {
     }
 }
 
-static void usb_show_config_descriptor(struct usb_config_descriptor *desc) {
+static void usb_show_config_descriptor(struct usb_config_descriptor* desc) {
     usbprintk("Configuration:");
     usbprintk("  bLength             = %4d%s\n", desc->bLength,
               desc->bLength == USB_DT_CONFIG_SIZE ? "" : " (!!!)");
@@ -74,7 +74,7 @@ static void usb_show_config_descriptor(struct usb_config_descriptor *desc) {
     usbprintk("  bMaxPower            = %4dmA\n", desc->bMaxPower * 2);
 }
 
-static void usb_show_interface_descriptor(struct usb_interface_descriptor *desc) {
+static void usb_show_interface_descriptor(struct usb_interface_descriptor* desc) {
     usbprintk("  Alternate Setting: %2d\n", desc->bAlternateSetting);
     usbprintk("    bLength             = %4d%s\n", desc->bLength,
               desc->bLength == USB_DT_INTERFACE_SIZE ? "" : " (!!!)");
@@ -87,15 +87,15 @@ static void usb_show_interface_descriptor(struct usb_interface_descriptor *desc)
     usbprintk("    iInterface          =   %02x\n", desc->iInterface);
 }
 
-static void usb_show_endpoint_descriptor(struct usb_endpoint_descriptor *desc) {
-    char *LengthCommentString = (desc->bLength ==
+static void usb_show_endpoint_descriptor(struct usb_endpoint_descriptor* desc) {
+    char* LengthCommentString = (desc->bLength ==
                                  USB_DT_ENDPOINT_AUDIO_SIZE)
                                     ? " (Audio)"
                                 : (desc->bLength ==
                                    USB_DT_ENDPOINT_SIZE)
                                     ? ""
                                     : " (!!!)";
-    char *EndpointType[4]     = {"Control", "Isochronous", "Bulk", "Interrupt"};
+    char* EndpointType[4]     = {"Control", "Isochronous", "Bulk", "Interrupt"};
 
     usbprintk("    Endpoint:\n");
     usbprintk("      bLength             = %4d%s\n",
@@ -122,52 +122,59 @@ static void usb_show_endpoint_descriptor(struct usb_endpoint_descriptor *desc) {
     (void)EndpointType;
 }
 
-static void usb_show_endpoint(struct usb_host_endpoint *endpoint) {
+static void usb_show_endpoint(struct usb_host_endpoint* endpoint) {
     usb_show_endpoint_descriptor(&endpoint->desc);
 }
 
-static void usb_show_interface(struct usb_host_interface *altsetting) {
+static void usb_show_interface(struct usb_host_interface* altsetting) {
     int i;
 
     usb_show_interface_descriptor(&altsetting->desc);
 
-    for (i = 0; i < altsetting->desc.bNumEndpoints; i++)
+    for (i = 0; i < altsetting->desc.bNumEndpoints; i++) {
         usb_show_endpoint(altsetting->endpoint + i);
+    }
 }
 
-static void usb_show_config(struct usb_host_config *config) {
+static void usb_show_config(struct usb_host_config* config) {
     int                   i, j;
-    struct usb_interface *ifp;
+    struct usb_interface* ifp;
 
     usb_show_config_descriptor(&config->desc);
     for (i = 0; i < config->desc.bNumInterfaces; i++) {
         ifp = config->interface + i;
 
-        if (!ifp)
+        if (!ifp) {
             break;
+        }
 
         usbprintk("\n  Interface: %d\n", i);
-        for (j = 0; j < ifp->num_altsetting; j++)
+        for (j = 0; j < ifp->num_altsetting; j++) {
             usb_show_interface(ifp->altsetting + j);
+        }
     }
 }
 
-void usb_show_device(struct usb_device *dev) {
+void usb_show_device(struct usb_device* dev) {
     int i;
 
     usb_show_device_descriptor(&dev->descriptor);
-    for (i = 0; i < dev->descriptor.bNumConfigurations; i++)
+    for (i = 0; i < dev->descriptor.bNumConfigurations; i++) {
         usb_show_config(dev->config + i);
+    }
 }
 
-void usb_show_string(struct usb_device *dev, char *id, int index) {
-    char *buf;
+void usb_show_string(struct usb_device* dev, char* id, int index) {
+    char* buf;
 
-    if (!index)
+    if (!index) {
         return;
-    if (!(buf = malloc(256)))
+    }
+    if (!(buf = malloc(256))) {
         return;
-    if (usb_string(dev, index, buf, 256) > 0)
+    }
+    if (usb_string(dev, index, buf, 256) > 0) {
         usbprintk("%s: %s\n", id, buf);
+    }
     free(buf);
 }

@@ -21,8 +21,8 @@
 #include "xblast/modchip/Xenium.h"
 
 
-TEXTMENU *BankSelectMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("Select flash bank");
+TEXTMENU* BankSelectMenuInit(void) {
+    TEXTMENU* menuPtr = newTextMenu("Select flash bank");
 
     if (isXenium()) {
         for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
@@ -43,8 +43,8 @@ TEXTMENU *BankSelectMenuInit(void) {
     return menuPtr;
 }
 
-void TSOPBankSelectMenuDynamic(void *bank) {
-    TEXTMENU *menuPtr = newTextMenu("Select TSOP flash bank");
+void TSOPBankSelectMenuDynamic(void* bank) {
+    TEXTMENU* menuPtr = newTextMenu("Select TSOP flash bank");
 
     addMenuItemWithValue(menuPtr, "TSOP bank0", BankSelectDynamic, FlashBank_SplitTSOP0Bank);
     addMenuItemWithValue(menuPtr, "TSOP bank1", BankSelectDynamic, FlashBank_SplitTSOP1Bank);
@@ -52,9 +52,9 @@ void TSOPBankSelectMenuDynamic(void *bank) {
     ResetDrawChildTextMenu(menuPtr);
 }
 
-void BankSelectDynamic(void *bank) {
-    FlashBank target  = *(FlashBank *)bank;
-    TEXTMENU *menuPtr = newTextMenu("");
+void BankSelectDynamic(void* bank) {
+    FlashBank target  = *(FlashBank*)bank;
+    TEXTMENU* menuPtr = newTextMenu("");
 
     if (TSOPRecoveryMode) {
         if (target == FlashBank_FullTSOPBank) {

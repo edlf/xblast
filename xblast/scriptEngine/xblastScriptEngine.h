@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-void runScript(uint8_t *file, uint32_t fileSize, int paramCount, int *param);
-int  trimScript(uint8_t **file, uint32_t fileSize);
+void runScript(uint8_t* file, uint32_t fileSize, int paramCount, int* param);
+int  trimScript(uint8_t** file, uint32_t fileSize);
 
 #endif // _XBLASTSCRIPTENGINE_H_

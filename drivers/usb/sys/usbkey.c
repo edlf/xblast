@@ -37,7 +37,7 @@
 #define KBD_EVENT_LIFETIME_MS 500
 
 struct usb_kbd_info {
-    struct urb *urb;
+    struct urb* urb;
     uint8_t     keys[KBD_NUM_KEYS]; /* Keys held in the previous report */
     uint8_t     buffer[KBD_BUFFER_LENGTH];
 };
@@ -99,13 +99,13 @@ bool UsbKeyBoardIsKeyHeld(uint8_t key) {
     return false;
 }
 
-static void usb_kbd_set_held_keys(const uint8_t *keys) {
+static void usb_kbd_set_held_keys(const uint8_t* keys) {
     for (int i = 0; i < KBD_NUM_KEYS; i++) {
         held_keys[i] = keys ? keys[i] : 0;
     }
 }
 
-static void usb_kbd_process_report(struct usb_kbd_info *kbd, int length) {
+static void usb_kbd_process_report(struct usb_kbd_info* kbd, int length) {
     uint8_t keys[KBD_NUM_KEYS] = {0};
 
     if (length <= KBD_FIRST_KEY) {
@@ -145,7 +145,7 @@ static void usb_kbd_process_report(struct usb_kbd_info *kbd, int length) {
     usb_kbd_set_held_keys(keys);
 }
 
-static void usb_kbd_irq(struct urb *urb) {
+static void usb_kbd_irq(struct urb* urb) {
     switch (urb->status) {
     case 0:
         usb_kbd_process_report(urb->context, urb->actual_length);
@@ -163,16 +163,16 @@ static void usb_kbd_irq(struct urb *urb) {
     usb_submit_int_urb(urb);
 }
 
-static int usb_kbd_set_request(struct usb_device *udev, uint8_t request, uint16_t value, int ifnum) {
+static int usb_kbd_set_request(struct usb_device* udev, uint8_t request, uint16_t value, int ifnum) {
     return usb_control_msg(udev, usb_sndctrlpipe(udev, 0), request,
                            USB_TYPE_CLASS | USB_RECIP_INTERFACE, value, ifnum, NULL, 0, 1000);
 }
 
-static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id *id) {
-    struct usb_device              *udev    = interface_to_usbdev(intf);
-    struct usb_host_interface      *setting = intf->altsetting;
-    struct usb_endpoint_descriptor *ep_irq_in;
-    struct usb_kbd_info            *usbk;
+static int usb_kbd_probe(struct usb_interface* intf, const struct usb_device_id* id) {
+    struct usb_device*              udev    = interface_to_usbdev(intf);
+    struct usb_host_interface*      setting = intf->altsetting;
+    struct usb_endpoint_descriptor* ep_irq_in;
+    struct usb_kbd_info*            usbk;
     uint32_t                        pipe;
     int                             length;
 
@@ -221,8 +221,8 @@ static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id 
 }
 
 
-static void usb_kbd_disconnect(struct usb_interface *intf) {
-    struct usb_kbd_info *usbk = usb_get_intfdata(intf);
+static void usb_kbd_disconnect(struct usb_interface* intf) {
+    struct usb_kbd_info* usbk = usb_get_intfdata(intf);
 
     usbprintk("Keyboard disconnected\n ");
     if (!usbk) {

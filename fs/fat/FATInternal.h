@@ -39,19 +39,19 @@ typedef struct {
 } FATEntrySet;
 
 // BootFAT.c
-bool     fatIsCluster(const FATVolume *volume, const uint32_t cluster);
-bool     fatGetNextCluster(FATVolume *volume, const uint32_t cluster, uint32_t *next);
-uint64_t fatClusterAddress(const FATVolume *volume, const uint32_t cluster);
+bool     fatIsCluster(const FATVolume* volume, const uint32_t cluster);
+bool     fatGetNextCluster(FATVolume* volume, const uint32_t cluster, uint32_t* next);
+uint64_t fatClusterAddress(const FATVolume* volume, const uint32_t cluster);
 
 // FATFolder.c
-bool     fatSearchFolder(FATVolume *volume, const DirEntry *folder, const char *name, const uint32_t needed, FATSearch *search);
-bool     fatFindEntrySet(FATVolume *volume, const DirEntry *folder, const DirEntry *file, FATEntrySet *set);
-bool     fatRemoveEntrySet(FATVolume *volume, const FATEntrySet *set);
-bool     fatIsEmptyFolder(FATVolume *volume, const DirEntry *folder); // False if it can't be read
-bool     fatFindBitmap(FATVolume *volume, uint32_t *firstCluster, uint64_t *size);
-uint32_t fatCountEntries(const FATVolume *volume, const char *name); // 0 if the name can't be used
-void     fatMakeEntries(const FATVolume *volume, const char *name, const uint32_t tail, const DirEntry *file, uint8_t *entries);
-void     fatMakeDotEntries(const FATVolume *volume, const DirEntry *parent, const uint32_t cluster, uint8_t *entries);
-bool     fatStoreEntries(FATVolume *volume, const FATSearch *search, const uint8_t *entries, const uint32_t count);
+bool     fatSearchFolder(FATVolume* volume, const DirEntry* folder, const char* name, const uint32_t needed, FATSearch* search);
+bool     fatFindEntrySet(FATVolume* volume, const DirEntry* folder, const DirEntry* file, FATEntrySet* set);
+bool     fatRemoveEntrySet(FATVolume* volume, const FATEntrySet* set);
+bool     fatIsEmptyFolder(FATVolume* volume, const DirEntry* folder); // False if it can't be read
+bool     fatFindBitmap(FATVolume* volume, uint32_t* firstCluster, uint64_t* size);
+uint32_t fatCountEntries(const FATVolume* volume, const char* name); // 0 if the name can't be used
+void     fatMakeEntries(const FATVolume* volume, const char* name, const uint32_t tail, const DirEntry* file, uint8_t* entries);
+void     fatMakeDotEntries(const FATVolume* volume, const DirEntry* parent, const uint32_t cluster, uint8_t* entries);
+bool     fatStoreEntries(FATVolume* volume, const FATSearch* search, const uint8_t* entries, const uint32_t count);
 
 #endif // _FATInternal_H_

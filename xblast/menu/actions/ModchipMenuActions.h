@@ -13,22 +13,22 @@
 
 #define BIOSNAMEMAXLENGTH 20
 
-void decrementActiveBank(void *itemStr);
-void incrementActiveBank(void *itemStr);
+void decrementActiveBank(void* itemStr);
+void incrementActiveBank(void* itemStr);
 
-void decrementAltBank(void *itemStr);
-void incrementAltBank(void *itemStr);
+void decrementAltBank(void* itemStr);
+void incrementAltBank(void* itemStr);
 
-void decrementbootTimeout(void *itemStr);
-void incrementbootTimeout(void *itemStr);
+void decrementbootTimeout(void* itemStr);
+void incrementbootTimeout(void* itemStr);
 
-void toggleQuickboot(void *itemStr);
+void toggleQuickboot(void* itemStr);
 
-void resetSettings(void *ignored);
+void resetSettings(void* ignored);
 
-void editBIOSName(void *bankID);
+void editBIOSName(void* bankID);
 
-void toggleTSOPcontrol(void *itemStr);
-void toggleTSOPhide(void *itemStr);
+void toggleTSOPcontrol(void* itemStr);
+void toggleTSOPhide(void* itemStr);
 
 #endif

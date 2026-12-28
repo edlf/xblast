@@ -21,14 +21,14 @@ enum {
 };
 
 int     WriteToSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, const uint32_t Data_to_smbus);
-int     ReadfromSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, uint32_t *Data_to_smbus);
+int     ReadfromSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, uint32_t* Data_to_smbus);
 int     I2CTransmitByteGetReturn(const uint8_t bPicAddressI2cFormat, const uint8_t bDataToWrite);
 int     I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
 int     I2CWriteBytetoRegister(const uint8_t bPicAddressI2cFormat, const uint8_t bRegister, const uint8_t wDataToWrite);
 
 int     I2cSetFrontpanelLed(uint8_t b);
-bool    I2CGetBoardTemperature(int *temperature);
-bool    I2CGetCPUTemperature(int *temperature);
+bool    I2CGetBoardTemperature(int* temperature);
+bool    I2CGetCPUTemperature(int* temperature);
 void    I2CRebootQuick(void);
 void    I2CRebootSlow(void);
 void    I2CPowerOff(void);

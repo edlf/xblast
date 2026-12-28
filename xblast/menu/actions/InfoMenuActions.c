@@ -19,13 +19,13 @@
 #include "xblast/HardwareIdentifier.h"
 #include <stddef.h>
 
-static void printInfoLabel(const char *label) {
+static void printInfoLabel(const char* label) {
     VIDEO_ATTR = 0xffc8c8c8;
     printk("\n           %s: ", label);
     VIDEO_ATTR = 0xffc8c800;
 }
 
-static void printTemperature(const char *label, bool isRead, int temperature) {
+static void printTemperature(const char* label, bool isRead, int temperature) {
     printInfoLabel(label);
     if (isRead) {
         printk("%d°C / %d°F", temperature, (int)(((9.0 / 5.0) * temperature) + 32.0));
@@ -34,7 +34,7 @@ static void printTemperature(const char *label, bool isRead, int temperature) {
     }
 }
 
-void ShowInfo(void *whatever) {
+void ShowInfo(void* whatever) {
     uint32_t smcChar;
     int      temperature = 0;
     bool     isRead;
@@ -75,7 +75,7 @@ void ShowInfo(void *whatever) {
     printk("%s", AvCableName());
 
     printInfoLabel("Video Mode");
-    printk("%s", getVideoStandardText(*((EEPROM_VideoStandard *)&eeprom.VideoStandard)));
+    printk("%s", getVideoStandardText(*((EEPROM_VideoStandard*)&eeprom.VideoStandard)));
     printk("\n");
 
     isRead = I2CGetCPUTemperature(&temperature);

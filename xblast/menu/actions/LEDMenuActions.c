@@ -14,7 +14,7 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stddef.h>
 
-static void setLEDColor(char *pattern, uint8_t color) {
+static void setLEDColor(char* pattern, uint8_t color) {
     setLED(pattern);
     if (isXenium()) {
         Xenium_setLED(color);
@@ -22,40 +22,41 @@ static void setLEDColor(char *pattern, uint8_t color) {
     LPCmodSettings.OSsettings.LEDColor = color;
 }
 
-void LEDGreen(void *whatever) {
+void LEDGreen(void* whatever) {
     setLEDColor("gggg", LED_GREEN);
 }
 
-void LEDRed(void *whatever) {
+void LEDRed(void* whatever) {
     setLEDColor("rrrr", LED_RED);
 }
 
-void LEDOrange(void *whatever) {
+void LEDOrange(void* whatever) {
     setLEDColor("oooo", LED_ORANGE);
 }
 
-void LEDCycle(void *whatever) {
+void LEDCycle(void* whatever) {
     setLEDColor("rgog", LED_CYCLE);
 }
 
-void LEDOff(void *whatever) {
+void LEDOff(void* whatever) {
     setLEDColor("xxxx", LED_OFF);
 }
 
-void LEDFirstBoot(void *whatever) {
+void LEDFirstBoot(void* whatever) {
     setLED("roro");
     LPCmodSettings.OSsettings.LEDColor = LED_GREEN; // Just in case
 }
 
 void initialSetLED(uint8_t ledChoice) {
-    if (ledChoice == LED_RED)
+    if (ledChoice == LED_RED) {
         LEDRed(NULL);
-    else if (ledChoice == LED_ORANGE)
+    } else if (ledChoice == LED_ORANGE) {
         LEDOrange(NULL);
-    else if (ledChoice == LED_CYCLE)
+    } else if (ledChoice == LED_CYCLE) {
         LEDCycle(NULL);
-    else if (ledChoice == LED_OFF)
+    } else if (ledChoice == LED_OFF) {
         LEDOff(NULL);
-    else
+    } else {
         LEDGreen(NULL);
+    }
 }

@@ -33,11 +33,12 @@
 #define DEBUG_MODE 1
 #endif
 
-extern void printTextSPI(const char *functionName, char *buffer, ...);
+extern void printTextSPI(const char* functionName, char* buffer, ...);
 #define debugSPIPrint(activate, ...)               \
     do {                                           \
-        if (activate)                              \
+        if (activate) {                            \
             printTextSPI(__func__, ##__VA_ARGS__); \
+        }                                          \
     } while (0)
 #define lwipSPIPrint(...)                      \
     do {                                       \

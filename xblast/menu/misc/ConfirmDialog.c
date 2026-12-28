@@ -19,7 +19,7 @@
 #define ComparebufSize 100
 char bypassConfirmDialog[ComparebufSize]; // Arbitrary length
 
-bool ConfirmDialog(char *string, bool critical) {
+bool ConfirmDialog(char* string, bool critical) {
     uint32_t yPos         = 120;
     uint32_t stringLength = strlen(string);
     bool     result       = true; // True = cancel.

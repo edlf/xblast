@@ -12,36 +12,36 @@
 #include "TextMenu.h"
 #include <stdbool.h>
 
-void saveEEPromToFlash(void *ignored);
-void restoreEEPromFromFlash(void *ignored);
+void saveEEPromToFlash(void* ignored);
+void restoreEEPromFromFlash(void* ignored);
 #ifdef DEV_FEATURES
-void eraseEEPromFromFlash(void *ignored);
+void eraseEEPromFromFlash(void* ignored);
 #endif
-void dumpEEPROM(void *ignored);
-void warningDisplayEepromEditMenu(void *ignored);
-void wipeEEPromUserSettings(void *ignored);
+void dumpEEPROM(void* ignored);
+void warningDisplayEepromEditMenu(void* ignored);
+void wipeEEPromUserSettings(void* ignored);
 
 // void TSOPRecoveryReboot(void *ignored);
 
 #ifdef DEV_FEATURES
-void saveXBlastcfg(void *ignored);
+void saveXBlastcfg(void* ignored);
 #endif
-void                 loadXBlastcfg(void *ignored);
+void                 loadXBlastcfg(void* ignored);
 
-const char          *getForcedBankText(void);
-void                 prevA19controlModBootValue(void *itemPtr);
-void                 nextA19controlModBootValue(void *itemPtr);
+const char*          getForcedBankText(void);
+void                 prevA19controlModBootValue(void* itemPtr);
+void                 nextA19controlModBootValue(void* itemPtr);
 
-bool                 replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr);
+bool                 replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr);
 
 extern bool          systemSettingsReplaced;
 
-extern TEXTMENUITEM *saveEEPROMPtr;
-extern TEXTMENUITEM *restoreEEPROMPtr;
-extern TEXTMENUITEM *editEEPROMPtr;
+extern TEXTMENUITEM* saveEEPROMPtr;
+extern TEXTMENUITEM* restoreEEPROMPtr;
+extern TEXTMENUITEM* editEEPROMPtr;
 
 #ifdef DEV_FEATURES
-extern TEXTMENUITEM *eraseEEPROMPtr;
+extern TEXTMENUITEM* eraseEEPROMPtr;
 #endif
 
 #endif

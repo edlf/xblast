@@ -145,10 +145,10 @@ void BootAGPBUSInitialization(void) {
 }
 
 void BootDetectMemorySize(void) {
-    uint8_t *fillstring;
-    void    *membasetop        = (void *)((64 * 1024 * 1024));
-    void    *membaselow        = (void *)((0));
-    void    *membase_256MBtest = (void *)((128 * 1024 * 1024));
+    uint8_t* fillstring;
+    void*    membasetop        = (void*)((64 * 1024 * 1024));
+    void*    membaselow        = (void*)((0));
+    void*    membase_256MBtest = (void*)((128 * 1024 * 1024));
 
     PciWriteDword(BUS_0, DEV_0, FUNC_0, 0x84, 0xFFFFFFF); // 256 MB
 

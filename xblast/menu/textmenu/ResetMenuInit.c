@@ -11,8 +11,8 @@
 #include "ResetMenuActions.h"
 #include <stddef.h>
 
-TEXTMENU *ResetMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("Power Menu");
+TEXTMENU* ResetMenuInit(void) {
+    TEXTMENU* menuPtr = newTextMenu("Power Menu");
 
     addMenuItem(menuPtr, "Reboot", SlowReboot, NULL);
 #ifdef DEV_FEATURES

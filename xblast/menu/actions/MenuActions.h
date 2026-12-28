@@ -13,17 +13,17 @@
 #include <stdint.h>
 
 // For the icon->text menu jump
-void AdvancedMenu(void *menu);
+void AdvancedMenu(void* menu);
 
 // Used to display child menus
-void DrawChildTextMenu(void *menu);
-void ResetDrawChildTextMenu(TEXTMENU *menu);
+void DrawChildTextMenu(void* menu);
+void ResetDrawChildTextMenu(TEXTMENU* menu);
 void DrawLargeHDDTextMenu(uint8_t drive);
 
 // Also frees the menus added with addChildMenu()
-void freeTextMenuAllocMem(TEXTMENU *menu);
+void freeTextMenuAllocMem(TEXTMENU* menu);
 
-void UiHeader(char *title);
+void UiHeader(char* title);
 void UIFooter(void);
 
 #endif

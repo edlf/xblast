@@ -1058,8 +1058,6 @@ static const uint32_t microcode_updates[] = {
     0x218e4005,
     0xca054e3d,
     0xc1a3c3ec,
-
-
 };
 
 
@@ -1067,7 +1065,7 @@ void display_cpuid_update_microcode(void) {
     uint32_t          eax, ebx, ecx, edx;
     uint32_t          pf, sig, val[2];
     uint32_t          x86_model, x86_family, i;
-    struct microcode *m;
+    struct microcode* m;
     /* cpuid sets msr 0x8B iff a microcode update has been loaded. */
     wrmsr(0x8B, 0, 0);
     cpuid(1, &eax, &ebx, &ecx, &edx);
@@ -1083,7 +1081,7 @@ void display_cpuid_update_microcode(void) {
     }
 
 
-    m = (struct microcode *)microcode_updates;
+    m = (struct microcode*)microcode_updates;
 
     // We have 2 microocde Tables
     for (i = 0; i < 2; i++) {

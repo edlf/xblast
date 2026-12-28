@@ -33,8 +33,9 @@
 /* It failed. usb_poll() does the rest. */
 void ohci_disable(void) {
     ohci.disabled = 1;
-    if (usb_hcd_is_running())
+    if (usb_hcd_is_running()) {
         usb_hcd.state = USB_HCD_DEAD;
+    }
 }
 
 // Used by the next ones
@@ -48,24 +49,26 @@ void ohci_disable(void) {
 /*
  * queue up an urb for anything except the root hub
  */
-int ohci_urb_enqueue(struct urb *urb) {
-    struct ed  *ed;
-    urb_priv_t *urb_priv;
+int ohci_urb_enqueue(struct urb* urb) {
+    struct ed*  ed;
+    urb_priv_t* urb_priv;
     uint32_t    pipe = urb->pipe;
     int         i, size = 0;
     int         retval = 0;
 
 
     /* every endpoint has a ed, locate and maybe (re)initialize it */
-    if (!(ed = ed_get(urb->dev, pipe, urb->interval)))
+    if (!(ed = ed_get(urb->dev, pipe, urb->interval))) {
         return -ENOMEM;
+    }
 
     /* for the private part of the URB we need the number of TDs (size) */
     switch (ed->type) {
     case PIPE_CONTROL:
         /* td_submit_urb() doesn't yet handle these */
-        if (urb->transfer_buffer_length > 4096)
+        if (urb->transfer_buffer_length > 4096) {
             return -EMSGSIZE;
+        }
 
         /* 1 TD for setup, 1 for ACK, plus ... */
         size = 2;
@@ -76,19 +79,22 @@ int ohci_urb_enqueue(struct urb *urb) {
         /* one TD for every 4096 Bytes (can be upto 8K) */
         size += urb->transfer_buffer_length / 4096;
         /* ... and for any remaining bytes ... */
-        if ((urb->transfer_buffer_length % 4096) != 0)
+        if ((urb->transfer_buffer_length % 4096) != 0) {
             size++;
+        }
         /* ... and an empty transfer needs one too */
-        if (size == 0)
+        if (size == 0) {
             size++;
+        }
         break;
     }
 
     /* allocate the private part of the URB */
-    urb_priv = malloc(sizeof(urb_priv_t) + size * sizeof(struct td *));
-    if (!urb_priv)
+    urb_priv = malloc(sizeof(urb_priv_t) + size * sizeof(struct td*));
+    if (!urb_priv) {
         return -ENOMEM;
-    memset(urb_priv, 0, sizeof(urb_priv_t) + size * sizeof(struct td *));
+    }
+    memset(urb_priv, 0, sizeof(urb_priv_t) + size * sizeof(struct td*));
 
     /* fill the private part of the URB */
     urb_priv->length = size;
@@ -113,8 +119,9 @@ int ohci_urb_enqueue(struct urb *urb) {
     /* schedule the ed if needed */
     if (ed->state == ED_IDLE) {
         retval = ed_schedule(ed);
-        if (retval < 0)
+        if (retval < 0) {
             goto fail;
+        }
     }
 
     /* fill the TDs and link them to the ed; and
@@ -125,8 +132,9 @@ int ohci_urb_enqueue(struct urb *urb) {
     td_submit_urb(urb);
 
 fail:
-    if (retval)
+    if (retval) {
         urb_free_priv(urb_priv);
+    }
     return retval;
 }
 
@@ -136,9 +144,9 @@ fail:
  * asynchronously, and we might be dealing with an urb that's
  * partially transferred, or an ED with other urbs being unlinked.
  */
-void ohci_urb_dequeue(struct urb *urb) {
+void ohci_urb_dequeue(struct urb* urb) {
     if (!ohci.disabled) {
-        urb_priv_t *urb_priv;
+        urb_priv_t* urb_priv;
 
         /* Unless an IRQ completed the unlink while it was being
          * handed to us, flag it for unlink and giveback, and force
@@ -147,8 +155,9 @@ void ohci_urb_dequeue(struct urb *urb) {
         urb_priv = urb->hcpriv;
         if (urb_priv) {
             urb_priv->state = URB_DEL;
-            if (urb_priv->ed->state == ED_OPER)
+            if (urb_priv->ed->state == ED_OPER) {
                 start_urb_unlink(urb_priv->ed);
+            }
         }
     } else {
         /*
@@ -166,22 +175,24 @@ void ohci_urb_dequeue(struct urb *urb) {
  * including ED memory, dummy TD, and bulk/intr data toggle
  */
 
-void ohci_endpoint_disable(struct usb_device *dev, int ep) {
+void ohci_endpoint_disable(struct usb_device* dev, int ep) {
     int        epnum  = ep & USB_ENDPOINT_NUMBER_MASK;
     int        waited = 0;
-    struct ed *ed;
+    struct ed* ed;
 
     /* ASSERT:  any requests/urbs are being unlinked */
     /* ASSERT:  nobody can be submitting urbs for this any more */
 
     epnum <<= 1;
-    if (epnum != 0 && !(ep & USB_DIR_IN))
+    if (epnum != 0 && !(ep & USB_DIR_IN)) {
         epnum |= 1;
+    }
 
 rescan:
     ed = dev->ep[epnum];
-    if (!ed)
+    if (!ed) {
         return;
+    }
 
     if (!usb_hcd_is_running() || ohci.disabled) {
         ed->state = ED_IDLE;
@@ -190,16 +201,18 @@ rescan:
     }
     switch (ed->state) {
     case ED_UNLINK: /* wait for hw to finish? */
-        if (++waited == USB_HCD_UNLINK_TIMEOUT)
+        if (++waited == USB_HCD_UNLINK_TIMEOUT) {
             ohci_disable();
+        }
         usb_hcd_wait(1, NULL);
         goto rescan;
     case ED_IDLE: /* fully unlinked */
         if (list_empty(&ed->td_list)) {
             /* It may have left the schedule just now. The controller can go on
              * from there until the next frame. */
-            if (!ohci.disabled)
+            if (!ohci.disabled) {
                 usb_hcd_wait(2, NULL);
+            }
             td_free(ed->dummy);
             ed_free(ed);
             break;
@@ -290,7 +303,7 @@ static int hc_reset(void) {
  */
 static int hc_start(void) {
     uint32_t           mask, tmp;
-    struct usb_device *udev;
+    struct usb_device* udev;
 
     ohci.disabled = 1;
 
@@ -405,10 +418,12 @@ void ohci_irq(void) {
     /* handle any pending URB/ED unlinks, leaving INTR_SF enabled
      * when there's still unlinking to be done (next frame).
      */
-    if (ohci.ed_rm_list)
+    if (ohci.ed_rm_list) {
         ohci_finish_unlinks();
-    if ((ints & OHCI_INTR_SF) != 0 && !ohci.ed_rm_list)
+    }
+    if ((ints & OHCI_INTR_SF) != 0 && !ohci.ed_rm_list) {
         writel(OHCI_INTR_SF, &OHCI_REGS->intrdisable);
+    }
 
     writel(ints, &OHCI_REGS->intrstatus);
     writel(OHCI_INTR_MIE, &OHCI_REGS->intrenable);
@@ -425,8 +440,9 @@ void ohci_stop(void) {
              ohci.disabled ? " (disabled)" : "");
     ohci_dump(1);
 
-    if (!ohci.disabled)
+    if (!ohci.disabled) {
         hc_reset();
+    }
 
     // Disable all interrupts
     writel(OHCI_INTR_MIE, &OHCI_REGS->intrdisable);

@@ -38,7 +38,7 @@ static void startLCD(int count, int length) {
     lostCount = 0;
 }
 
-static bool prints(bool centered, const char *text, const char *expected) {
+static bool prints(bool centered, const char* text, const char* expected) {
     memset(lines, 0, sizeof(lines));
     xLCD.PrintLine(1, centered, text);
     return strcmp(lines[1], expected) == 0 && lines[0][0] == '\0' && lines[2][0] == '\0' && lostCount == 0;
@@ -87,7 +87,7 @@ static void testMenuEntry(void) {
 }
 
 void testLcd(void) {
-    static char *const texts[4] = {"First", "Second", "Third", "Fourth"};
+    static char* const texts[4] = {"First", "Second", "Third", "Fourth"};
 
     startTest("LCD: number of lines");
     for (int count = 1; count <= 4; count++) {

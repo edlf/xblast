@@ -12,14 +12,14 @@
 #include "xblast/menu/misc/OnScreenKeyboard.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static bool editIPfield(uint8_t *addr);
+static bool editIPfield(uint8_t* addr);
 
-void        toggleUseDHCP(void *itemStr) {
+void        toggleUseDHCP(void* itemStr) {
     (LPCmodSettings.OSsettings.useDHCP) = (LPCmodSettings.OSsettings.useDHCP) ? 0 : 1;
     setMenuToggleText(itemStr, LPCmodSettings.OSsettings.useDHCP);
 }
 
-void editStaticIP(void *itemStr) {
+void editStaticIP(void* itemStr) {
     if (editIPfield(LPCmodSettings.OSsettings.staticIP)) {
         sprintf(itemStr, "%u.%u.%u.%u",
                 LPCmodSettings.OSsettings.staticIP[0],
@@ -29,7 +29,7 @@ void editStaticIP(void *itemStr) {
     }
 }
 
-void editStaticMask(void *itemStr) {
+void editStaticMask(void* itemStr) {
     if (editIPfield(LPCmodSettings.OSsettings.staticMask)) {
         sprintf(itemStr, "%u.%u.%u.%u",
                 LPCmodSettings.OSsettings.staticMask[0],
@@ -39,7 +39,7 @@ void editStaticMask(void *itemStr) {
     }
 }
 
-void editStaticGateway(void *itemStr) {
+void editStaticGateway(void* itemStr) {
     if (editIPfield(LPCmodSettings.OSsettings.staticGateway)) {
         sprintf(itemStr, "%u.%u.%u.%u",
                 LPCmodSettings.OSsettings.staticGateway[0],
@@ -49,7 +49,7 @@ void editStaticGateway(void *itemStr) {
     }
 }
 
-void editStaticDNS1(void *itemStr) {
+void editStaticDNS1(void* itemStr) {
     if (editIPfield(LPCmodSettings.OSsettings.staticDNS1)) {
         sprintf(itemStr, "%u.%u.%u.%u",
                 LPCmodSettings.OSsettings.staticDNS1[0],
@@ -59,7 +59,7 @@ void editStaticDNS1(void *itemStr) {
     }
 }
 
-void editStaticDNS2(void *itemStr) {
+void editStaticDNS2(void* itemStr) {
     if (editIPfield(LPCmodSettings.OSsettings.staticDNS2)) {
         sprintf(itemStr, "%u.%u.%u.%u",
                 LPCmodSettings.OSsettings.staticDNS2[0],
@@ -69,7 +69,7 @@ void editStaticDNS2(void *itemStr) {
     }
 }
 
-static bool editIPfield(uint8_t *addr) {
+static bool editIPfield(uint8_t* addr) {
     char tempStringIP[16]; //+1 for terminating character
     bool result = false;
 
@@ -80,17 +80,18 @@ static bool editIPfield(uint8_t *addr) {
     return result;
 }
 
-uint16_t myAtoi(char *str) {
+uint16_t myAtoi(char* str) {
     uint8_t  i;
     uint16_t res = 0;
 
-    for (i = 0; str[i] != '\0' && str[i] != '.'; ++i) // Will stop converting if it hit a '.' or the end of the string.
+    for (i = 0; str[i] != '\0' && str[i] != '.'; ++i) { // Will stop converting if it hit a '.' or the end of the string.
         res = res * 10 + str[i] - '0';
+    }
 
     return res;
 }
 
-bool assertCorrectIPString(uint8_t *out, char *in) {
+bool assertCorrectIPString(uint8_t* out, char* in) {
     uint8_t byteOffset = 0, cursorPos = 0, tempAddr[4], countDots = 0, lastDotPos;
     bool    result = false; // Assume not OK.
     while (in[cursorPos] != '\0') {
@@ -98,9 +99,9 @@ bool assertCorrectIPString(uint8_t *out, char *in) {
             return false;
         }
 
-        if (cursorPos == 0 && in[cursorPos] != '.') // First byte doesn't have a '.' in before.
+        if (cursorPos == 0 && in[cursorPos] != '.') { // First byte doesn't have a '.' in before.
             tempAddr[byteOffset++] = (uint8_t)myAtoi(in);
-        else if (in[cursorPos] == '.' && in[cursorPos + 1] != '.' && in[cursorPos + 1] != '\0') { // Others do.
+        } else if (in[cursorPos] == '.' && in[cursorPos + 1] != '.' && in[cursorPos + 1] != '\0') { // Others do.
             tempAddr[byteOffset++] = (uint8_t)myAtoi(&in[cursorPos + 1]);
             countDots += 1;
             lastDotPos = cursorPos;
@@ -113,7 +114,8 @@ bool assertCorrectIPString(uint8_t *out, char *in) {
         out[2] = tempAddr[2];
         out[3] = tempAddr[3];
         result = true;
-    } else
+    } else {
         result = false;
+    }
     return result;
 }

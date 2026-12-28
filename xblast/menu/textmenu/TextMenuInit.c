@@ -15,8 +15,8 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 
-TEXTMENU *TextMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("XBlast Mod settings");
+TEXTMENU* TextMenuInit(void) {
+    TEXTMENU* menuPtr = newTextMenu("XBlast Mod settings");
 
     if (hasBootSettings()) {
         addMenuItem(menuPtr, "Boot settings", BootSettingsMenuDynamic, NULL);

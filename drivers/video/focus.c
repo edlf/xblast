@@ -26,7 +26,7 @@ typedef struct _focus_pll_settings {
     int     tv_vtotal;
 } focus_pll_settings;
 
-static int           focus_calc_pll_settings(focus_pll_settings *settings, uint8_t *regs);
+static int           focus_calc_pll_settings(focus_pll_settings* settings, uint8_t* regs);
 
 static const uint8_t focus_defaults[0xc4] =
     {
@@ -59,12 +59,12 @@ static const uint8_t focus_defaults[0xc4] =
 int focus_calc_hdtv_mode(
     xbox_hdtv_mode hdtv_mode,
     uint8_t        pll_int,
-    void         **encoder_regs) {
-    uint8_t *regs;
+    void**         encoder_regs) {
+    uint8_t* regs;
 
     // This can be reduced
-    *encoder_regs = (void *)malloc(256 * sizeof(char));
-    regs          = (uint8_t *)*encoder_regs;
+    *encoder_regs = (void*)malloc(256 * sizeof(char));
+    regs          = (uint8_t*)*encoder_regs;
     memcpy(regs, focus_defaults, sizeof(focus_defaults));
     /* Uncomment for HDTV 480p colour bars */
     // regs[0x0d]|=0x02;
@@ -192,18 +192,18 @@ int focus_calc_hdtv_mode(
     return 1;
 }
 
-int focus_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
+int focus_calc_mode(xbox_video_mode* mode, struct riva_regs* riva_out) {
     uint8_t            b;
 
-    uint8_t           *regs;
+    uint8_t*           regs;
     int                tv_htotal, tv_vtotal, tv_vactive, tv_hactive;
     int                vga_htotal, vga_vtotal;
     int                vsc, hsc;
     int32_t            dotclock;
     focus_pll_settings pll_settings;
 
-    riva_out->encoder_regs = (void *)malloc(256 * sizeof(char));
-    regs                   = (uint8_t *)riva_out->encoder_regs;
+    riva_out->encoder_regs = (void*)malloc(256 * sizeof(char));
+    regs                   = (uint8_t*)riva_out->encoder_regs;
 
     memcpy(regs, focus_defaults, sizeof(focus_defaults));
 
@@ -351,7 +351,7 @@ int focus_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
     return 1;
 }
 
-static int focus_calc_pll_settings(focus_pll_settings *settings, uint8_t *regs) {
+static int focus_calc_pll_settings(focus_pll_settings* settings, uint8_t* regs) {
     int     m, n;
     int32_t dotclock = (*settings).dotclock;
     int     pll_multiplier;

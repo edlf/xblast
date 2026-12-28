@@ -300,7 +300,7 @@ static const uint8_t mixed[] = {
 };
 
 static const struct {
-    const uint8_t *data;
+    const uint8_t* data;
     uint32_t       size;
     uint32_t       unpackedSize;
 } files[] = {
@@ -316,9 +316,9 @@ static uint8_t getByte(uint32_t i) {
 }
 
 // Everything is allocated with its exact size, to find what reads or writes outside
-static uint32_t unpackCopy(const uint8_t *data, uint32_t size, uint32_t damagedBit, uint32_t outMax, bool *isRight) {
-    uint8_t *const in  = malloc(size + 1);
-    uint8_t *const out = malloc(outMax + 1);
+static uint32_t unpackCopy(const uint8_t* data, uint32_t size, uint32_t damagedBit, uint32_t outMax, bool* isRight) {
+    uint8_t* const in  = malloc(size + 1);
+    uint8_t* const out = malloc(outMax + 1);
     uint32_t       result;
 
     memcpy(&in[1], data, size); // Not aligned

@@ -17,23 +17,23 @@
 
 // Hooks to run the engine against simulated faulty RAM
 #ifndef RAMTEST_READ
-#define RAMTEST_READ(address)         (*(volatile uint32_t *)(address))
-#define RAMTEST_WRITE(address, value) (*(volatile uint32_t *)(address) = (value))
+#define RAMTEST_READ(address)         (*(volatile uint32_t*)(address))
+#define RAMTEST_WRITE(address, value) (*(volatile uint32_t*)(address) = (value))
 #define RAMTEST_FLUSH_CACHE()         asm volatile("wbinvd" : : : "memory")
 #endif
 
 typedef struct {
-    const RamRange *ranges;
+    const RamRange* ranges;
     uint32_t        rangeCount;
     uint32_t        chips;
-    RamTestResult  *result;
+    RamTestResult*  result;
     uint32_t        step;
     uint32_t        done;
     uint32_t        total;
 } RamTestRun;
 
-static void recordFault(RamTestResult *result, uint32_t address, uint32_t expected, uint32_t actual) {
-    uint32_t *chipErrors = &result->chipErrors[(address / RAMTEST_SEGMENT_SIZE) % RAMTEST_SEGMENTS][(address >> 4) % RAMTEST_CHIPS];
+static void recordFault(RamTestResult* result, uint32_t address, uint32_t expected, uint32_t actual) {
+    uint32_t* chipErrors = &result->chipErrors[(address / RAMTEST_SEGMENT_SIZE) % RAMTEST_SEGMENTS][(address >> 4) % RAMTEST_CHIPS];
 
     if (result->errors != UINT32_MAX) {
         result->errors++;
@@ -42,7 +42,7 @@ static void recordFault(RamTestResult *result, uint32_t address, uint32_t expect
         (*chipErrors)++;
     }
     if (result->faultCount < RAMTEST_LOG_SIZE) {
-        RamFault *fault = &result->faults[result->faultCount];
+        RamFault* fault = &result->faults[result->faultCount];
         for (uint32_t i = 0; i < result->faultCount; i++) {
             if (result->faults[i].address == address) {
                 return; // A bad cell fails many times, once is enough in the log
@@ -55,27 +55,27 @@ static void recordFault(RamTestResult *result, uint32_t address, uint32_t expect
     }
 }
 
-static bool isSkipped(const RamTestRun *run, uint32_t address) {
+static bool isSkipped(const RamTestRun* run, uint32_t address) {
     return (run->chips & (1 << ((address >> 4) % RAMTEST_CHIPS))) == 0;
 }
 
-static bool chunkDone(RamTestRun *run) {
+static bool chunkDone(RamTestRun* run) {
     run->done++;
     return ramtestProgress(run->step, run->done, run->total, run->result);
 }
 
-static uint32_t chunkCount(const RamRange *range) {
+static uint32_t chunkCount(const RamRange* range) {
     return (range->end - range->start + CHUNK_SIZE - 1) / CHUNK_SIZE;
 }
 
-static uint32_t chunkEnd(const RamRange *range, uint32_t start) {
+static uint32_t chunkEnd(const RamRange* range, uint32_t start) {
     return (range->end - start > CHUNK_SIZE) ? start + CHUNK_SIZE : range->end;
 }
 
 // One March element going up: check every word if asked to, then write its new value
-static bool sweepUp(RamTestRun *run, bool check, uint32_t expected, bool write, uint32_t value) {
+static bool sweepUp(RamTestRun* run, bool check, uint32_t expected, bool write, uint32_t value) {
     for (uint32_t i = 0; i < run->rangeCount; i++) {
-        const RamRange *range   = &run->ranges[i];
+        const RamRange* range   = &run->ranges[i];
         uint32_t        address = range->start;
 
         while (address < range->end) {
@@ -105,9 +105,9 @@ static bool sweepUp(RamTestRun *run, bool check, uint32_t expected, bool write, 
 }
 
 // One March element going down: check every word, then write its new value
-static bool sweepDown(RamTestRun *run, uint32_t expected, uint32_t value) {
+static bool sweepDown(RamTestRun* run, uint32_t expected, uint32_t value) {
     for (uint32_t i = run->rangeCount; i > 0; i--) {
-        const RamRange *range   = &run->ranges[i - 1];
+        const RamRange* range   = &run->ranges[i - 1];
         uint32_t        address = range->end;
 
         while (address > range->start) {
@@ -134,7 +134,7 @@ static bool sweepDown(RamTestRun *run, uint32_t expected, uint32_t value) {
 }
 
 // March C-, finds stuck bits, transition faults, address faults and coupling between cells
-static bool marchTest(RamTestRun *run, uint32_t data) {
+static bool marchTest(RamTestRun* run, uint32_t data) {
     return sweepUp(run, false, 0, true, data) ||
            sweepUp(run, true, data, true, ~data) ||
            sweepUp(run, true, ~data, true, data) ||
@@ -143,11 +143,11 @@ static bool marchTest(RamTestRun *run, uint32_t data) {
            sweepUp(run, true, data, false, 0);
 }
 
-static bool randomSweep(RamTestRun *run, bool write, uint32_t invert) {
+static bool randomSweep(RamTestRun* run, bool write, uint32_t invert) {
     uint32_t random = RANDOM_SEED;
 
     for (uint32_t i = 0; i < run->rangeCount; i++) {
-        const RamRange *range   = &run->ranges[i];
+        const RamRange* range   = &run->ranges[i];
         uint32_t        address = range->start;
 
         while (address < range->end) {
@@ -178,7 +178,7 @@ static bool randomSweep(RamTestRun *run, bool write, uint32_t invert) {
     return false;
 }
 
-bool ramtestRun(const RamRange *ranges, uint32_t rangeCount, uint32_t chips, uint32_t holdMs, RamTestResult *result) {
+bool ramtestRun(const RamRange* ranges, uint32_t rangeCount, uint32_t chips, uint32_t holdMs, RamTestResult* result) {
     // Together these put every pair of bits in a word in all four combinations
     const uint32_t backgrounds[BACKGROUNDS] = {0x00000000, 0x55555555, 0x33333333, 0x0F0F0F0F, 0x00FF00FF, 0x0000FFFF};
     RamTestRun     run;

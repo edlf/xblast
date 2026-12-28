@@ -8,7 +8,7 @@
 
 static void changeHDDKey(void) {
     uint8_t                     decrypted[0x30];
-    const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t *)&eeprom, decrypted);
+    const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t*)&eeprom, decrypted);
 
     decrypted[offsetof(EEPROMDATA, HDDKkey) + 9] ^= 0x5A;
     encryptEEPROMData(decrypted, &eeprom, version);
@@ -92,8 +92,8 @@ static void testAllChanges(void) {
     CHECK(isOriginal());
 }
 
-static void checkText(EEPROMModItem item, const char *expected) {
-    const EEPROMChangeEntry_t *change = eepromChangeList.firstChangeEntry;
+static void checkText(EEPROMModItem item, const char* expected) {
+    const EEPROMChangeEntry_t* change = eepromChangeList.firstChangeEntry;
     while (change != NULL && change->eepromModItem != item) {
         change = change->nextChange;
     }
@@ -155,8 +155,8 @@ static void testTexts(void) {
     resetXbox(NO_MODCHIP, false);
     changeHDDKey();
     for (int i = 0; i < 2; i++) {
-        char *text = &expected[i ? 38 : 0];
-        decryptEEPROMData((uint8_t *)(i ? &eeprom : &origEeprom), decrypted);
+        char* text = &expected[i ? 38 : 0];
+        decryptEEPROMData((uint8_t*)(i ? &eeprom : &origEeprom), decrypted);
         text[0] = '"';
         for (int j = 0; j < 16; j++) {
             const uint8_t value = decrypted[offsetof(EEPROMDATA, HDDKkey) + j];
@@ -179,7 +179,7 @@ static void testTexts(void) {
     CHECK(strcmp(eepromChangeList.firstChangeEntry->changeString, "\"111111111111\" -> \"222222222222\"") == 0);
 }
 
-static bool hasValidChecksums(EEPROMDATA *data) {
+static bool hasValidChecksums(EEPROMDATA* data) {
     uint8_t checksum[4];
 
     EepromCRC(checksum, data->SerialNumber, 0x28);
@@ -191,11 +191,11 @@ static bool hasValidChecksums(EEPROMDATA *data) {
 }
 
 // Compares everything but one field, and what protects it
-static bool isOnlyChange(const EEPROMDATA *edited, uint32_t offset, uint32_t size) {
+static bool isOnlyChange(const EEPROMDATA* edited, uint32_t offset, uint32_t size) {
     EEPROMDATA copy;
 
     memcpy(&copy, edited, sizeof(copy));
-    memcpy((uint8_t *)&copy + offset, (uint8_t *)&eeprom + offset, size);
+    memcpy((uint8_t*)&copy + offset, (uint8_t*)&eeprom + offset, size);
     memcpy(copy.Checksum2, eeprom.Checksum2, sizeof(copy.Checksum2));
     return memcmp(&copy, &eeprom, sizeof(copy)) == 0;
 }
@@ -238,7 +238,7 @@ static void testEditors(void) {
     editeeprom = NULL;
 }
 
-static void bytesToHex(char *text, const uint8_t *bytes) {
+static void bytesToHex(char* text, const uint8_t* bytes) {
     for (int i = 0; i < 16; i++) {
         sprintf(&text[i * 2], "%02X", bytes[i]);
     }
@@ -256,7 +256,7 @@ static void testHDDKeyEditor(void) {
         resetXbox(NO_MODCHIP, false);
         xbox.revision = revisions[i];
         memcpy(&edited, getRecoveryImage(), sizeof(edited));
-        const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t *)&edited, before);
+        const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t*)&edited, before);
         bytesToHex(oldKey, &before[offsetof(EEPROMDATA, HDDKkey)]);
 
         typedText = "0123456789ABCDEFFEDCBA9876543210";
@@ -264,7 +264,7 @@ static void testHDDKeyEditor(void) {
         CHECK(strcmp(editedText, oldKey) == 0);
         CHECK(contains(screen, "old key"));
         CHECK(EepromSanityCheck(&edited) == version);
-        CHECK(decryptEEPROMData((uint8_t *)&edited, after) == version);
+        CHECK(decryptEEPROMData((uint8_t*)&edited, after) == version);
         CHECK(memcmp(&after[offsetof(EEPROMDATA, HDDKkey)], "\x01\x23\x45\x67\x89\xAB\xCD\xEF\xFE\xDC\xBA\x98\x76\x54\x32\x10", 16) == 0);
         CHECK(memcmp(&after[offsetof(EEPROMDATA, Confounder)], &before[offsetof(EEPROMDATA, Confounder)], 8) == 0);
         CHECK(memcmp(&after[offsetof(EEPROMDATA, XBERegion)], &before[offsetof(EEPROMDATA, XBERegion)], 4) == 0);
@@ -288,7 +288,7 @@ static void testHDDKeyEditor(void) {
 }
 
 static void testRefusedEdits(void) {
-    static void (*const editors[])(void *) = {editSerialNumber, editMACAddress, editHDDKey, editOnlineKey};
+    static void (*const editors[])(void*) = {editSerialNumber, editMACAddress, editHDDKey, editOnlineKey};
     EEPROMDATA edited;
 
     startTest("EEPROM editor: cancelled or too short");

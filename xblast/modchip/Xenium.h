@@ -21,15 +21,15 @@ typedef struct {
     FlashBank   bank;
     uint32_t    start; // In the flash chip
     uint32_t    size;
-    const char *name;    // 20 characters max to properly display on LCD.
-    const char *cfgName; // In xblast.cfg
+    const char* name;    // 20 characters max to properly display on LCD.
+    const char* cfgName; // In xblast.cfg
 } XeniumBank;
 
 #define XENIUM_BANK_COUNT 7
 extern const XeniumBank xeniumBanks[XENIUM_BANK_COUNT];
 
 // NULL if it's not one of the user banks
-const XeniumBank       *getXeniumBank(FlashBank bank);
+const XeniumBank*       getXeniumBank(FlashBank bank);
 
 // Only looks at the ports, the flash chip has to be checked too.
 bool                    Xenium_isDetected(void);

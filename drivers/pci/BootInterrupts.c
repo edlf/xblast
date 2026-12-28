@@ -122,7 +122,7 @@ static const ISR_PREP isrprep[] =
 
 void BootInterruptsWriteIdt(void) {
 
-    volatile ts_pm_interrupt *ptspmi = (volatile ts_pm_interrupt *)(0xb0000); // ie, start of IDT area
+    volatile ts_pm_interrupt* ptspmi = (volatile ts_pm_interrupt*)(0xb0000); // ie, start of IDT area
     int                       n, n1 = 0;
 
     // init storage used by ISRs
@@ -247,9 +247,9 @@ void IntHandlerCSmc(void) {
                     VIDEO_AV_MODE = 0xff;
                     wait_ms_blocking(30);
                     VIDEO_AV_MODE = temp_AV_mode;
-                    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS *)&vmode);
+                    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
                     wait_ms_blocking(200);
-                    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS *)&vmode);
+                    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
                 }
                 break;
 
@@ -345,7 +345,7 @@ void IntHandler2C(void) {
 
 void IntHandler3VsyncC(void) // video VSYNC
 {
-    *((volatile uint32_t *)0xfd600100) = 0x1; // clear VSYNC int
+    *((volatile uint32_t*)0xfd600100) = 0x1; // clear VSYNC int
 }
 
 
@@ -430,7 +430,7 @@ void IntHandlerException6C(void) {
     uint32_t dwEbp = 0;
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Invalid Opcode\n");
     __asm__ __volatile__(" mov %%esp, %%eax\n " : "=a"(dwEbp));
-    debugSPIPrint(DEBUG_EXCEPTIONS, "   %08lX:%08lX\n", *((volatile uint32_t *)(dwEbp + 0x48)), *((volatile uint32_t *)(dwEbp + 0x44)));
+    debugSPIPrint(DEBUG_EXCEPTIONS, "   %08lX:%08lX\n", *((volatile uint32_t*)(dwEbp + 0x48)), *((volatile uint32_t*)(dwEbp + 0x44)));
     while (1)
         ;
 }

@@ -9,20 +9,20 @@
  *                                                                         *
  ***************************************************************************/
 
-void LCDToggleEN5V(void *itemStr);
-void LCDChangeLCDType(void *itemStr);
-void LCDIncrementBacklight(void *itemStr);
-void LCDDecrementBacklight(void *itemStr);
-void LCDIncrementContrast(void *itemStr);
-void LCDDecrementContrast(void *itemStr);
-void LCDToggleDisplayBootMsg(void *itemStr);
-void LCDToggledisplayBIOSNameBoot(void *itemStr);
-void LCDToggledisplayCustomTextBoot(void *itemStr);
-void editCustomString(void *lineNumber);
+void LCDToggleEN5V(void* itemStr);
+void LCDChangeLCDType(void* itemStr);
+void LCDIncrementBacklight(void* itemStr);
+void LCDDecrementBacklight(void* itemStr);
+void LCDIncrementContrast(void* itemStr);
+void LCDDecrementContrast(void* itemStr);
+void LCDToggleDisplayBootMsg(void* itemStr);
+void LCDToggledisplayBIOSNameBoot(void* itemStr);
+void LCDToggledisplayCustomTextBoot(void* itemStr);
+void editCustomString(void* lineNumber);
 
-void LCDDecreaseNbLines(void *itemStr);
-void LCDIncreaseNbLines(void *itemStr);
-void LCDDecreaseLineLength(void *itemStr);
-void LCDIncreaseLineLength(void *itemStr);
+void LCDDecreaseNbLines(void* itemStr);
+void LCDIncreaseNbLines(void* itemStr);
+void LCDDecreaseLineLength(void* itemStr);
+void LCDIncreaseLineLength(void* itemStr);
 
 #endif

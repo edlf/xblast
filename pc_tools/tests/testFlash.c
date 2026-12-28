@@ -17,7 +17,7 @@
 #define KB 1024
 
 // The original. The other tests only check what gets flashed.
-void           __real_FlashFileFromBuffer(uint8_t *buffer, uint32_t size, bool askConfirm);
+void           __real_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm);
 
 static uint8_t image[1024 * KB];
 static uint8_t before[1024 * KB];
@@ -25,7 +25,7 @@ static uint8_t expected[256 * KB];
 
 // Same as pc_tools/imagebld makes
 static void    makeOSImage(uint32_t biosSize) {
-    struct BiosIdentifier *id = (struct BiosIdentifier *)&image[256 * KB - sizeof(struct BiosIdentifier)];
+    struct BiosIdentifier* id = (struct BiosIdentifier*)&image[256 * KB - sizeof(struct BiosIdentifier)];
     MD5_CTX                md5;
 
     memset(image, 0xFF, 256 * KB);
@@ -387,8 +387,8 @@ static void testSaveSettings(void) {
     CHECK(isUnchanged(0, FLASH_SIZE));
 }
 
-static bool isDumped(char *name, const uint8_t *content, uint32_t size) {
-    FATXPartition *partition = FATXOpenDrive(0, 'E');
+static bool isDumped(char* name, const uint8_t* content, uint32_t size) {
+    FATXPartition* partition = FATXOpenDrive(0, 'E');
     FATXFILEINFO   file;
     bool           same = false;
 
@@ -408,7 +408,7 @@ static void testDump(void) {
     resetWithFlash(SYSCON_ID_V1);
     formatDisk();
     for (int i = 0; i < 3; i++) {
-        SELECT("E:|Save in \\XBlast\\bios", dumpBank((void *)&banks[i]));
+        SELECT("E:|Save in \\XBlast\\bios", dumpBank((void*)&banks[i]));
     }
     CHECK(isDumped("\\XBlast\\bios\\bank0_1.bin", &flashMemory[BANK512_START], 512 * KB));
     CHECK(isDumped("\\XBlast\\bios\\bank1_1.bin", &flashMemory[BANK256_START], 256 * KB));

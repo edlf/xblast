@@ -17,16 +17,16 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-void AdvancedMenu(void *textmenu) {
-    TextMenu((TEXTMENU *)textmenu, NULL);
+void AdvancedMenu(void* textmenu) {
+    TextMenu((TEXTMENU*)textmenu, NULL);
 }
 
-void DrawChildTextMenu(void *menu) {
-    TEXTMENU *menuPtr = (TEXTMENU *)menu;
+void DrawChildTextMenu(void* menu) {
+    TEXTMENU* menuPtr = (TEXTMENU*)menu;
     TextMenu(menuPtr, menuPtr->firstMenuItem);
 }
 
-void ResetDrawChildTextMenu(TEXTMENU *menu) {
+void ResetDrawChildTextMenu(TEXTMENU* menu) {
     TextMenu(menu, menu->firstMenuItem);
     freeTextMenuAllocMem(menu);
     debugSPIPrint(DEBUG_GENERAL_UI, "Returning to previous menu\n");
@@ -34,13 +34,13 @@ void ResetDrawChildTextMenu(TEXTMENU *menu) {
 
 void DrawLargeHDDTextMenu(uint8_t drive) {
     breakOutOfMenu = 1;
-    LargeHDDMenuDynamic((void *)&drive);
+    LargeHDDMenuDynamic((void*)&drive);
     // Memory allocation freeing is done in ResetDrawChildTextMenu which is called by LargeHDDMenuInit.
 }
 
-void freeTextMenuAllocMem(TEXTMENU *menu) {
-    TEXTMENUITEM *currentItem;
-    TEXTMENUITEM *nextItem;
+void freeTextMenuAllocMem(TEXTMENU* menu) {
+    TEXTMENUITEM* currentItem;
+    TEXTMENUITEM* nextItem;
 
     if (menu == NULL) {
         return;
@@ -60,7 +60,7 @@ void freeTextMenuAllocMem(TEXTMENU *menu) {
     free(menu);
 }
 
-void UiHeader(char *title) {
+void UiHeader(char* title) {
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
     VIDEO_ATTR = 0xffffef37;
     printk("\n\n\2       %s\2\n\n\n", title);

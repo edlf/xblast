@@ -43,7 +43,7 @@ uint8_t  remotekeyIsRepeat;
 uint32_t remoteKeyTime;
 
 struct xremote_info {
-    struct urb *urb;
+    struct urb* urb;
     uint8_t     irpkt[BUFFER_LENGTH];
 };
 
@@ -54,7 +54,7 @@ struct xremote_info {
  *  Key position is byte[4] bit0 (7-0 format) 0=down, 1=up
  *  All other bits are unknown / now required.
  */
-static void xremote_irq(struct urb *urb) {
+static void xremote_irq(struct urb* urb) {
     switch (urb->status) {
     case -ENOENT:
     case -ESHUTDOWN:
@@ -68,7 +68,7 @@ static void xremote_irq(struct urb *urb) {
         return;
     }
 
-    struct xremote_info *xri = urb->context;
+    struct xremote_info* xri = urb->context;
 
     /* Set the key action based in the sent action */
     remoteKeyTime            = getMS();
@@ -83,19 +83,21 @@ static void xremote_irq(struct urb *urb) {
     usb_submit_int_urb(urb);
 }
 
-static int xremote_probe(struct usb_interface *intf, const struct usb_device_id *id) {
-    struct urb                     *urb;
-    struct usb_device              *udev = interface_to_usbdev(intf);
-    struct usb_endpoint_descriptor *ep_irq_in;
-    struct xremote_info            *xri;
+static int xremote_probe(struct usb_interface* intf, const struct usb_device_id* id) {
+    struct urb*                     urb;
+    struct usb_device*              udev = interface_to_usbdev(intf);
+    struct usb_endpoint_descriptor* ep_irq_in;
+    struct xremote_info*            xri;
 
     ep_irq_in = usb_find_int_endpoint(&intf->altsetting[0], USB_DIR_IN);
-    if (ep_irq_in == NULL)
+    if (ep_irq_in == NULL) {
         return -ENODEV;
+    }
 
-    xri = (struct xremote_info *)malloc(sizeof(struct xremote_info));
-    if (!xri)
+    xri = (struct xremote_info*)malloc(sizeof(struct xremote_info));
+    if (!xri) {
         return -1;
+    }
 
     urb = usb_alloc_urb();
     if (!urb) {
@@ -121,8 +123,8 @@ static int xremote_probe(struct usb_interface *intf, const struct usb_device_id 
     return 0;
 }
 
-static void xremote_disconnect(struct usb_interface *intf) {
-    struct xremote_info *xri = usb_get_intfdata(intf);
+static void xremote_disconnect(struct usb_interface* intf) {
+    struct xremote_info* xri = usb_get_intfdata(intf);
     usbprintk("DVD Remote disconnected\n ");
     usb_unlink_urb(xri->urb);
     usb_free_urb(xri->urb);

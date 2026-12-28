@@ -15,8 +15,8 @@
 
 static uint8_t big[1024 * 1024];
 
-static void    writeFile(char drive, char *folder, char *name, const void *data, uint32_t size) {
-    FATXPartition *partition = FATXOpenDrive(0, drive);
+static void    writeFile(char drive, char* folder, char* name, const void* data, uint32_t size) {
+    FATXPartition* partition = FATXOpenDrive(0, drive);
     int            cluster   = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
 
     cluster                  = FATXMakeDir(partition, cluster, folder);
@@ -122,13 +122,13 @@ static void testRunScript(void) {
     CHECK(lastScriptSize == 0 && contains(screen, "Nothing to run"));
 }
 
-static void saveScript(const char *text) {
+static void saveScript(const char* text) {
     writeFile('C', "scripts", "boot.script", text, strlen(text));
     SELECT("C:|[XBlast]|[scripts]|boot.script", saveScriptToFlash(NULL));
 }
 
-static bool isSaved(const char *text) {
-    return LPCmodSettings.flashScript.scriptSize == strlen(text) + 1 && strcmp((char *)LPCmodSettings.flashScript.scriptData, text) == 0;
+static bool isSaved(const char* text) {
+    return LPCmodSettings.flashScript.scriptSize == strlen(text) + 1 && strcmp((char*)LPCmodSettings.flashScript.scriptData, text) == 0;
 }
 
 static void testSaveScript(void) {
@@ -147,7 +147,7 @@ static void testSaveScript(void) {
     CHECK(contains(screen, "Nothing to run") && isSaved("RUN(0)"));
 
     loadScriptFromFlash(NULL);
-    CHECK(strcmp((char *)lastScript, "RUN(0)") == 0);
+    CHECK(strcmp((char*)lastScript, "RUN(0)") == 0);
 
     // The new line at the end becomes a terminating character
     for (int i = 0; i <= maxSize; i++) {

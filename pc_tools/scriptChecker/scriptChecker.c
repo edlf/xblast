@@ -17,13 +17,13 @@ typedef struct {
     char error[200];
 } ScriptLine;
 
-static ScriptLine *lines;
+static ScriptLine* lines;
 static int         lineCount;
 static int         currentLine;
-static uint8_t    *script; // Without comments, spaces and empty lines
+static uint8_t*    script; // Without comments, spaces and empty lines
 
-static void       *allocate(size_t size) {
-    void *memory = malloc(size);
+static void*       allocate(size_t size) {
+    void* memory = malloc(size);
 
     if (memory == NULL) {
         printf("Not enough memory.\n");
@@ -32,9 +32,9 @@ static void       *allocate(size_t size) {
     return memory;
 }
 
-static uint8_t *readFile(const char *filename, uint32_t *size) {
-    FILE    *file = fopen(filename, "rb");
-    uint8_t *content;
+static uint8_t* readFile(const char* filename, uint32_t* size) {
+    FILE*    file = fopen(filename, "rb");
+    uint8_t* content;
     long     length;
 
     if (file == NULL) {
@@ -55,12 +55,12 @@ static uint8_t *readFile(const char *filename, uint32_t *size) {
 }
 
 // Finds which lines of the file are in the trimmed script
-static void findLines(const uint8_t *content, uint32_t size) {
+static void findLines(const uint8_t* content, uint32_t size) {
     int number = 1;
 
     lines      = allocate((size + 1) * sizeof(ScriptLine));
     for (uint32_t start = 0, end; start < size; start = end + 1, number++) {
-        uint8_t *line;
+        uint8_t* line;
 
         for (end = start; end < size && content[end] != '\n'; end++)
             ;
@@ -83,8 +83,8 @@ void checkedLine(int position) {
 }
 
 // Only the first error of a line is kept, the next ones are often caused by it.
-void scriptError(const char *format, ...) {
-    ScriptLine *line = &lines[currentLine];
+void scriptError(const char* format, ...) {
+    ScriptLine* line = &lines[currentLine];
     va_list     args;
 
     if (line->error[0] == '\0') {
@@ -94,7 +94,7 @@ void scriptError(const char *format, ...) {
     }
 }
 
-int main(int argc, const char *argv[]) {
+int main(int argc, const char* argv[]) {
     uint32_t size;
     int      errorCount = 0;
 

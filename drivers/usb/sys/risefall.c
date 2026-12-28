@@ -45,7 +45,7 @@ static const struct keyboard_mapping keyboard_states[] = {
     {0x29,  XPAD_STATE_BACK}, // Escape
 };
 
-static int keyboard_pressed(const struct keyboard_mapping *map, int count, uint8_t button) {
+static int keyboard_pressed(const struct keyboard_mapping* map, int count, uint8_t button) {
     const uint8_t key = UsbKeyBoardPeekKey();
 
     if (key == 0) {
@@ -86,7 +86,7 @@ static const struct remote_mapping remote_states[] = {
 // Same as for the keyboard: a key that nothing asked for is dropped, it could confirm the next dialog otherwise.
 #define REMOTE_KEY_LIFETIME_MS 500
 
-static int remote_pressed(const struct remote_mapping *map, int count, uint8_t button) {
+static int remote_pressed(const struct remote_mapping* map, int count, uint8_t button) {
     // Only when the key is first pressed. If it's being held down, the events that follow are ignored.
     if (current_remote_key == 0 || remotekeyIsRepeat) {
         return 0;

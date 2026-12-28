@@ -38,11 +38,11 @@ typedef struct {
     uint8_t buffer[64]; /* input buffer */
 } MD5_CTX;
 
-void MD5Init   PROTO_LIST((MD5_CTX *));
+void MD5Init   PROTO_LIST((MD5_CTX*));
 
-void MD5Update PROTO_LIST((MD5_CTX *, const uint8_t *, uint32_t));
+void MD5Update PROTO_LIST((MD5_CTX*, const uint8_t*, uint32_t));
 
-void MD5Final  PROTO_LIST((uint8_t[16], MD5_CTX *));
+void MD5Final  PROTO_LIST((uint8_t[16], MD5_CTX*));
 
 #ifdef __cplusplus
 }

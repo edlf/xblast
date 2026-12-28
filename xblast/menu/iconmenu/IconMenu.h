@@ -31,24 +31,24 @@ struct ICON;
 typedef struct ICON {
     int     iconSlot;
     uint8_t bankID;
-    char   *szCaption;
-    void (*functionPtr)(void *);
-    void        *functionDataPtr;
+    char*   szCaption;
+    void (*functionPtr)(void*);
+    void*        functionDataPtr;
     bool         dataPtrAlloc;
-    struct ICON *previousIcon;
-    struct ICON *nextIcon;
+    struct ICON* previousIcon;
+    struct ICON* nextIcon;
 } ICON;
 
 
-extern ICON *selectedIcon;
+extern ICON* selectedIcon;
 
-extern ICON *icon512BankIcon;
-extern ICON *icon256BankIcon;
-extern ICON *iconXeniumBankIcons[XENIUM_BANK_COUNT];
-extern ICON *iconFullTSOPBankIcon;
-extern ICON *iconSplitTSOPBank0Icon;
-extern ICON *iconSplitTSOPBank1Icon;
-extern ICON *advancedMenuIcon;
+extern ICON* icon512BankIcon;
+extern ICON* icon256BankIcon;
+extern ICON* iconXeniumBankIcons[XENIUM_BANK_COUNT];
+extern ICON* iconFullTSOPBankIcon;
+extern ICON* iconSplitTSOPBank0Icon;
+extern ICON* iconSplitTSOPBank1Icon;
+extern ICON* advancedMenuIcon;
 
 // Adds a new icon into the menu - they are displayed in the order added.
 

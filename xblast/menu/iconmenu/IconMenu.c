@@ -40,20 +40,20 @@ static uint32_t temp           = 1;
 
 static void     generateIconMenuStructure(void);
 
-static ICON    *firstIcon;
-ICON           *selectedIcon;
+static ICON*    firstIcon;
+ICON*           selectedIcon;
 
-ICON           *icon512BankIcon;
-ICON           *icon256BankIcon;
-ICON           *iconXeniumBankIcons[XENIUM_BANK_COUNT];
-ICON           *iconFullTSOPBankIcon;
-ICON           *iconSplitTSOPBank0Icon;
-ICON           *iconSplitTSOPBank1Icon;
-ICON           *advancedMenuIcon;
+ICON*           icon512BankIcon;
+ICON*           icon256BankIcon;
+ICON*           iconXeniumBankIcons[XENIUM_BANK_COUNT];
+ICON*           iconFullTSOPBankIcon;
+ICON*           iconSplitTSOPBank0Icon;
+ICON*           iconSplitTSOPBank1Icon;
+ICON*           advancedMenuIcon;
 
-static void     AddIcon(ICON *newIcon) {
-    ICON *iconPtr     = firstIcon;
-    ICON *currentIcon = NULL;
+static void     AddIcon(ICON* newIcon) {
+    ICON* iconPtr     = firstIcon;
+    ICON* currentIcon = NULL;
 
     while (iconPtr != NULL) {
         currentIcon = iconPtr;
@@ -73,10 +73,10 @@ static void     AddIcon(ICON *newIcon) {
 }
 
 static void IconMenuDraw(int nXOffset, int nYOffset) {
-    ICON   *iconPtr;                         // Icon the code is currently working on.
-    ICON   *iconSeeker;                      // Pointer to the icon we want to be selected at boot.
-    ICON   *firstVisibleIcon = selectedIcon; // Could also have been named rightIcon
-    ICON   *lastVisibleIcon  = selectedIcon; // and leftIcon since only 3 icons are shown on the iconMenu.
+    ICON*   iconPtr;                         // Icon the code is currently working on.
+    ICON*   iconSeeker;                      // Pointer to the icon we want to be selected at boot.
+    ICON*   firstVisibleIcon = selectedIcon; // Could also have been named rightIcon
+    ICON*   lastVisibleIcon  = selectedIcon; // and leftIcon since only 3 icons are shown on the iconMenu.
     int     iconcount;
     uint8_t opaqueness;
     int     tempX, tempY;
@@ -217,12 +217,12 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
         }
 
         BootVideoJpegBlitBlend(
-            (uint8_t *)(FB_START + ((vmode.width * (nYOffset - 74)) + tempX) * 4),
+            (uint8_t*)(FB_START + ((vmode.width * (nYOffset - 74)) + tempX) * 4),
             vmode.width,   // dest bytes per line
             &jpegBackdrop, // source jpeg object
-            (uint8_t *)(jpegBackdrop.pData + (iconPtr->iconSlot * 3)),
+            (uint8_t*)(jpegBackdrop.pData + (iconPtr->iconSlot * 3)),
             0xff00ff | (((uint32_t)opaqueness) << 24),
-            (uint8_t *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + tempX) * 3),
+            (uint8_t*)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + tempX) * 3),
             ICON_WIDTH, ICON_HEIGHT);
         lastVisibleIcon = iconPtr;
         iconPtr         = iconPtr->nextIcon;
@@ -232,12 +232,12 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
     if (firstVisibleIcon->previousIcon != NULL) {
         opaqueness = SELECTED;
         BootVideoJpegBlitBlend(
-            (uint8_t *)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (50)) * 4),
+            (uint8_t*)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (50)) * 4),
             vmode.width,   // dest bytes per line
             &jpegBackdrop, // source jpeg object
-            (uint8_t *)(jpegBackdrop.pData),
+            (uint8_t*)(jpegBackdrop.pData),
             0xff00ff | (((uint32_t)opaqueness) << 24),
-            (uint8_t *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (50)) * 3),
+            (uint8_t*)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (50)) * 3),
             ICON_WIDTH, ICON_HEIGHT);
     }
 
@@ -245,12 +245,12 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
     if (lastVisibleIcon->nextIcon != NULL) {
         opaqueness = SELECTED;
         BootVideoJpegBlitBlend(
-            (uint8_t *)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (510)) * 4),
+            (uint8_t*)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (510)) * 4),
             vmode.width,   // dest bytes per line
             &jpegBackdrop, // source jpeg object
-            (uint8_t *)(jpegBackdrop.pData + (ICON_WIDTH * 3)),
+            (uint8_t*)(jpegBackdrop.pData + (ICON_WIDTH * 3)),
             0xff00ff | (((uint32_t)opaqueness) << 24),
-            (uint8_t *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (510)) * 3),
+            (uint8_t*)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (510)) * 3),
             ICON_WIDTH, ICON_HEIGHT);
     }
 
@@ -295,7 +295,7 @@ bool IconMenu(void) {
     nTempCursorY       = vmode.height - 80;
 
     // We save the complete framebuffer to memory (we restore at exit)
-    memcpy(videosavepage, (void *)FB_START, FB_SIZE);
+    memcpy(videosavepage, (void*)FB_START, FB_SIZE);
 
     VIDEO_CURSOR_POSX = ((252 + nModeDependentOffset) << 2);
     VIDEO_CURSOR_POSY = nTempCursorY - 100;
@@ -329,13 +329,13 @@ bool IconMenu(void) {
         if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) == 1) {
             if (selectedIcon->nextIcon != NULL) {
                 selectedIcon = selectedIcon->nextIcon;
-                memcpy((void *)FB_START, videosavepage, FB_SIZE);
+                memcpy((void*)FB_START, videosavepage, FB_SIZE);
                 changed = 1;
             }
             temp = 0;
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) == 1) {
             if (selectedIcon->previousIcon != NULL) {
-                memcpy((void *)FB_START, videosavepage, FB_SIZE);
+                memcpy((void*)FB_START, videosavepage, FB_SIZE);
                 selectedIcon = selectedIcon->previousIcon;
                 changed      = 1;
             }
@@ -348,13 +348,13 @@ bool IconMenu(void) {
             iconTimeRemain    = (varBootTimeWait - temp) / 1000;
             if (oldIconTimeRemain != iconTimeRemain) {
                 changed = 1;
-                memcpy((void *)FB_START, videosavepage, FB_SIZE);
+                memcpy((void*)FB_START, videosavepage, FB_SIZE);
             }
         }
 
         if ((risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) || risefall_xpad_STATE(XPAD_STATE_START) == 1 ||
             (temp > varBootTimeWait && varBootTimeWait > 0)) {
-            memcpy((void *)FB_START, videosavepage, FB_SIZE);
+            memcpy((void*)FB_START, videosavepage, FB_SIZE);
             VIDEO_CURSOR_POSX = nTempCursorResumeX;
             VIDEO_CURSOR_POSY = nTempCursorResumeY;
 
@@ -385,7 +385,7 @@ bool IconMenu(void) {
             // If we come back to this menu, make sure we are redrawn, and that we replace the saved video page
             changed = 1;
             // TODO: fix background change color when returning to IconMenu.
-            memcpy((void *)FB_START, videosavepage, FB_SIZE);
+            memcpy((void*)FB_START, videosavepage, FB_SIZE);
         }
 
         if (changed) {
@@ -419,8 +419,8 @@ bool IconMenu(void) {
 
 static void addXeniumIcons(void) {
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        const XeniumBank *bank = &xeniumBanks[i];
-        const char       *name = XeniumBanks_getName(bank->bank);
+        const XeniumBank* bank = &xeniumBanks[i];
+        const char*       name = XeniumBanks_getName(bank->bank);
 
         if (XeniumBanks_isInMenu(bank->bank)) {
             if (name != NULL) {

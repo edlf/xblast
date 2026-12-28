@@ -32,19 +32,19 @@
 #define MAX_FOLDER_ACTIONS 2 // Entries above the folders when selecting one
 
 // Partition, volume or disc, and folder currently shown. Only one can be browsed at a time.
-static const FileBrowserType   *browsedType; // NULL when selecting a folder
-static const FolderBrowserType *browsedFolderType;
+static const FileBrowserType*   browsedType; // NULL when selecting a folder
+static const FolderBrowserType* browsedFolderType;
 static bool                     isFolderUsed; // Close every menu of the browser
-static FATXPartition           *browsedPartition;
-static FATVolume               *browsedVolume;
-static ISODisc                 *browsedDisc;
+static FATXPartition*           browsedPartition;
+static FATVolume*               browsedVolume;
+static ISODisc*                 browsedDisc;
 static char                     browsedPath[256];
 
-static char                    *getTitle(void) {
+static char*                    getTitle(void) {
     return browsedType != NULL ? browsedType->title : browsedFolderType->title;
 }
 
-static void showMessage(const char *message) {
+static void showMessage(const char* message) {
     UiHeader(getTitle());
     printk("\n           %s\n", message);
     UIFooter();
@@ -66,9 +66,9 @@ static bool isDiscStillThere(void) {
     return true;
 }
 
-static void openFile(void *data) {
-    const DirEntry *file = data;
-    uint8_t        *buffer;
+static void openFile(void* data) {
+    const DirEntry* file = data;
+    uint8_t*        buffer;
     bool            loaded;
 
     if (isDiscStillThere() == false) {
@@ -102,27 +102,27 @@ static void openFile(void *data) {
     }
 }
 
-static void openFolder(void *entry);
+static void openFolder(void* entry);
 
-static void useFolder(const DirEntry *folder, const bool isDefault) {
+static void useFolder(const DirEntry* folder, const bool isDefault) {
     const BrowsedFolder selected = {.partition = browsedPartition, .volume = browsedVolume, .folder = folder, .path = browsedPath};
 
     isFolderUsed                 = browsedFolderType->useFolder(&selected, isDefault);
     closeIfUsed();
 }
 
-static void useThisFolder(void *folder) {
+static void useThisFolder(void* folder) {
     useFolder(folder, false);
 }
 
-static void useDefaultFolder(void *root) {
+static void useDefaultFolder(void* root) {
     useFolder(root, true);
 }
 
-static void browseFolder(const DirEntry *folder) {
+static void browseFolder(const DirEntry* folder) {
     TEXTMENU      menu;
-    TEXTMENUITEM *items;
-    DirEntry     *entries, *shown;
+    TEXTMENUITEM* items;
+    DirEntry *    entries, *shown;
     int           count, kept = 0, first = 0;
     char          name[DIRENTRY_NAME_MAX + 3];
 
@@ -164,7 +164,7 @@ static void browseFolder(const DirEntry *folder) {
         showMessage("Not enough memory.");
         return;
     }
-    shown = (DirEntry *)&items[MAX_FOLDER_ACTIONS + kept + 1];
+    shown = (DirEntry*)&items[MAX_FOLDER_ACTIONS + kept + 1];
     memcpy(shown, entries, kept * sizeof(DirEntry));
     free(entries);
 
@@ -182,12 +182,12 @@ static void browseFolder(const DirEntry *folder) {
         items[first].functionPtr = useThisFolder;
         first++;
         for (int i = 0; i < first; i++) {
-            items[i].functionDataPtr = (void *)folder;
+            items[i].functionDataPtr = (void*)folder;
         }
     }
 
     for (int i = 0; i < kept; i++) {
-        TEXTMENUITEM *item = &items[first + i];
+        TEXTMENUITEM* item = &items[first + i];
 
         sprintf(name, shown[i].isDirectory ? "[%s]" : "%s", shown[i].name);
         setFittingCaption(item->szCaption, name, 120);
@@ -206,8 +206,8 @@ static void browseFolder(const DirEntry *folder) {
     free(items);
 }
 
-static void openFolder(void *data) {
-    const DirEntry *folder = data;
+static void openFolder(void* data) {
+    const DirEntry* folder = data;
     const uint32_t  length = strlen(browsedPath);
 
     if (length + 1 + strlen(folder->name) >= sizeof(browsedPath)) {
@@ -221,8 +221,8 @@ static void openFolder(void *data) {
     closeIfUsed();
 }
 
-static void openDrive(void *letter) {
-    const char     drive = *(const char *)letter;
+static void openDrive(void* letter) {
+    const char     drive = *(const char*)letter;
     const DirEntry root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
 
     browsedPartition     = FATXOpenDrive(0, drive);
@@ -239,7 +239,7 @@ static void openDrive(void *letter) {
     browsedPartition = NULL;
 }
 
-static void browseFATDrive(const uint32_t drive, const USB_STORAGE_INFO *info) {
+static void browseFATDrive(const uint32_t drive, const USB_STORAGE_INFO* info) {
     browsedVolume = malloc(sizeof(FATVolume));
     if (browsedVolume == NULL) {
         showMessage("Not enough memory.");
@@ -257,8 +257,8 @@ static void browseFATDrive(const uint32_t drive, const USB_STORAGE_INFO *info) {
     browsedVolume = NULL;
 }
 
-static void browseUSBDrive(void *data) {
-    const uint32_t   drive = *(const int *)data;
+static void browseUSBDrive(void* data) {
+    const uint32_t   drive = *(const int*)data;
     const DirEntry   root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
     USB_STORAGE_INFO info;
 
@@ -282,12 +282,12 @@ static void browseUSBDrive(void *data) {
     browsedPartition = NULL;
 }
 
-static void addDrive(TEXTMENU *menu, const char *caption) {
-    addMenuItem(menu, caption, openDrive, (void *)caption); // Starts with the drive letter
+static void addDrive(TEXTMENU* menu, const char* caption) {
+    addMenuItem(menu, caption, openDrive, (void*)caption); // Starts with the drive letter
 }
 
-static void addHDDDrives(TEXTMENU *menu) {
-    FATXPartition *partition;
+static void addHDDDrives(TEXTMENU* menu) {
+    FATXPartition* partition;
 
     addDrive(menu, "C:");
     addDrive(menu, "E:");
@@ -305,8 +305,8 @@ static void addHDDDrives(TEXTMENU *menu) {
     }
 }
 
-static void browseDrives(const char *title) {
-    TEXTMENU *menuPtr = newTextMenu(title);
+static void browseDrives(const char* title) {
+    TEXTMENU* menuPtr = newTextMenu(title);
 
     if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
         addHDDDrives(menuPtr);
@@ -322,18 +322,18 @@ static void browseDrives(const char *title) {
     isFolderUsed = false; // All closed
 }
 
-void browseDriveFiles(const FileBrowserType *type) {
+void browseDriveFiles(const FileBrowserType* type) {
     browsedType = type;
     browseDrives("Select drive");
 }
 
-void browseDriveFolders(const FolderBrowserType *type) {
+void browseDriveFolders(const FolderBrowserType* type) {
     browsedType       = NULL;
     browsedFolderType = type;
     browseDrives(type->title);
 }
 
-static bool waitForDisc(const int cdromId, ISODisc *disc, int attempts) {
+static bool waitForDisc(const int cdromId, ISODisc* disc, int attempts) {
     while (attempts-- > 0) {
         if (ISOOpenDisc(cdromId, disc)) {
             return true;
@@ -344,7 +344,7 @@ static bool waitForDisc(const int cdromId, ISODisc *disc, int attempts) {
 }
 
 // Ask for a disc if there isn't one that can be read in the drive.
-static bool openDisc(const int cdromId, ISODisc *disc) {
+static bool openDisc(const int cdromId, ISODisc* disc) {
     bool found;
 
     busyLED();
@@ -415,7 +415,7 @@ static bool openDisc(const int cdromId, ISODisc *disc) {
     return true;
 }
 
-void browseCDFiles(const FileBrowserType *type, const int cdromId) {
+void browseCDFiles(const FileBrowserType* type, const int cdromId) {
     browsedType = type;
     browsedDisc = malloc(sizeof(ISODisc));
     if (browsedDisc == NULL) {

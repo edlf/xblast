@@ -4,6 +4,6 @@
 #include <stdint.h>
 
 // "in" is everything that gzip -n gives. Returns the size of the result, 0 if it's damaged or longer than outMax.
-uint32_t unpackGzip(const uint8_t *in, uint32_t inSize, uint8_t *out, uint32_t outMax);
+uint32_t unpackGzip(const uint8_t* in, uint32_t inSize, uint8_t* out, uint32_t outMax);
 
 #endif /* BOOT_XBE_UNPACK_H_ */

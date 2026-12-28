@@ -10,7 +10,7 @@
 
 #include <stdint.h>
 
-uint32_t crc32buf(uint8_t *buf, int len);
+uint32_t crc32buf(uint8_t* buf, int len);
 
 // One byte at a time. Starts with 0xFFFFFFFF.
 uint32_t crc32update(uint32_t state, uint8_t octet);

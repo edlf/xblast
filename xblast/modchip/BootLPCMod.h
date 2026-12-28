@@ -44,8 +44,8 @@ typedef struct __attribute__((packed)) _GenPurposeIOs {
 extern _GenPurposeIOs GenPurposeIOs;
 
 uint16_t              LPCMod_HW_rev(void);
-void                  LPCMod_ReadIO(struct _GenPurposeIOs *GPIOstruct);
-int                   LPCMod_ReadJPGFromHDD(const char *jpgFilename);
+void                  LPCMod_ReadIO(struct _GenPurposeIOs* GPIOstruct);
+int                   LPCMod_ReadJPGFromHDD(const char* jpgFilename);
 void                  LPCMod_WriteIO(uint8_t port, uint8_t value);
 void                  LPCMod_FastWriteIO(uint8_t port, uint8_t value);
 void                  LPCMod_WriteGenPurposeIOs(void);

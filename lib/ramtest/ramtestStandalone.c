@@ -80,8 +80,8 @@ static struct {
 } state;
 
 // GCC can call these on its own
-void *memset(void *dest, int value, uint32_t size) {
-    uint8_t *d = dest;
+void* memset(void* dest, int value, uint32_t size) {
+    uint8_t* d = dest;
     while (size--) {
         *d++ = value;
         asm volatile("" : : : "memory"); // Or GCC turns this loop into a call to memset
@@ -89,9 +89,9 @@ void *memset(void *dest, int value, uint32_t size) {
     return dest;
 }
 
-void *memcpy(void *dest, const void *src, uint32_t size) {
-    uint8_t       *d = dest;
-    const uint8_t *s = src;
+void* memcpy(void* dest, const void* src, uint32_t size) {
+    uint8_t*       d = dest;
+    const uint8_t* s = src;
     while (size--) {
         *d++ = *s++;
         asm volatile("" : : : "memory");
@@ -134,7 +134,7 @@ static inline uint64_t readTsc(void) {
 }
 
 // Every wait has a limit, a problem on the bus should not stop the RAM test
-static bool smcTransfer(uint8_t command, bool read, uint8_t *value) {
+static bool smcTransfer(uint8_t command, bool read, uint8_t* value) {
     for (uint32_t retry = 0; retry < 5; retry++) {
         uint32_t timeout = SMBUS_TIMEOUT;
         uint8_t  status;
@@ -205,7 +205,7 @@ static uint32_t rightX(void) {
 
 static void fillRect(uint32_t x, uint32_t y, uint32_t endX, uint32_t endY, uint32_t color) {
     for (; y < endY && y < state.params.fbHeight; y++) {
-        volatile uint32_t *line = (volatile uint32_t *)(state.params.fbPixels + y * state.params.fbStride);
+        volatile uint32_t* line = (volatile uint32_t*)(state.params.fbPixels + y * state.params.fbStride);
         for (uint32_t i = x; i < endX && i < state.params.fbWidth; i++) {
             line[i] = color;
         }
@@ -217,18 +217,18 @@ static void clearRow(uint32_t row) {
 }
 
 // Returns where the next character goes
-static uint32_t drawText(uint32_t x, uint32_t row, uint32_t color, const char *text) {
+static uint32_t drawText(uint32_t x, uint32_t row, uint32_t color, const char* text) {
     uint32_t top = rowY(row);
 
     for (; *text; text++) {
-        const FontGlyph *glyph;
+        const FontGlyph* glyph;
         if (*text < FONT_FIRST_CHAR || *text > FONT_LAST_CHAR) {
             x += SPACE_WIDTH;
             continue;
         }
         glyph = &fontGlyphs[*text - FONT_FIRST_CHAR];
         for (uint32_t y = 0; y < FONT_HEIGHT && top + y < state.params.fbHeight; y++) {
-            volatile uint32_t *line = (volatile uint32_t *)(state.params.fbPixels + (top + y) * state.params.fbStride);
+            volatile uint32_t* line = (volatile uint32_t*)(state.params.fbPixels + (top + y) * state.params.fbStride);
             for (uint32_t i = 0; i < glyph->width && x + i < state.params.fbWidth; i++) {
                 if (glyph->rows[y] & (0x80 >> i)) {
                     line[x + i] = color;
@@ -294,7 +294,7 @@ static void drawStep(uint32_t step) {
 }
 
 static void drawResults(void) {
-    const RamTestResult *result = &state.result;
+    const RamTestResult* result = &state.result;
     uint32_t             x      = leftX();
     uint32_t             column = (rightX() - leftX()) / (RAMTEST_CHIPS + 1);
 
@@ -367,7 +367,7 @@ static void drawScreen(void) {
 
 /* ---------------------------------------- Test ---------------------------------------- */
 
-bool ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const RamTestResult *result) {
+bool ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const RamTestResult* result) {
     if (result->errors) {
         setLed(LED_BAD);
     }
@@ -457,8 +457,8 @@ static void testFramebuffer(void) {
 static void moveToOtherBlock(void) {
     uint32_t  from   = state.block;
     uint32_t  to     = state.otherBlock;
-    uint32_t *src    = (uint32_t *)from;
-    uint32_t *dest   = (uint32_t *)to;
+    uint32_t* src    = (uint32_t*)from;
+    uint32_t* dest   = (uint32_t*)to;
 
     state.block      = to;
     state.otherBlock = from;
@@ -479,7 +479,7 @@ static void finishPass(void) {
     drawScreen();
 }
 
-__attribute__((noreturn, used)) void ramtestMain(const RamTestParams *params, uint32_t block) {
+__attribute__((noreturn, used)) void ramtestMain(const RamTestParams* params, uint32_t block) {
     if (params) {
         state.params     = *params;
         state.block      = block;

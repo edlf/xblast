@@ -95,16 +95,16 @@ static bool isDriveValid(bool allowLostSpace) {
     return isDamaged == false && (allowLostSpace ? marked >= usedCount : marked == usedCount);
 }
 
-static bool writeE(int folder, char *name, uint32_t size) {
-    FATXPartition *partition = FATXOpenDrive(0, 'E');
+static bool writeE(int folder, char* name, uint32_t size) {
+    FATXPartition* partition = FATXOpenDrive(0, 'E');
     const bool     written   = FATXWriteFile(partition, folder, name, data, size);
 
     CloseFATXPartition(partition);
     return written;
 }
 
-static bool isSameE(char *name, uint32_t size) {
-    FATXPartition *partition = FATXOpenDrive(0, 'E');
+static bool isSameE(char* name, uint32_t size) {
+    FATXPartition* partition = FATXOpenDrive(0, 'E');
     FATXFILEINFO   file;
     bool           same = false;
 
@@ -125,7 +125,7 @@ static void fillData(uint8_t seed) {
 
 static void testFormat(void) {
     DirEntry       entries[4];
-    FATXPartition *partition;
+    FATXPartition* partition;
 
     startTest("FATX: formatted drives");
     resetXbox(NO_MODCHIP, false);
@@ -141,7 +141,7 @@ static void testFormat(void) {
 }
 
 // The root folder is empty and can be written to
-static void checkNewPartition(FATXPartition *partition, const char volumeID) {
+static void checkNewPartition(FATXPartition* partition, const char volumeID) {
     static char     name[] = "new.bin";
     PARTITIONHEADER header;
     DirEntry        entries[2];
@@ -223,7 +223,7 @@ static void testChainMapSizes(void) {
 
     startTest("FATX: size of the cluster chain map");
     for (int i = 0; i < sizeof(drives) / sizeof(drives[0]); i++) {
-        FATXPartition *partition;
+        FATXPartition* partition;
         uint8_t        root;
 
         resetXbox(NO_MODCHIP, false);
@@ -246,12 +246,12 @@ static void testChainMapSizes(void) {
     CHECK(contains(screen, "too small") && tsaHarddiskInfo[0].m_fHasPartitionTable == 0);
 }
 
-static bool readTable(uint64_t sector, XboxPartitionTable *table) {
+static bool readTable(uint64_t sector, XboxPartitionTable* table) {
     hostReadDisk(sector * 512, table, sizeof(*table));
     return memcmp(table->Magic, LBA48_Partition_Table_Magic, LBA48_Partition_Table_Magic_Size) == 0;
 }
 
-static bool isSameButVersion(const XboxPartitionTable *a, const XboxPartitionTable *b) {
+static bool isSameButVersion(const XboxPartitionTable* a, const XboxPartitionTable* b) {
     return memcmp(a->TableEntries, b->TableEntries, sizeof(a->TableEntries)) == 0;
 }
 
@@ -394,7 +394,7 @@ static void testFormatFailures(void) {
     startTest("FATX: formatting stops at the first write error");
     for (int i = 0; i < sizeof(formats) / sizeof(formats[0]); i++) {
         for (int writes = 0;; writes++) {
-            const char *firstWarning;
+            const char* firstWarning;
 
             resetXbox(NO_MODCHIP, false);
             tsaHarddiskInfo[0].m_enumDriveType = EDT_XBOXFS; // Skips the 1024 writes of the BRFR area
@@ -438,7 +438,7 @@ static void testFileSizes(void) {
 
 static void testFolders(void) {
     static DirEntry entries[400];
-    FATXPartition  *partition;
+    FATXPartition*  partition;
     char            name[60];
     int             folder, count;
 
@@ -499,8 +499,8 @@ static void testFailures(void) {
     CHECK(false); // Never worked
 }
 
-static bool isSame(char drive, char *name, uint32_t size) {
-    FATXPartition *partition = FATXOpenDrive(0, drive);
+static bool isSame(char drive, char* name, uint32_t size) {
+    FATXPartition* partition = FATXOpenDrive(0, drive);
     FATXFILEINFO   file;
     bool           same = false;
 
@@ -513,8 +513,8 @@ static bool isSame(char drive, char *name, uint32_t size) {
 }
 
 // 1 if it's in the root folder
-static int findRoot(char drive, const char *name, DirEntry *result) {
-    FATXPartition *partition = FATXOpenDrive(0, drive);
+static int findRoot(char drive, const char* name, DirEntry* result) {
+    FATXPartition* partition = FATXOpenDrive(0, drive);
     const int      found     = FATXFind(partition, FATX_ROOT_FAT_CLUSTER, name, result);
 
     CloseFATXPartition(partition);
@@ -523,7 +523,7 @@ static int findRoot(char drive, const char *name, DirEntry *result) {
 
 static void testDelete(void) {
     const FileSource nothing = {0};
-    FATXPartition   *partition;
+    FATXPartition*   partition;
     DirEntry         file, folder, other;
     int              root = FATX_ROOT_FAT_CLUSTER;
 
@@ -592,7 +592,7 @@ static void testDelete(void) {
 
 // E: has CACHE, src, TDATA and UDATA
 static void fillE(void) {
-    FATXPartition   *partition;
+    FATXPartition*   partition;
     const FileSource nothing = {0};
     int              folder, inside;
 
@@ -608,7 +608,7 @@ static void fillE(void) {
 }
 
 static bool hasSource(char drive) {
-    FATXPartition *partition = FATXOpenDrive(0, drive);
+    FATXPartition* partition = FATXOpenDrive(0, drive);
     DirEntry       folder, inside, file;
     const bool     found = FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "src", &folder) == 1 && FATXFind(partition, folder.start, "sub", &inside) == 1 &&
                        FATXFind(partition, inside.start, "nothing", &file) == 1 && file.isDirectory &&
@@ -618,16 +618,16 @@ static bool hasSource(char drive) {
     return found && isSame(drive, "\\src\\big.bin", 150000) && isSame(drive, "\\src\\sub\\small.bin", 5);
 }
 
-static int countOf(const char *text, const char *part) {
+static int countOf(const char* text, const char* part) {
     int count = 0;
 
-    for (const char *found = strstr(text, part); found != NULL; found = strstr(found + 1, part)) {
+    for (const char* found = strstr(text, part); found != NULL; found = strstr(found + 1, part)) {
         count++;
     }
     return count;
 }
 
-static void pressButtons(const char *pressed) {
+static void pressButtons(const char* pressed) {
     buttons = pressed;
     openFileExplorer(NULL);
     CHECK(*buttons == '\0');

@@ -35,8 +35,8 @@ static InternalOp      internalOp = InternalOp_ReadyForNewOp;
 static DataOperation_t currentOp;
 static uint32_t        systickStartValue = 0;
 
-static void            putInBuf(DataOperation_t *input);
-static void            getFromBuf(DataOperation_t *output);
+static void            putInBuf(DataOperation_t* input);
+static void            getFromBuf(DataOperation_t* output);
 static void            xecuter3LCDWrite(uint8_t data, uint8_t RSFlag);
 static void            smartXXLCDwrite(uint8_t data);
 
@@ -99,8 +99,8 @@ void updateLCDRingBuffer(void) {
     }
 }
 
-static void putInBuf(DataOperation_t *input) {
-    uint8_t       *data = (uint8_t *)input;
+static void putInBuf(DataOperation_t* input) {
+    uint8_t*       data = (uint8_t*)input;
     uint8_t        i;
 
     const uint16_t projectedEnd = inPos + sizeof(DataOperation_t);
@@ -122,8 +122,8 @@ static void putInBuf(DataOperation_t *input) {
     }
 }
 
-static void getFromBuf(DataOperation_t *output) {
-    uint8_t *ptr = (uint8_t *)output;
+static void getFromBuf(DataOperation_t* output) {
+    uint8_t* ptr = (uint8_t*)output;
     uint8_t  i;
 
     for (i = 0; i < sizeof(DataOperation_t); i++) {

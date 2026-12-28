@@ -15,38 +15,38 @@ typedef uint32_t RGBA; // LSB=R -> MSB = A
 
 // video helpers
 typedef struct {
-    uint8_t *pData;
-    uint8_t *pBackdrop;
+    uint8_t* pData;
+    uint8_t* pBackdrop;
     uint8_t  iconCount;
 } JPEG;
 
 
-void     BootVideoChunkedPrint(const char *szBuffer);
-uint32_t BootVideoGetStringTotalWidth(const char *szc);
-void     BootVideoClearScreen(JPEG *pJpeg, int nStartLine, int nEndLine);
+void     BootVideoChunkedPrint(const char* szBuffer);
+uint32_t BootVideoGetStringTotalWidth(const char* szc);
+void     BootVideoClearScreen(JPEG* pJpeg, int nStartLine, int nEndLine);
 
 void     BootVideoJpegBlitBlend(
-        uint8_t *pDst,
+        uint8_t* pDst,
         uint32_t dst_width,
-        JPEG    *pJpeg,
-        uint8_t *pFront,
+        JPEG*    pJpeg,
+        uint8_t* pFront,
         RGBA     m_rgbaTransparent,
-        uint8_t *pBack,
+        uint8_t* pBack,
         int      x,
         int      y);
 
-bool BootVideoInitJPEGBackdropBuffer(JPEG *pJpeg);
+bool BootVideoInitJPEGBackdropBuffer(JPEG* pJpeg);
 
-bool BootVideoLoadDefaultIcons(JPEG *pJpeg);
+bool BootVideoLoadDefaultIcons(JPEG* pJpeg);
 
 bool BootVideoJpegUnpackAsRgb(
-    uint8_t *pbaJpegFileImage,
-    JPEG    *pJpeg,
+    uint8_t* pbaJpegFileImage,
+    JPEG*    pJpeg,
     int      size);
 
 // Helpers
-const char *VideoEncoderName(void);
-const char *AvCableName(void);
+const char* VideoEncoderName(void);
+const char* AvCableName(void);
 
 extern JPEG jpegBackdrop;
 

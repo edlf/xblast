@@ -48,7 +48,7 @@ typedef struct {
 // chips has a bit set for each chip to test, the words of the others are not accessed at all.
 // Results are added to what is already in result. holdMs is how long random data has to survive without being accessed.
 // Returns true if ramtestProgress or ramtestHold asked to stop.
-bool     ramtestRun(const RamRange *ranges, uint32_t rangeCount, uint32_t chips, uint32_t holdMs, RamTestResult *result);
+bool     ramtestRun(const RamRange* ranges, uint32_t rangeCount, uint32_t chips, uint32_t holdMs, RamTestResult* result);
 
 // Finds chips that do not answer between startOffset and endOffset, so that the RAM at the bottom answers instead.
 // Checks if buffer changes when writing to the same place at each 64MB in between, nothing else can be overwritten.
@@ -56,7 +56,7 @@ bool     ramtestRun(const RamRange *ranges, uint32_t rangeCount, uint32_t chips,
 uint32_t ramtestFindMirroredChips(uint32_t buffer, uint32_t startOffset, uint32_t endOffset);
 
 // Provided by whoever uses the engine. Both return true to stop the test.
-bool     ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const RamTestResult *result);
+bool     ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const RamTestResult* result);
 bool     ramtestHold(uint32_t ms);
 
 #pragma GCC visibility pop

@@ -86,20 +86,20 @@ typedef enum {
 // Methods
 int  BootIdeInit(void);
 
-int  DriveSecurityChange(uint32_t uIoBase, const int driveId, ide_command_t ide_cmd, uint8_t *password);
-int  CalculateDrivePassword(const int driveId, uint8_t *key, uint8_t *eepromPtr);
+int  DriveSecurityChange(uint32_t uIoBase, const int driveId, ide_command_t ide_cmd, uint8_t* password);
+int  CalculateDrivePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr);
 
-int  BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t block, int byte_offset, int n_bytes);
+int  BootIdeReadSector(const int nDriveIndex, void* pbBuffer, const uint64_t block, int byte_offset, int n_bytes);
 
-int  BootIdeWriteSector(const int nDriveIndex, const void *pbBuffer, const uint64_t block, uint8_t retry);
-int  BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint64_t startLBA, uint16_t len, uint8_t retry);
+int  BootIdeWriteSector(const int nDriveIndex, const void* pbBuffer, const uint64_t block, uint8_t retry);
+int  BootIdeWriteMultiple(const int nDriveIndex, const void* pbBuffer, const uint64_t startLBA, uint16_t len, uint8_t retry);
 int  BootIdeFlushCache(const int nDriveIndex);
 void BootIdeStandby(void);
 
 bool driveToggleSMARTFeature(const int nDriveIndex, uint16_t smart_cmd);
 int  driveSMARTRETURNSTATUS(const int nDriveIndex);
-bool driveSMARTReadData(const int nDriveIndex, const uint8_t smart_cmd, uint8_t *buffer);
+bool driveSMARTReadData(const int nDriveIndex, const uint8_t smart_cmd, uint8_t* buffer);
 
-int  HDD_SECURITY_SendATACommand(const int nIndexDrive, ide_command_t ATACommand, char *password, bool masterPassword);
+int  HDD_SECURITY_SendATACommand(const int nIndexDrive, ide_command_t ATACommand, char* password, bool masterPassword);
 
 #endif

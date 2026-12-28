@@ -6,9 +6,9 @@
 // The test goes on after a failure
 #define CHECK(condition) check((condition), #condition, __FILE__, __LINE__)
 
-void startTest(const char *name);
-void check(bool success, const char *what, const char *file, int line);
-void print(const char *format, ...);
+void startTest(const char* name);
+void check(bool success, const char* what, const char* file, int line);
+void print(const char* format, ...);
 
 void testBus(void);
 void testCrypto(void);

@@ -20,7 +20,7 @@ typedef struct {
 } KNOWN_FLASH_TYPE;
 
 typedef struct {
-    volatile uint8_t *volatile m_pbMemoryMappedStartAddress; // fill on entry
+    volatile uint8_t* volatile m_pbMemoryMappedStartAddress; // fill on entry
     KNOWN_FLASH_TYPE flashType;
     char             m_szAdditionalErrorInfo[256];
     bool             m_fIsBelievedCapableOfWriteAndErase;

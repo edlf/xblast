@@ -15,10 +15,10 @@
 #include "string.h"
 
 // Drives aren't opened yet, that can take a while.
-void addUSBDrives(TEXTMENU *menu, void (*open)(void *drive)) {
+void addUSBDrives(TEXTMENU* menu, void (*open)(void* drive)) {
     for (int i = 0; i < USB_STORAGE_MAX_DRIVES; i++) {
         if (UsbStorageIsAttached(i)) {
-            const char *name                         = UsbStorageGetName(i);
+            const char* name                         = UsbStorageGetName(i);
             char        caption[MENUCAPTIONSIZE + 1] = "", text[160];
 
             snprintf(text, sizeof(text), "usb%d:%s%s", i, name[0] != '\0' ? " " : "", name);
@@ -28,7 +28,7 @@ void addUSBDrives(TEXTMENU *menu, void (*open)(void *drive)) {
     }
 }
 
-static const char *getErrorText(const int error) {
+static const char* getErrorText(const int error) {
     switch (error) {
     case -ENODEV:
         return "This drive isn't connected anymore.";
@@ -41,7 +41,7 @@ static const char *getErrorText(const int error) {
     }
 }
 
-bool openUSBDrive(const uint32_t drive, char *title, USB_STORAGE_INFO *info) {
+bool openUSBDrive(const uint32_t drive, char* title, USB_STORAGE_INFO* info) {
     int result;
 
     UiHeader(title);

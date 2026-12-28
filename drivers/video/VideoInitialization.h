@@ -52,5 +52,5 @@ typedef struct {
 xbox_tv_encoding DetectVideoStd(void);
 xbox_av_type     DetectAvType(void);
 
-void             SetGPURegister(const GPU_PARAMETER *gpu, volatile uint8_t *pbRegs);
+void             SetGPURegister(const GPU_PARAMETER* gpu, volatile uint8_t* pbRegs);
 #endif

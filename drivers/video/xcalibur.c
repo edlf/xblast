@@ -77,7 +77,7 @@ static const xcal_reg_value xcal_720p[] = {
     {0x80, 0x0000000B},
 };
 
-static void xcalibur_patch(uint32_t *regs, const xcal_reg_value *patch, uint32_t count) {
+static void xcalibur_patch(uint32_t* regs, const xcal_reg_value* patch, uint32_t count) {
     uint32_t i;
     for (i = 0; i < count; i++) {
         regs[patch[i].reg] = __builtin_bswap32(patch[i].value); // Tables are stored byte swapped
@@ -87,8 +87,8 @@ static void xcalibur_patch(uint32_t *regs, const xcal_reg_value *patch, uint32_t
 int xcalibur_calc_hdtv_mode(
     xbox_hdtv_mode hdtv_mode,
     int            dotClock,
-    void         **regs) {
-    *regs = (void *)malloc(0x90 * sizeof(char) * 4);
+    void**         regs) {
+    *regs = (void*)malloc(0x90 * sizeof(char) * 4);
     memcpy(*regs, &HDTV_XCal_Vals_480p[0], 0x90 * sizeof(char) * 4);
 
     switch (hdtv_mode) {
@@ -103,9 +103,9 @@ int xcalibur_calc_hdtv_mode(
     }
 }
 
-int xcalibur_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
+int xcalibur_calc_mode(xbox_video_mode* mode, struct riva_regs* riva_out) {
     // These registers consist of 4 bytes per address.
-    riva_out->encoder_regs = (void *)malloc(0x90 * sizeof(char) * 4);
+    riva_out->encoder_regs = (void*)malloc(0x90 * sizeof(char) * 4);
 
     // Syncs.
     switch (mode->tv_encoding) {

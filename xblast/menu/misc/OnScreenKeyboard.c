@@ -24,8 +24,8 @@
 #define BIG_TEXT_LENGTH 20
 
 typedef struct {
-    const char *keys[ROWS];
-    const char *shiftedKeys[ROWS];
+    const char* keys[ROWS];
+    const char* shiftedKeys[ROWS];
     uint8_t     textIndent; // In spaces, like the others
     uint8_t     keyIndents[ROWS];
 } Keyboard;
@@ -54,7 +54,7 @@ static const Keyboard keyboards[] = {
                        },
 };
 
-static void drawKeyboard(const Keyboard *keyboard, const char *const *keys, int selectedX, int selectedY, const char *string, uint8_t maxLength) {
+static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int selectedX, int selectedY, const char* string, uint8_t maxLength) {
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
 
     VIDEO_ATTR = 0xffffffff; // White
@@ -87,7 +87,7 @@ static void drawKeyboard(const Keyboard *keyboard, const char *const *keys, int 
     }
 }
 
-static void addCharacter(char *string, uint8_t maxLength, char character) {
+static void addCharacter(char* string, uint8_t maxLength, char character) {
     uint32_t length = strlen(string);
 
     if (length < maxLength) {
@@ -97,12 +97,12 @@ static void addCharacter(char *string, uint8_t maxLength, char character) {
 }
 
 // Only allows what can become an IP address. The dot is added by itself once a number can't get longer.
-static void addIPCharacter(char *string, uint8_t maxLength, char character) {
-    char    *number = string; // The one being typed
+static void addIPCharacter(char* string, uint8_t maxLength, char character) {
+    char*    number = string; // The one being typed
     int      dots   = 0;
     uint32_t digits;
 
-    for (char *c = string; *c != '\0'; c++) {
+    for (char* c = string; *c != '\0'; c++) {
         if (*c == '.') {
             number = c + 1;
             dots++;
@@ -129,7 +129,7 @@ static void addIPCharacter(char *string, uint8_t maxLength, char character) {
     }
 }
 
-static void removeCharacter(char *string, uint8_t kbType) {
+static void removeCharacter(char* string, uint8_t kbType) {
     uint32_t length = strlen(string);
 
     if (length == 0) {
@@ -143,7 +143,7 @@ static void removeCharacter(char *string, uint8_t kbType) {
 }
 
 // Only what can also be selected on the screen
-static bool isOnKeyboard(const Keyboard *keyboard, char character) {
+static bool isOnKeyboard(const Keyboard* keyboard, char character) {
     for (int y = 0; y < ROWS; y++) {
         if (strchr(keyboard->keys[y], character) != NULL ||
             (keyboard->shiftedKeys[y] != NULL && strchr(keyboard->shiftedKeys[y], character) != NULL)) {
@@ -153,7 +153,7 @@ static bool isOnKeyboard(const Keyboard *keyboard, char character) {
     return false;
 }
 
-static void typeCharacter(char *string, uint8_t maxLength, uint8_t kbType, char character) {
+static void typeCharacter(char* string, uint8_t maxLength, uint8_t kbType, char character) {
     if (kbType == HEX_KEYPAD && character >= 'a' && character <= 'f') {
         character -= 'a' - 'A';
     }
@@ -172,9 +172,9 @@ static void typeCharacter(char *string, uint8_t maxLength, uint8_t kbType, char 
 }
 
 // maxLength doesn't include the terminating character. "string" must be at least 1 byte longer.
-bool OnScreenKeyboard(char *string, uint8_t maxLength, uint8_t line, uint8_t kbType) {
-    const Keyboard    *keyboard = &keyboards[kbType];
-    const char *const *keys     = keyboard->keys;
+bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbType) {
+    const Keyboard*    keyboard = &keyboards[kbType];
+    const char* const* keys     = keyboard->keys;
     const int          columns  = strlen(keys[0]);
     int                x        = 0;
     int                y        = 0;

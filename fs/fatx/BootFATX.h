@@ -142,7 +142,7 @@ typedef struct {
     int      clusterId;
     uint32_t fileSize;
     uint32_t fileRead;
-    uint8_t *buffer;
+    uint8_t* buffer;
 } FATXFILEINFO;
 
 // Taken from ReactOS' vfat.h source and Xbox-Linux archives.
@@ -182,9 +182,9 @@ typedef struct
 // Partition Table
 bool           FATXSetBRFR(const uint8_t driveId);
 uint64_t       FATXGetUsableEnd(const uint8_t driveId); // Partitions have to end there, the table is after it
-bool           FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable *table);
+bool           FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable* table);
 bool           FATXCheckMBR(const uint8_t driveId);
-bool           FATXSetMBR(const uint8_t driveId, const XboxPartitionTable *p_table);
+bool           FATXSetMBR(const uint8_t driveId, const XboxPartitionTable* p_table);
 void           FATXSetInitMBR(const uint8_t driveId);
 
 // Format
@@ -196,23 +196,23 @@ void           FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t part
 
 // Open/Close/Check
 bool           FATXCheckFATXMagic(const uint8_t driveId);
-FATXPartition *OpenFATXPartition(const uint8_t driveId, uint64_t partitionOffset, uint64_t partitionSize);
-FATXPartition *FATXOpenDrive(const uint8_t driveId, const char letter);
-FATXPartition *FATXOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO *info); // After UsbStorageOpen()
-void           CloseFATXPartition(FATXPartition *partition);
-bool           FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo);
+FATXPartition* OpenFATXPartition(const uint8_t driveId, uint64_t partitionOffset, uint64_t partitionSize);
+FATXPartition* FATXOpenDrive(const uint8_t driveId, const char letter);
+FATXPartition* FATXOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO* info); // After UsbStorageOpen()
+void           CloseFATXPartition(FATXPartition* partition);
+bool           FATXLoadFromDisk(FATXPartition* partition, FATXFILEINFO* fileinfo);
 
 // File/folder OPs
-bool           LoadFATXFile(FATXPartition *partition, char *filename, FATXFILEINFO *fileinfo);
-int            FATXReadDir(FATXPartition *partition, uint32_t clusterId, DirEntry *entries, int maxEntries);
-int            FATXFindDir(FATXPartition *partition, int clusterId, char *dir);
-int            FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
-int            FATXFind(FATXPartition *partition, int folderCluster, const char *name, DirEntry *result); // 1 if found, 0 if not, or -1 if the folder can't be read
-int            FATXMakeDir(FATXPartition *partition, int parentCluster, const char *name);
-bool           FATXWriteFile(FATXPartition *partition, int folderCluster, const char *name, const uint8_t *data, uint32_t size);
-bool           FATXWriteFileFrom(FATXPartition *partition, int folderCluster, const char *name, const FileSource *source, uint32_t size);
-bool           FATXReadNext(FATXPartition *partition, const DirEntry *file, FilePosition *position, uint8_t *buffer, uint32_t length); // length is a multiple of 512, except at the end
-bool           FATXDelete(FATXPartition *partition, int folderCluster, const DirEntry *file);                                          // Folders have to be empty
+bool           LoadFATXFile(FATXPartition* partition, char* filename, FATXFILEINFO* fileinfo);
+int            FATXReadDir(FATXPartition* partition, uint32_t clusterId, DirEntry* entries, int maxEntries);
+int            FATXFindDir(FATXPartition* partition, int clusterId, char* dir);
+int            FATXFindFile(FATXPartition* partition, char* filename, int clusterId, FATXFILEINFO* fileinfo);
+int            FATXFind(FATXPartition* partition, int folderCluster, const char* name, DirEntry* result); // 1 if found, 0 if not, or -1 if the folder can't be read
+int            FATXMakeDir(FATXPartition* partition, int parentCluster, const char* name);
+bool           FATXWriteFile(FATXPartition* partition, int folderCluster, const char* name, const uint8_t* data, uint32_t size);
+bool           FATXWriteFileFrom(FATXPartition* partition, int folderCluster, const char* name, const FileSource* source, uint32_t size);
+bool           FATXReadNext(FATXPartition* partition, const DirEntry* file, FilePosition* position, uint8_t* buffer, uint32_t length); // length is a multiple of 512, except at the end
+bool           FATXDelete(FATXPartition* partition, int folderCluster, const DirEntry* file);                                          // Folders have to be empty
 
 // Others
 

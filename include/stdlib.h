@@ -13,12 +13,12 @@
 
 int           tolower(int ch);
 
-long          strtol(const char *nptr, char **ptr, int base);
-unsigned long strtoul(const char *nptr, char **ptr, int base);
+long          strtol(const char* nptr, char** ptr, int base);
+unsigned long strtoul(const char* nptr, char** ptr, int base);
 
-void          free(void *ptr);
-void         *malloc(size_t size);
-void         *calloc(size_t __nmemb, size_t __size);
+void          free(void* ptr);
+void*         malloc(size_t size);
+void*         calloc(size_t __nmemb, size_t __size);
 
 #define RAND_MAX INT_MAX
 int rand(void);

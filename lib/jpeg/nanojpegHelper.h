@@ -22,11 +22,11 @@ typedef enum _nj_result {
 } nj_result_t;
 
 extern void        njInit(void);
-extern nj_result_t njDecode(const void *jpeg, const int size);
+extern nj_result_t njDecode(const void* jpeg, const int size);
 extern int         njGetHeight(void);
 extern int         njGetDepth(void);
 extern int         njIsColor(void);
-extern uint8_t    *njGetImage(void);
+extern uint8_t*    njGetImage(void);
 extern int         njGetImageSize(void);
 extern void        njDone(void);
 int                njGetWidth(void);

@@ -28,7 +28,7 @@ static uint16_t                cpuSpeed;
 static XboxMotherboardRevision mbVersion;
 static uint8_t                 mcpxRevision;
 static uint8_t                 gpuRevision;
-static const char             *xbox_mb_rev[8] =
+static const char*             xbox_mb_rev[8] =
     {
         "DevKit",
         "DebugKit",
@@ -40,7 +40,7 @@ static const char             *xbox_mb_rev[8] =
         "Unknown"};
 
 static bool identifyXenium(void) {
-    const OBJECT_FLASH *bootFlash = NULL;
+    const OBJECT_FLASH* bootFlash = NULL;
 
     if (Xenium_isDetected() == false) {
         return false;
@@ -63,7 +63,7 @@ static bool identifyXenium(void) {
 }
 
 void identifyModchipHardware(void) {
-    const OBJECT_FLASH *bootFlash = NULL;
+    const OBJECT_FLASH* bootFlash = NULL;
     fSpecialEdition               = 0;
     currentFlashBank              = FlashBank_OSBank; // Until one is selected in the flash menu
 
@@ -161,7 +161,7 @@ void identifyXboxHardware(void) {
 
     // GPU revision is the stepping, low byte of NV_PMC_BOOT_0.
     // Known values: 0xA3 (1.0 to 1.4), 0xD3 (1.6).
-    gpuRevision  = *(volatile uint32_t *)0xFD000000 & 0xFF;
+    gpuRevision  = *(volatile uint32_t*)0xFD000000 & 0xFF;
     debugSPIPrint(DEBUG_HW_ID, "MCPX rev: 0x%02X, GPU rev: 0x%02X.\n", mcpxRevision, gpuRevision);
 }
 
@@ -221,7 +221,7 @@ bool isFrostySupport(void) {
     return (video_encoder == ENCODER_CONEXANT);
 }
 
-const char *getModchipName(void) {
+const char* getModchipName(void) {
     switch (fHasHardware) {
     case SYSCON_ID_V1:
         if (fSpecialEdition == SYSCON_ID_V1_PRE_EDITION) {
@@ -253,7 +253,7 @@ XboxMotherboardRevision getMotherboardRevision(void) {
     return mbVersion;
 }
 
-const char *getMotherboardRevisionString(void) {
+const char* getMotherboardRevisionString(void) {
     return xbox_mb_rev[getMotherboardRevision()];
 }
 

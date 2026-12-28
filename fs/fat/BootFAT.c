@@ -120,7 +120,7 @@ static bool               isPowerOf2(const uint32_t value) {
     return value != 0 && (value & (value - 1)) == 0;
 }
 
-static bool openExFATVolume(const uint64_t address, const ExFATBootSector *boot, FATVolume *volume) {
+static bool openExFATVolume(const uint64_t address, const ExFATBootSector* boot, FATVolume* volume) {
     uint32_t sectorSize, tableEntries;
 
     if (memcmp(boot->system, "EXFAT   ", sizeof(boot->system)) != 0 || boot->sectorShift < 9 || boot->sectorShift > 12 ||
@@ -150,7 +150,7 @@ static bool openExFATVolume(const uint64_t address, const ExFATBootSector *boot,
 }
 
 // Also checks if there's a FAT volume there at all. NTFS has 0 in most of these fields.
-static bool openFATVolume(const uint64_t address, const FATBootSector *boot, FATVolume *volume) {
+static bool openFATVolume(const uint64_t address, const FATBootSector* boot, FATVolume* volume) {
     const uint32_t sectorSize   = boot->sectorSize;
     const uint32_t sectorCount  = boot->sectorCount16 ? boot->sectorCount16 : boot->sectorCount32;
     const uint32_t tableSectors = boot->tableSectors16 ? boot->tableSectors16 : boot->tableSectors32;
@@ -212,10 +212,10 @@ static bool openFATVolume(const uint64_t address, const FATBootSector *boot, FAT
     return true;
 }
 
-static bool openVolume(const uint32_t usbDrive, const uint64_t address, const uint8_t *boot, FATVolume *volume) {
+static bool openVolume(const uint32_t usbDrive, const uint64_t address, const uint8_t* boot, FATVolume* volume) {
     memset(volume, 0, sizeof(*volume));
-    if (openExFATVolume(address, (const ExFATBootSector *)boot, volume) == false &&
-        openFATVolume(address, (const FATBootSector *)boot, volume) == false) {
+    if (openExFATVolume(address, (const ExFATBootSector*)boot, volume) == false &&
+        openFATVolume(address, (const FATBootSector*)boot, volume) == false) {
         return false;
     }
 
@@ -229,7 +229,7 @@ static bool openVolume(const uint32_t usbDrive, const uint64_t address, const ui
     return true;
 }
 
-static bool openPartition(const uint32_t usbDrive, const USB_STORAGE_INFO *info, const uint64_t firstSector, FATVolume *volume) {
+static bool openPartition(const uint32_t usbDrive, const USB_STORAGE_INFO* info, const uint64_t firstSector, FATVolume* volume) {
     const uint64_t address = firstSector * info->sectorSize;
     uint8_t        boot[sizeof(ExFATBootSector)];
 
@@ -238,9 +238,9 @@ static bool openPartition(const uint32_t usbDrive, const USB_STORAGE_INFO *info,
 }
 
 // Returns the partitions, or NULL if anything is wrong with them. They have to be freed.
-static uint8_t *readGPT(const uint32_t usbDrive, const USB_STORAGE_INFO *info, const uint64_t sector, GPTHeader *header) {
+static uint8_t* readGPT(const uint32_t usbDrive, const USB_STORAGE_INFO* info, const uint64_t sector, GPTHeader* header) {
     uint8_t  buffer[512];
-    uint8_t *table;
+    uint8_t* table;
     uint32_t checksum, tableSize;
 
     if (UsbStorageReadBytes(usbDrive, sector * info->sectorSize, sizeof(buffer), buffer) != 0) {
@@ -251,8 +251,8 @@ static uint8_t *readGPT(const uint32_t usbDrive, const USB_STORAGE_INFO *info, c
         header->headerSize < sizeof(*header) || header->headerSize > sizeof(buffer)) {
         return NULL;
     }
-    checksum                              = header->headerChecksum;
-    ((GPTHeader *)buffer)->headerChecksum = 0;
+    checksum                             = header->headerChecksum;
+    ((GPTHeader*)buffer)->headerChecksum = 0;
     if (~crc32buf(buffer, header->headerSize) != checksum) {
         return NULL;
     }
@@ -271,12 +271,12 @@ static uint8_t *readGPT(const uint32_t usbDrive, const USB_STORAGE_INFO *info, c
     return table;
 }
 
-static bool openGPTVolume(const uint32_t usbDrive, const USB_STORAGE_INFO *info, FATVolume *volume) {
+static bool openGPTVolume(const uint32_t usbDrive, const USB_STORAGE_INFO* info, FATVolume* volume) {
     static const uint8_t unused[16]    = {0};
     // Has a FAT volume with boot loaders. It's often the first partition, but nobody keeps files in there.
     static const uint8_t efiSystem[16] = {0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B};
     GPTHeader            header;
-    uint8_t             *table  = readGPT(usbDrive, info, 1, &header);
+    uint8_t*             table  = readGPT(usbDrive, info, 1, &header);
     bool                 isOpen = false;
 
     if (table == NULL) {
@@ -287,7 +287,7 @@ static bool openGPTVolume(const uint32_t usbDrive, const USB_STORAGE_INFO *info,
     }
 
     for (uint32_t i = 0; i < header.entryCount && isOpen == false; i++) {
-        const GPTPartition *partition = (const GPTPartition *)&table[i * header.entrySize];
+        const GPTPartition* partition = (const GPTPartition*)&table[i * header.entrySize];
 
         if (memcmp(partition->type, unused, sizeof(unused)) != 0 && memcmp(partition->type, efiSystem, sizeof(efiSystem)) != 0 &&
             openPartition(usbDrive, info, partition->firstSector, volume)) {
@@ -300,7 +300,7 @@ static bool openGPTVolume(const uint32_t usbDrive, const USB_STORAGE_INFO *info,
 }
 
 // The first volume of the drive that can be used. It takes the whole drive, or it's in the partition table.
-bool FATOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO *info, FATVolume *volume) {
+bool FATOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO* info, FATVolume* volume) {
     uint8_t sector[512];
     bool    hasGPT = false;
 
@@ -310,12 +310,12 @@ bool FATOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO *info, FATV
     if (openVolume(usbDrive, 0, sector, volume)) {
         return true;
     }
-    if (*(const uint16_t *)&sector[MBR_SIGNATURE_OFFSET] != MBR_SIGNATURE) {
+    if (*(const uint16_t*)&sector[MBR_SIGNATURE_OFFSET] != MBR_SIGNATURE) {
         return false;
     }
 
     for (int i = 0; i < MBR_PARTITION_COUNT; i++) {
-        const MBRPartition *partition = &((const MBRPartition *)&sector[MBR_TABLE_OFFSET])[i];
+        const MBRPartition* partition = &((const MBRPartition*)&sector[MBR_TABLE_OFFSET])[i];
 
         // Other than that, what's in the partition says more than its type.
         if (partition->type == MBR_TYPE_GPT) {
@@ -329,11 +329,11 @@ bool FATOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO *info, FATV
 
 // Tables and clusters
 
-static uint32_t partLength(const FATTable *table) {
+static uint32_t partLength(const FATTable* table) {
     return table->size - table->offset < FAT_PART_SIZE ? table->size - table->offset : FAT_PART_SIZE;
 }
 
-static bool saveTable(const FATVolume *volume, FATTable *table) {
+static bool saveTable(const FATVolume* volume, FATTable* table) {
     if (table->isChanged == false) {
         return true;
     }
@@ -348,7 +348,7 @@ static bool saveTable(const FATVolume *volume, FATTable *table) {
 }
 
 // Returns where a byte of the table is in memory, or NULL if it can't be read.
-static uint8_t *tableByte(const FATVolume *volume, FATTable *table, const uint32_t offset) {
+static uint8_t* tableByte(const FATVolume* volume, FATTable* table, const uint32_t offset) {
     const uint32_t start = offset - offset % FAT_PART_SIZE;
 
     if (start != table->offset) {
@@ -364,16 +364,16 @@ static uint8_t *tableByte(const FATVolume *volume, FATTable *table, const uint32
     return &table->part[offset - start];
 }
 
-bool fatIsCluster(const FATVolume *volume, const uint32_t cluster) {
+bool fatIsCluster(const FATVolume* volume, const uint32_t cluster) {
     return cluster >= FAT_FIRST_CLUSTER && cluster - FAT_FIRST_CLUSTER < volume->clusterCount;
 }
 
-uint64_t fatClusterAddress(const FATVolume *volume, const uint32_t cluster) {
+uint64_t fatClusterAddress(const FATVolume* volume, const uint32_t cluster) {
     return volume->cluster2Address + (uint64_t)(cluster - FAT_FIRST_CLUSTER) * volume->clusterSize;
 }
 
 // Bits of the entry that belong to the cluster, once its bytes are put together
-static uint32_t entryMask(const FATVolume *volume, const uint32_t cluster) {
+static uint32_t entryMask(const FATVolume* volume, const uint32_t cluster) {
     switch (volume->entryBits) {
     case 12:
         return (cluster & 1) ? 0xFFF0 : 0x0FFF; // Two entries share a byte
@@ -384,20 +384,20 @@ static uint32_t entryMask(const FATVolume *volume, const uint32_t cluster) {
     }
 }
 
-static uint32_t entryOffset(const FATVolume *volume, const uint32_t cluster) {
+static uint32_t entryOffset(const FATVolume* volume, const uint32_t cluster) {
     return cluster * (volume->entryBits / 4) / 2;
 }
 
-static int entryBytes(const FATVolume *volume) {
+static int entryBytes(const FATVolume* volume) {
     return (volume->entryBits + 7) / 8;
 }
 
 // next isn't a valid cluster at the end of the chain, or if the chain is damaged. It's 0 if the cluster is free.
-bool fatGetNextCluster(FATVolume *volume, const uint32_t cluster, uint32_t *next) {
+bool fatGetNextCluster(FATVolume* volume, const uint32_t cluster, uint32_t* next) {
     uint32_t value = 0;
 
     for (int i = 0; i < entryBytes(volume); i++) {
-        const uint8_t *byte = tableByte(volume, &volume->table, entryOffset(volume, cluster) + i);
+        const uint8_t* byte = tableByte(volume, &volume->table, entryOffset(volume, cluster) + i);
 
         if (byte == NULL) {
             return false;
@@ -410,12 +410,12 @@ bool fatGetNextCluster(FATVolume *volume, const uint32_t cluster, uint32_t *next
 }
 
 // Only in memory until saveTables()
-static bool setNextCluster(FATVolume *volume, const uint32_t cluster, const uint32_t next) {
+static bool setNextCluster(FATVolume* volume, const uint32_t cluster, const uint32_t next) {
     const uint32_t mask  = entryMask(volume, cluster);
     const uint32_t value = ((volume->entryBits == 12 && (cluster & 1)) ? next << 4 : next) & mask;
 
     for (int i = 0; i < entryBytes(volume); i++) {
-        uint8_t *byte = tableByte(volume, &volume->table, entryOffset(volume, cluster) + i);
+        uint8_t* byte = tableByte(volume, &volume->table, entryOffset(volume, cluster) + i);
 
         if (byte == NULL) {
             return false;
@@ -426,12 +426,12 @@ static bool setNextCluster(FATVolume *volume, const uint32_t cluster, const uint
     return true;
 }
 
-static bool saveTables(FATVolume *volume) {
+static bool saveTables(FATVolume* volume) {
     return saveTable(volume, &volume->bitmap) && saveTable(volume, &volume->table) && UsbStorageFlush(volume->usbDrive) == 0;
 }
 
 // Forget what wasn't saved.
-static void dropTables(FATVolume *volume) {
+static void dropTables(FATVolume* volume) {
     volume->table.isChanged  = false;
     volume->table.offset     = FAT_NO_PART;
     volume->bitmap.isChanged = false;
@@ -441,7 +441,7 @@ static void dropTables(FATVolume *volume) {
 // Files
 
 // Read the next part of a file.
-bool FATReadNext(FATVolume *volume, const DirEntry *file, FilePosition *position, uint8_t *buffer, uint32_t length) {
+bool FATReadNext(FATVolume* volume, const DirEntry* file, FilePosition* position, uint8_t* buffer, uint32_t length) {
     const uint32_t written = file->size - file->unwritten;
     uint32_t       remaining, empty;
 
@@ -497,7 +497,7 @@ bool FATReadNext(FATVolume *volume, const DirEntry *file, FilePosition *position
 }
 
 // Read a whole file. buffer must be able to hold file->size bytes.
-bool FATReadFile(FATVolume *volume, const DirEntry *file, uint8_t *buffer) {
+bool FATReadFile(FATVolume* volume, const DirEntry* file, uint8_t* buffer) {
     FilePosition position = {0};
 
     return FATReadNext(volume, file, &position, buffer, file->size);
@@ -509,7 +509,7 @@ bool FATReadFile(FATVolume *volume, const DirEntry *file, uint8_t *buffer) {
 // entry. At worst, some clusters are marked as used without belonging to a file.
 
 // What isn't needed for reading
-static bool prepareWriting(FATVolume *volume) {
+static bool prepareWriting(FATVolume* volume) {
     uint32_t cluster, next, info[2];
     uint64_t size;
 
@@ -551,12 +551,12 @@ static bool prepareWriting(FATVolume *volume) {
     return true;
 }
 
-static bool isFreeCluster(FATVolume *volume, const uint32_t cluster, bool *isFree) {
+static bool isFreeCluster(FATVolume* volume, const uint32_t cluster, bool* isFree) {
     uint32_t next;
 
     if (volume->isExFAT) {
         const uint32_t bit  = cluster - FAT_FIRST_CLUSTER;
-        const uint8_t *byte = tableByte(volume, &volume->bitmap, bit / 8);
+        const uint8_t* byte = tableByte(volume, &volume->bitmap, bit / 8);
 
         if (byte == NULL) {
             return false;
@@ -572,9 +572,9 @@ static bool isFreeCluster(FATVolume *volume, const uint32_t cluster, bool *isFre
     return true;
 }
 
-static bool setBitmap(FATVolume *volume, const uint32_t cluster, const bool isUsed) {
+static bool setBitmap(FATVolume* volume, const uint32_t cluster, const bool isUsed) {
     const uint32_t bit  = cluster - FAT_FIRST_CLUSTER;
-    uint8_t       *byte = tableByte(volume, &volume->bitmap, bit / 8);
+    uint8_t*       byte = tableByte(volume, &volume->bitmap, bit / 8);
 
     if (byte == NULL) {
         return false;
@@ -585,7 +585,7 @@ static bool setBitmap(FATVolume *volume, const uint32_t cluster, const bool isUs
 }
 
 // Nothing is marked as used yet.
-static bool findFreeClusters(FATVolume *volume, uint32_t *clusters, const uint32_t count) {
+static bool findFreeClusters(FATVolume* volume, uint32_t* clusters, const uint32_t count) {
     uint32_t cluster = volume->nextFree;
     uint32_t found   = 0;
 
@@ -605,7 +605,7 @@ static bool findFreeClusters(FATVolume *volume, uint32_t *clusters, const uint32
     return found == count;
 }
 
-static bool chainClusters(FATVolume *volume, const uint32_t *clusters, const uint32_t count) {
+static bool chainClusters(FATVolume* volume, const uint32_t* clusters, const uint32_t count) {
     for (uint32_t i = 0; i < count; i++) {
         if (setNextCluster(volume, clusters[i], i + 1 < count ? clusters[i + 1] : FAT_CHAIN_END) == false) {
             return false;
@@ -617,7 +617,7 @@ static bool chainClusters(FATVolume *volume, const uint32_t *clusters, const uin
     return saveTables(volume);
 }
 
-static bool freeClusters(FATVolume *volume, const DirEntry *file, uint32_t *freed) {
+static bool freeClusters(FATVolume* volume, const DirEntry* file, uint32_t* freed) {
     const uint32_t count   = file->size / volume->clusterSize + (file->size % volume->clusterSize != 0);
     uint32_t       cluster = file->start;
 
@@ -638,8 +638,8 @@ static bool freeClusters(FATVolume *volume, const DirEntry *file, uint32_t *free
 
 #define FAT_WRITE_STEP 65536
 
-static bool writeClusters(const FATVolume *volume, const uint32_t *clusters, const FileSource *source, uint32_t size) {
-    uint8_t *buffer = malloc(size < FAT_WRITE_STEP ? size : FAT_WRITE_STEP);
+static bool writeClusters(const FATVolume* volume, const uint32_t* clusters, const FileSource* source, uint32_t size) {
+    uint8_t* buffer = malloc(size < FAT_WRITE_STEP ? size : FAT_WRITE_STEP);
     bool     result = buffer != NULL;
 
     while (size > 0 && result) {
@@ -664,9 +664,9 @@ static bool writeClusters(const FATVolume *volume, const uint32_t *clusters, con
     return result;
 }
 
-static bool clearCluster(const FATVolume *volume, const uint32_t cluster) {
+static bool clearCluster(const FATVolume* volume, const uint32_t cluster) {
     const uint32_t step   = volume->clusterSize < 65536 ? volume->clusterSize : 65536;
-    uint8_t       *zeroes = calloc(1, step);
+    uint8_t*       zeroes = calloc(1, step);
     bool           result = zeroes != NULL;
 
     for (uint32_t offset = 0; offset < volume->clusterSize && result; offset += step) {
@@ -677,7 +677,7 @@ static bool clearCluster(const FATVolume *volume, const uint32_t cluster) {
 }
 
 // Tells a PC to check the drive, if it was unplugged while something was being written.
-static bool setDirty(const FATVolume *volume, const bool isDirty, bool *wasDirty) {
+static bool setDirty(const FATVolume* volume, const bool isDirty, bool* wasDirty) {
     const uint64_t address = volume->address + EXFAT_FLAGS_OFFSET;
     uint8_t        flags;
 
@@ -695,7 +695,7 @@ static bool setDirty(const FATVolume *volume, const bool isDirty, bool *wasDirty
 
 // FAT32 keeps the number of free clusters. A PC can find it out again, so it doesn't matter if this fails.
 // used is negative if some were freed.
-static void updateInfo(FATVolume *volume, const int32_t used, const uint32_t next) {
+static void updateInfo(FATVolume* volume, const int32_t used, const uint32_t next) {
     uint32_t info[2];
     int64_t  left;
 
@@ -712,8 +712,8 @@ static void updateInfo(FATVolume *volume, const int32_t used, const uint32_t nex
 
 // Put a new file or folder in the place found by fatSearchFolder(). clusters are free ones: those of the file, then one
 // for the parent folder if it has to grow.
-static bool storeFile(FATVolume *volume, const DirEntry *parent, const char *name, FATSearch *search, const uint32_t needed,
-                      const DirEntry *file, const FileSource *source, const uint32_t *clusters, const uint32_t fileClusters) {
+static bool storeFile(FATVolume* volume, const DirEntry* parent, const char* name, FATSearch* search, const uint32_t needed,
+                      const DirEntry* file, const FileSource* source, const uint32_t* clusters, const uint32_t fileClusters) {
     uint8_t entries[FAT_MAX_SET * FAT_ENTRY_SIZE], dotEntries[2 * FAT_ENTRY_SIZE];
 
     if (file->isDirectory) {
@@ -746,11 +746,11 @@ static bool storeFile(FATVolume *volume, const DirEntry *parent, const char *nam
 }
 
 // source is NULL for a folder
-static bool createFile(FATVolume *volume, const DirEntry *parent, const char *name, FATSearch *search, const uint32_t needed,
-                       const FileSource *source, const uint32_t size, DirEntry *file) {
+static bool createFile(FATVolume* volume, const DirEntry* parent, const char* name, FATSearch* search, const uint32_t needed,
+                       const FileSource* source, const uint32_t size, DirEntry* file) {
     const uint32_t fileClusters = source == NULL ? 1 : size / volume->clusterSize + (size % volume->clusterSize != 0);
     const uint32_t count        = fileClusters + (search->freeCount < needed);
-    uint32_t      *clusters;
+    uint32_t*      clusters;
     bool           wasDirty, ignored, result;
 
     if (search->freeCount < needed && search->canGrow == false) {
@@ -783,7 +783,7 @@ static bool createFile(FATVolume *volume, const DirEntry *parent, const char *na
     return result;
 }
 
-int FATFind(FATVolume *volume, const DirEntry *folder, const char *name, DirEntry *result) {
+int FATFind(FATVolume* volume, const DirEntry* folder, const char* name, DirEntry* result) {
     FATSearch search;
 
     if (fatSearchFolder(volume, folder, name, 1, &search) == false) {
@@ -793,7 +793,7 @@ int FATFind(FATVolume *volume, const DirEntry *folder, const char *name, DirEntr
     return search.found;
 }
 
-bool FATMakeDir(FATVolume *volume, const DirEntry *parent, const char *name, DirEntry *result) {
+bool FATMakeDir(FATVolume* volume, const DirEntry* parent, const char* name, DirEntry* result) {
     const uint32_t needed = fatCountEntries(volume, name);
     FATSearch      search;
 
@@ -807,7 +807,7 @@ bool FATMakeDir(FATVolume *volume, const DirEntry *parent, const char *name, Dir
     return createFile(volume, parent, name, &search, needed, NULL, 0, result);
 }
 
-bool FATWriteFileFrom(FATVolume *volume, const DirEntry *folder, const char *name, const FileSource *source, const uint32_t size) {
+bool FATWriteFileFrom(FATVolume* volume, const DirEntry* folder, const char* name, const FileSource* source, const uint32_t size) {
     const uint32_t needed = fatCountEntries(volume, name);
     FATSearch      search;
     DirEntry       file;
@@ -818,13 +818,13 @@ bool FATWriteFileFrom(FATVolume *volume, const DirEntry *folder, const char *nam
     return createFile(volume, folder, name, &search, needed, source, size, &file);
 }
 
-bool FATWriteFile(FATVolume *volume, const DirEntry *folder, const char *name, const uint8_t *data, const uint32_t size) {
+bool FATWriteFile(FATVolume* volume, const DirEntry* folder, const char* name, const uint8_t* data, const uint32_t size) {
     const FileSource source = {.read = readFromMemory, .context = &data};
 
     return size != 0 && FATWriteFileFrom(volume, folder, name, &source, size);
 }
 
-bool FATDelete(FATVolume *volume, const DirEntry *folder, const DirEntry *file) {
+bool FATDelete(FATVolume* volume, const DirEntry* folder, const DirEntry* file) {
     FATEntrySet set;
     uint32_t    freed;
     bool        wasDirty, ignored, result;

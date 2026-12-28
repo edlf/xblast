@@ -9,7 +9,7 @@
  *                                                                         *
  ***************************************************************************/
 
-void CDEject(void *);
-void CDInject(void *);
+void CDEject(void*);
+void CDInject(void*);
 
 #endif

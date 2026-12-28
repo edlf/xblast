@@ -14,13 +14,13 @@
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-void HDDOperationsMenuDynamic(void *drive);
-void HDDSMARTOperationsMenuDynamic(void *drive);
-void HDDFormatMenuDynamic(void *drive);
-void HDDLockUnlockMenuDynamic(void *drive);
+void HDDOperationsMenuDynamic(void* drive);
+void HDDSMARTOperationsMenuDynamic(void* drive);
+void HDDFormatMenuDynamic(void* drive);
+void HDDLockUnlockMenuDynamic(void* drive);
 
 // Entries that open another menu
-static void (*const openers[])(void *) = {
+static void (*const openers[])(void*) = {
     DrawChildTextMenu,
     BootSettingsMenuDynamic,
     TSOPMenuDynamic,
@@ -39,12 +39,12 @@ static void (*const openers[])(void *) = {
 };
 
 // Checks a menu and all the ones that can be opened from it
-static void walkMenu(TEXTMENU *menu) {
-    TEXTMENUITEM *previous = NULL;
+static void walkMenu(TEXTMENU* menu) {
+    TEXTMENUITEM* previous = NULL;
 
     CHECK(menu->szCaption[0] != '\0');
     CHECK(menu->firstMenuItem != NULL);
-    for (TEXTMENUITEM *item = menu->firstMenuItem; item != NULL; previous = item, item = item->nextMenuItem) {
+    for (TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; previous = item, item = item->nextMenuItem) {
         CHECK(item->previousMenuItem == previous);
         CHECK(item->szCaption[0] != '\0');
         CHECK((item->functionLeftPtr == NULL) == (item->functionRightPtr == NULL));
@@ -82,7 +82,7 @@ static void testAllMenus(void) {
             }
 
             for (int drive = 0; drive < 2; drive++) {
-                tsHarddiskInfo *info          = &tsaHarddiskInfo[drive];
+                tsHarddiskInfo* info          = &tsaHarddiskInfo[drive];
                 info->m_fDriveExists          = drive == 0 || (options & 8);
                 info->m_fAtapi                = drive == 1 && (options & 16);
                 info->m_securitySettings      = options & 3;
@@ -136,13 +136,13 @@ static void testHardwareEntries(void) {
 }
 
 static void testMainMenu(void) {
-    TEXTMENU *menu;
+    TEXTMENU* menu;
     int       count = 0;
 
     startTest("Menus: the main menu fits on the screen");
     resetXbox(SYSCON_ID_V1, true); // Has every entry
     menu = TextMenuInit();
-    for (TEXTMENUITEM *item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
+    for (TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
         count++;
     }
     CHECK(count == 10);
@@ -245,8 +245,8 @@ static void testToggles(void) {
 #ifdef DEV_FEATURES
 static uint32_t menusOpened;
 
-static void     revertFirstEntry(TEXTMENU *menu) {
-    TEXTMENUITEM *item = menu->firstMenuItem;
+static void     revertFirstEntry(TEXTMENU* menu) {
+    TEXTMENUITEM* item = menu->firstMenuItem;
 
     if (++menusOpened < 10 && item->functionPtr != NULL) {
         item->functionPtr(item->functionDataPtr);

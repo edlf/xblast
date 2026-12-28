@@ -11,8 +11,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-int      printk(const char *szFormat, ...);
-uint32_t centerPrintK(int XPos, int YPos, const char *szFormat, ...);
-uint32_t centerScreenPrintk(int YPos, const char *szFormat, ...);
+int      printk(const char* szFormat, ...);
+uint32_t centerPrintK(int XPos, int YPos, const char* szFormat, ...);
+uint32_t centerScreenPrintk(int YPos, const char* szFormat, ...);
 
 #endif /* CROMSTRING_H_ */

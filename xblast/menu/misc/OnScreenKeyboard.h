@@ -21,6 +21,6 @@
 #define KEYBOARD_MAX_LENGTH 32
 
 // Returns false if it was cancelled. The text is unchanged then.
-bool OnScreenKeyboard(char *string, uint8_t maxLength, uint8_t line, uint8_t kbType);
+bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbType);
 
 #endif /* LIB_MISC_ONSCREENKEYBOARD_H_ */

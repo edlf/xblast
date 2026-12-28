@@ -84,30 +84,30 @@ typedef enum {
 } ScriptFunction;
 
 typedef struct variableEntry {
-    struct variableEntry *previous;
-    struct variableEntry *next;
+    struct variableEntry* previous;
+    struct variableEntry* next;
     int                   value;
-    char                 *name;
+    char*                 name;
     bool                  readOnly;
 } variableEntry;
 
 typedef struct _variableList {
     int            count;
-    variableEntry *first;
-    variableEntry *last;
+    variableEntry* first;
+    variableEntry* last;
 } _variableList;
 
 typedef struct labelEntry {
-    struct labelEntry *previous;
-    struct labelEntry *next;
+    struct labelEntry* previous;
+    struct labelEntry* next;
     int                stringPos;
-    char              *name;
+    char*              name;
 } labelEntry;
 
 typedef struct _labelList {
     int         count;
-    labelEntry *first;
-    labelEntry *last;
+    labelEntry* first;
+    labelEntry* last;
 } _labelList;
 
 typedef struct ifStatementEntry {
@@ -115,25 +115,25 @@ typedef struct ifStatementEntry {
     int                      elsePosition;
     int                      endifPosition;
     bool                     validAssertion;
-    struct ifStatementEntry *next;
-    struct ifStatementEntry *previous;
+    struct ifStatementEntry* next;
+    struct ifStatementEntry* previous;
 } ifStatementEntry;
 
 typedef struct _ifStatementList {
     int               count;
-    ifStatementEntry *first;
-    ifStatementEntry *last;
+    ifStatementEntry* first;
+    ifStatementEntry* last;
 } _ifStatementList;
 
 typedef struct {
     bool         exist;
     ArgumentType type;
     int          value; // Function, operator, or value of the variable or number. A text has none.
-    char        *text;  // Allocated for ARGTYPE_STRING only
+    char*        text;  // Allocated for ARGTYPE_STRING only
 } Argument;
 
 typedef struct {
-    uint8_t         *file;
+    uint8_t*         file;
     uint32_t         fileSize;
     uint32_t         position; // Start of the next line to run
     _variableList    variables;
@@ -150,12 +150,12 @@ typedef struct {
 static bool  stringDeclaration;
 
 static bool  ifFunction(int param1, uint8_t op, int param2);
-static bool  variableFunction(const char *name, int initValue, _variableList *variableList, bool readOnly);
-static bool  checkEndOfArgument(const char *compareBuf, int position);
-static bool  updateVariable(char *name, int value, _variableList *variableList);
+static bool  variableFunction(const char* name, int initValue, _variableList* variableList, bool readOnly);
+static bool  checkEndOfArgument(const char* compareBuf, int position);
+static bool  updateVariable(char* name, int value, _variableList* variableList);
 
 
-static char *functionCallList[NBFUNCTIONCALLS] = {
+static char* functionCallList[NBFUNCTIONCALLS] = {
     "IF",
     "ELSE",
     "ENDIF",
@@ -178,14 +178,14 @@ static char *functionCallList[NBFUNCTIONCALLS] = {
     "END"};
 
 
-static void         parseFileForLabels(uint8_t *file, uint32_t fileSize, _labelList *labelList);
-static void         addNewLabel(struct _labelList *labelList, char *compareBuf, int position);
-static bool         parseFileForIFStatements(uint8_t *file, uint32_t fileSize, _ifStatementList *ifStatementList);
-static ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList);
+static void         parseFileForLabels(uint8_t* file, uint32_t fileSize, _labelList* labelList);
+static void         addNewLabel(struct _labelList* labelList, char* compareBuf, int position);
+static bool         parseFileForIFStatements(uint8_t* file, uint32_t fileSize, _ifStatementList* ifStatementList);
+static ArgumentType decodeArgument(char* inputArg, int* outNum, char** string, _variableList* variableList);
 
-static void         addVariables(_variableList *variables, int paramCount, const int *param) {
+static void         addVariables(_variableList* variables, int paramCount, const int* param) {
     static const struct {
-        const char *name;
+        const char* name;
         int         value;
     } constants[] = {
         {        "BNK512",                     BNK512},
@@ -219,7 +219,7 @@ static void         addVariables(_variableList *variables, int paramCount, const
     }
 }
 
-static void clearArguments(Argument *arguments) {
+static void clearArguments(Argument* arguments) {
     for (int i = 0; i < MAXARGUMENTS; i++) {
         if (arguments[i].type == ARGTYPE_STRING) {
             free(arguments[i].text);
@@ -228,34 +228,34 @@ static void clearArguments(Argument *arguments) {
     memset(arguments, 0, MAXARGUMENTS * sizeof(Argument));
 }
 
-static void freeScriptState(ScriptState *state) {
+static void freeScriptState(ScriptState* state) {
     clearArguments(state->arguments);
 
     while (state->variables.first != NULL) {
-        variableEntry *entry   = state->variables.first;
+        variableEntry* entry   = state->variables.first;
         state->variables.first = entry->next;
         free(entry->name);
         free(entry);
     }
     while (state->labels.first != NULL) {
-        labelEntry *entry   = state->labels.first;
+        labelEntry* entry   = state->labels.first;
         state->labels.first = entry->next;
         free(entry->name);
         free(entry);
     }
     while (state->ifStatements.first != NULL) {
-        ifStatementEntry *entry   = state->ifStatements.first;
+        ifStatementEntry* entry   = state->ifStatements.first;
         state->ifStatements.first = entry->next;
         free(entry);
     }
 }
 
-static bool isValue(const Argument *argument) {
+static bool isValue(const Argument* argument) {
     return argument->type == ARGTYPE_VARIABLE || argument->type == ARGTYPE_NUMERIC;
 }
 
 // Anything that isn't known is a text too, such as a variable that doesn't exist
-static bool isTextAllowed(const Argument *arguments, int index) {
+static bool isTextAllowed(const Argument* arguments, int index) {
     if (arguments[0].type != ARGTYPE_FUNCTION) {
         return false;
     }
@@ -272,7 +272,7 @@ static bool isTextAllowed(const Argument *arguments, int index) {
 }
 
 // Only for the script checker
-static void checkText(const Argument *arguments, int index, const char *text) {
+static void checkText(const Argument* arguments, int index, const char* text) {
     const int  length  = strlen(text);
     const bool allowed = isTextAllowed(arguments, index);
 
@@ -291,7 +291,7 @@ static void checkText(const Argument *arguments, int index, const char *text) {
 }
 
 // Only for the script checker. variable = value, variable = value + value, or variable = function
-static void checkAssignment(const Argument *arguments) {
+static void checkAssignment(const Argument* arguments) {
     if (arguments[0].type == ARGTYPE_NUMERIC || arguments[0].type == ARGTYPE_OPERATOR) {
         scriptError("Line doesn't start with a function or a variable");
         return;
@@ -315,8 +315,8 @@ static void checkAssignment(const Argument *arguments) {
 
 // Argument 0 is either a function or a variable.
 // Returns false to stop the script, if there is a text or an unknown name where a value is needed.
-static bool parseArguments(ScriptState *state, const char *line) {
-    Argument *arguments = state->arguments;
+static bool parseArguments(ScriptState* state, const char* line) {
+    Argument* arguments = state->arguments;
     int       start[MAXARGUMENTS], length[MAXARGUMENTS];
     int       count = 0, position = 0;
 
@@ -357,8 +357,8 @@ static bool parseArguments(ScriptState *state, const char *line) {
 
 // position is the one after the line of the function: FUNCTION_IF, FUNCTION_ELSE or FUNCTION_ENDIF.
 // If there is none, it's the last one of the list.
-static ifStatementEntry *findIfStatement(const _ifStatementList *list, ScriptFunction function, int position) {
-    for (ifStatementEntry *entry = list->first; entry != NULL; entry = entry->next) {
+static ifStatementEntry* findIfStatement(const _ifStatementList* list, ScriptFunction function, int position) {
+    for (ifStatementEntry* entry = list->first; entry != NULL; entry = entry->next) {
         if ((function == FUNCTION_IF && entry->ifPosition == position) ||
             (function == FUNCTION_ELSE && entry->elsePosition == position) ||
             (function == FUNCTION_ENDIF && entry->endifPosition == position)) {
@@ -370,8 +370,8 @@ static ifStatementEntry *findIfStatement(const _ifStatementList *list, ScriptFun
 
 // The functions below return false to stop the script
 
-static bool runIf(ScriptState *state, int index) {
-    const Argument *arguments = &state->arguments[index];
+static bool runIf(ScriptState* state, int index) {
+    const Argument* arguments = &state->arguments[index];
 
     if (index > 1 || !arguments[1].exist || !arguments[2].exist || !arguments[3].exist) {
         scriptError("Improper IF, expected IF(value == value)");
@@ -381,7 +381,7 @@ static bool runIf(ScriptState *state, int index) {
         scriptError("Improper comparison in IF");
     }
 
-    ifStatementEntry *entry = findIfStatement(&state->ifStatements, FUNCTION_IF, state->position);
+    ifStatementEntry* entry = findIfStatement(&state->ifStatements, FUNCTION_IF, state->position);
     if (entry == NULL) {
         return false;
     }
@@ -394,8 +394,8 @@ static bool runIf(ScriptState *state, int index) {
 }
 
 // The IF was true, its ELSE is skipped
-static bool runElse(ScriptState *state) {
-    const ifStatementEntry *entry = findIfStatement(&state->ifStatements, FUNCTION_ELSE, state->position);
+static bool runElse(ScriptState* state) {
+    const ifStatementEntry* entry = findIfStatement(&state->ifStatements, FUNCTION_ELSE, state->position);
 
     if (entry == NULL) {
         return false;
@@ -406,8 +406,8 @@ static bool runElse(ScriptState *state) {
     return true;
 }
 
-static bool runEndif(ScriptState *state) {
-    ifStatementEntry *entry = findIfStatement(&state->ifStatements, FUNCTION_ENDIF, state->position);
+static bool runEndif(ScriptState* state) {
+    ifStatementEntry* entry = findIfStatement(&state->ifStatements, FUNCTION_ENDIF, state->position);
 
     if (entry == NULL) {
         return false;
@@ -416,14 +416,14 @@ static bool runEndif(ScriptState *state) {
     return true;
 }
 
-static void runGoto(ScriptState *state, int index) {
-    const char *name = state->arguments[1].text;
+static void runGoto(ScriptState* state, int index) {
+    const char* name = state->arguments[1].text;
 
     if (index != 0 || name == NULL) {
         scriptError("Improper GOTO, expected GOTO label");
         return;
     }
-    for (const labelEntry *label = state->labels.first; label != NULL; label = label->next) {
+    for (const labelEntry* label = state->labels.first; label != NULL; label = label->next) {
         if (!strcmp(name, label->name)) {
             if (!CHECK_ONLY) {
                 state->position = label->stringPos;
@@ -434,8 +434,8 @@ static void runGoto(ScriptState *state, int index) {
     scriptError("Label \"%s\" not found", name);
 }
 
-static bool runVar(ScriptState *state, int index) {
-    const Argument *arguments = state->arguments;
+static bool runVar(ScriptState* state, int index) {
+    const Argument* arguments = state->arguments;
 
     if (index != 0 || arguments[1].text == NULL) {
         scriptError("Improper VAR, expected VAR name or VAR name = value");
@@ -449,13 +449,13 @@ static bool runVar(ScriptState *state, int index) {
     return true;
 }
 
-static void setAccumulator(ScriptState *state, int value) {
+static void setAccumulator(ScriptState* state, int value) {
     state->accumulator      = value;
     state->accumulatorInUse = true;
 }
 
-static void runXpad(ScriptState *state) {
-    const Argument *button = &state->arguments[3];
+static void runXpad(ScriptState* state) {
+    const Argument* button = &state->arguments[3];
     int             result = 0;
 
     if (state->arguments[0].type != ARGTYPE_VARIABLE || !state->arguments[1].exist) {
@@ -475,8 +475,8 @@ static void runXpad(ScriptState *state) {
     setAccumulator(state, result);
 }
 
-static bool runFunction(ScriptState *state, int index) {
-    const Argument *arguments = state->arguments;
+static bool runFunction(ScriptState* state, int index) {
+    const Argument* arguments = state->arguments;
 
     switch (arguments[index].value) {
     case FUNCTION_IF:
@@ -589,7 +589,7 @@ static bool runFunction(ScriptState *state, int index) {
 }
 
 // The accumulator has what is on the right of value
-static bool calculate(ScriptState *state, int value) {
+static bool calculate(ScriptState* state, int value) {
     if (!state->accumulatorInUse) {
         setAccumulator(state, value);
         return true;
@@ -624,8 +624,8 @@ static bool calculate(ScriptState *state, int value) {
     return true;
 }
 
-static bool runArguments(ScriptState *state) {
-    const Argument *arguments = state->arguments;
+static bool runArguments(ScriptState* state) {
+    const Argument* arguments = state->arguments;
 
     state->accumulatorInUse   = false;
     state->pendingOperator    = OPTYPE_NONE;
@@ -652,9 +652,9 @@ static bool runArguments(ScriptState *state) {
     return true;
 }
 
-static bool runLine(ScriptState *state) {
+static bool runLine(ScriptState* state) {
     char           line[MAXINSTRUCTIONLENGTH];
-    const uint8_t *text   = &state->file[state->position];
+    const uint8_t* text   = &state->file[state->position];
     int            length = 0;
 
     while (state->position + length < state->fileSize && text[length] != '\n' && length < MAXINSTRUCTIONLENGTH) {
@@ -674,13 +674,13 @@ static bool runLine(ScriptState *state) {
         return false;
     }
 
-    strncpy(line, (const char *)text, length);
+    strncpy(line, (const char*)text, length);
     line[length] = '\0';
     clearArguments(state->arguments);
     return parseArguments(state, line) && runArguments(state);
 }
 
-void runScript(uint8_t *file, uint32_t fileSize, int paramCount, int *param) {
+void runScript(uint8_t* file, uint32_t fileSize, int paramCount, int* param) {
     ScriptState state;
 
     memset(&state, 0, sizeof(state));
@@ -725,12 +725,12 @@ static bool ifFunction(int param1, uint8_t op, int param2) {
 }
 
 
-bool variableFunction(const char *name, int initValue, _variableList *variableList, bool readOnly) {
-    variableEntry *newEntry;
+bool variableFunction(const char* name, int initValue, _variableList* variableList, bool readOnly) {
+    variableEntry* newEntry;
     int            i;
 
     if (variableList->first == NULL) { // No entry in list yet
-        newEntry            = (variableEntry *)malloc(sizeof(variableEntry));
+        newEntry            = (variableEntry*)malloc(sizeof(variableEntry));
         variableList->first = newEntry;
         newEntry->previous  = NULL;
     } else {
@@ -740,18 +740,20 @@ bool variableFunction(const char *name, int initValue, _variableList *variableLi
             if (!strcmp(newEntry->name, name)) {
                 return false;
             }
-            if (newEntry->next != NULL)
+            if (newEntry->next != NULL) {
                 newEntry = newEntry->next;
+            }
         }
-        newEntry                 = (variableEntry *)malloc(sizeof(variableEntry));
+        newEntry                 = (variableEntry*)malloc(sizeof(variableEntry));
         variableList->last->next = newEntry;           // Last entry already in list gets to point to this new entry.
         newEntry->previous       = variableList->last; // New entry is now the last one.
     }
     newEntry->next  = NULL;
     newEntry->value = initValue;
-    newEntry->name  = (char *)malloc(strlen(name) + 1);
-    if (newEntry->name == NULL)
+    newEntry->name  = (char*)malloc(strlen(name) + 1);
+    if (newEntry->name == NULL) {
         return false;
+    }
     strcpy(newEntry->name, name);
     newEntry->readOnly = readOnly;
 
@@ -761,7 +763,7 @@ bool variableFunction(const char *name, int initValue, _variableList *variableLi
     return true;
 }
 
-static void parseFileForLabels(uint8_t *file, uint32_t fileSize, _labelList *labelList) {
+static void parseFileForLabels(uint8_t* file, uint32_t fileSize, _labelList* labelList) {
     int  stringStartPtr = 0, stringStopPtr = 0, lineLength;
     char compareBuf[100];
     while (stringStopPtr < fileSize) {                                    // We stay in file
@@ -776,7 +778,7 @@ static void parseFileForLabels(uint8_t *file, uint32_t fileSize, _labelList *lab
             if (lineLength > sizeof(compareBuf) - 1) {
                 lineLength = sizeof(compareBuf) - 1;
             }
-            strncpy(compareBuf, (char *)&file[stringStartPtr], lineLength);
+            strncpy(compareBuf, (char*)&file[stringStartPtr], lineLength);
             // Manually append terminating character at the end of the string
             compareBuf[lineLength] = '\0';
 
@@ -788,29 +790,30 @@ static void parseFileForLabels(uint8_t *file, uint32_t fileSize, _labelList *lab
     }
 }
 
-static bool parseFileForIFStatements(uint8_t *file, uint32_t fileSize, _ifStatementList *ifStatementList) {
+static bool parseFileForIFStatements(uint8_t* file, uint32_t fileSize, _ifStatementList* ifStatementList) {
     int               stringStartPtr = 0, stringStopPtr = 0, stringTempPtr;
     char              compareBuf[7]; // 6 characters + terminator
-    ifStatementEntry *newEntry;
+    ifStatementEntry* newEntry;
     while (stringStopPtr < fileSize) {                                    // We stay in file
         while (stringStopPtr < fileSize && file[stringStopPtr] != '\n') { // While we don't hit a new line and still in file
             stringStopPtr++;                                              // Move on to next character in file.
         }
         checkedLine(stringStartPtr);
         stringTempPtr = stringStartPtr;
-        while (file[stringTempPtr] != '(' && file[stringTempPtr] != '\n' && file[stringTempPtr] != '\0' && stringTempPtr < (stringStartPtr + 6))
+        while (file[stringTempPtr] != '(' && file[stringTempPtr] != '\n' && file[stringTempPtr] != '\0' && stringTempPtr < (stringStartPtr + 6)) {
             stringTempPtr += 1;
+        }
         if ((stringTempPtr - stringStartPtr) >= 2) { // Detected something on this line.
             // stringStartPtr is now a beginning of the line and stringStopPtr is at the end of it.
             // Copy necessary text in compareBuf.
-            strncpy(compareBuf, (char *)&file[stringStartPtr], stringTempPtr - stringStartPtr);
+            strncpy(compareBuf, (char*)&file[stringStartPtr], stringTempPtr - stringStartPtr);
             // Manually append terminating character at the end of the string
             compareBuf[stringTempPtr - stringStartPtr] = '\0';
             stringStartPtr                             = ++stringStopPtr; // Prepare to move on to next line.
 
             // Search for either IF ELSE or ENDIF strings.
             if (!strcmp(compareBuf, "IF")) {
-                newEntry                 = (ifStatementEntry *)malloc(sizeof(ifStatementEntry));
+                newEntry                 = (ifStatementEntry*)malloc(sizeof(ifStatementEntry));
                 newEntry->ifPosition     = stringStopPtr;         // Cursor position of line below IF statement
                 newEntry->elsePosition   = -1;                    // Not found yet
                 newEntry->endifPosition  = -1;                    // Not found yet
@@ -852,8 +855,9 @@ static bool parseFileForIFStatements(uint8_t *file, uint32_t fileSize, _ifStatem
                 }
                 newEntry->endifPosition = stringStopPtr;
             }
-        } else
+        } else {
             stringStartPtr = ++stringStopPtr; // Prepare to move on to next line.
+        }
     }
 
     if (CHECK_ONLY) {
@@ -867,14 +871,14 @@ static bool parseFileForIFStatements(uint8_t *file, uint32_t fileSize, _ifStatem
     return true;
 }
 
-static void addNewLabel(struct _labelList *labelList, char *compareBuf, int position) {
+static void addNewLabel(struct _labelList* labelList, char* compareBuf, int position) {
     int         tempPtr = 1; // Start checking after '$' character
-    labelEntry *newLabelEntry;
+    labelEntry* newLabelEntry;
     while (compareBuf[tempPtr] != '\0' && tempPtr < 100) {
         tempPtr += 1;
     }
     if (tempPtr >= 2) { // There was at least one character after the '$' so we have a label.
-        newLabelEntry = (labelEntry *)malloc(sizeof(labelEntry));
+        newLabelEntry = (labelEntry*)malloc(sizeof(labelEntry));
         if (labelList->count == 0) { // First entry in list
             labelList->first        = newLabelEntry;
             newLabelEntry->previous = NULL;
@@ -883,8 +887,8 @@ static void addNewLabel(struct _labelList *labelList, char *compareBuf, int posi
             newLabelEntry->previous = labelList->last; // New entry is now the last one.
         }
         newLabelEntry->next      = NULL;
-        newLabelEntry->stringPos = position;                // Place position of next line.
-        newLabelEntry->name      = (char *)malloc(tempPtr); // is +1 because of terminating character.
+        newLabelEntry->stringPos = position;               // Place position of next line.
+        newLabelEntry->name      = (char*)malloc(tempPtr); // is +1 because of terminating character.
         strncpy(newLabelEntry->name, &compareBuf[1], tempPtr - 1);
         newLabelEntry->name[tempPtr - 1] = '\0';
 
@@ -892,7 +896,7 @@ static void addNewLabel(struct _labelList *labelList, char *compareBuf, int posi
         labelList->count += 1;
 
         if (CHECK_ONLY) {
-            for (labelEntry *other = labelList->first; other != newLabelEntry; other = other->next) {
+            for (labelEntry* other = labelList->first; other != newLabelEntry; other = other->next) {
                 if (!strcmp(other->name, newLabelEntry->name)) {
                     scriptError("Label \"%s\" already exists, GOTO goes to the first one", other->name);
                 }
@@ -903,7 +907,7 @@ static void addNewLabel(struct _labelList *labelList, char *compareBuf, int posi
     }
 }
 
-bool checkEndOfArgument(const char *compareBuf, int position) {
+bool checkEndOfArgument(const char* compareBuf, int position) {
 
     // For string declaration, which must be in " "
     if (position >= 1) {
@@ -918,80 +922,101 @@ bool checkEndOfArgument(const char *compareBuf, int position) {
         }
 
         // Still in text string
-        if (stringDeclaration)
+        if (stringDeclaration) {
             return true;
+        }
     }
     stringDeclaration = false;
 
     // Start by easy cases where it's clear we're at the end of an argument
-    if (compareBuf[position] == '\0')
+    if (compareBuf[position] == '\0') {
         return false;
-    if (compareBuf[position] == '(')
+    }
+    if (compareBuf[position] == '(') {
         return false;
-    if (compareBuf[position] == '#')
+    }
+    if (compareBuf[position] == '#') {
         return false;
-    if (compareBuf[position] == ')')
+    }
+    if (compareBuf[position] == ')') {
         return false;
-    if (compareBuf[position] == ',')
+    }
+    if (compareBuf[position] == ',') {
         return false;
+    }
 
     // Single character operators.
-    if (compareBuf[position] == '+' || compareBuf[position] == '-' || compareBuf[position] == '*' || compareBuf[position] == '/' || compareBuf[position] == '%')
+    if (compareBuf[position] == '+' || compareBuf[position] == '-' || compareBuf[position] == '*' || compareBuf[position] == '/' || compareBuf[position] == '%') {
         return false;
+    }
 
     // Cases where there is not space between operator and preceding argument
     if (position >= 1) {
-        if (compareBuf[position] == '!')
+        if (compareBuf[position] == '!') {
             return false;
-        if (compareBuf[position] == '>' && compareBuf[position - 1] != '>')
+        }
+        if (compareBuf[position] == '>' && compareBuf[position - 1] != '>') {
             return false;
-        if (compareBuf[position] == '<' && compareBuf[position - 1] != '<')
+        }
+        if (compareBuf[position] == '<' && compareBuf[position - 1] != '<') {
             return false;
-        if (compareBuf[position] == '=' && compareBuf[position - 1] != '=' && compareBuf[position - 1] != '!' && compareBuf[position - 1] != '>' && compareBuf[position - 1] != '<')
+        }
+        if (compareBuf[position] == '=' && compareBuf[position - 1] != '=' && compareBuf[position - 1] != '!' && compareBuf[position - 1] != '>' && compareBuf[position - 1] != '<') {
             return false;
+        }
     }
 
 
     if (position >= 2) {
-        if ((compareBuf[position - 2] == '>' && compareBuf[position - 1] == '>') || (compareBuf[position - 2] == '<' && compareBuf[position - 1] == '<'))
+        if ((compareBuf[position - 2] == '>' && compareBuf[position - 1] == '>') || (compareBuf[position - 2] == '<' && compareBuf[position - 1] == '<')) {
             return false;
+        }
     }
 
     // Minus sign of a number, when there is nothing to subtract from
     if (position >= 2 && compareBuf[position - 1] == '-' && compareBuf[position] >= '0' && compareBuf[position] <= '9' &&
-        strchr("=<>+-*/%(,", compareBuf[position - 2]) != NULL)
+        strchr("=<>+-*/%(,", compareBuf[position - 2]) != NULL) {
         return true;
+    }
 
     // Cases where there is not space between operator and following argument
     if (position >= 1) {
-        if (compareBuf[position - 1] == '+' || compareBuf[position - 1] == '-' || compareBuf[position - 1] == '*' || compareBuf[position - 1] == '/' || compareBuf[position - 1] == '%')
+        if (compareBuf[position - 1] == '+' || compareBuf[position - 1] == '-' || compareBuf[position - 1] == '*' || compareBuf[position - 1] == '/' || compareBuf[position - 1] == '%') {
             return false;
+        }
 
-        if (compareBuf[position - 1] == '=' && compareBuf[position] != '=')
+        if (compareBuf[position - 1] == '=' && compareBuf[position] != '=') {
             return false;
+        }
 
-        if (compareBuf[position - 1] == '>' && compareBuf[position] != '=' && compareBuf[position] != '>')
+        if (compareBuf[position - 1] == '>' && compareBuf[position] != '=' && compareBuf[position] != '>') {
             return false;
+        }
 
-        if (compareBuf[position - 1] == '<' && compareBuf[position] != '=' && compareBuf[position] != '<')
+        if (compareBuf[position - 1] == '<' && compareBuf[position] != '=' && compareBuf[position] != '<') {
             return false;
+        }
     }
 
-    if (position == 3)
-        if (compareBuf[position - 3] == 'V' && compareBuf[position - 2] == 'A' && compareBuf[position - 1] == 'R')
+    if (position == 3) {
+        if (compareBuf[position - 3] == 'V' && compareBuf[position - 2] == 'A' && compareBuf[position - 1] == 'R') {
             return false;
-    if (position == 4)
-        if (compareBuf[position - 4] == 'G' && compareBuf[position - 3] == 'O' && compareBuf[position - 2] == 'T' && compareBuf[position - 1] == 'O')
+        }
+    }
+    if (position == 4) {
+        if (compareBuf[position - 4] == 'G' && compareBuf[position - 3] == 'O' && compareBuf[position - 2] == 'T' && compareBuf[position - 1] == 'O') {
             return false;
+        }
+    }
 
     return true;
 }
 
 // Function return indicates what type of argument this is.
-static ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList) {
+static ArgumentType decodeArgument(char* inputArg, int* outNum, char** string, _variableList* variableList) {
     int            i;
     bool           operatorDetected = false;
-    variableEntry *tempVariableEntry;
+    variableEntry* tempVariableEntry;
 
     for (i = 0; i < NBFUNCTIONCALLS; i++) {
         if (!strcmp(inputArg, functionCallList[i])) {
@@ -1060,8 +1085,9 @@ static ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _
         operatorDetected = true;
     }
 
-    if (operatorDetected)
+    if (operatorDetected) {
         return ARGTYPE_OPERATOR;
+    }
 
 
     if (inputArg[0] != '\"') {
@@ -1072,10 +1098,11 @@ static ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _
                 *string = tempVariableEntry->name;
                 return ARGTYPE_VARIABLE;
             }
-            if (tempVariableEntry->next != NULL)
+            if (tempVariableEntry->next != NULL) {
                 tempVariableEntry = tempVariableEntry->next;
-            else
+            } else {
                 break;
+            }
         }
         // Is it a number?
         if ((inputArg[0] >= '0' && inputArg[0] <= '9') || (inputArg[0] == '0' && inputArg[1] == 'x') || (inputArg[0] == '-')) {
@@ -1089,26 +1116,27 @@ static ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _
 
     // Must be string.
     i       = strlen(inputArg) - i;
-    *string = (char *)malloc(i + 1);
+    *string = (char*)malloc(i + 1);
     strncpy(*string, inputArg[0] == '\"' ? &inputArg[1] : inputArg, i);
     *(*string + i) = '\0';
 
     return ARGTYPE_STRING;
 }
 
-bool updateVariable(char *name, int value, _variableList *variableList) {
-    variableEntry *currentEntry = variableList->first;
+bool updateVariable(char* name, int value, _variableList* variableList) {
+    variableEntry* currentEntry = variableList->first;
     int            i;
 
     for (i = 0; i < variableList->count; i++) {
         if (!strcmp(currentEntry->name, name)) {
-            if (!(currentEntry->readOnly))
+            if (!(currentEntry->readOnly)) {
                 currentEntry->value = value;
+            }
             break;
         }
-        if (currentEntry->next != NULL)
+        if (currentEntry->next != NULL) {
             currentEntry = currentEntry->next;
-        else {
+        } else {
             return false;
         }
     }
@@ -1116,7 +1144,7 @@ bool updateVariable(char *name, int value, _variableList *variableList) {
 }
 
 // Remove comments and spaces. file is replaced by a new buffer. Returns its size, or 0 if there is nothing to run.
-int trimScript(uint8_t **file, uint32_t fileSize) {
+int trimScript(uint8_t** file, uint32_t fileSize) {
     int  newSize = 0, stringStartPtr = 0, stringStopPtr = 0;
     bool CRdetected;
     bool insideTextString;
@@ -1127,19 +1155,20 @@ int trimScript(uint8_t **file, uint32_t fileSize) {
     // terminating with either new line character or terminating character for last line.
     typedef struct segment {
         char            lineBuf[MAXINSTRUCTIONLENGTH + 1];
-        struct segment *nextSegment;
+        struct segment* nextSegment;
     } segment;
 
-    segment *firstSegment   = NULL;
-    segment *currentSegment = NULL;
+    segment* firstSegment   = NULL;
+    segment* currentSegment = NULL;
 
 
     while (stringStopPtr < fileSize) {                                       // We stay in file
         while (stringStopPtr < fileSize && (*file)[stringStopPtr] != '\n') { // While we don't hit a new line and still in file
             stringStopPtr++;                                                 // Move on to next character in file.
         }
-        while (stringStartPtr < stringStopPtr && ((*file)[stringStartPtr] == ' ' || (*file)[stringStartPtr] == '\t')) // Skip leading spaces for indentation;
+        while (stringStartPtr < stringStopPtr && ((*file)[stringStartPtr] == ' ' || (*file)[stringStartPtr] == '\t')) { // Skip leading spaces for indentation;
             stringStartPtr++;
+        }
         if (stringStartPtr == stringStopPtr || (*file)[stringStartPtr] == '#') { // This is a comment or empty line
 
             stringStartPtr = ++stringStopPtr; // Prepare to move on to next line.
@@ -1152,7 +1181,7 @@ int trimScript(uint8_t **file, uint32_t fileSize) {
         // We now have a complete line, that is not a comment, without leading space or tab and Carriage return character marked if present.
         // We need to remove all space characters
 
-        segment *newSegment = (segment *)malloc(sizeof(segment));
+        segment* newSegment = (segment*)malloc(sizeof(segment));
         if (newSegment == NULL) {
             goto freeSegments; // Too many lines, newSize is still 0
         }
@@ -1170,14 +1199,16 @@ int trimScript(uint8_t **file, uint32_t fileSize) {
         // While we don't hit end of line or comment identifier
         // Lines of MAXINSTRUCTIONLENGTH characters and up are refused by runScript, no need to keep the rest.
         while (linePtr < (stringStopPtr - CRdetected) && (*file)[linePtr] != '#' && tempPtr < MAXINSTRUCTIONLENGTH) {
-            if ((*file)[linePtr] == '\"')
+            if ((*file)[linePtr] == '\"') {
                 insideTextString = !insideTextString;
+            }
             if (((*file)[linePtr] != ' ' && (*file)[linePtr] != '\t') || insideTextString) {
-                if ((*file)[linePtr] == '\t' && insideTextString)
+                if ((*file)[linePtr] == '\t' && insideTextString) {
                     currentSegment->lineBuf[tempPtr] = ' ';
-                else
+                } else {
                     // Copy into list element character by character as long as it's not a space.
                     currentSegment->lineBuf[tempPtr] = (*file)[linePtr];
+                }
                 tempPtr += 1;
             }
             linePtr += 1;
@@ -1196,8 +1227,9 @@ int trimScript(uint8_t **file, uint32_t fileSize) {
     // All lines of the files have been copied in linked list
     tempPtr = 0;
     // currentSegment points to last line
-    while (currentSegment->lineBuf[tempPtr] != '\n')
+    while (currentSegment->lineBuf[tempPtr] != '\n') {
         tempPtr += 1;
+    }
     // We replace new line character by terminating.
     currentSegment->lineBuf[tempPtr] = '\0';
     // Move back to start of list
@@ -1214,7 +1246,7 @@ int trimScript(uint8_t **file, uint32_t fileSize) {
 
     // we know the new size of the buffer.
     free(*file);
-    *file = (uint8_t *)malloc(newSize);
+    *file = (uint8_t*)malloc(newSize);
     if (*file == NULL) {
         newSize = 0;
         goto freeSegments;

@@ -8,11 +8,11 @@
  */
 
 
-static void urb_free_priv(urb_priv_t *urb_priv) {
+static void urb_free_priv(urb_priv_t* urb_priv) {
     int last = urb_priv->length - 1;
 
     if (last >= 0) {
-        struct td *td;
+        struct td* td;
 
         for (int i = 0; i <= last; i++) {
             td = urb_priv->td[i];
@@ -31,7 +31,7 @@ static void urb_free_priv(urb_priv_t *urb_priv) {
  * Giveback can call into HCD.
  */
 static void
-finish_urb(struct urb *urb) {
+finish_urb(struct urb* urb) {
     urb_free_priv(urb->hcpriv);
     urb->hcpriv = NULL;
 
@@ -82,11 +82,11 @@ static int balance(int interval, int load) {
 /* interrupt requests have periods; this routine puts them into the schedule
  * tree in the appropriate place.
  */
-static void periodic_link(struct ed *ed) {
+static void periodic_link(struct ed* ed) {
     for (uint32_t i = ed->branch; i < NUM_INTS; i += ed->interval) {
-        struct ed **prev   = &ohci.periodic[i];
-        uint32_t   *prev_p = &ohci.hcca->int_table[i];
-        struct ed  *here   = *prev;
+        struct ed** prev   = &ohci.periodic[i];
+        uint32_t*   prev_p = &ohci.hcca->int_table[i];
+        struct ed*  here   = *prev;
 
         /* sorting each branch by period (slow before fast)
          * lets us share the faster parts of the tree.
@@ -116,7 +116,7 @@ static void periodic_link(struct ed *ed) {
 
 /* link an ed into one of the HC chains */
 
-static int ed_schedule(struct ed *ed) {
+static int ed_schedule(struct ed* ed) {
     int branch;
 
     ed->ed_prev  = 0;
@@ -192,11 +192,11 @@ static int ed_schedule(struct ed *ed) {
 
 
 /* scan the periodic table to find and unlink this ED */
-static void periodic_unlink(struct ed *ed) {
+static void periodic_unlink(struct ed* ed) {
     for (int i = ed->branch; i < NUM_INTS; i += ed->interval) {
-        struct ed  *temp;
-        struct ed **prev   = &ohci.periodic[i];
-        uint32_t   *prev_p = &ohci.hcca->int_table[i];
+        struct ed*  temp;
+        struct ed** prev   = &ohci.periodic[i];
+        uint32_t*   prev_p = &ohci.hcca->int_table[i];
 
         while (*prev && (temp = *prev) != ed) {
             prev_p = &temp->hwNextED;
@@ -215,7 +215,7 @@ static void periodic_unlink(struct ed *ed) {
  * the link from the ed still points to another operational ed or 0
  * so the HC can eventually finish the processing of the unlinked ed
  */
-static void ed_deschedule(struct ed *ed) {
+static void ed_deschedule(struct ed* ed) {
     ed->hwINFO |= ED_SKIP;
     wmb();
     /* The state stays ED_OPER, unless start_urb_unlink() put it on the list of
@@ -299,13 +299,13 @@ static void ed_deschedule(struct ed *ed) {
  * of usb_set_configuration() ... but the USB stack
  * isn't very stateful, so we re-init whenever the HC isn't looking.
  */
-static struct ed *ed_get(
-    struct usb_device *udev,
+static struct ed* ed_get(
+    struct usb_device* udev,
     uint32_t           pipe,
     int                interval) {
     int        is_out = !usb_pipein(pipe);
     int        type   = usb_pipetype(pipe);
-    struct ed *ed;
+    struct ed* ed;
     uint32_t   ep;
 
     ep = usb_pipeendpoint(pipe) << 1;
@@ -314,7 +314,7 @@ static struct ed *ed_get(
     }
 
     if (!(ed = udev->ep[ep])) {
-        struct td *td;
+        struct td* td;
 
         ed = ed_alloc();
         if (!ed) {
@@ -377,7 +377,7 @@ done:
  * put the ep on the rm_list
  * real work is done at the next start frame (SF) hardware interrupt
  */
-static void start_urb_unlink(struct ed *ed) {
+static void start_urb_unlink(struct ed* ed) {
     ed->hwINFO |= ED_DEQUEUE;
     ed->state = ED_UNLINK;
     ed_deschedule(ed);
@@ -410,9 +410,9 @@ static void start_urb_unlink(struct ed *ed) {
 static void
 td_fill(uint32_t info,
         uint32_t data, int len,
-        struct urb *urb, int index) {
-    struct td       *td, *td_pt;
-    struct urb_priv *urb_priv = urb->hcpriv;
+        struct urb* urb, int index) {
+    struct td *      td, *td_pt;
+    struct urb_priv* urb_priv = urb->hcpriv;
     int              hash;
 
     /* aim for only one interrupt per urb.  mostly applies to control
@@ -470,8 +470,8 @@ td_fill(uint32_t info,
  * processed as soon as they're queued.
  */
 static void td_submit_urb(
-    struct urb *urb) {
-    struct urb_priv *urb_priv = urb->hcpriv;
+    struct urb* urb) {
+    struct urb_priv* urb_priv = urb->hcpriv;
     uint32_t         data;
     int              data_len = urb->transfer_buffer_length;
     int              cnt      = 0;
@@ -557,7 +557,7 @@ static void td_submit_urb(
 
 /* calculate transfer length/status and update the urb
  */
-static void td_done(struct urb *urb, struct td *td) {
+static void td_done(struct urb* urb, struct td* td) {
     uint32_t tdINFO = td->hwINFO;
     int      cc     = 0;
 
@@ -599,11 +599,11 @@ static void td_done(struct urb *urb, struct td *td) {
     }
 }
 
-static inline struct td *
-ed_halted(struct td *td, int cc, struct td *rev) {
-    struct urb       *urb    = td->urb;
-    struct ed        *ed     = td->ed;
-    struct list_head *tmp    = td->td_list.next;
+static inline struct td*
+ed_halted(struct td* td, int cc, struct td* rev) {
+    struct urb*       urb    = td->urb;
+    struct ed*        ed     = td->ed;
+    struct list_head* tmp    = td->td_list.next;
     uint32_t          toggle = ed->hwHeadP & ED_C;
 
     /* clear ed halt; this is the td that caused it, but keep it inactive
@@ -618,14 +618,15 @@ ed_halted(struct td *td, int cc, struct td *rev) {
      * also patch the ed so it looks as if those tds completed normally.
      */
     while (tmp != &ed->td_list) {
-        struct td *next;
+        struct td* next;
         uint32_t   info;
 
         next = list_entry(tmp, struct td, td_list);
         tmp  = next->td_list.next;
 
-        if (next->urb != urb)
+        if (next->urb != urb) {
             break;
+        }
 
         /* NOTE: if multi-td control DATA segments get supported,
          * this urb had one of them, this td wasn't the last td
@@ -642,8 +643,9 @@ ed_halted(struct td *td, int cc, struct td *rev) {
         next->next_dl_td = rev;
         rev              = next;
 
-        if (ed->hwTailP == next->td_dma)
+        if (ed->hwTailP == next->td_dma) {
             ed->hwTailP = next->hwNextTD;
+        }
         ed->hwHeadP = next->hwNextTD | toggle;
     }
 
@@ -651,13 +653,14 @@ ed_halted(struct td *td, int cc, struct td *rev) {
      * looks odd ... that doesn't include protocol stalls
      * (or maybe some other things)
      */
-    if (cc != TD_CC_STALL || !usb_pipecontrol(urb->pipe))
+    if (cc != TD_CC_STALL || !usb_pipecontrol(urb->pipe)) {
         ohci_dbg("urb %p path %s ep%d%s %08x cc %d --> status %d\n",
                  urb, urb->dev->devpath,
                  usb_pipeendpoint(urb->pipe),
                  usb_pipein(urb->pipe) ? "in" : "out",
                  td->hwINFO,
                  cc, cc_to_error[cc]);
+    }
 
     return rev;
 }
@@ -665,10 +668,10 @@ ed_halted(struct td *td, int cc, struct td *rev) {
 /* replies to the request have to be on a FIFO basis so
  * we unreverse the hc-reversed done-list
  */
-static struct td *dl_reverse_done_list(void) {
+static struct td* dl_reverse_done_list(void) {
     uint32_t   td_dma;
-    struct td *td_rev    = NULL;
-    struct td *td        = NULL;
+    struct td* td_rev    = NULL;
+    struct td* td        = NULL;
 
     td_dma               = ohci.hcca->done_head;
     ohci.hcca->done_head = 0;
@@ -692,8 +695,9 @@ static struct td *dl_reverse_done_list(void) {
          * and dequeue any other TDs from this urb.
          * No other TD could have caused the halt.
          */
-        if (cc != TD_CC_NOERROR && (td->ed->hwHeadP & ED_H))
+        if (cc != TD_CC_NOERROR && (td->ed->hwHeadP & ED_H)) {
             td_rev = ed_halted(td, cc, td_rev);
+        }
 
         td->next_dl_td = td_rev;
         td_rev         = td;
@@ -718,7 +722,7 @@ rescan_all:
     for (last = &ohci.ed_rm_list, ed = *last; ed != NULL; ed = *last) {
         struct list_head *entry, *tmp;
         int               completed, modified;
-        uint32_t         *prev;
+        uint32_t*         prev;
 
         /* only take off EDs that the HC isn't using, accounting for
          * frame counter wraps.
@@ -744,9 +748,9 @@ rescan_all:
         completed = 0;
         prev      = &ed->hwHeadP;
         list_for_each_safe(entry, tmp, &ed->td_list) {
-            struct td  *td;
-            struct urb *urb;
-            urb_priv_t *urb_priv;
+            struct td*  td;
+            struct urb* urb;
+            urb_priv_t* urb_priv;
             uint32_t    savebits;
 
             td       = list_entry(entry, struct td, td_list);
@@ -762,8 +766,9 @@ rescan_all:
              * an otherwise active td, and whatever td pointer
              * points to this td
              */
-            if (ed->hwTailP == td->td_dma)
+            if (ed->hwTailP == td->td_dma) {
                 ed->hwTailP = td->hwNextTD;
+            }
             savebits = *prev & ~TD_MASK;
             *prev    = td->hwNextTD | savebits;
 
@@ -777,8 +782,9 @@ rescan_all:
                 finish_urb(urb);
             }
         }
-        if (completed && !list_empty(&ed->td_list))
+        if (completed && !list_empty(&ed->td_list)) {
             goto rescan_this;
+        }
 
         /* ED's now officially unlinked, hc doesn't see */
         ed->state = ED_IDLE;
@@ -793,8 +799,9 @@ rescan_all:
             }
         }
 
-        if (modified)
+        if (modified) {
             goto rescan_all;
+        }
     }
 
     /* maybe reenable control and bulk lists */
@@ -821,8 +828,9 @@ rescan_all:
             ohci.hc_control |= control;
             writel(ohci.hc_control, &OHCI_REGS->control);
         }
-        if (command)
+        if (command) {
             writel(command, &OHCI_REGS->cmdstatus);
+        }
     }
 }
 
@@ -835,12 +843,12 @@ rescan_all:
  * scanning the (re-reversed) donelist as this does.
  */
 static void
-dl_done_list(struct td *td) {
+dl_done_list(struct td* td) {
     while (td) {
-        struct td  *td_next  = td->next_dl_td;
-        struct urb *urb      = td->urb;
-        urb_priv_t *urb_priv = urb->hcpriv;
-        struct ed  *ed       = td->ed;
+        struct td*  td_next  = td->next_dl_td;
+        struct urb* urb      = td->urb;
+        urb_priv_t* urb_priv = urb->hcpriv;
+        struct ed*  ed       = td->ed;
 
         /* update URB's length and status from TD */
         td_done(urb, td);
@@ -856,14 +864,16 @@ dl_done_list(struct td *td) {
          * could drop the other control endpoints from the HC's list.
          */
         if (list_empty(&ed->td_list)) {
-            if (ed->state == ED_OPER)
+            if (ed->state == ED_OPER) {
                 ed_deschedule(ed);
+            }
         }
         /* ... reenabling halted EDs only after fault cleanup */
         else if (!(ed->hwINFO & ED_DEQUEUE)) {
             td = list_entry(ed->td_list.next, struct td, td_list);
-            if (!(td->hwINFO & TD_DONE))
+            if (!(td->hwINFO & TD_DONE)) {
                 ed->hwINFO &= ~ED_SKIP;
+            }
         }
 
         td = td_next;

@@ -7,7 +7,7 @@ Etherboot -  Network Bootstrap Program
 
 static uint8_t node_addr[ETH_ALEN];
 
-static int     dummy(void *unused __unused) {
+static int     dummy(void* unused __unused) {
     return (0);
 }
 
@@ -21,15 +21,15 @@ static uint8_t packet[ETH_FRAME_LEN + ETH_DATA_ALIGN] __aligned;
 
 struct nic     nic =
     {
-        0,                            /* disable */
-        (int (*)(struct nic *))dummy, /* poll */
-        (void (*)(struct nic *, const char *,
+        0,                           /* disable */
+        (int (*)(struct nic*))dummy, /* poll */
+        (void (*)(struct nic*, const char*,
                   uint32_t, uint32_t,
-                  const char *))dummy, /* transmit */
-        node_addr,                     /* node_addr */
-        packet + ETH_DATA_ALIGN,       /* packet */
-        0,                             /* packetlen */
-        0,                             /* restart */
+                  const char*))dummy, /* transmit */
+        node_addr,                    /* node_addr */
+        packet + ETH_DATA_ALIGN,      /* packet */
+        0,                            /* packetlen */
+        0,                            /* restart */
 };
 
 
@@ -62,7 +62,7 @@ int eth_poll(void) {
     return running && ((*nic.poll)(&nic));
 }
 
-int eth_poll_into(char *buf, int *len) {
+int eth_poll_into(char* buf, int* len) {
     if (eth_poll()) {
         *len = nic.packetlen;
         memcpy(buf, nic.packet, nic.packetlen);
@@ -71,7 +71,7 @@ int eth_poll_into(char *buf, int *len) {
     return 0;
 }
 
-void eth_transmit(const char *d, uint32_t t, uint32_t s, const void *p) {
+void eth_transmit(const char* d, uint32_t t, uint32_t s, const void* p) {
     if (running) {
         (*nic.transmit)(&nic, d, t, s, p);
     }

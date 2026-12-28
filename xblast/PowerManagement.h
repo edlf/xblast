@@ -10,8 +10,8 @@
 
 #include "FlashDriver.h"
 
-void assertBankScriptExecBankBoot(void *data);
-void assertBankScriptExecTSOPBoot(void *data);
+void assertBankScriptExecBankBoot(void* data);
+void assertBankScriptExecTSOPBoot(void* data);
 void BootOriginalBios(FlashBank bank);
 void BootModBios(FlashBank bank);
 

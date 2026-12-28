@@ -34,7 +34,7 @@ const XeniumBank xeniumBanks[XENIUM_BANK_COUNT] = {
 
 static uint8_t    bootBank; // Register value
 
-const XeniumBank *getXeniumBank(FlashBank bank) {
+const XeniumBank* getXeniumBank(FlashBank bank) {
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
         if (xeniumBanks[i].bank == bank) {
             return &xeniumBanks[i];
@@ -62,11 +62,11 @@ void Xenium_init(void) {
 
 uint32_t Xenium_getBankSize(FlashBank bank) {
     if (bank == FlashBank_OSBank) {
-        const XeniumBank *userBank = getXeniumBank(XENIUM_BANK_FLAG | bootBank);
+        const XeniumBank* userBank = getXeniumBank(XENIUM_BANK_FLAG | bootBank);
         return userBank != NULL ? userBank->size : 256 * 1024;
     }
 
-    const XeniumBank *userBank = getXeniumBank(bank);
+    const XeniumBank* userBank = getXeniumBank(bank);
     return userBank != NULL ? userBank->size : 0;
 }
 
@@ -96,8 +96,8 @@ void Xenium_selectBootBank(FlashBank bank) {
 }
 
 bool Xenium_isSharing(FlashBank bank, FlashBank otherBank) {
-    const XeniumBank *first  = getXeniumBank(bank);
-    const XeniumBank *second = getXeniumBank(otherBank);
+    const XeniumBank* first  = getXeniumBank(bank);
+    const XeniumBank* second = getXeniumBank(otherBank);
 
     return first != NULL && second != NULL &&
            first->start < second->start + second->size && second->start < first->start + first->size;

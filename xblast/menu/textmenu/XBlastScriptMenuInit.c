@@ -18,10 +18,10 @@ static bool hasFlashScript(void) {
     return LPCmodSettings.flashScript.scriptSize > 0;
 }
 
-static TEXTMENU *newScriptMenu(void) {
+static TEXTMENU* newScriptMenu(void) {
     const bool hasScript = hasFlashScript();
     const bool canSave   = areSettingsInFlash();
-    TEXTMENU  *menuPtr   = newTextMenu("Scripts");
+    TEXTMENU*  menuPtr   = newTextMenu("Scripts");
 
     addMenuItem(menuPtr, "Run script from HDD/USB", runScriptFromHDD, NULL);
     if (canSave) {
@@ -45,7 +45,7 @@ static TEXTMENU *newScriptMenu(void) {
 }
 
 // Opened again when a script is added to flash or deleted, that changes the entries.
-void XBlastScriptMenuDynamic(void *unused) {
+void XBlastScriptMenuDynamic(void* unused) {
     bool hadScript;
 
     do {

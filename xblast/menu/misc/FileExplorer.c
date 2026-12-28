@@ -45,12 +45,12 @@
 #define COLOR_HELP     0xffc8c8c8
 
 typedef struct {
-    Drive    *drive;               // NULL when the drives are listed
+    Drive*    drive;               // NULL when the drives are listed
     DirEntry  folders[MAX_LEVELS]; // From the root to the one that's shown
     int       selections[MAX_LEVELS];
     int       level;
 
-    DirEntry *entries; // For the list of drives, start is the index of the drive
+    DirEntry* entries; // For the list of drives, start is the index of the drive
     int       count;
     int       selected; // Where the cursor is
     int       firstVisible;
@@ -74,14 +74,14 @@ static Action chosenAction;
 
 // What's on the screen while files are copied or deleted
 static struct {
-    const char *title;
+    const char* title;
     char        name[DIRENTRY_NAME_MAX + 10];
     uint32_t    nameTop, time;
     int         percent;
     bool        isShown;
 } progress;
 
-static void showError(const char *message) {
+static void showError(const char* message) {
     UiHeader(TITLE);
     printk("\n           %s\n", message);
     UIFooter();
@@ -89,17 +89,17 @@ static void showError(const char *message) {
 
 // Drives
 
-static bool isOpen(const Drive *drive) {
+static bool isOpen(const Drive* drive) {
     return drive->partition != NULL || drive->volume != NULL;
 }
 
-static void closeDrive(Drive *drive) {
+static void closeDrive(Drive* drive) {
     CloseFATXPartition(drive->partition);
     free(drive->volume);
     memset(drive, 0, sizeof(*drive));
 }
 
-static void setRoot(Drive *drive, const char *name) {
+static void setRoot(Drive* drive, const char* name) {
     if (drive->volume != NULL) {
         drive->root = drive->volume->root;
     } else {
@@ -110,7 +110,7 @@ static void setRoot(Drive *drive, const char *name) {
 }
 
 static void openHDDDrives(void) {
-    static const char *const names[HDD_DRIVES] = {"C:", "E:", "F:", "G:"};
+    static const char* const names[HDD_DRIVES] = {"C:", "E:", "F:", "G:"};
 
     if (tsaHarddiskInfo[0].m_fDriveExists == 0 || tsaHarddiskInfo[0].m_fAtapi) {
         return;
@@ -121,7 +121,7 @@ static void openHDDDrives(void) {
     }
 }
 
-static bool openUSB(const uint32_t number, Drive *drive) {
+static bool openUSB(const uint32_t number, Drive* drive) {
     USB_STORAGE_INFO info;
     char             name[8];
 
@@ -146,13 +146,13 @@ static bool openUSB(const uint32_t number, Drive *drive) {
 
 // Panels
 
-static void listDrives(Panel *panel) {
+static void listDrives(Panel* panel) {
     panel->drive = NULL;
     panel->level = 0;
     panel->count = 0;
 
     for (int i = 0; i < DRIVE_COUNT; i++) {
-        DirEntry *entry = &panel->entries[panel->count];
+        DirEntry* entry = &panel->entries[panel->count];
 
         if (i < HDD_DRIVES) {
             if (isOpen(&drives[i]) == false) {
@@ -172,7 +172,7 @@ static void listDrives(Panel *panel) {
 }
 
 // Reads what a panel shows again.
-static void loadPanel(Panel *panel) {
+static void loadPanel(Panel* panel) {
     memset(panel->isMarked, 0, sizeof(panel->isMarked));
     panel->markedCount = 0;
 
@@ -195,7 +195,7 @@ static void loadPanel(Panel *panel) {
 }
 
 static void enterDrive(const uint32_t index) {
-    Drive *drive = &drives[index];
+    Drive* drive = &drives[index];
 
     if (index >= HDD_DRIVES) {
         DirEntry ignored;
@@ -222,7 +222,7 @@ static void enterDrive(const uint32_t index) {
     loadPanel(active);
 }
 
-static void enterFolder(const DirEntry *folder) {
+static void enterFolder(const DirEntry* folder) {
     if (active->level + 1 == MAX_LEVELS) {
         showError("Too many folders inside each other.");
         return;
@@ -252,7 +252,7 @@ static bool leaveFolder(void) {
 
 // Drawing
 
-static void drawAt(const uint32_t x, const uint32_t y, const uint32_t color, const char *text) {
+static void drawAt(const uint32_t x, const uint32_t y, const uint32_t color, const char* text) {
     VIDEO_CURSOR_POSX = x << 2;
     VIDEO_CURSOR_POSY = y;
     VIDEO_ATTR        = color;
@@ -260,7 +260,7 @@ static void drawAt(const uint32_t x, const uint32_t y, const uint32_t color, con
 }
 
 // Leaves out the middle of what's too long. fitting must have room for DIRENTRY_NAME_MAX + 10 characters.
-static void fitText(char *fitting, const char *text, const uint32_t width) {
+static void fitText(char* fitting, const char* text, const uint32_t width) {
     char     clean[DIRENTRY_NAME_MAX + 10];
     uint32_t length;
 
@@ -280,7 +280,7 @@ static void fitText(char *fitting, const char *text, const uint32_t width) {
     }
 }
 
-static void getPath(const Panel *panel, char *path, const uint32_t width) {
+static void getPath(const Panel* panel, char* path, const uint32_t width) {
     char longer[2 * DIRENTRY_NAME_MAX + 10];
     char text[DIRENTRY_NAME_MAX + 10];
 
@@ -307,7 +307,7 @@ static void getPath(const Panel *panel, char *path, const uint32_t width) {
     strcpy(path, text);
 }
 
-static void getSizeText(char *text, const uint32_t size) {
+static void getSizeText(char* text, const uint32_t size) {
     if (size < 1024) {
         sprintf(text, "%u B", size);
     } else if (size < 1024 * 1024) {
@@ -321,7 +321,7 @@ static int getVisibleCount(void) {
     return (vmode.height - LIST_TOP - LIST_BOTTOM) / LINE_HEIGHT;
 }
 
-static void drawPanel(Panel *panel) {
+static void drawPanel(Panel* panel) {
     const uint32_t width = (vmode.width - 2 * MARGIN - COLUMN_GAP) / 2;
     const uint32_t left  = panel == &panels[0] ? MARGIN : MARGIN + width + COLUMN_GAP;
     const int      rows  = getVisibleCount();
@@ -340,7 +340,7 @@ static void drawPanel(Panel *panel) {
     }
 
     for (int i = panel->firstVisible; i < panel->count && i < panel->firstVisible + rows; i++) {
-        const DirEntry *entry = &panel->entries[i];
+        const DirEntry* entry = &panel->entries[i];
         const uint32_t  y     = LIST_TOP + (i - panel->firstVisible) * LINE_HEIGHT;
         uint32_t        color = panel->isMarked[i] ? COLOR_MARKED : COLOR_NORMAL;
 
@@ -376,7 +376,7 @@ static void draw(void) {
 // Actions
 
 // Only draws what changed, or the whole screen would flicker.
-static bool showProgress(const char *name, uint64_t done, uint64_t total) {
+static bool showProgress(const char* name, uint64_t done, uint64_t total) {
     const int percent = total != 0 ? done * 100 / total : 0;
     char      text[DIRENTRY_NAME_MAX + 10];
 
@@ -388,7 +388,7 @@ static bool showProgress(const char *name, uint64_t done, uint64_t total) {
     fitText(text, name, vmode.width - 200);
 
     if (progress.isShown == false) {
-        UiHeader((char *)progress.title);
+        UiHeader((char*)progress.title);
         printk("\n");
         progress.nameTop = VIDEO_CURSOR_POSY;
         printk("\n\n           Press Button 'B' to cancel.");
@@ -411,13 +411,13 @@ static bool showProgress(const char *name, uint64_t done, uint64_t total) {
     return risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) != 1;
 }
 
-static void startProgress(const char *title) {
+static void startProgress(const char* title) {
     memset(&progress, 0, sizeof(progress));
     progress.title = title;
 }
 
 // If the other panel is in a folder that's about to be deleted, it goes back to where that one is.
-static void leaveDeletedFolders(const DirEntry *files, const int count) {
+static void leaveDeletedFolders(const DirEntry* files, const int count) {
     if (other->drive != active->drive) {
         return;
     }
@@ -431,7 +431,7 @@ static void leaveDeletedFolders(const DirEntry *files, const int count) {
     }
 }
 
-static bool confirmDelete(const DirEntry *files, const int count) {
+static bool confirmDelete(const DirEntry* files, const int count) {
     char name[DIRENTRY_NAME_MAX + 10], question[DIRENTRY_NAME_MAX + 80];
     bool hasFolder = false;
 
@@ -447,9 +447,9 @@ static bool confirmDelete(const DirEntry *files, const int count) {
     return ConfirmDialog(question, true) == false;
 }
 
-static void doAction(const Action action, const DirEntry *files, const int count) {
-    const DirEntry *folder                        = &active->folders[active->level];
-    const DirEntry *target                        = &other->folders[other->level];
+static void doAction(const Action action, const DirEntry* files, const int count) {
+    const DirEntry* folder                        = &active->folders[active->level];
+    const DirEntry* target                        = &other->folders[other->level];
     char            name[KEYBOARD_MAX_LENGTH + 1] = "";
     bool            result;
 
@@ -491,13 +491,13 @@ static void doAction(const Action action, const DirEntry *files, const int count
     loadPanel(&panels[1]);
 }
 
-static void chooseAction(void *action) {
-    chosenAction   = *(int *)action;
+static void chooseAction(void* action) {
+    chosenAction   = *(int*)action;
     breakOutOfMenu = 1;
 }
 
 // Copies what the actions are for, the panel is read again before they end: what's marked, or else what's at the cursor.
-static int getFiles(DirEntry *files) {
+static int getFiles(DirEntry* files) {
     int count = 0;
 
     for (int i = 0; i < active->count; i++) {
@@ -509,8 +509,8 @@ static int getFiles(DirEntry *files) {
 }
 
 static void showActions(void) {
-    DirEntry *files = malloc((active->markedCount + 1) * sizeof(DirEntry));
-    TEXTMENU *menuPtr;
+    DirEntry* files = malloc((active->markedCount + 1) * sizeof(DirEntry));
+    TEXTMENU* menuPtr;
     int       count;
 
     if (files == NULL) {
@@ -549,7 +549,7 @@ static void select(const int index) {
 
 // Goes to the next one, to mark several in a row.
 static void toggleMark(void) {
-    bool *isMarked = &active->isMarked[active->selected];
+    bool* isMarked = &active->isMarked[active->selected];
 
     if (active->drive == NULL || active->count == 0) {
         return;
@@ -637,7 +637,7 @@ static void explore(void) {
     }
 }
 
-void openFileExplorer(void *unused) {
+void openFileExplorer(void* unused) {
     memset(drives, 0, sizeof(drives));
     memset(panels, 0, sizeof(panels));
     panels[0].entries = calloc(FOLDER_MAX_ENTRIES, sizeof(DirEntry));

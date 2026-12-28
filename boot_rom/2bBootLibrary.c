@@ -13,7 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-void *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n) {
+void* memcpy(void* __restrict __dest, const void* __restrict __src, size_t __n) {
     int d0, d1, d2;
     __asm__ __volatile__(
         "rep ; movsl\n\t"
@@ -30,7 +30,7 @@ void *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n) 
     return (__dest);
 }
 
-void *memset(void *__s, int __c, size_t __n) {
+void* memset(void* __s, int __c, size_t __n) {
     int d0, d1;
     __asm__ __volatile__(
         "rep\n\t"
@@ -42,7 +42,7 @@ void *memset(void *__s, int __c, size_t __n) {
 }
 
 
-int memcmp(const void *cs, const void *ct, size_t count) {
+int memcmp(const void* cs, const void* ct, size_t count) {
     const uint8_t *su1, *su2;
     int            res = 0;
 

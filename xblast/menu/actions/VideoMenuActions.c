@@ -13,8 +13,8 @@
 #include "TextMenu.h"
 #include "string.h"
 
-void incrementVideoStandard(void *itemStr) {
-    EEPROM_VideoStandard newValue = *((EEPROM_VideoStandard *)&eeprom.VideoStandard);
+void incrementVideoStandard(void* itemStr) {
+    EEPROM_VideoStandard newValue = *((EEPROM_VideoStandard*)&eeprom.VideoStandard);
 
     switch (newValue) {
     case EEPROM_VideoStandardNTSC_M:
@@ -34,8 +34,8 @@ void incrementVideoStandard(void *itemStr) {
     strcpy(itemStr, getVideoStandardText(newValue));
 }
 
-void decrementVideoStandard(void *itemStr) {
-    EEPROM_VideoStandard newValue = *((EEPROM_VideoStandard *)&eeprom.VideoStandard);
+void decrementVideoStandard(void* itemStr) {
+    EEPROM_VideoStandard newValue = *((EEPROM_VideoStandard*)&eeprom.VideoStandard);
 
 
     switch (newValue) {
@@ -56,7 +56,7 @@ void decrementVideoStandard(void *itemStr) {
     strcpy(itemStr, getVideoStandardText(newValue));
 }
 
-void incrementVideoformat(void *itemStr) {
+void incrementVideoformat(void* itemStr) {
     EEPROM_VidScreenFormat format;
 
     if (eeprom.VideoFlags[2] & EEPROM_VidScreenWidescreen) // Set to Letterbox
@@ -73,7 +73,7 @@ void incrementVideoformat(void *itemStr) {
     strcpy(itemStr, getScreenFormatText(format));
 }
 
-void decrementVideoformat(void *itemStr) {
+void decrementVideoformat(void* itemStr) {
     EEPROM_VidScreenFormat format;
 
     if (eeprom.VideoFlags[2] & EEPROM_VidScreenWidescreen) // Set to Fullscreen
@@ -89,32 +89,32 @@ void decrementVideoformat(void *itemStr) {
     strcpy(itemStr, getScreenFormatText(format));
 }
 
-static void toggleResolution(void *itemStr, uint8_t flag) {
+static void toggleResolution(void* itemStr, uint8_t flag) {
     eeprom.VideoFlags[2] ^= flag;
     EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
     setMenuToggleText(itemStr, eeprom.VideoFlags[2] & flag);
 }
 
-void toggle480p(void *itemStr) {
+void toggle480p(void* itemStr) {
     toggleResolution(itemStr, EEPROM_VidResolutionEnable480p);
 }
 
-void toggle720p(void *itemStr) {
+void toggle720p(void* itemStr) {
     toggleResolution(itemStr, EEPROM_VidResolutionEnable720p);
 }
 
-void toggle1080i(void *itemStr) {
+void toggle1080i(void* itemStr) {
     toggleResolution(itemStr, EEPROM_VidResolutionEnable1080i);
 }
 
-void toggleVGA(void *itemStr) {
+void toggleVGA(void* itemStr) {
     if (LPCmodSettings.OSsettings.enableVGA) {
         LPCmodSettings.OSsettings.enableVGA = 0;
     } else {
         LPCmodSettings.OSsettings.enableVGA = 1;
     }
 
-    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS *)&vmode);
+    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
 
     setMenuToggleText(itemStr, LPCmodSettings.OSsettings.enableVGA);
 }

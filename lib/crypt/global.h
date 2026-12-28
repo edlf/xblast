@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 /* POINTER defines a generic pointer type */
-typedef uint8_t *POINTER;
+typedef uint8_t* POINTER;
 
 /* UINT4 defines a four byte word */
 typedef uint32_t UINT4;

@@ -6,9 +6,9 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-static FILE *disk;
+static FILE* disk;
 
-void         hostPrint(const char *text) {
+void         hostPrint(const char* text) {
     fputs(text, stdout);
     fflush(stdout);
 }
@@ -17,13 +17,13 @@ void hostAllowConstantWrites(void) {
     extern char     __executable_start, edata; // From the linker
     const uintptr_t start = (uintptr_t)&__executable_start & ~(uintptr_t)4095;
 
-    if (mprotect((void *)start, (uintptr_t)&edata - start, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
+    if (mprotect((void*)start, (uintptr_t)&edata - start, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
         perror("Unable to make the constants writable");
         exit(2);
     }
 }
 
-void hostMissing(const char *function) {
+void hostMissing(const char* function) {
     printf("%s() isn't available in the tests. Add it to fakes.c, or its file to FIRMWARE in the Makefile.\n", function);
     fflush(stdout);
     exit(1);
@@ -40,11 +40,11 @@ void hostNewDisk(void) {
     }
 }
 
-bool hostReadDisk(uint64_t offset, void *buffer, uint32_t size) {
+bool hostReadDisk(uint64_t offset, void* buffer, uint32_t size) {
     memset(buffer, 0, size); // What was never written
     return pread(fileno(disk), buffer, size, offset) >= 0;
 }
 
-bool hostWriteDisk(uint64_t offset, const void *buffer, uint32_t size) {
+bool hostWriteDisk(uint64_t offset, const void* buffer, uint32_t size) {
     return pwrite(fileno(disk), buffer, size, offset) == size;
 }

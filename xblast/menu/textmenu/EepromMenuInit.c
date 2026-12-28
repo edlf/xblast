@@ -13,8 +13,8 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stddef.h>
 
-TEXTMENU *EepromMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("EEPROM");
+TEXTMENU* EepromMenuInit(void) {
+    TEXTMENU* menuPtr = newTextMenu("EEPROM");
 
     saveEEPROMPtr     = NULL; // Not the one of a previous menu
     if (areSettingsInFlash()) {

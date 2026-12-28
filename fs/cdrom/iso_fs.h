@@ -124,9 +124,9 @@ typedef struct {
     uint8_t  descriptor[ISO_BLOCKSIZE]; // To recognise the disc
 } ISODisc;
 
-bool ISOOpenDisc(const int driveId, ISODisc *disc);
-bool ISOIsSameDisc(const ISODisc *disc);
-int  ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, int maxEntries);
-bool ISOReadFile(const ISODisc *disc, const DirEntry *file, uint8_t *buffer);
+bool ISOOpenDisc(const int driveId, ISODisc* disc);
+bool ISOIsSameDisc(const ISODisc* disc);
+int  ISOReadDir(const ISODisc* disc, const DirEntry* folder, DirEntry* entries, int maxEntries);
+bool ISOReadFile(const ISODisc* disc, const DirEntry* file, uint8_t* buffer);
 
 #endif

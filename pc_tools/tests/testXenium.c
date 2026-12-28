@@ -25,7 +25,7 @@
 
 #define KB 1024
 
-void           __real_FlashFileFromBuffer(uint8_t *buffer, uint32_t size, bool askConfirm);
+void           __real_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm);
 
 static uint8_t image[1024 * KB];
 static uint8_t before[XENIUM_FLASH_SIZE];
@@ -48,7 +48,7 @@ static const struct {
 
 // As pc_tools/imagebld does
 static void makeOSImage(void) {
-    struct BiosIdentifier *id = (struct BiosIdentifier *)&image[256 * KB - sizeof(struct BiosIdentifier)];
+    struct BiosIdentifier* id = (struct BiosIdentifier*)&image[256 * KB - sizeof(struct BiosIdentifier)];
     MD5_CTX                md5;
 
     memset(image, 0xFF, sizeof(image));
@@ -348,7 +348,7 @@ static void testScreen(void) {
         FlashBank bank = banks[i].bank;
         SELECT("E:|Save in \\XBlast\\bios", dumpBank(&bank));
     }
-    FATXPartition *partition = FATXOpenDrive(0, 'E');
+    FATXPartition* partition = FATXOpenDrive(0, 'E');
     FATXFILEINFO   file;
     CHECK(LoadFATXFile(partition, "\\XBlast\\bios\\512_2_1.bin", &file));
     CHECK(file.fileSize == 512 * KB && memcmp(file.buffer, &flashMemory[0x080000], 512 * KB) == 0);
@@ -361,9 +361,9 @@ static void testScreen(void) {
 
 // Fills the 4 blocks of 256KB. Uppercase: a BIOS starts there, lowercase: rest of a BIOS, '.': empty, '?': starts in another way.
 // The same letter gives the same content.
-static void fillBlocks(const char *content) {
+static void fillBlocks(const char* content) {
     for (int block = 0; block < 4; block++) {
-        uint8_t *data = &flashMemory[block * 256 * KB];
+        uint8_t* data = &flashMemory[block * 256 * KB];
 
         if (content[block] == '.') {
             memset(data, 0xFF, 256 * KB);
@@ -385,7 +385,7 @@ static void fillBlocks(const char *content) {
 }
 
 // Register values of the banks that have a BIOS
-static bool isKnown(const char *expected) {
+static bool isKnown(const char* expected) {
     char text[20] = "";
 
     for (int i = 0; i < BANK_COUNT; i++) {
@@ -401,7 +401,7 @@ static bool isKnown(const char *expected) {
 }
 
 // After checking the flash again
-static bool isReported(const char *expected) {
+static bool isReported(const char* expected) {
     const uint8_t bank = xeniumBank;
 
     memcpy(before, flashMemory, sizeof(before));
@@ -410,15 +410,15 @@ static bool isReported(const char *expected) {
     return isKnown(expected);
 }
 
-static bool isNamed(FlashBank bank, const char *expected) {
-    const char *name = XeniumBanks_getName(bank);
+static bool isNamed(FlashBank bank, const char* expected) {
+    const char* name = XeniumBanks_getName(bank);
 
     return name != NULL && strcmp(name, expected) == 0;
 }
 
 // A digit for each block: how many of them the BIOS uses. The size is the one of the whole settings.
-static void savePrometheOS(uint8_t minor, uint32_t size, const char *slots) {
-    uint8_t       *data      = &flashMemory[0x1F8000];
+static void savePrometheOS(uint8_t minor, uint32_t size, const char* slots) {
+    uint8_t*       data      = &flashMemory[0x1F8000];
     const uint32_t entrySize = minor >= 4 ? 68 : 44;
     uint32_t       state     = 0xFFFFFFFF;
 
@@ -428,7 +428,7 @@ static void savePrometheOS(uint8_t minor, uint32_t size, const char *slots) {
     data[5] = minor;
     for (int i = 0; i < 4; i++) {
         data[8 + i * entrySize + 1] = slots[i] - '0';
-        sprintf((char *)&data[8 + i * entrySize + (minor >= 4 ? 4 : 2)], "BIOS number %d with a long name", i);
+        sprintf((char*)&data[8 + i * entrySize + (minor >= 4 ? 4 : 2)], "BIOS number %d with a long name", i);
     }
     data[size - 1] = 0x33;
     for (int i = 4; i < size; i++) {
@@ -438,9 +438,9 @@ static void savePrometheOS(uint8_t minor, uint32_t size, const char *slots) {
     memcpy(data, &state, 4);
 }
 
-static void saveXeniumOS(const char *items) {
-    char    *data = (char *)&flashMemory[0x1FC000];
-    char    *text = &data[37];
+static void saveXeniumOS(const char* items) {
+    char*    data = (char*)&flashMemory[0x1FC000];
+    char*    text = &data[37];
     uint8_t  hash[16];
     uint32_t size;
     MD5_CTX  md5;
@@ -452,7 +452,7 @@ static void saveXeniumOS(const char *items) {
     text[size + 512] = '\n';
     size += 513;
     MD5Init(&md5);
-    MD5Update(&md5, (uint8_t *)text, size);
+    MD5Update(&md5, (uint8_t*)text, size);
     MD5Final(hash, &md5);
     for (int i = 0; i < 16; i++) {
         sprintf(&data[4 + i * 2], "%02x", hash[i]);
@@ -514,9 +514,9 @@ static void testBankContent(void) {
 
 static void testFlashedBanks(void) {
     static const struct {
-        const char *content;
+        const char* content;
         FlashBank   bank;
-        const char *expected;
+        const char* expected;
     } tests[] = {
         {"....", FlashBank_Xenium256Bank3,    "5"},
         {"....", FlashBank_Xenium512Bank2,    "8"},
@@ -589,9 +589,9 @@ static void testErase(void) {
     }
 
     static const struct {
-        const char *content;
+        const char* content;
         FlashBank   bank;
-        const char *expected;
+        const char* expected;
     } tests[] = {
         {"ABCD", FlashBank_Xenium256Bank2, "356"},
         {"ABCD", FlashBank_Xenium512Bank2,  "34"},

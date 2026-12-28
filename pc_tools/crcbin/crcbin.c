@@ -12,12 +12,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern uint32_t crc32buf(uint8_t *buf, int len);
-void            showUsage(const char *progname);
+extern uint32_t crc32buf(uint8_t* buf, int len);
+void            showUsage(const char* progname);
 
 
-int             main(int argc, const char *argv[]) {
-    FILE    *pFile;
+int             main(int argc, const char* argv[]) {
+    FILE*    pFile;
     uint8_t  inBuffer[0x3F000];  // Length of data we wish to calculate CRC on.
     uint8_t  outBuffer[0x40000]; // Total size of output (262144 bytes)
 
@@ -65,7 +65,7 @@ int             main(int argc, const char *argv[]) {
     exit(0);
 }
 
-void showUsage(const char *progname) {
+void showUsage(const char* progname) {
     printf("Usage:   ");
     printf("%s 'input file' 'output file'\n", progname);
 }

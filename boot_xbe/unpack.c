@@ -26,9 +26,9 @@
 #define GZIP_TRAILER   8
 
 typedef struct {
-    const uint8_t *in;
-    const uint8_t *inEnd;
-    uint8_t       *out;
+    const uint8_t* in;
+    const uint8_t* inEnd;
+    uint8_t*       out;
     uint32_t       outSize;
     uint32_t       outMax;
     uint32_t       bits; // Read but not used yet, from the lowest
@@ -38,18 +38,18 @@ typedef struct {
 
 typedef struct {
     uint16_t  count[MAX_CODE_BITS + 1]; // Codes of each length
-    uint16_t *symbols;                  // Sorted by code
-    uint16_t *quick;                    // What the next bits are: symbol << 4 | length of its code. 0 if it's longer
+    uint16_t* symbols;                  // Sorted by code
+    uint16_t* quick;                    // What the next bits are: symbol << 4 | length of its code. 0 if it's longer
     uint32_t  quickBits;
 } HuffmanTable;
 
-static void addByte(Stream *stream) {
+static void addByte(Stream* stream) {
     stream->bits |= *stream->in++ << stream->bitCount;
     stream->bitCount += 8;
 }
 
 // Up to 16
-static uint32_t getBits(Stream *stream, uint32_t count) {
+static uint32_t getBits(Stream* stream, uint32_t count) {
     uint32_t value;
 
     while (stream->bitCount < count) {
@@ -66,7 +66,7 @@ static uint32_t getBits(Stream *stream, uint32_t count) {
     return value;
 }
 
-static void putByte(Stream *stream, uint8_t value) {
+static void putByte(Stream* stream, uint8_t value) {
     if (stream->outSize == stream->outMax) {
         stream->failed = true;
         return;
@@ -76,8 +76,8 @@ static void putByte(Stream *stream, uint8_t value) {
 
 // Every value of the next bits that starts with a short code gets its symbol. Codes are stored from their highest bit,
 // so they're mirrored here.
-static void makeQuickTable(HuffmanTable *table) {
-    const uint16_t *symbol = table->symbols;
+static void makeQuickTable(HuffmanTable* table) {
+    const uint16_t* symbol = table->symbols;
     const uint32_t  size   = 1 << table->quickBits;
     uint32_t        code   = 0;
 
@@ -104,7 +104,7 @@ static void makeQuickTable(HuffmanTable *table) {
 }
 
 // A length of 0 is a symbol that isn't used
-static void makeTable(Stream *stream, HuffmanTable *table, const uint8_t *lengths, uint32_t symbolCount) {
+static void makeTable(Stream* stream, HuffmanTable* table, const uint8_t* lengths, uint32_t symbolCount) {
     uint16_t next[MAX_CODE_BITS + 1];
     int      unusedCodes = 1;
 
@@ -134,7 +134,7 @@ static void makeTable(Stream *stream, HuffmanTable *table, const uint8_t *length
     makeQuickTable(table);
 }
 
-static uint32_t getSymbol(Stream *stream, const HuffmanTable *table) {
+static uint32_t getSymbol(Stream* stream, const HuffmanTable* table) {
     uint32_t code  = 0; // Relative to the first one of this length
     uint32_t index = 0;
     uint32_t quick;
@@ -162,7 +162,7 @@ static uint32_t getSymbol(Stream *stream, const HuffmanTable *table) {
     return END_OF_BLOCK;
 }
 
-static void copyStored(Stream *stream) {
+static void copyStored(Stream* stream) {
     uint32_t size;
 
     getBits(stream, stream->bitCount % 8); // Starts at the next byte
@@ -175,7 +175,7 @@ static void copyStored(Stream *stream) {
     }
 }
 
-static void unpackBlock(Stream *stream, const HuffmanTable *literals, const HuffmanTable *distances) {
+static void unpackBlock(Stream* stream, const HuffmanTable* literals, const HuffmanTable* distances) {
     while (stream->failed == false) {
         const uint32_t symbol = getSymbol(stream, literals);
         uint32_t       length, distance, extraBits;
@@ -225,7 +225,7 @@ static void unpackBlock(Stream *stream, const HuffmanTable *literals, const Huff
     }
 }
 
-static void unpackFixed(Stream *stream, HuffmanTable *literals, HuffmanTable *distances) {
+static void unpackFixed(Stream* stream, HuffmanTable* literals, HuffmanTable* distances) {
     uint8_t lengths[LITERAL_CODES];
 
     for (int i = 0; i < LITERAL_CODES; i++) {
@@ -241,7 +241,7 @@ static void unpackFixed(Stream *stream, HuffmanTable *literals, HuffmanTable *di
     unpackBlock(stream, literals, distances);
 }
 
-static void unpackDynamic(Stream *stream, HuffmanTable *literals, HuffmanTable *distances) {
+static void unpackDynamic(Stream* stream, HuffmanTable* literals, HuffmanTable* distances) {
     static const uint8_t order[LENGTH_CODES] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
     uint8_t              lengths[LITERAL_CODES + DISTANCE_CODES];
     const uint32_t       literalCount  = getBits(stream, 5) + 257;
@@ -299,7 +299,7 @@ static void unpackDynamic(Stream *stream, HuffmanTable *literals, HuffmanTable *
 }
 
 // 4 bits at a time: much faster than single bits, and the table is still small
-static uint32_t getCRC32(const uint8_t *data, uint32_t size) {
+static uint32_t getCRC32(const uint8_t* data, uint32_t size) {
     static const uint32_t table[16] = {
         0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
         0xEDB88320, 0xF00F9344, 0xD6D6A3E8, 0xCB61B38C, 0x9B64C2B0, 0x86D3D2D4, 0xA00AE278, 0xBDBDF21C};
@@ -313,11 +313,11 @@ static uint32_t getCRC32(const uint8_t *data, uint32_t size) {
     return ~crc;
 }
 
-static uint32_t readInt(const uint8_t *data) {
+static uint32_t readInt(const uint8_t* data) {
     return data[0] | data[1] << 8 | data[2] << 16 | (uint32_t)data[3] << 24;
 }
 
-uint32_t unpackGzip(const uint8_t *in, uint32_t inSize, uint8_t *out, uint32_t outMax) {
+uint32_t unpackGzip(const uint8_t* in, uint32_t inSize, uint8_t* out, uint32_t outMax) {
     uint16_t     literalSymbols[LITERAL_CODES], literalQuick[1 << LITERAL_BITS];
     uint16_t     distanceSymbols[DISTANCE_CODES], distanceQuick[1 << DISTANCE_BITS];
     HuffmanTable literals, distances;

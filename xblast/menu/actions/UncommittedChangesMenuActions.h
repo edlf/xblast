@@ -12,7 +12,7 @@
 
 extern bool changeReverted;
 
-TEXTMENU   *generateMenuEntries(void);
+TEXTMENU*   generateMenuEntries(void);
 
 
 #endif /* UNCOMMITTEDCHANGESMENUACTIONS_H_ */

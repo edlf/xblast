@@ -13,8 +13,8 @@
 #include "WebServerOps.h"
 #include "string.h"
 
-TEXTMENU *eepromEditMenuDynamic(void) {
-    TEXTMENU *menuPtr = newTextMenu("Edit EEPROM content");
+TEXTMENU* eepromEditMenuDynamic(void) {
+    TEXTMENU* menuPtr = newTextMenu("Edit EEPROM content");
 
     addMenuItem(menuPtr, "Show edited EEPROM image content", displayEditEEPROMBuffer, NULL);
     addMenuItem(menuPtr, "Edit serial number", editSerialNumber, NULL);

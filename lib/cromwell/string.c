@@ -8,7 +8,7 @@
 #include "string.h"
 #include <stdint.h>
 
-void *memset(void *__s, int __c, size_t __n) {
+void* memset(void* __s, int __c, size_t __n) {
     int d0, d1;
     __asm__ __volatile__(
         "rep\n\t"
@@ -20,17 +20,19 @@ void *memset(void *__s, int __c, size_t __n) {
 }
 
 
-int memcmp(const void *cs, const void *ct, size_t count) {
+int memcmp(const void* cs, const void* ct, size_t count) {
     const uint8_t *su1, *su2;
     int            res = 0;
 
-    for (su1 = cs, su2 = ct; 0 < count; ++su1, ++su2, count--)
-        if ((res = *su1 - *su2) != 0)
+    for (su1 = cs, su2 = ct; 0 < count; ++su1, ++su2, count--) {
+        if ((res = *su1 - *su2) != 0) {
             break;
+        }
+    }
     return res;
 }
 
-char *strcpy(char *dest, const char *src) {
+char* strcpy(char* dest, const char* src) {
     int d0, d1, d2;
     __asm__ __volatile__(
         "1:\tlodsb\n\t"
@@ -42,7 +44,7 @@ char *strcpy(char *dest, const char *src) {
     return dest;
 }
 
-char *strncpy(char *dest, const char *src, int count) {
+char* strncpy(char* dest, const char* src, int count) {
     int d0, d1, d2, d3;
     __asm__ __volatile__(
         "1:\tdecl %2\n\t"
@@ -59,23 +61,25 @@ char *strncpy(char *dest, const char *src, int count) {
     return dest;
 }
 
-char *strstr(const char *s1, const char *s2) {
+char* strstr(const char* s1, const char* s2) {
     int l1, l2;
 
     l2 = strlen(s2);
-    if (!l2)
-        return (char *)s1;
+    if (!l2) {
+        return (char*)s1;
+    }
     l1 = strlen(s1);
     while (l1 >= l2) {
         l1--;
-        if (!memcmp(s1, s2, l2))
-            return (char *)s1;
+        if (!memcmp(s1, s2, l2)) {
+            return (char*)s1;
+        }
         s1++;
     }
     return NULL;
 }
 
-int strncmp(const char *cs, const char *ct, size_t count) {
+int strncmp(const char* cs, const char* ct, size_t count) {
     register int __res;
     int          d0, d1, d2;
     __asm__ __volatile__(
@@ -96,27 +100,30 @@ int strncmp(const char *cs, const char *ct, size_t count) {
     return __res;
 }
 
-int atoi(const char *str) {
+int atoi(const char* str) {
     int i, res = 0; // Initialize result
 
     // Iterate through all characters of input string and update result
-    for (i = 0; str[i] >= '0' && str[i] <= '9'; ++i)
+    for (i = 0; str[i] >= '0' && str[i] <= '9'; ++i) {
         res = res * 10 + str[i] - '0';
+    }
 
     // return result.
     return res;
 }
 
-int strcmp(const char *s1, const char *s2) {
-    while (*s1 == *s2++)
-        if (*s1++ == 0)
+int strcmp(const char* s1, const char* s2) {
+    while (*s1 == *s2++) {
+        if (*s1++ == 0) {
             return (0);
-    return (*(const uint8_t *)s1 - *(const uint8_t *)(s2 - 1));
+        }
+    }
+    return (*(const uint8_t*)s1 - *(const uint8_t*)(s2 - 1));
 }
 
 
-char *strrchr0(char *string, char ch) {
-    char *ptr = string;
+char* strrchr0(char* string, char ch) {
+    char* ptr = string;
     while (*ptr != 0) {
         if (*ptr == ch) {
             return ptr;
@@ -128,27 +135,29 @@ char *strrchr0(char *string, char ch) {
 }
 
 /* Shamelessly copied from linux-2.6.15.1/lib/string.c */
-void *memmove(void *dest, const void *src, size_t count) {
-    char       *tmp;
-    const char *s;
+void* memmove(void* dest, const void* src, size_t count) {
+    char*       tmp;
+    const char* s;
 
     if (dest <= src) {
         tmp = dest;
         s   = src;
-        while (count--)
+        while (count--) {
             *tmp++ = *s++;
+        }
     } else {
         tmp = dest;
         tmp += count;
         s = src;
         s += count;
-        while (count--)
+        while (count--) {
             *--tmp = *--s;
+        }
     }
     return dest;
 }
 
-void *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n) {
+void* memcpy(void* __restrict __dest, const void* __restrict __src, size_t __n) {
     int d0, d1, d2;
     __asm__ __volatile__(
         "rep ; movsl\n\t"
@@ -165,7 +174,7 @@ void *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n) 
     return (__dest);
 }
 
-size_t strlen(const char *__s) {
+size_t strlen(const char* __s) {
     int          d0;
     register int __res;
     __asm__ __volatile__(
@@ -177,9 +186,11 @@ size_t strlen(const char *__s) {
     return __res;
 }
 
-char *strchr(const char *s, int c) {
-    while (*s != (char)c)
-        if (!*s++)
+char* strchr(const char* s, int c) {
+    while (*s != (char)c) {
+        if (!*s++) {
             return 0;
-    return (char *)s;
+        }
+    }
+    return (char*)s;
 }

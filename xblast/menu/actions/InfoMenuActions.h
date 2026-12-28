@@ -9,5 +9,5 @@
  *                                                                         *
  ***************************************************************************/
 
-void ShowInfo(void *whatever);
+void ShowInfo(void* whatever);
 #endif

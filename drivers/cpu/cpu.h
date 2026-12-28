@@ -20,7 +20,7 @@
 extern void     intel_interrupts_on(void);
 extern void     cache_disable(void);
 extern void     cache_enable(void);
-extern void     cpuid(int op, uint32_t *eax, uint32_t *ebx, uint32_t *ecx, uint32_t *edx);
+extern void     cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx);
 extern uint32_t getCPUFreq(void);
 void            display_cpuid_update_microcode(void);
 

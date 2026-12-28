@@ -43,11 +43,11 @@ bool                    areSettingsInFlash(void);
 bool                    isXBE(void);
 bool                    isLCDContrastSupport(void);
 bool                    isFrostySupport(void);
-const char             *getModchipName(void);
+const char*             getModchipName(void);
 
 uint16_t                getCPUSPeedInMHz(void);
 XboxMotherboardRevision getMotherboardRevision(void);
-const char             *getMotherboardRevisionString(void);
+const char*             getMotherboardRevisionString(void);
 uint8_t                 getMCPXRevision(void);
 uint8_t                 getGPURevision(void);
 bool                    isTSOPSplitCapable(void);

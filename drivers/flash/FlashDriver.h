@@ -45,22 +45,22 @@ void                  Flash_forceError(FlashErrorcodes errorCode);
 
 // Check that the split TSOP banks can be selected. To call before flashing one of them.
 // verified is false when both banks have the same content, there is no way to tell in that case.
-FlashErrorcodes       Flash_checkTSOPBanks(FlashBank target, bool *verified);
+FlashErrorcodes       Flash_checkTSOPBanks(FlashBank target, bool* verified);
 
 FlashProgress         Flash_getProgress(void);
 
 // Read flash device info. Returns immediately
-FlashProgress         Flash_ReadDeviceInfo(const OBJECT_FLASH **const output);
+FlashProgress         Flash_ReadDeviceInfo(const OBJECT_FLASH** const output);
 
 // Initiates a read operation of the bank, that must already be selected. Call regularly after to get operation state
 FlashProgress         Flash_ReadBIOSBank(FlashBank bank);
 // Call once read is over, before Flash_freeFlashFSM(). The buffer stays valid until the next flash operation.
-uint32_t              getBiosBuffer(const uint8_t **const output);
+uint32_t              getBiosBuffer(const uint8_t** const output);
 
 // Write calls
-FlashProgress         Flash_XBlastOSBankFlash(const uint8_t *inBuf, uint32_t size, uint32_t offset, bool overrideChecks);
-FlashProgress         Flash_XBlastUserBankFlash(const uint8_t *inBuf, uint32_t size, uint32_t offset, FlashBank bank);
-FlashProgress         Flash_SimpleBIOSBankFlash(const uint8_t *inBuf, uint32_t size, uint32_t offset);
+FlashProgress         Flash_XBlastOSBankFlash(const uint8_t* inBuf, uint32_t size, uint32_t offset, bool overrideChecks);
+FlashProgress         Flash_XBlastUserBankFlash(const uint8_t* inBuf, uint32_t size, uint32_t offset, FlashBank bank);
+FlashProgress         Flash_SimpleBIOSBankFlash(const uint8_t* inBuf, uint32_t size, uint32_t offset);
 
 // If Flash_eraseUserBank() accepts it. Never the bank of XBlast OS, or the TSOP: the console needs one to start.
 bool                  Flash_canEraseBank(FlashBank bank);

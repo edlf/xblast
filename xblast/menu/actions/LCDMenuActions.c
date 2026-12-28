@@ -15,69 +15,77 @@
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-void LCDToggleEN5V(void *itemStr) {
+void LCDToggleEN5V(void* itemStr) {
     LPCmodSettings.LCDsettings.enable5V = LPCmodSettings.LCDsettings.enable5V ? 0 : 1;
     setMenuToggleText(itemStr, LPCmodSettings.LCDsettings.enable5V);
     assertInitLCD();
 }
 
-void LCDChangeLCDType(void *itemStr) {
+void LCDChangeLCDType(void* itemStr) {
     BootLCDSwitchType();
     LPCmodSettings.LCDsettings.lcdType = LPCmodSettings.LCDsettings.lcdType ? LCDTYPE_HD44780 : LCDTYPE_KS0073;
     strcpy(itemStr, LPCmodSettings.LCDsettings.lcdType ? "KS0073" : "HD44780");
 }
 
-void LCDIncrementBacklight(void *itemStr) {
-    if (LPCmodSettings.LCDsettings.backlight < 100)
+void LCDIncrementBacklight(void* itemStr) {
+    if (LPCmodSettings.LCDsettings.backlight < 100) {
         LPCmodSettings.LCDsettings.backlight += 1;
+    }
     sprintf(itemStr, "%d%%", LPCmodSettings.LCDsettings.backlight);
-    if (LPCmodSettings.LCDsettings.enable5V)
+    if (LPCmodSettings.LCDsettings.enable5V) {
         setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
+    }
 }
 
-void LCDDecrementBacklight(void *itemStr) {
-    if (LPCmodSettings.LCDsettings.backlight > 0)
+void LCDDecrementBacklight(void* itemStr) {
+    if (LPCmodSettings.LCDsettings.backlight > 0) {
         LPCmodSettings.LCDsettings.backlight -= 1;
+    }
     sprintf(itemStr, "%d%%", LPCmodSettings.LCDsettings.backlight);
-    if (LPCmodSettings.LCDsettings.enable5V)
+    if (LPCmodSettings.LCDsettings.enable5V) {
         setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
+    }
 }
 
-void LCDIncrementContrast(void *itemStr) {
-    if (LPCmodSettings.LCDsettings.contrast < 100)
+void LCDIncrementContrast(void* itemStr) {
+    if (LPCmodSettings.LCDsettings.contrast < 100) {
         LPCmodSettings.LCDsettings.contrast += 1;
+    }
     sprintf(itemStr, "%d%%", LPCmodSettings.LCDsettings.contrast);
-    if (LPCmodSettings.LCDsettings.enable5V)
+    if (LPCmodSettings.LCDsettings.enable5V) {
         setLCDContrast(LPCmodSettings.LCDsettings.contrast);
+    }
 }
 
-void LCDDecrementContrast(void *itemStr) {
-    if (LPCmodSettings.LCDsettings.contrast > 0)
+void LCDDecrementContrast(void* itemStr) {
+    if (LPCmodSettings.LCDsettings.contrast > 0) {
         LPCmodSettings.LCDsettings.contrast -= 1;
+    }
     sprintf(itemStr, "%d%%", LPCmodSettings.LCDsettings.contrast);
-    if (LPCmodSettings.LCDsettings.enable5V)
+    if (LPCmodSettings.LCDsettings.enable5V) {
         setLCDContrast(LPCmodSettings.LCDsettings.contrast);
+    }
 }
 
-void LCDToggleDisplayBootMsg(void *itemStr) {
+void LCDToggleDisplayBootMsg(void* itemStr) {
     LPCmodSettings.LCDsettings.displayMsgBoot = LPCmodSettings.LCDsettings.displayMsgBoot ? 0 : 1;
     setMenuToggleText(itemStr, LPCmodSettings.LCDsettings.displayMsgBoot);
 }
 
-void LCDToggledisplayBIOSNameBoot(void *itemStr) {
+void LCDToggledisplayBIOSNameBoot(void* itemStr) {
     LPCmodSettings.LCDsettings.displayBIOSNameBoot = LPCmodSettings.LCDsettings.displayBIOSNameBoot ? 0 : 1;
     setMenuToggleText(itemStr, LPCmodSettings.LCDsettings.displayBIOSNameBoot);
 }
 
-void LCDToggledisplayCustomTextBoot(void *itemStr) {
+void LCDToggledisplayCustomTextBoot(void* itemStr) {
     LPCmodSettings.LCDsettings.customTextBoot = LPCmodSettings.LCDsettings.customTextBoot ? 0 : 1;
     setMenuToggleText(itemStr, LPCmodSettings.LCDsettings.customTextBoot);
     initialLCDPrint();
 }
 
-void editCustomString(void *lineNumber) {
-    const int line   = *(const int *)lineNumber;
-    char     *string = getLCDCustomString(line);
+void editCustomString(void* lineNumber) {
+    const int line   = *(const int*)lineNumber;
+    char*     string = getLCDCustomString(line);
 
     // The text is only shown where it goes when custom text is used
     OnScreenKeyboard(string, LPCmodSettings.LCDsettings.lineLength, LPCmodSettings.LCDsettings.customTextBoot ? line : 3, FULL_KEYBOARD);
@@ -87,46 +95,50 @@ void editCustomString(void *lineNumber) {
     }
 }
 
-void LCDDecreaseNbLines(void *itemStr) {
-    if (LPCmodSettings.LCDsettings.nbLines > 1)
+void LCDDecreaseNbLines(void* itemStr) {
+    if (LPCmodSettings.LCDsettings.nbLines > 1) {
         LPCmodSettings.LCDsettings.nbLines = LPCmodSettings.LCDsettings.nbLines >> 1;
-    else
+    } else {
         LPCmodSettings.LCDsettings.nbLines = 1;
+    }
 
     BootLCDSwitchType();
     initialLCDPrint();
     sprintf(itemStr, "%u", LPCmodSettings.LCDsettings.nbLines);
 }
 
-void LCDIncreaseNbLines(void *itemStr) {
-    if (LPCmodSettings.LCDsettings.nbLines == 0)
+void LCDIncreaseNbLines(void* itemStr) {
+    if (LPCmodSettings.LCDsettings.nbLines == 0) {
         LPCmodSettings.LCDsettings.nbLines = 1;
-    else if (LPCmodSettings.LCDsettings.nbLines < 4)
+    } else if (LPCmodSettings.LCDsettings.nbLines < 4) {
         LPCmodSettings.LCDsettings.nbLines = LPCmodSettings.LCDsettings.nbLines << 1;
-    else
+    } else {
         LPCmodSettings.LCDsettings.nbLines = 4;
+    }
 
     BootLCDSwitchType();
     initialLCDPrint();
     sprintf(itemStr, "%u", LPCmodSettings.LCDsettings.nbLines);
 }
 
-void LCDDecreaseLineLength(void *itemStr) {
-    if (LPCmodSettings.LCDsettings.lineLength > 8)
+void LCDDecreaseLineLength(void* itemStr) {
+    if (LPCmodSettings.LCDsettings.lineLength > 8) {
         LPCmodSettings.LCDsettings.lineLength -= 1;
-    else
+    } else {
         LPCmodSettings.LCDsettings.lineLength = 8;
+    }
 
     BootLCDSwitchType();
     initialLCDPrint();
     sprintf(itemStr, "%u", LPCmodSettings.LCDsettings.lineLength);
 }
 
-void LCDIncreaseLineLength(void *itemStr) {
-    if (LPCmodSettings.LCDsettings.lineLength < 20)
+void LCDIncreaseLineLength(void* itemStr) {
+    if (LPCmodSettings.LCDsettings.lineLength < 20) {
         LPCmodSettings.LCDsettings.lineLength += 1;
-    else
+    } else {
         LPCmodSettings.LCDsettings.lineLength = 20;
+    }
 
     BootLCDSwitchType();
     initialLCDPrint();

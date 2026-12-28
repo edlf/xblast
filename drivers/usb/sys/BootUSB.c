@@ -64,7 +64,7 @@ static void usb_leave(uint8_t mask) {
  * For drivers used by the main loop. Transfers can be done while it is locked,
  * but plugging and unplugging is only handled afterwards.
  */
-bool USBLock(uint8_t *mask) {
+bool USBLock(uint8_t* mask) {
     if (usb_busy) {
         return false;
     }
@@ -93,7 +93,7 @@ static void usb_process_transfers(void) {
  * nothing is unplugged before the main loop switches to it again.
  */
 static uint8_t                               usb_stack[USB_STACK_SIZE] __attribute__((aligned(16)));
-static uint32_t                             *usb_other_stack __attribute__((used)); /* The one that isn't in use */
+static uint32_t*                             usb_other_stack __attribute__((used)); /* The one that isn't in use */
 static bool                                  usb_on_stack;                          /* usb_stack is in use */
 static bool                                  usb_has_events;                        /* It isn't done yet */
 static int                                   usb_slice;                             /* Milliseconds left until it has to switch back */
@@ -123,7 +123,7 @@ static void usb_events_loop(void) {
 }
 
 static void usb_init_stack(void) {
-    usb_other_stack    = (uint32_t *)&usb_stack[USB_STACK_SIZE] - 6;
+    usb_other_stack    = (uint32_t*)&usb_stack[USB_STACK_SIZE] - 6;
     usb_other_stack[4] = (uint32_t)usb_events_loop; /* After the registers. It never returns. */
     usb_other_stack[5] = 0;
     usb_has_events     = false;

@@ -63,12 +63,12 @@ void                                ClearScreen(void) {
 
 // For the icon menu. videosavepage must be allocated.
 static void checkXeniumBanks(void) {
-    memcpy(videosavepage, (void *)FB_START, FB_SIZE);
+    memcpy(videosavepage, (void*)FB_START, FB_SIZE);
     VIDEO_ATTR = 0xffffffff;
     centerScreenPrintk(vmode.height - 180, "\2Checking banks...\2"); // Where the icon menu has its own text
     Flash_freeFlashFSM();                                            // Nothing is being flashed at this point, and the check is skipped if it looks like it
     XeniumBanks_scan();
-    memcpy((void *)FB_START, videosavepage, FB_SIZE);
+    memcpy((void*)FB_START, videosavepage, FB_SIZE);
 }
 
 static void printMainMenuHeader(void) {
@@ -98,7 +98,7 @@ static void printMainMenuHeader(void) {
 #ifdef DEV_FEATURES
     printk("           Modchip: %s    fHasHardware: 0x%04x   fSpecialEdition: %02x\n", getModchipName(), fHasHardware, fSpecialEdition);
     VIDEO_ATTR                    = 0xffc8c8c8;
-    const OBJECT_FLASH *bootFlash = NULL;
+    const OBJECT_FLASH* bootFlash = NULL;
     Flash_ReadDeviceInfo(&bootFlash);
     printk("           THIS IS A WIP BUILD, flash manID= %x  devID= %x\n", bootFlash->flashType.m_bManufacturerId, bootFlash->flashType.m_bDeviceId);
 #else
@@ -138,7 +138,7 @@ extern void BootResetAction(void) {
     int            nTempCursorX = 0, nTempCursorY = 0;
     int            i, returnValue                 = 255;
     int            res, dcluster;
-    FATXPartition *partition;
+    FATXPartition* partition;
     FATXFILEINFO   fileinfo;
 
     uint8_t        EjectButtonPressed = 0;
@@ -173,10 +173,10 @@ extern void BootResetAction(void) {
     GenPurposeIOs.EN_5V    = 0;
 #endif
 
-    memcpy(&cromwell_config, (void *)(CODE_LOC_START + 0x20), sizeof(cromwell_config));
-    memcpy(&cromwell_retryload, (void *)(CODE_LOC_START + 0x20 + sizeof(cromwell_config)), sizeof(cromwell_retryload));
-    memcpy(&cromwell_2blversion, (void *)(CODE_LOC_START + 0x20 + sizeof(cromwell_config) + sizeof(cromwell_retryload)), sizeof(cromwell_2blversion));
-    memcpy(&cromwell_2blsize, (void *)(CODE_LOC_START + 0x20 + sizeof(cromwell_config) + sizeof(cromwell_retryload) + sizeof(cromwell_2blversion)), sizeof(cromwell_2blsize));
+    memcpy(&cromwell_config, (void*)(CODE_LOC_START + 0x20), sizeof(cromwell_config));
+    memcpy(&cromwell_retryload, (void*)(CODE_LOC_START + 0x20 + sizeof(cromwell_config)), sizeof(cromwell_retryload));
+    memcpy(&cromwell_2blversion, (void*)(CODE_LOC_START + 0x20 + sizeof(cromwell_config) + sizeof(cromwell_retryload)), sizeof(cromwell_2blversion));
+    memcpy(&cromwell_2blsize, (void*)(CODE_LOC_START + 0x20 + sizeof(cromwell_config) + sizeof(cromwell_retryload) + sizeof(cromwell_2blversion)), sizeof(cromwell_2blsize));
 
     VIDEO_CURSOR_POSX = 40;
     VIDEO_CURSOR_POSY = 140;
@@ -188,7 +188,7 @@ extern void BootResetAction(void) {
     VIDEO_ATTR        = 0xffffffff;
 
     // init malloc() and free() structures
-    MemoryManagementInitialization((void *)MEMORYMANAGERSTART, MEMORYMANAGERSIZE);
+    MemoryManagementInitialization((void*)MEMORYMANAGERSTART, MEMORYMANAGERSIZE);
     debugSPIPrint(DEBUG_BOOT_LOG, "Init soft MMU.\n");
 
     BootInterruptsWriteIdt();
@@ -297,9 +297,9 @@ extern void BootResetAction(void) {
 
     // Load and Init the Background image
     // clear the Video Ram
-    memset((void *)FB_START, 0x00, FB_SIZE);
+    memset((void*)FB_START, 0x00, FB_SIZE);
 
-    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS *)&vmode);
+    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
     jpegBackdrop.pData     = NULL;
     jpegBackdrop.pBackdrop = NULL; // Static memory alloc now.
 
@@ -361,7 +361,7 @@ extern void BootResetAction(void) {
 
     // set Ethernet MAC address from EEPROM
     {
-        volatile uint8_t *pb = (uint8_t *)0xfef000a8; // Ethernet MMIO base + MAC register offset (<--thanks to Anders Gustafsson)
+        volatile uint8_t* pb = (uint8_t*)0xfef000a8; // Ethernet MMIO base + MAC register offset (<--thanks to Anders Gustafsson)
         int               n;
         for (n = 5; n >= 0; n--) {
             *pb++ = eeprom.MACAddress[n];
@@ -454,7 +454,7 @@ extern void BootResetAction(void) {
             if (tsaHarddiskInfo[i].m_enumDriveType != EDT_XBOXFS) {
                 debugSPIPrint(DEBUG_BOOT_LOG, "No FATX detected on %s HDD.\n", i ? "Slave" : "Master");
                 // We save the complete framebuffer to memory (we restore at exit)
-                memcpy(videosavepage, (void *)FB_START, FB_SIZE);
+                memcpy(videosavepage, (void*)FB_START, FB_SIZE);
                 char ConfirmDialogString[50];
                 sprintf(ConfirmDialogString, "Format new drive (%s)?", i ? "slave" : "master");
                 if (ConfirmDialog(ConfirmDialogString, 1) == false) {
@@ -474,7 +474,7 @@ extern void BootResetAction(void) {
                     }
                     debugSPIPrint(DEBUG_BOOT_LOG, "HDD format done.\n");
                 }
-                memcpy((void *)FB_START, videosavepage, FB_SIZE);
+                memcpy((void*)FB_START, videosavepage, FB_SIZE);
             }
         }
     }

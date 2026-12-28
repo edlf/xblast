@@ -31,7 +31,7 @@ extern int usb_hub_init(void);
 
 
 #define MAX_DRIVERS 8
-static struct usb_driver *usb_drivers[MAX_DRIVERS];
+static struct usb_driver* usb_drivers[MAX_DRIVERS];
 static int                usb_driver_count;
 
 /**
@@ -42,7 +42,7 @@ static int                usb_driver_count;
  * from now on, after the drivers registered before it.
  * Returns a negative error code on failure and 0 on success.
  */
-int                       usb_register(struct usb_driver *new_driver) {
+int                       usb_register(struct usb_driver* new_driver) {
     if (usb_driver_count >= MAX_DRIVERS) {
         usbprintk("too many drivers for %s\n", new_driver->name);
         return -ENOMEM;
@@ -66,10 +66,10 @@ int                       usb_register(struct usb_driver *new_driver) {
  * its corresponding member in the device or interface descriptor, or else the
  * device_id does not match. The macros USB_DEVICE and USB_INTERFACE_INFO set it.
  */
-static const struct usb_device_id *
-usb_match_id(struct usb_interface *interface, const struct usb_device_id *id) {
-    struct usb_host_interface *intf;
-    struct usb_device         *dev;
+static const struct usb_device_id*
+usb_match_id(struct usb_interface* interface, const struct usb_device_id* id) {
+    struct usb_host_interface* intf;
+    struct usb_device*         dev;
 
     if (id == NULL) {
         usbprintk("NULL id...\n");
@@ -92,20 +92,24 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id) {
         }
 
         if ((id->match_flags & USB_DEVICE_ID_MATCH_DEV_CLASS) &&
-            (id->bDeviceClass != dev->descriptor.bDeviceClass))
+            (id->bDeviceClass != dev->descriptor.bDeviceClass)) {
             continue;
+        }
 
         if ((id->match_flags & USB_DEVICE_ID_MATCH_INT_CLASS) &&
-            (id->bInterfaceClass != intf->desc.bInterfaceClass))
+            (id->bInterfaceClass != intf->desc.bInterfaceClass)) {
             continue;
+        }
 
         if ((id->match_flags & USB_DEVICE_ID_MATCH_INT_SUBCLASS) &&
-            (id->bInterfaceSubClass != intf->desc.bInterfaceSubClass))
+            (id->bInterfaceSubClass != intf->desc.bInterfaceSubClass)) {
             continue;
+        }
 
         if ((id->match_flags & USB_DEVICE_ID_MATCH_INT_PROTOCOL) &&
-            (id->bInterfaceProtocol != intf->desc.bInterfaceProtocol))
+            (id->bInterfaceProtocol != intf->desc.bInterfaceProtocol)) {
             continue;
+        }
         usbprintk("Proper USB device found. Name : %s\n", dev->name);
         return id;
     }
@@ -115,9 +119,9 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id) {
 }
 
 /* Its first interrupt endpoint of that direction, NULL if there's none */
-struct usb_endpoint_descriptor *usb_find_int_endpoint(struct usb_host_interface *setting, uint8_t direction) {
+struct usb_endpoint_descriptor* usb_find_int_endpoint(struct usb_host_interface* setting, uint8_t direction) {
     for (int i = 0; i < setting->desc.bNumEndpoints; i++) {
-        struct usb_endpoint_descriptor *endpoint = &setting->endpoint[i].desc;
+        struct usb_endpoint_descriptor* endpoint = &setting->endpoint[i].desc;
 
         if ((endpoint->bEndpointAddress & USB_DIR_IN) == direction &&
             (endpoint->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_INT) {
@@ -129,10 +133,10 @@ struct usb_endpoint_descriptor *usb_find_int_endpoint(struct usb_host_interface 
 
 /* Looks for a driver. The first one to accept the interface owns it. Offering it
  * to others afterwards would let them overwrite the private data of the owner. */
-static void usb_bind_interface(struct usb_interface *intf) {
+static void usb_bind_interface(struct usb_interface* intf) {
     for (int i = 0; i < usb_driver_count; i++) {
-        struct usb_driver          *driver = usb_drivers[i];
-        const struct usb_device_id *id     = usb_match_id(intf, driver->id_table);
+        struct usb_driver*          driver = usb_drivers[i];
+        const struct usb_device_id* id     = usb_match_id(intf, driver->id_table);
 
         if (id && driver->probe(intf, id) == 0) {
             intf->driver = driver;
@@ -142,9 +146,10 @@ static void usb_bind_interface(struct usb_interface *intf) {
     usbprintk("No driver...\n");
 }
 
-static void usb_unbind_interface(struct usb_interface *intf) {
-    if (!intf->driver)
+static void usb_unbind_interface(struct usb_interface* intf) {
+    if (!intf->driver) {
         return;
+    }
 
     intf->driver->disconnect(intf);
     intf->driver = NULL;
@@ -159,20 +164,22 @@ static void usb_unbind_interface(struct usb_interface *intf) {
  *
  * This waits, so completion functions may not call it.
  */
-struct usb_device *usb_alloc_dev(struct usb_device *parent) {
-    struct usb_device *dev;
+struct usb_device* usb_alloc_dev(struct usb_device* parent) {
+    struct usb_device* dev;
 
     dev = malloc(sizeof(*dev));
-    if (!dev)
+    if (!dev) {
         return NULL;
+    }
 
     memset(dev, 0, sizeof(*dev));
 
     dev->refcount = 1;
     dev->state    = USB_STATE_ATTACHED;
 
-    if (!parent)
+    if (!parent) {
         dev->devpath[0] = '0';
+    }
     dev->parent = parent;
     INIT_LIST_HEAD(&dev->urb_list);
     list_add(&dev->dev_list, &usb_hcd.dev_list);
@@ -188,9 +195,10 @@ struct usb_device *usb_alloc_dev(struct usb_device *parent) {
  *
  * A pointer to the device with the incremented reference counter is returned.
  */
-struct usb_device *usb_get_dev(struct usb_device *dev) {
-    if (dev)
+struct usb_device* usb_get_dev(struct usb_device* dev) {
+    if (dev) {
         dev->refcount++;
+    }
     return dev;
 }
 
@@ -201,9 +209,10 @@ struct usb_device *usb_get_dev(struct usb_device *dev) {
  * Must be called when a user of a device is finished with it.  When the last
  * user of the device calls this function, the memory of the device is freed.
  */
-void usb_put_dev(struct usb_device *dev) {
-    if (!dev || --dev->refcount != 0)
+void usb_put_dev(struct usb_device* dev) {
+    if (!dev || --dev->refcount != 0) {
         return;
+    }
 
     /* Every pending transfer uses the device too, so there are none left */
     list_del(&dev->dev_list);
@@ -222,8 +231,8 @@ void usb_put_dev(struct usb_device *dev) {
  *
  * This waits, so completion functions may not call it.
  */
-void usb_disconnect(struct usb_device **pdev) {
-    struct usb_device *dev = *pdev;
+void usb_disconnect(struct usb_device** pdev) {
+    struct usb_device* dev = *pdev;
     int                i;
 
     if (!dev) {
@@ -242,16 +251,18 @@ void usb_disconnect(struct usb_device **pdev) {
 
     /* Free up all the children before we remove this device */
     for (i = 0; i < USB_MAXCHILDREN; i++) {
-        struct usb_device **child = dev->children + i;
-        if (*child)
+        struct usb_device** child = dev->children + i;
+        if (*child) {
             usb_disconnect(child);
+        }
     }
 
     /* disconnect() drivers from interfaces (a key side effect) */
     usbprintk("unregistering interfaces\n");
     if (dev->actconfig) {
-        for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++)
+        for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++) {
             usb_unbind_interface(&dev->actconfig->interface[i]);
+        }
     }
 
     /* deallocate hcd/hardware state */
@@ -280,15 +291,16 @@ void usb_disconnect(struct usb_device **pdev) {
  * to handle and manage enumeration, starting from the DEFAULT state.
  * Only the hub driver and the root hub should ever call this.
  */
-void usb_connect(struct usb_device *dev) {
+void usb_connect(struct usb_device* dev) {
     int devnum;
 
     dev->descriptor.bMaxPacketSize0 = 8; /* Start off at 8 bytes  */
 
     /* Try to allocate the next devnum beginning at usb_hcd.devnum_next. */
     devnum                          = find_next_zero_bit(usb_hcd.devmap, 128, usb_hcd.devnum_next);
-    if (devnum >= 128)
+    if (devnum >= 128) {
         devnum = find_next_zero_bit(usb_hcd.devmap, 128, 1);
+    }
 
     usb_hcd.devnum_next = (devnum >= 127 ? 1 : devnum + 1);
 
@@ -300,36 +312,40 @@ void usb_connect(struct usb_device *dev) {
 
 
 // used by usb_new_device(), and by the hub driver to reset a device
-int usb_set_address(struct usb_device *dev) {
+int usb_set_address(struct usb_device* dev) {
     int retval;
 
-    if (dev->devnum == 0)
+    if (dev->devnum == 0) {
         return -EINVAL;
-    if (dev->state != USB_STATE_DEFAULT && dev->state != USB_STATE_ADDRESS)
+    }
+    if (dev->state != USB_STATE_DEFAULT && dev->state != USB_STATE_ADDRESS) {
         return -EINVAL;
+    }
     retval = usb_control_msg(dev, usb_snddefctrl(dev), USB_REQ_SET_ADDRESS,
                              0, dev->devnum, 0, NULL, 0, USB_CTRL_SET_TIMEOUT);
-    if (retval == 0)
+    if (retval == 0) {
         dev->state = USB_STATE_ADDRESS;
+    }
     return retval;
 }
 
 
 /* Gets a string without the spaces some devices add at the end of it. Returns
  * false if there's nothing left. */
-static bool get_trimmed_string(struct usb_device *dev, int index, char *buf, size_t size) {
+static bool get_trimmed_string(struct usb_device* dev, int index, char* buf, size_t size) {
     int length = index ? usb_string(dev, index, buf, size) : 0;
 
-    while (length > 0 && buf[length - 1] == ' ')
+    while (length > 0 && buf[length - 1] == ' ') {
         buf[--length] = 0;
+    }
     return length > 0;
 }
 
 /* improve on the default device description, if we can ... and
  * while we're at it, maybe show the vendor and product strings.
  */
-static void set_device_description(struct usb_device *dev) {
-    void *buf;
+static void set_device_description(struct usb_device* dev) {
+    void* buf;
     int   mfgr       = dev->descriptor.iManufacturer;
     int   prod       = dev->descriptor.iProduct;
     int   vendor_id  = dev->descriptor.idVendor;
@@ -340,11 +356,12 @@ static void set_device_description(struct usb_device *dev) {
     sprintf(dev->name, "USB device %04x:%04x",
             vendor_id, product_id);
 
-    if (!(buf = malloc(256 * 2)))
+    if (!(buf = malloc(256 * 2))) {
         return;
+    }
 
-    prod_str = (char *)buf;
-    mfgr_str = (char *)buf + 256;
+    prod_str = (char*)buf;
+    mfgr_str = (char*)buf + 256;
 
     if (get_trimmed_string(dev, prod, prod_str, 256)) {
 #ifdef DEBUG
@@ -396,7 +413,7 @@ static void set_device_description(struct usb_device *dev) {
  */
 #define NEW_DEVICE_RETRYS  2
 #define SET_ADDRESS_RETRYS 2
-int usb_new_device(struct usb_device *dev) {
+int usb_new_device(struct usb_device* dev) {
     int err = 0;
     int i;
     int j;
@@ -424,8 +441,9 @@ int usb_new_device(struct usb_device *dev) {
 
         for (j = 0; j < SET_ADDRESS_RETRYS; ++j) {
             err = usb_set_address(dev);
-            if (err >= 0)
+            if (err >= 0) {
                 break;
+            }
             usb_wait(200, NULL);
         }
         if (err < 0) {
@@ -440,16 +458,18 @@ int usb_new_device(struct usb_device *dev) {
 
         /* high and low speed devices don't need this... */
         err = usb_get_descriptor(dev, USB_DT_DEVICE, 0, &dev->descriptor, 8);
-        if (err >= 8)
+        if (err >= 8) {
             break;
+        }
         usb_wait(100, NULL);
     }
 
     if (err < 8) {
-        if (err < 0)
+        if (err < 0) {
             usbprintk("USB device not responding, giving up (error=%d)\n", err);
-        else
+        } else {
             usbprintk("USB device descriptor short read (expected %i, got %i)\n", 8, err);
+        }
         clear_bit(dev->devnum, usb_hcd.devmap);
         dev->devnum = -1;
         return 1;
@@ -463,10 +483,11 @@ int usb_new_device(struct usb_device *dev) {
 
     err = usb_get_device_descriptor(dev);
     if (err < (int32_t)sizeof(dev->descriptor)) {
-        if (err < 0)
+        if (err < 0) {
             usbprintk("unable to get device descriptor (error=%d)\n", err);
-        else
+        } else {
             usbprintk("USB device descriptor short read (expected %u, got %i)\n", sizeof(dev->descriptor), err);
+        }
 
         clear_bit(dev->devnum, usb_hcd.devmap);
         dev->devnum = -1;
@@ -496,14 +517,15 @@ int usb_new_device(struct usb_device *dev) {
     set_device_description(dev);
 
 #ifdef DEBUG
-    if (dev->descriptor.iSerialNumber)
+    if (dev->descriptor.iSerialNumber) {
         usb_show_string(dev, "SerialNumber", dev->descriptor.iSerialNumber);
+    }
 #endif
     usb_get_dev(dev); /* released by usb_disconnect() */
 
     /* Interfaces get bound to drivers, not devices. */
     for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++) {
-        struct usb_interface *interface = &dev->actconfig->interface[i];
+        struct usb_interface* interface = &dev->actconfig->interface[i];
 
         interface->usb_dev              = dev;
         usbprintk("%s: interface %d\n", dev->devpath,

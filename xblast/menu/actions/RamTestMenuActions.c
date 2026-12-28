@@ -34,8 +34,8 @@
 #define HOLD_MS      2000 // Way past the 64ms in which RAM has to be refreshed
 #define SHOWN_FAULTS 4    // More would run into the progress bar at 480 lines
 
-#define HOST_BRIDGE_RAM_LIMIT 0x84                                 // Highest RAM address the host bridge decodes
-#define NV_PFB_CFG0           (*(volatile uint32_t *)(0xFD100200)) // Memory controller, enables the second rank
+#define HOST_BRIDGE_RAM_LIMIT 0x84                                // Highest RAM address the host bridge decodes
+#define NV_PFB_CFG0           (*(volatile uint32_t*)(0xFD100200)) // Memory controller, enables the second rank
 
 #define MSR_MTRR_PHYSMASK0 0x201 // How much RAM from address 0 is cached
 #define MSR_MTRR_DEF_TYPE  0x2FF
@@ -48,7 +48,7 @@
 
 static bool drawProgress;
 
-bool        ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const RamTestResult *result) {
+bool        ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const RamTestResult* result) {
     if (drawProgress == false) {
         return false;
     }
@@ -85,7 +85,7 @@ static void testUpperRam(uint32_t startMB, uint32_t endMB) {
     RamTestResult result;
     uint32_t      mirrored;
     bool          stopped = false;
-    void         *buffer  = malloc(128);
+    void*         buffer  = malloc(128);
 
     // Where a chip does not answer, the lower 64MB can answer instead. XBlast OS is running there, so nothing may
     // be written for that chip. There is also nothing left to test, it already failed.
@@ -125,7 +125,7 @@ static void testUpperRam(uint32_t startMB, uint32_t endMB) {
     }
 }
 
-void showMemTest(void *ignored) {
+void showMemTest(void* ignored) {
     uint32_t ramLimit = PciReadDword(BUS_0, DEV_0, FUNC_0, HOST_BRIDGE_RAM_LIMIT);
 
     UiHeader("128MB RAM test");
@@ -142,7 +142,7 @@ void showMemTest(void *ignored) {
     UIFooter();
 }
 
-void showMemTest256(void *ignored) {
+void showMemTest256(void* ignored) {
     uint32_t ramLimit   = PciReadDword(BUS_0, DEV_0, FUNC_0, HOST_BRIDGE_RAM_LIMIT);
     uint32_t rankConfig = NV_PFB_CFG0;
 
@@ -192,7 +192,7 @@ static void stopBusMasters(void) {
     }
 }
 
-void showFullRamTest(void *ignored) {
+void showFullRamTest(void* ignored) {
     RamTestParams params;
     uint32_t      block, fbStart;
 
@@ -234,8 +234,8 @@ void showFullRamTest(void *ignored) {
         setCachedRamMask(MTRR_MASK_256MB);
     }
 
-    memset((void *)block, 0, RAMTEST_BLOCK_SIZE);
-    memcpy((void *)block, ramtestStandaloneStart, ramtestStandaloneEnd - ramtestStandaloneStart);
+    memset((void*)block, 0, RAMTEST_BLOCK_SIZE);
+    memcpy((void*)block, ramtestStandaloneStart, ramtestStandaloneEnd - ramtestStandaloneStart);
     asm volatile("wbinvd\n\t"
                  "jmp *%1" : : "a"(&params), "d"(block) : "memory");
     __builtin_unreachable();

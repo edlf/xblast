@@ -12,12 +12,12 @@
 #include "xblast/settings/xblastSettings.h"
 #include <stddef.h>
 
-static void addColor(TEXTMENU *menu, uint8_t color, void (*function)(void *)) {
+static void addColor(TEXTMENU* menu, uint8_t color, void (*function)(void*)) {
     addMenuItem(menu, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_LEDColor, color), function, NULL);
 }
 
-TEXTMENU *LEDMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("LED menu");
+TEXTMENU* LEDMenuInit(void) {
+    TEXTMENU* menuPtr = newTextMenu("LED menu");
 
     addColor(menuPtr, LED_GREEN, LEDGreen);
     addColor(menuPtr, LED_RED, LEDRed);

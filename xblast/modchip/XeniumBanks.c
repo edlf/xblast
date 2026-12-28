@@ -54,7 +54,7 @@ static int findBank(uint32_t start, uint32_t size) {
     return -1;
 }
 
-static void addToList(int bank, const char *name) {
+static void addToList(int bank, const char* name) {
     if (banks[bank].isListed) {
         return;
     }
@@ -88,7 +88,7 @@ static uint8_t readPrometheOS(uint32_t offset) {
     return FlashLowLevel_ReadByte(PROMETHEOS_OFFSET + offset);
 }
 
-static bool isPrometheOSValid(const PrometheOSFormat *format) {
+static bool isPrometheOSValid(const PrometheOSFormat* format) {
     const uint32_t minSize  = PROMETHEOS_HEADER_SIZE + format->entryCount * format->entrySize;
     uint32_t       checksum = 0;
     uint32_t       state    = 0xFFFFFFFF;
@@ -108,7 +108,7 @@ static bool isPrometheOSValid(const PrometheOSFormat *format) {
 }
 
 static bool readPrometheOSList(void) {
-    const PrometheOSFormat *format = NULL;
+    const PrometheOSFormat* format = NULL;
     char                    name[NAME_SIZE + 1];
 
     for (int i = 0; i < sizeof(prometheOSFormats) / sizeof(prometheOSFormats[0]) && format == NULL; i++) {
@@ -185,9 +185,9 @@ static uint32_t getXeniumOSSize(void) {
     return size;
 }
 
-static void readXeniumOSLine(const char *line, XeniumOSItem *items) {
-    const char *prefix = "VirtualBank";
-    char       *field, *value;
+static void readXeniumOSLine(const char* line, XeniumOSItem* items) {
+    const char* prefix = "VirtualBank";
+    char *      field, *value;
     int32_t     index;
 
     if (strncmp(line, prefix, strlen(prefix)) != 0) {
@@ -450,7 +450,7 @@ bool XeniumBanks_isInMenu(FlashBank bank) {
     return XeniumBanks_hasBIOS(bank);
 }
 
-const char *XeniumBanks_getName(FlashBank bank) {
+const char* XeniumBanks_getName(FlashBank bank) {
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
         if (xeniumBanks[i].bank == bank && banks[i].isListed && banks[i].name[0] != '\0') {
             return banks[i].name;
@@ -461,7 +461,7 @@ const char *XeniumBanks_getName(FlashBank bank) {
 
 #ifdef DEV_FEATURES
 // Of what isn't empty in the selected bank
-static void printContent(const char *view, uint32_t start) {
+static void printContent(const char* view, uint32_t start) {
     uint32_t count = 0, first = 0;
 
     for (uint32_t i = 0; i < BLOCK_SIZE; i++) {

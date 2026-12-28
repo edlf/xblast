@@ -9,7 +9,7 @@
 #define LIB_EEPROM_EEPROMSTRINGS_H_
 
 // String enum for DVD_ZONE
-static const char *const DVDregiontext[] = {
+static const char* const DVDregiontext[] = {
     "Region Clear",
     "USA (1)",
     "Europe (2)",
@@ -21,7 +21,7 @@ static const char *const DVDregiontext[] = {
     "Airlines (8)"};
 
 // String enum for XBE_REGSION
-static const char *const Gameregiontext[] = {
+static const char* const Gameregiontext[] = {
     "Unknown/Error",
     "NTSC-U",
     "NTSC-J",
@@ -29,13 +29,13 @@ static const char *const Gameregiontext[] = {
     "PAL"};
 
 // String enum for VidScreenFormat
-static const char *const Vidformattext[] = {
+static const char* const Vidformattext[] = {
     "Fullscreen",
     "Widescreen",
     "Letterbox"};
 
 // Always match with EEPROMModItem enum
-static const char *const SettingChangeLabel[EEPROMModItem_Count] = {
+static const char* const SettingChangeLabel[EEPROMModItem_Count] = {
     "HDDKkey=",
     "GameRegion=",
     "SerialNumber=",

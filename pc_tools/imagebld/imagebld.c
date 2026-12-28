@@ -21,7 +21,7 @@
 
 #define debug
 
-static const char *MagicBiosHeaderValue = "AUTO";
+static const char* MagicBiosHeaderValue = "AUTO";
 
 struct Checksumstruct {
     uint8_t  SHAresult[20];
@@ -33,19 +33,19 @@ typedef struct {
     uint32_t compressed_image_size; // 20
 } CromwellChecksumStruct;
 
-void showUsage(const char *progname);
+void showUsage(const char* progname);
 
-void shax(uint8_t *result, uint8_t *data, uint32_t len) {
+void shax(uint8_t* result, uint8_t* data, uint32_t len) {
     struct SHA1Context context;
     SHA1Reset(&context);
-    SHA1Input(&context, (uint8_t *)&len, 4);
+    SHA1Input(&context, (uint8_t*)&len, 4);
     SHA1Input(&context, data, len);
     SHA1Result(&context, result);
 }
 
 
-void writeBiosIdentifier(uint8_t *cromimage, int biosSize) {
-    struct BiosIdentifier *BiosHeader = (struct BiosIdentifier *)&cromimage[256 * 1024 - sizeof(struct BiosIdentifier)];
+void writeBiosIdentifier(uint8_t* cromimage, int biosSize) {
+    struct BiosIdentifier* BiosHeader = (struct BiosIdentifier*)&cromimage[256 * 1024 - sizeof(struct BiosIdentifier)];
     MD5_CTX                hashcontext;
     uint32_t               md5Size = biosSize;
     uint8_t                digest[16];
@@ -104,20 +104,20 @@ void writeBiosIdentifier(uint8_t *cromimage, int biosSize) {
     printf("\nMD5 hash calculated on buffer size : 0x%X bytes\n\n", md5Size);
 }
 
-int xberepair(uint8_t *xbeimage,
-              uint8_t *cromimage) {
-    FILE        *f;
+int xberepair(uint8_t* xbeimage,
+              uint8_t* cromimage) {
+    FILE*        f;
     uint32_t     xbesize;
     uint32_t     a;
     uint8_t      sha_Message_Digest[SHA1HashSize];
-    uint8_t     *crom;
-    uint8_t     *xbe;
+    uint8_t*     crom;
+    uint8_t*     xbe;
     uint32_t     romsize = 0;
     struct stat  fileinfo;
     int          unused;
 
-    XBE_HEADER  *header;
-    XBE_SECTION *sechdr;
+    XBE_HEADER*  header;
+    XBE_SECTION* sechdr;
 
     crom = malloc(1024 * 1024);
     xbe  = malloc(1024 * 1024 + 0x3000);
@@ -164,9 +164,9 @@ int xberepair(uint8_t *xbeimage,
 
     romsize             = (romsize & 0xfffffff0) + 32; // We fill it up with "spaces"
 
-    header              = (XBE_HEADER *)xbe;
+    header              = (XBE_HEADER*)xbe;
     // This selects the First Section, we only have one
-    sechdr              = (XBE_SECTION *)(((char *)xbe) + (uint32_t)header->Sections - (uint32_t)header->BaseAddress);
+    sechdr              = (XBE_SECTION*)(((char*)xbe) + (uint32_t)header->Sections - (uint32_t)header->BaseAddress);
 
     // Correcting overall size now
     xbesize             = 0x3000 + romsize;
@@ -178,7 +178,7 @@ int xberepair(uint8_t *xbeimage,
 
     // printf("Sections: %d\n",header->NumSections);
 
-    shax(&sha_Message_Digest[0], ((uint8_t *)xbe) + (int32_t)sechdr->FileAddress, sechdr->FileSize);
+    shax(&sha_Message_Digest[0], ((uint8_t*)xbe) + (int32_t)sechdr->FileAddress, sechdr->FileSize);
     memcpy(&sechdr->ShaHash[0], &sha_Message_Digest[0], 20);
 
 #ifdef debug
@@ -215,14 +215,14 @@ int xberepair(uint8_t *xbeimage,
 }
 
 
-int romcopy(uint8_t *blbinname, uint8_t *cromimage, uint8_t *binname256) {
+int romcopy(uint8_t* blbinname, uint8_t* cromimage, uint8_t* binname256) {
 
     static uint8_t        SHA1_result[SHA1HashSize];
     struct SHA1Context    context;
-    FILE                 *f;
-    uint8_t              *loaderimage;
-    uint8_t              *flash256;
-    uint8_t              *crom;
+    FILE*                 f;
+    uint8_t*              loaderimage;
+    uint8_t*              flash256;
+    uint8_t*              crom;
     uint32_t              freeflashspace = 252 * 1024; // Reserve last 4KB of flash space for persistent settings.
     uint32_t              romsize        = 0;
     uint32_t              a              = 0;
@@ -398,7 +398,7 @@ int romcopy(uint8_t *blbinname, uint8_t *cromimage, uint8_t *binname256) {
 }
 
 
-int main(int argc, const char *argv[]) {
+int main(int argc, const char* argv[]) {
     printf("ImageBLD Hasher by XBL Project (c) hamtitampti\n");
 
     if (argc < 3) {
@@ -411,15 +411,17 @@ int main(int argc, const char *argv[]) {
             showUsage(argv[0]);
             exit(EXIT_FAILURE);
         }
-        if (xberepair((uint8_t *)argv[2], (uint8_t *)argv[3]))
+        if (xberepair((uint8_t*)argv[2], (uint8_t*)argv[3])) {
             exit(EXIT_FAILURE);
+        }
     } else if (!strcmp(argv[1], "-rom")) {
         if (argc != 5) {
             showUsage(argv[0]);
             exit(EXIT_FAILURE);
         }
-        if (romcopy((uint8_t *)argv[2], (uint8_t *)argv[3], (uint8_t *)argv[4]))
+        if (romcopy((uint8_t*)argv[2], (uint8_t*)argv[3], (uint8_t*)argv[4])) {
             exit(EXIT_FAILURE);
+        }
     } else {
         showUsage(argv[0]);
         exit(EXIT_FAILURE);
@@ -428,7 +430,7 @@ int main(int argc, const char *argv[]) {
     exit(EXIT_SUCCESS);
 }
 
-void showUsage(const char *progname) {
+void showUsage(const char* progname) {
     printf("Usage:\n");
     printf("%s -xbe xbename romname\n", progname);
     printf("\tGenerates Xbox .xbe executable xbename from the rom image romname\n\n");

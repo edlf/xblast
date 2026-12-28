@@ -13,11 +13,11 @@ static uint32_t countChanges(void) {
     return LPCMod_CountNumberOfChangesInSettings(false, NULL);
 }
 
-static void writeCFG(const char *text) {
-    FATXPartition *partition = FATXOpenDrive(0, 'C');
+static void writeCFG(const char* text) {
+    FATXPartition* partition = FATXOpenDrive(0, 'C');
     const int      folder    = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
 
-    CHECK(FATXWriteFile(partition, folder, "xblast.cfg", (const uint8_t *)text, strlen(text)));
+    CHECK(FATXWriteFile(partition, folder, "xblast.cfg", (const uint8_t*)text, strlen(text)));
     CloseFATXPartition(partition);
 }
 

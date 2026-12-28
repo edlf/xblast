@@ -31,12 +31,12 @@
 
 bool                   netFlashOver;
 WebServerOps           currentWebServerOp;
-uint8_t               *postProcessBuf;
+uint8_t*               postProcessBuf;
 uint32_t               postProcessBufSize;
 
 NetworkState           currentNetworkState = NetworkState_Idle;
 static struct ip4_addr ipaddr, netmask, gw;
-static struct netif   *netif   = NULL;
+static struct netif*   netif   = NULL;
 static int             divisor = 0;
 static uint32_t        shutdownStartTime;
 
@@ -51,8 +51,9 @@ static int ebd_wait(uint16_t time) {
     extern uint32_t currticks(void);
 
     delay_ticks = time * 3579;
-    if (start_ticks == 0)
+    if (start_ticks == 0) {
         start_ticks = currticks();
+    }
 
     uint32_t ticks = currticks() - start_ticks;
     if (ticks > delay_ticks) {
@@ -94,7 +95,7 @@ void run_lwip(void) {
 
         if (netif == NULL) {
             debugSPIPrint(DEBUG_LWIP, "No configured network interface found. Creating one.\n");
-            netif = (struct netif *)malloc(sizeof(struct netif));
+            netif = (struct netif*)malloc(sizeof(struct netif));
             // Will never be removed for entire duration of program execution so no free()...
 
             // These will be overwritten by DHCP anyway if need be.
@@ -277,7 +278,7 @@ void startNetFlash(WebServerOps flashType) {
     debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_Init\n");
 }
 
-bool newPostProcessData(WebServerOps op, const uint8_t *buf, uint32_t size) {
+bool newPostProcessData(WebServerOps op, const uint8_t* buf, uint32_t size) {
     // op param will be used in the future
     // Maybe chain up operations?
 

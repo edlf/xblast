@@ -22,7 +22,7 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 
-int             vsprintf(char *buf, const char *fmt, va_list args);
+int             vsprintf(char* buf, const char* fmt, va_list args);
 
 FakeXbox        xbox;
 char            screen[16384];
@@ -30,14 +30,14 @@ char            menusShown[16384];
 uint8_t         lastScript[65536];
 uint32_t        lastScriptSize;
 uint32_t        lastFlashedSize;
-const char     *typedText;
-const char     *buttons;
+const char*     typedText;
+const char*     buttons;
 static uint32_t loopsWithoutButton;
 char            editedText[64];
-void (*onMenu)(TEXTMENU *menu);
+void (*onMenu)(TEXTMENU* menu);
 
 static char        selectPath[200];
-static const char *nextSelect;
+static const char* nextSelect;
 static bool        selectFailed;
 
 void               resetXbox(uint16_t modchip, bool isXBE) {
@@ -90,11 +90,11 @@ void clearScreen(void) {
     menusShown[0] = '\0';
 }
 
-bool contains(const char *text, const char *what) {
+bool contains(const char* text, const char* what) {
     return strstr(text, what) != NULL;
 }
 
-static void append(char *text, uint32_t size, const char *added) {
+static void append(char* text, uint32_t size, const char* added) {
     const uint32_t length = strlen(text);
 
     if (length + strlen(added) < size) {
@@ -104,7 +104,7 @@ static void append(char *text, uint32_t size, const char *added) {
 
 // Menus
 
-void startSelect(const char *path) {
+void startSelect(const char* path) {
     clearScreen();
     strcpy(selectPath, path);
     nextSelect   = selectPath;
@@ -118,19 +118,19 @@ bool endSelect(void) {
     return allSelected;
 }
 
-static bool isNextSelect(const char *caption) {
+static bool isNextSelect(const char* caption) {
     const uint32_t length = strlen(caption);
 
     return strncmp(nextSelect, caption, length) == 0 && (nextSelect[length] == '|' || nextSelect[length] == '\0');
 }
 
-void __wrap_TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
-    TEXTMENUITEM *found = NULL;
+void __wrap_TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
+    TEXTMENUITEM* found = NULL;
 
     append(menusShown, sizeof(menusShown), "<");
     append(menusShown, sizeof(menusShown), menu->szCaption);
     append(menusShown, sizeof(menusShown), ">");
-    for (TEXTMENUITEM *item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
+    for (TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
         append(menusShown, sizeof(menusShown), item->szCaption);
         append(menusShown, sizeof(menusShown), ";");
         if (nextSelect != NULL && *nextSelect != '\0' && isNextSelect(item->szCaption)) {
@@ -161,7 +161,7 @@ JPEG                                jpegBackdrop;
 volatile uint32_t                   VIDEO_CURSOR_POSX, VIDEO_CURSOR_POSY, VIDEO_LEFT_MARGIN;
 volatile CURRENT_VIDEO_MODE_DETAILS vmode = {.width = 640, .height = 480};
 
-int                                 __wrap_printk(const char *format, ...) {
+int                                 __wrap_printk(const char* format, ...) {
     char    text[1024];
     va_list args;
 
@@ -172,13 +172,13 @@ int                                 __wrap_printk(const char *format, ...) {
     return 0;
 }
 
-bool ConfirmDialog(char *title, bool critical) {
+bool ConfirmDialog(char* title, bool critical) {
     CHECK(strlen(title) < 300);
     append(screen, sizeof(screen), title);
     return isDialogRefused; // False is confirmed
 }
 
-bool OnScreenKeyboard(char *string, uint8_t maxLength, uint8_t line, uint8_t kbType) {
+bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbType) {
     CHECK(strlen(string) <= maxLength && maxLength <= KEYBOARD_MAX_LENGTH);
     strcpy(editedText, string);
     if (typedText == NULL) {
@@ -240,13 +240,13 @@ uint8_t  cromwellLoop(void) {
 }
 
 // Debug builds
-void printTextSPI(const char *functionName, char *buffer, ...) {
+void printTextSPI(const char* functionName, char* buffer, ...) {
 }
 
-void BootVideoClearScreen(JPEG *backdrop, int start, int end) {
+void BootVideoClearScreen(JPEG* backdrop, int start, int end) {
 }
 
-uint32_t BootVideoGetStringTotalWidth(const char *text) {
+uint32_t BootVideoGetStringTotalWidth(const char* text) {
     return strlen(text) * 8;
 }
 
@@ -281,11 +281,11 @@ void assertInitLCD(void) {
 
 tsHarddiskInfo tsaHarddiskInfo[2];
 
-int            BootIdeReadSector(const int drive, void *buffer, const uint64_t sector, int offset, int size) {
+int            BootIdeReadSector(const int drive, void* buffer, const uint64_t sector, int offset, int size) {
     return xbox.diskFails || hostReadDisk(sector * 512 + offset, buffer, size) == false;
 }
 
-int BootIdeWriteMultiple(const int drive, const void *buffer, const uint64_t sector, uint16_t count, uint8_t retry) {
+int BootIdeWriteMultiple(const int drive, const void* buffer, const uint64_t sector, uint16_t count, uint8_t retry) {
     CHECK(sector + count <= tsaHarddiskInfo[drive].m_dwCountSectorsTotal);
     if (xbox.writesLeft == 0) {
         return 1;
@@ -296,7 +296,7 @@ int BootIdeWriteMultiple(const int drive, const void *buffer, const uint64_t sec
     return xbox.diskFails || hostWriteDisk(sector * 512, buffer, count * 512) == false;
 }
 
-int BootIdeWriteSector(const int drive, const void *buffer, const uint64_t sector, uint8_t retry) {
+int BootIdeWriteSector(const int drive, const void* buffer, const uint64_t sector, uint8_t retry) {
     return BootIdeWriteMultiple(drive, buffer, sector, 1, retry);
 }
 
@@ -336,12 +336,12 @@ void selectFlashBank(FlashBank bank) {
 
 // Where files end up
 
-void __wrap_runScript(uint8_t *file, uint32_t size, int paramCount, int *params) {
+void __wrap_runScript(uint8_t* file, uint32_t size, int paramCount, int* params) {
     CHECK(size <= sizeof(lastScript));
     memcpy(lastScript, file, size);
     lastScriptSize = size;
 }
 
-void __wrap_FlashFileFromBuffer(uint8_t *buffer, uint32_t size, bool askConfirm) {
+void __wrap_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm) {
     lastFlashedSize = size;
 }

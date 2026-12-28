@@ -53,7 +53,7 @@ typedef struct _riva_hw_state {
 
 struct riva_regs {
     RIVA_HW_STATE ext;
-    void         *encoder_regs;
+    void*         encoder_regs;
 };
 
 enum {

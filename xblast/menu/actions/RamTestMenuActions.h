@@ -10,8 +10,8 @@
 #ifndef _RAMTESTMENUACTIONS_H_
 #define _RAMTESTMENUACTIONS_H_
 
-void showMemTest(void *ignored);
-void showMemTest256(void *ignored);
-void showFullRamTest(void *ignored);
+void showMemTest(void* ignored);
+void showMemTest256(void* ignored);
+void showFullRamTest(void* ignored);
 
 #endif // _RAMTESTMENUACTIONS_H_

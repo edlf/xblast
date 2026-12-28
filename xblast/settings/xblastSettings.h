@@ -10,14 +10,14 @@
 
 #include "xblastSettingsDefs.h"
 
-void        populateSettingsStructWithDefault(_LPCmodSettings *LPCmodSettings);
+void        populateSettingsStructWithDefault(_LPCmodSettings* LPCmodSettings);
 
 // Settings can come from another modchip. Its banks are replaced by the menu.
-void        validateBankSettings(_LPCmodSettings *settings);
+void        validateBankSettings(_LPCmodSettings* settings);
 
-const char *LPCMod_LCDBankString(uint8_t bankID);
+const char* LPCMod_LCDBankString(uint8_t bankID);
 
-const char *getSpecialSettingString(uint8_t SpecialSettingindex, uint8_t value);
+const char* getSpecialSettingString(uint8_t SpecialSettingindex, uint8_t value);
 
 bool        emergencyRecoverSettings(void);
 

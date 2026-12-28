@@ -17,11 +17,11 @@ static void testKnownResults(void) {
 
     startTest("SHA-1 and RC4: known results");
     SHA1Reset(&sha1);
-    SHA1Input(&sha1, (const uint8_t *)"abc", 3);
+    SHA1Input(&sha1, (const uint8_t*)"abc", 3);
     SHA1Result(&sha1, digest);
     CHECK(memcmp(digest, sha1Result, sizeof(digest)) == 0);
 
-    rc4_prepare_key((uint8_t *)"Key", 3, &key);
+    rc4_prepare_key((uint8_t*)"Key", 3, &key);
     rc4_crypt(text, 9, &key);
     CHECK(memcmp(text, rc4Result, sizeof(rc4Result)) == 0);
 }
@@ -46,7 +46,7 @@ static void testEepromEncryption(void) {
         memcpy(&copy, getRecoveryImage(), sizeof(copy));
 
         CHECK(EepromSanityCheck(&copy) == consoles[i].version);
-        CHECK(decryptEEPROMData((uint8_t *)&copy, decrypted) == consoles[i].version);
+        CHECK(decryptEEPROMData((uint8_t*)&copy, decrypted) == consoles[i].version);
         encryptEEPROMData(decrypted, &copy, consoles[i].version);
         CHECK(memcmp(&copy, getRecoveryImage(), sizeof(copy)) == 0);
 

@@ -12,7 +12,7 @@
 // These are helper functions for displaying bitmap video
 // includes a proportional bitmap font (n x 16 pixel, 1bpp)
 
-int sprintf(char *buf, const char *fmt, ...);
+int sprintf(char* buf, const char* fmt, ...);
 
 #include "BootVideo.h"
 #include "defaulticons.h"
@@ -37,27 +37,32 @@ static uint32_t BootVideoGetCharacterWidth(uint8_t bCharacter, bool fDouble) {
     uint32_t nWidth;
     int      nSpace = WIDTH_SPACE_PIXELS;
 
-    if (fDouble)
+    if (fDouble) {
         nSpace = 8;
+    }
 
-    if (bCharacter == '\n')
+    if (bCharacter == '\n') {
         return 0;
+    }
     // we only have glyphs for 0x21 through 0x7e inclusive
-    if (bCharacter < FONT_FIRST_CHAR)
+    if (bCharacter < FONT_FIRST_CHAR) {
         return nSpace;
-    if (bCharacter > FONT_LAST_CHAR)
+    }
+    if (bCharacter > FONT_LAST_CHAR) {
         return nSpace;
+    }
 
     nWidth = fontGlyphs[bCharacter - FONT_FIRST_CHAR].width;
 
-    if (fDouble)
+    if (fDouble) {
         return nWidth << 1;
-    else
+    } else {
         return nWidth;
+    }
 }
 
 // returns number of x pixels taken up by string
-uint32_t BootVideoGetStringTotalWidth(const char *szc) {
+uint32_t BootVideoGetStringTotalWidth(const char* szc) {
     uint32_t nWidth  = 0;
     bool     fDouble = false;
     while (*szc) {
@@ -72,12 +77,12 @@ uint32_t BootVideoGetStringTotalWidth(const char *szc) {
 }
 
 void BootVideoJpegBlitBlend(
-    uint8_t *pDst,
+    uint8_t* pDst,
     uint32_t dst_width,
-    JPEG    *pJpeg,
-    uint8_t *pFront,
+    JPEG*    pJpeg,
+    uint8_t* pFront,
     RGBA     m_rgbaTransparent,
-    uint8_t *pBack,
+    uint8_t* pBack,
     int      x,
     int      y) {
     int      n                = 0;
@@ -93,7 +98,7 @@ void BootVideoJpegBlitBlend(
 
         for (n = 0; n < x; n++) {
 
-            dw = ((*((uint32_t *)pFront)) | 0xff000000) & 0xff80c080; // Loosen tolerance from 0xffc0c0c0
+            dw = ((*((uint32_t*)pFront)) | 0xff000000) & 0xff80c080; // Loosen tolerance from 0xffc0c0c0
 
             if (dw != m_rgbaTransparent) {
                 pDst[2] = ((pFront[0] * nTransAsByte) + (pBack[0] * nBackTransAsByte)) >> 8;
@@ -114,14 +119,14 @@ void BootVideoJpegBlitBlend(
 // RGBA .. full-on RED is opaque --> 0xFF0000FF <-- red
 
 static int BootVideoOverlayCharacter(
-    uint32_t *pdwaTopLeftDestination,
+    uint32_t* pdwaTopLeftDestination,
     uint32_t  m_dwCountBytesPerLineDestination,
     RGBA      rgbaColourAndOpaqueness,
     uint8_t   bCharacter,
     bool      fDouble) {
-    const FontGlyph *pGlyph;
+    const FontGlyph* pGlyph;
     uint32_t         n, y, nWidth, nHeight;
-    uint8_t         *pbaDestStart = (uint8_t *)pdwaTopLeftDestination;
+    uint8_t*         pbaDestStart = (uint8_t*)pdwaTopLeftDestination;
 
     if (bCharacter == '\t') {
         uint32_t dw  = ((uint32_t)pdwaTopLeftDestination) % m_dwCountBytesPerLineDestination;
@@ -140,7 +145,7 @@ static int BootVideoOverlayCharacter(
 
     for (y = 0; y < nHeight; y++) {
         const uint8_t bRow    = pGlyph->rows[y >> fDouble];
-        uint32_t     *pdwDest = (uint32_t *)pbaDestStart;
+        uint32_t*     pdwDest = (uint32_t*)pbaDestStart;
 
         for (n = 0; n < nWidth; n++) {
             if (bRow & (0x80 >> (n >> fDouble))) {
@@ -155,7 +160,7 @@ static int BootVideoOverlayCharacter(
 
 // returns width of string in pixels
 
-static int BootVideoOverlayString(uint32_t *pdwaTopLeftDestination, uint32_t m_dwCountBytesPerLineDestination, RGBA rgbaOpaqueness, const char *szString) {
+static int BootVideoOverlayString(uint32_t* pdwaTopLeftDestination, uint32_t m_dwCountBytesPerLineDestination, RGBA rgbaOpaqueness, const char* szString) {
     uint32_t uiWidth = 0;
     bool     fDouble = 0;
     while ((*szString != 0) && (*szString != '\n')) {
@@ -170,14 +175,16 @@ static int BootVideoOverlayString(uint32_t *pdwaTopLeftDestination, uint32_t m_d
     return uiWidth;
 }
 
-bool BootVideoInitJPEGBackdropBuffer(JPEG *pJpeg) {
+bool BootVideoInitJPEGBackdropBuffer(JPEG* pJpeg) {
     int i;
 
-    if (pJpeg->pBackdrop == NULL)
+    if (pJpeg->pBackdrop == NULL) {
         pJpeg->pBackdrop = malloc(3 * BACKDROP_WIDTH * BACKDROP_HEIGHT); // 24bpp
+    }
 
-    if (pJpeg->pBackdrop == NULL)
+    if (pJpeg->pBackdrop == NULL) {
         return false;
+    }
 
     switch (fSpecialEdition) {
     case SYSCON_ID_V1_PRE_EDITION:
@@ -207,16 +214,18 @@ bool BootVideoInitJPEGBackdropBuffer(JPEG *pJpeg) {
 }
 
 // Expand the built-in icons to the same format as the ones loaded from a JPEG
-bool BootVideoLoadDefaultIcons(JPEG *pJpeg) {
+bool BootVideoLoadDefaultIcons(JPEG* pJpeg) {
     const int nWidth = DEFAULT_ICON_COUNT * ICON_WIDTH;
-    uint8_t  *pDst   = malloc(3 * nWidth * ICON_HEIGHT);
+    uint8_t*  pDst   = malloc(3 * nWidth * ICON_HEIGHT);
     int       x, y, i;
 
-    if (pDst == NULL)
+    if (pDst == NULL) {
         return false;
+    }
 
-    if (pJpeg->pData != NULL)
+    if (pJpeg->pData != NULL) {
         free(pJpeg->pData);
+    }
     pJpeg->pData     = pDst;
     pJpeg->iconCount = DEFAULT_ICON_COUNT;
 
@@ -239,28 +248,29 @@ bool BootVideoLoadDefaultIcons(JPEG *pJpeg) {
     return true;
 }
 
-bool BootVideoJpegUnpackAsRgb(uint8_t *pbaJpegFileImage, JPEG *pJpeg, int size) {
-    uint8_t *tempPtr;
+bool BootVideoJpegUnpackAsRgb(uint8_t* pbaJpegFileImage, JPEG* pJpeg, int size) {
+    uint8_t* tempPtr;
     njInit();
     if (njDecode(pbaJpegFileImage, size)) {
         printk("Error decode picture\n");
         return true;
     }
-    tempPtr = (uint8_t *)njGetImage();
+    tempPtr = (uint8_t*)njGetImage();
     if (njGetWidth() % ICON_WIDTH) {
         return true;
     }
 
     if (njGetHeight() == ICON_HEIGHT) {
-        if (pJpeg->pData != NULL)
+        if (pJpeg->pData != NULL) {
             free(pJpeg->pData);
+        }
         pJpeg->pData     = malloc(3 * njGetWidth() * njGetHeight());
         pJpeg->iconCount = njGetWidth() / ICON_WIDTH;
         memcpy(pJpeg->pData, tempPtr, 3 * njGetWidth() * njGetHeight());
     } else if (njGetHeight() == 768 && njGetImageSize() == (3 * 1024 * 768)) {
         // Centered when the screen is wider than the picture, the sides keep the default colour
         int      line;
-        uint8_t *pDst = pJpeg->pBackdrop;
+        uint8_t* pDst = pJpeg->pBackdrop;
 
         if (vmode.width > 1024) {
             pDst += 3 * ((vmode.width - 1024) / 2);
@@ -277,18 +287,19 @@ bool BootVideoJpegUnpackAsRgb(uint8_t *pbaJpegFileImage, JPEG *pJpeg, int size) 
     return false;
 }
 
-void BootVideoClearScreen(JPEG *pJpeg, int nStartLine, int nEndLine) {
+void BootVideoClearScreen(JPEG* pJpeg, int nStartLine, int nEndLine) {
     VIDEO_LEFT_MARGIN = PAGE_MARGIN;
     VIDEO_CURSOR_POSX = (vmode.xmargin + VIDEO_LEFT_MARGIN) << 2;
     VIDEO_CURSOR_POSY = vmode.ymargin;
 
-    if (nEndLine >= vmode.height)
+    if (nEndLine >= vmode.height) {
         nEndLine = vmode.height - 1;
+    }
 
     if (pJpeg->pData != NULL) {
-        volatile uint32_t *pdw                       = ((uint32_t *)FB_START) + vmode.width * nStartLine;
+        volatile uint32_t* pdw                       = ((uint32_t*)FB_START) + vmode.width * nStartLine;
         int                n1                        = 3 * BACKDROP_WIDTH * nStartLine;
-        uint8_t           *pbJpegBitmapAdjustedDatum = pJpeg->pBackdrop;
+        uint8_t*           pbJpegBitmapAdjustedDatum = pJpeg->pBackdrop;
 
         while (nStartLine++ < nEndLine) {
             int n;
@@ -307,7 +318,7 @@ void BootVideoClearScreen(JPEG *pJpeg, int nStartLine, int nEndLine) {
     }
 }
 
-void BootVideoChunkedPrint(const char *szBuffer) {
+void BootVideoChunkedPrint(const char* szBuffer) {
     int     n       = 0;
     int     nDone   = 0;
     uint8_t fDouble = 0;
@@ -319,7 +330,7 @@ void BootVideoChunkedPrint(const char *szBuffer) {
 
         if (szBuffer[n] == '\n') {
             BootVideoOverlayString(
-                (uint32_t *)((FB_START) + VIDEO_CURSOR_POSY * (vmode.width * 4) + VIDEO_CURSOR_POSX),
+                (uint32_t*)((FB_START) + VIDEO_CURSOR_POSY * (vmode.width * 4) + VIDEO_CURSOR_POSX),
                 vmode.width * 4, VIDEO_ATTR, &szBuffer[nDone]);
             nDone = n + 1;
             VIDEO_CURSOR_POSY += (16 << fDouble);
@@ -330,7 +341,7 @@ void BootVideoChunkedPrint(const char *szBuffer) {
     }
     if (n != nDone) {
         VIDEO_CURSOR_POSX += BootVideoOverlayString(
-                                 (uint32_t *)((FB_START) + VIDEO_CURSOR_POSY * (vmode.width * 4) + VIDEO_CURSOR_POSX),
+                                 (uint32_t*)((FB_START) + VIDEO_CURSOR_POSY * (vmode.width * 4) + VIDEO_CURSOR_POSX),
                                  vmode.width * 4, VIDEO_ATTR, &szBuffer[nDone])
                              << 2;
 

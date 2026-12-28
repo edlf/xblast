@@ -122,11 +122,11 @@ static const uint8_t fs_rh_config_descriptor[] = {
 };
 
 /* Root hub control transfers execute synchronously */
-static int rh_call_control(struct urb *urb) {
-    struct usb_ctrlrequest *cmd = (struct usb_ctrlrequest *)urb->setup_packet;
+static int rh_call_control(struct urb* urb) {
+    struct usb_ctrlrequest* cmd = (struct usb_ctrlrequest*)urb->setup_packet;
     uint16_t                typeReq, wValue, wIndex, wLength;
-    const uint8_t          *bufp = 0;
-    uint8_t                *ubuf = urb->transfer_buffer;
+    const uint8_t*          bufp = 0;
+    uint8_t*                ubuf = urb->transfer_buffer;
     int                     len  = 0;
 
     typeReq                      = (cmd->bRequestType << 8) | cmd->bRequest;
@@ -134,8 +134,9 @@ static int rh_call_control(struct urb *urb) {
     wIndex                       = cmd->wIndex;
     wLength                      = cmd->wLength;
 
-    if (wLength > urb->transfer_buffer_length)
+    if (wLength > urb->transfer_buffer_length) {
         goto error;
+    }
 
     /* set up for success */
     urb->status        = 0;
@@ -182,8 +183,9 @@ static int rh_call_control(struct urb *urb) {
         usbprintk("CTRL: TypeReq=0x%x val=0x%x idx=0x%x len=%d ==> %d\n", typeReq, wValue, wIndex, wLength, urb->status);
     }
     if (bufp) {
-        if (urb->transfer_buffer_length < len)
+        if (urb->transfer_buffer_length < len) {
             len = urb->transfer_buffer_length;
+        }
         urb->actual_length = len;
         // always USB_DIR_IN, toward host
         memcpy(ubuf, bufp, len);
@@ -199,7 +201,7 @@ static int rh_call_control(struct urb *urb) {
  * There is no interrupt for the root hub, so usb_poll() looks at it instead.
  */
 
-static int rh_status_urb(struct urb *urb) {
+static int rh_status_urb(struct urb* urb) {
     int len = 1 + (urb->dev->maxchild / 8);
 
     if (usb_hcd.rh_urb || urb->status != -EINPROGRESS || urb->transfer_buffer_length < len) {
@@ -213,12 +215,13 @@ static int rh_status_urb(struct urb *urb) {
 }
 
 static void rh_report_status(void) {
-    struct urb *urb = usb_hcd.rh_urb;
+    struct urb* urb = usb_hcd.rh_urb;
     int         length;
 
     /* do nothing if the hc is gone or the urb's been unlinked */
-    if (!urb || urb->status != -EINPROGRESS || !usb_hcd_is_running())
+    if (!urb || urb->status != -EINPROGRESS || !usb_hcd_is_running()) {
         return;
+    }
 
     length = ohci_hub_status_data(urb->transfer_buffer);
     if (length > 0) {
@@ -231,15 +234,17 @@ static void rh_report_status(void) {
 }
 
 
-static int rh_urb_enqueue(struct urb *urb) {
-    if (usb_pipeint(urb->pipe))
+static int rh_urb_enqueue(struct urb* urb) {
+    if (usb_pipeint(urb->pipe)) {
         return rh_status_urb(urb);
-    if (usb_pipecontrol(urb->pipe))
+    }
+    if (usb_pipecontrol(urb->pipe)) {
         return rh_call_control(urb);
+    }
     return -EINVAL;
 }
 
-static void rh_status_dequeue(struct urb *urb) {
+static void rh_status_dequeue(struct urb* urb) {
     /* note:  always a synchronous unlink */
     usb_hcd.rh_urb = NULL;
     urb->hcpriv    = 0;
@@ -283,8 +288,8 @@ int32_t usb_calc_bus_time(int speed, int is_input, int bytecount) {
  */
 
 
-static void urb_unlink(struct urb *urb) {
-    struct usb_device *dev;
+static void urb_unlink(struct urb* urb) {
+    struct usb_device* dev;
 
     /* clear all state linking urb to this dev */
 
@@ -299,11 +304,12 @@ static void urb_unlink(struct urb *urb) {
  * expects usb_submit_urb() to have sanity checked and conditioned all
  * inputs in the urb
  */
-int usb_hcd_submit_urb(struct urb *urb) {
+int usb_hcd_submit_urb(struct urb* urb) {
     int status;
 
-    if (usb_hcd.state != USB_HCD_RUNNING)
+    if (usb_hcd.state != USB_HCD_RUNNING) {
         return -ESHUTDOWN;
+    }
 
     /* urb->status changes on i/o completion (normal or fault) or unlinking. */
     usb_get_dev(urb->dev);
@@ -321,10 +327,12 @@ int usb_hcd_submit_urb(struct urb *urb) {
          */
         status = rh_urb_enqueue(urb);
     } else {
-        if (usb_pipecontrol(urb->pipe))
+        if (usb_pipecontrol(urb->pipe)) {
             urb->setup_dma = dma_address(urb->setup_packet);
-        if (urb->transfer_buffer_length != 0)
+        }
+        if (urb->transfer_buffer_length != 0) {
             urb->transfer_dma = dma_address(urb->transfer_buffer);
+        }
         status = ohci_urb_enqueue(urb);
     }
 
@@ -341,11 +349,12 @@ int usb_hcd_submit_urb(struct urb *urb) {
  * soon as practical.  we've already set up the urb's return status,
  * but we can't know if the callback completed already.
  */
-static void unlink1(struct urb *urb) {
-    if (urb == usb_hcd.rh_urb)
+static void unlink1(struct urb* urb) {
+    if (urb == usb_hcd.rh_urb) {
         rh_status_dequeue(urb);
-    else
+    } else {
         ohci_urb_dequeue(urb);
+    }
 }
 
 struct completion_splice { // modified urb context:
@@ -354,13 +363,13 @@ struct completion_splice { // modified urb context:
 
     /* original urb data */
     usb_complete_t complete;
-    void          *context;
+    void*          context;
 };
 
-static void unlink_complete(struct urb *urb) {
-    struct completion_splice *splice;
+static void unlink_complete(struct urb* urb) {
+    struct completion_splice* splice;
 
-    splice        = (struct completion_splice *)urb->context;
+    splice        = (struct completion_splice*)urb->context;
 
     /* issue original completion call */
     urb->complete = splice->complete;
@@ -388,11 +397,12 @@ static void unlink_complete(struct urb *urb) {
  * The urb can't be used for something else until both this and its completion
  * function return.
  */
-int usb_unlink_urb(struct urb *urb) {
+int usb_unlink_urb(struct urb* urb) {
     struct completion_splice splice;
 
-    if (!urb || !urb->dev)
+    if (!urb || !urb->dev) {
         return -ENODEV;
+    }
 
     /* It isn't queued, but usb_restart_stalled() could be about to do that */
     if (!urb->hcpriv) {
@@ -403,8 +413,9 @@ int usb_unlink_urb(struct urb *urb) {
     /* Any status except -EINPROGRESS means something already started to
      * unlink this URB from the hardware.  So there's no more work to do.
      */
-    if (urb->status != -EINPROGRESS)
+    if (urb->status != -EINPROGRESS) {
         return -EBUSY;
+    }
 
     /* wait until the urb's completion fires.  the controller is
      * always async; an intercepted completion tells when it's done.
@@ -434,8 +445,8 @@ int usb_unlink_urb(struct urb *urb) {
  * example:  an ed stored in usb_device.ep[], holding state related to endpoint
  * type, maxpacket size, toggle, halt status, and scheduling.
  */
-void usb_hcd_endpoint_disable(struct usb_device *udev, int endpoint) {
-    struct urb *urb;
+void usb_hcd_endpoint_disable(struct usb_device* udev, int endpoint) {
+    struct urb* urb;
     uint32_t    epnum = endpoint & USB_ENDPOINT_NUMBER_MASK;
 
 rescan:
@@ -453,18 +464,22 @@ rescan:
         int tmp = urb->pipe;
 
         /* ignore urbs for other endpoints */
-        if (usb_pipeendpoint(tmp) != epnum)
+        if (usb_pipeendpoint(tmp) != epnum) {
             continue;
-        if ((tmp ^ endpoint) & USB_DIR_IN)
+        }
+        if ((tmp ^ endpoint) & USB_DIR_IN) {
             continue;
+        }
 
-        if (urb->status != -EINPROGRESS)
+        if (urb->status != -EINPROGRESS) {
             continue;
+        }
         usb_get_urb(urb);
 
         tmp = urb->status;
-        if (tmp == -EINPROGRESS)
+        if (tmp == -EINPROGRESS) {
             urb->status = -ESHUTDOWN;
+        }
 
         /* kick hcd unless it's already returning this */
         if (tmp == -EINPROGRESS) {
@@ -494,7 +509,7 @@ rescan:
  * (and is done using urb->hcpriv).  The device driver won't cause problems
  * if it frees, modifies, or resubmits this URB.
  */
-void usb_hcd_giveback_urb(struct urb *urb) {
+void usb_hcd_giveback_urb(struct urb* urb) {
     urb_unlink(urb);
 
     /* pass ownership to the completion handler */
@@ -504,14 +519,15 @@ void usb_hcd_giveback_urb(struct urb *urb) {
 
 
 /* The next transfer that nobody finished yet */
-static struct urb *next_pending_urb(void) {
-    struct usb_device *dev;
-    struct urb        *urb;
+static struct urb* next_pending_urb(void) {
+    struct usb_device* dev;
+    struct urb*        urb;
 
     list_for_each_entry(dev, &usb_hcd.dev_list, dev_list) {
         list_for_each_entry(urb, &dev->urb_list, urb_list) {
-            if (urb->status == -EINPROGRESS)
+            if (urb->status == -EINPROGRESS) {
                 return urb;
+            }
         }
     }
     return NULL;
@@ -519,7 +535,7 @@ static struct urb *next_pending_urb(void) {
 
 /* The controller died while operations may still have been pending */
 static void usb_hc_died(void) {
-    struct urb *urb;
+    struct urb* urb;
 
     usb_hcd.state = USB_HCD_STOPPED;
 
@@ -543,14 +559,17 @@ static void usb_hc_died(void) {
  * Calls the completion functions of the finished transfers. It never waits.
  */
 void usb_poll(void) {
-    if (usb_hcd.state == USB_HCD_STOPPED)
+    if (usb_hcd.state == USB_HCD_STOPPED) {
         return;
+    }
 
     rh_report_status();
-    if (usb_hcd.state != USB_HCD_DEAD)
+    if (usb_hcd.state != USB_HCD_DEAD) {
         ohci_irq();
-    if (usb_hcd.state == USB_HCD_DEAD)
+    }
+    if (usb_hcd.state == USB_HCD_DEAD) {
         usb_hc_died();
+    }
 }
 
 /* Timeouts and delays don't get closer by more than this at once, in
@@ -558,17 +577,19 @@ void usb_poll(void) {
  * wouldn't have had its chance. */
 #define MAX_PAUSE 50
 
-static void wait_for(int ms, const int *done, bool can_cancel) {
+static void wait_for(int ms, const int* done, bool can_cancel) {
     int waited = 0;
 
     for (;;) {
         int passed;
 
         usb_poll();
-        if ((done && *done) || waited >= ms)
+        if ((done && *done) || waited >= ms) {
             return;
-        if (can_cancel && usb_hcd.state != USB_HCD_RUNNING)
+        }
+        if (can_cancel && usb_hcd.state != USB_HCD_RUNNING) {
             return;
+        }
 
         /* Most transfers only take a frame or two */
         passed = usb_pause(done ? waited >= 3 : ms - waited > 3);
@@ -586,13 +607,13 @@ static void wait_for(int ms, const int *done, bool can_cancel) {
  * Use this for every delay in the USB code, except when starting and stopping
  * the controller. The main loop goes on in the meantime, see usb_pause().
  */
-void usb_wait(int ms, const int *done) {
+void usb_wait(int ms, const int* done) {
     wait_for(ms, done, true);
 }
 
 /* Same for what can't be left unfinished: the controller still uses memory
  * that is going to be released. */
-void usb_hcd_wait(int ms, const int *done) {
+void usb_hcd_wait(int ms, const int* done) {
     wait_for(ms, done, false);
 }
 
@@ -608,25 +629,28 @@ int usb_hcd_start(void) {
     INIT_LIST_HEAD(&usb_hcd.dev_list);
 
     retval = ohci_start();
-    if (retval < 0)
+    if (retval < 0) {
         usb_hcd_stop();
+    }
     return retval;
 }
 
 /* No new transfers from now on, and usb_wait() doesn't wait anymore */
 void usb_hcd_cancel(void) {
-    if (usb_hcd_is_running())
+    if (usb_hcd_is_running()) {
         usb_hcd.state = USB_HCD_STOPPING;
+    }
 }
 
 /**
  * usb_hcd_stop - disconnects everything and stops the controller
  */
 void usb_hcd_stop(void) {
-    struct usb_device *hub;
+    struct usb_device* hub;
 
-    if (!usb_hcd.is_started)
+    if (!usb_hcd.is_started) {
         return;
+    }
     usbprintk("remove, state %x\n", usb_hcd.state);
 
     /* A dead controller was already stopped, its interrupts must stay ignored */

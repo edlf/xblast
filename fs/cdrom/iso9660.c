@@ -22,20 +22,20 @@
 #define ISO_RECORD_HEADER_SIZE 33
 
 // Every multi-byte value used here is stored in little endian first.
-static uint32_t readDword(const char *field) {
+static uint32_t readDword(const char* field) {
     uint32_t value;
     memcpy(&value, field, sizeof(value));
     return value;
 }
 
-static bool isJoliet(const struct iso_supplementary_descriptor *descriptor) {
+static bool isJoliet(const struct iso_supplementary_descriptor* descriptor) {
     return descriptor->escape[0] == '%' && descriptor->escape[1] == '/' &&
            (descriptor->escape[2] == '@' || descriptor->escape[2] == 'C' || descriptor->escape[2] == 'E');
 }
 
 // Look for the file system of the disc. Joliet is used if it's there, for its long file names.
-bool ISOOpenDisc(const int driveId, ISODisc *disc) {
-    struct iso_supplementary_descriptor *descriptor = malloc(ISO_BLOCKSIZE);
+bool ISOOpenDisc(const int driveId, ISODisc* disc) {
+    struct iso_supplementary_descriptor* descriptor = malloc(ISO_BLOCKSIZE);
     bool                                 found      = false;
 
     if (descriptor == NULL) {
@@ -51,7 +51,7 @@ bool ISOOpenDisc(const int driveId, ISODisc *disc) {
 
         if ((descriptor->type[0] == ISO_VD_PRIMARY && found == false) ||
             (descriptor->type[0] == ISO_VD_SUPPLEMENTARY && isJoliet(descriptor))) {
-            const struct iso_directory_record *root = (const struct iso_directory_record *)descriptor->root_directory_record;
+            const struct iso_directory_record* root = (const struct iso_directory_record*)descriptor->root_directory_record;
 
             memset(&disc->root, 0, sizeof(disc->root));
             disc->root.isDirectory = true;
@@ -70,8 +70,8 @@ bool ISOOpenDisc(const int driveId, ISODisc *disc) {
 }
 
 // The positions of files are only good for the disc they were read from. Check that it's still in the drive.
-bool ISOIsSameDisc(const ISODisc *disc) {
-    uint8_t *descriptor = malloc(ISO_BLOCKSIZE);
+bool ISOIsSameDisc(const ISODisc* disc) {
+    uint8_t* descriptor = malloc(ISO_BLOCKSIZE);
     bool     same       = false;
 
     if (descriptor == NULL) {
@@ -91,7 +91,7 @@ bool ISOIsSameDisc(const ISODisc *disc) {
     return same;
 }
 
-static void copyName(const ISODisc *disc, const struct iso_directory_record *record, char *name) {
+static void copyName(const ISODisc* disc, const struct iso_directory_record* record, char* name) {
     const uint32_t step   = disc->joliet ? 2 : 1; // Joliet names are in big endian UCS-2
     uint32_t       length = 0;
     uint32_t       end;
@@ -115,9 +115,9 @@ static void copyName(const ISODisc *disc, const struct iso_directory_record *rec
 }
 
 // List the files and folders of a folder, in the order they are on disc. Returns how many, or -1 if it can't be read.
-int ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, int maxEntries) {
+int ISOReadDir(const ISODisc* disc, const DirEntry* folder, DirEntry* entries, int maxEntries) {
     const uint32_t sectors = folder->size / ISO_BLOCKSIZE + (folder->size % ISO_BLOCKSIZE != 0);
-    char          *buffer;
+    char*          buffer;
     int            count = 0;
 
     if (sectors > ISO_MAX_FOLDER_SECTORS) {
@@ -139,7 +139,7 @@ int ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, i
 
         // Records never cross a sector, what remains is filled with 0.
         while (offset + ISO_RECORD_HEADER_SIZE < ISO_BLOCKSIZE && count < maxEntries) {
-            const struct iso_directory_record *record = (const struct iso_directory_record *)&buffer[offset];
+            const struct iso_directory_record* record = (const struct iso_directory_record*)&buffer[offset];
             const uint32_t                     length = (uint8_t)record->length[0];
 
             if (length < ISO_RECORD_HEADER_SIZE + record->name_len[0] || offset + length > ISO_BLOCKSIZE || record->name_len[0] == 0) {
@@ -165,8 +165,8 @@ int ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, i
 }
 
 // Read a whole file. buffer must be able to hold file->size bytes.
-bool ISOReadFile(const ISODisc *disc, const DirEntry *file, uint8_t *buffer) {
-    uint8_t *sectorData = malloc(ISO_BLOCKSIZE);
+bool ISOReadFile(const ISODisc* disc, const DirEntry* file, uint8_t* buffer) {
+    uint8_t* sectorData = malloc(ISO_BLOCKSIZE);
     uint64_t sector     = file->start;
     uint32_t remaining  = file->size;
 

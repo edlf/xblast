@@ -22,22 +22,23 @@
 
 
 /* ohci "done list" processing needs this mapping */
-static inline struct td *
+static inline struct td*
 dma_to_td(uint32_t td_dma) {
-    struct td *td;
+    struct td* td;
 
     td_dma &= TD_MASK;
     td = ohci.td_hash[TD_HASH_FUNC(td_dma)];
-    while (td && td->td_dma != td_dma)
+    while (td && td->td_dma != td_dma) {
         td = td->td_hash;
+    }
     return td;
 }
 
 /* TDs ... */
-static struct td *
+static struct td*
 td_alloc(void) {
     uint32_t   dma;
-    struct td *td;
+    struct td* td;
 
     td = malloc(sizeof *td);
     if (td) {
@@ -52,24 +53,26 @@ td_alloc(void) {
 }
 
 static void
-td_free(struct td *td) {
-    struct td **prev = &ohci.td_hash[TD_HASH_FUNC(td->td_dma)];
+td_free(struct td* td) {
+    struct td** prev = &ohci.td_hash[TD_HASH_FUNC(td->td_dma)];
 
-    while (*prev && *prev != td)
+    while (*prev && *prev != td) {
         prev = &(*prev)->td_hash;
-    if (*prev)
+    }
+    if (*prev) {
         *prev = td->td_hash;
-    else if ((td->hwINFO & TD_DONE) != 0)
+    } else if ((td->hwINFO & TD_DONE) != 0) {
         ohci_dbg("no hash for td %p\n", td);
+    }
     free(td);
 }
 
 
 /* EDs ... */
-static struct ed *
+static struct ed*
 ed_alloc(void) {
     uint32_t   dma;
-    struct ed *ed;
+    struct ed* ed;
 
     ed = malloc(sizeof *ed);
     if (ed) {
@@ -82,6 +85,6 @@ ed_alloc(void) {
 }
 
 static void
-ed_free(struct ed *ed) {
+ed_free(struct ed* ed) {
     free(ed);
 }

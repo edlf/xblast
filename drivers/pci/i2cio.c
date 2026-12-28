@@ -116,7 +116,7 @@ int WriteToSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t S
     return ERR_I2C_ERROR_BUS;
 }
 
-int ReadfromSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, uint32_t *Data_to_smbus) {
+int ReadfromSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, uint32_t* Data_to_smbus) {
     int nRetriesToLive = 50;
 
     if (waitWhileBusy() == false) {
@@ -210,7 +210,7 @@ int I2cSetFrontpanelLed(const uint8_t b) {
 }
 
 // Returns false if it can't be read
-bool I2CGetBoardTemperature(int *temperature) {
+bool I2CGetBoardTemperature(int* temperature) {
     uint32_t value;
 
     if (ReadfromSMBus(0x10, 0x0A, 1, &value) != ERR_SUCCESS) {
@@ -224,7 +224,7 @@ bool I2CGetBoardTemperature(int *temperature) {
 }
 
 // Returns false if it can't be read
-bool I2CGetCPUTemperature(int *temperature) {
+bool I2CGetCPUTemperature(int* temperature) {
     uint32_t value, sum = 0;
 
     if (getMotherboardRevision() != XboxMotherboardRevision_1_6) {

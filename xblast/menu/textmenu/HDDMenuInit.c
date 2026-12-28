@@ -16,30 +16,30 @@
 #include "xblast/menu/misc/FileExplorer.h"
 #include <stdlib.h>
 
-void               HDDOperationsMenuDynamic(void *drive);
-void               HDDSMARTOperationsMenuDynamic(void *drive);
-void               HDDFormatMenuDynamic(void *drive);
-void               HDDLockUnlockMenuDynamic(void *drive);
+void               HDDOperationsMenuDynamic(void* drive);
+void               HDDSMARTOperationsMenuDynamic(void* drive);
+void               HDDFormatMenuDynamic(void* drive);
+void               HDDLockUnlockMenuDynamic(void* drive);
 
-static const char *getDriveText(uint8_t drive) {
+static const char* getDriveText(uint8_t drive) {
     return drive ? "Slave" : "Master";
 }
 
-static TEXTMENU *newDriveMenu(const char *caption, uint8_t drive) {
-    TEXTMENU *menuPtr = newTextMenu("");
+static TEXTMENU* newDriveMenu(const char* caption, uint8_t drive) {
+    TEXTMENU* menuPtr = newTextMenu("");
 
     sprintf(menuPtr->szCaption, "%s : %s", caption, getDriveText(drive));
     return menuPtr;
 }
 
-TEXTMENU *DrivesMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("Drives");
+TEXTMENU* DrivesMenuInit(void) {
+    TEXTMENU* menuPtr = newTextMenu("Drives");
 
     addMenuItem(menuPtr, "File explorer", openFileExplorer, NULL);
     for (int i = 0; i < 2; ++i) {
         // If it's not ATAPI, it must be IDE
         if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi == 0) {
-            TEXTMENUITEM *itemPtr = addMenuItemWithValue(menuPtr, getDriveText(i), HDDOperationsMenuDynamic, i);
+            TEXTMENUITEM* itemPtr = addMenuItemWithValue(menuPtr, getDriveText(i), HDDOperationsMenuDynamic, i);
             strcpy(itemPtr->szParameter, " HDD");
         }
     }
@@ -51,9 +51,9 @@ TEXTMENU *DrivesMenuInit(void) {
 }
 
 
-void HDDOperationsMenuDynamic(void *drive) {
-    const uint8_t nDriveIndex = *(uint8_t *)drive;
-    TEXTMENU     *menuPtr     = newTextMenu("");
+void HDDOperationsMenuDynamic(void* drive) {
+    const uint8_t nDriveIndex = *(uint8_t*)drive;
+    TEXTMENU*     menuPtr     = newTextMenu("");
 
     sprintf(menuPtr->szCaption, "%s HDD", getDriveText(nDriveIndex));
 
@@ -72,9 +72,9 @@ void HDDOperationsMenuDynamic(void *drive) {
 }
 
 
-void LargeHDDMenuDynamic(void *drive) {
-    const uint8_t  nDriveIndex    = *(uint8_t *)drive;
-    TEXTMENU      *menuPtr        = newDriveMenu("Large HDD format options", nDriveIndex);
+void LargeHDDMenuDynamic(void* drive) {
+    const uint8_t  nDriveIndex    = *(uint8_t*)drive;
+    TEXTMENU*      menuPtr        = newDriveMenu("Large HDD format options", nDriveIndex);
 
     // Amount of free sectors after standard partitions
     const uint64_t nExtendSectors = FATXGetUsableEnd(nDriveIndex) - SECTOR_EXTEND;
@@ -97,11 +97,11 @@ void LargeHDDMenuDynamic(void *drive) {
     ResetDrawChildTextMenu(menuPtr);
 }
 
-void HDDSMARTOperationsMenuDynamic(void *drive) {
-    const uint8_t           nDriveIndex  = *(uint8_t *)drive;
-    TEXTMENU               *menuPtr      = newDriveMenu("S.M.A.R.T. menu", nDriveIndex);
-    LockUnlockCommonParams *customStruct = malloc(sizeof(LockUnlockCommonParams)); // Shared by all entries.
-    TEXTMENUITEM           *itemPtr;
+void HDDSMARTOperationsMenuDynamic(void* drive) {
+    const uint8_t           nDriveIndex  = *(uint8_t*)drive;
+    TEXTMENU*               menuPtr      = newDriveMenu("S.M.A.R.T. menu", nDriveIndex);
+    LockUnlockCommonParams* customStruct = malloc(sizeof(LockUnlockCommonParams)); // Shared by all entries.
+    TEXTMENUITEM*           itemPtr;
 
     customStruct->driveIndex = nDriveIndex;
 
@@ -116,9 +116,9 @@ void HDDSMARTOperationsMenuDynamic(void *drive) {
     ResetDrawChildTextMenu(menuPtr);
 }
 
-void HDDFormatMenuDynamic(void *drive) {
-    const uint8_t nDriveIndex = *(uint8_t *)drive;
-    TEXTMENU     *menuPtr     = newDriveMenu("Partition format menu", nDriveIndex);
+void HDDFormatMenuDynamic(void* drive) {
+    const uint8_t nDriveIndex = *(uint8_t*)drive;
+    TEXTMENU*     menuPtr     = newDriveMenu("Partition format menu", nDriveIndex);
 
     // MBR contains standard basic partition entries
     if (tsaHarddiskInfo[nDriveIndex].m_fHasPartitionTable != -1) {
@@ -138,12 +138,12 @@ void HDDFormatMenuDynamic(void *drive) {
     ResetDrawChildTextMenu(menuPtr);
 }
 
-void HDDLockUnlockMenuDynamic(void *drive) {
-    const uint8_t           nDriveIndex = *(uint8_t *)drive;
-    const char             *action      = (tsaHarddiskInfo[nDriveIndex].m_securitySettings & 0x0002) ? "Unl" : "L"; // Followed by "ock"
-    TEXTMENU               *menuPtr     = newDriveMenu("Lock/Unlock menu", nDriveIndex);
-    LockUnlockCommonParams *inputParam  = malloc(sizeof(LockUnlockCommonParams)); // Shared by all entries.
-    TEXTMENUITEM           *itemPtr;
+void HDDLockUnlockMenuDynamic(void* drive) {
+    const uint8_t           nDriveIndex = *(uint8_t*)drive;
+    const char*             action      = (tsaHarddiskInfo[nDriveIndex].m_securitySettings & 0x0002) ? "Unl" : "L"; // Followed by "ock"
+    TEXTMENU*               menuPtr     = newDriveMenu("Lock/Unlock menu", nDriveIndex);
+    LockUnlockCommonParams* inputParam  = malloc(sizeof(LockUnlockCommonParams)); // Shared by all entries.
+    TEXTMENUITEM*           itemPtr;
 
     inputParam->driveIndex = nDriveIndex;
 

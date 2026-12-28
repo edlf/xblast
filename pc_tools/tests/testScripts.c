@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 // The one of the script engine. runScript() only remembers the script, for the other tests.
-void        __real_runScript(uint8_t *file, uint32_t fileSize, int paramCount, int *param);
+void        __real_runScript(uint8_t* file, uint32_t fileSize, int paramCount, int* param);
 
 static char waits[500]; // Value of each WAIT that was run, and text of each LCDW
 static int  linesLeft;
@@ -20,7 +20,7 @@ bool        waitFunction(int ms) {
     return true;
 }
 
-bool lcdPrintFunction(uint8_t line, char *text, uint8_t stringLength) {
+bool lcdPrintFunction(uint8_t line, char* text, uint8_t stringLength) {
     if (strlen(waits) + strlen(text) + 3 < sizeof(waits)) {
         sprintf(&waits[strlen(waits)], "[%s] ", text);
     }
@@ -32,9 +32,9 @@ bool emergencyEscape(void) {
     return linesLeft-- <= 0;
 }
 
-static bool isResult(const char *script, const char *expected) {
+static bool isResult(const char* script, const char* expected) {
     uint32_t size   = strlen(script);
-    uint8_t *buffer = malloc(size);
+    uint8_t* buffer = malloc(size);
     bool     same;
 
     memcpy(buffer, script, size);
@@ -101,7 +101,7 @@ static void testTexts(void) {
 }
 
 static void testUnknownNames(void) {
-    static const char *const lines[] = {
+    static const char* const lines[] = {
         "VAR b = typo", "a = typo", "a = a + typo", "a = typo + 1", "typo = a", "typo(1)", "typo",
         "WAIT(typo)", "GPO(typo, 1)", "GPO(1, typo)", "a = GPI(typo)", "a = XPAD(typo)", "LCDW(typo, \"text\")", "LCDW(0, \"text\", typo)",
         "IF(typo == 5)\n ENDIF", "IF(5 == typo)\n ENDIF", "IF(5 !== 4)\n ENDIF",

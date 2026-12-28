@@ -24,18 +24,18 @@
 #include <stdlib.h>
 bool          systemSettingsReplaced = false;
 
-TEXTMENUITEM *saveEEPROMPtr;
-TEXTMENUITEM *restoreEEPROMPtr;
-TEXTMENUITEM *editEEPROMPtr;
+TEXTMENUITEM* saveEEPROMPtr;
+TEXTMENUITEM* restoreEEPROMPtr;
+TEXTMENUITEM* editEEPROMPtr;
 
 #ifdef DEV_FEATURES
-TEXTMENUITEM *eraseEEPROMPtr;
+TEXTMENUITEM* eraseEEPROMPtr;
 #endif
 
-void saveEEPromToFlash(void *ignored) {
+void saveEEPromToFlash(void* ignored) {
     int version;
 
-    version = decryptEEPROMData((uint8_t *)&(LPCmodSettings.bakeeprom), NULL);
+    version = decryptEEPROMData((uint8_t*)&(LPCmodSettings.bakeeprom), NULL);
     if (version >= EEPROM_EncryptV1_0 && version <= EEPROM_EncryptV1_6) // Current content in eeprom is valid.
     {
         if (ConfirmDialog("Overwrite back up EEProm content?", 1)) {
@@ -56,11 +56,11 @@ void saveEEPromToFlash(void *ignored) {
     UIFooter();
 }
 
-void restoreEEPromFromFlash(void *ignored) {
+void restoreEEPromFromFlash(void* ignored) {
 
-    editeeprom = (EEPROMDATA *)malloc(sizeof(EEPROMDATA));
+    editeeprom = (EEPROMDATA*)malloc(sizeof(EEPROMDATA));
 
-    if (updateEEPROMEditBufferFromInputBuffer((uint8_t *)&(LPCmodSettings.bakeeprom), sizeof(EEPROMDATA), false) == false) {
+    if (updateEEPROMEditBufferFromInputBuffer((uint8_t*)&(LPCmodSettings.bakeeprom), sizeof(EEPROMDATA), false) == false) {
         if (replaceEEPROMContentFromBuffer(editeeprom)) {
             UiHeader("No valid EEPROM backup on modchip.");
             printk("\n           Nothing to restore. Xbox EEPROM is unchanged.");
@@ -73,7 +73,7 @@ void restoreEEPromFromFlash(void *ignored) {
 }
 
 #ifdef DEV_FEATURES
-void eraseEEPromFromFlash(void *ignored) {
+void eraseEEPromFromFlash(void* ignored) {
     memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
 
     saveEEPROMPtr->nextMenuItem     = editEEPROMPtr;
@@ -85,16 +85,16 @@ void eraseEEPromFromFlash(void *ignored) {
 #endif
 
 // What is in the chip, without the changes that aren't saved yet.
-void dumpEEPROM(void *ignored) {
-    saveDump("eeproms", "eeprom", (const uint8_t *)&origEeprom, sizeof(EEPROMDATA));
+void dumpEEPROM(void* ignored) {
+    saveDump("eeproms", "eeprom", (const uint8_t*)&origEeprom, sizeof(EEPROMDATA));
 }
 
-void warningDisplayEepromEditMenu(void *ignored) {
+void warningDisplayEepromEditMenu(void* ignored) {
     if (ConfirmDialog("Use these tools at your own risk!", 1)) {
         return;
     }
 
-    editeeprom = (EEPROMDATA *)malloc(sizeof(EEPROMDATA));
+    editeeprom = (EEPROMDATA*)malloc(sizeof(EEPROMDATA));
     memcpy(editeeprom, &eeprom, sizeof(EEPROMDATA)); // Initial copy into edition buffer.
     ResetDrawChildTextMenu(eepromEditMenuDynamic());
     free(editeeprom);
@@ -107,7 +107,7 @@ static void refreshSystemMenu(void) {
     breakOutOfMenu         = 1;
 }
 
-void wipeEEPromUserSettings(void *ignored) {
+void wipeEEPromUserSettings(void* ignored) {
     if (ConfirmDialog("Reset user EEProm settings(safe)?", 1)) {
         return;
     }
@@ -133,7 +133,7 @@ void TSOPRecoveryReboot(void *ignored){
 }
 */
 #ifdef DEV_FEATURES
-void saveXBlastcfg(void *ignored) {
+void saveXBlastcfg(void* ignored) {
     if (ConfirmDialog("Write C:\\XBlast\\xblast.cfg?", 1)) {
         return;
     }
@@ -156,7 +156,7 @@ void saveXBlastcfg(void *ignored) {
 }
 #endif
 
-void loadXBlastcfg(void *ignored) {
+void loadXBlastcfg(void* ignored) {
     int                result;
     _LPCmodSettings    tempSettings;
     _settingsPtrStruct tempSettingsPtrStruct;
@@ -193,7 +193,7 @@ void loadXBlastcfg(void *ignored) {
     UIFooter();
 }
 
-const char *getForcedBankText(void) {
+const char* getForcedBankText(void) {
     switch (A19controlModBoot) {
     case BNKTSOPSPLIT0:
         return "Bank0";
@@ -204,7 +204,7 @@ const char *getForcedBankText(void) {
     }
 }
 
-void nextA19controlModBootValue(void *itemPtr) {
+void nextA19controlModBootValue(void* itemPtr) {
     switch (A19controlModBoot) {
     case BNKFULLTSOP:
         A19controlModBoot = BNKTSOPSPLIT0;
@@ -220,7 +220,7 @@ void nextA19controlModBootValue(void *itemPtr) {
     strcpy(itemPtr, getForcedBankText());
 }
 
-void prevA19controlModBootValue(void *itemPtr) {
+void prevA19controlModBootValue(void* itemPtr) {
     switch (A19controlModBoot) {
     case BNKTSOPSPLIT1:
         A19controlModBoot = BNKTSOPSPLIT0;
@@ -236,7 +236,7 @@ void prevA19controlModBootValue(void *itemPtr) {
     strcpy(itemPtr, getForcedBankText());
 }
 
-bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {
+bool replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
     uint8_t i, unlockConfirm[2];
     bool    cancelChanges = false;
 
@@ -246,7 +246,7 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {
         {
             if ((tsaHarddiskInfo[i].m_securitySettings & 0x0002) == 0x0002) // If drive is locked
             {
-                if (UnlockHDD(i, 0, (uint8_t *)&eeprom, true)) // 0 is for silent
+                if (UnlockHDD(i, 0, (uint8_t*)&eeprom, true)) // 0 is for silent
                 {
                     unlockConfirm[i] = 255; // error
                 } else {
@@ -282,7 +282,7 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {
         {
             if (unlockConfirm[i] == 1) {
                 debugSPIPrint(DEBUG_GENERAL_UI, "Relocking drive %u with new HDDKey\n", i);
-                LockHDD(i, 0, (uint8_t *)&eeprom); // 0 is for silent mode.
+                LockHDD(i, 0, (uint8_t*)&eeprom); // 0 is for silent mode.
             }
         }
         SlowReboot(NULL);

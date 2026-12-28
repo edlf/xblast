@@ -12,7 +12,7 @@
 #include "video.h"
 #include <stddef.h>
 
-int printk(const char *szFormat, ...) { // printk displays to video
+int printk(const char* szFormat, ...) { // printk displays to video
     char     szBuffer[512 * 2];
     uint32_t wLength = 0;
     va_list  argList;
@@ -34,7 +34,7 @@ int printk(const char *szFormat, ...) { // printk displays to video
 }
 
 
-uint32_t centerPrintK(int XPos, int YPos, const char *szFormat, ...) {
+uint32_t centerPrintK(int XPos, int YPos, const char* szFormat, ...) {
 #define SingleLineMaxLength 128
     char     szBuffer[512 * 2], singleLine[SingleLineMaxLength];
     uint8_t  singleLineLength;
@@ -73,7 +73,7 @@ uint32_t centerPrintK(int XPos, int YPos, const char *szFormat, ...) {
     return VIDEO_CURSOR_POSY;
 }
 
-uint32_t centerScreenPrintk(int YPos, const char *szFormat, ...) {
+uint32_t centerScreenPrintk(int YPos, const char* szFormat, ...) {
     uint32_t value;
     char     temp[512 * 2];
     va_list  args;

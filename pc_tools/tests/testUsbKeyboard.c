@@ -11,7 +11,7 @@ static uint32_t getTimeSince(uint32_t start) {
     return now - start;
 }
 
-static int submit(struct urb *urb) {
+static int submit(struct urb* urb) {
     return 0;
 }
 
@@ -45,7 +45,7 @@ static char type(uint8_t modifiers, uint8_t key) {
 }
 
 // Usages from first to last give these characters
-static bool types(uint8_t modifiers, uint8_t first, const char *characters) {
+static bool types(uint8_t modifiers, uint8_t first, const char* characters) {
     for (int i = 0; characters[i] != '\0'; i++) {
         if (type(modifiers, first + i) != characters[i]) {
             print("  usage %02X\n", first + i);

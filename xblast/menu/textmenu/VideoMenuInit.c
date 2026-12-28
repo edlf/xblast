@@ -11,8 +11,8 @@
 #include "VideoMenuActions.h"
 #include "xblast/HardwareIdentifier.h"
 
-TEXTMENU *VideoMenuInit(void) {
-    TEXTMENU              *menuPtr = newTextMenu("Video Settings Menu");
+TEXTMENU* VideoMenuInit(void) {
+    TEXTMENU*              menuPtr = newTextMenu("Video Settings Menu");
     const uint8_t          flags   = eeprom.VideoFlags[2];
     EEPROM_VidScreenFormat format  = EEPROM_VidScreenFullScreen;
 
@@ -22,7 +22,7 @@ TEXTMENU *VideoMenuInit(void) {
         format = EEPROM_VidScreenLetterbox;
     }
 
-    addMenuSetting(menuPtr, "TV Standard : ", getVideoStandardText(*((EEPROM_VideoStandard *)&eeprom.VideoStandard)), incrementVideoStandard, decrementVideoStandard, incrementVideoStandard);
+    addMenuSetting(menuPtr, "TV Standard : ", getVideoStandardText(*((EEPROM_VideoStandard*)&eeprom.VideoStandard)), incrementVideoStandard, decrementVideoStandard, incrementVideoStandard);
     addMenuSetting(menuPtr, "Video format : ", getScreenFormatText(format), incrementVideoformat, decrementVideoformat, incrementVideoformat);
     addMenuToggle(menuPtr, "Enable 480p : ", flags & EEPROM_VidResolutionEnable480p, toggle480p);
     addMenuToggle(menuPtr, "Enable 720p : ", flags & EEPROM_VidResolutionEnable720p, toggle720p);

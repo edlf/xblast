@@ -11,6 +11,6 @@
 #define LIB_MISC_LED_H_
 
 // 4 characters: r, g, o (orange) or x (off). They are shown one after the other.
-void setLED(char *pattern);
+void setLED(char* pattern);
 
 #endif /* LIB_MISC_LED_H_ */

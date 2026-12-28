@@ -17,7 +17,7 @@
 #include "xblast/PowerManagement.h"
 #include "xblast/modchip/BootLPCMod.h"
 
-void SlowReboot(void *ignored) {
+void SlowReboot(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
         BootStopUSB();
@@ -25,7 +25,7 @@ void SlowReboot(void *ignored) {
     }
 }
 
-void QuickReboot(void *ignored) {
+void QuickReboot(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
         BootStopUSB();
@@ -33,25 +33,25 @@ void QuickReboot(void *ignored) {
     }
 }
 
-void PowerOff(void *ignored) {
+void PowerOff(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
         I2CPowerOff();
     }
 }
 
-void SlowRebootNoSave(void *ignored) {
+void SlowRebootNoSave(void* ignored) {
     BootStopUSB();
     I2CRebootSlow();
 }
 
-void QuickRebootNoSave(void *ignored) {
+void QuickRebootNoSave(void* ignored) {
     BootStopUSB();
     I2CRebootQuick();
 }
 
 // Only makes sense when started from the XBE. The kernel is gone by now, so reboot into the BIOS we came from.
-void ReturnToDashboard(void *ignored) {
+void ReturnToDashboard(void* ignored) {
     if (canPowerDown() && SaveXBlastOSSettings()) {
         assertWriteEEPROM();
         BootStopUSB();
@@ -67,11 +67,11 @@ void ReturnToDashboard(void *ignored) {
     }
 }
 
-void PowerOffNoSave(void *ignored) {
+void PowerOffNoSave(void* ignored) {
     I2CPowerOff();
 }
 
-void Restart_Xblast(void *ignored) {
+void Restart_Xblast(void* ignored) {
     stopNetwork();
     BootStopUSB();
     BootResetAction();

@@ -17,28 +17,28 @@
 
 typedef struct {
     uint8_t driveIndex;
-    char   *string1;
-    char   *string2;
+    char*   string1;
+    char*   string2;
 } LockUnlockCommonParams;
 
-void AssertLockUnlock(void *customStructPtr);
-void AssertLockUnlockFromNetwork(void *customStructPtr);
-bool LockHDD(int nIndexDrive, bool verbos, uint8_t *eepromPtr);
-int  UnlockHDD(int nIndexDrive, bool verbose, uint8_t *eepromPtr, bool internalEEPROM);
+void AssertLockUnlock(void* customStructPtr);
+void AssertLockUnlockFromNetwork(void* customStructPtr);
+bool LockHDD(int nIndexDrive, bool verbos, uint8_t* eepromPtr);
+int  UnlockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool internalEEPROM);
 
-void DisplayHDDPassword(void *customString);
+void DisplayHDDPassword(void* customString);
 
-void FormatCacheDrives(void *driveId);
-void FormatDriveC(void *driveId);
-void FormatDriveE(void *driveId);
+void FormatCacheDrives(void* driveId);
+void FormatDriveC(void* driveId);
+void FormatDriveE(void* driveId);
 
-void DisplayHDDInfo(void *driveId);
-void DisplayPartitionInfo(void *driveId);
+void DisplayHDDInfo(void* driveId);
+void DisplayPartitionInfo(void* driveId);
 
-void FormatDriveFG(void *driveId);
+void FormatDriveFG(void* driveId);
 
-void AssertSMARTEnableDisable(void *customString);
-void CheckSMARTRETURNSTATUS(void *customString);
-void ReadSMARTValues(void *customString);
+void AssertSMARTEnableDisable(void* customString);
+void CheckSMARTRETURNSTATUS(void* customString);
+void ReadSMARTValues(void* customString);
 
 #endif

@@ -17,16 +17,16 @@
 
 OSSettingsChangeList osSettingsChangeList;
 
-static void          putNewChangeInList(OSSettingsChangeList *list, OSSettingsChangeEntry_t *change);
+static void          putNewChangeInList(OSSettingsChangeList* list, OSSettingsChangeEntry_t* change);
 
 void                 settingsTrackerInit(void) {
     osSettingsChangeList.changeCount      = 0;
     osSettingsChangeList.firstChangeEntry = NULL;
 }
 
-uint8_t LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList *output) {
+uint8_t LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList* output) {
     int                      numberOfChanges = 0;
-    OSSettingsChangeEntry_t *currentChangeEntry;
+    OSSettingsChangeEntry_t* currentChangeEntry;
     if (output != NULL) { // Not needed to only count the changes
         output->changeCount = 0;
     }
@@ -92,8 +92,8 @@ uint8_t LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSetti
                 if (generateChangeStruct) {
                     currentChangeEntry        = calloc(1, sizeof(OSSettingsChangeEntry_t));
                     currentChangeEntry->label = xblastcfgstrings[i];
-                    const char *origString    = getSpecialSettingString(i - SPECIALPARAMGROUP, *originalSettingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP]);
-                    const char *newString     = getSpecialSettingString(i - SPECIALPARAMGROUP, *settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP]);
+                    const char* origString    = getSpecialSettingString(i - SPECIALPARAMGROUP, *originalSettingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP]);
+                    const char* newString     = getSpecialSettingString(i - SPECIALPARAMGROUP, *settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP]);
                     sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", origString, newString);
                     currentChangeEntry->origSettings = originalSettingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP];
                     currentChangeEntry->newSetting   = settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP];
@@ -141,9 +141,9 @@ bool LPCMod_checkForBackupEEPROMChange(void) {
     return false;
 }
 
-void cleanOSSettingsChangeListStruct(OSSettingsChangeList *input) {
-    OSSettingsChangeEntry_t *nextEntry;
-    OSSettingsChangeEntry_t *curEntry = input->firstChangeEntry;
+void cleanOSSettingsChangeListStruct(OSSettingsChangeList* input) {
+    OSSettingsChangeEntry_t* nextEntry;
+    OSSettingsChangeEntry_t* curEntry = input->firstChangeEntry;
 
     while (curEntry != NULL) {
         nextEntry = curEntry->nextChange;
@@ -155,8 +155,8 @@ void cleanOSSettingsChangeListStruct(OSSettingsChangeList *input) {
     input->firstChangeEntry = NULL;
 }
 
-static void putNewChangeInList(OSSettingsChangeList *list, OSSettingsChangeEntry_t *change) {
-    OSSettingsChangeEntry_t *cycler = list->firstChangeEntry;
+static void putNewChangeInList(OSSettingsChangeList* list, OSSettingsChangeEntry_t* change) {
+    OSSettingsChangeEntry_t* cycler = list->firstChangeEntry;
 
     if (list->firstChangeEntry == NULL) {
         list->firstChangeEntry = change;

@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static int skip_atoi(const char **s) {
+static int skip_atoi(const char** s) {
     int i = 0;
 
     while (is_digit(**s)) {
@@ -40,17 +40,20 @@ __res = ((unsigned long) n) % (uint32_t) base; \
 n = ((unsigned long) n) / (uint32_t) base; \
 __res; })
 
-static char *number(char *str, long num, int base, int size, int precision, int type) {
+static char* number(char* str, long num, int base, int size, int precision, int type) {
     char        c, sign, tmp[66];
-    const char *digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+    const char* digits = "0123456789abcdefghijklmnopqrstuvwxyz";
     int         i;
 
-    if (type & LARGE)
+    if (type & LARGE) {
         digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    if (type & LEFT)
+    }
+    if (type & LEFT) {
         type &= ~ZEROPAD;
-    if (base < 2 || base > 36)
+    }
+    if (base < 2 || base > 36) {
         return 0;
+    }
     c    = (type & ZEROPAD) ? '0' : ' ';
     sign = 0;
     if (type & SIGN) {
@@ -67,51 +70,63 @@ static char *number(char *str, long num, int base, int size, int precision, int 
         }
     }
     if (type & SPECIAL) {
-        if (base == 16)
+        if (base == 16) {
             size -= 2;
-        else if (base == 8)
+        } else if (base == 8) {
             size--;
+        }
     }
     i = 0;
-    if (num == 0)
+    if (num == 0) {
         tmp[i++] = '0';
-    else
-        while (num != 0)
+    } else {
+        while (num != 0) {
             tmp[i++] = digits[do_div(num, base)];
-    if (i > precision)
+        }
+    }
+    if (i > precision) {
         precision = i;
+    }
     size -= precision;
-    if (!(type & (ZEROPAD + LEFT)))
-        while (size-- > 0)
+    if (!(type & (ZEROPAD + LEFT))) {
+        while (size-- > 0) {
             *str++ = ' ';
-    if (sign)
+        }
+    }
+    if (sign) {
         *str++ = sign;
+    }
     if (type & SPECIAL) {
-        if (base == 8)
+        if (base == 8) {
             *str++ = '0';
-        else if (base == 16) {
+        } else if (base == 16) {
             *str++ = '0';
             *str++ = digits[33];
         }
     }
-    if (!(type & LEFT))
-        while (size-- > 0)
+    if (!(type & LEFT)) {
+        while (size-- > 0) {
             *str++ = c;
-    while (i < precision--)
+        }
+    }
+    while (i < precision--) {
         *str++ = '0';
-    while (i-- > 0)
+    }
+    while (i-- > 0) {
         *str++ = tmp[i];
-    while (size-- > 0)
+    }
+    while (size-- > 0) {
         *str++ = ' ';
+    }
     return str;
 }
 
-int vsprintf(char *buf, const char *fmt, va_list args) {
+int vsprintf(char* buf, const char* fmt, va_list args) {
     int           len;
     unsigned long num;
     int           i, base;
-    char         *str;
-    const char   *s;
+    char*         str;
+    const char*   s;
 
     int           flags; /* flags to number() */
 
@@ -151,9 +166,9 @@ int vsprintf(char *buf, const char *fmt, va_list args) {
 
         /* get field width */
         field_width = -1;
-        if (is_digit(*fmt))
+        if (is_digit(*fmt)) {
             field_width = skip_atoi(&fmt);
-        else if (*fmt == '*') {
+        } else if (*fmt == '*') {
             ++fmt;
             /* it's the next argument */
             field_width = va_arg(args, int);
@@ -167,15 +182,16 @@ int vsprintf(char *buf, const char *fmt, va_list args) {
         precision = -1;
         if (*fmt == '.') {
             ++fmt;
-            if (is_digit(*fmt))
+            if (is_digit(*fmt)) {
                 precision = skip_atoi(&fmt);
-            else if (*fmt == '*') {
+            } else if (*fmt == '*') {
                 ++fmt;
                 /* it's the next argument */
                 precision = va_arg(args, int);
             }
-            if (precision < 0)
+            if (precision < 0) {
                 precision = 0;
+            }
         }
 
         /* get the conversion qualifier */
@@ -191,54 +207,63 @@ int vsprintf(char *buf, const char *fmt, va_list args) {
 
         switch (*fmt) {
         case 'c':
-            if (!(flags & LEFT))
-                while (--field_width > 0)
+            if (!(flags & LEFT)) {
+                while (--field_width > 0) {
                     *str++ = ' ';
+                }
+            }
             *str++ = (uint8_t)va_arg(args, int);
-            while (--field_width > 0)
+            while (--field_width > 0) {
                 *str++ = ' ';
+            }
             continue;
 
         case 's':
 
-            s = va_arg(args, char *);
+            s = va_arg(args, char*);
 
-            if (!s)
+            if (!s) {
                 s = "<NULL>";
+            }
 
             // len = strnlen(s, precision);
             {
                 len = 0;
-                while ((s[len] != '\0') && ((uint32_t)len < (uint32_t)precision))
+                while ((s[len] != '\0') && ((uint32_t)len < (uint32_t)precision)) {
                     len++;
+                }
             }
 
-            if (!(flags & LEFT))
-                while (len < field_width--)
+            if (!(flags & LEFT)) {
+                while (len < field_width--) {
                     *str++ = ' ';
-            for (i = 0; i < len; ++i)
+                }
+            }
+            for (i = 0; i < len; ++i) {
                 *str++ = *s++;
-            while (len < field_width--)
+            }
+            while (len < field_width--) {
                 *str++ = ' ';
+            }
             continue;
 
         case 'p':
             if (field_width == -1) {
-                field_width = 2 * sizeof(void *);
+                field_width = 2 * sizeof(void*);
                 flags |= ZEROPAD;
             }
             str = number(str,
-                         (unsigned long)va_arg(args, void *), 16,
+                         (unsigned long)va_arg(args, void*), 16,
                          field_width, precision, flags);
             continue;
 
 
         case 'n':
             if (qualifier == 'l') {
-                long *ip = va_arg(args, long *);
+                long* ip = va_arg(args, long*);
                 *ip      = (str - buf);
             } else {
-                int *ip = va_arg(args, int *);
+                int* ip = va_arg(args, int*);
                 *ip     = (str - buf);
             }
             continue;
@@ -264,52 +289,57 @@ int vsprintf(char *buf, const char *fmt, va_list args) {
         case 'u':
             break;
         case '@': {
-            uint8_t *r;
+            uint8_t* r;
             union {
                 unsigned long l;
                 uint8_t       c[4];
             } u;
             u.l = va_arg(args, unsigned long);
-            for (r = &u.c[0]; r < &u.c[4]; ++r)
+            for (r = &u.c[0]; r < &u.c[4]; ++r) {
                 str += sprintf(str, "%d.", *r);
+            }
             --str;
             continue;
         }
         case '!': {
-            uint8_t *r;
-            uint8_t *p = va_arg(args, uint8_t *);
-            for (r = p + ETH_ALEN; p < r; ++p)
+            uint8_t* r;
+            uint8_t* p = va_arg(args, uint8_t*);
+            for (r = p + ETH_ALEN; p < r; ++p) {
                 str += sprintf(str, "%02hX:", *p);
+            }
             --str;
             continue;
         }
         default:
 
             *str++ = '%';
-            if (*fmt)
+            if (*fmt) {
                 *str++ = *fmt;
-            else
+            } else {
                 --fmt;
+            }
             continue;
         }
 
-        if (qualifier == 'l')
+        if (qualifier == 'l') {
             num = va_arg(args, unsigned long);
-        else if (qualifier == 'h') {
+        } else if (qualifier == 'h') {
             num = (uint16_t)va_arg(args, int);
-            if (flags & SIGN)
+            if (flags & SIGN) {
                 num = (int16_t)num;
-        } else if (flags & SIGN)
+            }
+        } else if (flags & SIGN) {
             num = va_arg(args, int);
-        else
+        } else {
             num = va_arg(args, uint32_t);
+        }
         str = number(str, num, base, field_width, precision, flags);
     }
     *str = '\0';
     return str - buf;
 }
 
-int sprintf(char *buf, const char *fmt, ...) {
+int sprintf(char* buf, const char* fmt, ...) {
     va_list args;
     int     i;
 
@@ -322,7 +352,7 @@ int sprintf(char *buf, const char *fmt, ...) {
 // There is no vsnprintf: the whole string is made in a buffer of 512 characters first.
 // The longest one made so far has two USB string descriptors (126 characters each at
 // most) and a couple of numbers.
-int snprintf(char *buf, size_t size, const char *fmt, ...) {
+int snprintf(char* buf, size_t size, const char* fmt, ...) {
     va_list args;
     int     i;
     size_t  length;

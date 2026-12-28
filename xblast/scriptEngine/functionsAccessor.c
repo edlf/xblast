@@ -19,8 +19,9 @@
 
 bool gpiFunction(uint8_t port) {
     LPCMod_ReadIO(NULL);
-    if (port)
+    if (port) {
         return GenPurposeIOs.GPI1;
+    }
     return GenPurposeIOs.GPI0;
 }
 
@@ -47,29 +48,33 @@ bool bootFunction(FlashBank bank) {
         BootModBios(bank);
     } else if (bank == FlashBank_SplitTSOP0Bank || bank == FlashBank_SplitTSOP1Bank || bank == FlashBank_FullTSOPBank) {
         BootOriginalBios(bank);
-    } else
+    } else {
         return false;
+    }
     return true;
 }
 bool fanFunction(uint8_t value) {
-    if (value >= 10 && value <= 100)
+    if (value >= 10 && value <= 100) {
         I2CSetFanSpeed(value);
+    }
     return true;
 }
-bool ledFunction(char *value) {
+bool ledFunction(char* value) {
     setLED(value);
     return true;
 }
-bool lcdPrintFunction(uint8_t line, char *text, uint8_t stringLength) {
+bool lcdPrintFunction(uint8_t line, char* text, uint8_t stringLength) {
     char    tempString[xLCD.LineSize + 1];
     uint8_t inputStringLength;
-    if (line > (xLCD.nbLines - 1))
+    if (line > (xLCD.nbLines - 1)) {
         return false;
+    }
 
     if (stringLength < xLCD.LineSize) {
         inputStringLength = strlen(text);
-        if (inputStringLength < stringLength)
+        if (inputStringLength < stringLength) {
             stringLength = inputStringLength;
+        }
     } else {
         stringLength = xLCD.LineSize;
     }
@@ -83,8 +88,9 @@ bool lcdPrintFunction(uint8_t line, char *text, uint8_t stringLength) {
     return true;
 }
 bool lcdClearLineFunction(uint8_t line) {
-    if (line > (xLCD.nbLines - 1))
+    if (line > (xLCD.nbLines - 1)) {
         return false;
+    }
 
     WriteLCDClearLine(line);
     return true;

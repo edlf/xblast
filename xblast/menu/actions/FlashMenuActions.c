@@ -33,7 +33,7 @@ static bool isBiosSize(const uint32_t size) {
     return size == 256 * 1024 || size == 512 * 1024 || size == 1024 * 1024;
 }
 
-static void flashLoadedFile(uint8_t *buffer, const uint32_t size) {
+static void flashLoadedFile(uint8_t* buffer, const uint32_t size) {
 #ifdef FLASH
     FlashFileFromBuffer(buffer, size, 1); // 1 to display confirmDialog
 #endif
@@ -47,12 +47,12 @@ static const FileBrowserType biosBrowser = {
     .useFile        = flashLoadedFile,
 };
 
-void flashFromHDD(void *unused) {
+void flashFromHDD(void* unused) {
     browseDriveFiles(&biosBrowser);
 }
 
-void flashFromCD(void *cdromId) {
-    browseCDFiles(&biosBrowser, *(int *)cdromId);
+void flashFromCD(void* cdromId) {
+    browseCDFiles(&biosBrowser, *(int*)cdromId);
 }
 
 // Make a bank readable. Flash_freeFlashFSM() goes back to the one in use.
@@ -77,7 +77,7 @@ static bool switchToBank(const FlashBank bank) {
 }
 
 // Returns the size of the bank, or 0 if it fails.
-static uint32_t readBank(const FlashBank bank, const uint8_t **data) {
+static uint32_t readBank(const FlashBank bank, const uint8_t** data) {
     FlashProgress progress;
     uint32_t      size        = 0;
     uint8_t       lastPercent = 0;
@@ -106,7 +106,7 @@ static uint32_t readBank(const FlashBank bank, const uint8_t **data) {
     return size;
 }
 
-static const char *getDumpName(const FlashBank bank) {
+static const char* getDumpName(const FlashBank bank) {
     switch (bank) {
     case FlashBank_512Bank:
         return "bank0";
@@ -139,9 +139,9 @@ static const char *getDumpName(const FlashBank bank) {
     }
 }
 
-void dumpBank(void *bank) {
-    const FlashBank source = *(FlashBank *)bank;
-    const uint8_t  *data;
+void dumpBank(void* bank) {
+    const FlashBank source = *(FlashBank*)bank;
+    const uint8_t*  data;
     uint32_t        size;
 
     busyLED();
@@ -160,13 +160,13 @@ void dumpBank(void *bank) {
     }
 }
 
-void eraseBank(void *bank) {
+void eraseBank(void* bank) {
 #ifdef FLASH
-    EraseUserBank(*(FlashBank *)bank);
+    EraseUserBank(*(FlashBank*)bank);
 #endif
 }
 
-void enableNetflash(void *flashType) {
+void enableNetflash(void* flashType) {
 #ifdef FLASH
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
     printk("\n\n            Starting network interface.");
@@ -175,7 +175,7 @@ void enableNetflash(void *flashType) {
     if (eth_start()) {
         cromwellSuccess();
         debugSPIPrint(DEBUG_GENERAL_UI, "Starting network service\n");
-        startNetFlash(*(WebServerOps *)flashType);
+        startNetFlash(*(WebServerOps*)flashType);
         while (cromwellLoop()) {
             if (netflashPostProcess()) {
                 debugSPIPrint(DEBUG_GENERAL_UI, "Killing network service\n");

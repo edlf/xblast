@@ -24,7 +24,7 @@
 #include "xblastSettings.h"
 #include <stddef.h>
 
-const char *xblastcfgstrings[NBTXTPARAMS] = {
+const char* xblastcfgstrings[NBTXTPARAMS] = {
     // Contains boolean values.
     "quickboot=",
     "tsopcontrol=",
@@ -71,12 +71,12 @@ const char *xblastcfgstrings[NBTXTPARAMS] = {
     "ledcolor=",
     "lcdtype="};
 
-int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct *settingsStruct) {
+int LPCMod_ReadCFGFromHDD(_LPCmodSettings* LPCmodSettingsPtr, _settingsPtrStruct* settingsStruct) {
     FATXFILEINFO   fileinfo;
-    FATXPartition *partition;
+    FATXPartition* partition;
     int            res = false;
     int            dcluster;
-    const char    *cfgFileName = "\\XBlast\\xblast.cfg";
+    const char*    cfgFileName = "\\XBlast\\xblast.cfg";
     char           compareBuf[100]; // 100 character long seems acceptable
     uint8_t        i;
     bool           settingLoaded[NBTXTPARAMS];
@@ -86,14 +86,15 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
     uint8_t        textStringCopyLength;
 
     // Take what's already properly set and start from there.
-    if (LPCmodSettingsPtr != &LPCmodSettings) // Avoid useless and potentially hazardous memcpy!
-        memcpy((uint8_t *)LPCmodSettingsPtr, (uint8_t *)&LPCmodSettings, sizeof(_LPCmodSettings));
+    if (LPCmodSettingsPtr != &LPCmodSettings) { // Avoid useless and potentially hazardous memcpy!
+        memcpy((uint8_t*)LPCmodSettingsPtr, (uint8_t*)&LPCmodSettings, sizeof(_LPCmodSettings));
+    }
 
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
     if (partition != NULL) {
         dcluster = FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
         if ((dcluster != -1) && (dcluster != 1)) {
-            res = FATXFindFile(partition, (char *)cfgFileName, FATX_ROOT_FAT_CLUSTER, &fileinfo);
+            res = FATXFindFile(partition, (char*)cfgFileName, FATX_ROOT_FAT_CLUSTER, &fileinfo);
         }
         if (res) {
 
@@ -101,7 +102,7 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
             for (i = 0; i < NBTXTPARAMS; i++) {
                 settingLoaded[i] = false;
             }
-            if (LoadFATXFile(partition, (char *)cfgFileName, &fileinfo)) {
+            if (LoadFATXFile(partition, (char*)cfgFileName, &fileinfo)) {
                 while (stringStopPtr < fileinfo.fileSize && cromwellLoop()) {                             // We stay in file
                     while (stringStopPtr < fileinfo.fileSize && fileinfo.buffer[stringStopPtr] != '\n') { // While we don't hit a new line and still in file
                         stringStopPtr++;                                                                  // Move on to next character in file.
@@ -155,52 +156,59 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
                                 } else if (i < TEXTPARAMGROUP) { // IP string value parse
                                     assertCorrectIPString(settingsStruct->IPsettingsPtrArray[i - IPTEXTPARAMGROUP], &compareBuf[valueStartPtr]);
                                 } else if (i < SPECIALPARAMGROUP) { // Text value parse
-                                    if ((stringStopPtr - valueStartPtr) >= 20)
+                                    if ((stringStopPtr - valueStartPtr) >= 20) {
                                         textStringCopyLength = 20;
-                                    else
+                                    } else {
                                         textStringCopyLength = stringStopPtr - valueStartPtr;
+                                    }
                                     strncpy(settingsStruct->textSettingsPtrArray[i - TEXTPARAMGROUP], &compareBuf[valueStartPtr], textStringCopyLength);
                                     settingsStruct->textSettingsPtrArray[i - TEXTPARAMGROUP][20] = '\0';
                                 } else {
                                     switch (i) {
                                     case (SPECIALPARAMGROUP):
                                     case (SPECIALPARAMGROUP + 1):
-                                        if (!strcmp(&compareBuf[valueStartPtr], "BNK512"))
+                                        if (!strcmp(&compareBuf[valueStartPtr], "BNK512")) {
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = BNK512;
-                                        else if (!strcmp(&compareBuf[valueStartPtr], "BNK256"))
+                                        } else if (!strcmp(&compareBuf[valueStartPtr], "BNK256")) {
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = BNK256;
-                                        else if (!strcmp(&compareBuf[valueStartPtr], "BNKTSOPSPLIT0"))
+                                        } else if (!strcmp(&compareBuf[valueStartPtr], "BNKTSOPSPLIT0")) {
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = BNKTSOPSPLIT0;
-                                        else if (!strcmp(&compareBuf[valueStartPtr], "BNKTSOPSPLIT1"))
+                                        } else if (!strcmp(&compareBuf[valueStartPtr], "BNKTSOPSPLIT1")) {
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = BNKTSOPSPLIT1;
-                                        else if (!strcmp(&compareBuf[valueStartPtr], "BNKFULLTSOP"))
+                                        } else if (!strcmp(&compareBuf[valueStartPtr], "BNKFULLTSOP")) {
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = BNKFULLTSOP;
-                                        else if (!strcmp(&compareBuf[valueStartPtr], "BNKOS"))
+                                        } else if (!strcmp(&compareBuf[valueStartPtr], "BNKOS")) {
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = BNKOS;
-                                        else {
+                                        } else {
                                             for (int bank = 0; bank < XENIUM_BANK_COUNT; bank++) {
-                                                if (!strcmp(&compareBuf[valueStartPtr], xeniumBanks[bank].cfgName))
+                                                if (!strcmp(&compareBuf[valueStartPtr], xeniumBanks[bank].cfgName)) {
                                                     *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = xeniumBanks[bank].bank;
+                                                }
                                             }
                                         }
                                         break;
                                     case (SPECIALPARAMGROUP + 2):
-                                        if (!strncmp(&compareBuf[valueStartPtr], "Of", 2) || !strncmp(&compareBuf[valueStartPtr], "of", 2)) // LED_OFF
+                                        if (!strncmp(&compareBuf[valueStartPtr], "Of", 2) || !strncmp(&compareBuf[valueStartPtr], "of", 2)) { // LED_OFF
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = LED_OFF;
-                                        else if (!strncmp(&compareBuf[valueStartPtr], "G", 1) || !strncmp(&compareBuf[valueStartPtr], "g", 1)) // LED_GREEN
+                                        } else if (!strncmp(&compareBuf[valueStartPtr], "G", 1) || !strncmp(&compareBuf[valueStartPtr], "g", 1)) { // LED_GREEN
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = LED_GREEN;
-                                        if (!strncmp(&compareBuf[valueStartPtr], "R", 1) || !strncmp(&compareBuf[valueStartPtr], "r", 1)) // LED_RED
+                                        }
+                                        if (!strncmp(&compareBuf[valueStartPtr], "R", 1) || !strncmp(&compareBuf[valueStartPtr], "r", 1)) { // LED_RED
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = LED_RED;
-                                        if (!strncmp(&compareBuf[valueStartPtr], "Or", 2) || !strncmp(&compareBuf[valueStartPtr], "or", 2)) // LED_ORANGE
+                                        }
+                                        if (!strncmp(&compareBuf[valueStartPtr], "Or", 2) || !strncmp(&compareBuf[valueStartPtr], "or", 2)) { // LED_ORANGE
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = LED_ORANGE;
-                                        if (!strncmp(&compareBuf[valueStartPtr], "C", 1) || !strncmp(&compareBuf[valueStartPtr], "c", 1)) // LED_CYCLE
+                                        }
+                                        if (!strncmp(&compareBuf[valueStartPtr], "C", 1) || !strncmp(&compareBuf[valueStartPtr], "c", 1)) { // LED_CYCLE
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = LED_CYCLE;
+                                        }
                                         break;
                                     case (SPECIALPARAMGROUP + 3):
-                                        if (!strcmp(&compareBuf[valueStartPtr], "HD44780"))
+                                        if (!strcmp(&compareBuf[valueStartPtr], "HD44780")) {
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = LCDTYPE_HD44780;
-                                        else if (!strcmp(&compareBuf[valueStartPtr], "KS0073"))
+                                        } else if (!strcmp(&compareBuf[valueStartPtr], "KS0073")) {
                                             *settingsStruct->specialCasePtrArray[i - SPECIALPARAMGROUP] = LCDTYPE_KS0073;
+                                        }
                                         break;
                                     } // switch(i)
                                 } //! if(i < IPTEXTPARAMGROUP){
@@ -227,7 +235,7 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
 }
 
 // Text of the settings that aren't a number, as LPCMod_ReadCFGFromHDD reads it. NULL if the value has no text.
-static const char *getSpecialCaseCFGText(const int setting, const uint8_t value) {
+static const char* getSpecialCaseCFGText(const int setting, const uint8_t value) {
     switch (setting) {
     case SpecialSettingsPtrArrayIndexName_ActiveBank:
     case SpecialSettingsPtrArrayIndexName_AltBank:
@@ -278,9 +286,9 @@ static const char *getSpecialCaseCFGText(const int setting, const uint8_t value)
 // Write the current settings to xblast.cfg, in the XBlast folder of C:. Returns 0 if it worked.
 int LPCMod_SaveCFGToHDD(void) {
     _settingsPtrStruct settings;
-    FATXPartition     *partition;
+    FATXPartition*     partition;
     char               text[NBTXTPARAMS * 48]; // The longest line is 36 characters
-    char              *cursor = text;
+    char*              cursor = text;
     int                folderCluster;
     bool               written;
 
@@ -290,12 +298,12 @@ int LPCMod_SaveCFGToHDD(void) {
         if (i < IPTEXTPARAMGROUP) {
             cursor += sprintf(cursor, "%s%u\n", xblastcfgstrings[i], *settings.settingsPtrArray[i]);
         } else if (i < TEXTPARAMGROUP) {
-            const uint8_t *ip = settings.IPsettingsPtrArray[i - IPTEXTPARAMGROUP];
+            const uint8_t* ip = settings.IPsettingsPtrArray[i - IPTEXTPARAMGROUP];
             cursor += sprintf(cursor, "%s%u.%u.%u.%u\n", xblastcfgstrings[i], ip[0], ip[1], ip[2], ip[3]);
         } else if (i < SPECIALPARAMGROUP) {
             cursor += sprintf(cursor, "%s%.20s\n", xblastcfgstrings[i], settings.textSettingsPtrArray[i - TEXTPARAMGROUP]);
         } else {
-            const char *value = getSpecialCaseCFGText(i - SPECIALPARAMGROUP, *settings.specialCasePtrArray[i - SPECIALPARAMGROUP]);
+            const char* value = getSpecialCaseCFGText(i - SPECIALPARAMGROUP, *settings.specialCasePtrArray[i - SPECIALPARAMGROUP]);
             if (value != NULL) { // Loading keeps the current value of a setting that isn't in the file
                 cursor += sprintf(cursor, "%s%s\n", xblastcfgstrings[i], value);
             }
@@ -308,13 +316,13 @@ int LPCMod_SaveCFGToHDD(void) {
     }
 
     folderCluster = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
-    written       = folderCluster != -1 && FATXWriteFile(partition, folderCluster, "xblast.cfg", (uint8_t *)text, cursor - text);
+    written       = folderCluster != -1 && FATXWriteFile(partition, folderCluster, "xblast.cfg", (uint8_t*)text, cursor - text);
     CloseFATXPartition(partition);
 
     return written ? 0 : 5; // Cannot write file.
 }
 
-void setCFGFileTransferPtr(_LPCmodSettings *tempLPCmodSettings, _settingsPtrStruct *settingsStruct) {
+void setCFGFileTransferPtr(_LPCmodSettings* tempLPCmodSettings, _settingsPtrStruct* settingsStruct) {
     int i                                     = 0;
     // Boolean values
     settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.Quickboot);
@@ -363,7 +371,7 @@ void setCFGFileTransferPtr(_LPCmodSettings *tempLPCmodSettings, _settingsPtrStru
     settingsStruct->specialCasePtrArray[i++]  = &(tempLPCmodSettings->LCDsettings.lcdType);
 }
 
-void importNewSettingsFromCFGLoad(_LPCmodSettings *newSettings) {
+void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings) {
     uint8_t vgaAlreadyset = LPCmodSettings.OSsettings.enableVGA;
 
     memcpy(&LPCmodSettings, newSettings, sizeof(_LPCmodSettings));
@@ -384,7 +392,7 @@ void importNewSettingsFromCFGLoad(_LPCmodSettings *newSettings) {
 
     if (isFrostySupport()) {
         if ((vgaAlreadyset > 0) != (LPCmodSettings.OSsettings.enableVGA > 0)) {
-            BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS *)&vmode);
+            BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
         }
     } else {
         LPCmodSettings.OSsettings.enableVGA = 0;

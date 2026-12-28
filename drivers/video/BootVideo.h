@@ -15,7 +15,7 @@ typedef struct {
     // fill on entry
     int      m_nVideoModeIndex;             // fill on entry to BootVgaInitializationKernel(), eg, VIDEO_MODE_800x600
     uint32_t m_dwFrameBufferStart;          // frame buffer start address, set to zero to use default
-    uint8_t *volatile m_pbBaseAddressVideo; // base address of video, usually 0xfd000000
+    uint8_t* volatile m_pbBaseAddressVideo; // base address of video, usually 0xfd000000
     // filled on exit
     uint32_t width; // everything else filled by BootVgaInitializationKernel() on return
     uint32_t height;
@@ -41,8 +41,8 @@ extern volatile uint32_t                   VIDEO_ATTR;
 extern volatile uint32_t VIDEO_LEFT_MARGIN;
 
 // Global for convenience.
-extern uint8_t          *videosavepage;
+extern uint8_t*          videosavepage;
 
-void                     BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode);
+void                     BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode);
 
 #endif // _BootVideo_H_

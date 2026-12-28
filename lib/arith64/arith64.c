@@ -178,12 +178,13 @@ int __ctzdi2(arith64_u64 a) {
 // Calculate both the quotient and remainder of the unsigned division of a by
 // b. The return value is the quotient, and the remainder is placed in variable
 // pointed to by c (if it's not NULL).
-arith64_u64 __divmoddi4(arith64_u64 a, arith64_u64 b, arith64_u64 *c) {
+arith64_u64 __divmoddi4(arith64_u64 a, arith64_u64 b, arith64_u64* c) {
     if (b > a) // divisor > numerator?
     {
-        if (c)
+        if (c) {
             *c = a; // remainder = numerator
-        return 0;   // quotient = 0
+        }
+        return 0; // quotient = 0
     }
     if (!arith64_hi(b)) // divisor is 32-bit
     {
@@ -194,14 +195,16 @@ arith64_u64 __divmoddi4(arith64_u64 a, arith64_u64 b, arith64_u64 *c) {
         }
         if (b == 1) // divide by 1
         {
-            if (c)
+            if (c) {
                 *c = 0; // remainder = 0
-            return a;   // quotient = numerator
+            }
+            return a; // quotient = numerator
         }
         if (!arith64_hi(a)) // numerator is also 32-bit
         {
-            if (c) // use generic 32-bit operators
+            if (c) { // use generic 32-bit operators
                 *c = arith64_lo(a) % arith64_lo(b);
+            }
             return arith64_lo(a) / arith64_lo(b);
         }
     }
@@ -218,14 +221,15 @@ arith64_u64 __divmoddi4(arith64_u64 a, arith64_u64 b, arith64_u64 *c) {
         wrap = ((arith64_s64)(b - rem - 1) >> 63); // wrap = (b > rem) ? 0 : 0xffffffffffffffff (via sign extension)
         rem -= b & wrap;                           // if (wrap) rem -= b
     }
-    if (c)
-        *c = rem;                 // maybe set remainder
+    if (c) {
+        *c = rem; // maybe set remainder
+    }
     return (a << 1) | (wrap & 1); // return the quotient
 }
 
 // Return the quotient of the signed division of a by b.
 arith64_s64 __divdi3(arith64_s64 a, arith64_s64 b) {
-    arith64_u64 q = __divmoddi4(arith64_abs(a), arith64_abs(b), (void *)0);
+    arith64_u64 q = __divmoddi4(arith64_abs(a), arith64_abs(b), (void*)0);
     return arith64_neg(q, a ^ b); // negate q if a and b signs are different
 }
 
@@ -283,7 +287,7 @@ int __popcountdi2(arith64_u64 a) {
 
 // Return the quotient of the unsigned division of a by b.
 arith64_u64 __udivdi3(arith64_u64 a, arith64_u64 b) {
-    return __divmoddi4(a, b, (void *)0);
+    return __divmoddi4(a, b, (void*)0);
 }
 
 // Return the remainder of the unsigned division of a by b.
@@ -294,7 +298,7 @@ arith64_u64 __umoddi3(arith64_u64 a, arith64_u64 b) {
 }
 
 // Stolen from iPXE (GPLv2+)
-arith64_u64 __udivmoddi4(arith64_u64 num, arith64_u64 den, arith64_u64 *rem_p) {
+arith64_u64 __udivmoddi4(arith64_u64 num, arith64_u64 den, arith64_u64* rem_p) {
     arith64_u64 quot = 0, qbit = 1;
 
     if (den == 0) {
@@ -318,8 +322,9 @@ arith64_u64 __udivmoddi4(arith64_u64 num, arith64_u64 den, arith64_u64 *rem_p) {
         qbit >>= 1;
     }
 
-    if (rem_p)
+    if (rem_p) {
         *rem_p = num;
+    }
 
     return quot;
 }

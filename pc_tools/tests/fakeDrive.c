@@ -23,7 +23,7 @@ static uint8_t  data[256 * 512];
 static uint32_t dataSize, dataPosition, blockSize;
 static bool     isReceiving;
 
-static uint16_t word(const char *text, int index) {
+static uint16_t word(const char* text, int index) {
     return (text[index * 2] << 8) | text[index * 2 + 1];
 }
 
@@ -38,7 +38,7 @@ void resetDrives(void) {
     dataSize = dataPosition = 0;
 
     for (int i = 0; i < 2; i++) {
-        uint16_t *identify = drives[i].identify;
+        uint16_t* identify = drives[i].identify;
 
         drives[i].exists   = true;
         for (int j = 0; j < 10; j++) {
@@ -53,7 +53,7 @@ void resetDrives(void) {
         identify[49] = 0x0600; // LBA and IORDY
     }
 
-    uint16_t *identify       = drives[0].identify;
+    uint16_t* identify       = drives[0].identify;
     identify[1]              = 16383; // Cylinders, heads and sectors
     identify[3]              = 16;
     identify[6]              = 63;
@@ -78,7 +78,7 @@ void resetDrives(void) {
     drives[1].needsAttention = true;
 }
 
-uint8_t *getFakeSector(FakeDrive *drive, uint64_t number) {
+uint8_t* getFakeSector(FakeDrive* drive, uint64_t number) {
     for (int i = 0; i < drive->sectorCount && i < FAKE_SECTORS; i++) {
         if (drive->sectorNumbers[i] == number) {
             return drive->sectors[i];
@@ -104,12 +104,12 @@ static void startData(uint32_t size, uint32_t block, bool receive) {
     status       = STATUS_READY | STATUS_DATA;
 }
 
-static void sendIdentify(const FakeDrive *drive) {
+static void sendIdentify(const FakeDrive* drive) {
     memcpy(data, drive->identify, 512);
     startData(512, 512, false);
 }
 
-static void startSectors(FakeDrive *drive, bool is48bits, bool isWrite, uint32_t block) {
+static void startSectors(FakeDrive* drive, bool is48bits, bool isWrite, uint32_t block) {
     uint32_t count = sectorCount[0];
 
     if (is48bits) {
@@ -152,7 +152,7 @@ static void setSmartData(void) {
     data[511] = -sum;
 }
 
-static void runCommand(FakeDrive *drive) {
+static void runCommand(FakeDrive* drive) {
     const uint8_t multiple = drive->identify[59] & 0xFF;
 
     drive->lastCommand     = command;
@@ -254,7 +254,7 @@ static void runCommand(FakeDrive *drive) {
     }
 }
 
-static void runPacket(FakeDrive *drive) {
+static void runPacket(FakeDrive* drive) {
     if (data[0] == 0x03) { // REQUEST SENSE
         memset(data, 0, 18);
         data[2]               = drive->needsAttention ? 6 : 0;
@@ -281,10 +281,10 @@ static void runPacket(FakeDrive *drive) {
     lbaHigh[0] = dataSize >> 8;
 }
 
-static void runSecurity(FakeDrive *drive) {
-    uint16_t      *state   = &drive->identify[128];
+static void runSecurity(FakeDrive* drive) {
+    uint16_t*      state   = &drive->identify[128];
     const bool     master  = data[0] & 1;
-    uint8_t *const current = master ? drive->masterPassword : drive->password;
+    uint8_t* const current = master ? drive->masterPassword : drive->password;
 
     if (command == 0xF1) { // Set password
         memcpy(current, &data[2], 32);
@@ -301,7 +301,7 @@ static void runSecurity(FakeDrive *drive) {
 }
 
 // Everything, or a block, was received
-static void receiveData(FakeDrive *drive) {
+static void receiveData(FakeDrive* drive) {
     const bool isEnd = dataPosition == dataSize;
 
     busyReads        = 2;
@@ -331,7 +331,7 @@ static void receiveData(FakeDrive *drive) {
     }
 }
 
-static FakeDrive *getSelected(void) {
+static FakeDrive* getSelected(void) {
     return &drives[(device >> 4) & 1];
 }
 
@@ -384,7 +384,7 @@ uint16_t fakeInputWord(uint16_t port) {
     return value;
 }
 
-static void setTwice(uint8_t *values, uint8_t value) {
+static void setTwice(uint8_t* values, uint8_t value) {
     values[1] = values[0];
     values[0] = value;
 }

@@ -17,10 +17,10 @@
 
 // Reverting a single change is only for debug builds
 #ifdef DEV_FEATURES
-static void revertBackupEEPROMChange(void *ignored);
-static void revertBootScriptChange(void *ignored);
-static void revertEEPROMChange(void *change);
-static void revertOSChange(void *change);
+static void revertBackupEEPROMChange(void* ignored);
+static void revertBootScriptChange(void* ignored);
+static void revertEEPROMChange(void* change);
+static void revertOSChange(void* change);
 
 #define REVERT_FUNCTION(function) (function)
 #define REVERT_DATA(data)         (data)
@@ -31,9 +31,9 @@ static void revertOSChange(void *change);
 
 bool      changeReverted = false;
 
-TEXTMENU *generateMenuEntries(void) {
-    TEXTMENUITEM *itemPtr;
-    TEXTMENU     *menuPtr = newTextMenu("");
+TEXTMENU* generateMenuEntries(void) {
+    TEXTMENUITEM* itemPtr;
+    TEXTMENU*     menuPtr = newTextMenu("");
 
     cleanOSSettingsChangeListStruct(&osSettingsChangeList);
     cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
@@ -48,7 +48,7 @@ TEXTMENU *generateMenuEntries(void) {
     menuPtr->visibleCount                = 20;
     menuPtr->hideUncommittedChangesLabel = true;
 
-    for (OSSettingsChangeEntry_t *change = osSettingsChangeList.firstChangeEntry; change != NULL; change = change->nextChange) {
+    for (OSSettingsChangeEntry_t* change = osSettingsChangeList.firstChangeEntry; change != NULL; change = change->nextChange) {
         debugSPIPrint(DEBUG_GENERAL_UI, "%s%s\n", change->label, change->changeString);
         itemPtr = addMenuItem(menuPtr, "", REVERT_FUNCTION(revertOSChange), REVERT_DATA(change));
         sprintf(itemPtr->szCaption, "%s ", change->label);
@@ -65,12 +65,12 @@ TEXTMENU *generateMenuEntries(void) {
         addMenuItem(menuPtr, "Backup EEPROM modified", REVERT_FUNCTION(revertBackupEEPROMChange), NULL);
     }
 
-    for (EEPROMChangeEntry_t *change = eepromChangeList.firstChangeEntry; change != NULL; change = change->nextChange) {
+    for (EEPROMChangeEntry_t* change = eepromChangeList.firstChangeEntry; change != NULL; change = change->nextChange) {
         debugSPIPrint(DEBUG_GENERAL_UI, "%s%s\n", change->label, change->changeString);
         itemPtr = addMenuItem(menuPtr, change->label, REVERT_FUNCTION(revertEEPROMChange), REVERT_DATA(change));
         if (change->eepromModItem == EEPROMModItem_HDDKkey) {
             // Both keys on the same line are wider than a 640 pixels screen.
-            const char *newKey = strstr(change->changeString, "-> ") + 3;
+            const char* newKey = strstr(change->changeString, "-> ") + 3;
             sprintf(itemPtr->szCaption, "%s%.*s\n               ", change->label, newKey - change->changeString, change->changeString);
             strcpy(itemPtr->szParameter, newKey);
         } else {
@@ -92,8 +92,8 @@ static void refreshMenu(void) {
     breakOutOfMenu = 1;
 }
 
-static void revertOSChange(void *change) {
-    const OSSettingsChangeEntry_t *entry = change;
+static void revertOSChange(void* change) {
+    const OSSettingsChangeEntry_t* entry = change;
     char                           confirmString[120];
 
     sprintf(confirmString, "Revert change :\n%s %s", entry->label, entry->changeString);
@@ -105,7 +105,7 @@ static void revertOSChange(void *change) {
     refreshMenu();
 }
 
-static void revertBootScriptChange(void *ignored) {
+static void revertBootScriptChange(void* ignored) {
     if (ConfirmDialog("Revert change :\nBoot script in flash modified", true)) {
         return;
     }
@@ -114,7 +114,7 @@ static void revertBootScriptChange(void *ignored) {
     refreshMenu();
 }
 
-static void revertBackupEEPROMChange(void *ignored) {
+static void revertBackupEEPROMChange(void* ignored) {
     if (ConfirmDialog("Revert change :\nBackup EEPROM modified", true)) {
         return;
     }
@@ -123,8 +123,8 @@ static void revertBackupEEPROMChange(void *ignored) {
     refreshMenu();
 }
 
-static void revertEEPROMChange(void *change) {
-    const EEPROMChangeEntry_t *entry = change;
+static void revertEEPROMChange(void* change) {
+    const EEPROMChangeEntry_t* entry = change;
     char                       confirmString[120];
 
     sprintf(confirmString, "Revert change :\n%s %s", entry->label, entry->changeString);

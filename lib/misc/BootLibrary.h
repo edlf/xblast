@@ -13,6 +13,6 @@
 #include <stdint.h>
 
 void BootPciInterruptEnable(void);
-void MemoryManagementInitialization(void *pvStartAddress, uint32_t dwTotalMemoryAllocLength);
+void MemoryManagementInitialization(void* pvStartAddress, uint32_t dwTotalMemoryAllocLength);
 
 #endif /* LIB_MISC_BOOTLIBRARY_H_ */

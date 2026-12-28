@@ -40,11 +40,11 @@ typedef enum {
 
 struct xpad_info {
     xpad_type   type;
-    struct urb *urb;
+    struct urb* urb;
     uint8_t     data[XPAD_PACKET_SIZE_MAX];
 
     /* What's sent to the controller, one packet at a time. NULL if it doesn't need any. */
-    struct urb *out_urb;
+    struct urb* out_urb;
     uint8_t     out_data[XPAD_PACKET_SIZE_MAX];
     bool        is_sending;
     uint8_t     next_packet; // In xpad_start_packets
@@ -108,8 +108,8 @@ static const struct {
 static const uint8_t xpad_guide_ack[] = {GIP_ACK, GIP_FLAG_INTERNAL, 0, 9, 0x00, GIP_GUIDE_BUTTON, GIP_FLAG_INTERNAL, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 /* Copies the next start packet for this controller. Returns its length, 0 if there are no more. */
-static int           xpad_get_start_packet(struct xpad_info *xpi) {
-    const struct usb_device_descriptor *device = &xpi->urb->dev->descriptor;
+static int           xpad_get_start_packet(struct xpad_info* xpi) {
+    const struct usb_device_descriptor* device = &xpi->urb->dev->descriptor;
 
     while (xpi->next_packet < XPAD_START_PACKET_COUNT) {
         const int n = xpi->next_packet++;
@@ -133,7 +133,7 @@ static int           xpad_get_start_packet(struct xpad_info *xpi) {
 }
 
 /* Sends the next packet if there's any, unless one is still on its way */
-static void xpad_send_next(struct xpad_info *xpi) {
+static void xpad_send_next(struct xpad_info* xpi) {
     int length;
 
     if (xpi->out_urb == NULL || xpi->is_sending) {
@@ -155,8 +155,8 @@ static void xpad_send_next(struct xpad_info *xpi) {
     }
 }
 
-static void xpad_out_irq(struct urb *urb) {
-    struct xpad_info *xpi = urb->context;
+static void xpad_out_irq(struct urb* urb) {
+    struct xpad_info* xpi = urb->context;
 
     xpi->is_sending       = false;
     if (urb->status != -ENOENT && urb->status != -ESHUTDOWN) {
@@ -164,7 +164,7 @@ static void xpad_out_irq(struct urb *urb) {
     }
 }
 
-static int16_t xpad_get_short(const uint8_t *data) {
+static int16_t xpad_get_short(const uint8_t* data) {
     return (int16_t)(data[1] << 8 | data[0]);
 }
 
@@ -172,7 +172,7 @@ static uint8_t xpad_get_key(uint8_t buttons, uint8_t mask) {
     return (buttons & mask) ? 0xff : 0;
 }
 
-static void xpad_read_original(struct xpad_data *xp, const uint8_t *data) {
+static void xpad_read_original(struct xpad_data* xp, const uint8_t* data) {
     xp->stick_left_x  = xpad_get_short(&data[12]);
     xp->stick_left_y  = xpad_get_short(&data[14]);
     xp->stick_right_x = xpad_get_short(&data[16]);
@@ -191,7 +191,7 @@ static void xpad_read_original(struct xpad_data *xp, const uint8_t *data) {
 
 /* The newer ones have bumpers where the original controller has Black and White:
  * the right one is Black and the left one White, like in the games running on an Xbox 360. */
-static void xpad_read_360(struct xpad_data *xp, const uint8_t *data, int length) {
+static void xpad_read_360(struct xpad_data* xp, const uint8_t* data, int length) {
     if (length < 14 || data[0] != 0x00) {
         return; // Not about the buttons
     }
@@ -212,7 +212,7 @@ static void xpad_read_360(struct xpad_data *xp, const uint8_t *data, int length)
     xp->keys[5]       = xpad_get_key(data[3], 0x01); // left bumper
 }
 
-static void xpad_read_one(struct xpad_info *xpi, struct xpad_data *xp, const uint8_t *data, int length) {
+static void xpad_read_one(struct xpad_info* xpi, struct xpad_data* xp, const uint8_t* data, int length) {
     if (length < 4) {
         return;
     }
@@ -246,11 +246,11 @@ static void xpad_read_one(struct xpad_info *xpi, struct xpad_data *xp, const uin
 }
 
 /*------------------------------------------------------------------------*/
-static void xpad_irq(struct urb *urb) {
-    struct xpad_info *xpi = urb->context;
+static void xpad_irq(struct urb* urb) {
+    struct xpad_info* xpi = urb->context;
 
     /* All the controllers share this entry */
-    struct xpad_data *xp  = &XPAD_current;
+    struct xpad_data* xp  = &XPAD_current;
 
     switch (urb->status) {
     case 0:
@@ -279,13 +279,13 @@ static void xpad_irq(struct urb *urb) {
     usb_submit_int_urb(urb);
 }
 /*------------------------------------------------------------------------*/
-static void xpad_free(struct xpad_info *xpi) {
+static void xpad_free(struct xpad_info* xpi) {
     usb_free_urb(xpi->urb);
     usb_free_urb(xpi->out_urb);
     free(xpi);
 }
 
-static xpad_type xpad_get_type(const struct usb_device_id *id) {
+static xpad_type xpad_get_type(const struct usb_device_id* id) {
     switch (id->bInterfaceSubClass) { // 0 if it was found by its product
     case XPAD_360_SUBCLASS:
         return XPAD_360;
@@ -296,11 +296,11 @@ static xpad_type xpad_get_type(const struct usb_device_id *id) {
     }
 }
 
-static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id) {
-    struct usb_device              *udev    = interface_to_usbdev(intf);
-    struct usb_host_interface      *setting = &intf->altsetting[0];
+static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id) {
+    struct usb_device*              udev    = interface_to_usbdev(intf);
+    struct usb_host_interface*      setting = &intf->altsetting[0];
     struct usb_endpoint_descriptor *in, *out = NULL;
-    struct xpad_info               *xpi;
+    struct xpad_info*               xpi;
     const xpad_type                 type = xpad_get_type(id);
     usbprintk("entering xpad_probe\n");
 
@@ -361,8 +361,8 @@ static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id
     return 0;
 }
 /*------------------------------------------------------------------------*/
-static void xpad_disconnect(struct usb_interface *intf) {
-    struct xpad_info *xpi = usb_get_intfdata(intf);
+static void xpad_disconnect(struct usb_interface* intf) {
+    struct xpad_info* xpi = usb_get_intfdata(intf);
     /* In that order: what's received can lead to something being sent */
     usb_unlink_urb(xpi->urb);
     usb_unlink_urb(xpi->out_urb);

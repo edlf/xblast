@@ -22,13 +22,13 @@
 
 static bool bruteForceFixEEprom(void);
 
-void        displayEditEEPROMBuffer(void *ignored) {
+void        displayEditEEPROMBuffer(void* ignored) {
     int     i;
     uint8_t decryptedWholeBuffer[0x30];
     uint8_t version;
     char    serialString[13];
 
-    version = decryptEEPROMData((uint8_t *)editeeprom, decryptedWholeBuffer);
+    version = decryptEEPROMData((uint8_t*)editeeprom, decryptedWholeBuffer);
     UiHeader("Modified EEPROM buffer content");
 
     printk("\n\n           EEPROM version: %u", version);
@@ -69,22 +69,22 @@ void        displayEditEEPROMBuffer(void *ignored) {
 }
 
 
-void LastResortRecovery(void *ignored) {
+void LastResortRecovery(void* ignored) {
     if (ConfirmDialog("Overwrite EEPROM with generic image?", 1)) // First generic warning
     {
         return;
     }
 
-    const EEPROMDATA *data = getRecoveryImage();
+    const EEPROMDATA* data = getRecoveryImage();
 
-    updateEEPROMEditBufferFromInputBuffer((uint8_t *)data, sizeof(EEPROMDATA), true);
+    updateEEPROMEditBufferFromInputBuffer((uint8_t*)data, sizeof(EEPROMDATA), true);
 }
 
-void bruteForceFixDisplayresult(void *ignored) {
+void bruteForceFixDisplayresult(void* ignored) {
     uint8_t eepromVersion;
 
     UiHeader("Brute Force Fix EEPROM");
-    eepromVersion = decryptEEPROMData((uint8_t *)editeeprom, NULL);
+    eepromVersion = decryptEEPROMData((uint8_t*)editeeprom, NULL);
 
     if (eepromVersion < EEPROM_EncryptV1_0 || eepromVersion > EEPROM_EncryptV1_6) {
         if (bruteForceFixEEprom()) {
@@ -102,7 +102,7 @@ void bruteForceFixDisplayresult(void *ignored) {
 static bool bruteForceFixEEprom(void) {
     uint8_t  ver, bytepos;
     int      bytecombinations;
-    uint8_t *teeprom;
+    uint8_t* teeprom;
     teeprom = malloc(sizeof(EEPROMDATA));
 
     // Fix attempt to sucessfully decrypt 48 first bytes of EEPROM by
@@ -128,7 +128,7 @@ static bool bruteForceFixEEprom(void) {
     return false; // No Match found
 }
 
-void confirmSaveToEEPROMChip(void *ignored) {
+void confirmSaveToEEPROMChip(void* ignored) {
     if (replaceEEPROMContentFromBuffer(editeeprom)) {
         UiHeader("Operation aborted");
         printk("\n           Invalid EEPROM image data.");
@@ -137,13 +137,13 @@ void confirmSaveToEEPROMChip(void *ignored) {
     }
 }
 
-static void showNotChanged(const char *reason) {
+static void showNotChanged(const char* reason) {
     UiHeader("EEPROM buffer not changed");
     printk("\n           %s", reason);
     UIFooter();
 }
 
-static void showWrongLength(uint32_t length, const char *characters) {
+static void showWrongLength(uint32_t length, const char* characters) {
     char reason[50];
 
     sprintf(reason, "Exactly %u %s are needed.", length, characters);
@@ -160,7 +160,7 @@ static uint8_t hexDigitValue(char digit) {
 }
 
 // Returns false if nothing was changed
-static bool editHexField(uint8_t *bytes, uint32_t size) {
+static bool editHexField(uint8_t* bytes, uint32_t size) {
     char text[KEYBOARD_MAX_LENGTH + 1];
 
     for (int i = 0; i < size; i++) {
@@ -181,19 +181,19 @@ static bool editHexField(uint8_t *bytes, uint32_t size) {
     return true;
 }
 
-void editMACAddress(void *ignored) {
+void editMACAddress(void* ignored) {
     if (editHexField(editeeprom->MACAddress, sizeof(editeeprom->MACAddress))) {
         updateFactoryChecksum();
     }
 }
 
-void editOnlineKey(void *ignored) {
+void editOnlineKey(void* ignored) {
     if (editHexField(editeeprom->OnlineKey, sizeof(editeeprom->OnlineKey))) {
         updateFactoryChecksum();
     }
 }
 
-void editSerialNumber(void *ignored) {
+void editSerialNumber(void* ignored) {
     const uint32_t length = sizeof(editeeprom->SerialNumber);
     char           text[sizeof(editeeprom->SerialNumber) + 1];
 
@@ -218,9 +218,9 @@ void editSerialNumber(void *ignored) {
     updateFactoryChecksum();
 }
 
-void editHDDKey(void *ignored) {
+void editHDDKey(void* ignored) {
     uint8_t                     decrypted[0x30];
-    const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t *)editeeprom, decrypted);
+    const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t*)editeeprom, decrypted);
 
     if (version == EEPROM_EncryptInvalid) {
         showNotChanged("It can't be decrypted. Restore or fix it first.");
@@ -241,14 +241,14 @@ static bool isEEPROMSize(const uint32_t size) {
     return size == sizeof(EEPROMDATA);
 }
 
-static void useEEPROMFile(uint8_t *buffer, const uint32_t size) {
+static void useEEPROMFile(uint8_t* buffer, const uint32_t size) {
     UiHeader("Load EEPROM image from file");
     updateEEPROMEditBufferFromInputBuffer(buffer, size, true);
     free(buffer);
     UIFooter();
 }
 
-void restoreEEPROMFromFile(void *unused) {
+void restoreEEPROMFromFile(void* unused) {
     static const FileBrowserType eepromBrowser = {
         .title          = "Restore EEPROM",
         .emptyText      = "No EEPROM files or folders.",
@@ -259,7 +259,7 @@ void restoreEEPROMFromFile(void *unused) {
     browseDriveFiles(&eepromBrowser);
 }
 
-int updateEEPROMEditBufferFromInputBuffer(uint8_t *buffer, uint32_t size, bool verbose) {
+int updateEEPROMEditBufferFromInputBuffer(uint8_t* buffer, uint32_t size, bool verbose) {
     int                   res = 0;
     EEPROM_EncryptVersion newVersion, hostVersion = EEPROM_EncryptInvalid;
     uint8_t               decryptedData[0x30];
@@ -270,13 +270,13 @@ int updateEEPROMEditBufferFromInputBuffer(uint8_t *buffer, uint32_t size, bool v
     } else if (size != sizeof(EEPROMDATA)) {
         res = -3;
     } else {
-        newVersion = EepromSanityCheck((EEPROMDATA *)buffer);
+        newVersion = EepromSanityCheck((EEPROMDATA*)buffer);
         debugSPIPrint(DEBUG_GENERAL_UI, "Input EEPROM image version : %u\n", newVersion);
 
         if (newVersion >= EEPROM_EncryptV1_0 && newVersion <= EEPROM_EncryptV1_6) { // Current content in eeprom is valid.
             memcpy(&result, buffer, sizeof(EEPROMDATA));
             memset(decryptedData, 0, 0x30);
-            decryptEEPROMData((uint8_t *)&result, decryptedData);
+            decryptEEPROMData((uint8_t*)&result, decryptedData);
 
             // Prepare to encrypt for the right motherboard version
             switch (getMotherboardRevision()) {
@@ -311,11 +311,11 @@ int updateEEPROMEditBufferFromInputBuffer(uint8_t *buffer, uint32_t size, bool v
             encryptEEPROMData(decryptedData, &result, hostVersion);
 
             // Save back to EEprom
-            memcpy((uint8_t *)editeeprom, &result, sizeof(EEPROMDATA));
+            memcpy((uint8_t*)editeeprom, &result, sizeof(EEPROMDATA));
 
             // Recalculate checksums to be nice.
-            EepromCRC((uint8_t *)editeeprom->Checksum2, (uint8_t *)editeeprom->SerialNumber, 0x28);
-            EepromCRC((uint8_t *)editeeprom->Checksum3, (uint8_t *)editeeprom->TimeZoneBias, 0x5b);
+            EepromCRC((uint8_t*)editeeprom->Checksum2, (uint8_t*)editeeprom->SerialNumber, 0x28);
+            EepromCRC((uint8_t*)editeeprom->Checksum3, (uint8_t*)editeeprom->TimeZoneBias, 0x5b);
         } else // Content of new EEPROM image is not valid.
         {
             res = -1; // loaded EEPROM image is not valid

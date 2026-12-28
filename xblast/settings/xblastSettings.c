@@ -21,7 +21,7 @@
 #define DEFAULT_FANSPEED 20
 
 // Sets default values to most important settings.
-void populateSettingsStructWithDefault(_LPCmodSettings *inout) {
+void populateSettingsStructWithDefault(_LPCmodSettings* inout) {
     memset(inout, 0xFF, sizeof(_LPCmodSettings));
 
     inout->settingsVersion = CurrentSettingsVersionNumber;
@@ -112,7 +112,7 @@ static bool isBankOfThisModchip(uint8_t bank) {
     return getXeniumBank(bank) == NULL;
 }
 
-void validateBankSettings(_LPCmodSettings *settings) {
+void validateBankSettings(_LPCmodSettings* settings) {
     if (isBankOfThisModchip(settings->OSsettings.activeBank) == false) {
         settings->OSsettings.activeBank = BNKOS;
     }
@@ -121,8 +121,8 @@ void validateBankSettings(_LPCmodSettings *settings) {
     }
 }
 
-const char *LPCMod_LCDBankString(uint8_t bankID) {
-    const char *name;
+const char* LPCMod_LCDBankString(uint8_t bankID) {
+    const char* name;
 
     switch (bankID) {
     case BNK512:
@@ -146,7 +146,7 @@ const char *LPCMod_LCDBankString(uint8_t bankID) {
     return (name[0] != '\0') ? name : getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, bankID);
 }
 
-const char *getSpecialSettingString(uint8_t SpecialSettingindex, uint8_t value) {
+const char* getSpecialSettingString(uint8_t SpecialSettingindex, uint8_t value) {
     switch (SpecialSettingindex) {
     case SpecialSettingsPtrArrayIndexName_ActiveBank:
     case SpecialSettingsPtrArrayIndexName_AltBank:

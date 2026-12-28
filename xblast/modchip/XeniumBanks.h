@@ -30,7 +30,7 @@ bool        XeniumBanks_hasBIOS(FlashBank bank);
 bool        XeniumBanks_isInMenu(FlashBank bank);
 
 // The name given in PrometheOS or XeniumOS, NULL if there is none.
-const char *XeniumBanks_getName(FlashBank bank);
+const char* XeniumBanks_getName(FlashBank bank);
 
 #ifdef DEV_FEATURES
 // Why each bank is in the boot menu or not, and what is in flash now

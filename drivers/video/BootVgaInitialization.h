@@ -18,19 +18,19 @@
 #define HEAD 0x2000
 
 #define MMIO_IN8(base, offset) \
-    *(volatile uint8_t *)(((uint8_t *)(base)) + (offset))
+    *(volatile uint8_t*)(((uint8_t*)(base)) + (offset))
 #define MMIO_OUT8(base, offset, val) \
-    *(volatile uint8_t *)(((uint8_t *)(base)) + (offset)) = (val)
+    *(volatile uint8_t*)(((uint8_t*)(base)) + (offset)) = (val)
 #define MMIO_OUT32(base, offset, val) \
-    *(volatile uint32_t *)(void *)(((uint8_t *)(base)) + (offset)) = (val)
+    *(volatile uint32_t*)(void*)(((uint8_t*)(base)) + (offset)) = (val)
 
 #define MMIO_H_OUT8(base, h, offset, val)  MMIO_OUT8(base, (offset) + (h) * HEAD, val)
 #define MMIO_H_OUT32(base, h, offset, val) MMIO_OUT32(base, (offset) + (h) * HEAD, val)
 
 
 /* these assume memory-mapped I/O, and not normal I/O space */
-#define NV_WR08(p, i, d) MMIO_OUT8((volatile void *)(p), (i), (d))
-#define NV_RD08(p, i)    MMIO_IN8((volatile void *)(p), (i))
+#define NV_WR08(p, i, d) MMIO_OUT8((volatile void*)(p), (i), (d))
+#define NV_RD08(p, i)    MMIO_IN8((volatile void*)(p), (i))
 
 #define VGA_WR08(p, i, d) NV_WR08(p, i, d)
 #define VGA_RD08(p, i)    NV_RD08(p, i)
@@ -43,24 +43,24 @@ typedef struct _riva_hw_inst {
     /*
      * Non-FIFO registers.
      */
-    volatile uint8_t *PCRTC;
-    volatile uint8_t *PRAMDAC;
-    volatile uint8_t *PMC;
+    volatile uint8_t* PCRTC;
+    volatile uint8_t* PRAMDAC;
+    volatile uint8_t* PMC;
 
-    volatile uint8_t *PCIO;
-    volatile uint8_t *PVIO;
+    volatile uint8_t* PCIO;
+    volatile uint8_t* PVIO;
 } RIVA_HW_INST;
 
 // function prototypes, not to be called from outside BootVgaInitialization
-static void        mapNvMem(RIVA_HW_INST *riva, uint8_t *IOAddress);
-static void        NVDisablePalette(RIVA_HW_INST *riva, int head);
-static void        NVWriteSeq(RIVA_HW_INST *riva, uint8_t index, uint8_t value);
-static void        NVWriteGr(RIVA_HW_INST *riva, uint8_t index, uint8_t value);
-static void        NVInitGrSeq(RIVA_HW_INST *riva);
-static void        NVInitAttr(RIVA_HW_INST *riva, int head);
-static inline void unlockCrtNv(RIVA_HW_INST *riva, int head);
-static void        writeCrtNv(RIVA_HW_INST *riva, int head, int reg, uint8_t val);
-static void        NVVertIntrEnabled(RIVA_HW_INST *riva, int head);
-static void        NVSetFBStart(RIVA_HW_INST *riva, int head, uint32_t dwFBStart);
+static void        mapNvMem(RIVA_HW_INST* riva, uint8_t* IOAddress);
+static void        NVDisablePalette(RIVA_HW_INST* riva, int head);
+static void        NVWriteSeq(RIVA_HW_INST* riva, uint8_t index, uint8_t value);
+static void        NVWriteGr(RIVA_HW_INST* riva, uint8_t index, uint8_t value);
+static void        NVInitGrSeq(RIVA_HW_INST* riva);
+static void        NVInitAttr(RIVA_HW_INST* riva, int head);
+static inline void unlockCrtNv(RIVA_HW_INST* riva, int head);
+static void        writeCrtNv(RIVA_HW_INST* riva, int head, int reg, uint8_t val);
+static void        NVVertIntrEnabled(RIVA_HW_INST* riva, int head);
+static void        NVSetFBStart(RIVA_HW_INST* riva, int head, uint32_t dwFBStart);
 
 #endif

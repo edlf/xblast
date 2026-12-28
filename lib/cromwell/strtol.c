@@ -80,10 +80,10 @@
  * Ignores `locale' stuff.  Assumes that the upper and lower case
  * alphabets and digits are each contiguous.
  */
-long strtol(const char  *nptr,
-            char       **endptr,
+long strtol(const char*  nptr,
+            char**       endptr,
             register int base) {
-    register const char   *s = nptr;
+    register const char*   s = nptr;
     register unsigned long acc;
     register int           c;
     register unsigned long cutoff;
@@ -100,8 +100,9 @@ long strtol(const char  *nptr,
     if (c == '-') {
         neg = 1;
         c   = *s++;
-    } else if (c == '+')
+    } else if (c == '+') {
         c = *s++;
+    }
     if ((base == 0 || base == 16) &&
         c == '0' && (*s == 'x' || *s == 'X')) {
         c = s[1];
@@ -113,8 +114,9 @@ long strtol(const char  *nptr,
         s += 2;
         base = 2;
     }
-    if (base == 0)
+    if (base == 0) {
         base = c == '0' ? 8 : 10;
+    }
 
     /*
      * Compute the cutoff value between legal numbers and illegal
@@ -137,17 +139,19 @@ long strtol(const char  *nptr,
     cutlim = cutoff % (unsigned long)base;
     cutoff /= (unsigned long)base;
     for (acc = 0, any = 0;; c = *s++) {
-        if (isdigit(c))
+        if (isdigit(c)) {
             c -= '0';
-        else if (isalpha(c))
+        } else if (isalpha(c)) {
             c -= isupper(c) ? 'A' - 10 : 'a' - 10;
-        else
+        } else {
             break;
-        if (c >= base)
+        }
+        if (c >= base) {
             break;
-        if ((any < 0) || (acc > cutoff) || ((acc == cutoff) && (c > cutlim)))
+        }
+        if ((any < 0) || (acc > cutoff) || ((acc == cutoff) && (c > cutlim))) {
             any = -1;
-        else {
+        } else {
             any = 1;
             acc *= base;
             acc += c;
@@ -156,10 +160,12 @@ long strtol(const char  *nptr,
     if (any < 0) {
         acc = neg ? LONG_MIN : LONG_MAX;
         //		errno = ERANGE;
-    } else if (neg)
+    } else if (neg) {
         acc = -acc;
-    if (endptr != 0)
-        *endptr = (char *)(any ? s - 1 : nptr);
+    }
+    if (endptr != 0) {
+        *endptr = (char*)(any ? s - 1 : nptr);
+    }
     return (acc);
 }
 
@@ -170,10 +176,10 @@ long strtol(const char  *nptr,
  * alphabets and digits are each contiguous.
  */
 unsigned long
-strtoul(const char  *nptr,
-        char       **endptr,
+strtoul(const char*  nptr,
+        char**       endptr,
         register int base) {
-    register const char   *s = nptr;
+    register const char*   s = nptr;
     register unsigned long acc;
     register int           c;
     register unsigned long cutoff;
@@ -188,8 +194,9 @@ strtoul(const char  *nptr,
     if (c == '-') {
         neg = 1;
         c   = *s++;
-    } else if (c == '+')
+    } else if (c == '+') {
         c = *s++;
+    }
     if ((base == 0 || base == 16) &&
         c == '0' && (*s == 'x' || *s == 'X')) {
         c = s[1];
@@ -201,22 +208,25 @@ strtoul(const char  *nptr,
         s += 2;
         base = 2;
     }
-    if (base == 0)
+    if (base == 0) {
         base = c == '0' ? 8 : 10;
+    }
     cutoff = (unsigned long)ULONG_MAX / (unsigned long)base;
     cutlim = (unsigned long)ULONG_MAX % (unsigned long)base;
     for (acc = 0, any = 0;; c = *s++) {
-        if (isdigit(c))
+        if (isdigit(c)) {
             c -= '0';
-        else if (isalpha(c))
+        } else if (isalpha(c)) {
             c -= isupper(c) ? 'A' - 10 : 'a' - 10;
-        else
+        } else {
             break;
-        if (c >= base)
+        }
+        if (c >= base) {
             break;
-        if (any < 0 || acc > cutoff || (acc == cutoff && c > cutlim))
+        }
+        if (any < 0 || acc > cutoff || (acc == cutoff && c > cutlim)) {
             any = -1;
-        else {
+        } else {
             any = 1;
             acc *= base;
             acc += c;
@@ -225,10 +235,12 @@ strtoul(const char  *nptr,
     if (any < 0) {
         acc = ULONG_MAX;
         //		errno = ERANGE;
-    } else if (neg)
+    } else if (neg) {
         acc = -acc;
-    if (endptr != 0)
-        *endptr = (char *)(any ? s - 1 : nptr);
+    }
+    if (endptr != 0) {
+        *endptr = (char*)(any ? s - 1 : nptr);
+    }
 
     return (acc);
 }

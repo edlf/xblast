@@ -13,8 +13,8 @@
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 
-TEXTMENU *DeveloperMenuInit(void) {
-    TEXTMENU *menuPtr = newTextMenu("Developer tools");
+TEXTMENU* DeveloperMenuInit(void) {
+    TEXTMENU* menuPtr = newTextMenu("Developer tools");
 
     addMenuItem(menuPtr, "Write LPC I/O", LPCIOWrite, NULL);
     addMenuItem(menuPtr, "Read LPC I/O", LPCIORead, NULL);

@@ -10,11 +10,11 @@
 #define USB_ALTSETTINGALLOC 4
 #define USB_MAXINTERFACES   32
 
-static int usb_parse_endpoint(struct usb_host_endpoint *endpoint, uint8_t *buffer, int size) {
-    struct usb_descriptor_header *header;
+static int usb_parse_endpoint(struct usb_host_endpoint* endpoint, uint8_t* buffer, int size) {
+    struct usb_descriptor_header* header;
     int                           parsed = 0, numskipped;
 
-    header                               = (struct usb_descriptor_header *)buffer;
+    header                               = (struct usb_descriptor_header*)buffer;
 
     /* Everything should be fine being passed into here, but we sanity */
     /*  check JIC */
@@ -34,10 +34,11 @@ static int usb_parse_endpoint(struct usb_host_endpoint *endpoint, uint8_t *buffe
         return parsed;
     }
 
-    if (header->bLength == USB_DT_ENDPOINT_AUDIO_SIZE)
+    if (header->bLength == USB_DT_ENDPOINT_AUDIO_SIZE) {
         memcpy(&endpoint->desc, buffer, USB_DT_ENDPOINT_AUDIO_SIZE);
-    else
+    } else {
         memcpy(&endpoint->desc, buffer, USB_DT_ENDPOINT_SIZE);
+    }
 
 
     buffer += header->bLength;
@@ -48,7 +49,7 @@ static int usb_parse_endpoint(struct usb_host_endpoint *endpoint, uint8_t *buffe
     /*  descriptors */
     numskipped = 0;
     while (size >= sizeof(struct usb_descriptor_header)) {
-        header = (struct usb_descriptor_header *)buffer;
+        header = (struct usb_descriptor_header*)buffer;
 
         if ((header->bLength > size) || (header->bLength < 2)) {
             usbprintk("invalid descriptor length of %d\n", header->bLength);
@@ -59,8 +60,9 @@ static int usb_parse_endpoint(struct usb_host_endpoint *endpoint, uint8_t *buffe
         if ((header->bDescriptorType == USB_DT_ENDPOINT) ||
             (header->bDescriptorType == USB_DT_INTERFACE) ||
             (header->bDescriptorType == USB_DT_CONFIG) ||
-            (header->bDescriptorType == USB_DT_DEVICE))
+            (header->bDescriptorType == USB_DT_DEVICE)) {
             break;
+        }
 
         usbprintk("skipping descriptor 0x%X\n",
                   header->bDescriptorType);
@@ -70,17 +72,18 @@ static int usb_parse_endpoint(struct usb_host_endpoint *endpoint, uint8_t *buffe
         size -= header->bLength;
         parsed += header->bLength;
     }
-    if (numskipped)
+    if (numskipped) {
         usbprintk("skipped %d class/vendor specific endpoint descriptors\n", numskipped);
+    }
 
     return parsed;
 }
 
-static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer, int size) {
+static int usb_parse_interface(struct usb_interface* interface, uint8_t* buffer, int size) {
     int                           i, numskipped, retval, parsed = 0;
     int                           max_altsetting = USB_ALTSETTINGALLOC; /* There is room for */
-    struct usb_descriptor_header *header;
-    struct usb_host_interface    *ifp;
+    struct usb_descriptor_header* header;
+    struct usb_host_interface*    ifp;
 
     interface->num_altsetting = 0;
 
@@ -95,9 +98,9 @@ static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer,
     memset(interface->altsetting, 0, sizeof(*interface->altsetting) * max_altsetting);
 
     while (size > 0) {
-        struct usb_interface_descriptor *d;
+        struct usb_interface_descriptor* d;
 
-        header = (struct usb_descriptor_header *)buffer;
+        header = (struct usb_descriptor_header*)buffer;
         if (size < USB_DT_INTERFACE_SIZE ||
             header->bLength < USB_DT_INTERFACE_SIZE || header->bLength > size) {
             usbprintk("invalid interface descriptor\n");
@@ -105,7 +108,7 @@ static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer,
         }
 
         if (interface->num_altsetting >= max_altsetting) {
-            struct usb_host_interface *ptr;
+            struct usb_host_interface* ptr;
             int                        oldmas;
 
             oldmas = max_altsetting;
@@ -141,7 +144,7 @@ static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer,
 
         /* Skip over any interface, class or vendor descriptors */
         while (size >= sizeof(struct usb_descriptor_header)) {
-            header = (struct usb_descriptor_header *)buffer;
+            header = (struct usb_descriptor_header*)buffer;
 
             if ((header->bLength > size) || (header->bLength < 2)) {
                 usbprintk("invalid descriptor length of %d\n", header->bLength);
@@ -152,8 +155,9 @@ static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer,
             if ((header->bDescriptorType == USB_DT_INTERFACE) ||
                 (header->bDescriptorType == USB_DT_ENDPOINT) ||
                 (header->bDescriptorType == USB_DT_CONFIG) ||
-                (header->bDescriptorType == USB_DT_DEVICE))
+                (header->bDescriptorType == USB_DT_DEVICE)) {
                 break;
+            }
 
             numskipped++;
 
@@ -162,11 +166,12 @@ static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer,
             size -= header->bLength;
         }
 
-        if (numskipped)
+        if (numskipped) {
             usbprintk("skipped %d class/vendor specific interface descriptors\n", numskipped);
+        }
 
         /* Did we hit an unexpected descriptor? */
-        header = (struct usb_descriptor_header *)buffer;
+        header = (struct usb_descriptor_header*)buffer;
         if ((size >= sizeof(struct usb_descriptor_header)) &&
             ((header->bDescriptorType == USB_DT_CONFIG) ||
              (header->bDescriptorType == USB_DT_DEVICE))) {
@@ -179,7 +184,7 @@ static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer,
             return -1;
         }
 
-        ifp->endpoint = (struct usb_host_endpoint *)
+        ifp->endpoint = (struct usb_host_endpoint*)
             malloc(ifp->desc.bNumEndpoints *
                    sizeof(struct usb_host_endpoint));
         if (!ifp->endpoint) {
@@ -190,7 +195,7 @@ static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer,
         memset(ifp->endpoint, 0, ifp->desc.bNumEndpoints * sizeof(struct usb_host_endpoint));
 
         for (i = 0; i < ifp->desc.bNumEndpoints; i++) {
-            header = (struct usb_descriptor_header *)buffer;
+            header = (struct usb_descriptor_header*)buffer;
 
             /* Fewer endpoints than announced. An empty entry would be taken
              * for endpoint 0 and break the control transfers. */
@@ -202,8 +207,9 @@ static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer,
             }
 
             retval = usb_parse_endpoint(ifp->endpoint + i, buffer, size);
-            if (retval < 0)
+            if (retval < 0) {
                 return retval;
+            }
 
             buffer += retval;
             parsed += retval;
@@ -211,18 +217,19 @@ static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer,
         }
 
         /* We check to see if it's an alternate to this one */
-        d = (struct usb_interface_descriptor *)buffer;
-        if (size < USB_DT_INTERFACE_SIZE || d->bDescriptorType != USB_DT_INTERFACE || !d->bAlternateSetting)
+        d = (struct usb_interface_descriptor*)buffer;
+        if (size < USB_DT_INTERFACE_SIZE || d->bDescriptorType != USB_DT_INTERFACE || !d->bAlternateSetting) {
             return parsed;
+        }
     }
 
     return parsed;
 }
 
 /* The size is the one of the buffer. The total length in it could be another one than when it was allocated. */
-static int usb_parse_configuration(struct usb_host_config *config, uint8_t *buffer, int size) {
+static int usb_parse_configuration(struct usb_host_config* config, uint8_t* buffer, int size) {
     int                           i, retval;
-    struct usb_descriptor_header *header;
+    struct usb_descriptor_header* header;
 
     if (size < USB_DT_CONFIG_SIZE) {
         usbprintk("config descriptor too short\n");
@@ -240,7 +247,7 @@ static int usb_parse_configuration(struct usb_host_config *config, uint8_t *buff
         return -1;
     }
 
-    config->interface = (struct usb_interface *)
+    config->interface = (struct usb_interface*)
         malloc(config->desc.bNumInterfaces *
                sizeof(struct usb_interface));
     usbprintk("malloc IF %p, numif %i\n", config->interface, config->desc.bNumInterfaces);
@@ -262,7 +269,7 @@ static int usb_parse_configuration(struct usb_host_config *config, uint8_t *buff
         /*  Specific descriptors */
         numskipped = 0;
         while (size >= sizeof(struct usb_descriptor_header)) {
-            header = (struct usb_descriptor_header *)buffer;
+            header = (struct usb_descriptor_header*)buffer;
 
             if ((header->bLength > size) || (header->bLength < 2)) {
                 usbprintk("invalid descriptor length of %d\n", header->bLength);
@@ -273,8 +280,9 @@ static int usb_parse_configuration(struct usb_host_config *config, uint8_t *buff
             if ((header->bDescriptorType == USB_DT_ENDPOINT) ||
                 (header->bDescriptorType == USB_DT_INTERFACE) ||
                 (header->bDescriptorType == USB_DT_CONFIG) ||
-                (header->bDescriptorType == USB_DT_DEVICE))
+                (header->bDescriptorType == USB_DT_DEVICE)) {
                 break;
+            }
 
             usbprintk("skipping descriptor 0x%X\n", header->bDescriptorType);
             numskipped++;
@@ -282,12 +290,14 @@ static int usb_parse_configuration(struct usb_host_config *config, uint8_t *buff
             buffer += header->bLength;
             size -= header->bLength;
         }
-        if (numskipped)
+        if (numskipped) {
             usbprintk("skipped %d class/vendor specific endpoint descriptors\n", numskipped);
+        }
 
         retval = usb_parse_interface(config->interface + i, buffer, size);
-        if (retval < 0)
+        if (retval < 0) {
             return retval;
+        }
 
         buffer += retval;
         size -= retval;
@@ -297,31 +307,35 @@ static int usb_parse_configuration(struct usb_host_config *config, uint8_t *buff
 }
 
 // used when the device is freed
-void usb_destroy_configuration(struct usb_device *dev) {
+void usb_destroy_configuration(struct usb_device* dev) {
     int c, i, j;
 
-    if (!dev->config)
+    if (!dev->config) {
         return;
+    }
 
     for (c = 0; c < dev->descriptor.bNumConfigurations; c++) {
-        struct usb_host_config *cf = &dev->config[c];
+        struct usb_host_config* cf = &dev->config[c];
 
-        if (!cf->interface)
+        if (!cf->interface) {
             break;
+        }
 
         for (i = 0; i < cf->desc.bNumInterfaces; i++) {
-            struct usb_interface *ifp =
+            struct usb_interface* ifp =
                 &cf->interface[i];
 
-            if (!ifp->altsetting)
+            if (!ifp->altsetting) {
                 break;
+            }
 
             for (j = 0; j < ifp->num_altsetting; j++) {
-                struct usb_host_interface *as =
+                struct usb_host_interface* as =
                     &ifp->altsetting[j];
 
-                if (!as->endpoint)
+                if (!as->endpoint) {
                     break;
+                }
 
                 free(as->endpoint);
             }
@@ -335,12 +349,12 @@ void usb_destroy_configuration(struct usb_device *dev) {
 
 
 // used by usb_new_device()
-int usb_get_configuration(struct usb_device *dev) {
+int usb_get_configuration(struct usb_device* dev) {
     int                           result;
     uint32_t                      cfgno, length;
-    uint8_t                      *buffer;
-    uint8_t                      *bigbuffer;
-    struct usb_config_descriptor *desc;
+    uint8_t*                      buffer;
+    uint8_t*                      bigbuffer;
+    struct usb_config_descriptor* desc;
 
     if (dev->descriptor.bNumConfigurations > USB_MAXCONFIG) {
         usbprintk("too many configurations\n");
@@ -352,7 +366,7 @@ int usb_get_configuration(struct usb_device *dev) {
         return -EINVAL;
     }
 
-    dev->config = (struct usb_host_config *)
+    dev->config = (struct usb_host_config*)
         malloc(dev->descriptor.bNumConfigurations *
                sizeof(struct usb_host_config));
     if (!dev->config) {
@@ -366,16 +380,16 @@ int usb_get_configuration(struct usb_device *dev) {
         usbprintk("unable to allocate memory for configuration descriptors\n");
         return -ENOMEM;
     }
-    desc = (struct usb_config_descriptor *)buffer;
+    desc = (struct usb_config_descriptor*)buffer;
 
     for (cfgno = 0; cfgno < dev->descriptor.bNumConfigurations; cfgno++) {
         /* We grab the first 8 bytes so we know how long the whole */
         /*  configuration is */
         result = usb_get_descriptor(dev, USB_DT_CONFIG, cfgno, buffer, 8);
         if (result < 8) {
-            if (result < 0)
+            if (result < 0) {
                 usbprintk("unable to get descriptor\n");
-            else {
+            } else {
                 usbprintk("config descriptor too short (expected %i, got %i)\n", 8, result);
                 result = -EINVAL;
             }
@@ -409,9 +423,9 @@ int usb_get_configuration(struct usb_device *dev) {
 
         result = usb_parse_configuration(&dev->config[cfgno], bigbuffer, length);
         free(bigbuffer);
-        if (result > 0)
+        if (result > 0) {
             usbprintk("descriptor data left\n");
-        else if (result < 0) {
+        } else if (result < 0) {
             result = -EINVAL;
             goto err;
         }

@@ -21,9 +21,9 @@
 
 #define SCRIPT_FILE_MAX_SIZE (64 * 1024) // Bigger files are not scripts, don't list them
 
-bool loadScriptFromHDD(char *filename, FATXFILEINFO *fileinfo) {
+bool loadScriptFromHDD(char* filename, FATXFILEINFO* fileinfo) {
     int            res;
-    FATXPartition *partition;
+    FATXPartition* partition;
 
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
 
@@ -46,7 +46,7 @@ bool hasBankScript(void) {
     char           filename[] = "\\XBlast\\scripts\\bank.script"; // Changed by FATXFindFile()
     bool           isFound;
     FATXFILEINFO   fileinfo;
-    FATXPartition *partition;
+    FATXPartition* partition;
 
     if (tsaHarddiskInfo[0].m_fDriveExists == 0 || tsaHarddiskInfo[0].m_fAtapi) {
         return false;
@@ -65,7 +65,7 @@ static bool isScriptSize(const uint32_t size) {
     return size > 0 && size <= SCRIPT_FILE_MAX_SIZE;
 }
 
-static void runScriptFile(uint8_t *buffer, uint32_t size) {
+static void runScriptFile(uint8_t* buffer, uint32_t size) {
     size = trimScript(&buffer, size);
 
     if (size > 0) {
@@ -80,7 +80,7 @@ static void runScriptFile(uint8_t *buffer, uint32_t size) {
     UIFooter();
 }
 
-static void saveScriptFile(uint8_t *buffer, uint32_t size) {
+static void saveScriptFile(uint8_t* buffer, uint32_t size) {
     size = trimScript(&buffer, size);
 
     if (size == 0) {
@@ -103,7 +103,7 @@ static void saveScriptFile(uint8_t *buffer, uint32_t size) {
     UIFooter();
 }
 
-void runScriptFromHDD(void *ignored) {
+void runScriptFromHDD(void* ignored) {
     static const FileBrowserType runBrowser = {
         .title          = "Run script",
         .emptyText      = "No scripts or folders.",
@@ -114,7 +114,7 @@ void runScriptFromHDD(void *ignored) {
     browseDriveFiles(&runBrowser);
 }
 
-void saveScriptToFlash(void *ignored) {
+void saveScriptToFlash(void* ignored) {
     static const FileBrowserType saveBrowser = {
         .title          = "Save script to flash",
         .emptyText      = "No scripts or folders.",
@@ -130,7 +130,7 @@ void saveScriptToFlash(void *ignored) {
     }
 }
 
-void loadScriptFromFlash(void *ignored) {
+void loadScriptFromFlash(void* ignored) {
     if (LPCmodSettings.flashScript.scriptSize > 0) {
         UiHeader("Running script...");
         printk("\n           Press both triggers, Start and White buttons\n           at the same time to force quit.");
@@ -145,7 +145,7 @@ void loadScriptFromFlash(void *ignored) {
     return;
 }
 
-void toggleRunBootScript(void *itemStr) {
+void toggleRunBootScript(void* itemStr) {
 
     if (LPCmodSettings.OSsettings.runBootScript) {
         LPCmodSettings.OSsettings.runBootScript = 0;
@@ -162,7 +162,7 @@ void toggleRunBootScript(void *itemStr) {
     setMenuToggleText(itemStr, LPCmodSettings.OSsettings.runBootScript);
 }
 
-void toggleRunBankScript(void *itemStr) {
+void toggleRunBankScript(void* itemStr) {
     FATXFILEINFO fileinfo;
 
     if (LPCmodSettings.OSsettings.runBankScript) {
@@ -181,7 +181,7 @@ void toggleRunBankScript(void *itemStr) {
     setMenuToggleText(itemStr, LPCmodSettings.OSsettings.runBankScript);
 }
 
-void deleteFlashScriptFromFlash(void *ignored) {
+void deleteFlashScriptFromFlash(void* ignored) {
     LPCmodSettings.flashScript.scriptSize = 0;
     UiHeader("Boot script deleted from flash.");
     UIFooter();

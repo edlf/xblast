@@ -11,20 +11,20 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-void displayEditEEPROMBuffer(void *ignored);
+void displayEditEEPROMBuffer(void* ignored);
 
-void LastResortRecovery(void *ignored);
+void LastResortRecovery(void* ignored);
 
-void bruteForceFixDisplayresult(void *ignored);
+void bruteForceFixDisplayresult(void* ignored);
 
-void confirmSaveToEEPROMChip(void *ignored);
-void editSerialNumber(void *ignored);
-void editMACAddress(void *ignored);
-void editHDDKey(void *ignored);
-void editOnlineKey(void *ignored);
+void confirmSaveToEEPROMChip(void* ignored);
+void editSerialNumber(void* ignored);
+void editMACAddress(void* ignored);
+void editHDDKey(void* ignored);
+void editOnlineKey(void* ignored);
 
-void restoreEEPROMFromFile(void *unused);
+void restoreEEPROMFromFile(void* unused);
 
-int  updateEEPROMEditBufferFromInputBuffer(uint8_t *buffer, uint32_t size, bool verbose);
+int  updateEEPROMEditBufferFromInputBuffer(uint8_t* buffer, uint32_t size, bool verbose);
 
 #endif

@@ -18,8 +18,8 @@
 
 #define YELLOW 0xffffef37
 
-static const char *presses;
-static const char *typedKeys;    // On a USB keyboard, before the presses
+static const char* presses;
+static const char* typedKeys;    // On a USB keyboard, before the presses
 static int         pressed;      // Button of this poll, or -1
 static int         pressedState; // The same for Start and Back
 static int         searchedKeys;
@@ -28,7 +28,7 @@ static char        selectedKey;
 static char        lcdText[32];
 static _xLCD       keyboardLCD;
 
-static int         printKeyboard(const char *format, ...) {
+static int         printKeyboard(const char* format, ...) {
     char    text[256];
     va_list args;
 
@@ -41,7 +41,7 @@ static int         printKeyboard(const char *format, ...) {
     return 0;
 }
 
-static void printLCD(uint8_t line, bool centered, const char *text) {
+static void printLCD(uint8_t line, bool centered, const char* text) {
     if (line == 2) {
         strcpy(lcdText, text);
     }
@@ -116,7 +116,7 @@ static int isStatePressed(uint8_t state) {
 
 static bool wasAccepted;
 
-static bool typingGives(uint8_t kbType, const char *before, uint8_t maxLength, const char *typed, const char *keys, const char *after) {
+static bool typingGives(uint8_t kbType, const char* before, uint8_t maxLength, const char* typed, const char* keys, const char* after) {
     char text[KEYBOARD_MAX_LENGTH + 1];
 
     strcpy(text, before);
@@ -133,7 +133,7 @@ static bool typingGives(uint8_t kbType, const char *before, uint8_t maxLength, c
     return true;
 }
 
-static bool gives(uint8_t kbType, const char *before, uint8_t maxLength, const char *keys, const char *after) {
+static bool gives(uint8_t kbType, const char* before, uint8_t maxLength, const char* keys, const char* after) {
     return typingGives(kbType, before, maxLength, "", keys, after);
 }
 

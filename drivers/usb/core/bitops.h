@@ -9,15 +9,15 @@
  * bit 0 is the LSB of addr; bit 32 is the LSB of (addr+1).
  */
 
-#define ADDR (*(volatile int32_t *)addr)
+#define ADDR (*(volatile int32_t*)addr)
 
-static __inline__ void set_bit(int nr, volatile void *addr) {
+static __inline__ void set_bit(int nr, volatile void* addr) {
     __asm__ __volatile__("btsl %1,%0"
                          : "=m"(ADDR)
                          : "Ir"(nr));
 }
 
-static __inline__ void clear_bit(int nr, volatile void *addr) {
+static __inline__ void clear_bit(int nr, volatile void* addr) {
     __asm__ __volatile__("btrl %1,%0"
                          : "=m"(ADDR)
                          : "Ir"(nr));
@@ -31,12 +31,13 @@ static __inline__ void clear_bit(int nr, volatile void *addr) {
  * Returns the bit-number of the first zero bit, not the number of the byte
  * containing a bit.
  */
-static __inline__ int find_first_zero_bit(void *addr, uint32_t size) {
+static __inline__ int find_first_zero_bit(void* addr, uint32_t size) {
     int d0, d1, d2;
     int res;
 
-    if (!size)
+    if (!size) {
         return 0;
+    }
     /* This looks at memory. Mark it volatile to tell gcc not to move it around */
     __asm__ __volatile__(
         "movl $-1,%%eax\n\t"
@@ -60,8 +61,8 @@ static __inline__ int find_first_zero_bit(void *addr, uint32_t size) {
  * @offset: The bitnumber to start searching at
  * @size: The maximum size to search
  */
-static __inline__ int find_next_zero_bit(void *addr, int size, int offset) {
-    uint32_t *p   = ((uint32_t *)addr) + (offset >> 5);
+static __inline__ int find_next_zero_bit(void* addr, int size, int offset) {
+    uint32_t* p   = ((uint32_t*)addr) + (offset >> 5);
     int       set = 0, bit = offset & 31, res;
 
     if (bit) {
@@ -74,15 +75,16 @@ static __inline__ int find_next_zero_bit(void *addr, int size, int offset) {
                 "1:"
                 : "=r"(set)
                 : "r"(~(*p >> bit)));
-        if (set < (32 - bit))
+        if (set < (32 - bit)) {
             return set + offset;
+        }
         set = 32 - bit;
         p++;
     }
     /*
      * No zero yet, search remaining full bytes for a zero
      */
-    res = find_first_zero_bit(p, size - 32 * (p - (uint32_t *)addr));
+    res = find_first_zero_bit(p, size - 32 * (p - (uint32_t*)addr));
     return (offset + set + res);
 }
 

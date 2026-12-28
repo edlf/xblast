@@ -22,7 +22,7 @@ bool        UsbStorageIsAttached(uint32_t drive);
 
 /* What the drive calls itself, to be shown to the user. Known as soon as it's
  * plugged in. Empty if there's nothing, and only valid until it's unplugged. */
-const char *UsbStorageGetName(uint32_t drive);
+const char* UsbStorageGetName(uint32_t drive);
 
 /*
  * The functions below wait for the drive and must be called from the main loop.
@@ -38,12 +38,12 @@ const char *UsbStorageGetName(uint32_t drive);
  */
 
 /* Needed before reading or writing, and again after the drive was unplugged. */
-int         UsbStorageOpen(uint32_t drive, USB_STORAGE_INFO *info);
-int         UsbStorageRead(uint32_t drive, uint64_t sector, uint32_t count, void *buffer);
-int         UsbStorageWrite(uint32_t drive, uint64_t sector, uint32_t count, const void *buffer);
+int         UsbStorageOpen(uint32_t drive, USB_STORAGE_INFO* info);
+int         UsbStorageRead(uint32_t drive, uint64_t sector, uint32_t count, void* buffer);
+int         UsbStorageWrite(uint32_t drive, uint64_t sector, uint32_t count, const void* buffer);
 /* Any part of the drive, in bytes. For what doesn't care about the size of the sectors. */
-int         UsbStorageReadBytes(uint32_t drive, uint64_t offset, uint32_t length, void *buffer);
-int         UsbStorageWriteBytes(uint32_t drive, uint64_t offset, uint32_t length, const void *buffer);
+int         UsbStorageReadBytes(uint32_t drive, uint64_t offset, uint32_t length, void* buffer);
+int         UsbStorageWriteBytes(uint32_t drive, uint64_t offset, uint32_t length, const void* buffer);
 /* Call it after the last write. Drives are allowed to keep data in a cache. */
 int         UsbStorageFlush(uint32_t drive);
 

@@ -87,27 +87,27 @@ static uint8_t getNextBank(uint8_t bank) {
     }
 }
 
-void decrementActiveBank(void *itemStr) {
+void decrementActiveBank(void* itemStr) {
     LPCmodSettings.OSsettings.activeBank = getPreviousBank(LPCmodSettings.OSsettings.activeBank);
     strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
 }
 
-void incrementActiveBank(void *itemStr) {
+void incrementActiveBank(void* itemStr) {
     LPCmodSettings.OSsettings.activeBank = getNextBank(LPCmodSettings.OSsettings.activeBank);
     strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
 }
 
-void decrementAltBank(void *itemStr) {
+void decrementAltBank(void* itemStr) {
     LPCmodSettings.OSsettings.altBank = getPreviousBank(LPCmodSettings.OSsettings.altBank);
     strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
 }
 
-void incrementAltBank(void *itemStr) {
+void incrementAltBank(void* itemStr) {
     LPCmodSettings.OSsettings.altBank = getNextBank(LPCmodSettings.OSsettings.altBank);
     strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
 }
 
-void decrementbootTimeout(void *itemStr) {
+void decrementbootTimeout(void* itemStr) {
     if (LPCmodSettings.OSsettings.bootTimeout > 0) // Logic
     {
         LPCmodSettings.OSsettings.bootTimeout -= 1;
@@ -116,7 +116,7 @@ void decrementbootTimeout(void *itemStr) {
     sprintf(itemStr, "%ds", LPCmodSettings.OSsettings.bootTimeout);
     return;
 }
-void incrementbootTimeout(void *itemStr) {
+void incrementbootTimeout(void* itemStr) {
     if (LPCmodSettings.OSsettings.bootTimeout < 240) // I've got to set a limit there.
     {
         LPCmodSettings.OSsettings.bootTimeout += 1;
@@ -125,12 +125,12 @@ void incrementbootTimeout(void *itemStr) {
     return;
 }
 
-void toggleQuickboot(void *itemStr) {
+void toggleQuickboot(void* itemStr) {
     (LPCmodSettings.OSsettings.Quickboot) = (LPCmodSettings.OSsettings.Quickboot) ? 0 : 1;
     setMenuToggleText(itemStr, LPCmodSettings.OSsettings.Quickboot);
 }
 
-void resetSettings(void *ignored) {
+void resetSettings(void* ignored) {
     if (ConfirmDialog("Confirm reset XBlast OS settings?", 1)) {
         return;
     }
@@ -138,8 +138,8 @@ void resetSettings(void *ignored) {
     SlowReboot(NULL);
 }
 
-void editBIOSName(void *bankID) {
-    switch (*(uint8_t *)bankID) {
+void editBIOSName(void* bankID) {
+    switch (*(uint8_t*)bankID) {
     case FlashBank_512Bank:
         OnScreenKeyboard(LPCmodSettings.OSsettings.biosName512Bank, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
         break;
@@ -160,7 +160,7 @@ void editBIOSName(void *bankID) {
 }
 
 
-void toggleTSOPcontrol(void *itemStr) {
+void toggleTSOPcontrol(void* itemStr) {
     if (LPCmodSettings.OSsettings.TSOPcontrol) // If already active
     {
         LPCmodSettings.OSsettings.TSOPcontrol = 0x00; // turn OFF.
@@ -190,7 +190,7 @@ void toggleTSOPcontrol(void *itemStr) {
     breakOutOfMenu = 1; // TSOPMenuDynamic opens a new menu
 }
 
-void toggleTSOPhide(void *itemStr) {
+void toggleTSOPhide(void* itemStr) {
     LPCmodSettings.OSsettings.TSOPhide = LPCmodSettings.OSsettings.TSOPhide ? 0 : 1;
     setMenuToggleText(itemStr, LPCmodSettings.OSsettings.TSOPhide);
 }

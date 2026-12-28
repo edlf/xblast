@@ -114,22 +114,22 @@ struct usb_hub_descriptor {
 struct usb_device;
 
 struct usb_hub {
-    struct usb_interface *intf; /* the "real" device */
-    struct urb           *urb;  /* for interrupt polling pipe */
+    struct usb_interface* intf; /* the "real" device */
+    struct urb*           urb;  /* for interrupt polling pipe */
 
     /* buffer for urb ... 1 bit each for hub and children, rounded up */
     char (*buffer)[(USB_MAXCHILDREN + 1 + 7) / 8];
     union {
         struct usb_hub_status  hub;
         struct usb_port_status port;
-    }                         *status; /* buffer for status reports */
+    }*                         status; /* buffer for status reports */
 
     int                        error;   /* last reported error */
     int                        nerrors; /* track consecutive errors */
 
     struct list_head           event_list; /* hubs w/data or errs ready */
 
-    struct usb_hub_descriptor *descriptor; /* class descriptor */
+    struct usb_hub_descriptor* descriptor; /* class descriptor */
 };
 
 #endif /* __LINUX_HUB_H */

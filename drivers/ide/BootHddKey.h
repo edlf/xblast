@@ -10,12 +10,12 @@
 
 #include <stdint.h>
 
-void     HMAC_hdd_calculation(int version, uint8_t *HMAC_result, ...);
-uint32_t BootHddKeyGenerateEepromKeyData(uint8_t *pbEeprom_data, uint8_t *pbResult);
-int      copy_swap_trim(uint8_t *dst, uint8_t *src, int len);
-void     HMAC_SHA1(uint8_t *result,
-                   uint8_t *key, int key_length,
-                   uint8_t *text1, int text1_length,
-                   uint8_t *text2, int text2_length);
+void     HMAC_hdd_calculation(int version, uint8_t* HMAC_result, ...);
+uint32_t BootHddKeyGenerateEepromKeyData(uint8_t* pbEeprom_data, uint8_t* pbResult);
+int      copy_swap_trim(uint8_t* dst, uint8_t* src, int len);
+void     HMAC_SHA1(uint8_t* result,
+                   uint8_t* key, int key_length,
+                   uint8_t* text1, int text1_length,
+                   uint8_t* text2, int text2_length);
 
 #endif /* DRIVERS_IDE_BOOTHDDKEY_H_ */

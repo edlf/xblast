@@ -109,7 +109,7 @@ static uint32_t table[256] = {/* CRC polynomial 0xedb88320 */
                               0x54de5729, 0x23d967bf, 0xb3667a2e, 0xc4614ab8, 0x5d681b02, 0x2a6f2b94,
                               0xb40bbe37, 0xc30c8ea1, 0x5a05df1b, 0x2d02ef8d};
 
-uint32_t        crc32buf(uint8_t *buf, int len) {
+uint32_t        crc32buf(uint8_t* buf, int len) {
     uint32_t state, nbytes;
 
     state = 0xFFFFFFFF;

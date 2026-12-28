@@ -9,12 +9,12 @@
  *                                                                         *
  ***************************************************************************/
 
-void flashFromHDD(void *unused);
-void flashFromCD(void *cdromId);
-void dumpBank(void *bank);
-void eraseBank(void *bank);
+void flashFromHDD(void* unused);
+void flashFromCD(void* cdromId);
+void dumpBank(void* bank);
+void eraseBank(void* bank);
 
-void enableNetflash(void *flashType);
+void enableNetflash(void* flashType);
 
 void FlashFooter(void);
 

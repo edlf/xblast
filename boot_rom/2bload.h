@@ -66,6 +66,6 @@ void  BootStartBiosLoader(void);
 
 int   I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
 
-void *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n);
-void *memset(void *__s, int __c, size_t __n);
-int   memcmp(const void *pb, const void *pb1, size_t n);
+void* memcpy(void* __restrict __dest, const void* __restrict __src, size_t __n);
+void* memset(void* __s, int __c, size_t __n);
+int   memcmp(const void* pb, const void* pb1, size_t n);

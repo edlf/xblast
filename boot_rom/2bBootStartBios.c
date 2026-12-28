@@ -53,8 +53,8 @@ extern void BootStartBiosLoader(void) {
 
 
     // Get data put there by imagebld
-    memcpy(&bootloaderChecksum[0], (void *)PROGRAMM_Memory_2bl, SHA1Length);
-    memcpy(&bootloadersize, (void *)(PROGRAMM_Memory_2bl + SHA1Length), sizeof(uint32_t));
+    memcpy(&bootloaderChecksum[0], (void*)PROGRAMM_Memory_2bl, SHA1Length);
+    memcpy(&bootloadersize, (void*)(PROGRAMM_Memory_2bl + SHA1Length), sizeof(uint32_t));
 
     // Check reported size against actual size of data in RAM (excluding bss)
     if (bootloadersize != (int)&_size_code_2bl - PROGRAMM_Memory_2bl) {
@@ -63,7 +63,7 @@ extern void BootStartBiosLoader(void) {
 
     // Check SHA1 of 2bl code in RAM.
     SHA1Reset(&context);
-    SHA1Input(&context, (void *)(PROGRAMM_Memory_2bl + SHA1Length + sizeof(uint32_t)), bootloadersize - SHA1Length - sizeof(uint32_t));
+    SHA1Input(&context, (void*)(PROGRAMM_Memory_2bl + SHA1Length + sizeof(uint32_t)), bootloadersize - SHA1Length - sizeof(uint32_t));
     SHA1Result(&context, SHA1_result);
 
     // Avoid further 2bl execution if mismatch. Avoid potential freeze.
@@ -73,7 +73,7 @@ extern void BootStartBiosLoader(void) {
     }
     // HEHE, the Image we copy'd into ram is SHA-1 hash identical, this is Optimum
     // Sets the Graphics Card to 60 MB start address
-    (*(uint32_t *)0xFD600800) = FB_START;
+    (*(uint32_t*)0xFD600800) = FB_START;
 
     // Lets go, we have finished, the Most important Startup, we have now a valid Micro-loder im Ram
     // we are quite happy now
@@ -81,8 +81,8 @@ extern void BootStartBiosLoader(void) {
     for (loadretry = 0; loadretry < 10; loadretry++) {
         // Copy From Flash To RAM
         // Copy Kernel SHA-1 checksum
-        memcpy(&compressedKernelChecksum[0], (void *)(LPCFlashadress + BL_END_ADDR), SHA1Length); // Kernel data always starts at offset BL_END_ADDR in flash.
-        memcpy(&compressed_image_size, (void *)(LPCFlashadress + BL_END_ADDR + SHA1Length), sizeof(uint32_t));
+        memcpy(&compressedKernelChecksum[0], (void*)(LPCFlashadress + BL_END_ADDR), SHA1Length); // Kernel data always starts at offset BL_END_ADDR in flash.
+        memcpy(&compressed_image_size, (void*)(LPCFlashadress + BL_END_ADDR + SHA1Length), sizeof(uint32_t));
 
         // Arbitrary size validation
         if (compressed_image_size < 50000 || compressed_image_size > (256 * 1024 - compressed_image_start - (4 * 1024))) {
@@ -90,31 +90,31 @@ extern void BootStartBiosLoader(void) {
         }
 
         // Copy GZipped Kernel
-        memcpy((void *)CROMWELL_compress_temploc, (void *)(LPCFlashadress + compressed_image_start), compressed_image_size);
+        memcpy((void*)CROMWELL_compress_temploc, (void*)(LPCFlashadress + compressed_image_start), compressed_image_size);
 
         // Lets Look, if we have got a Valid thing from Flash
         SHA1Reset(&context);
-        SHA1Input(&context, (void *)(CROMWELL_compress_temploc), compressed_image_size);
+        SHA1Input(&context, (void*)(CROMWELL_compress_temploc), compressed_image_size);
         SHA1Result(&context, SHA1_result);
 
 
         if (memcmp(&compressedKernelChecksum[0], SHA1_result, SHA1Length) == 0) {
             // The Checksum is good
-            memset((void *)CROMWELL_Memory_pos, 0x00, CROMWELL_Memory_size);
-            if (unpackGzip((uint8_t *)CROMWELL_compress_temploc, compressed_image_size, (uint8_t *)CROMWELL_Memory_pos, CROMWELL_Memory_size) == 0) {
+            memset((void*)CROMWELL_Memory_pos, 0x00, CROMWELL_Memory_size);
+            if (unpackGzip((uint8_t*)CROMWELL_compress_temploc, compressed_image_size, (uint8_t*)CROMWELL_Memory_pos, CROMWELL_Memory_size) == 0) {
                 continue; // Damaged, try again
             }
             // We start the Cromwell immediatly
 
             // This is a config bit in Cromwell, telling the Cromwell, that it is a Cromwell and not a Xromwell
             // Will be cromwell_config in Cromwell
-            memcpy((void *)(CROMWELL_Memory_pos + 0x20), &cromwellidentify, sizeof(cromwellidentify));
+            memcpy((void*)(CROMWELL_Memory_pos + 0x20), &cromwellidentify, sizeof(cromwellidentify));
             // Will be cromwell_retryload in Cromwell
-            memcpy((void *)(CROMWELL_Memory_pos + 0x20 + sizeof(cromwellidentify)), &loadretry, sizeof(loadretry));
+            memcpy((void*)(CROMWELL_Memory_pos + 0x20 + sizeof(cromwellidentify)), &loadretry, sizeof(loadretry));
             // Will be cromwell_2blversion in Cromwell
-            memcpy((void *)(CROMWELL_Memory_pos + 0x20 + sizeof(cromwellidentify) + sizeof(loadretry)), &boot_ver, sizeof(boot_ver));
+            memcpy((void*)(CROMWELL_Memory_pos + 0x20 + sizeof(cromwellidentify) + sizeof(loadretry)), &boot_ver, sizeof(boot_ver));
             // Will be cromwell_2blsize in Cromwell
-            memcpy((void *)(CROMWELL_Memory_pos + 0x20 + sizeof(cromwellidentify) + sizeof(loadretry) + sizeof(boot_ver)), &bootloadersize, sizeof(bootloadersize));
+            memcpy((void*)(CROMWELL_Memory_pos + 0x20 + sizeof(cromwellidentify) + sizeof(loadretry) + sizeof(boot_ver)), &bootloadersize, sizeof(bootloadersize));
 
             // We now jump to the cromwell, Good bye 2bl loader
             // This means: jmp CROMWELL_Memory_pos == 0x03800000

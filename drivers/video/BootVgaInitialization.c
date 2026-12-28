@@ -46,11 +46,11 @@ static void DetectVideoEncoder(void) {
     }
 }
 
-const char *VideoEncoderName(void) {
-    const char *focus_name    = "Focus";
-    const char *conexant_name = "Conexant";
-    const char *xcalibur_name = "Xcalibur";
-    const char *unknown_name  = "Unknown";
+const char* VideoEncoderName(void) {
+    const char* focus_name    = "Focus";
+    const char* conexant_name = "Conexant";
+    const char* xcalibur_name = "Xcalibur";
+    const char* unknown_name  = "Unknown";
 
     switch (video_encoder) {
     case ENCODER_CONEXANT:
@@ -64,14 +64,14 @@ const char *VideoEncoderName(void) {
     }
 }
 
-const char *AvCableName(void) {
-    const char  *composite_name = "Composite";
-    const char  *svideo_name    = "SVideo";
-    const char  *rgb_name       = "RGB SCART";
-    const char  *hdtv_name      = "HDTV";
-    const char  *vga_name       = "VGA";
-    const char  *vgasog_name    = "VGA SoG";
-    const char  *unknown_name   = "Unknown";
+const char* AvCableName(void) {
+    const char*  composite_name = "Composite";
+    const char*  svideo_name    = "SVideo";
+    const char*  rgb_name       = "RGB SCART";
+    const char*  hdtv_name      = "HDTV";
+    const char*  vga_name       = "VGA";
+    const char*  vgasog_name    = "VGA SoG";
+    const char*  unknown_name   = "Unknown";
 
     xbox_av_type av_type        = DetectAvType();
     switch (av_type) {
@@ -92,7 +92,7 @@ const char *AvCableName(void) {
     }
 }
 
-void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
+void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
     xbox_tv_encoding tv_encoding;
     xbox_av_type     av_type;
     uint8_t          b;
@@ -128,10 +128,10 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
 
     debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Cable: %s\n", AvCableName());
 
-    memset((void *)pvmode, 0, sizeof(CURRENT_VIDEO_MODE_DETAILS));
+    memset((void*)pvmode, 0, sizeof(CURRENT_VIDEO_MODE_DETAILS));
 
     // Focus driver (presumably XLB also) doesnt do widescreen yet - only blackscreens otherwise.
-    if ((((uint8_t *)&eeprom)[0x96] & 0x01) && video_encoder == ENCODER_CONEXANT) // 16:9 widescreen TV
+    if ((((uint8_t*)&eeprom)[0x96] & 0x01) && video_encoder == ENCODER_CONEXANT) // 16:9 widescreen TV
     {
         debugSPIPrint(DEBUG_VIDEO_DRIVER, "Screen format set to 16:9\n");
         pvmode->m_nVideoModeIndex = VIDEO_MODE_1024x576;
@@ -146,10 +146,10 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
 
     pvmode->m_dwFrameBufferStart = FB_START;
 
-    (*(uint32_t *)0xFD600800)    = (FB_START & 0x0fffffff);
+    (*(uint32_t*)0xFD600800)     = (FB_START & 0x0fffffff);
 
     pvmode->m_bAvPack            = I2CTransmitByteGetReturn(0x10, 0x04);
-    pvmode->m_pbBaseAddressVideo = (uint8_t *)0xfd000000;
+    pvmode->m_pbBaseAddressVideo = (uint8_t*)0xfd000000;
 
     // The values for hoc and voc are stolen from nvtv small mode
     switch (tv_encoding) {
@@ -385,8 +385,8 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
 
     if (encoder_ok) {
         // Load registers into chip
-        uint8_t  *regs;
-        uint32_t *XCal_Reg;
+        uint8_t*  regs;
+        uint32_t* XCal_Reg;
         int       n1 = 0;
 
         // Set up the GPU
@@ -395,7 +395,7 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
         switch (video_encoder) {
         case ENCODER_CONEXANT:
             // Conexant init (starts at register 0x2e)
-            regs = (uint8_t *)newmode.encoder_regs;
+            regs = (uint8_t*)newmode.encoder_regs;
             for (i = 0x2e, n1 = 0; i < 0x100; i += 2, n1++) {
                 switch (i) {
                 case 0x6c: // reset
@@ -426,7 +426,7 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
             break;
 
         case ENCODER_FOCUS:
-            regs = (uint8_t *)newmode.encoder_regs;
+            regs = (uint8_t*)newmode.encoder_regs;
             for (i = 0; i < 0xc4; ++i) {
                 I2CWriteBytetoRegister(0x6a, i, regs[i]);
                 wait_us_blocking(500);
@@ -435,7 +435,7 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
 
         case ENCODER_XCALIBUR:
             // Xlb init
-            XCal_Reg = (uint32_t *)newmode.encoder_regs;
+            XCal_Reg = (uint32_t*)newmode.encoder_regs;
 
             // All DACs off, then the encoder output
             ReadfromSMBus(0x70, 4, 4, &i);
@@ -464,7 +464,7 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
         }
     }
     // Free the malloc'd registers
-    free((char *)newmode.encoder_regs);
+    free((char*)newmode.encoder_regs);
 
     NVDisablePalette(&riva, 0);
     writeCrtNv(&riva, 0, 0x44, 0x03);
@@ -514,12 +514,12 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
 }
 
 
-static void NVSetFBStart(RIVA_HW_INST *riva, int head, uint32_t dwFBStart) {
+static void NVSetFBStart(RIVA_HW_INST* riva, int head, uint32_t dwFBStart) {
     MMIO_H_OUT32(riva->PCRTC, head, 0x8000, dwFBStart);
     MMIO_H_OUT32(riva->PMC, head, 0x8000, dwFBStart);
 }
 
-static void NVVertIntrEnabled(RIVA_HW_INST *riva, int head) {
+static void NVVertIntrEnabled(RIVA_HW_INST* riva, int head) {
     MMIO_H_OUT32(riva->PCRTC, head, 0x140, 0x1);
     MMIO_H_OUT32(riva->PCRTC, head, 0x100, 0x1);
     MMIO_H_OUT32(riva->PCRTC, head, 0x140, 1);
@@ -528,17 +528,17 @@ static void NVVertIntrEnabled(RIVA_HW_INST *riva, int head) {
     MMIO_H_OUT32(riva->PMC, head, 0x140, 1);
 }
 
-static inline void unlockCrtNv(RIVA_HW_INST *riva, int head) {
+static inline void unlockCrtNv(RIVA_HW_INST* riva, int head) {
     writeCrtNv(riva, head, 0x1f, 0x57); /* unlock extended registers */
 }
 
 
-static void writeCrtNv(RIVA_HW_INST *riva, int head, int reg, uint8_t val) {
+static void writeCrtNv(RIVA_HW_INST* riva, int head, int reg, uint8_t val) {
     VGA_WR08(riva->PCIO, CRT_INDEX(head), reg);
     VGA_WR08(riva->PCIO, CRT_DATA(head), val);
 }
 
-static void mapNvMem(RIVA_HW_INST *riva, uint8_t *IOAddress) {
+static void mapNvMem(RIVA_HW_INST* riva, uint8_t* IOAddress) {
     riva->PMC     = IOAddress + 0x000000;
     riva->PCRTC   = IOAddress + 0x600000;
     riva->PCIO    = riva->PCRTC + 0x1000;
@@ -546,24 +546,24 @@ static void mapNvMem(RIVA_HW_INST *riva, uint8_t *IOAddress) {
     riva->PRAMDAC = IOAddress + 0x680000;
 }
 
-static void NVDisablePalette(RIVA_HW_INST *riva, int head) {
+static void NVDisablePalette(RIVA_HW_INST* riva, int head) {
     VGA_RD08(riva->PCIO + head * HEAD, VGA_IOBASE_COLOR + VGA_IN_STAT_1_OFFSET);
     VGA_WR08(riva->PCIO + head * HEAD, VGA_ATTR_INDEX, 0x20);
 }
 
 
-static void NVWriteSeq(RIVA_HW_INST *riva, uint8_t index, uint8_t value) {
+static void NVWriteSeq(RIVA_HW_INST* riva, uint8_t index, uint8_t value) {
 
     VGA_WR08(riva->PVIO, VGA_SEQ_INDEX, index);
     VGA_WR08(riva->PVIO, VGA_SEQ_DATA, value);
 }
 
-static void NVWriteGr(RIVA_HW_INST *riva, uint8_t index, uint8_t value) {
+static void NVWriteGr(RIVA_HW_INST* riva, uint8_t index, uint8_t value) {
     VGA_WR08(riva->PVIO, VGA_GRAPH_INDEX, index);
     VGA_WR08(riva->PVIO, VGA_GRAPH_DATA, value);
 }
 
-static void NVInitGrSeq(RIVA_HW_INST *riva) {
+static void NVInitGrSeq(RIVA_HW_INST* riva) {
     NVWriteSeq(riva, 0x00, 0x03);
     NVWriteSeq(riva, 0x01, 0x21);
     NVWriteSeq(riva, 0x02, 0x0f);
@@ -580,12 +580,12 @@ static void NVInitGrSeq(RIVA_HW_INST *riva) {
     NVWriteGr(riva, 0x08, 0xff);
 }
 
-static void NVWriteAttr(RIVA_HW_INST *riva, int head, uint8_t index, uint8_t value) {
+static void NVWriteAttr(RIVA_HW_INST* riva, int head, uint8_t index, uint8_t value) {
     MMIO_H_OUT8(riva->PCIO, head, VGA_ATTR_INDEX, index);
     MMIO_H_OUT8(riva->PCIO, head, VGA_ATTR_DATA_W, value);
 }
 
-static void NVInitAttr(RIVA_HW_INST *riva, int head) {
+static void NVInitAttr(RIVA_HW_INST* riva, int head) {
     NVWriteAttr(riva, 0, 0, 0x01);
     NVWriteAttr(riva, 0, 1, 0x02);
     NVWriteAttr(riva, 0, 2, 0x03);

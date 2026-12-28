@@ -33,15 +33,15 @@ extern bool        isDialogRefused; // What ConfirmDialog() answers. Confirms by
 void               resetXbox(uint16_t modchip, bool isXBE);
 void               formatDisk(void);
 void               clearScreen(void);
-bool               contains(const char *text, const char *what);
+bool               contains(const char* text, const char* what);
 
 // OnScreenKeyboard() replaces the text with this one. NULL cancels.
-extern const char *typedText;
+extern const char* typedText;
 extern char        editedText[64]; // What it was before
 
 // What gets pressed on the controller: A, B, X, Y, u, d, l, r for the directions, < and > for the triggers. Back is
 // pressed after the last one. Without it, every button is always pressed.
-extern const char *buttons;
+extern const char* buttons;
 
 // Selects entries in the menus that get opened by call: "E:|[XBlast]|file.bin". Fails if one isn't found.
 #define SELECT(path, call)  \
@@ -50,10 +50,10 @@ extern const char *buttons;
         call;               \
         CHECK(endSelect()); \
     } while (0)
-void startSelect(const char *path);
+void startSelect(const char* path);
 bool endSelect(void);
 
 // Called for each menu, instead of selecting something.
-extern void (*onMenu)(TEXTMENU *menu);
+extern void (*onMenu)(TEXTMENU* menu);
 
 #endif /* TESTS_FAKES_H_ */

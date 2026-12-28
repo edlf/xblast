@@ -32,8 +32,8 @@
 // E.g. rgog will cycle through red, green, orange, green and then loop.
 //
 // If the pattern string isn't 4 characters in length, nothing is done.
-void setLED(char *pattern) {
-    char *x = pattern;
+void setLED(char* pattern) {
+    char* x = pattern;
     int   r, g;
 
     if (strlen(pattern) == 4) {

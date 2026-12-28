@@ -3,11 +3,11 @@
 #include "host.h"
 #include "string.h"
 
-int             vsprintf(char *buf, const char *fmt, va_list args);
+int             vsprintf(char* buf, const char* fmt, va_list args);
 
 static uint32_t testCount, checkCount, failureCount;
 
-void            print(const char *format, ...) {
+void            print(const char* format, ...) {
     static char text[8192];
     va_list     args;
 
@@ -17,12 +17,12 @@ void            print(const char *format, ...) {
     hostPrint(text);
 }
 
-void startTest(const char *name) {
+void startTest(const char* name) {
     testCount++;
     print("%s\n", name);
 }
 
-static void printEnd(const char *title, const char *text) {
+static void printEnd(const char* title, const char* text) {
     const uint32_t length = strlen(text);
 
     if (length != 0) {
@@ -30,7 +30,7 @@ static void printEnd(const char *title, const char *text) {
     }
 }
 
-void check(bool success, const char *what, const char *file, int line) {
+void check(bool success, const char* what, const char* file, int line) {
     static int lastLine;
 
     checkCount++;

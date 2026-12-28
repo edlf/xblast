@@ -4,7 +4,7 @@
 
 void DisplayProgressBar(int currentVal, int maxVal, uint32_t color) {
     int       x, y, l, w, h, m;
-    uint32_t *fb = (uint32_t *)FB_START;
+    uint32_t* fb = (uint32_t*)FB_START;
 
     if (maxVal < 2) {
         return;

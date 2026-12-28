@@ -11,15 +11,15 @@
  *                                                                         *
  ***************************************************************************/
 
-void     toggleUseDHCP(void *itemStr);
-void     editStaticIP(void *itemStr);
-void     editStaticMask(void *itemStr);
-void     editStaticGateway(void *itemStr);
-void     editStaticDNS1(void *itemStr);
-void     editStaticDNS2(void *itemStr);
+void     toggleUseDHCP(void* itemStr);
+void     editStaticIP(void* itemStr);
+void     editStaticMask(void* itemStr);
+void     editStaticGateway(void* itemStr);
+void     editStaticDNS1(void* itemStr);
+void     editStaticDNS2(void* itemStr);
 
 
-uint16_t myAtoi(char *str);
-bool     assertCorrectIPString(uint8_t *out, char *in);
+uint16_t myAtoi(char* str);
+bool     assertCorrectIPString(uint8_t* out, char* in);
 
 #endif

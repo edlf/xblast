@@ -16,8 +16,8 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettings.h"
 
-static TEXTMENU *newSystemMenu(void) {
-    TEXTMENU *menuPtr = newTextMenu("System settings");
+static TEXTMENU* newSystemMenu(void) {
+    TEXTMENU* menuPtr = newTextMenu("System settings");
     char      value[MENUCAPTIONSIZE + 1];
 
     addChildMenu(menuPtr, "Video settings", VideoMenuInit());
@@ -45,7 +45,7 @@ static TEXTMENU *newSystemMenu(void) {
 }
 
 // Opened again when all the settings are replaced, to show the new ones.
-void SystemMenuDynamic(void *unused) {
+void SystemMenuDynamic(void* unused) {
     do {
         systemSettingsReplaced = false;
         followSMCFanSpeed(); // May have changed since the last time
