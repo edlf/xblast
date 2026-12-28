@@ -19,9 +19,20 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-_xLCD xLCD;
+static void WriteLCDCenterString(char *StringOut, char *stringIn);
+static void WriteLCDData(unsigned char value);
+static void WriteLCDFitString(char *StringOut, char *stringIn);
+static void WriteLCDIO(unsigned char data, unsigned char RS, unsigned short wait);
+static void WriteLCDInit(void);
+static void WriteLCDLine0(bool centered, char *lineText);
+static void WriteLCDLine1(bool centered, char *lineText);
+static void WriteLCDLine2(bool centered, char *lineText);
+static void WriteLCDLine3(bool centered, char *lineText);
+static void WriteLCDSetPos(unsigned char pos, unsigned char line);
 
-void  BootLCDInit(void) {
+_xLCD       xLCD;
+
+void        BootLCDInit(void) {
     xLCD.enable     = 0;    // Set it unintialized for now.
     xLCD.TimingCMD  = 1700; // Arbitrary but safe.
     xLCD.TimingData = 50;
@@ -77,7 +88,7 @@ void BootLCDSwitchType(void) {
     }
 }
 
-void toggleEN5V(unsigned char value) {
+static void toggleEN5V(unsigned char value) {
     GenPurposeIOs.EN_5V = value;
     LPCMod_WriteGenPurposeIOs(); // Write to LPC register
 }
@@ -140,7 +151,7 @@ void assertInitLCD(void) {
 }
 
 
-void WriteLCDInit(void) {
+static void WriteLCDInit(void) {
     if (xLCD.enable != 1)
         return;
 
@@ -175,17 +186,17 @@ void WriteLCDCommand(unsigned char value) {
     xLCD.WriteIO(value, 0, xLCD.TimingCMD); // RS=0 for commands.
 }
 
-void WriteLCDData(unsigned char value) {
+static void WriteLCDData(unsigned char value) {
     if (xLCD.enable != 1)
         return;
     xLCD.WriteIO(value, isXecuter3() ? X3_DISPLAY_RS : DISPLAY_RS, xLCD.TimingData);
 }
 
-void WriteLCDIO(unsigned char data, unsigned char RS, unsigned short wait) {
+static void WriteLCDIO(unsigned char data, unsigned char RS, unsigned short wait) {
     putInLCDRingBuffer(data, RS, wait);
 }
 
-void WriteLCDLine0(bool centered, char *lineText) {
+static void WriteLCDLine0(bool centered, char *lineText) {
     int  i;
     char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
 
@@ -208,7 +219,7 @@ void WriteLCDLine0(bool centered, char *lineText) {
     }
 }
 
-void WriteLCDLine1(bool centered, char *lineText) {
+static void WriteLCDLine1(bool centered, char *lineText) {
     int  i;
     char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
 
@@ -231,7 +242,7 @@ void WriteLCDLine1(bool centered, char *lineText) {
     }
 }
 
-void WriteLCDLine2(bool centered, char *lineText) {
+static void WriteLCDLine2(bool centered, char *lineText) {
     int  i;
     char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
 
@@ -253,7 +264,7 @@ void WriteLCDLine2(bool centered, char *lineText) {
     }
 }
 
-void WriteLCDLine3(bool centered, char *lineText) {
+static void WriteLCDLine3(bool centered, char *lineText) {
     int  i;
     char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
 
@@ -277,7 +288,7 @@ void WriteLCDLine3(bool centered, char *lineText) {
 }
 
 
-void WriteLCDCenterString(char *StringOut, char *stringIn) {
+static void WriteLCDCenterString(char *StringOut, char *stringIn) {
     int i;
     memset(StringOut, 0x0, xLCD.LineSize); // Let's get clean a little.
 
@@ -305,7 +316,7 @@ void WriteLCDCenterString(char *StringOut, char *stringIn) {
     }
 }
 
-void WriteLCDFitString(char *StringOut, char *stringIn) {
+static void WriteLCDFitString(char *StringOut, char *stringIn) {
     int i;
     memset(StringOut, 0x0, xLCD.LineSize); // Let's get clean a little.
 
@@ -332,7 +343,7 @@ void WriteLCDFitString(char *StringOut, char *stringIn) {
     }
 }
 
-void WriteLCDSetPos(unsigned char pos, unsigned char line) {
+static void WriteLCDSetPos(unsigned char pos, unsigned char line) {
     unsigned char cursorPtr = pos % xLCD.LineSize;
 
     if (xLCD.enable != 1)

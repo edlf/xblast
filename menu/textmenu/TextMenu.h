@@ -73,7 +73,6 @@ typedef struct TEXTMENU {
 extern char   bypassConfirmDialog[50];
 
 TEXTMENU     *newTextMenu(const char *caption);
-void          TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem);
 
 // These create an entry at the end of the menu. It's returned for anything else that needs to be set.
 TEXTMENUITEM *addMenuItem(TEXTMENU *menu, const char *caption, void (*function)(void *), void *data);
@@ -85,6 +84,5 @@ TEXTMENUITEM *addMenuSetting(TEXTMENU *menu, const char *caption, const char *va
 TEXTMENUITEM *addMenuSlider(TEXTMENU *menu, const char *caption, const char *value, void (*left)(void *), void (*right)(void *));
 // Yes/No setting
 TEXTMENUITEM *addMenuToggle(TEXTMENU *menu, const char *caption, bool enabled, void (*toggle)(void *));
-void          textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
 void          TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
 #endif

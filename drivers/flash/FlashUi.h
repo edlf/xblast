@@ -15,6 +15,4 @@ void BootShowFlashDevice(void);
 bool SaveXBlastOSSettings(void);
 
 
-bool executeFlashDriverUI(void);
-
 #endif /* FLASHUI_H_ */

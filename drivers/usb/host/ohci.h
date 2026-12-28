@@ -366,10 +366,6 @@ struct ohci_hcd {
     dev_dbg((ohci)->hcd.controller, fmt, ##args)
 #define ohci_err(ohci, fmt, args...) \
     dev_err((ohci)->hcd.controller, fmt, ##args)
-#define ohci_info(ohci, fmt, args...) \
-    dev_info((ohci)->hcd.controller, fmt, ##args)
-#define ohci_warn(ohci, fmt, args...) \
-    dev_warn((ohci)->hcd.controller, fmt, ##args)
 
 #define ohci_vdbg(ohci, fmt, args...) \
     do {                              \

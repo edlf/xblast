@@ -43,7 +43,7 @@ static unsigned int temp           = 1;
 
 static void         generateIconMenuStructure(void);
 
-ICON               *firstIcon;
+static ICON        *firstIcon;
 ICON               *selectedIcon;
 
 ICON               *icon512BankIcon;
@@ -53,7 +53,7 @@ ICON               *iconSplitTSOPBank0Icon;
 ICON               *iconSplitTSOPBank1Icon;
 ICON               *advancedMenuIcon;
 
-void                AddIcon(ICON *newIcon) {
+static void         AddIcon(ICON *newIcon) {
     ICON *iconPtr     = firstIcon;
     ICON *currentIcon = NULL;
 

@@ -63,9 +63,7 @@ FlashProgress         Flash_XBlastUserBankFlash(const unsigned char *inBuf, unsi
 FlashProgress         Flash_SimpleBIOSBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset);
 
 // To initiate read. Won't stall the system.
-FlashProgress         Flash_ReadXBlastOSSettingsRequest(void);
 // To call once getting data from flash is done.
-bool                  Flash_LoadXBlastOSSettings(_LPCmodSettings *input);
 
 bool                  bootReadXBlastOSSettings(void);
 

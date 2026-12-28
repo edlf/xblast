@@ -35,7 +35,7 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xcalibur.h"
 
-void DetectVideoEncoder(void) {
+static void DetectVideoEncoder(void) {
     if (I2CTransmitByteGetReturn(0x45, 0x00) != ERR_I2C_ERROR_BUS) {
         video_encoder = ENCODER_CONEXANT;
     } else if (I2CTransmitByteGetReturn(0x6a, 0x00) != ERR_I2C_ERROR_BUS) {

@@ -12,7 +12,9 @@
 #include "string.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-void toggleUseDHCP(void *itemStr) {
+static bool editIPfield(unsigned char *addr);
+
+void        toggleUseDHCP(void *itemStr) {
     (LPCmodSettings.OSsettings.useDHCP) = (LPCmodSettings.OSsettings.useDHCP) ? 0 : 1;
     sprintf(itemStr, "%s", LPCmodSettings.OSsettings.useDHCP ? "Yes" : "No");
 }
@@ -67,7 +69,7 @@ void editStaticDNS2(void *itemStr) {
     }
 }
 
-bool editIPfield(unsigned char *addr) {
+static bool editIPfield(unsigned char *addr) {
     char tempStringIP[16]; //+1 for terminating character
     bool result = false;
 

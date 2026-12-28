@@ -2,7 +2,7 @@
 #define _XCALIBUR_REGS_H_
 #include "xcalibur.h"
 
-const unsigned int Composite_XCal_Vals_PAL[] = {
+static const unsigned int Composite_XCal_Vals_PAL[] = {
     0x02000000,
     0x36005003,
     0x00000000,
@@ -149,7 +149,7 @@ const unsigned int Composite_XCal_Vals_PAL[] = {
     0xffffffff,
 };
 
-const unsigned int Composite_XCal_Vals_NTSC[] = {
+static const unsigned int Composite_XCal_Vals_NTSC[] = {
     0x02000000,
     0x10804003,
     0x00000000,
@@ -296,7 +296,7 @@ const unsigned int Composite_XCal_Vals_NTSC[] = {
     0xffffffff,
 };
 
-const unsigned int HDTV_XCal_Vals_480p[] = {
+static const unsigned int HDTV_XCal_Vals_480p[] = {
     0x02000000,
     0x30004000,
     0x00000000,

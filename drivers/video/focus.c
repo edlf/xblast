@@ -25,7 +25,7 @@ typedef struct _focus_pll_settings {
     int  tv_vtotal;
 } focus_pll_settings;
 
-int                        focus_calc_pll_settings(focus_pll_settings *settings, unsigned char *regs);
+static int                 focus_calc_pll_settings(focus_pll_settings *settings, unsigned char *regs);
 
 static const unsigned char focus_defaults[0xc4] =
     {
@@ -366,7 +366,7 @@ int focus_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
     return 1;
 }
 
-int focus_calc_pll_settings(focus_pll_settings *settings, unsigned char *regs) {
+static int focus_calc_pll_settings(focus_pll_settings *settings, unsigned char *regs) {
     int  m, n;
     long dotclock = (*settings).dotclock;
     int  pll_multiplier;

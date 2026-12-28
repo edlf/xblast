@@ -26,7 +26,7 @@ int copy_swap_trim(unsigned char *dst, unsigned char *src, int len) {
     return i;
 }
 
-int HMAC1hddReset(int version, SHA1Context *context) {
+static int HMAC1hddReset(int version, SHA1Context *context) {
     SHA1Reset(context);
     switch (version) {
     case 9:
@@ -63,7 +63,7 @@ int HMAC1hddReset(int version, SHA1Context *context) {
     return shaSuccess;
 }
 
-int HMAC2hddReset(int version, SHA1Context *context) {
+static int HMAC2hddReset(int version, SHA1Context *context) {
     SHA1Reset(context);
     switch (version) {
     case 9:

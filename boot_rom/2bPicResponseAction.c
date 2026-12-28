@@ -18,7 +18,6 @@
 unsigned char *BufferIN;
 int            BufferINlen;
 unsigned char *BufferOUT;
-int            BufferOUTPos;
 
 // ----------------------------  I2C -----------------------------------------------------------
 

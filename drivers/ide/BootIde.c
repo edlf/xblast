@@ -461,15 +461,6 @@ static void printDriveInfo(const int nIndexDrive) {
 
     (void)driveCapacity1024; // Without the debug messages
 
-#ifndef SILENT_MODE
-    printk("hd%c: ", nIndexDrive + 'a');
-    VIDEO_ATTR = 0xffc8c800;
-    if (info->m_fAtapi) {
-        printk("%s %s %s - ATAPI\n", info->m_szIdentityModelNumber, info->m_szSerial, info->m_szFirmware);
-    } else {
-        printk("%s %s %u.%uGB - HDD\n", info->m_szIdentityModelNumber, info->m_szFirmware, driveCapacity1024 / 1000, driveCapacity1024 % 1000);
-    }
-#endif
     debugSPIPrint(DEBUG_IDE_DRIVER, "hd%c: %s\n", nIndexDrive + 'a', info->m_fAtapi ? "ATAPI" : "HDD");
     debugSPIPrint(DEBUG_IDE_DRIVER, "    %s\n", info->m_szIdentityModelNumber);
     debugSPIPrint(DEBUG_IDE_DRIVER, "    %s\n", info->m_szSerial);
@@ -832,9 +823,6 @@ int BootIdeInit(void) {
         for (udmaMode = 5; udmaMode > 0 && !(tsaHarddiskInfo[0].m_wAtaRevisionSupported & (1 << udmaMode)); udmaMode--)
             ;
     }
-#ifndef SILENT_MODE
-    printk("UDMA%d\n", udmaMode);
-#endif
     debugSPIPrint(DEBUG_IDE_DRIVER, "IDE init done for both Master and Slave. UDMA%d is possible.\n", udmaMode);
     return 0;
 }

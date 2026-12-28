@@ -32,6 +32,7 @@ static void          setBiosJob(const unsigned char *data, unsigned int size, bo
 static void          setTSOPJob(const unsigned char *data, unsigned int size);
 static bool          FlashPrintResult(void);
 static void          blockExecuteFlashJob(void);
+static bool          executeFlashDriverUI(void);
 
 static bool          mustRestart     = false;
 static unsigned char previousPercent = 0;
@@ -397,7 +398,7 @@ static void blockExecuteFlashJob(void) {
     switchOSBank(FlashBank_OSBank);
 }
 
-bool executeFlashDriverUI(void) {
+static bool executeFlashDriverUI(void) {
     bool          resultSuccess = true;
     FlashProgress flashProgress = Flash_getProgress();
 

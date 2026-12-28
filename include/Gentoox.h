@@ -19,7 +19,6 @@
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
-void errorLED(void);
 void busyLED(void);
 void inputLED(void);
 void dots(void);

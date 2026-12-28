@@ -21,10 +21,6 @@
 // Time to wait in seconds before auto-selecting default menu item
 #define MENU_TIMEWAIT 5
 
-// Uncomment for ultra-quiet mode. Menu is still present, but not
-// shown unless you move the xpad. Just backdrop->boot, otherwise
-#define SILENT_MODE
-
 #undef DEBUG_MODE
 // enable/ disable LWIP
 #define LWIP

@@ -21,16 +21,12 @@
 /* BIOS-wide error codes        all have b31 set  */
 
 enum {
-    ERR_SUCCESS             = 0, // completed without error
+    ERR_SUCCESS           = 0, // completed without error
 
-    ERR_I2C_ERROR_TIMEOUT   = 0x80000001, // I2C action failed because it did not complete in a reasonable time
-    ERR_I2C_ERROR_BUS       = 0x80000002, // I2C action failed due to non retryable bus error
-
-    ERR_BOOT_PIC_ALG_BROKEN = 0x80000101 // PIC algorithm did not pass its self-test
+    ERR_I2C_ERROR_TIMEOUT = 0x80000001, // I2C action failed because it did not complete in a reasonable time
+    ERR_I2C_ERROR_BUS     = 0x80000002, // I2C action failed due to non retryable bus error
 };
 
-
-//////// BootPerformPicChallengeResponseAction.c
 
 /* ----------------------------  IO primitives -----------------------------------------------------------
  */
@@ -55,17 +51,13 @@ static __inline unsigned short IoInputWord(unsigned short wAds) {
     return _v;
 }
 
-// boot process
-int                   BootPerformPicChallengeResponseAction(void);
-
 ////////// BootResetActions.c
 
 void                  BootStartBiosLoader(void);
 
-///////// BootPerformPicChallengeResponseAction.c
+///////// 2bPicResponseAction.c
 
 int                   I2CTransmitWord(const unsigned char bPicAddressI2cFormat, const unsigned short wDataToWrite);
-int                   I2CTransmitByteGetReturn(const unsigned char bPicAddressI2cFormat, const unsigned char bDataToWrite);
 
 void                 *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n);
 void                 *memset(void *__s, int __c, size_t __n);
@@ -74,4 +66,3 @@ int                   memcmp(const void *pb, const void *pb1, size_t n);
 extern unsigned char *BufferIN;
 extern int            BufferINlen;
 extern unsigned char *BufferOUT;
-extern int            BufferOUTPos;

@@ -30,8 +30,6 @@ extern _LPCmodSettings LPCmodSettingsOrigFromFlash;
 #define TEXTPARAMGROUP    (IPTEXTPARAMGROUP + 5)
 #define SPECIALPARAMGROUP (TEXTPARAMGROUP + 8)
 
-#define NBBOOLEANPARAMS      12
-#define NBNUMERICVALUEPARAMS (IPTEXTPARAMGROUP - NBBOOLEANPARAMS)
 
 typedef struct {
     unsigned char *settingsPtrArray[IPTEXTPARAMGROUP];

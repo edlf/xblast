@@ -4,11 +4,6 @@
 #define rdtsc(low, high) \
     __asm__ __volatile__("rdtsc" : "=a"(low), "=d"(high))
 
-#define rdtscl(low) \
-    __asm__ __volatile__("rdtsc" : "=a"(low) : : "edx")
-
-#define rdtscll(val) \
-    __asm__ __volatile__("rdtsc" : "=A"(val))
 
 #define rdpmc(counter, low, high)                \
     __asm__ __volatile__("rdpmc"                 \

@@ -9,7 +9,6 @@
 #define INCLUDE_CTYPE_H_
 
 /* haha, don't need ctype.c */
-#define isprint(c) in_range(c, 0x20, 0x7f)
 
 
 #define in_range(c, lo, up) ((unsigned char)c >= lo && (unsigned char)c <= up)
@@ -23,6 +22,5 @@
 #define isspace(c)  (c == ' ' || c == '\f' || c == '\n' || c == '\r' || c == '\t' || c == '\v')
 
 int tolower(int ch);
-int toupper(int ch);
 
 #endif /* INCLUDE_CTYPE_H_ */

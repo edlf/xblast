@@ -72,9 +72,6 @@ typedef enum {
     FlashBank_NoBank         = NOBNKID
 } FlashBank;
 
-#define LPCMOD_TRUE  0x01u
-#define LPCMOD_FALSE 0x00u
-
 
 // XBlast Mod and SmartXX LPC registers to drive LCD
 #define XBLAST_IO      0xF70Du

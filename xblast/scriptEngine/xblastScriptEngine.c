@@ -150,15 +150,15 @@ typedef struct {
     OperatorType     pendingOperator; // To use with the next value on the left
 } ScriptState;
 
-static bool stringDeclaration;
+static bool  stringDeclaration;
 
-static bool ifFunction(int param1, unsigned char op, int param2);
-static bool variableFunction(const char *name, int initValue, _variableList *variableList, bool readOnly);
-static bool checkEndOfArgument(const char *compareBuf, int position);
-static bool updateVariable(char *name, int value, _variableList *variableList);
+static bool  ifFunction(int param1, unsigned char op, int param2);
+static bool  variableFunction(const char *name, int initValue, _variableList *variableList, bool readOnly);
+static bool  checkEndOfArgument(const char *compareBuf, int position);
+static bool  updateVariable(char *name, int value, _variableList *variableList);
 
 
-char       *functionCallList[NBFUNCTIONCALLS] = {
+static char *functionCallList[NBFUNCTIONCALLS] = {
     "IF",
     "ELSE",
     "ENDIF",
@@ -181,12 +181,12 @@ char       *functionCallList[NBFUNCTIONCALLS] = {
     "END"};
 
 
-void         parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *labelList);
-void         addNewLabel(struct _labelList *labelList, char *compareBuf, int position);
-bool         parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifStatementList *ifStatementList);
-ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList);
+static void         parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *labelList);
+static void         addNewLabel(struct _labelList *labelList, char *compareBuf, int position);
+static bool         parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifStatementList *ifStatementList);
+static ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList);
 
-static void  addVariables(_variableList *variables, int paramCount, const int *param) {
+static void         addVariables(_variableList *variables, int paramCount, const int *param) {
     static const struct {
         const char *name;
         int         value;
@@ -757,7 +757,7 @@ bool variableFunction(const char *name, int initValue, _variableList *variableLi
     return true;
 }
 
-void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *labelList) {
+static void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *labelList) {
     int  stringStartPtr = 0, stringStopPtr = 0, lineLength;
     char compareBuf[100];
     while (stringStopPtr < fileSize) {                                    // We stay in file
@@ -784,7 +784,7 @@ void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *
     }
 }
 
-bool parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifStatementList *ifStatementList) {
+static bool parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifStatementList *ifStatementList) {
     int               stringStartPtr = 0, stringStopPtr = 0, stringTempPtr;
     char              compareBuf[7]; // 6 characters + terminator
     ifStatementEntry *newEntry;
@@ -863,7 +863,7 @@ bool parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifSta
     return true;
 }
 
-void addNewLabel(struct _labelList *labelList, char *compareBuf, int position) {
+static void addNewLabel(struct _labelList *labelList, char *compareBuf, int position) {
     int         tempPtr = 1; // Start checking after '$' character
     labelEntry *newLabelEntry;
     while (compareBuf[tempPtr] != '\0' && tempPtr < 100) {
@@ -984,7 +984,7 @@ bool checkEndOfArgument(const char *compareBuf, int position) {
 }
 
 // Function return indicates what type of argument this is.
-ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList) {
+static ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList) {
     int            i;
     bool           operatorDetected = false;
     variableEntry *tempVariableEntry;

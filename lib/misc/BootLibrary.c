@@ -42,9 +42,9 @@ int tolower(int ch) {
 /* -------------------------------------------------------------------- */
 
 
-unsigned int MemoryManagerStartAddress = 0;
+static unsigned int MemoryManagerStartAddress = 0;
 
-void         MemoryManagementInitialization(void *pvStartAddress, unsigned int dwTotalMemoryAllocLength) {
+void                MemoryManagementInitialization(void *pvStartAddress, unsigned int dwTotalMemoryAllocLength) {
     unsigned char *mem        = pvStartAddress;
 
     MemoryManagerStartAddress = (unsigned int)pvStartAddress;
@@ -58,7 +58,7 @@ void         MemoryManagementInitialization(void *pvStartAddress, unsigned int d
 }
 
 
-void *t_malloc(size_t size) {
+static void *t_malloc(size_t size) {
     unsigned char *memsmall = (void *)MemoryManagerStartAddress;
     unsigned int   counter;
     unsigned int   dummy      = 0;
@@ -126,7 +126,7 @@ void *t_malloc(size_t size) {
 }
 
 
-void t_free(void *ptr) {
+static void t_free(void *ptr) {
     unsigned char *memsmall = (void *)MemoryManagerStartAddress;
     unsigned int   temp;
     unsigned int   dummy = 0;

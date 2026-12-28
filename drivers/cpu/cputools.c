@@ -52,7 +52,7 @@ extern void cache_enable(void) {
 
 
 // Thanks to anyone involved in XBMC for CPU freq code!
-double RDTSC(void) {
+static double RDTSC(void) {
     unsigned long a, d;
 
     rdtsc(a, d);

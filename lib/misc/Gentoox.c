@@ -21,7 +21,7 @@
 #include "cromwell.h"
 #include "lib/time/timeManagement.h"
 
-void errorLED(void) {
+static void errorLED(void) {
     setLED("rxxx");
 }
 

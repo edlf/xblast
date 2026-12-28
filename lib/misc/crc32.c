@@ -62,7 +62,7 @@
 
 #include "crc32.h"
 
-unsigned int        UPDC32(unsigned char octet, unsigned int crc);
+static unsigned int UPDC32(unsigned char octet, unsigned int crc);
 
 static unsigned int table[256] = {/* CRC polynomial 0xedb88320 */
                                   0x00000000, 0x77073096, 0xee0e612c, 0x990951ba, 0x076dc419, 0x706af48f,
@@ -122,7 +122,7 @@ unsigned int        crc32buf(unsigned char *buf, int len) {
     return state;
 }
 
-unsigned int UPDC32(unsigned char octet, unsigned int crc) {
+static unsigned int UPDC32(unsigned char octet, unsigned int crc) {
     // The original code had this as a #define
     return table[(crc ^ octet) & 0xFF] ^ (crc >> 8);
 }

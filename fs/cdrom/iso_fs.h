@@ -6,8 +6,7 @@
 /* This part borrowed from the bsd386 isofs */
 #define ISODCL(from, to) (to - from + 1)
 
-#define IS_FILE 1
-#define IS_DIR  2
+#define IS_DIR 2
 
 #define ISO_BLOCKSIZE 2048
 
@@ -100,8 +99,6 @@ struct iso_supplementary_descriptor {
 };
 
 
-#define HS_STANDARD_ID "CDROM"
-
 struct hs_volume_descriptor {
     char foo[ISODCL(1, 8)];  /* 733 */
     char type[ISODCL(9, 9)]; /* 711 */
@@ -175,13 +172,6 @@ struct udf_anchor_volume_descriptor {
     unsigned char reserved[480]; // Reserved
 } __attribute__((packed));
 
-#define ISOFS_BLOCK_BITS 11
-#define ISOFS_BLOCK_SIZE 2048
-
-#define ISOFS_BUFFER_SIZE(INODE) ((INODE)->i_sb->s_blocksize)
-#define ISOFS_BUFFER_BITS(INODE) ((INODE)->i_sb->s_blocksize_bits)
-
-#define ISOFS_SUPER_MAGIC 0x9660
 
 typedef struct {
     int           driveId;

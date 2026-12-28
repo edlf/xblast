@@ -18,7 +18,6 @@ typedef struct {
 } JPEG;
 
 
-int          BootVideoOverlayString(unsigned int *pdwaTopLeftDestination, unsigned int m_dwCountBytesPerLineDestination, RGBA rgbaOpaqueness, const char *szString);
 void         BootVideoChunkedPrint(const char *szBuffer);
 unsigned int BootVideoGetStringTotalWidth(const char *szc);
 void         BootVideoClearScreen(JPEG *pJpeg, int nStartLine, int nEndLine);

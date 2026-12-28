@@ -94,40 +94,40 @@ uint32_t PciWriteDword(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_o
 #define RTC_CONTROL_DEFAULT     (RTC_24H)
 
 // access to RTC CMOS memory
-uint8_t CMOS_READ(const uint8_t addr) {
+static uint8_t CMOS_READ(const uint8_t addr) {
     IoOutputByte(0x70, addr);
     return IoInputByte(0x71);
 }
 
-void CMOS_WRITE(const uint8_t val, const uint8_t addr) {
+static void CMOS_WRITE(const uint8_t val, const uint8_t addr) {
     IoOutputByte(0x70, addr);
     IoOutputByte(0x71, val);
 }
 
 // LPC code from cromwell
-void LpcSelectRegister(const uint8_t index) {
+static void LpcSelectRegister(const uint8_t index) {
     IoOutputByte(0x2E, index);
 }
 
-void LpcEnterConfiguration(void) {
+static void LpcEnterConfiguration(void) {
     LpcSelectRegister(0x55);
 }
 
-void LpcExitConfiguration(void) {
+static void LpcExitConfiguration(void) {
     LpcSelectRegister(0xAA);
 }
 
-uint8_t LpcReadRegister(const uint8_t index) {
+static uint8_t LpcReadRegister(const uint8_t index) {
     LpcSelectRegister(index);
     return IoInputByte(0x2F);
 }
 
-void LpcWriteRegister(const uint8_t index, const uint8_t value) {
+static void LpcWriteRegister(const uint8_t index, const uint8_t value) {
     LpcSelectRegister(index);
     IoOutputByte(0x2F, value);
 }
 
-int LpcGetSerialState(void) {
+static int LpcGetSerialState(void) {
     // Select serial device
     LpcWriteRegister(0x07, 0x04);
 
@@ -135,7 +135,7 @@ int LpcGetSerialState(void) {
     return LpcReadRegister(0x30);
 }
 
-void LpcSetSerialState(const int enable) {
+static void LpcSetSerialState(const int enable) {
     // Select serial device
     LpcWriteRegister(0x07, 0x04);
 
@@ -149,7 +149,7 @@ void LpcSetSerialState(const int enable) {
     LpcWriteRegister(0x30, enable ? 0x01 : 0x00);
 }
 
-void LpcSetSerialIRQState(const int enable) {
+static void LpcSetSerialIRQState(const int enable) {
     // Select serial device
     LpcWriteRegister(0x07, 0x04);
 

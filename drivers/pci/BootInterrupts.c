@@ -17,7 +17,7 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/PowerManagement.h"
 
-volatile int        nCountI2cinterrupts, nCountUnusedInterrupts, nCountUnusedInterruptsPic2, nCountInterruptsSmc, nCountInterruptsIde;
+static volatile int nCountI2cinterrupts, nCountUnusedInterrupts, nCountUnusedInterruptsPic2, nCountInterruptsSmc, nCountInterruptsIde;
 volatile TRAY_STATE traystate;
 
 volatile int        nInteruptable = 0;
@@ -68,7 +68,7 @@ typedef struct
     unsigned int  m_dwpVector;
 } ISR_PREP;
 
-const ISR_PREP isrprep[] =
+static const ISR_PREP isrprep[] =
     {
         {0x00,  (unsigned int)IntHandlerException0},
         {0x01,  (unsigned int)IntHandlerException1},

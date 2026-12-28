@@ -41,11 +41,11 @@ void eepromChangeTrackerInit(void) {
     eepromChangeList.firstChangeEntry = NULL;
 }
 
-void BootEepromReloadEEPROM(EEPROMDATA *realeeprom) {
+static void BootEepromReloadEEPROM(EEPROMDATA *realeeprom) {
     memcpy(realeeprom, &origEeprom, sizeof(EEPROMDATA));
 }
 
-void BootEepromCompareAndWriteEEPROM(EEPROMDATA *realeeprom) {
+static void BootEepromCompareAndWriteEEPROM(EEPROMDATA *realeeprom) {
     unsigned char *pb = (unsigned char *)&eeprom;
     unsigned char *pc = (unsigned char *)realeeprom;
     for (int i = 0; i < sizeof(EEPROMDATA); i++) {

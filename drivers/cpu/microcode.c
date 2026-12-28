@@ -20,7 +20,7 @@ struct microcode {
     unsigned int bits[500];
 };
 
-const unsigned int microcode_updates[] = {
+static const unsigned int microcode_updates[] = {
     /*
           Copyright  Intel Corporation, 1995, 96, 97, 98, 99, 2000, 2001.
 

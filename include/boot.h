@@ -139,18 +139,14 @@ enum {
 /* BIOS-wide error codes        all have b31 set  */
 
 enum {
-    ERR_SUCCESS             = 0, // completed without error
+    ERR_SUCCESS           = 0, // completed without error
 
-    ERR_I2C_ERROR_TIMEOUT   = 0x80000001, // I2C action failed because it did not complete in a reasonable time
-    ERR_I2C_ERROR_BUS       = 0x80000002, // I2C action failed due to non retryable bus error
-
-    ERR_BOOT_PIC_ALG_BROKEN = 0x80000101 // PIC algorithm did not pass its self-test
+    ERR_I2C_ERROR_TIMEOUT = 0x80000001, // I2C action failed because it did not complete in a reasonable time
+    ERR_I2C_ERROR_BUS     = 0x80000002, // I2C action failed due to non retryable bus error
 };
 
 /////////////////////////////////
 // some Boot API prototypes
-
-//////// BootPerformPicChallengeResponseAction.c
 
 /* ----------------------------  IO primitives -----------------------------------------------------------
  */
@@ -202,9 +198,6 @@ static __inline unsigned int IoInputDword(unsigned short wAds) {
 
 void BootPciInterruptEnable(void);
 
-// boot process
-int  BootPerformPicChallengeResponseAction(void);
-
 #include "BootEEPROM.h"
 
 ////////// BootResetActions.c
@@ -239,11 +232,9 @@ void                  USBUnlock(unsigned char mask);
 #include "xpad.h"
 
 extern struct xpad_data XPAD_current[4];
-extern struct xpad_data XPAD_last[4];
 
 void                    MemoryManagementInitialization(void *pvStartAddress, unsigned int dwTotalMemoryAllocLength);
 
-extern volatile int     nCountI2cinterrupts, nCountUnusedInterrupts, nCountUnusedInterruptsPic2, nCountInterruptsSmc, nCountInterruptsIde;
 typedef enum {
     ETS_NOTHING = 0,
     ETS_OPEN_OR_OPENING,

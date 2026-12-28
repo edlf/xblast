@@ -15,7 +15,6 @@ void displayEditEEPROMBuffer(void *ignored);
 void LastResortRecovery(void *ignored);
 
 void bruteForceFixDisplayresult(void *ignored);
-bool bruteForceFixEEprom(void);
 
 void confirmSaveToEEPROMChip(void *ignored);
 void editMACAddress(void *ignored);

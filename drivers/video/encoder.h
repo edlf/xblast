@@ -19,7 +19,6 @@
 #define NUM_ATC_REGS 0x15
 
 #define NUM_CONEXANT_REGS 0x69
-#define MAX_ENCODER_REGS  256
 
 #define U032 long
 #ifndef encoder_h

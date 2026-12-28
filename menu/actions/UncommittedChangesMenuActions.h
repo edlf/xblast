@@ -14,9 +14,5 @@ extern bool changeReverted;
 
 TEXTMENU   *generateMenuEntries(void);
 
-void        revertOSChange(void *change);
-void        revertBootScriptChange(void *ignored);
-void        revertBackupEEPROMChange(void *ignored);
-void        revertEEPROMChange(void *change);
 
 #endif /* UNCOMMITTEDCHANGESMENUACTIONS_H_ */

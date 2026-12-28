@@ -36,7 +36,6 @@ typedef struct ICON {
 } ICON;
 
 
-extern ICON *firstIcon;
 extern ICON *selectedIcon;
 
 extern ICON *icon512BankIcon;
@@ -47,7 +46,6 @@ extern ICON *iconSplitTSOPBank1Icon;
 extern ICON *advancedMenuIcon;
 
 // Adds a new icon into the menu - they are displayed in the order added.
-void         AddIcon(ICON *newIcon);
 
 // This draws and handles input for the main menu
 bool         IconMenu(void);

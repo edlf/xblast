@@ -22,7 +22,6 @@ void AssertLockUnlock(void *customStructPtr);
 void AssertLockUnlockFromNetwork(void *customStructPtr);
 bool LockHDD(int nIndexDrive, bool verbos, unsigned char *eepromPtr);
 int  UnlockHDD(int nIndexDrive, bool verbose, unsigned char *eepromPtr, bool internalEEPROM);
-bool masterPasswordUnlockSequence(int nIndexDrive);
 
 void DisplayHDDPassword(void *customString);
 

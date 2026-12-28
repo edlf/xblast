@@ -94,24 +94,13 @@ void BootLCDInit(void);
 void BootLCDSwitchType(void);
 void BootLCDUpdateLinesOwnership(unsigned char line, unsigned char fromScript);
 
-void toggleEN5V(unsigned char value);
 void setLCDContrast(unsigned char value);
 void setLCDBacklight(unsigned char value);
 
 void assertInitLCD(void);
 void initialLCDPrint(void);
 
-void WriteLCDInit(void);
 void WriteLCDCommand(unsigned char value);
-void WriteLCDData(unsigned char value);
-void WriteLCDIO(unsigned char data, unsigned char RS, unsigned short wait);
-void WriteLCDLine0(bool centered, char *lineText);
-void WriteLCDLine1(bool centered, char *lineText);
-void WriteLCDLine2(bool centered, char *lineText);
-void WriteLCDLine3(bool centered, char *lineText);
-void WriteLCDCenterString(char *StringOut, char *stringIn);
-void WriteLCDFitString(char *StringOut, char *stringIn);
-void WriteLCDSetPos(unsigned char pos, unsigned char line);
 void WriteLCDClearLine(unsigned char line);
 
 #endif // _BootLCD_H_

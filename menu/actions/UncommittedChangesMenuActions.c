@@ -18,6 +18,11 @@
 
 // Reverting a single change is only for debug builds
 #ifdef DEV_FEATURES
+static void revertBackupEEPROMChange(void *ignored);
+static void revertBootScriptChange(void *ignored);
+static void revertEEPROMChange(void *change);
+static void revertOSChange(void *change);
+
 #define REVERT_FUNCTION(function) (function)
 #define REVERT_DATA(data)         (data)
 #else
@@ -81,13 +86,14 @@ TEXTMENU *generateMenuEntries(void) {
     return menuPtr;
 }
 
+#ifdef DEV_FEATURES
 // The list is out of date. Close the menu, UncommittedChangesMenuDynamic opens a new one.
 static void refreshMenu(void) {
     changeReverted = true;
     breakOutOfMenu = 1;
 }
 
-void revertOSChange(void *change) {
+static void revertOSChange(void *change) {
     const OSSettingsChangeEntry_t *entry = change;
     char                           confirmString[120];
 
@@ -100,7 +106,7 @@ void revertOSChange(void *change) {
     refreshMenu();
 }
 
-void revertBootScriptChange(void *ignored) {
+static void revertBootScriptChange(void *ignored) {
     if (ConfirmDialog("Revert change :\nBoot script in flash modified", true)) {
         return;
     }
@@ -109,7 +115,7 @@ void revertBootScriptChange(void *ignored) {
     refreshMenu();
 }
 
-void revertBackupEEPROMChange(void *ignored) {
+static void revertBackupEEPROMChange(void *ignored) {
     if (ConfirmDialog("Revert change :\nBackup EEPROM modified", true)) {
         return;
     }
@@ -118,7 +124,7 @@ void revertBackupEEPROMChange(void *ignored) {
     refreshMenu();
 }
 
-void revertEEPROMChange(void *change) {
+static void revertEEPROMChange(void *change) {
     const EEPROMChangeEntry_t *entry = change;
     char                       confirmString[120];
 
@@ -130,3 +136,4 @@ void revertEEPROMChange(void *change) {
     revertEEPROMItem(entry->eepromModItem);
     refreshMenu();
 }
+#endif

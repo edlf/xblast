@@ -22,7 +22,9 @@
 #include "string.h"
 #include "video.h"
 
-void AssertLockUnlock(void *customStructPtr) {
+static bool masterPasswordUnlockSequence(int nIndexDrive);
+
+void        AssertLockUnlock(void *customStructPtr) {
     LockUnlockCommonParams *tempItemPtr = (LockUnlockCommonParams *)customStructPtr;
     unsigned char           nIndexDrive = tempItemPtr->driveIndex;
 
@@ -213,7 +215,7 @@ endExec:
     return result;
 }
 
-bool masterPasswordUnlockSequence(int nIndexDrive) {
+static bool masterPasswordUnlockSequence(int nIndexDrive) {
     unsigned char i;
     const char   *MasterPasswordList[] =
         {

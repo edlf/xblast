@@ -10,7 +10,6 @@
 #define is_digit    isdigit
 #define isxdigit(c) (((c) >= '0' && (c) <= '9') || ((c) >= 'a' && (c) <= 'f') || ((c) >= 'A' && (c) <= 'F'))
 #define islower(c)  ((c) >= 'a' && (c) <= 'z')
-#define toupper(c)  __toupper(c)
 #define isupper(c)  ((c - 'A') < 26u)
 #define isspace(c)  (c == ' ' || c == '\t' || c == '\r' || c == '\n')
 

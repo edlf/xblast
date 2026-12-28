@@ -19,7 +19,9 @@
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 
-void displayEditEEPROMBuffer(void *ignored) {
+static bool bruteForceFixEEprom(void);
+
+void        displayEditEEPROMBuffer(void *ignored) {
     int           i;
     unsigned char decryptedWholeBuffer[0x30];
     unsigned char version;
@@ -50,8 +52,8 @@ void displayEditEEPROMBuffer(void *ignored) {
     printk(" (%s)", getGameRegionText((decryptedWholeBuffer[44] <= 4) ? decryptedWholeBuffer[44] : EEPROM_XBERegionInvalid)); // Hopefully, everything we need is in first byte.
 
     printk("\n           MAC address: %02X:%02X:%02X:%02X:%02X:%02X",
-           editeeprom->MACAddress[0], editeeprom->MACAddress[1], editeeprom->MACAddress[2],
-           editeeprom->MACAddress[3], editeeprom->MACAddress[4], editeeprom->MACAddress[5]);
+                  editeeprom->MACAddress[0], editeeprom->MACAddress[1], editeeprom->MACAddress[2],
+                  editeeprom->MACAddress[3], editeeprom->MACAddress[4], editeeprom->MACAddress[5]);
 
     memcpy(serialString, editeeprom->SerialNumber, 12);
     serialString[12] = '\0';
@@ -96,7 +98,7 @@ void bruteForceFixDisplayresult(void *ignored) {
     UIFooter();
 }
 
-bool bruteForceFixEEprom(void) {
+static bool bruteForceFixEEprom(void) {
     unsigned char  ver, bytepos;
     int            bytecombinations;
     unsigned char *teeprom;

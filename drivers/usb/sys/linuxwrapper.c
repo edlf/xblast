@@ -22,13 +22,13 @@
 
 /* internal state */
 
-struct my_irqs     reg_irqs[MAX_IRQS];
-int                num_irqs;
-int                need_wakeup;
+static struct my_irqs reg_irqs[MAX_IRQS];
+static int            num_irqs;
+static int            need_wakeup;
 
-int                jiffies;
+int                   jiffies;
 
-struct timer_list *main_timer_list[MAX_TIMERS];
+struct timer_list    *main_timer_list[MAX_TIMERS];
 
 #define MAX_DRVS 8
 static struct device_driver *m_drivers[MAX_DRVS];

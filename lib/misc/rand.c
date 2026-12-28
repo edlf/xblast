@@ -19,12 +19,12 @@ typedef unsigned long UL;
 static UL             z = 362436069, w = 521288629, jsr = 123456789, jcong = 380116160;
 
 
-void                  seed_z(unsigned int in) {
+static void           seed_z(unsigned int in) {
     w = (jsr + z) % w;
     z = in;
 }
 
-void seed_jsr(unsigned int in) {
+static void seed_jsr(unsigned int in) {
     jcong = (z * (jsr - w)) % w;
     jsr   = in;
 }

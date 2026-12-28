@@ -369,7 +369,7 @@ FlashProgress Flash_SimpleBIOSBankFlash(const unsigned char *inBuf, unsigned int
     return Flash_XBlastUserBankFlash(inBuf, size, offset, FlashBank_NoBank);
 }
 
-FlashProgress Flash_ReadXBlastOSSettingsRequest(void) {
+static FlashProgress Flash_ReadXBlastOSSettingsRequest(void) {
     if (currentFlashOp == FlashOp_Idle) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Flash FSM idle.\n");
         if (FlashLowLevel_ReadDevice() || isXecuter3()) // in an attempt to read settings when X3 flash protect is on.
@@ -396,7 +396,7 @@ FlashProgress Flash_ReadXBlastOSSettingsRequest(void) {
     return Flash_getProgress();
 }
 
-bool Flash_LoadXBlastOSSettings(_LPCmodSettings *input) {
+static bool Flash_LoadXBlastOSSettings(_LPCmodSettings *input) {
     bool returnValue = false;
     if (currentFlashOp == FlashOp_Completed && currentFlashTask == FlashTask_ReadSettings) {
         const _LPCmodSettings *seeker = (const _LPCmodSettings *)biosBuffer;

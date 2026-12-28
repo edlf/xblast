@@ -14,12 +14,12 @@
 #include "string.h"
 
 // history for the Rising - falling events
-unsigned char    xpad_button_history[7];
-unsigned char    xpad_state_history;
+unsigned char           xpad_button_history[7];
+unsigned char           xpad_state_history;
 
 /* Stores time and XPAD state */
-struct xpad_data XPAD_current[4];
-struct xpad_data XPAD_last[4];
+struct xpad_data        XPAD_current[4];
+static struct xpad_data XPAD_last[4];
 
 struct xpad_info {
     struct urb   *urb;

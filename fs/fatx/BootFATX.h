@@ -9,21 +9,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define STORE_SIZE  (0x131F00000ULL)
 #define SYSTEM_SIZE (0x1f400000UL)
-#define CACHE1_SIZE (0x2ee80000UL)
-#define CACHE2_SIZE (0x2ee80000UL)
-#define CACHE3_SIZE (0x2ee80000UL)
 
 #define SECTOR_EXTEND (0x00EE8AB0UL)
 #define SECTOR_STORE  (0x0055F400UL)
 #define SECTOR_SYSTEM (0x00465400UL)
-#define SECTOR_CONFIG (0x00000000UL)
 #define SECTOR_CACHE1 (0x00000400UL)
 #define SECTOR_CACHE2 (0x00177400UL)
 #define SECTOR_CACHE3 (0x002EE400UL)
 
-#define SECTORD_CONFIG (SECTOR_CACHE1 - SECTOR_CONFIG)
 #define SECTORS_STORE  (SECTOR_EXTEND - SECTOR_STORE) // 0x9896B0
 #define SECTORS_SYSTEM (SECTOR_STORE - SECTOR_SYSTEM)
 #define SECTORS_CACHE1 (SECTOR_CACHE2 - SECTOR_CACHE1)
@@ -40,17 +34,9 @@
 
 #define SECTORS_PER_4KB 8
 
-#define XBOX_PART_F_LBA_START (0xabe80000 + STORE_SIZE)
 
 #define LBA48_Partition_Table_Magic_Size 0x10
 #define LBA48_Partition_Table_Magic      "****PARTINFO****"
-#define LBA48_Partition_Name_C           "XBOX SHELL C"
-#define LBA48_Partition_Name_E           "XBOX DATA E"
-#define LBA48_Partition_Name_X           "XBOX CACHE X"
-#define LBA48_Partition_Name_Y           "XBOX CACHE Y"
-#define LBA48_Partition_Name_Z           "XBOX CACHE Z"
-#define LBA48_Partition_Name_F           "XBOX EXTRA F"
-#define LBA48_Partition_Name_G           "XBOX EXTRA G"
 
 #define LBASIZE_137GB (0x0FFFFFFFUL - SECTOR_EXTEND) // LBA28 limited F: drive size.
 
@@ -205,7 +191,6 @@ void           FATXFormatDriveE(const unsigned char driveId, const bool verbose)
 void           FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char partition, const uint64_t lbaStart, const uint64_t lbaSize);
 
 // Open/Close/Check
-bool           hasFATXSignature(const unsigned char driveId, const uint64_t block);
 bool           FATXCheckFATXMagic(const unsigned char driveId);
 FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partitionOffset, uint64_t partitionSize);
 FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter);
@@ -218,14 +203,9 @@ bool           LoadFATXFile(FATXPartition *partition, char *filename, FATXFILEIN
 int            FATXReadDir(FATXPartition *partition, uint32_t clusterId, DirEntry *entries, int maxEntries);
 int            FATXFindDir(FATXPartition *partition, int clusterId, char *dir);
 int            FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
-int            _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
-void           FATXCreateDirectoryEntry(unsigned char *buffer, char *entryName, unsigned int entryNumber, uint32_t cluster);
 int            FATXMakeDir(FATXPartition *partition, int parentCluster, char *name);
 bool           FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, const unsigned char *data, uint32_t size);
 
 // Others
-int            FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf);
-bool           LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData);
-uint32_t       getNextClusterInChain(FATXPartition *partition, const int clusterId);
 
 #endif // _BootFATX_H_

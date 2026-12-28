@@ -19,15 +19,17 @@
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-int          breakOutOfMenu = 0;
-unsigned int temp, oldTemp;
-int          timeRemain    = 0;
-int          oldTimeRemain = 0;
-int          visibleCount  = 0;
+static void         textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
 
-void         TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUITEM *selectedItem);
+int                 breakOutOfMenu = 0;
+static unsigned int temp, oldTemp;
+static int          timeRemain    = 0;
+static int          oldTimeRemain = 0;
+static int          visibleCount  = 0;
 
-void         TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem) {
+static void         TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUITEM *selectedItem);
+
+static void         TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem) {
     TEXTMENUITEM *menuItem        = menu->firstMenuItem;
     TEXTMENUITEM *currentMenuItem = NULL;
 
@@ -154,7 +156,7 @@ static void drawTableHeader(const TEXTMENU *menu) {
     VIDEO_CURSOR_POSY += 4;
 }
 
-void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUITEM *selectedItem) {
+static void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUITEM *selectedItem) {
     TEXTMENUITEM *item = NULL;
     int           menucount;
 
@@ -446,7 +448,7 @@ void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
     }
 }
 
-void textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
+static void textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
     int  i;
     char titleLine[xLCD.LineSize + 1];
 

@@ -19,7 +19,6 @@ void DrawChildTextMenu(void *menu);
 void ResetDrawChildTextMenu(TEXTMENU *menu);
 void DrawLargeHDDTextMenu(unsigned char drive);
 
-void SetWidescreen(void *);
 
 void freeTextMenuAllocMem(TEXTMENU *menu);
 

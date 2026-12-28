@@ -71,14 +71,11 @@ struct usb_hcd { /* usb_bus.hcpriv points to this */
 #define __TRANSIENT 0x80
 
 #define USB_STATE_HALT      0
-#define USB_STATE_RUNNING   (__ACTIVE)
 #define USB_STATE_READY     (__ACTIVE | __SLEEPY)
 #define USB_STATE_QUIESCING (__SUSPEND | __TRANSIENT | __ACTIVE)
-#define USB_STATE_RESUMING  (__SUSPEND | __TRANSIENT)
 #define USB_STATE_SUSPENDED (__SUSPEND)
 
-#define HCD_IS_RUNNING(state)   ((state) & __ACTIVE)
-#define HCD_IS_SUSPENDED(state) ((state) & __SUSPEND)
+#define HCD_IS_RUNNING(state) ((state) & __ACTIVE)
 
     /* more shared queuing code would be good; it should support
      * smarter scheduling, handle transaction translators, etc;
@@ -200,7 +197,6 @@ extern int                   usb_set_address(struct usb_device *dev);
 
 /* use these only before the device's address has been set */
 #define usb_snddefctrl(dev) ((PIPE_CONTROL << 30))
-#define usb_rcvdefctrl(dev) ((PIPE_CONTROL << 30) | USB_DIR_IN)
 
 
 /*
@@ -215,17 +211,11 @@ extern int                   usb_set_address(struct usb_device *dev);
 #define DeviceOutRequest \
     ((USB_DIR_OUT | USB_TYPE_STANDARD | USB_RECIP_DEVICE) << 8)
 
-#define InterfaceRequest \
-    ((USB_DIR_IN | USB_TYPE_STANDARD | USB_RECIP_INTERFACE) << 8)
 
 #define EndpointRequest \
     ((USB_DIR_IN | USB_TYPE_STANDARD | USB_RECIP_INTERFACE) << 8)
 #define EndpointOutRequest \
     ((USB_DIR_OUT | USB_TYPE_STANDARD | USB_RECIP_INTERFACE) << 8)
-
-/* table 9.6 standard features */
-#define DEVICE_REMOTE_WAKEUP 1
-#define ENDPOINT_HALT        0
 
 /* class requests from the USB 2.0 hub spec, table 11-15 */
 /* GetBusState and SetHubDescriptor are optional, omitted */

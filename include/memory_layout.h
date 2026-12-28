@@ -9,10 +9,7 @@
 #define IDT_LOC 0xB0000
 /* the protected mode part of the kernel has to reside at 1 MB in RAM */
 #define KERNEL_PM_CODE 0x00100000
-/* 8 MB ought to be enough kernel */
-#define KERNEL_PM_CODE_END 0x00900000
 
-#define INITRD_START   KERNEL_PM_CODE_END
 #define MAX_INITRD_END 0x01A00000
 
 #define MEMORYMANAGERSTART MAX_INITRD_END

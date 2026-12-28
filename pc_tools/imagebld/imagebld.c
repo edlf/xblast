@@ -311,13 +311,6 @@ int romcopy(uint8_t *blbinname, uint8_t *cromimage, uint8_t *binname256) {
     memcpy(flash256, loaderimage, 256 * 1024);
     // memcpy(flash1024,loaderimage,256*1024);
 
-    // We make now sure, there are some "space" bits and we start oranized with 16
-#if 0
-    temp = bootloaderpos + bootloaderstruct.Size_ramcopy;
-    temp = temp & 0xfffffff0;
-    temp = temp + 0x10;
-#endif
-
     if (bootloaderpos + bootloaderstruct.Size_ramcopy > BL_END_ADDR) {
         printf("!!!!!!!!WARNING!!!!!!!!\n");
         printf("2bl image cannot fit in specified maximum file size.\n");

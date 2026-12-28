@@ -10,6 +10,11 @@
 #include "stdlib.h"
 #include "string.h"
 
+static int      FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf);
+static bool     LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData);
+static int      _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
+static uint32_t getNextClusterInChain(FATXPartition *partition, const int clusterId);
+
 #undef FATX_DEBUG
 
 #define FATX_NO_CHAINMAP_SECTOR 0xffffffff
@@ -23,7 +28,7 @@
 
 // #define FATX_INFO
 
-XboxPartitionTable BackupPartTbl =
+static XboxPartitionTable BackupPartTbl =
     {
         {'*', '*', '*', '*', 'P', 'A', 'R', 'T', 'I', 'N', 'F', 'O', '*', '*', '*', '*'},
         TABLE_VERSION_32BIT,
@@ -70,7 +75,7 @@ static uint32_t chainMapTableSize(const uint32_t clusterCount) {
 
 static bool readChainMapEntry(FATXPartition *partition, const uint32_t clusterId, int *next);
 
-bool        checkForLastDirectoryEntry(const unsigned char *entry) {
+static bool checkForLastDirectoryEntry(const unsigned char *entry) {
     // if the filename length byte is 0 or 0xff, this is the last entry
     if ((entry[0] == 0xff) || (entry[0] == 0)) {
         return true;
@@ -229,7 +234,7 @@ bool LoadFATXFile(FATXPartition *partition, char *filename, FATXFILEINFO *filein
     return false;
 }
 
-bool hasFATXSignature(const unsigned char driveId, const uint64_t block) {
+static bool hasFATXSignature(const unsigned char driveId, const uint64_t block) {
     unsigned char ba[512];
 
     if (BootIdeReadSector(driveId, &ba[0], block, 0, 512)) {
@@ -488,7 +493,7 @@ int FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFI
     return _FATXFindFile(partition, &filename[i], clusterId, fileinfo);
 }
 
-int _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo) {
+static int _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo) {
     unsigned char *curEntry;
     unsigned char  clusterData[partition->clusterSize];
     int            i = 0;
@@ -675,7 +680,7 @@ static bool readChainMapEntry(FATXPartition *partition, const uint32_t clusterId
     return true;
 }
 
-uint32_t getNextClusterInChain(FATXPartition *partition, const int clusterId) {
+static uint32_t getNextClusterInChain(FATXPartition *partition, const int clusterId) {
     int nextClusterId;
 
     if (readChainMapEntry(partition, clusterId, &nextClusterId) == false) {
@@ -686,7 +691,7 @@ uint32_t getNextClusterInChain(FATXPartition *partition, const int clusterId) {
     return nextClusterId;
 }
 
-bool LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData) {
+static bool LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData) {
     uint64_t clusterAddress;
 
     if (clusterId >= 1 && clusterId <= partition->clusterCount) {
@@ -705,7 +710,7 @@ bool LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsign
 }
 
 
-int FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf) {
+static int FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf) {
     int byte_read = 0;
 
     if (driveId >= FATX_FIRST_USB_DRIVE) {
@@ -754,7 +759,7 @@ void CloseFATXPartition(FATXPartition *partition) {
     }
 }
 
-void FATXCreateDirectoryEntry(unsigned char *buffer, char *entryName, unsigned int entryNumber, unsigned int cluster) {
+static void FATXCreateDirectoryEntry(unsigned char *buffer, char *entryName, unsigned int entryNumber, unsigned int cluster) {
     unsigned int offset   = entryNumber * 0x40;
 
     FATXDIRINFO *dirEntry = (FATXDIRINFO *)&buffer[offset];

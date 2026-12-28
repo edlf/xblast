@@ -15,36 +15,36 @@
 #include "string.h"
 
 // Variables
-static bool   is28xxxProtocol;
-bool          firstBusyRead;
-unsigned char lastStatusRegisterState;
+static bool          is28xxxProtocol;
+static bool          firstBusyRead;
+static unsigned char lastStatusRegisterState;
 
 // Internal functions
-static bool   _28xxxDeviceIsBusy(void);
-static bool   _29xxxDeviceIsBusy(void);
-static void   _ResetFlashICStateMachine(void);
-static void   _28xxxResetFlashICStateMachine(void);
-static void   _29xxxResetFlashICStateMachine(void);
+static bool          _28xxxDeviceIsBusy(void);
+static bool          _29xxxDeviceIsBusy(void);
+static void          _ResetFlashICStateMachine(void);
+static void          _28xxxResetFlashICStateMachine(void);
+static void          _29xxxResetFlashICStateMachine(void);
 
-static void   _ReadDeviceIDBytes(KNOWN_FLASH_TYPE *output);
-static void   _28xxxReadDeviceID(KNOWN_FLASH_TYPE *output);
-static void   _29xxxReadDeviceID(KNOWN_FLASH_TYPE *output);
+static void          _ReadDeviceIDBytes(KNOWN_FLASH_TYPE *output);
+static void          _28xxxReadDeviceID(KNOWN_FLASH_TYPE *output);
+static void          _29xxxReadDeviceID(KNOWN_FLASH_TYPE *output);
 
-static void   _28xxxReadLocks(void);
-static bool   _MatchDevice(const KNOWN_FLASH_TYPE *output);
+static void          _28xxxReadLocks(void);
+static bool          _MatchDevice(const KNOWN_FLASH_TYPE *output);
 
-static void   _28xxxWriteBytes(unsigned char byte, unsigned int addr);
-static void   _29xxxWriteBytes(unsigned char byte, unsigned int addr);
+static void          _28xxxWriteBytes(unsigned char byte, unsigned int addr);
+static void          _29xxxWriteBytes(unsigned char byte, unsigned int addr);
 
-static void   _28xxxSectorErase(unsigned int addr);
-static void   _29xxxSectorErase(unsigned int addr);
-static void   _28xxxBlockErase(unsigned int addr);
-static void   _29xxxBlockErase(unsigned int addr);
-static void   _29xxxChipErase(void);
-static void   _29xxxCommonEraseSequence(void);
+static void          _28xxxSectorErase(unsigned int addr);
+static void          _29xxxSectorErase(unsigned int addr);
+static void          _28xxxBlockErase(unsigned int addr);
+static void          _29xxxBlockErase(unsigned int addr);
+static void          _29xxxChipErase(void);
+static void          _29xxxCommonEraseSequence(void);
 
-static void   FlashLowLevel_RawWrite(int addr, int val);
-static void   FlashLowLevel_RawWrite(int addr, int val) {
+static void          FlashLowLevel_RawWrite(int addr, int val);
+static void          FlashLowLevel_RawWrite(int addr, int val) {
     debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "W %04X=%02X\n", addr, val);
     FlashLowLevel_BusWrite(addr, val);
 }

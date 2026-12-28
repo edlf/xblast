@@ -35,7 +35,7 @@ int sprintf(char *buf, const char *fmt, ...);
 
 // returns number of x pixels taken up by ascii character bCharacter
 
-unsigned int BootVideoGetCharacterWidth(unsigned char bCharacter, bool fDouble) {
+static unsigned int BootVideoGetCharacterWidth(unsigned char bCharacter, bool fDouble) {
     unsigned int nWidth;
     int          nSpace = WIDTH_SPACE_PIXELS;
 
@@ -115,7 +115,7 @@ void BootVideoJpegBlitBlend(
 // returns width of character in pixels
 // RGBA .. full-on RED is opaque --> 0xFF0000FF <-- red
 
-int BootVideoOverlayCharacter(
+static int BootVideoOverlayCharacter(
     unsigned int *pdwaTopLeftDestination,
     unsigned int  m_dwCountBytesPerLineDestination,
     RGBA          rgbaColourAndOpaqueness,
@@ -157,7 +157,7 @@ int BootVideoOverlayCharacter(
 
 // returns width of string in pixels
 
-int BootVideoOverlayString(unsigned int *pdwaTopLeftDestination, unsigned int m_dwCountBytesPerLineDestination, RGBA rgbaOpaqueness, const char *szString) {
+static int BootVideoOverlayString(unsigned int *pdwaTopLeftDestination, unsigned int m_dwCountBytesPerLineDestination, RGBA rgbaOpaqueness, const char *szString) {
     unsigned int uiWidth = 0;
     bool         fDouble = 0;
     while ((*szString != 0) && (*szString != '\n')) {

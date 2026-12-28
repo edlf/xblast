@@ -53,7 +53,7 @@ void                                ClearScreen(void) {
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
 }
 
-void printMainMenuHeader(void) {
+static void printMainMenuHeader(void) {
     // Length of array is set depending on how many revision can be uniquely identified.
     // Modify this enum if you modify the "XBOX_REVISION" enum in boot.h
 
@@ -106,38 +106,8 @@ void printMainMenuHeader(void) {
     printk("  CPU: %uMHz   RAM: %dMiB\n", getCPUSPeedInMHz(), xbox_ram);
 
     VIDEO_CURSOR_POSX = (vmode.xmargin /*+64*/) * 4;
-#ifndef SILENT_MODE
-    int temperature;
 
-    // capture title area
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("           Encoder: ");
-    VIDEO_ATTR = 0xffc8c800;
-    printk("%s  ", VideoEncoderName());
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("Cable: ");
-    VIDEO_ATTR = 0xffc8c800;
-    printk("%s  ", AvCableName());
-
-    if (I2CGetCPUTemperature(&temperature)) {
-        VIDEO_ATTR = 0xffc8c8c8;
-        printk("CPU Temp: ");
-        VIDEO_ATTR = 0xffc8c800;
-        printk("%doC  ", temperature);
-    }
-    if (I2CGetBoardTemperature(&temperature)) {
-        VIDEO_ATTR = 0xffc8c8c8;
-        printk("M/b Temp: ");
-        VIDEO_ATTR = 0xffc8c800;
-        printk("%doC  ", temperature);
-    }
-
-    printk("\n");
-    nTempCursorX = VIDEO_CURSOR_POSX;
-    nTempCursorY = VIDEO_CURSOR_POSY;
-#endif
-
-    VIDEO_ATTR = 0xffffffff;
+    VIDEO_ATTR        = 0xffffffff;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -220,9 +190,6 @@ extern void BootResetAction(void) {
     BootPciInterruptEnable();
     /* We allow interrupts */
     nInteruptable = 1;
-#ifndef SILENT_MODE
-    printk("           BOOT: start USB init\n");
-#endif
 
     BootStartUSB();
     debugSPIPrint(DEBUG_BOOT_LOG, "USB init done.\n");
@@ -382,16 +349,8 @@ extern void BootResetAction(void) {
         } // send it in backwards, its reversed by the driver
     }
 
-#ifndef SILENT_MODE
-    BootEepromPrintInfo();
-#endif
 
     // init the IDE devices
-#ifndef SILENT_MODE
-    VIDEO_ATTR = 0xffc8c8c8;
-    printk("           Initializing IDE Controller\n");
-    printk("           Ready\n");
-#endif
 
 
     debugSPIPrint(DEBUG_BOOT_LOG, "Starting IDE init.\n");

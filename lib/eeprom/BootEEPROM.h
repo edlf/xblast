@@ -163,8 +163,6 @@ extern EEPROMChangeList eepromChangeList;
 
 void                    BootEepromReadEntireEEPROM(void);
 void                    eepromChangeTrackerInit(void);
-void                    BootEepromReloadEEPROM(EEPROMDATA *realeeprom);
-void                    BootEepromCompareAndWriteEEPROM(EEPROMDATA *realeeprom);
 void                    EepromCRC(unsigned char *crc, unsigned char *data, long dataLen);
 void                    EepromSetVideoStandard(EEPROM_VideoStandard standard);
 void                    EepromSetVideoFormat(EEPROM_VidScreenFormat format);
