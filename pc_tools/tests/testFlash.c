@@ -330,6 +330,22 @@ static void testErrorScreen(void) {
     CHECK(contains(screen, "Verification failed, please reflash.\n") && contains(screen, "Chip status") == false);
 }
 
+static void testProgressBar(void) {
+    startTest("Flash: the verified part of the progress bar stays purple");
+    resetWithFlash(SYSCON_ID_V1);
+    makeOSImage(150 * KB);
+    image[0] = 0x09; // Start of a real BIOS
+    image[3] = 0xFF;
+    memset(progressBar, 0, sizeof(progressBar));
+    clearScreen();
+    currentFlashBank = FlashBank_512Bank; // In two parts
+    __real_FlashFileFromBuffer(image, 256 * KB, true);
+    CHECK(contains(screen, "Flashing successful!!!"));
+    for (int i = 0; i < 100; i++) {
+        CHECK(strcmp(progressBar[i], "ygp") == 0); // Erased, written, verified
+    }
+}
+
 static void reset28xxx(void) {
     resetWithFlash(SYSCON_ID_V1);
     flash.is28xxx = true;
@@ -508,6 +524,7 @@ void testFlash(void) {
     testPowerCut();
     testFlashFailures();
     testErrorScreen();
+    testProgressBar();
     test28xxx();
     testOSUpdate();
     testSaveSettings();

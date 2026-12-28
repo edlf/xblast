@@ -27,7 +27,6 @@
 #include "MenuActions.h"
 #endif
 
-static void    BootFlashUserInterface(FlashOp ee, uint32_t dwPos, uint32_t dwExtent);
 static void    setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm);
 static void    setTSOPJob(const uint8_t* data, uint32_t size);
 static bool    FlashPrintResult(void);
@@ -91,17 +90,17 @@ void EraseUserBank(FlashBank bank) {
 }
 
 
-// callback to show progress
-static void BootFlashUserInterface(FlashOp ee, uint32_t dwPos, uint32_t dwExtent) {
-    if (ee == FlashOp_EraseInProgress) {
-        DisplayProgressBar(dwPos, dwExtent, 0xffffff00);
-    } else if (ee == FlashOp_WriteInProgress) {
-        DisplayProgressBar(dwPos, dwExtent, 0xff00ff00);
-    } else if (ee == FlashOp_VerifyInProgress) {
-        DisplayProgressBar(dwPos, dwExtent, 0xffff00ff);
-    } else if (ee == FlashOp_ReadInProgress) {
-        DisplayProgressBar(dwPos, dwExtent, 0xffff00ff);
+// What's verified stays purple while the next part is flashed
+static void drawFlashProgress(FlashProgress progress) {
+    const uint32_t purple = 0xffff00ff;
+    uint32_t       color  = purple;
+
+    if (progress.currentFlashOp == FlashOp_EraseInProgress) {
+        color = 0xffffff00;
+    } else if (progress.currentFlashOp == FlashOp_WriteInProgress) {
+        color = 0xff00ff00;
     }
+    DisplayTwoColorProgressBar(progress.verifiedInPercent, progress.progressInPercent, 100, purple, color);
 }
 
 void BootShowFlashDevice(void) {
@@ -487,7 +486,7 @@ static bool executeFlashDriverUI(void) {
         } else {
             if (previousPercent != flashProgress.progressInPercent) {
                 previousPercent = flashProgress.progressInPercent;
-                BootFlashUserInterface(flashProgress.currentFlashOp, flashProgress.progressInPercent, 100);
+                drawFlashProgress(flashProgress);
             }
         }
         break;

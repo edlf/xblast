@@ -26,6 +26,7 @@ typedef struct
     FlashOp         currentFlashOp;
     FlashTask       currentFlashTask;
     uint8_t         progressInPercent;
+    uint8_t         verifiedInPercent; // The parts that are done, see startPart()
     FlashErrorcodes flashErrorCode;
 } FlashProgress;
 

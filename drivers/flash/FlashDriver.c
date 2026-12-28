@@ -331,10 +331,12 @@ FlashProgress Flash_getProgress(void) {
     result.flashErrorCode   = flashErrorCode;
     if (biosBufferSize == 0) {
         result.progressInPercent = 0;
+        result.verifiedInPercent = 0;
     } else {
         const uint32_t done      = currentPart * partSize + currentAddr - partStart; // The parts aren't done in order
         float          temp      = (float)(done + 1) / (float)biosBufferSize;
         result.progressInPercent = (uint8_t)(temp * 100);
+        result.verifiedInPercent = currentPart * partSize * 100 / biosBufferSize;
     }
 
     return result;

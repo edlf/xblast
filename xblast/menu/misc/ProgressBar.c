@@ -2,21 +2,29 @@
 #include "BootVideo.h"
 #include "memory_layout.h"
 
+// Where the bar ends on the screen
+static int getEnd(int value, int maxVal) {
+    return ((vmode.width - 155) >> 2) * value / maxVal * 4 + 50;
+}
+
 void DisplayProgressBar(int currentVal, int maxVal, uint32_t color) {
-    int       x, y, l, w, h, m;
+    DisplayTwoColorProgressBar(0, currentVal, maxVal, color, color);
+}
+
+void DisplayTwoColorProgressBar(int doneVal, int currentVal, int maxVal, uint32_t doneColor, uint32_t color) {
+    int       x, y, l, w, h, m, doneEnd;
     uint32_t* fb = (uint32_t*)FB_START;
 
     if (maxVal < 2) {
         return;
     }
 
-    w = vmode.width;
-    h = vmode.height;
-    l = w - 100;
-    y = h - 100;
-    m = ((w - 155) >> 2) * currentVal / maxVal;
-    m *= 4;
-    m += 50;
+    w       = vmode.width;
+    h       = vmode.height;
+    l       = w - 100;
+    y       = h - 100;
+    m       = getEnd(currentVal, maxVal);
+    doneEnd = getEnd(doneVal, maxVal);
     for (x = 50; x < l; x++) {
         // Top white line
         fb[y * w + x]       = 0xffffffff;
@@ -26,7 +34,7 @@ void DisplayProgressBar(int currentVal, int maxVal, uint32_t color) {
         if (x > 55 && x < m) {
             int z;
             for (z = 5; z < 45; z++) {
-                fb[(y + z) * w + x] = color;
+                fb[(y + z) * w + x] = x < doneEnd ? doneColor : color;
             }
         }
 

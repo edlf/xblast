@@ -15,6 +15,7 @@
 #include "tests.h"
 #include "video.h"
 #include "xblast/menu/misc/OnScreenKeyboard.h"
+#include "xblast/menu/misc/ProgressBar.h"
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/settings/xblastSettings.h"
@@ -224,6 +225,7 @@ void repeat_xpad_stop(void) {
 void wait_ms(uint32_t ms) {
 }
 
+char     progressBar[100][8];
 uint32_t loopTime;
 
 uint8_t  cromwellLoop(void) {
@@ -269,6 +271,21 @@ void busyLED(void) {
 }
 
 void DisplayProgressBar(int current, int max, uint32_t color) {
+    DisplayTwoColorProgressBar(0, current, max, color, color);
+}
+
+void DisplayTwoColorProgressBar(int done, int current, int max, uint32_t doneColor, uint32_t color) {
+    for (int i = 0; i < current * 100 / max; i++) {
+        const uint32_t drawn  = i < done * 100 / max ? doneColor : color;
+        const char     letter = drawn == 0xFFFFFF00 ? 'y' : drawn == 0xFF00FF00 ? 'g'
+                                                        : drawn == 0xFFFF00FF   ? 'p'
+                                                                                : '?';
+        const int      length = strlen(progressBar[i]);
+
+        if ((length == 0 || progressBar[i][length - 1] != letter) && length < sizeof(progressBar[i]) - 1) {
+            progressBar[i][length] = letter;
+        }
+    }
 }
 
 void initialSetLED(uint8_t color) {

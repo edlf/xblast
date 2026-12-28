@@ -20,9 +20,10 @@ typedef struct {
 extern FakeXbox    xbox;
 
 // What the firmware did
-extern char        screen[16384];     // All the text since clearScreen()
-extern uint32_t    loopTime;          // In ms, how long each cromwellLoop() takes
-extern char        menusShown[16384]; // "<Title>entry;entry;" for each menu
+extern char        screen[16384];       // All the text since clearScreen()
+extern char        progressBar[100][8]; // The colors each percent had, by their first letter
+extern uint32_t    loopTime;            // In ms, how long each cromwellLoop() takes
+extern char        menusShown[16384];   // "<Title>entry;entry;" for each menu
 extern uint8_t     lastScript[65536];
 extern uint32_t    lastScriptSize;
 extern uint32_t    lastFlashedSize;
