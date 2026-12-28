@@ -257,7 +257,7 @@ void WriteLCDLine3(bool centered, char *lineText) {
     int  i;
     char LineBuffer[xLCD.LineSize + 1]; // For the escape character at the end.
 
-    if (xLCD.enable != 1 || xLCD.nbLines <= 2)
+    if (xLCD.enable != 1 || xLCD.nbLines <= 3)
         return;
 
     if (centered) {

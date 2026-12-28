@@ -50,6 +50,7 @@ void check(bool success, const char *what, const char *file, int line) {
 int main(void) {
     hostAllowConstantWrites();
 
+    testBus();
     testCrypto();
     testEeprom();
     testSettings();
@@ -59,6 +60,7 @@ int main(void) {
     testFlash();
     testIde();
     testKeyboard();
+    testLcd();
     testMenus();
     testNetwork();
     testUsb();

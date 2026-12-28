@@ -39,8 +39,8 @@ uint16_t PciReadWord(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off
     base_addr |= ((dev & 0x1F) << 11); // device #
     base_addr |= ((func & 0x07) << 8); // func #
 
-    IoOutputDword(0xcf8, (base_addr + (reg_off & 0xfe)));
-    return IoInputWord(0xcfc + (reg_off & 1));
+    IoOutputDword(0xcf8, (base_addr + (reg_off & 0xfc)));
+    return IoInputWord(0xcfc + (reg_off & 2));
 }
 
 void PciWriteWord(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off, uint16_t w) {
@@ -50,7 +50,7 @@ void PciWriteWord(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off, u
     base_addr |= ((func & 0x07) << 8); // func #
 
     IoOutputDword(0xcf8, (base_addr + (reg_off & 0xfc)));
-    IoOutputWord(0xcfc + (reg_off & 1), w);
+    IoOutputWord(0xcfc + (reg_off & 2), w);
 }
 
 uint32_t PciReadDword(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off) {

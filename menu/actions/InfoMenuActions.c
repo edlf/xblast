@@ -30,9 +30,19 @@ static void printInfoLabel(const char *label) {
     VIDEO_ATTR = 0xffc8c800;
 }
 
+static void printTemperature(const char *label, bool isRead, int temperature) {
+    printInfoLabel(label);
+    if (isRead) {
+        printk("%d°C / %d°F", temperature, (int)(((9.0 / 5.0) * temperature) + 32.0));
+    } else {
+        printk("unknown");
+    }
+}
+
 void ShowInfo(void *whatever) {
     unsigned int smcChar;
-    int          cpuTemp, boardTemp;
+    int          temperature = 0;
+    bool         isRead;
     char         serial[sizeof(eeprom.SerialNumber) + 1];
 
     UiHeader("Xbox information");
@@ -57,7 +67,9 @@ void ShowInfo(void *whatever) {
     printInfoLabel("SMC version");
     WriteToSMBus(0x10, 0x01, 1, 0); // Reset version string index.
     for (int i = 0; i < 3; i++) {
-        ReadfromSMBus(0x10, 0x01, 1, &smcChar);
+        if (ReadfromSMBus(0x10, 0x01, 1, &smcChar) != ERR_SUCCESS) {
+            smcChar = '?';
+        }
         printk("%c", (char)smcChar);
     }
 
@@ -71,11 +83,10 @@ void ShowInfo(void *whatever) {
     printk("%s", getVideoStandardText(*((EEPROM_VideoStandard *)&eeprom.VideoStandard)));
     printk("\n");
 
-    I2CGetTemperature(&cpuTemp, &boardTemp);
-    printInfoLabel("CPU temperature");
-    printk("%d°C / %d°F", cpuTemp, (int)(((9.0 / 5.0) * cpuTemp) + 32.0));
-    printInfoLabel("Board temperature");
-    printk("%d°C / %d°F", boardTemp, (int)(((9.0 / 5.0) * boardTemp) + 32.0));
+    isRead = I2CGetCPUTemperature(&temperature);
+    printTemperature("CPU temperature", isRead, temperature);
+    isRead = I2CGetBoardTemperature(&temperature);
+    printTemperature("Board temperature", isRead, temperature);
     printk("\n");
 
     BootShowFlashDevice();

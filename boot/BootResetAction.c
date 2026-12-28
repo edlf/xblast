@@ -107,6 +107,8 @@ void printMainMenuHeader(void) {
 
     VIDEO_CURSOR_POSX = (vmode.xmargin /*+64*/) * 4;
 #ifndef SILENT_MODE
+    int temperature;
+
     // capture title area
     VIDEO_ATTR = 0xffc8c8c8;
     printk("           Encoder: ");
@@ -117,15 +119,17 @@ void printMainMenuHeader(void) {
     VIDEO_ATTR = 0xffc8c800;
     printk("%s  ", AvCableName());
 
-    if (I2CGetTemperature(&n, &nx)) {
+    if (I2CGetCPUTemperature(&temperature)) {
         VIDEO_ATTR = 0xffc8c8c8;
         printk("CPU Temp: ");
         VIDEO_ATTR = 0xffc8c800;
-        printk("%doC  ", n);
+        printk("%doC  ", temperature);
+    }
+    if (I2CGetBoardTemperature(&temperature)) {
         VIDEO_ATTR = 0xffc8c8c8;
         printk("M/b Temp: ");
         VIDEO_ATTR = 0xffc8c800;
-        printk("%doC  ", nx);
+        printk("%doC  ", temperature);
     }
 
     printk("\n");

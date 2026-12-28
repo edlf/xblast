@@ -184,7 +184,10 @@ void IntHandlerCSmc(void) {
         IoOutputWord(0x8000, temp);
     }
 
-    bStatus = I2CTransmitByteGetReturn(0x10, 0x11); // Query PIC for interrupt reason
+    if (ReadfromSMBus(0x10, 0x11, 1, &temp) != ERR_SUCCESS) { // Query PIC for interrupt reason
+        return;
+    }
+    bStatus = temp;
 
     debugSPIPrintInt("\n\nreturn byte : 0x%02X\n\n", bStatus);
     // we do nothing, if there is not Interrupt reason

@@ -15,6 +15,39 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/PowerManagement.h"
 
+// A transfer takes about 1 ms, and the SMBus standard lets a slow device stretch it by 25 ms
+#define I2C_TIMEOUT_TICKS (50 * 3580)
+
+// Counts at 3.58 MHz. getUS() uses floats, better avoided here because this also runs in an interrupt.
+static unsigned int getTicks(void) {
+    return IoInputDword(0x8008);
+}
+
+// Returns false if other traffic keeps the bus busy for too long
+static bool waitWhileBusy(void) {
+    const unsigned int start = getTicks();
+
+    while (IoInputWord(I2C_IO_BASE + 0) & 0x0800) {
+        if (getTicks() - start > I2C_TIMEOUT_TICKS) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Returns the bits that tell how the transfer ended, or 0 if it didn't
+static unsigned char waitForEnd(void) {
+    const unsigned int start = getTicks();
+    unsigned char      status;
+
+    while ((status = IoInputByte(I2C_IO_BASE + 0) & 0x36) == 0) {
+        if (getTicks() - start > I2C_TIMEOUT_TICKS) {
+            return 0;
+        }
+    }
+    return status;
+}
+
 /*
     WriteToSMBus()    by Lehner Franz (franz@caos.at)
     ReadfromSMBus() by Lehner Franz (franz@caos.at)
@@ -23,8 +56,9 @@
 int WriteToSMBus(const unsigned char Address, const unsigned char bRegister, const unsigned char Size, const unsigned int Data_to_smbus) {
     int nRetriesToLive = 50;
 
-    while (IoInputWord(I2C_IO_BASE + 0) & 0x0800)
-        ; // Franz's spin while bus busy with any master traffic
+    if (waitWhileBusy() == false) {
+        return ERR_I2C_ERROR_TIMEOUT;
+    }
 
     while (nRetriesToLive--) {
 
@@ -66,10 +100,9 @@ int WriteToSMBus(const unsigned char Address, const unsigned char bRegister, con
             break;
         }
 
-        b = 0;
-
-        while ((b & 0x36) == 0) {
-            b = IoInputByte(I2C_IO_BASE + 0);
+        b = waitForEnd();
+        if (b == 0) {
+            return ERR_I2C_ERROR_TIMEOUT;
         }
 
         if ((b & 0x10) != 0) {
@@ -85,8 +118,9 @@ int WriteToSMBus(const unsigned char Address, const unsigned char bRegister, con
 int ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, const unsigned char Size, unsigned int *Data_to_smbus) {
     int nRetriesToLive = 50;
 
-    while (IoInputWord(I2C_IO_BASE + 0) & 0x0800)
-        ; // Franz's spin while bus busy with any master traffic
+    if (waitWhileBusy() == false) {
+        return ERR_I2C_ERROR_TIMEOUT;
+    }
 
     while (nRetriesToLive--) {
         unsigned char b;
@@ -110,21 +144,19 @@ int ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, co
             break;
         }
 
-        b = 0;
-
-
-        while ((b & 0x36) == 0) {
-            b = IoInputByte(I2C_IO_BASE + 0);
+        b = waitForEnd();
+        if (b == 0) {
+            return ERR_I2C_ERROR_TIMEOUT;
         }
 
         if (b & 0x10) {
             switch (Size) {
             case 4:
-                IoInputByte(I2C_IO_BASE + 6);
-                IoInputByte(I2C_IO_BASE + 9);
-                IoInputByte(I2C_IO_BASE + 9);
-                IoInputByte(I2C_IO_BASE + 9);
-                IoInputByte(I2C_IO_BASE + 9);
+                IoInputByte(I2C_IO_BASE + 6); // Byte count
+                *Data_to_smbus = IoInputByte(I2C_IO_BASE + 9);
+                *Data_to_smbus |= IoInputByte(I2C_IO_BASE + 9) << 8;
+                *Data_to_smbus |= IoInputByte(I2C_IO_BASE + 9) << 16;
+                *Data_to_smbus |= (unsigned int)IoInputByte(I2C_IO_BASE + 9) << 24;
                 break;
             case 2:
                 *Data_to_smbus = IoInputWord(I2C_IO_BASE + 6);
@@ -148,6 +180,7 @@ int ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, co
 /* --------------------- Normal 8 bit operations -------------------------- */
 
 
+// Returns the byte, or ERR_I2C_ERROR_BUS for any error
 int I2CTransmitByteGetReturn(const unsigned char bPicAddressI2cFormat, const unsigned char bDataToWrite) {
     unsigned int temp;
     if (ReadfromSMBus(bPicAddressI2cFormat, bDataToWrite, 1, &temp) != ERR_SUCCESS) {
@@ -175,56 +208,40 @@ int I2cSetFrontpanelLed(const unsigned char b) {
     return ERR_SUCCESS;
 }
 
-bool I2CGetTemperature(int *pnLocalTemp, int *pExternalTemp) {
-    unsigned char cpuTempCount = 0;
-    unsigned char cpu, cpudec;
-    float         temp1, cpuFrac = 0.0;
+// Returns false if it can't be read
+bool I2CGetBoardTemperature(int *temperature) {
+    unsigned int value;
 
-    // Motherboard temp.
-    ReadfromSMBus(0x10, 0x0A, 1, (unsigned int *)pExternalTemp);
+    if (ReadfromSMBus(0x10, 0x0A, 1, &value) != ERR_SUCCESS) {
+        return false;
+    }
+    if (getMotherboardRevision() == XboxMotherboardRevision_1_6) {
+        value = value * 4 / 5; // Might be unnecessary.
+    }
+    *temperature = value;
+    return true;
+}
+
+// Returns false if it can't be read
+bool I2CGetCPUTemperature(int *temperature) {
+    unsigned int value, sum = 0;
 
     if (getMotherboardRevision() != XboxMotherboardRevision_1_6) {
-        *pnLocalTemp = I2CTransmitByteGetReturn(0x4c, 0x01);
-    } else {
-        // 1.6 specific Temperature code.
-        // GPU trim
-        *pExternalTemp *= 0.8f; // Might be unnecessary.
-
-        // Fetch CPU temp
-        while (cpuTempCount < 10) {
-            // if its a 1.6 then we get the CPU temperature from the xcalibur
-            IoOutputByte(0xc004, (0x70 << 1) | 0x01);  // address
-            IoOutputByte(0xc008, 0xC1);                // command
-            IoOutputWord(0xc000, IoInputWord(0xc000)); // clear errors
-            IoOutputByte(0xc002, 0x0d);                // start block transfer
-            while ((IoInputByte(0xc000) & 8))
-                ; // wait for response
-
-            if (!(IoInputByte(0xc000) & 0x23)) // if there was a error then just skip this read..
-            {
-                IoInputByte(0xc004);          // read out the data reg (no. bytes in block, will be 4)
-                cpudec = IoInputByte(0xc009); // first byte
-                cpu    = IoInputByte(0xc009); // second byte
-                IoInputByte(0xc009);          // read out the two last bytes, dont' think its neccesary
-                IoInputByte(0xc009);          // but done to be on the safe side
-
-                /* the temperature recieved from the xcalibur is very jumpy, so we try and smooth it
-                  out by taking the average over 10 samples */
-                temp1 = (float)cpu + (float)cpudec / 256;
-                temp1 /= 10;
-                cpuFrac += temp1;
-
-                if (cpuTempCount == 9) { // if we have taken 10 samples then commit the new temperature
-                    *pnLocalTemp = cpuFrac;
-                    break;
-                } else {
-                    cpuTempCount++; // increase sample count
-                }
-            }
+        if (ReadfromSMBus(0x4c, 0x01, 1, &value) != ERR_SUCCESS) {
+            return false;
         }
+        *temperature = value;
+        return true;
     }
 
-    // 1.6 xboxes have no readable temperature sensors.
+    // The 1.6 gets it from the Xcalibur. It's very jumpy, so this is the average of 10 samples.
+    for (int i = 0; i < 10; i++) {
+        if (ReadfromSMBus(0x70, 0xC1, 4, &value) != ERR_SUCCESS) {
+            return false;
+        }
+        sum += value & 0xffff; // In 1/256 degrees
+    }
+    *temperature = sum / 10 / 256;
     return true;
 }
 
@@ -271,8 +288,8 @@ void I2CSetFanSpeed(const unsigned char speed) {
 // Thanks XBMC team for the code.
 // TODO: switch case for cleaner look?
 unsigned char I2CGetXboxMBRev(void) {
-    unsigned char result = XboxMotherboardRevision_UNKNOWN;
-    unsigned int  temp[3];
+    unsigned char result  = XboxMotherboardRevision_UNKNOWN;
+    unsigned int  temp[3] = {0};
     char          ver[4];
     ver[3] = 0;                    // Terminator.
     I2CTransmitWord(0x10, 0x0100); // Reset ID counter.

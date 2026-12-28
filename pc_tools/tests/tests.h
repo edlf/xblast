@@ -10,6 +10,7 @@ void startTest(const char *name);
 void check(bool success, const char *what, const char *file, int line);
 void print(const char *format, ...);
 
+void testBus(void);
 void testCrypto(void);
 void testEeprom(void);
 void testFatx(void);
@@ -17,6 +18,7 @@ void testFiles(void);
 void testFlash(void);
 void testIde(void);
 void testKeyboard(void);
+void testLcd(void);
 void testMenus(void);
 void testNetwork(void);
 void testScripts(void);

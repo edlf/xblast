@@ -17,7 +17,8 @@ int           I2CTransmitWord(const unsigned char bPicAddressI2cFormat, const un
 int           I2CWriteBytetoRegister(const unsigned char bPicAddressI2cFormat, const unsigned char bRegister, const unsigned char wDataToWrite);
 
 int           I2cSetFrontpanelLed(unsigned char b);
-bool          I2CGetTemperature(int *pnLocalTemp, int *pExternalTemp);
+bool          I2CGetBoardTemperature(int *temperature);
+bool          I2CGetCPUTemperature(int *temperature);
 void          I2CRebootQuick(void);
 void          I2CRebootSlow(void);
 void          I2CPowerOff(void);
