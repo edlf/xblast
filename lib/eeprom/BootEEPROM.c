@@ -293,213 +293,125 @@ const EEPROMDATA *getRecoveryImage(void) {
     return NULL;
 }
 
+// Without a list, the change is only counted
+static unsigned char addChange(EEPROMChangeList *list, EEPROMModItem item, const char *origText, const char *newText) {
+    if (list != NULL) {
+        EEPROMChangeEntry_t *change = calloc(1, sizeof(EEPROMChangeEntry_t));
+        change->eepromModItem       = item;
+        change->label               = SettingChangeLabel[item];
+        sprintf(change->changeString, "\"%s\" -> \"%s\"", origText, newText);
+        putNewChangeInList(list, change);
+    }
+    return 1;
+}
+
+static void bytesToText(char *text, const unsigned char *bytes, int length, const char *separator) {
+    for (int i = 0; i < length; i++) {
+        text += sprintf(text, "%s%02X", i > 0 ? separator : "", bytes[i]);
+    }
+}
+
+static unsigned char listEncryptedChanges(EEPROMChangeList *list) {
+    unsigned char origHDDKey[16], HDDKey[16];
+    unsigned char nbChanges      = 0;
+    const int     origGameRegion = getGameRegionValue(&origEeprom);
+    const int     gameRegion     = getGameRegionValue(&eeprom);
+
+    BootHddKeyGenerateEepromKeyData((unsigned char *)&origEeprom, origHDDKey);
+    BootHddKeyGenerateEepromKeyData((unsigned char *)&eeprom, HDDKey);
+
+    if (memcmp(origHDDKey, HDDKey, sizeof(HDDKey)) != 0) {
+        char origText[2 * sizeof(HDDKey) + 1], newText[2 * sizeof(HDDKey) + 1];
+        bytesToText(origText, origHDDKey, sizeof(HDDKey), "");
+        bytesToText(newText, HDDKey, sizeof(HDDKey), "");
+        nbChanges += addChange(list, EEPROMModItem_HDDKkey, origText, newText);
+    }
+
+    if (origGameRegion != gameRegion) {
+        nbChanges += addChange(list, EEPROMModItem_XBERegion, getGameRegionText(origGameRegion), getGameRegionText(gameRegion));
+    }
+
+    return nbChanges;
+}
+
+static unsigned char listChecksum2Changes(EEPROMChangeList *list) {
+    unsigned char nbChanges = 0;
+
+    if (memcmp(origEeprom.SerialNumber, eeprom.SerialNumber, sizeof(eeprom.SerialNumber)) != 0) {
+        // It isn't terminated in the EEPROM
+        char origText[sizeof(eeprom.SerialNumber) + 1] = "", newText[sizeof(eeprom.SerialNumber) + 1] = "";
+        memcpy(origText, origEeprom.SerialNumber, sizeof(eeprom.SerialNumber));
+        memcpy(newText, eeprom.SerialNumber, sizeof(eeprom.SerialNumber));
+        nbChanges += addChange(list, EEPROMModItem_SerialNumber, origText, newText);
+    }
+
+    if (memcmp(origEeprom.MACAddress, eeprom.MACAddress, sizeof(eeprom.MACAddress)) != 0) {
+        char origText[3 * sizeof(eeprom.MACAddress)], newText[3 * sizeof(eeprom.MACAddress)];
+        bytesToText(origText, origEeprom.MACAddress, sizeof(eeprom.MACAddress), ":");
+        bytesToText(newText, eeprom.MACAddress, sizeof(eeprom.MACAddress), ":");
+        nbChanges += addChange(list, EEPROMModItem_MACAddress, origText, newText);
+    }
+
+    if (memcmp(origEeprom.VideoStandard, eeprom.VideoStandard, sizeof(eeprom.VideoStandard)) != 0) {
+        EEPROM_VideoStandard origStandard, newStandard;
+        memcpy(&origStandard, origEeprom.VideoStandard, sizeof(origStandard));
+        memcpy(&newStandard, eeprom.VideoStandard, sizeof(newStandard));
+        nbChanges += addChange(list, EEPROMModItem_VideoStandard, getVideoStandardText(origStandard), getVideoStandardText(newStandard));
+    }
+
+    return nbChanges;
+}
+
+static unsigned char listChecksum3Changes(EEPROMChangeList *list) {
+    static const struct {
+        EEPROMModItem item;
+        unsigned char flag;
+    } resolutions[] = {
+        { EEPROMModItem_VideoFlags_480p,  EEPROM_VidResolutionEnable480p},
+        { EEPROMModItem_VideoFlags_720p,  EEPROM_VidResolutionEnable720p},
+        {EEPROMModItem_VideoFlags_1080i, EEPROM_VidResolutionEnable1080i},
+    };
+    static const unsigned char resetChecksum[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+    const unsigned char        origFlags        = origEeprom.VideoFlags[2];
+    const unsigned char        newFlags         = eeprom.VideoFlags[2];
+    const unsigned char        changedFlags     = origFlags ^ newFlags;
+    unsigned char              nbChanges        = 0;
+
+    if (memcmp(eeprom.Checksum3, resetChecksum, sizeof(resetChecksum)) == 0) {
+        return addChange(list, EEPROMModItem_UserSettings, "Saved", "Reset");
+    }
+
+    if (changedFlags & (EEPROM_VidScreenWidescreen | EEPROM_VidScreenLetterbox)) {
+        nbChanges += addChange(list, EEPROMModItem_VideoFlags_Format, getScreenFormatText(origFlags), getScreenFormatText(newFlags));
+    }
+
+    for (int i = 0; i < sizeof(resolutions) / sizeof(resolutions[0]); i++) {
+        const unsigned char flag = resolutions[i].flag;
+        if (changedFlags & flag) {
+            nbChanges += addChange(list, resolutions[i].item, (origFlags & flag) ? "Yes" : "No", (newFlags & flag) ? "Yes" : "No");
+        }
+    }
+
+    if (origEeprom.DVDPlaybackKitZone[0] != eeprom.DVDPlaybackKitZone[0]) {
+        nbChanges += addChange(list, EEPROMModItem_DVDPlaybackKitZone, getDVDRegionText(origEeprom.DVDPlaybackKitZone[0]), getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
+    }
+
+    return nbChanges;
+}
+
 unsigned char generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out) {
-    unsigned int         tempOrigChecksum2 = 0, tempOrigChecksum3 = 0, tempChecksum2 = 0, tempChecksum3 = 0;
-    int                  origGameRegion, gameRegion;
-    unsigned char        i, nbChanges = 0, stringLength;
-    char                 origTempItemString[35], tempItemString[35];
-    unsigned char        origHDDKey[16], HDDKey[16];
-    EEPROMChangeEntry_t *currentChangeEntry;
+    EEPROMChangeList *list      = genStrings ? out : NULL;
+    unsigned char     nbChanges = 0;
 
-    for (i = 0; i < 4; i++) {
-        tempChecksum2 |= eeprom.Checksum2[i] << (i * 8);
-        tempChecksum3 |= eeprom.Checksum3[i] << (i * 8);
-
-        tempOrigChecksum2 |= origEeprom.Checksum2[i] << (i * 8);
-        tempOrigChecksum3 |= origEeprom.Checksum3[i] << (i * 8);
+    // A section is only looked at if its hash or checksum is different
+    if (memcmp(origEeprom.HMAC_SHA1_Hash, eeprom.HMAC_SHA1_Hash, sizeof(eeprom.HMAC_SHA1_Hash)) != 0) {
+        nbChanges += listEncryptedChanges(list);
     }
-
-    for (i = 0; i < 20; i++) {
-        if (origEeprom.HMAC_SHA1_Hash[i] != eeprom.HMAC_SHA1_Hash[i]) {
-            break;
-        }
+    if (memcmp(origEeprom.Checksum2, eeprom.Checksum2, sizeof(eeprom.Checksum2)) != 0) {
+        nbChanges += listChecksum2Changes(list);
     }
-
-    if (i < 20) // Encrypted section has changed
-    {
-        BootHddKeyGenerateEepromKeyData((unsigned char *)&origEeprom, origHDDKey);
-        BootHddKeyGenerateEepromKeyData((unsigned char *)&eeprom, HDDKey);
-        for (i = 0; i < 16; i++) {
-            if (origHDDKey[i] != HDDKey[i]) {
-                if (genStrings) {
-                    for (stringLength = 0; stringLength < 16; stringLength++) {
-                        sprintf(&origTempItemString[stringLength << 1], "%02X", origHDDKey[stringLength]);
-                        sprintf(&tempItemString[stringLength << 1], "%02X", HDDKey[stringLength]);
-                    }
-
-                    currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                    currentChangeEntry->eepromModItem = EEPROMModItem_HDDKkey;
-                    currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", origTempItemString, tempItemString);
-
-                    putNewChangeInList(&eepromChangeList, currentChangeEntry);
-                }
-                nbChanges += 1;
-                break;
-            }
-        }
-
-        origGameRegion = getGameRegionValue(&origEeprom);
-        gameRegion     = getGameRegionValue(&eeprom);
-
-        if (origGameRegion != gameRegion) {
-            if (genStrings) {
-                currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                currentChangeEntry->eepromModItem = EEPROMModItem_XBERegion;
-                currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", getGameRegionText(origGameRegion), getGameRegionText(gameRegion));
-
-                putNewChangeInList(&eepromChangeList, currentChangeEntry);
-            }
-            nbChanges += 1;
-        }
-    }
-
-    if (tempChecksum2 != tempOrigChecksum2) // Change in either Serial number, Video standard and/or MAC Address
-    {
-        // check serial number
-        for (i = 0; i < 12; i++) {
-            if (origEeprom.SerialNumber[i] != eeprom.SerialNumber[i]) {
-                if (genStrings) {
-                    currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                    currentChangeEntry->eepromModItem = EEPROMModItem_SerialNumber;
-                    currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%.12s\" -> \"%.12s\"", origEeprom.SerialNumber, eeprom.SerialNumber);
-
-                    putNewChangeInList(&eepromChangeList, currentChangeEntry);
-                }
-                nbChanges += 1;
-                break;
-            }
-        }
-
-        // check MAC address
-        for (i = 0; i < 6; i++) {
-            if (origEeprom.MACAddress[i] != eeprom.MACAddress[i]) {
-                if (genStrings) {
-                    currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                    currentChangeEntry->eepromModItem = EEPROMModItem_MACAddress;
-                    currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%02X:%02X:%02X:%02X:%02X:%02X\" -> \"%02X:%02X:%02X:%02X:%02X:%02X\"",
-                            origEeprom.MACAddress[0], origEeprom.MACAddress[1], origEeprom.MACAddress[2],
-                            origEeprom.MACAddress[3], origEeprom.MACAddress[4], origEeprom.MACAddress[5],
-                            eeprom.MACAddress[0], eeprom.MACAddress[1], eeprom.MACAddress[2],
-                            eeprom.MACAddress[3], eeprom.MACAddress[4], eeprom.MACAddress[5]);
-
-                    putNewChangeInList(&eepromChangeList, currentChangeEntry);
-                }
-                nbChanges += 1;
-                break;
-            }
-        }
-
-        if (*((EEPROM_VideoStandard *)&origEeprom.VideoStandard) != *((EEPROM_VideoStandard *)&eeprom.VideoStandard)) {
-            if (genStrings) {
-                currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                currentChangeEntry->eepromModItem = EEPROMModItem_VideoStandard;
-                currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", getVideoStandardText(*((EEPROM_VideoStandard *)&origEeprom.VideoStandard)), getVideoStandardText(*((EEPROM_VideoStandard *)&eeprom.VideoStandard)));
-
-                putNewChangeInList(&eepromChangeList, currentChangeEntry);
-            }
-            nbChanges += 1;
-        }
-    }
-
-    if (tempChecksum3 != tempOrigChecksum3) // Change in either Video format and/or DVD region
-    {
-        if (tempChecksum3 == 0xFFFFFFFF && tempOrigChecksum3 != 0xFFFFFFFF) {
-            if (genStrings) {
-                currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                currentChangeEntry->eepromModItem = EEPROMModItem_UserSettings;
-                currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                strcpy(currentChangeEntry->changeString, "\"Saved\" -> \"Reset\"");
-
-                putNewChangeInList(&eepromChangeList, currentChangeEntry);
-            }
-            nbChanges += 1;
-        } else {
-            // List individual changes
-            if ((origEeprom.VideoFlags[2] & 0x11) != (eeprom.VideoFlags[2] & 0x11)) // Video format mask
-            {
-                if (genStrings) {
-                    EEPROM_VidScreenFormat origFormat;
-                    EEPROM_VidScreenFormat newFormat;
-                    if (origEeprom.VideoFlags[2] & EEPROM_VidScreenWidescreen) {
-                        origFormat = EEPROM_VidScreenWidescreen;
-                    } else if (origEeprom.VideoFlags[2] & EEPROM_VidScreenLetterbox) {
-                        origFormat = EEPROM_VidScreenLetterbox;
-                    } else {
-                        origFormat = EEPROM_VidScreenFullScreen;
-                    }
-
-                    if (eeprom.VideoFlags[2] & EEPROM_VidScreenWidescreen) {
-                        newFormat = EEPROM_VidScreenWidescreen;
-                    } else if (eeprom.VideoFlags[2] & EEPROM_VidScreenLetterbox) {
-                        newFormat = EEPROM_VidScreenLetterbox;
-                    } else {
-                        newFormat = EEPROM_VidScreenFullScreen;
-                    }
-
-                    currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                    currentChangeEntry->eepromModItem = EEPROMModItem_VideoFlags_Format;
-                    currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", getScreenFormatText(origFormat), getScreenFormatText(newFormat));
-
-                    putNewChangeInList(&eepromChangeList, currentChangeEntry);
-                }
-                nbChanges += 1;
-            }
-
-            if ((origEeprom.VideoFlags[2] & EEPROM_VidResolutionEnable480p) != (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable480p)) {
-                if (genStrings) {
-                    currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                    currentChangeEntry->eepromModItem = EEPROMModItem_VideoFlags_480p;
-                    currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", (origEeprom.VideoFlags[2] & EEPROM_VidResolutionEnable480p) ? "Yes" : "No", (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable480p) ? "Yes" : "No");
-
-                    putNewChangeInList(&eepromChangeList, currentChangeEntry);
-                }
-                nbChanges += 1;
-            }
-
-            if ((origEeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) != (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p)) {
-                if (genStrings) {
-                    currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                    currentChangeEntry->eepromModItem = EEPROMModItem_VideoFlags_720p;
-                    currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", (origEeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) ? "Yes" : "No", (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) ? "Yes" : "No");
-
-                    putNewChangeInList(&eepromChangeList, currentChangeEntry);
-                }
-                nbChanges += 1;
-            }
-
-            if ((origEeprom.VideoFlags[2] & EEPROM_VidResolutionEnable1080i) != (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable1080i)) {
-                if (genStrings) {
-                    currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                    currentChangeEntry->eepromModItem = EEPROMModItem_VideoFlags_1080i;
-                    currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", (origEeprom.VideoFlags[2] & EEPROM_VidResolutionEnable1080i) ? "Yes" : "No", (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable1080i) ? "Yes" : "No");
-
-                    putNewChangeInList(&eepromChangeList, currentChangeEntry);
-                }
-                nbChanges += 1;
-            }
-
-
-            if (origEeprom.DVDPlaybackKitZone[0] != eeprom.DVDPlaybackKitZone[0]) {
-                if (genStrings) {
-                    currentChangeEntry                = calloc(1, sizeof(EEPROMChangeEntry_t));
-                    currentChangeEntry->eepromModItem = EEPROMModItem_DVDPlaybackKitZone;
-                    currentChangeEntry->label         = SettingChangeLabel[currentChangeEntry->eepromModItem];
-                    sprintf(currentChangeEntry->changeString, "\"%s\" -> \"%s\"", getDVDRegionText(origEeprom.DVDPlaybackKitZone[0]), getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
-
-                    putNewChangeInList(&eepromChangeList, currentChangeEntry);
-                }
-                nbChanges += 1;
-            }
-        }
+    if (memcmp(origEeprom.Checksum3, eeprom.Checksum3, sizeof(eeprom.Checksum3)) != 0) {
+        nbChanges += listChecksum3Changes(list);
     }
 
     return nbChanges;
@@ -588,6 +500,7 @@ void revertEEPROMItem(EEPROMModItem item) {
 static void putNewChangeInList(EEPROMChangeList *list, EEPROMChangeEntry_t *change) {
     EEPROMChangeEntry_t *cycler = list->firstChangeEntry;
 
+    list->changeCount += 1;
     if (list->firstChangeEntry == NULL) {
         list->firstChangeEntry = change;
         return;
@@ -597,7 +510,6 @@ static void putNewChangeInList(EEPROMChangeList *list, EEPROMChangeEntry_t *chan
         cycler = cycler->nextChange;
     }
 
-    list->changeCount += 1;
     cycler->nextChange = change;
 }
 
@@ -634,17 +546,13 @@ const char *getVideoStandardText(EEPROM_VideoStandard vidStandard) {
     return Gameregiontext[EEPROM_XBERegionInvalid];
 }
 
+// Other video flags are ignored
 const char *getScreenFormatText(EEPROM_VidScreenFormat vidFormat) {
-    switch (vidFormat & (EEPROM_VidScreenWidescreen | EEPROM_VidScreenLetterbox | EEPROM_VidScreenFullScreen)) {
-    case EEPROM_VidScreenWidescreen:
+    if (vidFormat & EEPROM_VidScreenWidescreen) {
         return Vidformattext[1];
-    case EEPROM_VidScreenLetterbox:
-        return Vidformattext[2];
-    case EEPROM_VidScreenFullScreen:
-        /* Fall through */
-    default:
-        break;
     }
-
+    if (vidFormat & EEPROM_VidScreenLetterbox) {
+        return Vidformattext[2];
+    }
     return Vidformattext[0];
 }

@@ -91,6 +91,60 @@ static void testAllChanges(void) {
     CHECK(isOriginal());
 }
 
+static void checkText(EEPROMModItem item, const char *expected) {
+    const EEPROMChangeEntry_t *change = eepromChangeList.firstChangeEntry;
+    while (change != NULL && change->eepromModItem != item) {
+        change = change->nextChange;
+    }
+    CHECK(change != NULL && strcmp(change->changeString, expected) == 0);
+}
+
+static void testAllTexts(void) {
+    EEPROMChangeList otherList = {0};
+
+    startTest("EEPROM: text of every change, in the list that was asked for");
+    resetXbox(NO_MODCHIP, false);
+    setGameRegionValue(EEPROM_XBERegionNorthAmerica);
+    memcpy(eeprom.SerialNumber, "123456789012", 12);
+    memcpy(eeprom.MACAddress, "\x00\x50\xF2\x0A\xBC\xDE", 6);
+    EepromSetVideoStandard(EEPROM_VideoStandardNTSC_M);
+    eeprom.VideoFlags[2]         = EEPROM_VidScreenLetterbox | EEPROM_VidResolutionEnable720p;
+    eeprom.DVDPlaybackKitZone[0] = 1;
+    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    memcpy(&origEeprom, &eeprom, sizeof(EEPROMDATA));
+
+    changeHDDKey();
+    setGameRegionValue(EEPROM_XBERegionEuropeAustralia);
+    memcpy(eeprom.SerialNumber, "210987654321", 12);
+    memcpy(eeprom.MACAddress, "\x00\x50\xF2\xFF\x00\x01", 6);
+    EepromSetVideoStandard(EEPROM_VideoStandardNTSC_J);
+    eeprom.VideoFlags[2]         = EEPROM_VidScreenWidescreen | EEPROM_VidResolutionEnable480p | EEPROM_VidResolutionEnable1080i;
+    eeprom.DVDPlaybackKitZone[0] = 8;
+    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+
+    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+    CHECK(generateEEPROMChangeList(true, &eepromChangeList) == EEPROMModItem_UserSettings);
+    CHECK(eepromChangeList.changeCount == EEPROMModItem_UserSettings);
+    checkText(EEPROMModItem_XBERegion, "\"NTSC-U\" -> \"PAL\"");
+    checkText(EEPROMModItem_SerialNumber, "\"123456789012\" -> \"210987654321\"");
+    checkText(EEPROMModItem_MACAddress, "\"00:50:F2:0A:BC:DE\" -> \"00:50:F2:FF:00:01\"");
+    checkText(EEPROMModItem_VideoStandard, "\"NTSC-U\" -> \"NTSC-J\"");
+    checkText(EEPROMModItem_VideoFlags_Format, "\"Letterbox\" -> \"Widescreen\"");
+    checkText(EEPROMModItem_VideoFlags_480p, "\"No\" -> \"Yes\"");
+    checkText(EEPROMModItem_VideoFlags_720p, "\"Yes\" -> \"No\"");
+    checkText(EEPROMModItem_VideoFlags_1080i, "\"No\" -> \"Yes\"");
+    checkText(EEPROMModItem_DVDPlaybackKitZone, "\"USA (1)\" -> \"Airlines (8)\"");
+
+    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+    CHECK(generateEEPROMChangeList(true, &otherList) == EEPROMModItem_UserSettings);
+    CHECK(eepromChangeList.firstChangeEntry == NULL && otherList.firstChangeEntry != NULL);
+    cleanEEPROMSettingsChangeListStruct(&otherList);
+
+    wipeEEPromUserSettings(NULL);
+    generateEEPROMChangeList(true, &eepromChangeList);
+    checkText(EEPROMModItem_UserSettings, "\"Saved\" -> \"Reset\"");
+}
+
 static void testTexts(void) {
     static const char hexDigits[] = "0123456789ABCDEF";
     unsigned char     decrypted[0x30];
@@ -128,4 +182,5 @@ void testEeprom(void) {
     testSingleChanges();
     testAllChanges();
     testTexts();
+    testAllTexts();
 }
