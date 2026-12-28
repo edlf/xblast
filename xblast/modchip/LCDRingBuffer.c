@@ -14,9 +14,9 @@
 
 typedef struct
 {
-    unsigned char  dataToWrite;
-    unsigned char  rsFlag;
-    unsigned short delayInUs;
+    uint8_t  dataToWrite;
+    uint8_t  rsFlag;
+    uint16_t delayInUs;
 } DataOperation_t;
 
 typedef enum {
@@ -26,21 +26,21 @@ typedef enum {
 } InternalOp;
 
 #define _ringBufSize 1024
-static const unsigned short ringBufSize = _ringBufSize;
-static unsigned char        ringBuf[_ringBufSize];
-static unsigned short       inPos      = 0;
-static unsigned short       outPos     = 0;
-static bool                 rollOver   = false;
-static InternalOp           internalOp = InternalOp_ReadyForNewOp;
-static DataOperation_t      currentOp;
-static unsigned int         systickStartValue = 0;
+static const uint16_t  ringBufSize = _ringBufSize;
+static uint8_t         ringBuf[_ringBufSize];
+static uint16_t        inPos      = 0;
+static uint16_t        outPos     = 0;
+static bool            rollOver   = false;
+static InternalOp      internalOp = InternalOp_ReadyForNewOp;
+static DataOperation_t currentOp;
+static uint32_t        systickStartValue = 0;
 
-static void                 putInBuf(DataOperation_t *input);
-static void                 getFromBuf(DataOperation_t *output);
-static void                 xecuter3LCDWrite(unsigned char data, unsigned char RSFlag);
-static void                 smartXXLCDwrite(unsigned char data);
+static void            putInBuf(DataOperation_t *input);
+static void            getFromBuf(DataOperation_t *output);
+static void            xecuter3LCDWrite(uint8_t data, uint8_t RSFlag);
+static void            smartXXLCDwrite(uint8_t data);
 
-void                        putInLCDRingBuffer(unsigned char data, unsigned char RS, unsigned short delay) {
+void                   putInLCDRingBuffer(uint8_t data, uint8_t RS, uint16_t delay) {
     DataOperation_t operation;
     operation.dataToWrite = data;
     operation.rsFlag      = RS;
@@ -74,7 +74,7 @@ void updateLCDRingBuffer(void) {
                 xecuter3LCDWrite(currentOp.dataToWrite & 0xF0, currentOp.rsFlag);
             } else {
                 // Maps     0,b6,b7,b4,b5,E,RS,0
-                unsigned char highNibble = ((currentOp.dataToWrite >> 2) & 0x28) | currentOp.rsFlag;
+                uint8_t highNibble = ((currentOp.dataToWrite >> 2) & 0x28) | currentOp.rsFlag;
                 highNibble |= (currentOp.dataToWrite >> 0) & 0x50;
                 smartXXLCDwrite(highNibble);
             }
@@ -87,7 +87,7 @@ void updateLCDRingBuffer(void) {
                 xecuter3LCDWrite(currentOp.dataToWrite << 4, currentOp.rsFlag);
             } else {
                 // Maps     0,b2,b3,b0,b1,E,RS,0
-                unsigned char lowNibble = ((currentOp.dataToWrite << 2) & 0x28) | currentOp.rsFlag;
+                uint8_t lowNibble = ((currentOp.dataToWrite << 2) & 0x28) | currentOp.rsFlag;
                 lowNibble |= (currentOp.dataToWrite << 4) & 0x50;
                 smartXXLCDwrite(lowNibble);
             }
@@ -100,10 +100,10 @@ void updateLCDRingBuffer(void) {
 }
 
 static void putInBuf(DataOperation_t *input) {
-    unsigned char       *data = (unsigned char *)input;
-    unsigned char        i;
+    uint8_t       *data = (uint8_t *)input;
+    uint8_t        i;
 
-    const unsigned short projectedEnd = inPos + sizeof(DataOperation_t);
+    const uint16_t projectedEnd = inPos + sizeof(DataOperation_t);
 
     // Drop if no space left.
     if ((rollOver && (projectedEnd > outPos)) ||
@@ -123,8 +123,8 @@ static void putInBuf(DataOperation_t *input) {
 }
 
 static void getFromBuf(DataOperation_t *output) {
-    unsigned char *ptr = (unsigned char *)output;
-    unsigned char  i;
+    uint8_t *ptr = (uint8_t *)output;
+    uint8_t  i;
 
     for (i = 0; i < sizeof(DataOperation_t); i++) {
         ptr[i] = ringBuf[outPos];
@@ -136,7 +136,7 @@ static void getFromBuf(DataOperation_t *output) {
     }
 }
 
-static void xecuter3LCDWrite(unsigned char data, unsigned char RSFlag) {
+static void xecuter3LCDWrite(uint8_t data, uint8_t RSFlag) {
     WriteToIO(X3_DISP_O_DAT, data); // Place b6,b7,b4,b5,x,x,x,x
     WriteToIO(X3_DISP_O_CMD, RSFlag);
     // Raise E signal line
@@ -147,7 +147,7 @@ static void xecuter3LCDWrite(unsigned char data, unsigned char RSFlag) {
     WriteToIO(X3_DISP_O_CMD, RSFlag);
 }
 
-static void smartXXLCDwrite(unsigned char data) {
+static void smartXXLCDwrite(uint8_t data) {
     WriteToIO(LCD_DATA, data); // Place bit7,bit6,bit5,bit4,E,RS,x
     data |= DISPLAY_E;
     // Raise E signal line

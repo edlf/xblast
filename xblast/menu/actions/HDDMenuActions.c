@@ -25,13 +25,13 @@ static bool masterPasswordUnlockSequence(int nIndexDrive);
 
 void        AssertLockUnlock(void *customStructPtr) {
     LockUnlockCommonParams *tempItemPtr = (LockUnlockCommonParams *)customStructPtr;
-    unsigned char           nIndexDrive = tempItemPtr->driveIndex;
+    uint8_t                 nIndexDrive = tempItemPtr->driveIndex;
 
     if ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0002) == 0x0002) // Drive is already locked
     {
-        UnlockHDD(nIndexDrive, 1, (unsigned char *)&eeprom, true); // 1 is for verbose
+        UnlockHDD(nIndexDrive, 1, (uint8_t *)&eeprom, true); // 1 is for verbose
     } else {
-        LockHDD(nIndexDrive, 1, (unsigned char *)&eeprom); // 1 is for verbose
+        LockHDD(nIndexDrive, 1, (uint8_t *)&eeprom); // 1 is for verbose
     }
 
     if ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0002) == 0x0002) {
@@ -46,7 +46,7 @@ void        AssertLockUnlock(void *customStructPtr) {
 
 void AssertLockUnlockFromNetwork(void *customStructPtr) {
     LockUnlockCommonParams *tempItemPtr = (LockUnlockCommonParams *)customStructPtr;
-    unsigned char           nIndexDrive = tempItemPtr->driveIndex;
+    uint8_t                 nIndexDrive = tempItemPtr->driveIndex;
     WebServerOps            temp        = WebServerOps_HDD1Lock;
 
     if (nIndexDrive == 0) {
@@ -65,10 +65,10 @@ void AssertLockUnlockFromNetwork(void *customStructPtr) {
     }
 }
 
-bool LockHDD(int nIndexDrive, bool verbose, unsigned char *eepromPtr) {
-    unsigned char password[20];
-    unsigned      uIoBase = tsaHarddiskInfo[nIndexDrive].m_fwPortBase;
-    int           i;
+bool LockHDD(int nIndexDrive, bool verbose, uint8_t *eepromPtr) {
+    uint8_t  password[20];
+    uint32_t uIoBase = tsaHarddiskInfo[nIndexDrive].m_fwPortBase;
+    int      i;
 
     if (eepromPtr == NULL) {
         printk("\n\n\n\n\n");
@@ -122,10 +122,10 @@ bool LockHDD(int nIndexDrive, bool verbose, unsigned char *eepromPtr) {
     return true;
 }
 
-int UnlockHDD(int nIndexDrive, bool verbose, unsigned char *eepromPtr, bool internalEEPROM) {
-    unsigned char userPassword[21];
-    int           result = -1; // Start assuming not good.
-    int           i;
+int UnlockHDD(int nIndexDrive, bool verbose, uint8_t *eepromPtr, bool internalEEPROM) {
+    uint8_t userPassword[21];
+    int     result = -1; // Start assuming not good.
+    int     i;
 
     if (eepromPtr == NULL) {
         printk("\n\n\n\n\n           Security disable failed. No EEPROM data supplied!");
@@ -215,8 +215,8 @@ endExec:
 }
 
 static bool masterPasswordUnlockSequence(int nIndexDrive) {
-    unsigned char i;
-    const char   *MasterPasswordList[] =
+    uint8_t     i;
+    const char *MasterPasswordList[] =
         {
             "TEAMASSEMBLY",
             "XBOXSCENE",
@@ -248,14 +248,14 @@ static bool masterPasswordUnlockSequence(int nIndexDrive) {
 
 
 void DisplayHDDPassword(void *customString) {
-    unsigned char nIndexDrive = ((LockUnlockCommonParams *)customString)->driveIndex;
-    unsigned char password[20];
-    int           i;
+    uint8_t nIndexDrive = ((LockUnlockCommonParams *)customString)->driveIndex;
+    uint8_t password[20];
+    int     i;
 
     printk("\n\n\n           Calculating password");
     dots();
 
-    if (CalculateDrivePassword(nIndexDrive, password, (unsigned char *)&eeprom)) {
+    if (CalculateDrivePassword(nIndexDrive, password, (uint8_t *)&eeprom)) {
         cromwellError();
         wait_ms(2000);
         return;
@@ -278,7 +278,7 @@ void DisplayHDDPassword(void *customString) {
 }
 
 void FormatCacheDrives(void *driveId) {
-    unsigned char nIndexDrive = *(unsigned char *)driveId;
+    uint8_t nIndexDrive = *(uint8_t *)driveId;
 
     if (ConfirmDialog("Confirm format cache drives?", 1)) {
         return; // Cancel operation.
@@ -290,7 +290,7 @@ void FormatCacheDrives(void *driveId) {
 }
 
 void FormatDriveC(void *driveId) {
-    unsigned char nIndexDrive = *(unsigned char *)driveId;
+    uint8_t nIndexDrive = *(uint8_t *)driveId;
 
     if (ConfirmDialog("Confirm format C: drive?", 1)) {
         return; // Cancel operation.
@@ -302,7 +302,7 @@ void FormatDriveC(void *driveId) {
 }
 
 void FormatDriveE(void *driveId) {
-    unsigned char nIndexDrive = *(unsigned char *)driveId;
+    uint8_t nIndexDrive = *(uint8_t *)driveId;
 
     if (ConfirmDialog("Confirm format E: drive?", 1)) {
         return; // Cancel operation.
@@ -314,7 +314,7 @@ void FormatDriveE(void *driveId) {
 }
 
 void DisplayHDDInfo(void *driveId) {
-    const unsigned char nIndexDrive = *(unsigned char *)driveId;
+    const uint8_t nIndexDrive = *(uint8_t *)driveId;
 
     UiHeader(nIndexDrive ? "HDD info : Slave" : "HDD info : Master");
     VIDEO_ATTR = 0xffffffff;
@@ -322,8 +322,8 @@ void DisplayHDDInfo(void *driveId) {
     printk("\n           Model : %s", tsaHarddiskInfo[nIndexDrive].m_szIdentityModelNumber);
     printk("\n           Serial : %s", tsaHarddiskInfo[nIndexDrive].m_szSerial);
     printk("\n           Firmware : %s", tsaHarddiskInfo[nIndexDrive].m_szFirmware);
-    printk("\n           Capacity : %uGB", (unsigned int)(tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal / (2 * 1024 * 1024))); // In GB
-    printk("\n           Sectors : %u ", (unsigned int)tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal);
+    printk("\n           Capacity : %uGB", (uint32_t)(tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal / (2 * 1024 * 1024))); // In GB
+    printk("\n           Sectors : %u ", (uint32_t)tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal);
     printk("\n           Sector size : %u logical, %u physical", tsaHarddiskInfo[nIndexDrive].m_dwLogicalSectorSize, tsaHarddiskInfo[nIndexDrive].m_dwPhysicalSectorSize);
     if (tsaHarddiskInfo[nIndexDrive].m_bCableConductors != 0) {
         printk("\n           # conductors : %u ", tsaHarddiskInfo[nIndexDrive].m_bCableConductors);
@@ -337,8 +337,8 @@ void DisplayHDDInfo(void *driveId) {
 }
 
 void DisplayPartitionInfo(void *driveId) {
-    const unsigned char nIndexDrive = *(unsigned char *)driveId;
-    XboxPartitionTable  table;
+    const uint8_t      nIndexDrive = *(uint8_t *)driveId;
+    XboxPartitionTable table;
 
     UiHeader(nIndexDrive ? "Partition info : Slave" : "Partition info : Master");
     VIDEO_ATTR = 0xffffffff;
@@ -364,7 +364,7 @@ void DisplayPartitionInfo(void *driveId) {
 
                 printk("\n           %02d: %s", i, name);
                 printk("\n                   Active: %s", entry->Flags == PE_PARTFLAGS_IN_USE ? "Yes" : "No");
-                printk("    Size: %uMB   Cluster: %uKB", (unsigned int)(size / 2048), CalculateClusterSize(size));
+                printk("    Size: %uMB   Cluster: %uKB", (uint32_t)(size / 2048), CalculateClusterSize(size));
             }
         }
     }
@@ -373,13 +373,13 @@ void DisplayPartitionInfo(void *driveId) {
 }
 
 void FormatDriveFG(void *driveId) {
-    const unsigned char nDriveIndex  = (*(unsigned char *)driveId) & 0x0f;
-    const unsigned char formatOption = (*(unsigned char *)driveId) & 0xf0;
-    uint64_t            fsize, gstart = SECTOR_EXTEND, gsize = 0;
-    char                buffer[64];
-    XboxPartitionTable  table;
+    const uint8_t      nDriveIndex  = (*(uint8_t *)driveId) & 0x0f;
+    const uint8_t      formatOption = (*(uint8_t *)driveId) & 0xf0;
+    uint64_t           fsize, gstart = SECTOR_EXTEND, gsize = 0;
+    char               buffer[64];
+    XboxPartitionTable table;
 
-    uint64_t            nExtendSectors = FATXGetUsableEnd(nDriveIndex) - SECTOR_EXTEND;
+    uint64_t           nExtendSectors = FATXGetUsableEnd(nDriveIndex) - SECTOR_EXTEND;
 
     // Clamp hdd size to the max of LBA48
     if (nExtendSectors > LBA_MAX_SIZE) {
@@ -445,7 +445,7 @@ void FormatDriveFG(void *driveId) {
 
 void AssertSMARTEnableDisable(void *customString) {
     LockUnlockCommonParams *tempItemPtr = (LockUnlockCommonParams *)customString;
-    unsigned char           nIndexDrive = tempItemPtr->driveIndex;
+    uint8_t                 nIndexDrive = tempItemPtr->driveIndex;
 
     if (tsaHarddiskInfo[nIndexDrive].m_fSMARTEnabled) // Drive is already locked
     {
@@ -461,8 +461,8 @@ void AssertSMARTEnableDisable(void *customString) {
 }
 
 void CheckSMARTRETURNSTATUS(void *customString) {
-    unsigned char nIndexDrive = ((LockUnlockCommonParams *)customString)->driveIndex;
-    int           pollReturn;
+    uint8_t nIndexDrive = ((LockUnlockCommonParams *)customString)->driveIndex;
+    int     pollReturn;
 
     UiHeader("Read S.M.A.R.T. status");
 
@@ -489,25 +489,25 @@ void CheckSMARTRETURNSTATUS(void *customString) {
 #define SMART_ATTRIBUTE_COUNT 30
 
 typedef struct {
-    unsigned char id; // 0 if not used
-    uint16_t      flags;
-    unsigned char value;
-    unsigned char worst;
-    unsigned char raw[6];
-    unsigned char reserved;
+    uint8_t  id; // 0 if not used
+    uint16_t flags;
+    uint8_t  value;
+    uint8_t  worst;
+    uint8_t  raw[6];
+    uint8_t  reserved;
 } __attribute__((packed)) SMARTAttribute;
 
 typedef struct {
-    unsigned char id;
-    unsigned char threshold;
-    unsigned char reserved[10];
+    uint8_t id;
+    uint8_t threshold;
+    uint8_t reserved[10];
 } __attribute__((packed)) SMARTThreshold;
 
 // Not standard, but these mean the same on most drives.
-static const char        *getSMARTAttributeName(const unsigned char id) {
+static const char        *getSMARTAttributeName(const uint8_t id) {
     static const struct {
-        unsigned char id;
-        const char   *name;
+        uint8_t     id;
+        const char *name;
     } names[] = {
         {0x01,           "Read errors"},
         {0x02,            "Throughput"},
@@ -552,8 +552,8 @@ static const char        *getSMARTAttributeName(const unsigned char id) {
 }
 
 static void printSMARTRawValue(char *text, const SMARTAttribute *attribute) {
-    const unsigned int low  = attribute->raw[0] | (attribute->raw[1] << 8) | (attribute->raw[2] << 16) | ((unsigned int)attribute->raw[3] << 24);
-    const unsigned int high = attribute->raw[4] | (attribute->raw[5] << 8);
+    const uint32_t low  = attribute->raw[0] | (attribute->raw[1] << 8) | (attribute->raw[2] << 16) | ((uint32_t)attribute->raw[3] << 24);
+    const uint32_t high = attribute->raw[4] | (attribute->raw[5] << 8);
 
     if (attribute->id == 0xC2 || attribute->id == 0xBE) {
         sprintf(text, "%u C", attribute->raw[0]); // The other bytes can be the lowest and highest temperatures
@@ -576,8 +576,8 @@ static const TEXTMENUCOLUMN smartColumns[] = {
 };
 
 void ReadSMARTValues(void *customString) {
-    const unsigned char   nIndexDrive = ((LockUnlockCommonParams *)customString)->driveIndex;
-    unsigned char         values[512], thresholds[512];
+    const uint8_t         nIndexDrive = ((LockUnlockCommonParams *)customString)->driveIndex;
+    uint8_t               values[512], thresholds[512];
     const SMARTAttribute *attributes = (const SMARTAttribute *)&values[2]; // After the version number
     const SMARTThreshold *limits     = (const SMARTThreshold *)&thresholds[2];
     TEXTMENU             *menuPtr;
@@ -610,8 +610,8 @@ void ReadSMARTValues(void *customString) {
     menuPtr->columnTitles = "ID\tAttribute\tValue\tWorst\tLimit\tRaw";
 
     for (int i = 0; i < SMART_ATTRIBUTE_COUNT; i++) {
-        unsigned char threshold = 0;
-        char          raw[20];
+        uint8_t threshold = 0;
+        char    raw[20];
 
         if (attributes[i].id == 0) {
             continue;

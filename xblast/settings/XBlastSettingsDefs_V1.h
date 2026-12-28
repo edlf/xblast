@@ -9,56 +9,57 @@
 #define XBLASTSETTINGSDEFS_V1_H_
 
 #include "BootEEPROM.h"
+#include <stdint.h>
 
 // Configuration parameters saved in flash
 typedef struct {
-    unsigned char activeBank;       // Default Flash bank to load BIOS from.
-    unsigned char altBank;          // Alternative BIOS bank to boot holding black button
-    unsigned char Quickboot;        // Bypass OS and load selected bank in "activeBank"
-    unsigned char selectedMenuItem; // Default selected item in OS menu when booting into it.
-    unsigned char fanSpeed;         // Why not
-    unsigned char bootTimeout;
-    unsigned char LEDColor;
-    unsigned char TSOPcontrol;   // variable contains the following settings: bit0=active
-    unsigned char TSOPhide;      // Hide boot from TSOP option in icon menu when set.
-    unsigned char runBankScript; // Will execute script at BIOS bank boot.
-    unsigned char runBootScript; // Will execute script at OS boot.
-    unsigned char enableVGA;     // Display as per Frosty's VGA settings.
-    unsigned char backgroundColorPreset;
-    char          biosName512Bank[21];        // 512KB bank name. 20 characters max to properly display on LCD.
-    char          biosName256Bank[21];        // 256KB bank name
-    char          biosNameTSOPFullSplit0[21]; // Reserved for future use.
-    char          biosNameTSOPSplit1[21];     // Reserved for future use.
-    unsigned char enableNetwork;              // Future use. For now, network is enabled only by NetFlash or WebUpdate
-    unsigned char useDHCP;                    // Self Explanatory
-    unsigned char staticIP[4];                // Only useful when useDHCP is set to false.
-    unsigned char staticGateway[4];           // Only useful when useDHCP is set to false.
-    unsigned char staticMask[4];              // Only useful when useDHCP is set to false.
-    unsigned char staticDNS1[4];              // Only useful when useDHCP is set to false.
-    unsigned char staticDNS2[4];              // Only useful when useDHCP is set to false.
-    unsigned char reserved[137];
+    uint8_t activeBank;       // Default Flash bank to load BIOS from.
+    uint8_t altBank;          // Alternative BIOS bank to boot holding black button
+    uint8_t Quickboot;        // Bypass OS and load selected bank in "activeBank"
+    uint8_t selectedMenuItem; // Default selected item in OS menu when booting into it.
+    uint8_t fanSpeed;         // Why not
+    uint8_t bootTimeout;
+    uint8_t LEDColor;
+    uint8_t TSOPcontrol;   // variable contains the following settings: bit0=active
+    uint8_t TSOPhide;      // Hide boot from TSOP option in icon menu when set.
+    uint8_t runBankScript; // Will execute script at BIOS bank boot.
+    uint8_t runBootScript; // Will execute script at OS boot.
+    uint8_t enableVGA;     // Display as per Frosty's VGA settings.
+    uint8_t backgroundColorPreset;
+    char    biosName512Bank[21];        // 512KB bank name. 20 characters max to properly display on LCD.
+    char    biosName256Bank[21];        // 256KB bank name
+    char    biosNameTSOPFullSplit0[21]; // Reserved for future use.
+    char    biosNameTSOPSplit1[21];     // Reserved for future use.
+    uint8_t enableNetwork;              // Future use. For now, network is enabled only by NetFlash or WebUpdate
+    uint8_t useDHCP;                    // Self Explanatory
+    uint8_t staticIP[4];                // Only useful when useDHCP is set to false.
+    uint8_t staticGateway[4];           // Only useful when useDHCP is set to false.
+    uint8_t staticMask[4];              // Only useful when useDHCP is set to false.
+    uint8_t staticDNS1[4];              // Only useful when useDHCP is set to false.
+    uint8_t staticDNS2[4];              // Only useful when useDHCP is set to false.
+    uint8_t reserved[137];
 } __attribute__((packed)) _OSsettings_V1; // For a total of 256 bytes
 
 typedef struct {
-    unsigned char enable5V;            // Flag to indicate if +5V rail should be enabled(for LCD power)
-    unsigned char lcdType;             // HD44780, KS0073 only for now
-    unsigned char nbLines;             // User puts 4, means 2 lines from HD44780 POV
-    unsigned char lineLength;          // Should be 16 or 20 most of the time.
-    unsigned char backlight;           // 7-bit value
-    unsigned char contrast;            // 7-bit value
-    unsigned char displayMsgBoot;      // Display text on LCD while booting
-    unsigned char customTextBoot;      // Display custom text instead of default text.
-    unsigned char displayBIOSNameBoot; // Display BIOS name of active bank when booting
-    char          customString0[21];   // 1 of 4 strings to be displayed either when in OS or while booting.
-    char          customString1[21];   // 20 characters max to properly display on LCD.
-    char          customString2[21];
-    char          customString3[21];
-    unsigned char reserved[163];
+    uint8_t enable5V;            // Flag to indicate if +5V rail should be enabled(for LCD power)
+    uint8_t lcdType;             // HD44780, KS0073 only for now
+    uint8_t nbLines;             // User puts 4, means 2 lines from HD44780 POV
+    uint8_t lineLength;          // Should be 16 or 20 most of the time.
+    uint8_t backlight;           // 7-bit value
+    uint8_t contrast;            // 7-bit value
+    uint8_t displayMsgBoot;      // Display text on LCD while booting
+    uint8_t customTextBoot;      // Display custom text instead of default text.
+    uint8_t displayBIOSNameBoot; // Display BIOS name of active bank when booting
+    char    customString0[21];   // 1 of 4 strings to be displayed either when in OS or while booting.
+    char    customString1[21];   // 20 characters max to properly display on LCD.
+    char    customString2[21];
+    char    customString3[21];
+    uint8_t reserved[163];
 } __attribute__((packed)) _LCDsettings_V1; // For a total of 256 bytes
 
-typedef unsigned char     _SettingsVersion;
-typedef unsigned int      _CRC32SettingsValue;
-typedef unsigned short    _ScriptSize;
+typedef uint8_t           _SettingsVersion;
+typedef uint32_t          _CRC32SettingsValue;
+typedef uint16_t          _ScriptSize;
 
 typedef struct {
     _ScriptSize scriptSize;
@@ -66,7 +67,7 @@ typedef struct {
 #define BIOSFooterReservedSpace          0x100
 #define ScriptSavedInFlashMaxSizeInBytes Flash4KBSectorSizeInBytes - BIOSFooterReservedSpace - sizeof(_SettingsVersion) - sizeof(_OSsettings_V1) - sizeof(_LCDsettings_V1) - sizeof(EEPROMDATA) - sizeof(_ScriptSize) - sizeof(_CRC32SettingsValue)
 
-    unsigned char scriptData[ScriptSavedInFlashMaxSizeInBytes];
+    uint8_t scriptData[ScriptSavedInFlashMaxSizeInBytes];
 } __attribute__((packed)) _scriptEntry_V1;
 
 

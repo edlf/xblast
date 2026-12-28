@@ -10,9 +10,9 @@
 #include "tests.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static unsigned char big[1024 * 1024];
+static uint8_t big[1024 * 1024];
 
-static void          writeFile(char drive, char *folder, char *name, const void *data, unsigned int size) {
+static void    writeFile(char drive, char *folder, char *name, const void *data, uint32_t size) {
     FATXPartition *partition = FATXOpenDrive(0, drive);
     int            cluster   = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
 
@@ -101,7 +101,7 @@ static bool isSaved(const char *text) {
 }
 
 static void testSaveScript(void) {
-    const unsigned int maxSize = ScriptSavedInFlashMaxSizeInBytes;
+    const uint32_t maxSize = ScriptSavedInFlashMaxSizeInBytes;
 
     startTest("Scripts: save to flash");
     resetXbox(SYSCON_ID_V1, false);

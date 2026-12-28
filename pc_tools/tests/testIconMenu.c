@@ -48,8 +48,8 @@ static bool hasIcon(const char *caption) {
 }
 
 static void testErasedBank(void) {
-    static const unsigned char activeBanks[] = {BNKOS, FlashBank_Xenium512Bank2, FlashBank_Xenium256Bank3};
-    FlashBank                  bank          = FlashBank_Xenium512Bank2;
+    static const uint8_t activeBanks[] = {BNKOS, FlashBank_Xenium512Bank2, FlashBank_Xenium256Bank3};
+    FlashBank            bank          = FlashBank_Xenium512Bank2;
 
     startTest("Icon menu: an erased bank is gone, also once restarted");
     for (int options = 0; options < 12; options++) {

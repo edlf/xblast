@@ -27,19 +27,19 @@
 #include "MenuActions.h"
 #endif
 
-static void          BootFlashUserInterface(FlashOp ee, unsigned int dwPos, unsigned int dwExtent);
-static void          setBiosJob(const unsigned char *data, unsigned int size, bool askConfirm);
-static void          setTSOPJob(const unsigned char *data, unsigned int size);
-static bool          FlashPrintResult(void);
-static void          blockExecuteFlashJob(void);
-static bool          executeFlashDriverUI(void);
+static void    BootFlashUserInterface(FlashOp ee, uint32_t dwPos, uint32_t dwExtent);
+static void    setBiosJob(const uint8_t *data, uint32_t size, bool askConfirm);
+static void    setTSOPJob(const uint8_t *data, uint32_t size);
+static bool    FlashPrintResult(void);
+static void    blockExecuteFlashJob(void);
+static bool    executeFlashDriverUI(void);
 
-static bool          mustRestart     = false;
-static bool          isErasing       = false; // Instead of flashing
-static unsigned char previousPercent = 0;
+static bool    mustRestart     = false;
+static bool    isErasing       = false; // Instead of flashing
+static uint8_t previousPercent = 0;
 
 // Selects which function should be called for flashing.
-void                 FlashFileFromBuffer(unsigned char *fileBuf, unsigned int fileSize, bool askConfirm) {
+void           FlashFileFromBuffer(uint8_t *fileBuf, uint32_t fileSize, bool askConfirm) {
     debugSPIPrint(DEBUG_FLASH_UI, "New image to flash. size=%u\n", fileSize);
 
     if (Flash_getProgress().currentFlashOp == FlashOp_Idle) {
@@ -49,7 +49,7 @@ void                 FlashFileFromBuffer(unsigned char *fileBuf, unsigned int fi
     blockExecuteFlashJob();
 }
 
-static bool isBootBankErased(FlashBank erasedBank, unsigned char bootBank) {
+static bool isBootBankErased(FlashBank erasedBank, uint8_t bootBank) {
     return erasedBank == bootBank || Xenium_isSharing(erasedBank, bootBank);
 }
 
@@ -92,7 +92,7 @@ void EraseUserBank(FlashBank bank) {
 
 
 // callback to show progress
-static void BootFlashUserInterface(FlashOp ee, unsigned int dwPos, unsigned int dwExtent) {
+static void BootFlashUserInterface(FlashOp ee, uint32_t dwPos, uint32_t dwExtent) {
     if (ee == FlashOp_EraseInProgress) {
         DisplayProgressBar(dwPos, dwExtent, 0xffffff00);
     } else if (ee == FlashOp_WriteInProgress) {
@@ -281,7 +281,7 @@ bool SaveXBlastOSSettings(void) {
     return resultSuccess;
 }
 
-static void setBiosJob(const unsigned char *data, unsigned int size, bool askConfirm) {
+static void setBiosJob(const uint8_t *data, uint32_t size, bool askConfirm) {
     FlashProgress flashProgress;
     flashProgress.flashErrorCode = FlashErrorcodes_UserAbort;
     flashProgress.currentFlashOp = FlashOp_Error;
@@ -393,7 +393,7 @@ static void setBiosJob(const unsigned char *data, unsigned int size, bool askCon
 }
 
 // Running from TSOP with a XBlast mod installed. Always ask for confirmation.
-static void setTSOPJob(const unsigned char *data, unsigned int size) {
+static void setTSOPJob(const uint8_t *data, uint32_t size) {
     FlashBank target   = FlashBank_FullTSOPBank;
     char     *question = "Confirm TSOP (whole)?";
 

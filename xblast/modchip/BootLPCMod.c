@@ -21,29 +21,29 @@
 #include "xblast/HardwareIdentifier.h"
 
 // Globals to save value of LPC register
-unsigned char    xF70ELPCRegister;
-unsigned char    x00FFLPCRegister;
+uint8_t          xF70ELPCRegister;
+uint8_t          x00FFLPCRegister;
 
 bool             TSOPRecoveryMode;
 
 FlashBank        currentFlashBank; // Bank selected in the flash menu. Not always the active one, see selectFlashBank().
 // Register value that gives back the TSOP bank the console booted from. NoBank as long as we didn't drive the A19 line.
 static FlashBank TSOPBootBank = FlashBank_NoBank;
-unsigned char    A19controlModBoot;
+uint8_t          A19controlModBoot;
 
 _GenPurposeIOs   GenPurposeIOs;
 
 // Probes CPLD for chip revision and return a single byte ID.
 // SmartXX compliant but need to mask out upper nibble
-unsigned short   LPCMod_HW_rev(void) {
-    unsigned short returnValue = ReadFromIO(SYSCON_REG);
+uint16_t         LPCMod_HW_rev(void) {
+    uint16_t returnValue = ReadFromIO(SYSCON_REG);
 
     return returnValue;
 }
 
 void LPCMod_ReadIO(struct _GenPurposeIOs *GPIOstruct) {
     struct _GenPurposeIOs *localGPIOstruct;
-    unsigned char          temp;
+    uint8_t                temp;
 
     // We have a XBlast Mod detected or else there's a strong possibility function will return 0xff;
     if (fHasHardware == SYSCON_ID_V1 || fHasHardware == SYSCON_ID_V1_TSOP) {
@@ -68,8 +68,8 @@ void LPCMod_ReadIO(struct _GenPurposeIOs *GPIOstruct) {
     localGPIOstruct->EN_5V    = (temp & 0x01);
 }
 
-void LPCMod_WriteIO(unsigned char port, unsigned char value) {
-    unsigned char temp;
+void LPCMod_WriteIO(uint8_t port, uint8_t value) {
+    uint8_t temp;
 
     // We have a XBlast Mod detected or else there's a strong possibility function will return 0xff;
     if (fHasHardware == SYSCON_ID_V1 || fHasHardware == SYSCON_ID_V1_TSOP)
@@ -89,7 +89,7 @@ void LPCMod_WriteIO(unsigned char port, unsigned char value) {
     LPCMod_WriteGenPurposeIOs();
 }
 
-void LPCMod_FastWriteIO(unsigned char port, unsigned char value) {
+void LPCMod_FastWriteIO(uint8_t port, uint8_t value) {
     GenPurposeIOs.GPO3 = (port & 0x08) ? (value & 0x08) >> 3 : GenPurposeIOs.GPO3;
     GenPurposeIOs.GPO2 = (port & 0x04) ? (value & 0x04) >> 2 : GenPurposeIOs.GPO2;
     GenPurposeIOs.GPO1 = (port & 0x02) ? (value & 0x02) >> 1 : GenPurposeIOs.GPO1;
@@ -102,7 +102,7 @@ void LPCMod_WriteGenPurposeIOs(void) {
     WriteToIO(XBLAST_IO, (GenPurposeIOs.GPO3 << 7) | (GenPurposeIOs.GPO2 << 6) | (GenPurposeIOs.GPO1 << 5) | (GenPurposeIOs.GPO0 << 4) | GenPurposeIOs.EN_5V);
 }
 
-void quickboot(unsigned char bank) {
+void quickboot(uint8_t bank) {
     if (bank > BOOTFROMTSOP) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Booting XBlast flash bank\n");
         switchBootBank(bank);
@@ -193,7 +193,7 @@ void setTSOPBootBank(FlashBank bank) {
 void switchBootBank(FlashBank bank) {
     // Only send command if XBlast compatible device is found
     if (isXBlastCompatible()) {
-        unsigned char resultBank = bank;
+        uint8_t resultBank = bank;
         if (bank > BOOTFROMTSOP) // We're asked to boot from XBlast's flash
         {
             resultBank |= A19controlModBoot; // Apply custom A19 control (if need be).
@@ -204,25 +204,25 @@ void switchBootBank(FlashBank bank) {
     }
 }
 
-void WriteToIO(unsigned short _port, unsigned char _data) {
+void WriteToIO(uint16_t _port, uint8_t _data) {
     __asm__("out %%al, %%dx" : : "a"(_data), "d"(_port));
 }
 
-unsigned char ReadFromIO(unsigned short address) {
-    unsigned char data;
+uint8_t ReadFromIO(uint16_t address) {
+    uint8_t data;
     __asm__ __volatile__("inb %w1,%0" : "=a"(data) : "Nd"(address));
     return data;
 }
 
 #ifdef SPITRACE
 void printTextSPI(const char *functionName, char *buffer, ...) {
-    unsigned char pos;
-    char          i;
-    int           stringLength;
-    char          tempBuf[200];
-    char          outputBuf[200];
+    uint8_t pos;
+    char    i;
+    int     stringLength;
+    char    tempBuf[200];
+    char    outputBuf[200];
 
-    va_list       args;
+    va_list args;
     LPCMod_FastWriteIO(0x2, 0); // CLK to '0'
     if (buffer != NULL) {
         va_start(args, buffer);

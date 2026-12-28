@@ -6,12 +6,12 @@
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
 
-static unsigned char  inputByte(unsigned short port);
-static unsigned short inputWord(unsigned short port);
-static unsigned int   inputDword(unsigned short port);
-static void           outputByte(unsigned short port, unsigned char value);
-static void           outputWord(unsigned short port, unsigned short value);
-static void           outputDword(unsigned short port, unsigned int value);
+static uint8_t  inputByte(uint16_t port);
+static uint16_t inputWord(uint16_t port);
+static uint32_t inputDword(uint16_t port);
+static void     outputByte(uint16_t port, uint8_t value);
+static void     outputWord(uint16_t port, uint16_t value);
+static void     outputDword(uint16_t port, uint32_t value);
 
 // The I2C and PCI code, that talks to the hardware below. The makefile hides everything defined here from the other
 // tests.
@@ -32,24 +32,24 @@ static XboxMotherboardRevision revision;
 #define STATUS_BUSY  0x0800
 #define GIVE_UP_MS   5000 // A stuck bus works again after this, so that waiting without a limit fails the test
 
-unsigned int xbox_ram;
+uint32_t xbox_ram;
 
 static struct {
-    unsigned int   ticks;
-    unsigned int   startTicks;
-    bool           isBusy;     // Other traffic that never ends
-    bool           isStuck;    // Transfers never end
-    int            errorsLeft; // Transfers that fail, -1 = all of them
-    unsigned short status;
-    unsigned char  address, reg, count;
-    unsigned char  data[4];
-    int            position; // In data
-    int            transferCount;
-    unsigned int   registers[256]; // Of any device
-    unsigned char  lastWrite[4];
+    uint32_t ticks;
+    uint32_t startTicks;
+    bool     isBusy;     // Other traffic that never ends
+    bool     isStuck;    // Transfers never end
+    int      errorsLeft; // Transfers that fail, -1 = all of them
+    uint16_t status;
+    uint8_t  address, reg, count;
+    uint8_t  data[4];
+    int      position; // In data
+    int      transferCount;
+    uint32_t registers[256]; // Of any device
+    uint8_t  lastWrite[4];
 
-    unsigned int   pciAddress;
-    unsigned char  pciConfig[256];
+    uint32_t pciAddress;
+    uint8_t  pciConfig[256];
 } bus;
 
 static void start(void) {
@@ -59,7 +59,7 @@ static void start(void) {
     bus.startTicks = bus.ticks;
 }
 
-static unsigned int elapsedMS(void) {
+static uint32_t elapsedMS(void) {
     return (bus.ticks - bus.startTicks) / TICKS_PER_MS;
 }
 
@@ -67,7 +67,7 @@ static bool hasGivenUp(void) {
     return elapsedMS() >= GIVE_UP_MS;
 }
 
-static void transfer(unsigned char command) {
+static void transfer(uint8_t command) {
     const bool isRead = bus.address & 1;
 
     bus.transferCount++;
@@ -89,7 +89,7 @@ static void transfer(unsigned char command) {
     bus.status |= STATUS_DONE;
 }
 
-static unsigned char inputByte(unsigned short port) {
+static uint8_t inputByte(uint16_t port) {
     bus.ticks += 4;
     switch (port) {
     case I2C_IO_BASE + 0:
@@ -105,7 +105,7 @@ static unsigned char inputByte(unsigned short port) {
     return 0;
 }
 
-static unsigned short inputWord(unsigned short port) {
+static uint16_t inputWord(uint16_t port) {
     bus.ticks += 4;
     if (port == I2C_IO_BASE + 0) {
         return bus.status | ((bus.isBusy && hasGivenUp() == false) ? STATUS_BUSY : 0);
@@ -121,12 +121,12 @@ static unsigned short inputWord(unsigned short port) {
     return 0;
 }
 
-static unsigned int inputDword(unsigned short port) {
+static uint32_t inputDword(uint16_t port) {
     bus.ticks += 4;
     return (port == 0x8008) ? bus.ticks : 0;
 }
 
-static void outputByte(unsigned short port, unsigned char value) {
+static void outputByte(uint16_t port, uint8_t value) {
     bus.ticks += 4;
     switch (port) {
     case I2C_IO_BASE + 2:
@@ -145,7 +145,7 @@ static void outputByte(unsigned short port, unsigned char value) {
     }
 }
 
-static void outputWord(unsigned short port, unsigned short value) {
+static void outputWord(uint16_t port, uint16_t value) {
     bus.ticks += 4;
     if (port == I2C_IO_BASE + 0) {
         bus.status &= ~value;
@@ -160,18 +160,18 @@ static void outputWord(unsigned short port, unsigned short value) {
     }
 }
 
-static void outputDword(unsigned short port, unsigned int value) {
+static void outputDword(uint16_t port, uint32_t value) {
     if (port == 0xcf8) {
         bus.pciAddress = value;
     }
 }
 
-void wait_us_blocking(unsigned int us) {
+void wait_us_blocking(uint32_t us) {
     bus.ticks += us * TICKS_PER_MS / 1000;
 }
 
 static void testTransfers(void) {
-    unsigned int value = 0;
+    uint32_t value = 0;
 
     startTest("I2C: reads and writes");
     start();
@@ -192,7 +192,7 @@ static void testTransfers(void) {
 }
 
 static void testStuck(void) {
-    unsigned int value;
+    uint32_t value;
 
     startTest("I2C: stuck bus");
     for (int i = 0; i < 2; i++) {

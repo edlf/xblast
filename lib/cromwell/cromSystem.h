@@ -8,6 +8,8 @@
 #ifndef SYSTEM_H_
 #define SYSTEM_H_
 
-unsigned char cromwellLoop(void);
+#include <stdint.h>
+
+uint8_t cromwellLoop(void);
 
 #endif /* SYSTEM_H_ */

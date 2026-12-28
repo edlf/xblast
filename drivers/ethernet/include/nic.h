@@ -18,10 +18,10 @@ struct nic {
     void(*disable) P((struct nic *));
     int(*poll) P((struct nic *));
     void(*transmit) P((struct nic *, const char *d,
-                       unsigned int t, unsigned int s, const char *p));
-    unsigned char *node_addr;
-    unsigned char *packet;
-    unsigned int   packetlen;
+                       uint32_t t, uint32_t s, const char *p));
+    uint8_t *node_addr;
+    uint8_t *packet;
+    uint32_t packetlen;
     int(*restart) P((struct nic *)); /* after disable, without looking for the card again */
 };
 
@@ -31,5 +31,5 @@ extern int        forcedeth_probe(struct nic *nic); /* Returns 0 if there is no 
 extern int        eth_start(void);
 extern void       eth_stop(void);
 extern int        eth_poll(void);
-extern void       eth_transmit(const char *d, unsigned int t, unsigned int s, const void *p);
+extern void       eth_transmit(const char *d, uint32_t t, uint32_t s, const void *p);
 #endif /* NIC_H */

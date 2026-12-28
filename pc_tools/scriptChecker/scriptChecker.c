@@ -17,12 +17,12 @@ typedef struct {
     char error[200];
 } ScriptLine;
 
-static ScriptLine    *lines;
-static int            lineCount;
-static int            currentLine;
-static unsigned char *script; // Without comments, spaces and empty lines
+static ScriptLine *lines;
+static int         lineCount;
+static int         currentLine;
+static uint8_t    *script; // Without comments, spaces and empty lines
 
-static void          *allocate(size_t size) {
+static void       *allocate(size_t size) {
     void *memory = malloc(size);
 
     if (memory == NULL) {
@@ -32,10 +32,10 @@ static void          *allocate(size_t size) {
     return memory;
 }
 
-static unsigned char *readFile(const char *filename, unsigned int *size) {
-    FILE          *file = fopen(filename, "rb");
-    unsigned char *content;
-    long           length;
+static uint8_t *readFile(const char *filename, uint32_t *size) {
+    FILE    *file = fopen(filename, "rb");
+    uint8_t *content;
+    long     length;
 
     if (file == NULL) {
         perror(filename);
@@ -55,12 +55,12 @@ static unsigned char *readFile(const char *filename, unsigned int *size) {
 }
 
 // Finds which lines of the file are in the trimmed script
-static void findLines(const unsigned char *content, unsigned int size) {
+static void findLines(const uint8_t *content, uint32_t size) {
     int number = 1;
 
     lines      = allocate((size + 1) * sizeof(ScriptLine));
-    for (unsigned int start = 0, end; start < size; start = end + 1, number++) {
-        unsigned char *line;
+    for (uint32_t start = 0, end; start < size; start = end + 1, number++) {
+        uint8_t *line;
 
         for (end = start; end < size && content[end] != '\n'; end++)
             ;
@@ -95,8 +95,8 @@ void scriptError(const char *format, ...) {
 }
 
 int main(int argc, const char *argv[]) {
-    unsigned int size;
-    int          errorCount = 0;
+    uint32_t size;
+    int      errorCount = 0;
 
     if (argc != 2) {
         printf("XBlast OS script checker.\nUsage: %s file.script\n", argv[0]);

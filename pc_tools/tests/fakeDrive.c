@@ -9,20 +9,20 @@
 
 #define ERROR_ABORTED 0x04
 
-FakeDrive             drives[2];
+FakeDrive       drives[2];
 
 // The registers are shared by both drives. Each of these four remembers two values, for 48 bits commands.
-static unsigned char  sectorCount[2], lbaLow[2], lbaMid[2], lbaHigh[2]; // 0 is the last one that was written
-static unsigned char  feature, device, status, error;
-static int            busyReads;
+static uint8_t  sectorCount[2], lbaLow[2], lbaMid[2], lbaHigh[2]; // 0 is the last one that was written
+static uint8_t  feature, device, status, error;
+static int      busyReads;
 
 // Data being sent or received, a block at a time
-static unsigned char  command;
-static unsigned char  data[256 * 512];
-static unsigned int   dataSize, dataPosition, blockSize;
-static bool           isReceiving;
+static uint8_t  command;
+static uint8_t  data[256 * 512];
+static uint32_t dataSize, dataPosition, blockSize;
+static bool     isReceiving;
 
-static unsigned short word(const char *text, int index) {
+static uint16_t word(const char *text, int index) {
     return (text[index * 2] << 8) | text[index * 2 + 1];
 }
 
@@ -36,9 +36,9 @@ void resetDrives(void) {
     dataSize = dataPosition = 0;
 
     for (int i = 0; i < 2; i++) {
-        unsigned short *identify = drives[i].identify;
+        uint16_t *identify = drives[i].identify;
 
-        drives[i].exists         = true;
+        drives[i].exists   = true;
         for (int j = 0; j < 10; j++) {
             identify[10 + j] = word(i ? "DVD-SERIAL          " : "HDD-SERIAL          ", j);
         }
@@ -51,7 +51,7 @@ void resetDrives(void) {
         identify[49] = 0x0600; // LBA and IORDY
     }
 
-    unsigned short *identify = drives[0].identify;
+    uint16_t *identify       = drives[0].identify;
     identify[1]              = 16383; // Cylinders, heads and sectors
     identify[3]              = 16;
     identify[6]              = 63;
@@ -76,7 +76,7 @@ void resetDrives(void) {
     drives[1].needsAttention = true;
 }
 
-unsigned char *getFakeSector(FakeDrive *drive, uint64_t number) {
+uint8_t *getFakeSector(FakeDrive *drive, uint64_t number) {
     for (int i = 0; i < drive->sectorCount && i < FAKE_SECTORS; i++) {
         if (drive->sectorNumbers[i] == number) {
             return drive->sectors[i];
@@ -94,7 +94,7 @@ static void fail(void) {
     dataSize = dataPosition = 0;
 }
 
-static void startData(unsigned int size, unsigned int block, bool receive) {
+static void startData(uint32_t size, uint32_t block, bool receive) {
     dataSize     = size;
     dataPosition = 0;
     blockSize    = block;
@@ -107,8 +107,8 @@ static void sendIdentify(const FakeDrive *drive) {
     startData(512, 512, false);
 }
 
-static void startSectors(FakeDrive *drive, bool is48bits, bool isWrite, unsigned int block) {
-    unsigned int count = sectorCount[0];
+static void startSectors(FakeDrive *drive, bool is48bits, bool isWrite, uint32_t block) {
+    uint32_t count = sectorCount[0];
 
     if (is48bits) {
         count |= sectorCount[1] << 8;
@@ -133,7 +133,7 @@ static void startSectors(FakeDrive *drive, bool is48bits, bool isWrite, unsigned
         return;
     }
     if (!isWrite) {
-        for (unsigned int i = 0; i < count; i++) {
+        for (uint32_t i = 0; i < count; i++) {
             memcpy(&data[i * 512], getFakeSector(drive, drive->lastSector + i), 512);
         }
     }
@@ -141,7 +141,7 @@ static void startSectors(FakeDrive *drive, bool is48bits, bool isWrite, unsigned
 }
 
 static void setSmartData(void) {
-    unsigned char sum = 0;
+    uint8_t sum = 0;
 
     for (int i = 0; i < 511; i++) {
         data[i] = i * 7 + feature;
@@ -151,12 +151,12 @@ static void setSmartData(void) {
 }
 
 static void runCommand(FakeDrive *drive) {
-    const unsigned char multiple = drive->identify[59] & 0xFF;
+    const uint8_t multiple = drive->identify[59] & 0xFF;
 
-    drive->lastCommand           = command;
-    status                       = STATUS_READY;
-    error                        = 0;
-    busyReads                    = 2;
+    drive->lastCommand     = command;
+    status                 = STATUS_READY;
+    error                  = 0;
+    busyReads              = 2;
     dataSize = dataPosition = 0;
 
     if (command == drive->refusedCommand) {
@@ -256,7 +256,7 @@ static void runPacket(FakeDrive *drive) {
         error = 0x60;
         return;
     } else if (data[0] == 0x28) { // READ
-        drive->lastSector = ((unsigned int)data[2] << 24) | (data[3] << 16) | (data[4] << 8) | data[5];
+        drive->lastSector = ((uint32_t)data[2] << 24) | (data[3] << 16) | (data[4] << 8) | data[5];
         if (drive->failingReads > 0) {
             drive->failingReads--;
             fail();
@@ -273,9 +273,9 @@ static void runPacket(FakeDrive *drive) {
 }
 
 static void runSecurity(FakeDrive *drive) {
-    unsigned short      *state   = &drive->identify[128];
-    const bool           master  = data[0] & 1;
-    unsigned char *const current = master ? drive->masterPassword : drive->password;
+    uint16_t      *state   = &drive->identify[128];
+    const bool     master  = data[0] & 1;
+    uint8_t *const current = master ? drive->masterPassword : drive->password;
 
     if (command == 0xF1) { // Set password
         memcpy(current, &data[2], 32);
@@ -314,7 +314,7 @@ static void receiveData(FakeDrive *drive) {
         return;
     }
     drive->blocksWritten++;
-    for (unsigned int i = (dataPosition - 1) / blockSize * blockSize / 512; i < dataPosition / 512; i++) {
+    for (uint32_t i = (dataPosition - 1) / blockSize * blockSize / 512; i < dataPosition / 512; i++) {
         memcpy(getFakeSector(drive, drive->lastSector + i), &data[i * 512], 512);
     }
     if (isEnd) {
@@ -326,7 +326,7 @@ static FakeDrive *getSelected(void) {
     return &drives[(device >> 4) & 1];
 }
 
-unsigned char fakeInputByte(unsigned short port) {
+uint8_t fakeInputByte(uint16_t port) {
     if (!getSelected()->exists) {
         return 0;
     }
@@ -356,8 +356,8 @@ unsigned char fakeInputByte(unsigned short port) {
     }
 }
 
-unsigned short fakeInputWord(unsigned short port) {
-    unsigned short value;
+uint16_t fakeInputWord(uint16_t port) {
+    uint16_t value;
 
     CHECK(port == 0x1F0);
     if (dataSize == 0 || isReceiving || busyReads > 0) {
@@ -372,12 +372,12 @@ unsigned short fakeInputWord(unsigned short port) {
     return value;
 }
 
-static void setTwice(unsigned char *values, unsigned char value) {
+static void setTwice(uint8_t *values, uint8_t value) {
     values[1] = values[0];
     values[0] = value;
 }
 
-void fakeOutputByte(unsigned short port, unsigned char value) {
+void fakeOutputByte(uint16_t port, uint8_t value) {
     switch (port) {
     case 0x1F1:
         feature = value;
@@ -414,7 +414,7 @@ void fakeOutputByte(unsigned short port, unsigned char value) {
     }
 }
 
-void fakeOutputWord(unsigned short port, unsigned short value) {
+void fakeOutputWord(uint16_t port, uint16_t value) {
     CHECK(port == 0x1F0);
     if (dataSize == 0 || !isReceiving || busyReads > 0) {
         return;

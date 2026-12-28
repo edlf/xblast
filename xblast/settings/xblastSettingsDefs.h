@@ -32,10 +32,10 @@ extern _LPCmodSettings LPCmodSettingsOrigFromFlash;
 
 
 typedef struct {
-    unsigned char *settingsPtrArray[IPTEXTPARAMGROUP];
-    unsigned char *IPsettingsPtrArray[TEXTPARAMGROUP - IPTEXTPARAMGROUP];
-    char          *textSettingsPtrArray[SPECIALPARAMGROUP - TEXTPARAMGROUP];
-    unsigned char *specialCasePtrArray[NBTXTPARAMS - SPECIALPARAMGROUP];
+    uint8_t *settingsPtrArray[IPTEXTPARAMGROUP];
+    uint8_t *IPsettingsPtrArray[TEXTPARAMGROUP - IPTEXTPARAMGROUP];
+    char    *textSettingsPtrArray[SPECIALPARAMGROUP - TEXTPARAMGROUP];
+    uint8_t *specialCasePtrArray[NBTXTPARAMS - SPECIALPARAMGROUP];
 } _settingsPtrStruct;
 
 enum SpecialSettingsPtrArrayIndexName {

@@ -64,8 +64,8 @@ bool ramtestHold(uint32_t ms) {
 
 // Only the first 128MB are cached normally. The rest takes minutes to test without cache.
 static uint32_t setCachedRamMask(uint32_t mask) {
-    unsigned long flags;
-    uint32_t      oldMask, high;
+    uint32_t flags;
+    uint32_t oldMask, high;
 
     asm volatile("pushfl; popl %0; cli" : "=r"(flags) : : "memory");
     cache_disable();

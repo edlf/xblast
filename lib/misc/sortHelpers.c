@@ -7,18 +7,19 @@
 
 #include "sortHelpers.h"
 #include "stdlib.h"
+#include <stdint.h>
 
 /*Function taken from : http://www.acnenomor.com/2430019p1/natural-sort-in-c-array-of-strings-containing-numbers-and-letters */
 /* like strcmp but compare sequences of digits numerically */
 /* Return +int if s1 should come after s2. -int if s2 should come after s1.*/
 /* Return 0 if equals, shouldn't happen since you can't have 2 files with the same name!*/
 int strcmpbynum(const char *s1, const char *s2) {
-    const char    to_caps       = 32;
-    const char    symbol_adjust = 49;
-    int           temps1, temps2;
-    char         *lim1, *lim2;
-    unsigned long n1;
-    unsigned long n2;
+    const char to_caps       = 32;
+    const char symbol_adjust = 49;
+    int        temps1, temps2;
+    char      *lim1, *lim2;
+    uint32_t   n1;
+    uint32_t   n2;
     for (;;) {
         if (*s2 == '\0')                                                        // End of string for s2
             return *s1 != '\0';                                                 // return 1 if s1 is longer.

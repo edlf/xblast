@@ -4,9 +4,9 @@
 #include <stdint.h>
 
 /* POINTER defines a generic pointer type */
-typedef unsigned char *POINTER;
+typedef uint8_t *POINTER;
 
 /* UINT4 defines a four byte word */
-typedef uint32_t       UINT4;
+typedef uint32_t UINT4;
 
 #define PROTO_LIST(list) list

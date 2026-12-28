@@ -1,11 +1,14 @@
 // GCC 32/64-bit integer arithmetic support for 32-bit systems that can't link
 // to libgcc.
 
+#include <stdint.h>
+
+
 // Function prototypes and descriptions are taken from
 // https://gcc.gnu.org/onlinedocs/gccint/Integer-library-routines.html.
 
 // This file may be #include'd by another file, so we try not to pollute the
-// namespace and we don't import any headers.
+// namespace and stdint.h is the only header we import.
 
 // All functions must be resolvable by the linker and therefore can't be inline
 // or static, even if they're #included into the file where they'll be used.
@@ -17,11 +20,11 @@
 // This software is released as-is into the public domain, as described at
 // https://unlicense.org. Do whatever you like with it.
 
-#define arith64_u64 unsigned long long int
-#define arith64_s64 signed long long int
-#define arith64_u32 unsigned int
+#define arith64_u64 uint64_t
+#define arith64_s64 int64_t
+#define arith64_u32 uint32_t
 #define arith64_s32 int
-#define arith64_u16 unsigned short
+#define arith64_u16 uint16_t
 
 typedef union {
     arith64_u64 u64;
@@ -295,7 +298,7 @@ arith64_u64 __udivmoddi4(arith64_u64 num, arith64_u64 den, arith64_u64 *rem_p) {
     arith64_u64 quot = 0, qbit = 1;
 
     if (den == 0) {
-        return 1 / ((unsigned)den); /* Intentional divide by zero, without
+        return 1 / ((uint32_t)den); /* Intentional divide by zero, without
                                        triggering a compiler warning which
                                        would abort the build */
     }

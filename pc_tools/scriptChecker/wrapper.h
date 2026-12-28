@@ -11,6 +11,7 @@
 // What the script engine needs from the rest of XBlast OS
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #define TRIGGER_XPAD_KEY_A     0
 #define TRIGGER_XPAD_KEY_B     1
@@ -20,11 +21,11 @@
 #define TRIGGER_XPAD_KEY_WHITE 5
 
 struct xLCD {
-    unsigned char LineSize;
+    uint8_t LineSize;
 };
 extern struct xLCD xLCD;
 
-unsigned char      cromwellLoop(void);
+uint8_t            cromwellLoop(void);
 
 // Look at every line once, and report the errors instead of stopping
 #define CHECK_ONLY true

@@ -8,9 +8,9 @@
 #include "string.h"
 #include "tests.h"
 
-static unsigned int pciTimings;
+static uint32_t pciTimings;
 
-static void         setPciTimings(unsigned int value) {
+static void     setPciTimings(uint32_t value) {
     pciTimings = value;
 }
 
@@ -29,9 +29,9 @@ static void         setPciTimings(unsigned int value) {
 #define BootIdeFlushCache    ideFlushCache
 #include "drivers/ide/BootIde.c"
 
-static unsigned char written[256 * 512], readBack[2048];
+static uint8_t written[256 * 512], readBack[2048];
 
-static void          start(void) {
+static void    start(void) {
     resetXbox(NO_MODCHIP, false);
     resetDrives();
     for (int i = 0; i < sizeof(written); i++) {
@@ -67,8 +67,8 @@ static void testDetection(void) {
 }
 
 static void testSectors(void) {
-    static const uint64_t      sectors[] = {0, 1, 0x123456, 0x0FFFFFFF, 0x10000000, 0x74600000, 0x123456789ABCull};
-    static const unsigned char counts[]  = {1, 15, 16, 17, 48};
+    static const uint64_t sectors[] = {0, 1, 0x123456, 0x0FFFFFFF, 0x10000000, 0x74600000, 0x123456789ABCull};
+    static const uint8_t  counts[]  = {1, 15, 16, 17, 48};
 
     startTest("IDE: read and write sectors");
     start();
@@ -138,12 +138,12 @@ static void testErrors(void) {
 }
 
 static void testPasswords(void) {
-    unsigned char password[32] = {0};
+    uint8_t password[32] = {0};
 
     startTest("IDE: passwords");
     start();
     BootIdeInit();
-    CHECK(CalculateDrivePassword(0, password, (unsigned char *)&eeprom) == 0);
+    CHECK(CalculateDrivePassword(0, password, (uint8_t *)&eeprom) == 0);
     CHECK(DriveSecurityChange(IDE_BASE1, 0, IDE_CMD_SECURITY_SET_PASSWORD, password) == 0);
     CHECK(ideInfo[0].m_securitySettings & 0x0002);
     CHECK(memcmp(drives[0].password, password, 32) == 0);

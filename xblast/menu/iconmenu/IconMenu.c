@@ -35,23 +35,23 @@
 #define TRANSPARENTNESS 0x30
 #define SELECTED        0xff
 
-static int          iconTimeRemain = 0;
-static unsigned int temp           = 1;
+static int      iconTimeRemain = 0;
+static uint32_t temp           = 1;
 
-static void         generateIconMenuStructure(void);
+static void     generateIconMenuStructure(void);
 
-static ICON        *firstIcon;
-ICON               *selectedIcon;
+static ICON    *firstIcon;
+ICON           *selectedIcon;
 
-ICON               *icon512BankIcon;
-ICON               *icon256BankIcon;
-ICON               *iconXeniumBankIcons[XENIUM_BANK_COUNT];
-ICON               *iconFullTSOPBankIcon;
-ICON               *iconSplitTSOPBank0Icon;
-ICON               *iconSplitTSOPBank1Icon;
-ICON               *advancedMenuIcon;
+ICON           *icon512BankIcon;
+ICON           *icon256BankIcon;
+ICON           *iconXeniumBankIcons[XENIUM_BANK_COUNT];
+ICON           *iconFullTSOPBankIcon;
+ICON           *iconSplitTSOPBank0Icon;
+ICON           *iconSplitTSOPBank1Icon;
+ICON           *advancedMenuIcon;
 
-static void         AddIcon(ICON *newIcon) {
+static void     AddIcon(ICON *newIcon) {
     ICON *iconPtr     = firstIcon;
     ICON *currentIcon = NULL;
 
@@ -73,15 +73,15 @@ static void         AddIcon(ICON *newIcon) {
 }
 
 static void IconMenuDraw(int nXOffset, int nYOffset) {
-    ICON         *iconPtr;                         // Icon the code is currently working on.
-    ICON         *iconSeeker;                      // Pointer to the icon we want to be selected at boot.
-    ICON         *firstVisibleIcon = selectedIcon; // Could also have been named rightIcon
-    ICON         *lastVisibleIcon  = selectedIcon; // and leftIcon since only 3 icons are shown on the iconMenu.
-    int           iconcount;
-    unsigned char opaqueness;
-    int           tempX, tempY;
+    ICON   *iconPtr;                         // Icon the code is currently working on.
+    ICON   *iconSeeker;                      // Pointer to the icon we want to be selected at boot.
+    ICON   *firstVisibleIcon = selectedIcon; // Could also have been named rightIcon
+    ICON   *lastVisibleIcon  = selectedIcon; // and leftIcon since only 3 icons are shown on the iconMenu.
+    int     iconcount;
+    uint8_t opaqueness;
+    int     tempX, tempY;
 
-    unsigned char uncommittedChanges = LPCMod_CountNumberOfChangesInSettings(false, NULL);
+    uint8_t uncommittedChanges = LPCMod_CountNumberOfChangesInSettings(false, NULL);
     uncommittedChanges += generateEEPROMChangeList(false, NULL); // do not generate strings
     if (LPCMod_checkForBootScriptChanges()) {
         uncommittedChanges += 1;
@@ -217,12 +217,12 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
         }
 
         BootVideoJpegBlitBlend(
-            (unsigned char *)(FB_START + ((vmode.width * (nYOffset - 74)) + tempX) * 4),
+            (uint8_t *)(FB_START + ((vmode.width * (nYOffset - 74)) + tempX) * 4),
             vmode.width,   // dest bytes per line
             &jpegBackdrop, // source jpeg object
-            (unsigned char *)(jpegBackdrop.pData + (iconPtr->iconSlot * 3)),
-            0xff00ff | (((unsigned int)opaqueness) << 24),
-            (unsigned char *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + tempX) * 3),
+            (uint8_t *)(jpegBackdrop.pData + (iconPtr->iconSlot * 3)),
+            0xff00ff | (((uint32_t)opaqueness) << 24),
+            (uint8_t *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + tempX) * 3),
             ICON_WIDTH, ICON_HEIGHT);
         lastVisibleIcon = iconPtr;
         iconPtr         = iconPtr->nextIcon;
@@ -232,12 +232,12 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
     if (firstVisibleIcon->previousIcon != NULL) {
         opaqueness = SELECTED;
         BootVideoJpegBlitBlend(
-            (unsigned char *)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (50)) * 4),
+            (uint8_t *)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (50)) * 4),
             vmode.width,   // dest bytes per line
             &jpegBackdrop, // source jpeg object
-            (unsigned char *)(jpegBackdrop.pData),
-            0xff00ff | (((unsigned int)opaqueness) << 24),
-            (unsigned char *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (50)) * 3),
+            (uint8_t *)(jpegBackdrop.pData),
+            0xff00ff | (((uint32_t)opaqueness) << 24),
+            (uint8_t *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (50)) * 3),
             ICON_WIDTH, ICON_HEIGHT);
     }
 
@@ -245,12 +245,12 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
     if (lastVisibleIcon->nextIcon != NULL) {
         opaqueness = SELECTED;
         BootVideoJpegBlitBlend(
-            (unsigned char *)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (510)) * 4),
+            (uint8_t *)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (510)) * 4),
             vmode.width,   // dest bytes per line
             &jpegBackdrop, // source jpeg object
-            (unsigned char *)(jpegBackdrop.pData + (ICON_WIDTH * 3)),
-            0xff00ff | (((unsigned int)opaqueness) << 24),
-            (unsigned char *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (510)) * 3),
+            (uint8_t *)(jpegBackdrop.pData + (ICON_WIDTH * 3)),
+            0xff00ff | (((uint32_t)opaqueness) << 24),
+            (uint8_t *)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (510)) * 3),
             ICON_WIDTH, ICON_HEIGHT);
     }
 
@@ -278,15 +278,15 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
 }
 
 bool IconMenu(void) {
-    unsigned int COUNT_start;
-    int          oldIconTimeRemain = 0;
+    uint32_t   COUNT_start;
+    int        oldIconTimeRemain = 0;
 
-    extern int   nTempCursorMbrX, nTempCursorMbrY;
-    int          nTempCursorResumeX, nTempCursorResumeY;
-    int          nTempCursorY;
-    int          nModeDependentOffset = (vmode.width - 640) / 2;
-    unsigned int varBootTimeWait      = LPCmodSettings.OSsettings.bootTimeout * 1000; // Just to have a default value.
-    char         timeoutString[21];                                                   // To display timeout countdown on xLCD
+    extern int nTempCursorMbrX, nTempCursorMbrY;
+    int        nTempCursorResumeX, nTempCursorResumeY;
+    int        nTempCursorY;
+    int        nModeDependentOffset = (vmode.width - 640) / 2;
+    uint32_t   varBootTimeWait      = LPCmodSettings.OSsettings.bootTimeout * 1000; // Just to have a default value.
+    char       timeoutString[21];                                                   // To display timeout countdown on xLCD
     timeoutString[20]  = 0;
 
     nTempCursorResumeX = nTempCursorMbrX;

@@ -9,17 +9,17 @@
 #include "wrapper.h"
 #include <string.h>
 
-struct xLCD   xLCD = {20};
+struct xLCD xLCD = {20};
 
-unsigned char cromwellLoop(void) {
+uint8_t     cromwellLoop(void) {
     return 1;
 }
 
-bool gpiFunction(unsigned char port) {
+bool gpiFunction(uint8_t port) {
     return true;
 }
 
-bool gpoFunction(unsigned char port, unsigned char value) {
+bool gpoFunction(uint8_t port, uint8_t value) {
     return true;
 }
 
@@ -31,7 +31,7 @@ bool bootFunction(FlashBank bank) {
     return true;
 }
 
-bool fanFunction(unsigned char value) {
+bool fanFunction(uint8_t value) {
     return true;
 }
 
@@ -42,34 +42,34 @@ bool ledFunction(char *value) {
     return true;
 }
 
-bool lcdPrintFunction(unsigned char line, char *text, unsigned char stringLength) {
+bool lcdPrintFunction(uint8_t line, char *text, uint8_t stringLength) {
     return true;
 }
 
-bool lcdClearLineFunction(unsigned char line) {
+bool lcdClearLineFunction(uint8_t line) {
     return true;
 }
 bool lcdResetFunction(void) {
     return true;
 }
 
-bool lcdBacklightFunction(unsigned char value) {
+bool lcdBacklightFunction(uint8_t value) {
     return true;
 }
 
-bool lcdPowerFunction(unsigned char value) {
+bool lcdPowerFunction(uint8_t value) {
     return true;
 }
 
-unsigned char SPIRead(void) {
+uint8_t SPIRead(void) {
     return 0;
 }
 
-bool SPIWrite(unsigned char data) {
+bool SPIWrite(uint8_t data) {
     return true;
 }
 
-unsigned char XPADRead(int xpadVariable) {
+uint8_t XPADRead(int xpadVariable) {
     return 1;
 }
 

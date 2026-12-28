@@ -8,40 +8,40 @@
 
 // A drive that understands the same commands as real ones. Set by resetDrives(), can be changed after.
 typedef struct {
-    bool           exists;
-    bool           isAtapi;
-    unsigned short identify[256];
-    unsigned char  password[32];
-    unsigned char  masterPassword[32];
-    int            failingCommands; // The next commands that are refused
-    unsigned char  refusedCommand;  // Always, if not 0
-    int            failingReads;    // The next ones that don't send their data
-    int            failingWrites;   // The next blocks of data that can't be written
-    bool           needsAttention;  // ATAPI: fails until it gets REQUEST SENSE
-    bool           isFailing;       // What SMART RETURN STATUS says
+    bool     exists;
+    bool     isAtapi;
+    uint16_t identify[256];
+    uint8_t  password[32];
+    uint8_t  masterPassword[32];
+    int      failingCommands; // The next commands that are refused
+    uint8_t  refusedCommand;  // Always, if not 0
+    int      failingReads;    // The next ones that don't send their data
+    int      failingWrites;   // The next blocks of data that can't be written
+    bool     needsAttention;  // ATAPI: fails until it gets REQUEST SENSE
+    bool     isFailing;       // What SMART RETURN STATUS says
 
     // What it received
-    unsigned char  transferMode;
-    int            flushCount;
-    uint64_t       lastSector; // Of the last read or write command
-    unsigned int   lastCount;
-    unsigned char  lastCommand;
-    int            blocksWritten;
+    uint8_t  transferMode;
+    int      flushCount;
+    uint64_t lastSector; // Of the last read or write command
+    uint32_t lastCount;
+    uint8_t  lastCommand;
+    int      blocksWritten;
 
-    uint64_t       sectorNumbers[FAKE_SECTORS];
-    unsigned char  sectors[FAKE_SECTORS][2048];
-    int            sectorCount;
+    uint64_t sectorNumbers[FAKE_SECTORS];
+    uint8_t  sectors[FAKE_SECTORS][2048];
+    int      sectorCount;
 } FakeDrive;
 
 extern FakeDrive drives[2];
 
 // A hard drive as master and a DVD drive as slave
 void             resetDrives(void);
-unsigned char   *getFakeSector(FakeDrive *drive, uint64_t number); // Zeros if it's a new one
+uint8_t         *getFakeSector(FakeDrive *drive, uint64_t number); // Zeros if it's a new one
 
-unsigned char    fakeInputByte(unsigned short port);
-unsigned short   fakeInputWord(unsigned short port);
-void             fakeOutputByte(unsigned short port, unsigned char value);
-void             fakeOutputWord(unsigned short port, unsigned short value);
+uint8_t          fakeInputByte(uint16_t port);
+uint16_t         fakeInputWord(uint16_t port);
+void             fakeOutputByte(uint16_t port, uint8_t value);
+void             fakeOutputWord(uint16_t port, uint16_t value);
 
 #endif /* TESTS_FAKEDRIVE_H_ */

@@ -1,6 +1,8 @@
 #ifndef _BootVideo_H_
 #define _BootVideo_H_
 
+#include <stdint.h>
+
 enum {
     VIDEO_MODE_640x480 = 0,
     VIDEO_MODE_640x576,
@@ -11,30 +13,30 @@ enum {
 
 typedef struct {
     // fill on entry
-    int          m_nVideoModeIndex;               // fill on entry to BootVgaInitializationKernel(), eg, VIDEO_MODE_800x600
-    unsigned int m_dwFrameBufferStart;            // frame buffer start address, set to zero to use default
-    unsigned char *volatile m_pbBaseAddressVideo; // base address of video, usually 0xfd000000
+    int      m_nVideoModeIndex;             // fill on entry to BootVgaInitializationKernel(), eg, VIDEO_MODE_800x600
+    uint32_t m_dwFrameBufferStart;          // frame buffer start address, set to zero to use default
+    uint8_t *volatile m_pbBaseAddressVideo; // base address of video, usually 0xfd000000
     // filled on exit
-    unsigned int  width; // everything else filled by BootVgaInitializationKernel() on return
-    unsigned int  height;
-    unsigned int  xmargin;
-    unsigned int  ymargin;
-    unsigned char m_bAvPack;
-    double        hoc;
-    double        voc;
+    uint32_t width; // everything else filled by BootVgaInitializationKernel() on return
+    uint32_t height;
+    uint32_t xmargin;
+    uint32_t ymargin;
+    uint8_t  m_bAvPack;
+    double   hoc;
+    double   voc;
 } CURRENT_VIDEO_MODE_DETAILS;
 
 extern volatile CURRENT_VIDEO_MODE_DETAILS vmode;
-extern unsigned int                        video_encoder;
-extern unsigned char                       VIDEO_AV_MODE;
+extern uint32_t                            video_encoder;
+extern uint8_t                             VIDEO_AV_MODE;
 
 // Where and how text is printed
-extern volatile unsigned int               VIDEO_CURSOR_POSX;
-extern volatile unsigned int               VIDEO_CURSOR_POSY;
-extern volatile unsigned int               VIDEO_ATTR;
+extern volatile uint32_t                   VIDEO_CURSOR_POSX;
+extern volatile uint32_t                   VIDEO_CURSOR_POSY;
+extern volatile uint32_t                   VIDEO_ATTR;
 
 // Global for convenience.
-extern unsigned char                      *videosavepage;
+extern uint8_t                            *videosavepage;
 
 void                                       BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode);
 

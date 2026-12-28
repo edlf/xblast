@@ -5,13 +5,15 @@
 #ifndef _FONTVGA_H_
 #define _FONTVGA_H_
 
+#include <stdint.h>
+
 #define FONT_HEIGHT     16
 #define FONT_FIRST_CHAR 0x21
 #define FONT_LAST_CHAR  0x7e
 
 typedef struct {
-    unsigned char width;
-    unsigned char rows[FONT_HEIGHT]; // Leftmost pixel is the highest bit
+    uint8_t width;
+    uint8_t rows[FONT_HEIGHT]; // Leftmost pixel is the highest bit
 } FontGlyph;
 
 static const FontGlyph fontGlyphs[FONT_LAST_CHAR - FONT_FIRST_CHAR + 1] = {

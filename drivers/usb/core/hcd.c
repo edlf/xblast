@@ -41,7 +41,7 @@
  * Roman Weissgaerber, Rory Bolt, Greg Kroah-Hartman, ...
  */
 
-struct usb_hcd             usb_hcd;
+struct usb_hcd       usb_hcd;
 
 /*
  * Root hub
@@ -51,7 +51,7 @@ struct usb_hcd             usb_hcd;
 /* no usb 2.0 root hub "device qualifier" descriptor: one speed only */
 
 /* usb 1.1 root hub device descriptor */
-static const unsigned char usb11_rh_dev_descriptor[18] = {
+static const uint8_t usb11_rh_dev_descriptor[18] = {
     0x12,       /*  uint8_t  bLength; */
     0x01,       /*  uint8_t  bDescriptorType; Device */
     0x10, 0x01, /*  uint16_t bcdUSB; v1.1 */
@@ -74,7 +74,7 @@ static const unsigned char usb11_rh_dev_descriptor[18] = {
 
 /* Configuration descriptors for our root hubs */
 
-static const unsigned char fs_rh_config_descriptor[] = {
+static const uint8_t fs_rh_config_descriptor[] = {
 
     /* one configuration */
     0x09,       /*  uint8_t  bLength; */
@@ -124,9 +124,9 @@ static const unsigned char fs_rh_config_descriptor[] = {
 /* Root hub control transfers execute synchronously */
 static int rh_call_control(struct urb *urb) {
     struct usb_ctrlrequest *cmd = (struct usb_ctrlrequest *)urb->setup_packet;
-    unsigned short          typeReq, wValue, wIndex, wLength;
-    const unsigned char    *bufp = 0;
-    unsigned char          *ubuf = urb->transfer_buffer;
+    uint16_t                typeReq, wValue, wIndex, wLength;
+    const uint8_t          *bufp = 0;
+    uint8_t                *ubuf = urb->transfer_buffer;
     int                     len  = 0;
 
     typeReq                      = (cmd->bRequestType << 8) | cmd->bRequest;
@@ -257,8 +257,8 @@ static void rh_status_dequeue(struct urb *urb) {
  * See USB 2.0 spec section 5.11.3; only periodic transfers need to be
  * scheduled in software, this function is only used for such scheduling.
  */
-long usb_calc_bus_time(int speed, int is_input, int bytecount) {
-    unsigned long tmp;
+int32_t usb_calc_bus_time(int speed, int is_input, int bytecount) {
+    uint32_t tmp;
 
     switch (speed) {
     case USB_SPEED_LOW: /* INTR only */
@@ -436,7 +436,7 @@ int usb_unlink_urb(struct urb *urb) {
  */
 void usb_hcd_endpoint_disable(struct usb_device *udev, int endpoint) {
     struct urb *urb;
-    unsigned    epnum = endpoint & USB_ENDPOINT_NUMBER_MASK;
+    uint32_t    epnum = endpoint & USB_ENDPOINT_NUMBER_MASK;
 
 rescan:
     /* (re)block new requests, as best we can */

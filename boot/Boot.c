@@ -1,20 +1,20 @@
 #include "stdint.h"
 
-unsigned int          cromwell_config;
-unsigned int          cromwell_retryload;
-unsigned int          cromwell_2blversion;
-unsigned int          cromwell_2blsize;
+uint32_t          cromwell_config;
+uint32_t          cromwell_retryload;
+uint32_t          cromwell_2blversion;
+uint32_t          cromwell_2blsize;
 
-unsigned int          xbox_ram;
+uint32_t          xbox_ram;
 
-unsigned int          video_encoder;
+uint32_t          video_encoder;
 
-volatile unsigned int VIDEO_CURSOR_POSX;
-volatile unsigned int VIDEO_CURSOR_POSY;
-volatile unsigned int VIDEO_ATTR;
-volatile unsigned int BIOS_TICK_COUNT;
-volatile unsigned int DVD_TRAY_STATE;
+volatile uint32_t VIDEO_CURSOR_POSX;
+volatile uint32_t VIDEO_CURSOR_POSY;
+volatile uint32_t VIDEO_ATTR;
+volatile uint32_t BIOS_TICK_COUNT;
+volatile uint32_t DVD_TRAY_STATE;
 
-unsigned char         VIDEO_AV_MODE;
+uint8_t           VIDEO_AV_MODE;
 
-unsigned char        *videosavepage;
+uint8_t          *videosavepage;

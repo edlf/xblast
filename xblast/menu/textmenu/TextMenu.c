@@ -24,17 +24,17 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdlib.h>
 
-static void         textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
+static void     textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
 
-int                 breakOutOfMenu = 0;
-static unsigned int temp, oldTemp;
-static int          timeRemain    = 0;
-static int          oldTimeRemain = 0;
-static int          visibleCount  = 0;
+int             breakOutOfMenu = 0;
+static uint32_t temp, oldTemp;
+static int      timeRemain    = 0;
+static int      oldTimeRemain = 0;
+static int      visibleCount  = 0;
 
-static void         TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUITEM *selectedItem);
+static void     TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEXTMENUITEM *selectedItem);
 
-static void         TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem) {
+static void     TextMenuAddItem(TEXTMENU *menu, TEXTMENUITEM *newMenuItem) {
     TEXTMENUITEM *menuItem        = menu->firstMenuItem;
     TEXTMENUITEM *currentMenuItem = NULL;
 
@@ -132,7 +132,7 @@ TEXTMENUITEM *addMenuToggle(TEXTMENU *menu, const char *caption, bool enabled, v
 
 #define FITTING_CAPTION_MAX 256
 
-static bool fitsScreen(const char *caption, unsigned int maxWidth) {
+static bool fitsScreen(const char *caption, uint32_t maxWidth) {
     char wide[MENUCAPTIONSIZE + 2] = "\2"; // Menus are drawn with big characters
 
     if (strlen(caption) > MENUCAPTIONSIZE) {
@@ -142,10 +142,10 @@ static bool fitsScreen(const char *caption, unsigned int maxWidth) {
     return BootVideoGetStringTotalWidth(wide) <= maxWidth;
 }
 
-void setFittingCaption(char *caption, const char *text, unsigned int indent) {
-    const unsigned int maxWidth = vmode.width - 2 * vmode.xmargin - indent;
-    char               clean[FITTING_CAPTION_MAX], shortened[FITTING_CAPTION_MAX + 4];
-    unsigned int       length;
+void setFittingCaption(char *caption, const char *text, uint32_t indent) {
+    const uint32_t maxWidth = vmode.width - 2 * vmode.xmargin - indent;
+    char           clean[FITTING_CAPTION_MAX], shortened[FITTING_CAPTION_MAX + 4];
+    uint32_t       length;
 
     for (length = 0; text[length] != '\0' && length < sizeof(clean) - 1; length++) {
         clean[length] = (text[length] < ' ' || text[length] > '~') ? '?' : text[length];
@@ -153,9 +153,9 @@ void setFittingCaption(char *caption, const char *text, unsigned int indent) {
     clean[length] = '\0';
     strcpy(shortened, clean);
 
-    for (unsigned int kept = length; kept > 2 && fitsScreen(shortened, maxWidth) == false; kept--) {
-        const unsigned int tail = (kept - 1) / 2;
-        const unsigned int head = kept - 1 - tail;
+    for (uint32_t kept = length; kept > 2 && fitsScreen(shortened, maxWidth) == false; kept--) {
+        const uint32_t tail = (kept - 1) / 2;
+        const uint32_t head = kept - 1 - tail;
         memcpy(shortened, clean, head);
         memcpy(&shortened[head], "...", 3);
         strcpy(&shortened[head + 3], &clean[length - tail]);
@@ -165,12 +165,12 @@ void setFittingCaption(char *caption, const char *text, unsigned int indent) {
 
 // Draw one line of a table, text gets split at each tab
 static void drawTableRow(const TEXTMENU *menu, const char *text) {
-    const unsigned int posY = VIDEO_CURSOR_POSY;
+    const uint32_t posY = VIDEO_CURSOR_POSY;
 
-    for (unsigned int i = 0; i < menu->columnCount; i++) {
-        char               cell[MENUCAPTIONSIZE + 1];
-        unsigned int       length = 0;
-        const unsigned int left   = (vmode.width - menu->tableWidth) / 2 + menu->columns[i].x;
+    for (uint32_t i = 0; i < menu->columnCount; i++) {
+        char           cell[MENUCAPTIONSIZE + 1];
+        uint32_t       length = 0;
+        const uint32_t left   = (vmode.width - menu->tableWidth) / 2 + menu->columns[i].x;
 
         while (*text != '\0' && *text != '\t') {
             if (length < MENUCAPTIONSIZE) {
@@ -196,15 +196,15 @@ static void drawTableRow(const TEXTMENU *menu, const char *text) {
 
 // Column titles with a line under them
 static void drawTableHeader(const TEXTMENU *menu) {
-    unsigned int      *fb   = (unsigned int *)FB_START;
-    const unsigned int left = (vmode.width - menu->tableWidth) / 2;
+    uint32_t      *fb   = (uint32_t *)FB_START;
+    const uint32_t left = (vmode.width - menu->tableWidth) / 2;
 
-    VIDEO_ATTR              = 0xffc8c8c8;
+    VIDEO_ATTR          = 0xffc8c8c8;
     drawTableRow(menu, menu->columnTitles);
 
     // 2 lines thick so it doesn't flicker on interlaced TVs
-    for (unsigned int y = VIDEO_CURSOR_POSY; y < VIDEO_CURSOR_POSY + 2; y++) {
-        for (unsigned int x = left; x < left + menu->tableWidth; x++) {
+    for (uint32_t y = VIDEO_CURSOR_POSY; y < VIDEO_CURSOR_POSY + 2; y++) {
+        for (uint32_t x = left; x < left + menu->tableWidth; x++) {
             fb[y * vmode.width + x] = 0xffc8c8c8;
         }
     }
@@ -277,7 +277,7 @@ static void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEX
     }
 
     if (menu->hideUncommittedChangesLabel == false) {
-        unsigned char uncommittedChanges = LPCMod_CountNumberOfChangesInSettings(false, NULL);
+        uint8_t uncommittedChanges = LPCMod_CountNumberOfChangesInSettings(false, NULL);
         uncommittedChanges += generateEEPROMChangeList(false, NULL); // do not generate strings
         if (LPCMod_checkForBootScriptChanges()) {
             uncommittedChanges += 1;
@@ -306,7 +306,7 @@ void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
     }
 
     temp = menu->timeout;
-    unsigned int COUNT_start;
+    uint32_t COUNT_start;
     COUNT_start = getMS();
 
     TEXTMENUITEM *selectedMenuItem, *firstVisibleMenuItem;
@@ -368,7 +368,7 @@ void TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
             }
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1 ||
                    risefall_xpad_STATE(XPAD_STATE_START) == 1 ||
-                   (unsigned int)temp > (0x369E99 * MENU_TIMEWAIT)) {
+                   (uint32_t)temp > (0x369E99 * MENU_TIMEWAIT)) {
             temp = 0;
             BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
             VIDEO_ATTR = 0xffffff;

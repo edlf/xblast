@@ -13,6 +13,7 @@
 #include "stdlib.h"
 #include "string.h"
 #include <stddef.h>
+#include <stdint.h>
 
 static int skip_atoi(const char **s) {
     int i = 0;
@@ -35,8 +36,8 @@ static int skip_atoi(const char **s) {
 
 #define do_div(n, base) ({ \
 int __res; \
-__res = ((unsigned long) n) % (unsigned) base; \
-n = ((unsigned long) n) / (unsigned) base; \
+__res = ((unsigned long) n) % (uint32_t) base; \
+n = ((unsigned long) n) / (uint32_t) base; \
 __res; })
 
 static char *number(char *str, long num, int base, int size, int precision, int type) {
@@ -193,7 +194,7 @@ int vsprintf(char *buf, const char *fmt, va_list args) {
             if (!(flags & LEFT))
                 while (--field_width > 0)
                     *str++ = ' ';
-            *str++ = (unsigned char)va_arg(args, int);
+            *str++ = (uint8_t)va_arg(args, int);
             while (--field_width > 0)
                 *str++ = ' ';
             continue;
@@ -208,7 +209,7 @@ int vsprintf(char *buf, const char *fmt, va_list args) {
             // len = strnlen(s, precision);
             {
                 len = 0;
-                while ((s[len] != '\0') && ((unsigned int)len < (unsigned int)precision))
+                while ((s[len] != '\0') && ((uint32_t)len < (uint32_t)precision))
                     len++;
             }
 
@@ -263,10 +264,10 @@ int vsprintf(char *buf, const char *fmt, va_list args) {
         case 'u':
             break;
         case '@': {
-            unsigned char *r;
+            uint8_t *r;
             union {
                 unsigned long l;
-                unsigned char c[4];
+                uint8_t       c[4];
             } u;
             u.l = va_arg(args, unsigned long);
             for (r = &u.c[0]; r < &u.c[4]; ++r)
@@ -275,8 +276,8 @@ int vsprintf(char *buf, const char *fmt, va_list args) {
             continue;
         }
         case '!': {
-            unsigned char *r;
-            unsigned char *p = va_arg(args, unsigned char *);
+            uint8_t *r;
+            uint8_t *p = va_arg(args, uint8_t *);
             for (r = p + ETH_ALEN; p < r; ++p)
                 str += sprintf(str, "%02hX:", *p);
             --str;
@@ -295,13 +296,13 @@ int vsprintf(char *buf, const char *fmt, va_list args) {
         if (qualifier == 'l')
             num = va_arg(args, unsigned long);
         else if (qualifier == 'h') {
-            num = (unsigned short)va_arg(args, int);
+            num = (uint16_t)va_arg(args, int);
             if (flags & SIGN)
-                num = (short)num;
+                num = (int16_t)num;
         } else if (flags & SIGN)
             num = va_arg(args, int);
         else
-            num = va_arg(args, unsigned int);
+            num = va_arg(args, uint32_t);
         str = number(str, num, base, field_width, precision, flags);
     }
     *str = '\0';

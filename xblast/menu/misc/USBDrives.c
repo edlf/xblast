@@ -41,7 +41,7 @@ static const char *getErrorText(const int error) {
     }
 }
 
-bool openUSBDrive(const unsigned int drive, char *title, USB_STORAGE_INFO *info) {
+bool openUSBDrive(const uint32_t drive, char *title, USB_STORAGE_INFO *info) {
     int result;
 
     UiHeader(title);

@@ -9,6 +9,7 @@
 #define LWIP_WEBSERVEROPS_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 typedef enum {
     NetworkState_Idle               = 0U,
@@ -30,7 +31,7 @@ typedef enum {
 
 void                startNetFlash(WebServerOps flashType);
 void                stopNetwork(void);
-bool                newPostProcessData(WebServerOps op, const unsigned char *buf, unsigned int size);
+bool                newPostProcessData(WebServerOps op, const uint8_t *buf, uint32_t size);
 bool                netflashPostProcess(void);
 void                run_lwip(void);
 

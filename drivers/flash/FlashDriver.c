@@ -38,35 +38,35 @@ typedef enum {
 } EraseSequenceMethod;
 
 // Variables
-static unsigned char         biosBuffer[ImageSize1024KB];
-static unsigned int          biosBufferSize;
+static uint8_t               biosBuffer[ImageSize1024KB];
+static uint32_t              biosBufferSize;
 static FlashBank             writtenBank; // By FlashTask_WriteBios
 static bool                  isErasing;   // Same, but leaves it empty
 static FlashOp               currentFlashOp;
 static FlashErrorcodes       flashErrorCode;
-static unsigned int          startingOffset;
-static unsigned int          currentAddr;
+static uint32_t              startingOffset;
+static uint32_t              currentAddr;
 static FlashTask             currentFlashTask;
 static EraseSequenceMethod   eraseSequenceMethod;
-static unsigned int          eraseBusyCount;
+static uint32_t              eraseBusyCount;
 static bool                  firstEraseTry;
 static bool                  chipEraseAllowed;
 static bool                  readSizeIsGuess; // Unknown flash device. Mirrored copies are removed once read.
 
 
-static FlashErrorcodes       Flash_WriteBios(const unsigned char *buf, unsigned int size, unsigned int offset, FlashBank flashBank);
-static unsigned int          getBankSize(FlashBank flashBank);
-static FlashErrorcodes       checkImageSize(unsigned int size, FlashBank flashBank);
+static FlashErrorcodes       Flash_WriteBios(const uint8_t *buf, uint32_t size, uint32_t offset, FlashBank flashBank);
+static uint32_t              getBankSize(FlashBank flashBank);
+static FlashErrorcodes       checkImageSize(uint32_t size, FlashBank flashBank);
 static void                  mirrorimage(FlashBank flashBank);
 static void                  removeMirroredCopies(void);
-static FlashErrorcodes       validateOSImage(const unsigned char *inBuf, unsigned int size);
+static FlashErrorcodes       validateOSImage(const uint8_t *inBuf, uint32_t size);
 static void                  evaluateReadBackRange(void);
-static struct BiosIdentifier getBiosIdentifierFromBuffer(const unsigned char *buf, unsigned int size);
-static unsigned int          getXBlastOSSettingStartingOffset(struct BiosIdentifier biosID);
-static unsigned int          calculateSettingsStructCRC32Value(const _LPCmodSettings *in);
-static void                  injectSettingsInBuf(unsigned int offset);
-static bool                  canWrite(unsigned char flashByte, unsigned char bufferByte);
-static unsigned int          getEraseMethodSize(void);
+static struct BiosIdentifier getBiosIdentifierFromBuffer(const uint8_t *buf, uint32_t size);
+static uint32_t              getXBlastOSSettingStartingOffset(struct BiosIdentifier biosID);
+static uint32_t              calculateSettingsStructCRC32Value(const _LPCmodSettings *in);
+static void                  injectSettingsInBuf(uint32_t offset);
+static bool                  canWrite(uint8_t flashByte, uint8_t bufferByte);
+static uint32_t              getEraseMethodSize(void);
 
 void                         Flash_Init(void) {
     debugSPIPrint(DEBUG_FLASH_DRIVER, "init called.\n");
@@ -102,7 +102,7 @@ void Flash_executeFlashFSM(void) {
             // This is good.
             eraseBusyCount++;
         } else {
-            unsigned char byteFromFlash = FlashLowLevel_ReadByte(startingOffset + currentAddr);
+            uint8_t byteFromFlash = FlashLowLevel_ReadByte(startingOffset + currentAddr);
             if (canWrite(byteFromFlash, biosBuffer[currentAddr])) // Byte does not require erase
             {
                 currentAddr++; // Moving to next byte
@@ -191,7 +191,7 @@ void Flash_executeFlashFSM(void) {
                 currentFlashOp = FlashOp_VerifyInProgress;
                 currentAddr    = 0;
             } else {
-                unsigned char byteFromFlash = FlashLowLevel_ReadByte(startingOffset + currentAddr);
+                uint8_t byteFromFlash = FlashLowLevel_ReadByte(startingOffset + currentAddr);
                 if (byteFromFlash != biosBuffer[currentAddr]) {
                     FlashLowLevel_WriteByte(biosBuffer[currentAddr], startingOffset + currentAddr);
                 }
@@ -209,7 +209,7 @@ void Flash_executeFlashFSM(void) {
                 }
                 currentFlashOp = FlashOp_Completed;
             } else {
-                unsigned char byteFromFlash = FlashLowLevel_ReadByte(startingOffset + currentAddr);
+                uint8_t byteFromFlash = FlashLowLevel_ReadByte(startingOffset + currentAddr);
                 if (byteFromFlash == biosBuffer[currentAddr]) {
                     currentAddr++;
                 } else {
@@ -285,7 +285,7 @@ FlashProgress Flash_getProgress(void) {
         result.progressInPercent = 0;
     } else {
         float temp               = (float)(currentAddr + 1) / (float)biosBufferSize;
-        result.progressInPercent = (unsigned char)(temp * 100);
+        result.progressInPercent = (uint8_t)(temp * 100);
     }
 
     return result;
@@ -340,12 +340,12 @@ FlashProgress Flash_ReadBIOSBank(FlashBank bank) {
     return Flash_getProgress();
 }
 
-unsigned int getBiosBuffer(const unsigned char **const output) {
+uint32_t getBiosBuffer(const uint8_t **const output) {
     *output = biosBuffer;
     return biosBufferSize;
 }
 
-FlashProgress Flash_XBlastOSBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset, bool overrideChecks) {
+FlashProgress Flash_XBlastOSBankFlash(const uint8_t *inBuf, uint32_t size, uint32_t offset, bool overrideChecks) {
     debugSPIPrint(DEBUG_FLASH_DRIVER, "Initiate XBlast OS update.\n");
     if (overrideChecks == false) {
         flashErrorCode = validateOSImage(inBuf, size);
@@ -365,7 +365,7 @@ FlashProgress Flash_XBlastOSBankFlash(const unsigned char *inBuf, unsigned int s
     return Flash_getProgress();
 }
 
-FlashProgress Flash_XBlastUserBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset, FlashBank bank) {
+FlashProgress Flash_XBlastUserBankFlash(const uint8_t *inBuf, uint32_t size, uint32_t offset, FlashBank bank) {
     flashErrorCode = Flash_WriteBios(inBuf, size, offset, bank);
     if (flashErrorCode != FlashErrorcodes_NoError && currentFlashOp == FlashOp_Idle) {
         Flash_forceError(flashErrorCode);
@@ -374,7 +374,7 @@ FlashProgress Flash_XBlastUserBankFlash(const unsigned char *inBuf, unsigned int
     return Flash_getProgress();
 }
 
-FlashProgress Flash_SimpleBIOSBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset) {
+FlashProgress Flash_SimpleBIOSBankFlash(const uint8_t *inBuf, uint32_t size, uint32_t offset) {
     return Flash_XBlastUserBankFlash(inBuf, size, offset, FlashBank_NoBank);
 }
 
@@ -427,7 +427,7 @@ static bool Flash_LoadXBlastOSSettings(_LPCmodSettings *input) {
 
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Settings Version in Flash = %u   Expected:%u\n", seeker->settingsVersion, CurrentSettingsVersionNumber);
         if (seeker->settingsVersion == CurrentSettingsVersionNumber) {
-            unsigned int calculatedCRC32 = calculateSettingsStructCRC32Value(seeker);
+            uint32_t calculatedCRC32 = calculateSettingsStructCRC32Value(seeker);
             debugSPIPrint(DEBUG_FLASH_DRIVER, "Calculated CRC32 : 0x%08X\n", calculatedCRC32);
             debugSPIPrint(DEBUG_FLASH_DRIVER, "Stored CRC32     : 0x%08X\n", seeker->crc32Value);
 
@@ -521,7 +521,7 @@ FlashProgress Flash_SaveXBlastOSSettings(void) {
     return Flash_getProgress();
 }
 
-static FlashErrorcodes Flash_WriteBios(const unsigned char *buf, unsigned int size, unsigned int offset, FlashBank flashBank) {
+static FlashErrorcodes Flash_WriteBios(const uint8_t *buf, uint32_t size, uint32_t offset, FlashBank flashBank) {
     if (currentFlashOp == FlashOp_Idle) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Flash FSM idle.\n");
         if (isXenium() && Xenium_canWrite(flashBank) == false) {
@@ -564,8 +564,8 @@ static FlashErrorcodes Flash_WriteBios(const unsigned char *buf, unsigned int si
 }
 
 // Compare what is currently mapped at offset with the first 512KB of biosBuffer
-static bool sameAsBiosBuffer(unsigned int offset) {
-    for (unsigned int i = 0; i < ImageSize512KB; i++) {
+static bool sameAsBiosBuffer(uint32_t offset) {
+    for (uint32_t i = 0; i < ImageSize512KB; i++) {
         if (FlashLowLevel_ReadByte(offset + i) != biosBuffer[i]) {
             return false;
         }
@@ -592,7 +592,7 @@ FlashErrorcodes Flash_checkTSOPBanks(FlashBank target, bool *verified) {
     // Remember what is visible now, then look at both banks.
     LPCMod_ReadIO(NULL);
     isDriven = GenPurposeIOs.A19BufEn;
-    for (unsigned int i = 0; i < ImageSize512KB; i++) {
+    for (uint32_t i = 0; i < ImageSize512KB; i++) {
         biosBuffer[i] = FlashLowLevel_ReadByte(i);
     }
     driveTSOPBank(FlashBank_SplitTSOP0Bank);
@@ -624,9 +624,9 @@ FlashErrorcodes Flash_checkTSOPBanks(FlashBank target, bool *verified) {
     return FlashErrorcodes_NoError;
 }
 
-static FlashErrorcodes checkImageSize(unsigned int size, FlashBank flashBank) {
-    const unsigned int targetSize  = getBankSize(flashBank);
-    FlashErrorcodes    returnValue = FlashErrorcodes_FileSizeError;
+static FlashErrorcodes checkImageSize(uint32_t size, FlashBank flashBank) {
+    const uint32_t  targetSize  = getBankSize(flashBank);
+    FlashErrorcodes returnValue = FlashErrorcodes_FileSizeError;
 
     if (size > 0 && size <= targetSize && targetSize <= sizeof(biosBuffer) &&
         targetSize <= flashDevice.flashType.m_dwLengthInBytes) {
@@ -639,8 +639,8 @@ static FlashErrorcodes checkImageSize(unsigned int size, FlashBank flashBank) {
     return returnValue;
 }
 
-static unsigned int getBankSize(FlashBank flashBank) {
-    unsigned int targetSize = ImageSize256KB;
+static uint32_t getBankSize(FlashBank flashBank) {
+    uint32_t targetSize = ImageSize256KB;
 
     if (isXenium()) {
         targetSize = Xenium_getBankSize(flashBank);
@@ -671,7 +671,7 @@ static unsigned int getBankSize(FlashBank flashBank) {
 }
 
 static void mirrorimage(FlashBank flashBank) {
-    const unsigned int targetSize = getBankSize(flashBank);
+    const uint32_t targetSize = getBankSize(flashBank);
 
     while (biosBufferSize < targetSize) {
         memcpy(biosBuffer + biosBufferSize, biosBuffer, biosBufferSize);
@@ -687,9 +687,9 @@ static void removeMirroredCopies(void) {
     }
 }
 
-static FlashErrorcodes validateOSImage(const unsigned char *inBuf, unsigned int size) {
-    unsigned int    md5Size;
-    unsigned char   md5result[16];
+static FlashErrorcodes validateOSImage(const uint8_t *inBuf, uint32_t size) {
+    uint32_t        md5Size;
+    uint8_t         md5result[16];
     MD5_CTX         hashcontext;
     int             i;
     FlashErrorcodes exitCode = FlashErrorcodes_NoError;
@@ -747,9 +747,9 @@ static void evaluateReadBackRange(void) {
 
 struct BiosIdentifier getBiosIdentifierFromFlash(void) {
     struct BiosIdentifier out;
-    unsigned char        *ptr = (unsigned char *)&out;
+    uint8_t              *ptr = (uint8_t *)&out;
     memset(ptr, 0xFF, sizeof(struct BiosIdentifier));
-    unsigned int i;
+    uint32_t i;
 
     debugSPIPrint(DEBUG_FLASH_DRIVER, "Reading BIOS Identifier from flash.\n");
     for (i = 0; i < sizeof(struct BiosIdentifier); i++) {
@@ -760,10 +760,10 @@ struct BiosIdentifier getBiosIdentifierFromFlash(void) {
     return out;
 }
 
-static struct BiosIdentifier getBiosIdentifierFromBuffer(const unsigned char *buf, unsigned int size) {
+static struct BiosIdentifier getBiosIdentifierFromBuffer(const uint8_t *buf, uint32_t size) {
     struct BiosIdentifier  out;
     struct BiosIdentifier *seeker;
-    unsigned char         *ptr = (unsigned char *)&out;
+    uint8_t               *ptr = (uint8_t *)&out;
     memset(ptr, 0xFF, sizeof(struct BiosIdentifier));
 
     if (size == ImageSize256KB) {
@@ -776,9 +776,9 @@ static struct BiosIdentifier getBiosIdentifierFromBuffer(const unsigned char *bu
     return out;
 }
 
-static unsigned int getXBlastOSSettingStartingOffset(struct BiosIdentifier biosID) {
-    unsigned int settingsOffset = 0;
-    char         temp[33];
+static uint32_t getXBlastOSSettingStartingOffset(struct BiosIdentifier biosID) {
+    uint32_t settingsOffset = 0;
+    char     temp[33];
 
     memcpy(temp, biosID.Magic, 4);
     temp[4] = '\0';
@@ -812,7 +812,7 @@ static unsigned int getXBlastOSSettingStartingOffset(struct BiosIdentifier biosI
                     settingsOffset = 3 * FlashBlockSize_64KB;
                 } else {
                     // Next 4KB sector after the BIOS. No setting save if there is no room left before the BiosIdentifier.
-                    settingsOffset = (settingsOffset + FlashSectorSize_4KB - 1) & ~((unsigned int)FlashSectorSize_4KB - 1);
+                    settingsOffset = (settingsOffset + FlashSectorSize_4KB - 1) & ~((uint32_t)FlashSectorSize_4KB - 1);
                     if (settingsOffset + sizeof(_LPCmodSettings) > ImageSize256KB - sizeof(struct BiosIdentifier)) {
                         settingsOffset = 0;
                     }
@@ -827,13 +827,13 @@ static unsigned int getXBlastOSSettingStartingOffset(struct BiosIdentifier biosI
     return settingsOffset;
 }
 
-static unsigned int calculateSettingsStructCRC32Value(const _LPCmodSettings *in) {
-    unsigned int returnValue = crc32buf((unsigned char *)in, sizeof(_LPCmodSettings) - sizeof(_CRC32SettingsValue));
+static uint32_t calculateSettingsStructCRC32Value(const _LPCmodSettings *in) {
+    uint32_t returnValue = crc32buf((uint8_t *)in, sizeof(_LPCmodSettings) - sizeof(_CRC32SettingsValue));
 
     return returnValue;
 }
 
-static void injectSettingsInBuf(unsigned int offset) {
+static void injectSettingsInBuf(uint32_t offset) {
     // Adding Settings data to write buffer.
     if (offset != 0) {
         LPCmodSettings.crc32Value = calculateSettingsStructCRC32Value(&LPCmodSettings);
@@ -844,8 +844,8 @@ static void injectSettingsInBuf(unsigned int offset) {
     }
 }
 
-static bool canWrite(unsigned char flashByte, unsigned char bufferByte) {
-    unsigned char result = (~flashByte) & bufferByte;
+static bool canWrite(uint8_t flashByte, uint8_t bufferByte) {
+    uint8_t result = (~flashByte) & bufferByte;
     if (result != 0) {
         return false;
     }
@@ -853,7 +853,7 @@ static bool canWrite(unsigned char flashByte, unsigned char bufferByte) {
     return true;
 }
 
-static unsigned int getEraseMethodSize(void) {
+static uint32_t getEraseMethodSize(void) {
     if (flashDevice.flashType.m_support4KBErase & 1) {
         switch (eraseSequenceMethod) {
         case EraseSequenceMethod_Sector:
@@ -877,9 +877,9 @@ static unsigned int getEraseMethodSize(void) {
 }
 
 #ifdef DEV_FEATURES
-unsigned int getBiosBufferSize(void) { return biosBufferSize; }
-unsigned int getStartingOffset(void) { return startingOffset; }
-unsigned int getCurrentAddr(void) { return currentAddr; }
-unsigned int getEraseSequenceMethod(void) { return eraseSequenceMethod; }
-bool         getFirstEraseTry(void) { return firstEraseTry; }
+uint32_t getBiosBufferSize(void) { return biosBufferSize; }
+uint32_t getStartingOffset(void) { return startingOffset; }
+uint32_t getCurrentAddr(void) { return currentAddr; }
+uint32_t getEraseSequenceMethod(void) { return eraseSequenceMethod; }
+bool     getFirstEraseTry(void) { return firstEraseTry; }
 #endif

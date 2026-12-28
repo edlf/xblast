@@ -6,17 +6,17 @@
 #include "tests.h"
 #include <stdlib.h>
 
-static unsigned int readRegister(unsigned int address);
-static void         writeRegister(unsigned int value, unsigned int address);
-static void        *allocate(unsigned int size, unsigned int alignment);
-static void         release(void *memory);
+static uint32_t readRegister(uint32_t address);
+static void     writeRegister(uint32_t value, uint32_t address);
+static void    *allocate(uint32_t size, uint32_t alignment);
+static void     release(void *memory);
 
 // All the USB code except for most drivers, that talks to the controller below. The makefile hides everything defined
 // here from the other tests.
 #undef readl
 #undef writel
-#define readl(address)            readRegister((unsigned int)(address))
-#define writel(value, address)    writeRegister(value, (unsigned int)(address))
+#define readl(address)            readRegister((uint32_t)(address))
+#define writel(value, address)    writeRegister(value, (uint32_t)(address))
 #define malloc(size)              allocate(size, 256)
 #define free(memory)              release(memory)
 #define dma_address(memory)       ((uint32_t)(memory))
@@ -59,89 +59,89 @@ typedef enum {
 } GamepadType;
 
 typedef struct {
-    unsigned char address, newAddress;
-    unsigned char setup[8];
-    unsigned int  replyPosition;
-    bool          isStalled[2]; // Interrupt endpoints, in and out
-    unsigned int  toggle[2];    // Of the next packet, a wrong one would be ignored
+    uint8_t  address, newAddress;
+    uint8_t  setup[8];
+    uint32_t replyPosition;
+    bool     isStalled[2]; // Interrupt endpoints, in and out
+    uint32_t toggle[2];    // Of the next packet, a wrong one would be ignored
 } Device;
 
 static struct {
-    unsigned int  registers[sizeof(struct ohci_regs) / 4];
-    unsigned int  resetTime, portResetTime, powerTime;
-    unsigned int  powerWait;       // From power to the first use of the root hub
-    unsigned int  operationalWait; // From reset to operational
-    unsigned int  doneList;
-    bool          isDead;
-    bool          isStuck;     // Its reset never ends
-    bool          isFrozen;    // It doesn't do anything anymore, and doesn't tell
-    bool          isGone;      // Nothing answers at its address
-    struct ed    *lastEds[64]; // The ones it went through during the last frame, it may not be done with them
-    int           lastEdCount;
-    int           writes;
-    int           transfersUntilDead; // 0 = never
+    uint32_t    registers[sizeof(struct ohci_regs) / 4];
+    uint32_t    resetTime, portResetTime, powerTime;
+    uint32_t    powerWait;       // From power to the first use of the root hub
+    uint32_t    operationalWait; // From reset to operational
+    uint32_t    doneList;
+    bool        isDead;
+    bool        isStuck;     // Its reset never ends
+    bool        isFrozen;    // It doesn't do anything anymore, and doesn't tell
+    bool        isGone;      // Nothing answers at its address
+    struct ed  *lastEds[64]; // The ones it went through during the last frame, it may not be done with them
+    int         lastEdCount;
+    int         writes;
+    int         transfersUntilDead; // 0 = never
 
     // A gamepad on the first port, or on the last port of a hub that is
-    bool          isMute; // Never answers
-    bool          hasHub;
-    int           slowness, waited; // Frames that every part of a control transfer takes
-    bool          hasStrings;       // Of the gamepad
-    bool          hasShortStrings;
-    bool          isUnnamed; // Copy of a gamepad with a vendor of 0
-    bool          isAlsoHub; // The gamepad answers the requests for hubs too
-    const void   *config;    // Of the gamepad, NULL for the usual one
-    unsigned int  configLength;
-    unsigned int  firstLength; // Total length of the configuration at first, 0 if it doesn't change
-    int           hubErrors;   // To answer the next transfers of its interrupt endpoint with
-    int           hubErrorCode;
-    unsigned int  hubReplyLimit; // Bytes of a hub descriptor or status, 0 = all
-    bool          hasOtherHub;   // Its descriptor isn't the same anymore
-    unsigned char unreadable;    // Descriptor of the hub that it refuses to give, 0 = none
-    int           hubResets;
-    Device        hub, gamepad;
-    unsigned int  hubPorts[HUB_PORT_COUNT]; // Status, and the changes in the upper half
-    GamepadType   type;
-    unsigned int  product;      // Maker in the upper half, 0 for the one in the descriptor
-    bool          hasNoOutput;  // Copy of a 360 gamepad without the endpoint for the ring
-    bool          needsRequest; // Copy that doesn't start without the vendor request
-    bool          stallsRequest;
-    bool          isRequested, isPoweredOn;
-    bool          announcesItself; // Ignores everything until it did
-    bool          hasReport;
-    unsigned int  reportLength;
-    unsigned char report[64];
-    int           clearErrors; // Times it refuses to clear a stall
-    int           clearCount;
-    int           sentCount;
-    unsigned int  sentLengths[SENT_MAX];
-    unsigned char sent[SENT_MAX][64]; // To the gamepad
+    bool        isMute; // Never answers
+    bool        hasHub;
+    int         slowness, waited; // Frames that every part of a control transfer takes
+    bool        hasStrings;       // Of the gamepad
+    bool        hasShortStrings;
+    bool        isUnnamed; // Copy of a gamepad with a vendor of 0
+    bool        isAlsoHub; // The gamepad answers the requests for hubs too
+    const void *config;    // Of the gamepad, NULL for the usual one
+    uint32_t    configLength;
+    uint32_t    firstLength; // Total length of the configuration at first, 0 if it doesn't change
+    int         hubErrors;   // To answer the next transfers of its interrupt endpoint with
+    int         hubErrorCode;
+    uint32_t    hubReplyLimit; // Bytes of a hub descriptor or status, 0 = all
+    bool        hasOtherHub;   // Its descriptor isn't the same anymore
+    uint8_t     unreadable;    // Descriptor of the hub that it refuses to give, 0 = none
+    int         hubResets;
+    Device      hub, gamepad;
+    uint32_t    hubPorts[HUB_PORT_COUNT]; // Status, and the changes in the upper half
+    GamepadType type;
+    uint32_t    product;      // Maker in the upper half, 0 for the one in the descriptor
+    bool        hasNoOutput;  // Copy of a 360 gamepad without the endpoint for the ring
+    bool        needsRequest; // Copy that doesn't start without the vendor request
+    bool        stallsRequest;
+    bool        isRequested, isPoweredOn;
+    bool        announcesItself; // Ignores everything until it did
+    bool        hasReport;
+    uint32_t    reportLength;
+    uint8_t     report[64];
+    int         clearErrors; // Times it refuses to clear a stall
+    int         clearCount;
+    int         sentCount;
+    uint32_t    sentLengths[SENT_MAX];
+    uint8_t     sent[SENT_MAX][64]; // To the gamepad
 } controller;
 
-static unsigned int        now;         // In microseconds
-static unsigned int        longestPoll; // The longest time the menus had to wait since newController(), in microseconds
-static int                 allocationCount;
-static int                 allocationsUntilFailure; // 0 = never
+static uint32_t      now;         // In microseconds
+static uint32_t      longestPoll; // The longest time the menus had to wait since newController(), in microseconds
+static int           allocationCount;
+static int           allocationsUntilFailure; // 0 = never
 
-static const unsigned char deviceDescriptor[] = {18, USB_DT_DEVICE, 0x10, 0x01, 0, 0, 0, 8, 0x5E, 0x04, 0x89, 0x02, 0, 1, 0, 0, 0, 1};
-static const unsigned char configDescriptor[] = {
+static const uint8_t deviceDescriptor[] = {18, USB_DT_DEVICE, 0x10, 0x01, 0, 0, 0, 8, 0x5E, 0x04, 0x89, 0x02, 0, 1, 0, 0, 0, 1};
+static const uint8_t configDescriptor[] = {
     9, USB_DT_CONFIG, 25, 0, 1, 1, 0, 0x80, 50,
     9, USB_DT_INTERFACE, 0, 0, 1, 0x58, 0x42, 0, 0,
     7, USB_DT_ENDPOINT, 0x81, 3, 32, 0, 4};
 
 // The first interface is the one with the buttons
-static const unsigned char config360[] = {
+static const uint8_t config360[] = {
     9, USB_DT_CONFIG, 58, 0, 2, 1, 0, 0xA0, 250,
     9, USB_DT_INTERFACE, 0, 0, 2, 0xFF, 0x5D, 0x01, 0,
     17, 0x21, 0, 1, 1, 0x25, 0x81, 0x14, 0, 0, 0, 0, 0x13, 0x01, 8, 0, 0,
     7, USB_DT_ENDPOINT, 0x81, 3, 32, 0, 4,
     7, USB_DT_ENDPOINT, 0x01, 3, 32, 0, 8,
     9, USB_DT_INTERFACE, 1, 0, 0, 0xFF, 0x5D, 0x03, 0};
-static const unsigned char config360NoOutput[] = {
+static const uint8_t config360NoOutput[] = {
     9, USB_DT_CONFIG, 25, 0, 1, 1, 0, 0xA0, 250,
     9, USB_DT_INTERFACE, 0, 0, 1, 0xFF, 0x5D, 0x01, 0,
     7, USB_DT_ENDPOINT, 0x81, 3, 32, 0, 4};
 // All the interfaces look the same. The second one is for sound and only has endpoints when it's used.
-static const unsigned char configOne[] = {
+static const uint8_t configOne[] = {
     9, USB_DT_CONFIG, 87, 0, 3, 1, 0, 0xA0, 250,
     9, USB_DT_INTERFACE, 0, 0, 2, 0xFF, 0x47, 0xD0, 0,
     7, USB_DT_ENDPOINT, 0x02, 3, 64, 0, 4,
@@ -155,42 +155,42 @@ static const unsigned char configOne[] = {
     7, USB_DT_ENDPOINT, 0x84, 3, 64, 0, 4};
 
 // Same with a maker and a product. Some devices fill their strings with spaces.
-static const unsigned char namedDeviceDescriptor[] = {18, USB_DT_DEVICE, 0x10, 0x01, 0, 0, 0, 8, 0x5E, 0x04, 0x89, 0x02, 0, 1, 1, 2, 0, 1};
-static const unsigned char strings[][20]           = {
+static const uint8_t namedDeviceDescriptor[] = {18, USB_DT_DEVICE, 0x10, 0x01, 0, 0, 0, 8, 0x5E, 0x04, 0x89, 0x02, 0, 1, 1, 2, 0, 1};
+static const uint8_t strings[][20]           = {
     {4, USB_DT_STRING, 0x09, 0x04},
     {14, USB_DT_STRING, 'A', 0, 'C', 0, 'M', 0, 'E', 0, ' ', 0, ' ', 0},
     {14, USB_DT_STRING, 'P', 0, 'a', 0, 'd', 0, ' ', 0, 0x42, 0x04, ' ', 0},
 };
 
-static const unsigned char hubDeviceDescriptor[] = {18, USB_DT_DEVICE, 0x10, 0x01, USB_CLASS_HUB, 0, 0, 8, 0x5E, 0x04, 0x88, 0x02, 0, 1, 0, 0, 0, 1};
-static const unsigned char hubConfigDescriptor[] = {
+static const uint8_t hubDeviceDescriptor[] = {18, USB_DT_DEVICE, 0x10, 0x01, USB_CLASS_HUB, 0, 0, 8, 0x5E, 0x04, 0x88, 0x02, 0, 1, 0, 0, 0, 1};
+static const uint8_t hubConfigDescriptor[] = {
     9, USB_DT_CONFIG, 25, 0, 1, 1, 0, 0x80, 50,
     9, USB_DT_INTERFACE, 0, 0, 1, USB_CLASS_HUB, 0, 0, 0,
     7, USB_DT_ENDPOINT, 0x81, 3, 1, 0, 12};
-static const unsigned char hubDescriptor[] = {9, USB_DT_HUB, HUB_PORT_COUNT, 0, 0, 10, 0, 0, 0xFF};
+static const uint8_t hubDescriptor[] = {9, USB_DT_HUB, HUB_PORT_COUNT, 0, 0, 10, 0, 0, 0xFF};
 
 // Used by the start and stop code
 
-void                       UsbStorageInit(void) {}
+void                 UsbStorageInit(void) {}
 
-unsigned int               getMS(void) {
+uint32_t             getMS(void) {
     return now / 1000;
 }
 
-unsigned int getElapsedTimeSince(unsigned int start) {
+uint32_t getElapsedTimeSince(uint32_t start) {
     return getMS() - start;
 }
 
 // Aligned like the ones of the firmware
-static void *allocate(unsigned int size, unsigned int alignment) {
-    unsigned char *memory;
-    void         **result;
+static void *allocate(uint32_t size, uint32_t alignment) {
+    uint8_t *memory;
+    void   **result;
 
     if (allocationsUntilFailure != 0 && --allocationsUntilFailure == 0) {
         return NULL;
     }
     memory     = malloc(size + alignment + sizeof(void *));
-    result     = (void **)(((unsigned int)memory + sizeof(void *) + alignment - 1) & ~(alignment - 1));
+    result     = (void **)(((uint32_t)memory + sizeof(void *) + alignment - 1) & ~(alignment - 1));
     result[-1] = memory;
     allocationCount++;
     return result;
@@ -203,17 +203,17 @@ static void release(void *memory) {
     }
 }
 
-static const unsigned char *getReply(const Device *device, unsigned int *length) {
-    static const unsigned char noStatus[4];
-    const unsigned char *const setup = device->setup;
-    const bool                 isHub = device == &controller.hub;
+static const uint8_t *getReply(const Device *device, uint32_t *length) {
+    static const uint8_t noStatus[4];
+    const uint8_t *const setup = device->setup;
+    const bool           isHub = device == &controller.hub;
 
-    *length                          = 0;
+    *length                    = 0;
     if (setup[0] == USB_DIR_IN && setup[1] == USB_REQ_GET_DESCRIPTOR) {
         if (setup[3] == USB_DT_DEVICE) {
             *length = sizeof(deviceDescriptor);
             if (!isHub && controller.product != 0) {
-                static unsigned char other[sizeof(deviceDescriptor)];
+                static uint8_t other[sizeof(deviceDescriptor)];
 
                 memcpy(other, deviceDescriptor, sizeof(other));
                 other[7]  = 64; // Size of the packets of endpoint 0
@@ -224,7 +224,7 @@ static const unsigned char *getReply(const Device *device, unsigned int *length)
                 return other;
             }
             if (!isHub && controller.isUnnamed) {
-                static unsigned char other[sizeof(deviceDescriptor)];
+                static uint8_t other[sizeof(deviceDescriptor)];
 
                 memcpy(other, deviceDescriptor, sizeof(other));
                 other[8] = other[9] = 0;
@@ -233,7 +233,7 @@ static const unsigned char *getReply(const Device *device, unsigned int *length)
                 return other;
             }
             if (isHub && controller.hasOtherHub) {
-                static unsigned char other[sizeof(hubDeviceDescriptor)];
+                static uint8_t other[sizeof(hubDeviceDescriptor)];
 
                 memcpy(other, hubDeviceDescriptor, sizeof(other));
                 other[12]++;
@@ -248,7 +248,7 @@ static const unsigned char *getReply(const Device *device, unsigned int *length)
             return strings[setup[2]];
         }
         if (setup[3] == USB_DT_CONFIG && !isHub && controller.config != NULL) {
-            static unsigned char first[8];
+            static uint8_t first[8];
 
             if (setup[6] == sizeof(first) && controller.firstLength != 0) {
                 memcpy(first, controller.config, sizeof(first));
@@ -261,10 +261,10 @@ static const unsigned char *getReply(const Device *device, unsigned int *length)
             return controller.config;
         }
         if (setup[3] == USB_DT_CONFIG && !isHub && controller.type != GAMEPAD_ORIGINAL) {
-            const unsigned char *const config = controller.type == GAMEPAD_ONE ? configOne : controller.hasNoOutput ? config360NoOutput
-                                                                                                                    : config360;
+            const uint8_t *const config = controller.type == GAMEPAD_ONE ? configOne : controller.hasNoOutput ? config360NoOutput
+                                                                                                              : config360;
 
-            *length                           = config[2];
+            *length                     = config[2];
             return config;
         }
         if (setup[3] == USB_DT_CONFIG) {
@@ -286,7 +286,7 @@ static const unsigned char *getReply(const Device *device, unsigned int *length)
         *length = controller.hubReplyLimit != 0 && controller.hubReplyLimit < setup[6] ? controller.hubReplyLimit : setup[6];
         if (setup[0] == (USB_DIR_IN | USB_RT_PORT)) {
             CHECK(setup[4] >= 1 && setup[4] <= HUB_PORT_COUNT);
-            return (const unsigned char *)&controller.hubPorts[setup[4] - 1];
+            return (const uint8_t *)&controller.hubPorts[setup[4] - 1];
         }
         return noStatus;
     }
@@ -295,8 +295,8 @@ static const unsigned char *getReply(const Device *device, unsigned int *length)
 
 // Requests without data are carried out by their status stage
 static void finishRequest(Device *device) {
-    const unsigned char *const setup = device->setup;
-    unsigned int              *port;
+    const uint8_t *const setup = device->setup;
+    uint32_t            *port;
 
     device->address = device->newAddress;
     if (setup[0] == USB_RECIP_ENDPOINT && setup[1] == USB_REQ_CLEAR_FEATURE) {
@@ -324,7 +324,7 @@ static void finishRequest(Device *device) {
     }
 }
 
-static Device *findDevice(unsigned int address) {
+static Device *findDevice(uint32_t address) {
     if ((REGISTER(roothub.portstatus[0]) & RH_PS_PES) == 0) {
         return NULL;
     }
@@ -340,8 +340,8 @@ static Device *findDevice(unsigned int address) {
 }
 
 // What an interrupt endpoint has to say, NULL if nothing
-static const unsigned char *getEvent(const Device *device, unsigned int *length) {
-    static unsigned char changes;
+static const uint8_t *getEvent(const Device *device, uint32_t *length) {
+    static uint8_t changes;
 
     if (device == &controller.gamepad) {
         if (!controller.hasReport || (controller.needsRequest && !controller.isRequested)) {
@@ -363,7 +363,7 @@ static const unsigned char *getEvent(const Device *device, unsigned int *length)
 }
 
 // To the gamepad
-static void receivePacket(const unsigned char *packet, unsigned int length) {
+static void receivePacket(const uint8_t *packet, uint32_t length) {
     CHECK(length <= 64 && controller.sentCount < SENT_MAX);
     if (controller.sentCount < SENT_MAX) {
         memcpy(controller.sent[controller.sentCount], packet, length);
@@ -376,14 +376,14 @@ static void receivePacket(const unsigned char *packet, unsigned int length) {
 
 // Returns the condition code, or -1 if there's no answer yet
 static int transfer(struct ed *ed, struct td *td) {
-    const unsigned int   endpoint = ed->hwINFO >> 7 & 0xF;
-    const unsigned int   length   = td->hwCBP == 0 ? 0 : td->hwBE - td->hwCBP + 1;
-    Device *const        device   = findDevice(ed->hwINFO & 0x7F);
-    const bool           isOut    = (ed->hwINFO & (ED_IN | ED_OUT)) == ED_OUT;
-    const unsigned char *reply;
-    unsigned int         replyLength;
-    unsigned int         eventPosition = 0;
-    unsigned int        *position      = &eventPosition;
+    const uint32_t endpoint = ed->hwINFO >> 7 & 0xF;
+    const uint32_t length   = td->hwCBP == 0 ? 0 : td->hwBE - td->hwCBP + 1;
+    Device *const  device   = findDevice(ed->hwINFO & 0x7F);
+    const bool     isOut    = (ed->hwINFO & (ED_IN | ED_OUT)) == ED_OUT;
+    const uint8_t *reply;
+    uint32_t       replyLength;
+    uint32_t       eventPosition = 0;
+    uint32_t      *position      = &eventPosition;
 
     if (controller.isMute) {
         return -1;
@@ -407,7 +407,7 @@ static int transfer(struct ed *ed, struct td *td) {
         CHECK((td->hwINFO & TD_DP) == TD_DP_OUT);
         CHECK((ed->hwHeadP & ED_C) == device->toggle[1]);
         device->toggle[1] ^= ED_C;
-        receivePacket((const unsigned char *)td->hwCBP, length);
+        receivePacket((const uint8_t *)td->hwCBP, length);
         td->hwCBP = 0;
         return TD_CC_NOERROR;
     }
@@ -463,7 +463,7 @@ static int transfer(struct ed *ed, struct td *td) {
     return td->hwINFO & TD_R ? TD_CC_NOERROR : CC_UNDERRUN;
 }
 
-static void runList(unsigned int first) {
+static void runList(uint32_t first) {
     for (struct ed *ed = (struct ed *)first; ed != NULL; ed = (struct ed *)ed->hwNextED) {
         CHECK(controller.lastEdCount < 64);
         controller.lastEds[controller.lastEdCount++ % 64] = ed;
@@ -483,14 +483,14 @@ static void runList(unsigned int first) {
             td->hwINFO          = (td->hwINFO & 0x0FFFFFFF) | code << 28;
             ed->hwHeadP         = td->hwNextTD | (code != 0 ? ED_H : 0) | ((ed->hwHeadP & ED_C) ^ (code == 0 ? ED_C : 0));
             td->hwNextTD        = controller.doneList;
-            controller.doneList = (unsigned int)td;
+            controller.doneList = (uint32_t)td;
         }
     }
 }
 
 static void runFrame(void) {
     struct ohci_hcca *const hcca    = (struct ohci_hcca *)REGISTER(hcca);
-    const unsigned int      control = REGISTER(control);
+    const uint32_t          control = REGISTER(control);
 
     if (controller.isDead || controller.isFrozen || controller.isGone || hcca == NULL || (control & OHCI_CTRL_HCFS) != OHCI_USB_OPER) {
         return;
@@ -514,8 +514,8 @@ static void runFrame(void) {
     }
 }
 
-void wait_us_blocking(unsigned int us) {
-    const unsigned int frame = now / 1000;
+void wait_us_blocking(uint32_t us) {
+    const uint32_t frame = now / 1000;
 
     now += us;
     if (now / 1000 != frame) {
@@ -523,7 +523,7 @@ void wait_us_blocking(unsigned int us) {
     }
 }
 
-void wait_ms_blocking(unsigned int ms) {
+void wait_ms_blocking(uint32_t ms) {
     while (ms-- > 0) {
         wait_us_blocking(1000);
     }
@@ -533,8 +533,8 @@ static void plugIntoHub(bool isPlugged) {
     controller.hubPorts[HUB_PORT] = RH_PS_PPS | USB_PORT_STAT_C_CONNECTION << 16 | (isPlugged ? USB_PORT_STAT_CONNECTION : 0);
 }
 
-static unsigned int readRegister(unsigned int address) {
-    const unsigned int offset = address - REGISTERS_ADDRESS;
+static uint32_t readRegister(uint32_t address) {
+    const uint32_t offset = address - REGISTERS_ADDRESS;
 
     CHECK(offset < sizeof(controller.registers));
     if (controller.isGone) {
@@ -551,7 +551,7 @@ static unsigned int readRegister(unsigned int address) {
         controller.powerWait = now - controller.powerTime; // The root hub is being set up
     }
     if (offset == offsetof(struct ohci_regs, roothub.portstatus[0])) {
-        unsigned int *const port = &REGISTER(roothub.portstatus[0]);
+        uint32_t *const port = &REGISTER(roothub.portstatus[0]);
 
         if ((*port & RH_PS_PRS) && now - controller.portResetTime >= PORT_RESET_TIME_US) {
             *port = (*port & ~RH_PS_PRS) | RH_PS_PES | RH_PS_PRSC;
@@ -568,16 +568,16 @@ static unsigned int readRegister(unsigned int address) {
     return controller.registers[offset / 4];
 }
 
-static void writeRegister(unsigned int value, unsigned int address) {
-    const unsigned int offset = address - REGISTERS_ADDRESS;
-    const unsigned int ports  = offsetof(struct ohci_regs, roothub.portstatus[0]);
+static void writeRegister(uint32_t value, uint32_t address) {
+    const uint32_t offset = address - REGISTERS_ADDRESS;
+    const uint32_t ports  = offsetof(struct ohci_regs, roothub.portstatus[0]);
 
     CHECK(offset < sizeof(controller.registers));
     if (controller.isGone) {
         return;
     }
     if (offset >= ports) {
-        unsigned int *const port = &controller.registers[offset / 4];
+        uint32_t *const port = &controller.registers[offset / 4];
 
         *port &= ~(value & PORT_CHANGES);
         if (value & RH_PS_CCS) {
@@ -649,9 +649,9 @@ static void newController(bool isPlugged) {
 }
 
 // What the main loop and the interrupt do
-static void runFor(unsigned int ms) {
+static void runFor(uint32_t ms) {
     while (ms-- > 0) {
-        unsigned int start;
+        uint32_t start;
 
         wait_ms_blocking(1);
         start = now;
@@ -663,7 +663,7 @@ static void runFor(unsigned int ms) {
     }
 }
 
-static void report(const void *data, unsigned int length) {
+static void report(const void *data, uint32_t length) {
     memset(controller.report, 0, sizeof(controller.report));
     memcpy(controller.report, data, length);
     controller.reportLength = length;
@@ -672,14 +672,14 @@ static void report(const void *data, unsigned int length) {
     CHECK(!controller.hasReport || controller.needsRequest);
 }
 
-static void press(unsigned char pressure) {
-    const unsigned char data[20] = {0, sizeof(data), 0, 0, pressure};
+static void press(uint8_t pressure) {
+    const uint8_t data[20] = {0, sizeof(data), 0, 0, pressure};
 
     report(data, sizeof(data));
 }
 
 static void stop(void) {
-    const unsigned int start = now;
+    const uint32_t start = now;
 
     CHECK(longestPoll <= 10 * 1000 || controller.isDead);
 
@@ -780,8 +780,8 @@ static void testHub(void) {
 // It's reset after too many errors
 static void testHubReset(void) {
     static const struct {
-        bool          isOther;
-        unsigned char unreadable;
+        bool    isOther;
+        uint8_t unreadable;
     } hubs[] = {
         {false,             0},
         { true,             0},
@@ -817,7 +817,7 @@ static void testHubReset(void) {
     }
 }
 
-static bool isState(unsigned char pad, unsigned char state, const char *keys) {
+static bool isState(uint8_t pad, uint8_t state, const char *keys) {
     for (int i = 0; i < sizeof(XPAD_current.keys); i++) {
         if (XPAD_current.keys[i] != (strchr(keys, "ABXYKW"[i]) != NULL ? 0xFF : 0)) {
             return false;
@@ -826,7 +826,7 @@ static bool isState(unsigned char pad, unsigned char state, const char *keys) {
     return XPAD_current.pad == pad && XPAD_current.state == state;
 }
 
-static void startGamepad(GamepadType type, unsigned int product) {
+static void startGamepad(GamepadType type, uint32_t product) {
     newController(true);
     controller.type    = type;
     controller.product = product;
@@ -834,9 +834,9 @@ static void startGamepad(GamepadType type, unsigned int product) {
 
 static void test360(void) {
     static const struct {
-        unsigned char low, high;
-        unsigned char pad, state;
-        const char   *keys;
+        uint8_t     low, high;
+        uint8_t     pad, state;
+        const char *keys;
     } buttons[] = {
         {0x01, 0x00,    XPAD_PAD_UP,                0,       ""},
         {0x02, 0x00,  XPAD_PAD_DOWN,                0,       ""},
@@ -856,9 +856,9 @@ static void test360(void) {
         {0xFF, 0xFF,             15,               15, "ABXYKW"},
         {0x00, 0x00,              0,                0,       ""},
     };
-    static const unsigned char ring[]      = {0x01, 0x03, 0x02};
-    static const unsigned char analog[20]  = {0, 20, 0, 0, 0x12, 0xFE, 0x34, 0x12, 0x00, 0x80, 0xFF, 0x7F, 0xFF, 0xFF};
-    static const unsigned char ringState[] = {0x01, 0x03, 0x0E};
+    static const uint8_t ring[]      = {0x01, 0x03, 0x02};
+    static const uint8_t analog[20]  = {0, 20, 0, 0, 0x12, 0xFE, 0x34, 0x12, 0x00, 0x80, 0xFF, 0x7F, 0xFF, 0xFF};
+    static const uint8_t ringState[] = {0x01, 0x03, 0x0E};
 
     startTest("USB: Xbox 360 gamepad");
     for (int kind = 0; kind < 4; kind++) {
@@ -874,7 +874,7 @@ static void test360(void) {
         CHECK(controller.isRequested == (kind != 3));
 
         for (int i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
-            const unsigned char data[20] = {0, 20, buttons[i].low, buttons[i].high};
+            const uint8_t data[20] = {0, 20, buttons[i].low, buttons[i].high};
 
             report(data, sizeof(data));
             CHECK(isState(buttons[i].pad, buttons[i].state, buttons[i].keys));
@@ -909,9 +909,9 @@ static bool isSent(const char *types) {
 
 static void testOne(void) {
     static const struct {
-        unsigned char low, high;
-        unsigned char pad, state;
-        const char   *keys;
+        uint8_t     low, high;
+        uint8_t     pad, state;
+        const char *keys;
     } buttons[] = {
         {0x04, 0x00,              0, XPAD_STATE_START,       ""},
         {0x08, 0x00,              0,  XPAD_STATE_BACK,       ""},
@@ -932,8 +932,8 @@ static void testOne(void) {
     };
     // By type: b = acknowledge, f = power, g = authentication, j = rumble, k = light
     static const struct {
-        unsigned int product;
-        const char  *sent;
+        uint32_t    product;
+        const char *sent;
     } products[] = {
         {0x045E0B12,   "fkg"}, // Series X|S
         {0x045E02EA,  "ffkg"},
@@ -944,11 +944,11 @@ static void testOne(void) {
         {0x24C6542A, "fkgjj"},
         {0x24C6543A, "fkgjj"},
     };
-    static const unsigned char analog[18] = {0x20, 0, 9, 14, 0, 0, 0x48, 0x00, 0xFF, 0x03, 0x34, 0x12, 0x00, 0x80, 0xFF, 0x7F, 0xFF, 0xFF};
-    static const unsigned char guide[]    = {0x07, 0x30, 0x77, 2, 1, 0x5B};
-    static const unsigned char ack[]      = {0x01, 0x20, 0x77, 9, 0, 0x07, 0x20, 2, 0, 0, 0, 0, 0};
-    static const unsigned char announce[] = {0x02, 0x20, 1, 28, 0x7E, 0xED, 0x81};
-    static const unsigned char status[]   = {0x03, 0x20, 2, 4, 0x80, 0, 0, 0};
+    static const uint8_t analog[18] = {0x20, 0, 9, 14, 0, 0, 0x48, 0x00, 0xFF, 0x03, 0x34, 0x12, 0x00, 0x80, 0xFF, 0x7F, 0xFF, 0xFF};
+    static const uint8_t guide[]    = {0x07, 0x30, 0x77, 2, 1, 0x5B};
+    static const uint8_t ack[]      = {0x01, 0x20, 0x77, 9, 0, 0x07, 0x20, 2, 0, 0, 0, 0, 0};
+    static const uint8_t announce[] = {0x02, 0x20, 1, 28, 0x7E, 0xED, 0x81};
+    static const uint8_t status[]   = {0x03, 0x20, 2, 4, 0x80, 0, 0, 0};
 
     startTest("USB: Xbox One and Series gamepads");
     for (int i = 0; i < sizeof(products) / sizeof(products[0]); i++) {
@@ -959,7 +959,7 @@ static void testOne(void) {
         CHECK(controller.isPoweredOn);
         CHECK(isSent(products[i].sent));
         for (int j = 0; j < sizeof(buttons) / sizeof(buttons[0]); j++) {
-            unsigned char data[64] = {0x20, 0, j, 44, buttons[j].low, buttons[j].high};
+            uint8_t data[64] = {0x20, 0, j, 44, buttons[j].low, buttons[j].high};
 
             report(data, j % 2 ? sizeof(data) : 18); // The longest ones fill the packet
             CHECK(isState(buttons[j].pad, buttons[j].state, buttons[j].keys));
@@ -1086,7 +1086,7 @@ static void testFailedStart(void) {
 static void testFailureWhileWaiting(void) {
     startTest("USB: controller failure while waiting for a device");
     for (int transfers = 1; transfers < 80; transfers++) {
-        unsigned int start;
+        uint32_t start;
 
         newController(false);
         if (transfers >= 40) {
@@ -1106,13 +1106,13 @@ static void testFailureWhileWaiting(void) {
     }
 }
 
-static void setConfig(const void *config, unsigned int length) {
+static void setConfig(const void *config, uint32_t length) {
     controller.config       = config;
     controller.configLength = length;
 }
 
 static void testLastEndpoint(void) {
-    static const unsigned char config[] = {
+    static const uint8_t config[] = {
         9, USB_DT_CONFIG, 25, 0, 1, 1, 0, 0x80, 50,
         9, USB_DT_INTERFACE, 0, 0, 1, 0x58, 0x42, 0, 0,
         7, USB_DT_ENDPOINT, 0x8F, 3, 32, 0, 4};
@@ -1133,16 +1133,16 @@ static void testLastEndpoint(void) {
 
 static void testBadDescriptors(void) {
     // Another descriptor instead of the endpoint
-    static const unsigned char noEndpoint[] = {
+    static const uint8_t noEndpoint[] = {
         9, USB_DT_CONFIG, 36, 0, 1, 1, 0, 0x80, 50,
         9, USB_DT_INTERFACE, 0, 0, 1, 0x58, 0x42, 0, 0,
         18, USB_DT_DEVICE, 0x10, 0x01, 0, 0, 0, 8, 0x5E, 0x04, 0x89, 0x02, 0, 1, 0, 0, 0, 1};
     // It's longer the second time
-    static const unsigned char grows[] = {
+    static const uint8_t grows[] = {
         9, USB_DT_CONFIG, 0, 0xF0, 1, 1, 0, 0x80, 50,
         9, USB_DT_INTERFACE, 0, 0, 1, 0x58, 0x42, 0, 0,
         7, USB_DT_ENDPOINT, 0x81, 3, 32, 0, 4};
-    static const unsigned char tooShort[] = {4, USB_DT_CONFIG, 4, 0, 1, 1, 0, 0x80};
+    static const uint8_t tooShort[] = {4, USB_DT_CONFIG, 4, 0, 1, 1, 0, 0x80};
 
     startTest("USB: bad descriptors");
     for (int i = 0; i < 4; i++) {
@@ -1174,7 +1174,7 @@ static void testBadDescriptors(void) {
 
 static void testBadHubs(void) {
     // A gamepad that says it's a hub too
-    static const unsigned char config[] = {
+    static const uint8_t config[] = {
         9, USB_DT_CONFIG, 41, 0, 2, 1, 0, 0x80, 50,
         9, USB_DT_INTERFACE, 0, 0, 1, 0x58, 0x42, 0, 0,
         7, USB_DT_ENDPOINT, 0x81, 3, 32, 0, 4,
@@ -1195,7 +1195,7 @@ static void testBadHubs(void) {
     }
     stop();
 
-    for (unsigned int length = 1; length < 7; length++) {
+    for (uint32_t length = 1; length < 7; length++) {
         newController(true);
         controller.hasHub        = true;
         controller.hubReplyLimit = length;
@@ -1323,8 +1323,8 @@ static void testStalledGamepad(void) {
         runFor(3000);
         CHECK(xpad_num == 1);
         for (int j = 0; j < 5; j++) { // An odd and an even number of packets before it
-            const unsigned char data[20] = {0, sizeof(data), 0, i < 2 ? 0 : 0x10, i < 2 ? 0xFF : 0};
-            const unsigned char none[20] = {0, sizeof(none)};
+            const uint8_t data[20] = {0, sizeof(data), 0, i < 2 ? 0 : 0x10, i < 2 ? 0xFF : 0};
+            const uint8_t none[20] = {0, sizeof(none)};
 
             report(data, sizeof(data));
             CHECK(XPAD_current.keys[0] == 0xFF);
@@ -1406,7 +1406,7 @@ static void testStalledGamepad(void) {
 }
 
 static void testStalledOutput(void) {
-    const unsigned char guide[] = {0x07, 0x30, 9, 2, 1, 0x5B};
+    const uint8_t guide[] = {0x07, 0x30, 9, 2, 1, 0x5B};
 
     startTest("USB: Xbox One gamepad with a stalled output");
     newController(true);
@@ -1441,13 +1441,13 @@ static void testStalledOutput(void) {
 }
 
 static void testStalledKeyboard(void) {
-    static const unsigned char config[] = {
+    static const uint8_t config[] = {
         9, USB_DT_CONFIG, 34, 0, 1, 1, 0, 0xA0, 50,
         9, USB_DT_INTERFACE, 0, 0, 1, 3, 1, 1, 0,
         9, 0x21, 0x10, 0x01, 0, 1, 0x22, 63, 0,
         7, USB_DT_ENDPOINT, 0x81, 3, 8, 0, 10};
-    const unsigned char key[8]  = {0, 0, 0x04};
-    const unsigned char none[8] = {0};
+    const uint8_t key[8]  = {0, 0, 0x04};
+    const uint8_t none[8] = {0};
 
     startTest("USB: keyboard with a stalled endpoint");
     newController(true);
@@ -1477,7 +1477,7 @@ static void testStalledRemote(void) {
     runFor(1000);
     CHECK(xpad_num == 0);
     for (int i = 0; i < 4; i++) {
-        const unsigned char data[6] = {0, 6, 0xEA, 0x0A + i, 0x40, 0};
+        const uint8_t data[6] = {0, 6, 0xEA, 0x0A + i, 0x40, 0};
 
         report(data, sizeof(data));
         CHECK(current_remote_key == 0xEA0A + i);
@@ -1491,7 +1491,7 @@ static void testStalledRemote(void) {
 }
 
 static void testMuteDevice(void) {
-    unsigned int start;
+    uint32_t start;
 
     startTest("USB: device that doesn't answer");
     newController(false);
@@ -1580,7 +1580,7 @@ static void testBusyMainLoop(void) {
     }
     for (int i = 0; i < 40; i++) {
         struct usb_device *hub;
-        unsigned int       count = 0;
+        uint32_t           count = 0;
 
         newController(true);
         controller.hasHub = true;
@@ -1591,7 +1591,7 @@ static void testBusyMainLoop(void) {
         hub = usb_hcd.root_hub->children[0];
         plugIntoHub(true);
         for (int j = 0; j < 100; j++) {
-            unsigned char status[4], mask;
+            uint8_t status[4], mask;
 
             runFor(1 + i % 7);
             if (USBLock(&mask)) {
@@ -1609,12 +1609,12 @@ static void testBusyMainLoop(void) {
 }
 
 static void testOutputFirst(void) {
-    static const unsigned char config[] = {
+    static const uint8_t config[] = {
         9, USB_DT_CONFIG, 32, 0, 1, 1, 0, 0x80, 50,
         9, USB_DT_INTERFACE, 0, 0, 2, 0x58, 0x42, 0, 0,
         7, USB_DT_ENDPOINT, 0x02, 3, 32, 0, 4,
         7, USB_DT_ENDPOINT, 0x81, 3, 32, 0, 4};
-    const unsigned char data[6] = {0, 6, 0xEA, 0x55, 0x40, 0};
+    const uint8_t data[6] = {0, 6, 0xEA, 0x55, 0x40, 0};
 
     startTest("USB: the first endpoint is an output");
     newController(true);

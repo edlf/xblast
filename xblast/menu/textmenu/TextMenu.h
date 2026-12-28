@@ -11,6 +11,7 @@
  ***************************************************************************/
 
 #include <stdbool.h>
+#include <stdint.h>
 struct TEXTMENUITEM;
 struct TEXTMENU;
 
@@ -39,7 +40,7 @@ typedef struct TEXTMENUITEM {
     void (*functionRTPtr)(void *);
     void                *functionLTDataPtr;
     void                *functionRTDataPtr;
-    unsigned char        noSelect;
+    uint8_t              noSelect;
     bool                 isWarning; // Drawn in red, but can still be selected
     // Next / previous menu items within this menu
     struct TEXTMENUITEM *previousMenuItem;
@@ -52,8 +53,8 @@ typedef struct TEXTMENUITEM {
 
 // Where a column goes when a menu is drawn as a table
 typedef struct {
-    unsigned short x; // In pixels from the left of the table. Left edge, or right edge if rightAligned is set
-    bool           rightAligned;
+    uint16_t x; // In pixels from the left of the table. Left edge, or right edge if rightAligned is set
+    bool     rightAligned;
 } TEXTMENUCOLUMN;
 
 typedef struct TEXTMENU {
@@ -64,15 +65,15 @@ typedef struct TEXTMENU {
     TEXTMENUITEM         *firstMenuItem;
     // Every item that was added, including the ones that are hidden by changing the links between menu items
     TEXTMENUITEM         *firstAllocatedItem;
-    unsigned int          timeout;
+    uint32_t              timeout;
     int                   visibleCount;
     bool                  smallChars;
     bool                  hideUncommittedChangesLabel;
     // Optional, draws the menu as a table using small characters. Cells are separated by \t in
     // columnTitles and in the items (szCaption followed by szParameter).
     const TEXTMENUCOLUMN *columns;
-    unsigned int          columnCount;
-    unsigned int          tableWidth; // In pixels, the table is centered on the screen
+    uint32_t              columnCount;
+    uint32_t              tableWidth; // In pixels, the table is centered on the screen
     const char           *columnTitles;
 } TEXTMENU;
 
@@ -92,7 +93,7 @@ TEXTMENUITEM *addMenuSetting(TEXTMENU *menu, const char *caption, const char *va
 TEXTMENUITEM *addMenuSlider(TEXTMENU *menu, const char *caption, const char *value, void (*left)(void *), void (*right)(void *));
 // Fill a zeroed caption with something that fits on the screen, next to indent pixels. Names that are too long lose their
 // middle part, and what can't be shown becomes a question mark.
-void          setFittingCaption(char *caption, const char *text, unsigned int indent);
+void          setFittingCaption(char *caption, const char *text, uint32_t indent);
 // What a function of a Yes/No setting calls to update its text
 void          setMenuToggleText(void *itemStr, bool enabled);
 // Yes/No setting

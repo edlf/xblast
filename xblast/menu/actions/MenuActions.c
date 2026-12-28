@@ -32,7 +32,7 @@ void ResetDrawChildTextMenu(TEXTMENU *menu) {
     debugSPIPrint(DEBUG_GENERAL_UI, "Returning to previous menu\n");
 }
 
-void DrawLargeHDDTextMenu(unsigned char drive) {
+void DrawLargeHDDTextMenu(uint8_t drive) {
     breakOutOfMenu = 1;
     LargeHDDMenuDynamic((void *)&drive);
     // Memory allocation freeing is done in ResetDrawChildTextMenu which is called by LargeHDDMenuInit.

@@ -11,8 +11,8 @@
 #ifdef DEBUG
 
 static void ohci_dump_intr_mask(
-    char        *label,
-    unsigned int mask) {
+    char    *label,
+    uint32_t mask) {
     ohci_dbg("%s 0x%08x%s%s%s%s%s%s%s%s%s\n",
              label,
              mask,
@@ -28,8 +28,8 @@ static void ohci_dump_intr_mask(
 }
 
 static void maybe_print_eds(
-    char        *label,
-    unsigned int value) {
+    char    *label,
+    uint32_t value) {
     if (value)
         ohci_dbg("%s %08x\n", label, value);
 }
@@ -51,7 +51,7 @@ static char *hcfs2string(int state) {
 // dump control and status registers
 static void
 ohci_dump_status(void) {
-    unsigned int temp;
+    uint32_t temp;
 
     temp = readl(&OHCI_REGS->revision) & 0xff;
     ohci_dbg("OHCI %d.%d, %s legacy support registers\n",
@@ -105,10 +105,10 @@ ohci_dump_status(void) {
 static void
 ohci_dump_roothub(
     int verbose) {
-    unsigned int temp, ndp, i;
+    uint32_t temp, ndp, i;
 
     temp = roothub_a();
-    if (temp == ~(unsigned int)0)
+    if (temp == ~(uint32_t)0)
         return;
     ndp = (temp & RH_A_NDP);
 

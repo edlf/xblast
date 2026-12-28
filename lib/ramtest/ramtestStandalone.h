@@ -34,8 +34,8 @@ typedef struct {
 } RamTestParams;
 
 // Copy to the start of a zeroed block and jump there with interrupts off and eax pointing to a RamTestParams
-extern const unsigned char ramtestStandaloneStart[];
-extern const unsigned char ramtestStandaloneEnd[];
+extern const uint8_t ramtestStandaloneStart[];
+extern const uint8_t ramtestStandaloneEnd[];
 
 #endif // __ASSEMBLER__
 

@@ -22,10 +22,10 @@
 
 // What's being saved. The menu functions don't have room for it.
 static struct {
-    char                *folder;
-    const char          *name;
-    const unsigned char *data;
-    unsigned int         size;
+    char          *folder;
+    const char    *name;
+    const uint8_t *data;
+    uint32_t       size;
 } dump;
 
 static void setFilename(char *filename, const int number) {
@@ -105,12 +105,12 @@ static void saveToHDD(void *ignored) {
 }
 
 static void saveToUSB(void *data) {
-    const unsigned int drive = *(const int *)data;
-    FATXPartition     *partition;
-    FATVolume         *volume;
-    USB_STORAGE_INFO   info;
-    char               filename[FATX_FILENAME_MAX + 1], driveName[8];
-    bool               isOpen, isWritten = false;
+    const uint32_t   drive = *(const int *)data;
+    FATXPartition   *partition;
+    FATVolume       *volume;
+    USB_STORAGE_INFO info;
+    char             filename[FATX_FILENAME_MAX + 1], driveName[8];
+    bool             isOpen, isWritten = false;
 
     if (openUSBDrive(drive, "Save to USB drive", &info) == false) {
         return;
@@ -139,7 +139,7 @@ static void saveToUSB(void *data) {
     }
 }
 
-void saveDump(char *folder, const char *name, const unsigned char *data, const unsigned int size) {
+void saveDump(char *folder, const char *name, const uint8_t *data, const uint32_t size) {
     const bool hasHDD  = tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0;
     TEXTMENU  *menuPtr = newTextMenu("Save to");
 

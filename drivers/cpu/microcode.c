@@ -6,20 +6,20 @@
 #include "cpu.h"
 
 struct microcode {
-    unsigned int hdrver;
-    unsigned int rev;
-    unsigned int date;
-    unsigned int sig;
+    uint32_t hdrver;
+    uint32_t rev;
+    uint32_t date;
+    uint32_t sig;
 
-    unsigned int cksum;
-    unsigned int ldrver;
-    unsigned int pf;
+    uint32_t cksum;
+    uint32_t ldrver;
+    uint32_t pf;
 
-    unsigned int reserved[5];
-    unsigned int bits[500];
+    uint32_t reserved[5];
+    uint32_t bits[500];
 };
 
-static const unsigned int microcode_updates[] = {
+static const uint32_t microcode_updates[] = {
     /*
           Copyright  Intel Corporation, 1995, 96, 97, 98, 99, 2000, 2001.
 
@@ -1064,9 +1064,9 @@ static const unsigned int microcode_updates[] = {
 
 
 void display_cpuid_update_microcode(void) {
-    unsigned int      eax, ebx, ecx, edx;
-    unsigned int      pf, sig, val[2];
-    unsigned int      x86_model, x86_family, i;
+    uint32_t          eax, ebx, ecx, edx;
+    uint32_t          pf, sig, val[2];
+    uint32_t          x86_model, x86_family, i;
     struct microcode *m;
     /* cpuid sets msr 0x8B iff a microcode update has been loaded. */
     wrmsr(0x8B, 0, 0);
@@ -1088,7 +1088,7 @@ void display_cpuid_update_microcode(void) {
     // We have 2 microocde Tables
     for (i = 0; i < 2; i++) {
         if ((m[i].sig == sig) && (m[i].pf == pf)) {
-            wrmsr(0x79, (unsigned int)&m[i].bits, 0);
+            wrmsr(0x79, (uint32_t)&m[i].bits, 0);
             __asm__ __volatile__("cpuid" : : : "ax", "bx", "cx", "dx");
             rdmsr(0x8B, val[0], val[1]);
         }

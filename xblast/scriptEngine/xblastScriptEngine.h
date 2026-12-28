@@ -1,7 +1,9 @@
 #ifndef _XBLASTSCRIPTENGINE_H_
 #define _XBLASTSCRIPTENGINE_H_
 
-void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *param);
-int  trimScript(unsigned char **file, unsigned int fileSize);
+#include <stdint.h>
+
+void runScript(uint8_t *file, uint32_t fileSize, int paramCount, int *param);
+int  trimScript(uint8_t **file, uint32_t fileSize);
 
 #endif // _XBLASTSCRIPTENGINE_H_

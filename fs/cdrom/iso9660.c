@@ -45,7 +45,7 @@ bool ISOOpenDisc(const int driveId, ISODisc *disc) {
     for (int i = 0; i < ISO_MAX_DESCRIPTORS; i++) {
         if (BootIdeReadSector(driveId, descriptor, ISO_FIRST_DESCRIPTOR + i, 0, ISO_BLOCKSIZE) ||
             memcmp(descriptor->id, ISO_STANDARD_ID, sizeof(descriptor->id)) != 0 ||
-            (unsigned char)descriptor->type[0] == ISO_VD_END) {
+            (uint8_t)descriptor->type[0] == ISO_VD_END) {
             break;
         }
 
@@ -55,7 +55,7 @@ bool ISOOpenDisc(const int driveId, ISODisc *disc) {
 
             memset(&disc->root, 0, sizeof(disc->root));
             disc->root.isDirectory = true;
-            disc->root.start       = readDword(root->extent) + (unsigned char)root->ext_attr_length[0];
+            disc->root.start       = readDword(root->extent) + (uint8_t)root->ext_attr_length[0];
             disc->root.size        = readDword(root->size);
             disc->driveId          = driveId;
             disc->joliet           = descriptor->type[0] == ISO_VD_SUPPLEMENTARY;
@@ -71,8 +71,8 @@ bool ISOOpenDisc(const int driveId, ISODisc *disc) {
 
 // The positions of files are only good for the disc they were read from. Check that it's still in the drive.
 bool ISOIsSameDisc(const ISODisc *disc) {
-    unsigned char *descriptor = malloc(ISO_BLOCKSIZE);
-    bool           same       = false;
+    uint8_t *descriptor = malloc(ISO_BLOCKSIZE);
+    bool     same       = false;
 
     if (descriptor == NULL) {
         return false;
@@ -92,11 +92,11 @@ bool ISOIsSameDisc(const ISODisc *disc) {
 }
 
 static void copyName(const ISODisc *disc, const struct iso_directory_record *record, char *name) {
-    const unsigned int step   = disc->joliet ? 2 : 1; // Joliet names are in big endian UCS-2
-    unsigned int       length = 0;
-    unsigned int       end;
+    const uint32_t step   = disc->joliet ? 2 : 1; // Joliet names are in big endian UCS-2
+    uint32_t       length = 0;
+    uint32_t       end;
 
-    for (unsigned int i = 0; i + step <= record->name_len[0] && length < DIRENTRY_NAME_MAX; i += step) {
+    for (uint32_t i = 0; i + step <= record->name_len[0] && length < DIRENTRY_NAME_MAX; i += step) {
         name[length++] = (step == 2 && record->name[i] != 0) ? '?' : record->name[i + step - 1];
     }
     name[length] = '\0';
@@ -130,7 +130,7 @@ int ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, i
     }
 
     for (uint32_t i = 0; i < sectors; i++) {
-        unsigned int offset = 0;
+        uint32_t offset = 0;
 
         if (BootIdeReadSector(disc->driveId, buffer, (uint64_t)folder->start + i, 0, ISO_BLOCKSIZE)) {
             free(buffer);
@@ -140,7 +140,7 @@ int ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, i
         // Records never cross a sector, what remains is filled with 0.
         while (offset + ISO_RECORD_HEADER_SIZE < ISO_BLOCKSIZE && count < maxEntries) {
             const struct iso_directory_record *record = (const struct iso_directory_record *)&buffer[offset];
-            const unsigned int                 length = (unsigned char)record->length[0];
+            const uint32_t                     length = (uint8_t)record->length[0];
 
             if (length < ISO_RECORD_HEADER_SIZE + record->name_len[0] || offset + length > ISO_BLOCKSIZE || record->name_len[0] == 0) {
                 break;
@@ -154,7 +154,7 @@ int ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, i
 
             copyName(disc, record, entries[count].name);
             entries[count].isDirectory = (record->flags[0] & IS_DIR) != 0;
-            entries[count].start       = readDword(record->extent) + (unsigned char)record->ext_attr_length[0];
+            entries[count].start       = readDword(record->extent) + (uint8_t)record->ext_attr_length[0];
             entries[count].size        = readDword(record->size);
             count++;
         }
@@ -165,10 +165,10 @@ int ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, i
 }
 
 // Read a whole file. buffer must be able to hold file->size bytes.
-bool ISOReadFile(const ISODisc *disc, const DirEntry *file, unsigned char *buffer) {
-    unsigned char *sectorData = malloc(ISO_BLOCKSIZE);
-    uint64_t       sector     = file->start;
-    uint32_t       remaining  = file->size;
+bool ISOReadFile(const ISODisc *disc, const DirEntry *file, uint8_t *buffer) {
+    uint8_t *sectorData = malloc(ISO_BLOCKSIZE);
+    uint64_t sector     = file->start;
+    uint32_t remaining  = file->size;
 
     if (sectorData == NULL) {
         return false;

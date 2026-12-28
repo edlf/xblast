@@ -13,11 +13,11 @@
 #include <stddef.h>
 
 int printk(const char *szFormat, ...) { // printk displays to video
-    char         szBuffer[512 * 2];
-    unsigned int wLength = 0;
-    va_list      argList;
+    char     szBuffer[512 * 2];
+    uint32_t wLength = 0;
+    va_list  argList;
     va_start(argList, szFormat);
-    wLength = (unsigned int)vsprintf(szBuffer, szFormat, argList);
+    wLength = (uint32_t)vsprintf(szBuffer, szFormat, argList);
 
     va_end(argList);
 
@@ -34,14 +34,14 @@ int printk(const char *szFormat, ...) { // printk displays to video
 }
 
 
-unsigned int centerPrintK(int XPos, int YPos, const char *szFormat, ...) {
+uint32_t centerPrintK(int XPos, int YPos, const char *szFormat, ...) {
 #define SingleLineMaxLength 128
-    char          szBuffer[512 * 2], singleLine[SingleLineMaxLength];
-    unsigned char singleLineLength;
-    unsigned int  wLength = 0, i = 0, startPos = 0;
-    va_list       argList;
+    char     szBuffer[512 * 2], singleLine[SingleLineMaxLength];
+    uint8_t  singleLineLength;
+    uint32_t wLength = 0, i = 0, startPos = 0;
+    va_list  argList;
     va_start(argList, szFormat);
-    wLength = (unsigned int)vsprintf(szBuffer, szFormat, argList);
+    wLength = (uint32_t)vsprintf(szBuffer, szFormat, argList);
     va_end(argList);
 
     szBuffer[sizeof(szBuffer) - 1] = 0;
@@ -60,7 +60,7 @@ unsigned int centerPrintK(int XPos, int YPos, const char *szFormat, ...) {
                 singleLineLength = i - startPos >= (SingleLineMaxLength - 1) ? (SingleLineMaxLength - 2) : i - startPos + 1;
                 strncpy(singleLine, szBuffer + startPos, singleLineLength);
                 singleLine[singleLineLength] = '\0';
-                unsigned int offset          = (BootVideoGetStringTotalWidth(singleLine) / 2);
+                uint32_t offset              = (BootVideoGetStringTotalWidth(singleLine) / 2);
                 VIDEO_CURSOR_POSX            = (XPos - offset) * 4;
                 BootVideoChunkedPrint(singleLine);
                 startPos = i + 1;
@@ -73,10 +73,10 @@ unsigned int centerPrintK(int XPos, int YPos, const char *szFormat, ...) {
     return VIDEO_CURSOR_POSY;
 }
 
-unsigned int centerScreenPrintk(int YPos, const char *szFormat, ...) {
-    unsigned int value;
-    char         temp[512 * 2];
-    va_list      args;
+uint32_t centerScreenPrintk(int YPos, const char *szFormat, ...) {
+    uint32_t value;
+    char     temp[512 * 2];
+    va_list  args;
     va_start(args, szFormat);
     vsprintf(temp, szFormat, args);
     va_end(args);

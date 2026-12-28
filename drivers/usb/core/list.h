@@ -1,6 +1,8 @@
 #ifndef _BOOT_LIST_H
 #define _BOOT_LIST_H
 
+#include <stdint.h>
+
 /*
  * Simple doubly linked list implementation.
  *
@@ -112,7 +114,7 @@ static inline int list_empty(struct list_head *head) {
  * @member:    the name of the list_struct within the struct.
  */
 #define list_entry(ptr, type, member) \
-    ((type *)((char *)(ptr) - (unsigned long)(&((type *)0)->member)))
+    ((type *)((char *)(ptr) - (uint32_t)(&((type *)0)->member)))
 
 /**
  * list_for_each_safe    -    iterate over a list safe against removal of list entry

@@ -19,13 +19,13 @@
 
 
 // Globals to save value of LPC register
-extern unsigned char xF70ELPCRegister;
-extern unsigned char x00FFLPCRegister;
+extern uint8_t   xF70ELPCRegister;
+extern uint8_t   x00FFLPCRegister;
 
-extern bool          TSOPRecoveryMode;
+extern bool      TSOPRecoveryMode;
 
-extern FlashBank     currentFlashBank;
-extern unsigned char A19controlModBoot;
+extern FlashBank currentFlashBank;
+extern uint8_t   A19controlModBoot;
 
 typedef struct __attribute__((packed)) _GenPurposeIOs {
     bool GPO3;
@@ -43,14 +43,14 @@ typedef struct __attribute__((packed)) _GenPurposeIOs {
 
 extern _GenPurposeIOs GenPurposeIOs;
 
-unsigned short        LPCMod_HW_rev(void);
+uint16_t              LPCMod_HW_rev(void);
 void                  LPCMod_ReadIO(struct _GenPurposeIOs *GPIOstruct);
 int                   LPCMod_ReadJPGFromHDD(const char *jpgFilename);
-void                  LPCMod_WriteIO(unsigned char port, unsigned char value);
-void                  LPCMod_FastWriteIO(unsigned char port, unsigned char value);
+void                  LPCMod_WriteIO(uint8_t port, uint8_t value);
+void                  LPCMod_FastWriteIO(uint8_t port, uint8_t value);
 void                  LPCMod_WriteGenPurposeIOs(void);
 
-void                  quickboot(unsigned char bank);
+void                  quickboot(uint8_t bank);
 
 void                  selectFlashBank(FlashBank bank);
 void                  switchOSBank(FlashBank bank);
@@ -58,7 +58,7 @@ void                  switchBootBank(FlashBank bank);
 void                  driveTSOPBank(FlashBank bank);
 void                  setTSOPBootBank(FlashBank bank);
 
-void                  WriteToIO(unsigned short address, unsigned char data);
-unsigned char         ReadFromIO(unsigned short address);
+void                  WriteToIO(uint16_t address, uint8_t data);
+uint8_t               ReadFromIO(uint16_t address);
 
 #endif // _BootLPCMod_H_

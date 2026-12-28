@@ -8,7 +8,9 @@
 #ifndef LIB_LPCMOD_LCDRINGBUFFER_H_
 #define LIB_LPCMOD_LCDRINGBUFFER_H_
 
-void putInLCDRingBuffer(unsigned char data, unsigned char RS, unsigned short delay);
+#include <stdint.h>
+
+void putInLCDRingBuffer(uint8_t data, uint8_t RS, uint16_t delay);
 
 void LCDRingBufferInit(void);
 void updateLCDRingBuffer(void);

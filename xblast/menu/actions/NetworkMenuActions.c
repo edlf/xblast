@@ -12,7 +12,7 @@
 #include "xblast/menu/misc/OnScreenKeyboard.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static bool editIPfield(unsigned char *addr);
+static bool editIPfield(uint8_t *addr);
 
 void        toggleUseDHCP(void *itemStr) {
     (LPCmodSettings.OSsettings.useDHCP) = (LPCmodSettings.OSsettings.useDHCP) ? 0 : 1;
@@ -69,7 +69,7 @@ void editStaticDNS2(void *itemStr) {
     }
 }
 
-static bool editIPfield(unsigned char *addr) {
+static bool editIPfield(uint8_t *addr) {
     char tempStringIP[16]; //+1 for terminating character
     bool result = false;
 
@@ -80,9 +80,9 @@ static bool editIPfield(unsigned char *addr) {
     return result;
 }
 
-unsigned short myAtoi(char *str) {
-    unsigned char  i;
-    unsigned short res = 0;
+uint16_t myAtoi(char *str) {
+    uint8_t  i;
+    uint16_t res = 0;
 
     for (i = 0; str[i] != '\0' && str[i] != '.'; ++i) // Will stop converting if it hit a '.' or the end of the string.
         res = res * 10 + str[i] - '0';
@@ -90,18 +90,18 @@ unsigned short myAtoi(char *str) {
     return res;
 }
 
-bool assertCorrectIPString(unsigned char *out, char *in) {
-    unsigned char byteOffset = 0, cursorPos = 0, tempAddr[4], countDots = 0, lastDotPos;
-    bool          result = false; // Assume not OK.
+bool assertCorrectIPString(uint8_t *out, char *in) {
+    uint8_t byteOffset = 0, cursorPos = 0, tempAddr[4], countDots = 0, lastDotPos;
+    bool    result = false; // Assume not OK.
     while (in[cursorPos] != '\0') {
         if (byteOffset >= 4 && in[cursorPos] == '.') { // Too many fields
             return false;
         }
 
         if (cursorPos == 0 && in[cursorPos] != '.') // First byte doesn't have a '.' in before.
-            tempAddr[byteOffset++] = (unsigned char)myAtoi(in);
+            tempAddr[byteOffset++] = (uint8_t)myAtoi(in);
         else if (in[cursorPos] == '.' && in[cursorPos + 1] != '.' && in[cursorPos + 1] != '\0') { // Others do.
-            tempAddr[byteOffset++] = (unsigned char)myAtoi(&in[cursorPos + 1]);
+            tempAddr[byteOffset++] = (uint8_t)myAtoi(&in[cursorPos + 1]);
             countDots += 1;
             lastDotPos = cursorPos;
         }

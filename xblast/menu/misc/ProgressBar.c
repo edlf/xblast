@@ -2,9 +2,9 @@
 #include "BootVideo.h"
 #include "memory_layout.h"
 
-void DisplayProgressBar(int currentVal, int maxVal, unsigned long color) {
-    int           x, y, l, w, h, m;
-    unsigned int *fb = (unsigned int *)FB_START;
+void DisplayProgressBar(int currentVal, int maxVal, uint32_t color) {
+    int       x, y, l, w, h, m;
+    uint32_t *fb = (uint32_t *)FB_START;
 
     if (maxVal < 2) {
         return;

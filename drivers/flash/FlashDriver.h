@@ -25,7 +25,7 @@ typedef struct
 {
     FlashOp         currentFlashOp;
     FlashTask       currentFlashTask;
-    unsigned char   progressInPercent;
+    uint8_t         progressInPercent;
     FlashErrorcodes flashErrorCode;
 } FlashProgress;
 
@@ -55,12 +55,12 @@ FlashProgress         Flash_ReadDeviceInfo(const OBJECT_FLASH **const output);
 // Initiates a read operation of the bank, that must already be selected. Call regularly after to get operation state
 FlashProgress         Flash_ReadBIOSBank(FlashBank bank);
 // Call once read is over, before Flash_freeFlashFSM(). The buffer stays valid until the next flash operation.
-unsigned int          getBiosBuffer(const unsigned char **const output);
+uint32_t              getBiosBuffer(const uint8_t **const output);
 
 // Write calls
-FlashProgress         Flash_XBlastOSBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset, bool overrideChecks);
-FlashProgress         Flash_XBlastUserBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset, FlashBank bank);
-FlashProgress         Flash_SimpleBIOSBankFlash(const unsigned char *inBuf, unsigned int size, unsigned int offset);
+FlashProgress         Flash_XBlastOSBankFlash(const uint8_t *inBuf, uint32_t size, uint32_t offset, bool overrideChecks);
+FlashProgress         Flash_XBlastUserBankFlash(const uint8_t *inBuf, uint32_t size, uint32_t offset, FlashBank bank);
+FlashProgress         Flash_SimpleBIOSBankFlash(const uint8_t *inBuf, uint32_t size, uint32_t offset);
 
 // If Flash_eraseUserBank() accepts it. Never the bank of XBlast OS, or the TSOP: the console needs one to start.
 bool                  Flash_canEraseBank(FlashBank bank);
@@ -74,11 +74,11 @@ FlashProgress         Flash_SaveXBlastOSSettings(void);
 struct BiosIdentifier getBiosIdentifierFromFlash(void);
 
 #ifdef DEV_FEATURES
-unsigned int getBiosBufferSize(void);
-unsigned int getStartingOffset(void);
-unsigned int getCurrentAddr(void);
-unsigned int getEraseSequenceMethod(void);
-bool         getFirstEraseTry(void);
+uint32_t getBiosBufferSize(void);
+uint32_t getStartingOffset(void);
+uint32_t getCurrentAddr(void);
+uint32_t getEraseSequenceMethod(void);
+bool     getFirstEraseTry(void);
 #endif
 
 #endif /* FLASHDRIVER_H_ */

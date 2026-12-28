@@ -1,6 +1,8 @@
 #ifndef VIDEOINITIALIZATION_H
 #define VIDEOINITIALIZATION_H
 
+#include <stdint.h>
+
 typedef enum enumVideoStandards {
     TV_ENC_INVALID = -1,
     TV_ENC_NTSC    = 0,
@@ -30,18 +32,18 @@ typedef enum enumHdtvModes {
 
 /* Used to configure the GPU */
 typedef struct {
-    long         xres;
-    long         crtchdispend;
-    long         nvhstart;
-    long         nvhsyncwidth;
-    long         nvhtotal;
-    long         yres;
-    long         nvvstart;
-    long         nvvsyncwidth;
-    long         crtcvstart;
-    long         crtcvtotal;
-    long         nvvtotal;
-    long         pixelDepth;
+    int32_t      xres;
+    int32_t      crtchdispend;
+    int32_t      nvhstart;
+    int32_t      nvhsyncwidth;
+    int32_t      nvhtotal;
+    int32_t      yres;
+    int32_t      nvvstart;
+    int32_t      nvvsyncwidth;
+    int32_t      crtcvstart;
+    int32_t      crtcvtotal;
+    int32_t      nvvtotal;
+    int32_t      pixelDepth;
     xbox_av_type av_type;
 } GPU_PARAMETER;
 
@@ -50,5 +52,5 @@ typedef struct {
 xbox_tv_encoding DetectVideoStd(void);
 xbox_av_type     DetectAvType(void);
 
-void             SetGPURegister(const GPU_PARAMETER *gpu, volatile unsigned char *pbRegs);
+void             SetGPURegister(const GPU_PARAMETER *gpu, volatile uint8_t *pbRegs);
 #endif

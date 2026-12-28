@@ -6,11 +6,11 @@
 #include "xblast/menu/textmenu/TextMenu.c"
 #include "xblast/modchip/BootLCD.c"
 
-static char         lines[4][21];
-static int          line, column;
-static unsigned int lostCount; // Characters outside of the display
+static char     lines[4][21];
+static int      line, column;
+static uint32_t lostCount; // Characters outside of the display
 
-void                putInLCDRingBuffer(unsigned char data, unsigned char RS, unsigned short delay) {
+void            putInLCDRingBuffer(uint8_t data, uint8_t RS, uint16_t delay) {
     if (RS != 0) {
         if (line >= 0 && line < xLCD.nbLines && column < xLCD.LineSize) {
             lines[line][column++] = data;

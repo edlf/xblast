@@ -10,11 +10,13 @@
 #ifndef DRIVERS_PCI_BOOTINTERRUPTS_H_
 #define DRIVERS_PCI_BOOTINTERRUPTS_H_
 
-void                         BootInterruptsWriteIdt(void);
+#include <stdint.h>
 
-extern volatile unsigned int BIOS_TICK_COUNT; // About 1 per ms
+void                     BootInterruptsWriteIdt(void);
 
-extern volatile unsigned int DVD_TRAY_STATE;
+extern volatile uint32_t BIOS_TICK_COUNT; // About 1 per ms
+
+extern volatile uint32_t DVD_TRAY_STATE;
 #define DVD_CLOSED  0
 #define DVD_CLOSING 1
 #define DVD_OPEN    2

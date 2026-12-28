@@ -40,44 +40,44 @@ typedef enum { FAULT_NONE,
 #define NO_SECTOR 0xFFFFFFFFFFFFFFFFULL
 
 static struct {
-    bool           unplugged;
-    unsigned int   sectorSize;
-    uint64_t       lastSector;
-    uint64_t       gapStart, gapLength; // Sectors that aren't in disk. They're empty, and lose what's written.
-    bool           noLongCommands;
-    unsigned char  type;
-    bool           noInquiry;
-    bool           noFlush;
-    bool           writeProtected;
-    bool           noMedium;
-    int            notReady;   // For that many commands
-    unsigned int   attentions; // One hex digit each: 8 = medium changed, 9 = reset
-    uint64_t       badSector;
-    unsigned int   unplugAfter; // That many transfers, 0 = never
+    bool     unplugged;
+    uint32_t sectorSize;
+    uint64_t lastSector;
+    uint64_t gapStart, gapLength; // Sectors that aren't in disk. They're empty, and lose what's written.
+    bool     noLongCommands;
+    uint8_t  type;
+    bool     noInquiry;
+    bool     noFlush;
+    bool     writeProtected;
+    bool     noMedium;
+    int      notReady;   // For that many commands
+    uint32_t attentions; // One hex digit each: 8 = medium changed, 9 = reset
+    uint64_t badSector;
+    uint32_t unplugAfter; // That many transfers, 0 = never
 
-    Fault          fault;
-    int            faultCount;
+    Fault    fault;
+    int      faultCount;
 
-    Phase          phase;
-    bool           halted[2]; // Out, in
-    unsigned int   tag;
-    unsigned int   wanted;
-    bool           isIn;
-    unsigned char  status;
-    unsigned char  sense[2];
-    unsigned char  reply[65536];
-    unsigned int   replyLength;
-    unsigned char *writeTo;
-    unsigned char  disk[DISK_SIZE]; // Only the first SECTOR_COUNT are used, except for FAT
+    Phase    phase;
+    bool     halted[2]; // Out, in
+    uint32_t tag;
+    uint32_t wanted;
+    bool     isIn;
+    uint8_t  status;
+    uint8_t  sense[2];
+    uint8_t  reply[65536];
+    uint32_t replyLength;
+    uint8_t *writeTo;
+    uint8_t  disk[DISK_SIZE]; // Only the first SECTOR_COUNT are used, except for FAT
 
     // What the driver did
-    unsigned int   transfers;
-    unsigned int   resets;
-    unsigned int   flushes;
-    unsigned int   longest;
-    unsigned int   commands[256];
-    unsigned int   writes;
-    unsigned int   gapUses;
+    uint32_t transfers;
+    uint32_t resets;
+    uint32_t flushes;
+    uint32_t longest;
+    uint32_t commands[256];
+    uint32_t writes;
+    uint32_t gapUses;
 } drive;
 
 static struct usb_driver        *driver;
@@ -86,8 +86,8 @@ static struct usb_interface      interfaces[USB_STORAGE_MAX_DRIVES + 1];
 static struct usb_host_interface setting;
 static struct usb_host_endpoint  endpoints[2];
 static bool                      isLocked, isStopped;
-static unsigned int              now;
-static unsigned char             data[SECTOR_COUNT * 512], expected[SECTOR_COUNT * 512];
+static uint32_t                  now;
+static uint8_t                   data[SECTOR_COUNT * 512], expected[SECTOR_COUNT * 512];
 
 // What the driver uses
 
@@ -96,7 +96,7 @@ int                              usb_register(struct usb_driver *newDriver) {
     return 0;
 }
 
-bool USBLock(unsigned char *mask) {
+bool USBLock(uint8_t *mask) {
     if (isLocked || isStopped) {
         return false;
     }
@@ -105,16 +105,16 @@ bool USBLock(unsigned char *mask) {
     return true;
 }
 
-void USBUnlock(unsigned char mask) {
+void USBUnlock(uint8_t mask) {
     CHECK(isLocked && mask == 0x5A);
     isLocked = false;
 }
 
-unsigned int getMS(void) {
+uint32_t getMS(void) {
     return now;
 }
 
-unsigned int getElapsedTimeSince(unsigned int start) {
+uint32_t getElapsedTimeSince(uint32_t start) {
     return now - start;
 }
 
@@ -131,20 +131,20 @@ static bool hasFault(Fault fault) {
     return true;
 }
 
-static void fail(unsigned char key, unsigned char code) {
+static void fail(uint8_t key, uint8_t code) {
     drive.status      = 1;
     drive.sense[0]    = key;
     drive.sense[1]    = code;
     drive.replyLength = 0;
 }
 
-static void putBE32(unsigned char *to, unsigned int value) {
+static void putBE32(uint8_t *to, uint32_t value) {
     for (int i = 0; i < 4; i++) {
         to[i] = value >> (24 - i * 8);
     }
 }
 
-static uint64_t getBE(const unsigned char *from, int bytes) {
+static uint64_t getBE(const uint8_t *from, int bytes) {
     uint64_t value = 0;
 
     while (bytes-- > 0) {
@@ -154,7 +154,7 @@ static uint64_t getBE(const unsigned char *from, int bytes) {
 }
 
 // Where a sector of the drive is, or NULL if it's in the gap
-static unsigned char *diskAt(uint64_t sector) {
+static uint8_t *diskAt(uint64_t sector) {
     if (sector >= drive.gapStart + drive.gapLength) {
         sector -= drive.gapLength;
     } else if (sector >= drive.gapStart) {
@@ -163,17 +163,17 @@ static unsigned char *diskAt(uint64_t sector) {
     return &drive.disk[sector * drive.sectorSize];
 }
 
-static uint64_t sectorOf(const unsigned char *where) {
+static uint64_t sectorOf(const uint8_t *where) {
     const uint64_t sector = (where - drive.disk) / drive.sectorSize;
     return sector >= drive.gapStart ? sector + drive.gapLength : sector;
 }
 
-static void execute(const unsigned char *command) {
-    const bool         isLong  = command[0] >= 0x80;
-    const bool         isWrite = command[0] == 0x2A || command[0] == 0x8A;
-    const uint64_t     sector  = isLong ? getBE(&command[2], 8) : getBE(&command[2], 4);
-    const unsigned int length  = (isLong ? getBE(&command[10], 4) : getBE(&command[7], 2)) * drive.sectorSize;
-    bool               isInGap;
+static void execute(const uint8_t *command) {
+    const bool     isLong  = command[0] >= 0x80;
+    const bool     isWrite = command[0] == 0x2A || command[0] == 0x8A;
+    const uint64_t sector  = isLong ? getBE(&command[2], 8) : getBE(&command[2], 4);
+    const uint32_t length  = (isLong ? getBE(&command[10], 4) : getBE(&command[7], 2)) * drive.sectorSize;
+    bool           isInGap;
 
     drive.commands[command[0]]++;
     drive.writes += isWrite;
@@ -281,8 +281,8 @@ static int stall(bool in) {
     return -EPIPE;
 }
 
-static int transferCommand(const unsigned char *command, int length) {
-    unsigned int signature;
+static int transferCommand(const uint8_t *command, int length) {
+    uint32_t signature;
 
     memcpy(&signature, command, 4);
     CHECK(length == 31 && signature == 0x43425355);
@@ -299,8 +299,8 @@ static int transferCommand(const unsigned char *command, int length) {
     return 0;
 }
 
-static int transferStatus(unsigned char *status, int length, int *actual) {
-    unsigned int signature = 0x53425355, tag = drive.tag, residue = 0;
+static int transferStatus(uint8_t *status, int length, int *actual) {
+    uint32_t signature = 0x53425355, tag = drive.tag, residue = 0;
 
     CHECK(length == 13);
     if (hasFault(FAULT_STATUS_STALL)) {
@@ -329,7 +329,7 @@ static int transferStatus(unsigned char *status, int length, int *actual) {
     return 0;
 }
 
-int usb_bulk_msg(struct usb_device *dev, unsigned int pipe, void *buffer, int length, int *actual, int timeout) {
+int usb_bulk_msg(struct usb_device *dev, uint32_t pipe, void *buffer, int length, int *actual, int timeout) {
     const bool in = usb_pipein(pipe) != 0;
 
     drive.transfers++;
@@ -387,7 +387,7 @@ int usb_clear_halt(struct usb_device *dev, int pipe) {
     return 0;
 }
 
-int usb_control_msg(struct usb_device *dev, unsigned int pipe, uint8_t request, uint8_t type, uint16_t value, uint16_t index, void *buffer, uint16_t size, int timeout) {
+int usb_control_msg(struct usb_device *dev, uint32_t pipe, uint8_t request, uint8_t type, uint16_t value, uint16_t index, void *buffer, uint16_t size, int timeout) {
     CHECK(request == 0xFF && type == 0x21 && value == 0 && index == 3 && size == 0);
     if (drive.unplugged) {
         return -ETIMEDOUT;
@@ -409,7 +409,7 @@ static void unplug(int i) {
     driver->disconnect(&interfaces[i]);
 }
 
-static void newDrive(unsigned char subClass) {
+static void newDrive(uint8_t subClass) {
     memset(&drive, 0, sizeof(drive));
     drive.sectorSize = 512;
     drive.lastSector = SECTOR_COUNT - 1;
@@ -431,7 +431,7 @@ static void newDrive(unsigned char subClass) {
     endpoints[1].desc.bmAttributes     = USB_ENDPOINT_XFER_BULK;
 }
 
-static bool canRead(unsigned int sector, unsigned int count) {
+static bool canRead(uint32_t sector, uint32_t count) {
     memset(data, 0xEE, sizeof(data));
     return UsbStorageRead(0, sector, count, data) == 0 &&
            memcmp(data, &expected[sector * drive.sectorSize], count * drive.sectorSize) == 0;
@@ -492,14 +492,14 @@ static void testUse(void) {
 }
 
 static void testBigDrives(void) {
-    static const unsigned int sizes[] = {512, 4096};
-    USB_STORAGE_INFO          info;
+    static const uint32_t sizes[] = {512, 4096};
+    USB_STORAGE_INFO      info;
 
     startTest("USB storage: more than 32 bits of sectors");
     for (int i = 0; i < 2; i++) {
-        const unsigned int size  = sizes[i];
-        const uint64_t     limit = 0x100000000ULL, first = limit - 40; // Of the ones after the gap
-        unsigned int       count;
+        const uint32_t size  = sizes[i];
+        const uint64_t limit = 0x100000000ULL, first = limit - 40; // Of the ones after the gap
+        uint32_t       count;
 
         newDrive(6);
         drive.sectorSize = size;
@@ -644,7 +644,7 @@ static void testFaults(void) {
 
 static void testMemoryUnit(void) {
     USB_STORAGE_INFO info;
-    unsigned int     total = 0;
+    uint32_t         total = 0;
 
     startTest("USB storage: Xbox memory unit");
     newDrive(0x42);
@@ -716,7 +716,7 @@ static void putFilesOnDrive(uint32_t clusterSize) {
     }
     partition = OpenFATXPartition(0, SECTOR_CACHE1, sizeof(data));
     folder    = FATXMakeDir(partition, FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast"), "files");
-    CHECK(FATXWriteFile(partition, folder, "usb.script", (unsigned char *)script, SCRIPT_LINES * 11));
+    CHECK(FATXWriteFile(partition, folder, "usb.script", (uint8_t *)script, SCRIPT_LINES * 11));
     CloseFATXPartition(partition);
 
     CHECK(hostReadDisk(start, drive.disk, sizeof(expected)));
@@ -728,9 +728,9 @@ static void putFilesOnDrive(uint32_t clusterSize) {
 
 static void testBrowser(void) {
     static const struct {
-        unsigned char subClass;
-        unsigned int  sectorSize;
-        uint32_t      clusterSize;
+        uint8_t  subClass;
+        uint32_t sectorSize;
+        uint32_t clusterSize;
     } drives[] = {
         {   6,  512, 32},
         {   6,  512,  4}, // Copy of a memory unit
@@ -839,36 +839,36 @@ static void testBrowser(void) {
 #define EXFAT 64
 
 typedef struct {
-    int          bits; // Or EXFAT
-    unsigned int driveSectorSize;
-    unsigned int sectorSize;
-    unsigned int sectorsPerCluster;
-    unsigned int partition; // Its first sector, 0 without a partition table
-    unsigned int activeTable;
-    bool         hasGPT;
-    uint64_t     gap; // Sectors before the partition, on top of the others
+    int      bits; // Or EXFAT
+    uint32_t driveSectorSize;
+    uint32_t sectorSize;
+    uint32_t sectorsPerCluster;
+    uint32_t partition; // Its first sector, 0 without a partition table
+    uint32_t activeTable;
+    bool     hasGPT;
+    uint64_t gap; // Sectors before the partition, on top of the others
 } FATLayout;
 
 static struct {
     const FATLayout *layout;
-    unsigned char   *start, *tables, *root, *clusters;
-    unsigned int     clusterSize, clusterCount, tableSize;
-    unsigned int     used; // Last cluster in use
-    unsigned int     size; // Of the volume, in bytes
+    uint8_t         *start, *tables, *root, *clusters;
+    uint32_t         clusterSize, clusterCount, tableSize;
+    uint32_t         used; // Last cluster in use
+    uint32_t         size; // Of the volume, in bytes
 } fat;
 
-static void put16(unsigned char *where, unsigned int value) {
+static void put16(uint8_t *where, uint32_t value) {
     where[0] = value;
     where[1] = value >> 8;
 }
 
-static void put32(unsigned char *where, uint32_t value) {
+static void put32(uint8_t *where, uint32_t value) {
     put16(where, value);
     put16(&where[2], value >> 16);
 }
 
-static void setTableEntry(unsigned int cluster, uint32_t value) {
-    unsigned char *table = &fat.tables[fat.layout->activeTable * fat.tableSize];
+static void setTableEntry(uint32_t cluster, uint32_t value) {
+    uint8_t *table = &fat.tables[fat.layout->activeTable * fat.tableSize];
 
     if (fat.layout->bits == EXFAT) {
         put32(&table[cluster * 4], value == 0x0FFFFFFF ? 0xFFFFFFFF : value);
@@ -886,27 +886,27 @@ static void setTableEntry(unsigned int cluster, uint32_t value) {
     }
 }
 
-static void put64(unsigned char *where, uint64_t value) {
+static void put64(uint8_t *where, uint64_t value) {
     put32(where, value);
     put32(&where[4], value >> 32);
 }
 
-static unsigned char *fatCluster(unsigned int cluster) {
+static uint8_t *fatCluster(uint32_t cluster) {
     return &fat.clusters[(cluster - 2) * fat.clusterSize];
 }
 
 // Clusters come in groups of 4, used in this order: 2 3 1 0. Some follow each other, some don't.
-static unsigned int pickCluster(unsigned int index) {
-    static const unsigned int order[] = {2, 3, 1, 0};
+static uint32_t pickCluster(uint32_t index) {
+    static const uint32_t order[] = {2, 3, 1, 0};
     return (index & ~3) + order[index & 3];
 }
 
-static unsigned int storeData(const void *source, unsigned int size) {
-    const unsigned int count = (size + fat.clusterSize - 1) / fat.clusterSize;
-    const unsigned int base  = fat.used + 1;
+static uint32_t storeData(const void *source, uint32_t size) {
+    const uint32_t count = (size + fat.clusterSize - 1) / fat.clusterSize;
+    const uint32_t base  = fat.used + 1;
 
-    for (unsigned int i = 0; i < count; i++) {
-        const unsigned int cluster = base + pickCluster(i);
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t cluster = base + pickCluster(i);
 
         memcpy(fatCluster(cluster), (const char *)source + i * fat.clusterSize, i == count - 1 ? size - i * fat.clusterSize : fat.clusterSize);
         setTableEntry(cluster, i == count - 1 ? 0x0FFFFFFF : base + pickCluster(i + 1));
@@ -916,8 +916,8 @@ static unsigned int storeData(const void *source, unsigned int size) {
     return base + pickCluster(0);
 }
 
-static unsigned int log2Of(unsigned int value) {
-    unsigned int result = 0;
+static uint32_t log2Of(uint32_t value) {
+    uint32_t result = 0;
 
     while (value > 1) {
         value >>= 1;
@@ -926,14 +926,14 @@ static unsigned int log2Of(unsigned int value) {
     return result;
 }
 
-static void formatExFAT(unsigned int size) {
-    const unsigned int sectorSize = fat.layout->sectorSize;
-    unsigned char     *boot       = fat.start;
+static void formatExFAT(uint32_t size) {
+    const uint32_t sectorSize = fat.layout->sectorSize;
+    uint8_t       *boot       = fat.start;
 
-    fat.tables                    = &boot[24 * sectorSize];
-    fat.tableSize                 = (size / fat.clusterSize * 4 / sectorSize + 1) * sectorSize;
-    fat.clusters                  = &fat.tables[fat.tableSize];
-    fat.clusterCount              = (size - (fat.clusters - boot)) / fat.clusterSize;
+    fat.tables                = &boot[24 * sectorSize];
+    fat.tableSize             = (size / fat.clusterSize * 4 / sectorSize + 1) * sectorSize;
+    fat.clusters              = &fat.tables[fat.tableSize];
+    fat.clusterCount          = (size - (fat.clusters - boot)) / fat.clusterSize;
 
     memcpy(&boot[3], "EXFAT   ", 8);
     put32(&boot[72], size / sectorSize);
@@ -949,13 +949,13 @@ static void formatExFAT(unsigned int size) {
 
     put32(&fat.tables[0], 0xFFFFFFF8);
     put32(&fat.tables[4], 0xFFFFFFFF);
-    for (unsigned int i = (fat.clusterCount / 8 + fat.clusterSize) / fat.clusterSize; i > 0; i--) {
+    for (uint32_t i = (fat.clusterCount / 8 + fat.clusterSize) / fat.clusterSize; i > 0; i--) {
         setTableEntry(1 + i, fat.used == 1 ? 0x0FFFFFFF : 2 + i);
         fat.used = fat.used > 1 + i ? fat.used : 1 + i;
     }
 }
 
-static uint32_t getChecksum(const unsigned char *from, unsigned int length) {
+static uint32_t getChecksum(const uint8_t *from, uint32_t length) {
     uint32_t sum = 0xFFFFFFFF;
 
     while (length-- > 0) {
@@ -969,25 +969,25 @@ static uint32_t getChecksum(const unsigned char *from, unsigned int length) {
 
 #define GPT_TABLE_SIZE (128 * 128)
 
-static unsigned char *getGPT(bool isBackup) {
+static uint8_t *getGPT(bool isBackup) {
     return diskAt(isBackup ? drive.lastSector : 1);
 }
 
-static unsigned char *getGPTEntry(bool isBackup, unsigned int index) {
+static uint8_t *getGPTEntry(bool isBackup, uint32_t index) {
     return diskAt(isBackup ? drive.lastSector - GPT_TABLE_SIZE / drive.sectorSize : 2) + index * 128;
 }
 
 static void updateGPTChecksums(bool isBackup) {
-    unsigned char *header = getGPT(isBackup);
+    uint8_t *header = getGPT(isBackup);
 
     put32(&header[88], getChecksum(getGPTEntry(isBackup, 0), GPT_TABLE_SIZE));
     put32(&header[16], 0);
     put32(&header[16], getChecksum(header, 92));
 }
 
-static void setGPTEntry(unsigned int index, const char *type, uint64_t first, uint64_t last) {
+static void setGPTEntry(uint32_t index, const char *type, uint64_t first, uint64_t last) {
     for (int i = 0; i < 2; i++) {
-        unsigned char *entry = getGPTEntry(i, index);
+        uint8_t *entry = getGPTEntry(i, index);
 
         memcpy(entry, type, 16);
         memset(&entry[16], index + 1, 16);
@@ -1003,7 +1003,7 @@ static void setGPTEntry(unsigned int index, const char *type, uint64_t first, ui
 
 // An EFI system partition and one with something else come first.
 static void addGPT(void) {
-    const unsigned int first = fat.layout->partition;
+    const uint32_t first = fat.layout->partition;
 
     memset(drive.disk, 0, 512);
     drive.disk[446 + 4] = 0xEE;
@@ -1012,7 +1012,7 @@ static void addGPT(void) {
     put16(&drive.disk[510], 0xAA55);
 
     for (int i = 0; i < 2; i++) {
-        unsigned char *header = getGPT(i);
+        uint8_t *header = getGPT(i);
 
         memcpy(header, "EFI PART\0\0\1\0\x5C", 13);
         put64(&header[24], i ? drive.lastSector : 1);
@@ -1030,12 +1030,12 @@ static void addGPT(void) {
 }
 
 static void formatVolume(const FATLayout *layout) {
-    const unsigned int backup   = layout->hasGPT ? GPT_TABLE_SIZE + layout->driveSectorSize : 0;
-    const unsigned int size     = DISK_SIZE - layout->partition * layout->driveSectorSize - backup;
-    const unsigned int sectors  = size / layout->sectorSize;
-    const unsigned int rootSize = layout->bits == 32 ? 0 : 512 * 32;
-    const unsigned int reserved = 3;
-    unsigned char     *boot;
+    const uint32_t backup   = layout->hasGPT ? GPT_TABLE_SIZE + layout->driveSectorSize : 0;
+    const uint32_t size     = DISK_SIZE - layout->partition * layout->driveSectorSize - backup;
+    const uint32_t sectors  = size / layout->sectorSize;
+    const uint32_t rootSize = layout->bits == 32 ? 0 : 512 * 32;
+    const uint32_t reserved = 3;
+    uint8_t       *boot;
 
     newDrive(6);
     drive.sectorSize = layout->driveSectorSize;
@@ -1090,8 +1090,8 @@ static void formatFAT(const FATLayout *layout) {
     }
 }
 
-static unsigned int addFATEntry(unsigned char *folder, unsigned int index, const char *shortName, unsigned char attributes, unsigned int cluster, uint32_t size) {
-    unsigned char *entry = &folder[index * 32];
+static uint32_t addFATEntry(uint8_t *folder, uint32_t index, const char *shortName, uint8_t attributes, uint32_t cluster, uint32_t size) {
+    uint8_t *entry = &folder[index * 32];
 
     memset(entry, 0, 32);
     memcpy(entry, shortName, 11);
@@ -1102,25 +1102,25 @@ static unsigned int addFATEntry(unsigned char *folder, unsigned int index, const
     return index + 1;
 }
 
-static unsigned int addLongName(unsigned char *folder, unsigned int index, const char *longName, const char *shortName) {
-    static const unsigned char offsets[] = {1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30};
-    const unsigned int         length = strlen(longName), parts = (length + 12) / 13;
-    unsigned char              sum = 0;
+static uint32_t addLongName(uint8_t *folder, uint32_t index, const char *longName, const char *shortName) {
+    static const uint8_t offsets[] = {1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30};
+    const uint32_t       length = strlen(longName), parts = (length + 12) / 13;
+    uint8_t              sum = 0;
 
     for (int i = 0; i < 11; i++) {
-        sum = (sum >> 1) + (sum << 7) + (unsigned char)shortName[i];
+        sum = (sum >> 1) + (sum << 7) + (uint8_t)shortName[i];
     }
-    for (unsigned int part = parts; part > 0; part--, index++) {
-        unsigned char *entry = &folder[index * 32];
+    for (uint32_t part = parts; part > 0; part--, index++) {
+        uint8_t *entry = &folder[index * 32];
 
         memset(entry, 0, 32);
         entry[0]  = part | (part == parts ? 0x40 : 0);
         entry[11] = 0x0F;
         entry[13] = sum;
-        for (unsigned int i = 0; i < 13; i++) {
-            const unsigned int position  = (part - 1) * 13 + i;
-            const unsigned int character = position < length ? (unsigned char)longName[position] : position == length ? 0
-                                                                                                                      : 0xFFFF;
+        for (uint32_t i = 0; i < 13; i++) {
+            const uint32_t position  = (part - 1) * 13 + i;
+            const uint32_t character = position < length ? (uint8_t)longName[position] : position == length ? 0
+                                                                                                            : 0xFFFF;
             put16(&entry[offsets[i]], character == '#' ? 0x20AC : character); // Not in Latin-1
         }
     }
@@ -1130,10 +1130,10 @@ static unsigned int addLongName(unsigned char *folder, unsigned int index, const
 #define FOLDER_ENTRIES 300 // Several clusters
 
 // The checksum and the entries of the name come after the others are filled in.
-static unsigned int addExFATEntry(unsigned char *folder, unsigned int index, const char *name, unsigned char attributes, unsigned char flags, unsigned int cluster, uint32_t size, uint32_t written) {
-    unsigned char     *entry  = &folder[index * 32];
-    const unsigned int length = strlen(name), count = 2 + (length + 14) / 15;
-    unsigned int       sum = 0;
+static uint32_t addExFATEntry(uint8_t *folder, uint32_t index, const char *name, uint8_t attributes, uint8_t flags, uint32_t cluster, uint32_t size, uint32_t written) {
+    uint8_t       *entry  = &folder[index * 32];
+    const uint32_t length = strlen(name), count = 2 + (length + 14) / 15;
+    uint32_t       sum = 0;
 
     memset(entry, 0, count * 32);
     entry[0]  = 0x85;
@@ -1145,11 +1145,11 @@ static unsigned int addExFATEntry(unsigned char *folder, unsigned int index, con
     put32(&entry[40], written);
     put32(&entry[52], cluster);
     put32(&entry[56], size);
-    for (unsigned int i = 0; i < length; i++) {
+    for (uint32_t i = 0; i < length; i++) {
         entry[(2 + i / 15) * 32] = 0xC1;
         put16(&entry[(2 + i / 15) * 32 + 2 + i % 15 * 2], name[i] == '#' ? 0x20AC : name[i]);
     }
-    for (unsigned int i = 0; i < count * 32; i++) {
+    for (uint32_t i = 0; i < count * 32; i++) {
         if (i != 2 && i != 3) {
             sum = ((sum & 1) << 15 | sum >> 1) + entry[i];
             sum &= 0xFFFF;
@@ -1160,22 +1160,22 @@ static unsigned int addExFATEntry(unsigned char *folder, unsigned int index, con
 }
 
 // Clusters that follow each other aren't in the table.
-static unsigned int storeContiguous(const void *source, unsigned int size) {
-    const unsigned int first = fat.used + 1;
+static uint32_t storeContiguous(const void *source, uint32_t size) {
+    const uint32_t first = fat.used + 1;
 
     memcpy(fatCluster(first), source, size);
-    for (unsigned int i = 0; i < size; i += fat.clusterSize) {
+    for (uint32_t i = 0; i < size; i += fat.clusterSize) {
         setTableEntry(++fat.used, 0); // Only marks it in the bitmap
     }
     return first;
 }
 
 static void fillExFAT(void) {
-    static unsigned char folder[(3 * FOLDER_ENTRIES + 20) * 32], root[96 * 32];
-    static char          longName[201];
-    const unsigned int   chained = storeData(script, sizeof(script) - 1), contiguous = storeContiguous(script, sizeof(script) - 1);
-    unsigned int         index = 0, cluster, broken;
-    char                 name[16];
+    static uint8_t folder[(3 * FOLDER_ENTRIES + 20) * 32], root[96 * 32];
+    static char    longName[201];
+    const uint32_t chained = storeData(script, sizeof(script) - 1), contiguous = storeContiguous(script, sizeof(script) - 1);
+    uint32_t       index = 0, cluster, broken;
+    char           name[16];
 
     memset(folder, 0, sizeof(folder));
     memset(root, 0, sizeof(root));
@@ -1209,11 +1209,11 @@ static void fillExFAT(void) {
 }
 
 static void fillFAT(void) {
-    static unsigned char folder[(FOLDER_ENTRIES + 20) * 32], root[64 * 32];
-    static char          longName[256];
-    unsigned int         file;
-    unsigned int         index = 0, cluster;
-    char                 name[12];
+    static uint8_t folder[(FOLDER_ENTRIES + 20) * 32], root[64 * 32];
+    static char    longName[256];
+    uint32_t       file;
+    uint32_t       index = 0, cluster;
+    char           name[12];
 
     if (fat.layout->bits == EXFAT) {
         fillExFAT();
@@ -1356,7 +1356,7 @@ static void testFAT(void) {
         }
 
         // Neither more nor less than asked for
-        for (unsigned int size = 0; size < sizeof(script); size += 997) {
+        for (uint32_t size = 0; size < sizeof(script); size += 997) {
             other      = *file;
             other.size = size;
             memset(data, 0xEE, sizeof(data));
@@ -1386,14 +1386,14 @@ static void testFAT(void) {
     }
 }
 
-static unsigned char snapshot[DISK_SIZE], original[DISK_SIZE];
+static uint8_t  snapshot[DISK_SIZE], original[DISK_SIZE];
 
-static unsigned int  countUsedClusters(void) {
-    const unsigned char *table = &fat.tables[fat.layout->activeTable * fat.tableSize];
-    unsigned int         used  = 0;
+static uint32_t countUsedClusters(void) {
+    const uint8_t *table = &fat.tables[fat.layout->activeTable * fat.tableSize];
+    uint32_t       used  = 0;
 
-    for (unsigned int cluster = 2; cluster < fat.clusterCount + 2; cluster++) {
-        const unsigned int nibble = cluster * (fat.layout->bits / 4);
+    for (uint32_t cluster = 2; cluster < fat.clusterCount + 2; cluster++) {
+        const uint32_t nibble = cluster * (fat.layout->bits / 4);
 
         if (fat.layout->bits == EXFAT) {
             used += fat.clusters[(cluster - 2) / 8] >> (cluster - 2) % 8 & 1;
@@ -1442,7 +1442,7 @@ static void testWriting(void) {
     DirEntry         file, other;
     char             name[32];
     int              count;
-    unsigned int     used;
+    uint32_t         used;
 
     startTest("USB backups: FAT12, FAT16, FAT32 and exFAT");
     resetXbox(SYSCON_ID_V1, false);
@@ -1474,15 +1474,15 @@ static void testWriting(void) {
         }
 
         // Names
-        CHECK(FATWriteFile(&volume, &volume.root, longest, (unsigned char *)script, 1) && FATFind(&volume, &volume.root, longest, &file) == 1 && strcmp(file.name, longest) == 0);
-        CHECK(FATWriteFile(&volume, &volume.root, "UPPER.BIN", (unsigned char *)script, 2) && FATFind(&volume, &volume.root, "upper.bin", &file) == 1 && file.size == 2);
-        CHECK(FATWriteFile(&volume, &volume.root, "with space.a.b", (unsigned char *)script, 3) && FATFind(&volume, &volume.root, "with space.a.b", &file) == 1 && file.size == 3);
+        CHECK(FATWriteFile(&volume, &volume.root, longest, (uint8_t *)script, 1) && FATFind(&volume, &volume.root, longest, &file) == 1 && strcmp(file.name, longest) == 0);
+        CHECK(FATWriteFile(&volume, &volume.root, "UPPER.BIN", (uint8_t *)script, 2) && FATFind(&volume, &volume.root, "upper.bin", &file) == 1 && file.size == 2);
+        CHECK(FATWriteFile(&volume, &volume.root, "with space.a.b", (uint8_t *)script, 3) && FATFind(&volume, &volume.root, "with space.a.b", &file) == 1 && file.size == 3);
         memcpy(snapshot, drive.disk, sizeof(snapshot));
-        CHECK(FATWriteFile(&volume, &volume.root, "Upper.bin", (unsigned char *)script, 9) == false);
-        CHECK(FATWriteFile(&volume, &volume.root, "", (unsigned char *)script, 9) == false && FATWriteFile(&volume, &volume.root, "a/b", (unsigned char *)script, 9) == false);
-        CHECK(FATWriteFile(&volume, &volume.root, "end.", (unsigned char *)script, 9) == false && FATWriteFile(&volume, &volume.root, "..", (unsigned char *)script, 9) == false);
-        CHECK(FATWriteFile(&volume, &volume.root, "The longest name that can be used here, it has 65 characters..bin", (unsigned char *)script, 9) == false);
-        CHECK(FATWriteFile(&volume, &volume.root, "empty", (unsigned char *)script, 0) == false && FATMakeDir(&volume, &volume.root, "UPPER.BIN", &file) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "Upper.bin", (uint8_t *)script, 9) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "", (uint8_t *)script, 9) == false && FATWriteFile(&volume, &volume.root, "a/b", (uint8_t *)script, 9) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "end.", (uint8_t *)script, 9) == false && FATWriteFile(&volume, &volume.root, "..", (uint8_t *)script, 9) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "The longest name that can be used here, it has 65 characters..bin", (uint8_t *)script, 9) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "empty", (uint8_t *)script, 0) == false && FATMakeDir(&volume, &volume.root, "UPPER.BIN", &file) == false);
         CHECK(FATFind(&volume, &volume.root, "nothing", &file) == 0 && memcmp(snapshot, drive.disk, sizeof(snapshot)) == 0);
 
         // Each cluster is accounted for
@@ -1491,9 +1491,9 @@ static void testWriting(void) {
             other = volume.root; // This one does grow
         }
         used = countUsedClusters();
-        CHECK(FATWriteFile(&volume, &other, "exact.bin", (unsigned char *)script, 4 * fat.clusterSize > 32768 ? 32768 : 4 * fat.clusterSize));
+        CHECK(FATWriteFile(&volume, &other, "exact.bin", (uint8_t *)script, 4 * fat.clusterSize > 32768 ? 32768 : 4 * fat.clusterSize));
         CHECK(countUsedClusters() == used + (4 * fat.clusterSize > 32768 ? 32768 / fat.clusterSize : 4));
-        CHECK(FATWriteFile(&volume, &other, "plus one.bin", (unsigned char *)script, 2 * fat.clusterSize + 1));
+        CHECK(FATWriteFile(&volume, &other, "plus one.bin", (uint8_t *)script, 2 * fat.clusterSize + 1));
         CHECK(countUsedClusters() == used + (4 * fat.clusterSize > 32768 ? 32768 / fat.clusterSize : 4) + 3);
 
         // Until it's full
@@ -1567,7 +1567,7 @@ static void testUnpluggedWhileWriting(void) {
     startTest("USB backups: unplugged while writing");
     resetXbox(SYSCON_ID_V1, false);
     for (int i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
-        unsigned int found = 0, steps;
+        uint32_t found = 0, steps;
 
         formatFAT(&fatLayouts[layouts[i]]);
         fillFAT();
@@ -1616,7 +1616,7 @@ static void testGPT(void) {
     static FATVolume volume;
     USB_STORAGE_INFO info;
     DirEntry         file;
-    unsigned int     seed = 1;
+    uint32_t         seed = 1;
 
     startTest("File browser: GPT partition tables");
     resetXbox(SYSCON_ID_V1, false);
@@ -1689,7 +1689,7 @@ static void testGPT(void) {
 
         // Good checksums don't mean good values.
         for (int j = 0; j < 2000; j++) {
-            unsigned char *header = getGPT(j & 1);
+            uint8_t *header = getGPT(j & 1);
 
             memcpy(drive.disk, original, fat.start - drive.disk);
             memcpy(&fat.start[fat.size], &original[&fat.start[fat.size] - drive.disk], drive.disk + DISK_SIZE - &fat.start[fat.size]);
@@ -1719,7 +1719,7 @@ static void testDamagedFAT(void) {
     static FATVolume volume;
     USB_STORAGE_INFO info;
     DirEntry         loop = {.isDirectory = true};
-    unsigned int     seed = 1;
+    uint32_t         seed = 1;
 
     startTest("File browser: damaged FAT drives");
     formatFAT(&fatLayouts[4]);

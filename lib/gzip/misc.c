@@ -11,6 +11,7 @@
 
 
 #include "string.h"
+#include <stdint.h>
 
 #define STANDALONE
 
@@ -28,9 +29,9 @@
  */
 #define memzero(s, n) memset((s), 0, (n))
 
-typedef unsigned char  uch;
-typedef unsigned short ush;
-typedef unsigned long  ulg;
+typedef uint8_t  uch;
+typedef uint16_t ush;
+typedef uint32_t ulg;
 
 #define WSIZE 0x8000 /* Window size must be at least 32k, */
                      /* and a power of two */
@@ -38,9 +39,9 @@ typedef unsigned long  ulg;
 static uch     *inbuf;         /* input buffer */
 static uch      window[WSIZE]; /* Sliding window buffer */
 
-static unsigned insize = 0; /* valid bytes in inbuf */
-static unsigned inptr  = 0; /* index of next byte to be processed in inbuf */
-static unsigned outcnt = 0; /* bytes in output buffer */
+static uint32_t insize = 0; /* valid bytes in inbuf */
+static uint32_t inptr  = 0; /* index of next byte to be processed in inbuf */
+static uint32_t outcnt = 0; /* bytes in output buffer */
 
 /* gzip flag byte */
 #define ASCII_FLAG   0x01 /* bit 0 set: file probably ASCII text */
@@ -61,23 +62,23 @@ static unsigned outcnt = 0; /* bytes in output buffer */
 #define Tracec(c, x)
 #define Tracecv(c, x)
 
-static int           fill_inbuf(void);
-static void          flush_window(void);
-static void          gzip_mark(void **);
-static void          gzip_release(void **);
+static int      fill_inbuf(void);
+static void     flush_window(void);
+static void     gzip_mark(void **);
+static void     gzip_release(void **);
 
-unsigned char       *input_data;
-int                  input_len;
+uint8_t        *input_data;
+int             input_len;
 
-static long          bytes_out = 0;
-static uch          *output_data;
-static unsigned long output_ptr = 0;
+static int32_t  bytes_out = 0;
+static uch     *output_data;
+static uint32_t output_ptr = 0;
 
-void                *gzip_malloc(int size);
-void                 gzip_free(void *where);
+void           *gzip_malloc(int size);
+void            gzip_free(void *where);
 
-long                 free_mem_ptr;
-long                 free_mem_end_ptr;
+int32_t         free_mem_ptr;
+int32_t         free_mem_end_ptr;
 
 #define INPLACE_MOVE_ROUTINE 0x1000
 #define LOW_BUFFER_START     0x2000
@@ -116,7 +117,7 @@ static void gzip_mark(void **ptr) {
 }
 
 static void gzip_release(void **ptr) {
-    free_mem_ptr = (long)*ptr;
+    free_mem_ptr = (int32_t)*ptr;
 }
 
 /* ===========================================================================
@@ -141,7 +142,7 @@ static int fill_inbuf(void) {
  */
 static void flush_window(void) {
     ulg      c = crc; /* temporary variable */
-    unsigned n;
+    uint32_t n;
     uch     *in, *out, ch;
 
     in  = window;
@@ -156,7 +157,7 @@ static void flush_window(void) {
     outcnt = 0;
 }
 
-int decompress_kernel(unsigned char *out, unsigned char *data, int len) {
+int decompress_kernel(uint8_t *out, uint8_t *data, int len) {
     input_data       = data;
     input_len        = len;
 

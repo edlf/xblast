@@ -14,17 +14,17 @@
 #include "stdlib.h"
 #include "string.h"
 
-inline void                BootPciInterruptEnable() { __asm__ __volatile__("sti"); }
+inline void            BootPciInterruptEnable() { __asm__ __volatile__("sti"); }
 
 // Interrupt handlers allocate memory too. Don't enable interrupts for a caller
 // that had them disabled.
-static inline unsigned int disableInterrupts(void) {
-    unsigned int flags;
+static inline uint32_t disableInterrupts(void) {
+    uint32_t flags;
     __asm__ __volatile__("pushfl; popl %0; cli" : "=rm"(flags) : : "memory");
     return flags;
 }
 
-static inline void restoreInterrupts(unsigned int flags) {
+static inline void restoreInterrupts(uint32_t flags) {
     __asm__ __volatile__("pushl %0; popfl" : : "rm"(flags) : "memory", "cc");
 }
 
@@ -33,7 +33,7 @@ static inline void restoreInterrupts(unsigned int flags) {
 
 
 int tolower(int ch) {
-    if ((unsigned int)(ch - 'A') < 26u)
+    if ((uint32_t)(ch - 'A') < 26u)
         ch += 'a' - 'A';
     return ch;
 }
@@ -41,12 +41,12 @@ int tolower(int ch) {
 /* -------------------------------------------------------------------- */
 
 
-static unsigned int MemoryManagerStartAddress = 0;
+static uint32_t MemoryManagerStartAddress = 0;
 
-void                MemoryManagementInitialization(void *pvStartAddress, unsigned int dwTotalMemoryAllocLength) {
-    unsigned char *mem        = pvStartAddress;
+void            MemoryManagementInitialization(void *pvStartAddress, uint32_t dwTotalMemoryAllocLength) {
+    uint8_t *mem              = pvStartAddress;
 
-    MemoryManagerStartAddress = (unsigned int)pvStartAddress;
+    MemoryManagerStartAddress = (uint32_t)pvStartAddress;
 
     // Prepare the memory cluster Table to be free
     memset(mem, 0x0, 0x4000);
@@ -58,11 +58,11 @@ void                MemoryManagementInitialization(void *pvStartAddress, unsigne
 
 
 static void *t_malloc(size_t size) {
-    unsigned char *memsmall = (void *)MemoryManagerStartAddress;
-    unsigned int   counter;
-    unsigned int   dummy      = 0;
-    unsigned int   blockcount = 0;
-    unsigned int   temp;
+    uint8_t *memsmall = (void *)MemoryManagerStartAddress;
+    uint32_t counter;
+    uint32_t dummy      = 0;
+    uint32_t blockcount = 0;
+    uint32_t temp;
 
     // this is for 16 kbyes allocations (quick & fast)
     if (size < (0x4000 + 1)) {
@@ -91,13 +91,13 @@ static void *t_malloc(size_t size) {
 
     if (size < (5 * 1024 * 1024 + 1)) {
 
-        unsigned int needsectory;
+        uint32_t needsectory;
 
         temp        = (size & 0xffffc000) + 0x4000;
         needsectory = temp / 0x4000;
 
         for (counter = 1; counter + needsectory <= MEMORY_CLUSTER_COUNT; counter++) {
-            unsigned int foundstart;
+            uint32_t foundstart;
 
             foundstart = 1;
             for (blockcount = 0; blockcount < needsectory; blockcount++) {
@@ -126,13 +126,13 @@ static void *t_malloc(size_t size) {
 
 
 static void t_free(void *ptr) {
-    unsigned char *memsmall = (void *)MemoryManagerStartAddress;
-    unsigned int   temp;
-    unsigned int   dummy = 0;
-    unsigned int   point = (unsigned int)ptr;
+    uint8_t *memsmall = (void *)MemoryManagerStartAddress;
+    uint32_t temp;
+    uint32_t dummy = 0;
+    uint32_t point = (uint32_t)ptr;
 
     // this is the offset of the Free thing
-    temp                 = point - MemoryManagerStartAddress;
+    temp           = point - MemoryManagerStartAddress;
 
     if ((temp & 0xffffc000) == temp) {
         // Allignement OK
@@ -158,7 +158,7 @@ static void t_free(void *ptr) {
         // Only 3 bytes, the 4th one is already the end marker for 5 cluster blocks
         dummy = 0xFFFFCCBB;
         if (memcmp(&memsmall[temp], &dummy, 3) == 0) {
-            unsigned int counter;
+            uint32_t counter;
             // Found 64 K block, free it
             ptr = NULL;
             for (counter = temp; counter < MEMORY_CLUSTER_COUNT - 1; counter++) {
@@ -178,11 +178,11 @@ static void t_free(void *ptr) {
 
 void *malloc(size_t size) {
 
-    size_t         temp;
-    unsigned char *tempmalloc;
-    unsigned int  *tempmalloc1;
-    unsigned int  *tempmalloc2;
-    unsigned int   flags;
+    size_t    temp;
+    uint8_t  *tempmalloc;
+    uint32_t *tempmalloc1;
+    uint32_t *tempmalloc2;
+    uint32_t  flags;
 
     temp = (size + 0x200) & 0xffFFff00;
     if (temp < size) {
@@ -195,13 +195,13 @@ void *malloc(size_t size) {
         restoreInterrupts(flags);
         return NULL;
     }
-    tempmalloc2 = (unsigned int *)tempmalloc;
+    tempmalloc2 = (uint32_t *)tempmalloc;
 
-    tempmalloc  = (unsigned char *)((unsigned int)(tempmalloc + 0x100) & 0xffFFff00);
-    tempmalloc1 = (unsigned int *)tempmalloc;
+    tempmalloc  = (uint8_t *)((uint32_t)(tempmalloc + 0x100) & 0xffFFff00);
+    tempmalloc1 = (uint32_t *)tempmalloc;
     tempmalloc1--;
     tempmalloc1--;
-    tempmalloc1[0] = (unsigned int)tempmalloc2;
+    tempmalloc1[0] = (uint32_t)tempmalloc2;
     tempmalloc1[1] = MEMORY_BLOCK_MAGIC;
     restoreInterrupts(flags);
 
@@ -225,8 +225,8 @@ void *calloc(size_t __nmemb, size_t __size) {
 
 void free(void *ptr) {
 
-    unsigned int *tempmalloc1;
-    unsigned int  flags;
+    uint32_t *tempmalloc1;
+    uint32_t  flags;
 
     if (ptr == NULL)
         return;

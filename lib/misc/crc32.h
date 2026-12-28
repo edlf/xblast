@@ -8,9 +8,11 @@
 #ifndef CRC32_H_
 #define CRC32_H_
 
-unsigned int crc32buf(unsigned char *buf, int len);
+#include <stdint.h>
+
+uint32_t crc32buf(uint8_t *buf, int len);
 
 // One byte at a time. Starts with 0xFFFFFFFF.
-unsigned int crc32update(unsigned int state, unsigned char octet);
+uint32_t crc32update(uint32_t state, uint8_t octet);
 
 #endif /* CRC32_H_ */

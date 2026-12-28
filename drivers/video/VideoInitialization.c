@@ -19,19 +19,19 @@
 #include "i2c.h"
 #include <boot.h>
 
-static unsigned char NvGetCrtc(volatile unsigned char *pbRegs, int nIndex) {
+static uint8_t NvGetCrtc(volatile uint8_t *pbRegs, int nIndex) {
     pbRegs[0x6013d4] = nIndex;
     return pbRegs[0x6013d5];
 }
 
-static void NvSetCrtc(volatile unsigned char *pbRegs, int nIndex, unsigned char b) {
+static void NvSetCrtc(volatile uint8_t *pbRegs, int nIndex, uint8_t b) {
     pbRegs[0x6013d4] = nIndex;
     pbRegs[0x6013d5] = b;
 }
 
 xbox_tv_encoding DetectVideoStd(void) {
     xbox_tv_encoding videoStd;
-    unsigned char    b = I2CTransmitByteGetReturn(0x54, 0x5A); // the eeprom defines the TV standard for the box
+    uint8_t          b = I2CTransmitByteGetReturn(0x54, 0x5A); // the eeprom defines the TV standard for the box
     if (b == 0x40) {
         videoStd = TV_ENC_NTSC;
     } else {
@@ -71,25 +71,25 @@ xbox_av_type DetectAvType(void) {
     return avType;
 }
 
-void SetGPURegister(const GPU_PARAMETER *gpu, volatile unsigned char *pbRegs) {
-    unsigned char b;
-    unsigned int  m                               = 0;
+void SetGPURegister(const GPU_PARAMETER *gpu, volatile uint8_t *pbRegs) {
+    uint8_t  b;
+    uint32_t m                                = 0;
     // NVHDISPEND
-    *((volatile unsigned int *)&pbRegs[0x680820]) = gpu->crtchdispend - 1;
+    *((volatile uint32_t *)&pbRegs[0x680820]) = gpu->crtchdispend - 1;
     // NVHTOTAL
-    *((volatile unsigned int *)&pbRegs[0x680824]) = gpu->nvhtotal;
+    *((volatile uint32_t *)&pbRegs[0x680824]) = gpu->nvhtotal;
     // NVHCRTC
-    *((volatile unsigned int *)&pbRegs[0x680828]) = gpu->xres - 1;
+    *((volatile uint32_t *)&pbRegs[0x680828]) = gpu->xres - 1;
     // NVHVALIDSTART
-    *((volatile unsigned int *)&pbRegs[0x680834]) = 0;
+    *((volatile uint32_t *)&pbRegs[0x680834]) = 0;
     // NVHSYNCSTART
-    *((volatile unsigned int *)&pbRegs[0x68082c]) = gpu->nvhstart;
+    *((volatile uint32_t *)&pbRegs[0x68082c]) = gpu->nvhstart;
     // NVHSYNCEND
-    *((volatile unsigned int *)&pbRegs[0x680830]) = gpu->nvhstart + gpu->nvhsyncwidth;
+    *((volatile uint32_t *)&pbRegs[0x680830]) = gpu->nvhstart + gpu->nvhsyncwidth;
     // NVHVALIDEND
-    *((volatile unsigned int *)&pbRegs[0x680838]) = gpu->xres - 1;
+    *((volatile uint32_t *)&pbRegs[0x680838]) = gpu->xres - 1;
     // CRTC_HSYNCSTART = h_total - 32 (heuristic)
-    m                                             = gpu->nvhtotal - 32;
+    m                                         = gpu->nvhtotal - 32;
     NvSetCrtc(pbRegs, 4, m / 8);
     // CRTC_HSYNCEND = CRTC_HSYNCSTART + 16
     NvSetCrtc(pbRegs, 5, (NvGetCrtc(pbRegs, 5) & 0xe0) | ((((m + 16) / 8) - 1) & 0x1f));
@@ -110,21 +110,21 @@ void SetGPURegister(const GPU_PARAMETER *gpu, volatile unsigned char *pbRegs) {
     NvSetCrtc(pbRegs, 0x19, (NvGetCrtc(pbRegs, 0x19) & 0x1f) | ((m >> 3) & 0xe0));
     NvSetCrtc(pbRegs, 0x13, (m & 0xff));
     // NVVDISPEND
-    *((volatile unsigned int *)&pbRegs[0x680800]) = gpu->yres - 1;
+    *((volatile uint32_t *)&pbRegs[0x680800]) = gpu->yres - 1;
     // NVVTOTAL
-    *((volatile unsigned int *)&pbRegs[0x680804]) = gpu->nvvtotal;
+    *((volatile uint32_t *)&pbRegs[0x680804]) = gpu->nvvtotal;
     // NVVCRTC
-    *((volatile unsigned int *)&pbRegs[0x680808]) = gpu->yres - 1;
+    *((volatile uint32_t *)&pbRegs[0x680808]) = gpu->yres - 1;
     // NVVVALIDSTART
-    *((volatile unsigned int *)&pbRegs[0x680814]) = 0;
+    *((volatile uint32_t *)&pbRegs[0x680814]) = 0;
     // NVVSYNCSTART
-    *((volatile unsigned int *)&pbRegs[0x68080c]) = gpu->nvvstart;
+    *((volatile uint32_t *)&pbRegs[0x68080c]) = gpu->nvvstart;
     // NVVSYNCEND
-    *((volatile unsigned int *)&pbRegs[0x680810]) = gpu->nvvstart + gpu->nvvsyncwidth;
+    *((volatile uint32_t *)&pbRegs[0x680810]) = gpu->nvvstart + gpu->nvvsyncwidth;
     // NVVVALIDEND
-    *((volatile unsigned int *)&pbRegs[0x680818]) = gpu->yres - 1;
+    *((volatile uint32_t *)&pbRegs[0x680818]) = gpu->yres - 1;
     // CRTC_VSYNCSTART
-    b                                             = NvGetCrtc(pbRegs, 7) & 0x7b;
+    b                                         = NvGetCrtc(pbRegs, 7) & 0x7b;
     NvSetCrtc(pbRegs, 7, b | ((gpu->crtcvstart >> 2) & 0x80) | ((gpu->crtcvstart >> 6) & 0x04));
     NvSetCrtc(pbRegs, 0x10, (gpu->crtcvstart & 0xff));
     // CRTC_VTOTAL

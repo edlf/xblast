@@ -1,8 +1,10 @@
 #ifndef _XREMOTE_H_
 #define _XREMOTE_H_
 
-extern unsigned short current_remote_key;
-extern unsigned char  remotekeyIsRepeat;
+#include <stdint.h>
+
+extern uint16_t current_remote_key;
+extern uint8_t  remotekeyIsRepeat;
 
 #define RC_KEY_SELECT  0x0b0a
 #define RC_KEY_UP      0xa60a

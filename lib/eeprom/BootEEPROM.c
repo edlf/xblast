@@ -28,7 +28,7 @@ EEPROMChangeList eepromChangeList;
 static void      putNewChangeInList(EEPROMChangeList *list, EEPROMChangeEntry_t *change);
 
 void             BootEepromReadEntireEEPROM() {
-    unsigned char *pb = (unsigned char *)&eeprom;
+    uint8_t *pb = (uint8_t *)&eeprom;
     for (int i = 0; i < sizeof(EEPROMDATA); i++) {
         *pb++ = I2CTransmitByteGetReturn(0x54, i);
     }
@@ -44,8 +44,8 @@ static void BootEepromReloadEEPROM(EEPROMDATA *realeeprom) {
 }
 
 static void BootEepromCompareAndWriteEEPROM(EEPROMDATA *realeeprom) {
-    unsigned char *pb = (unsigned char *)&eeprom;
-    unsigned char *pc = (unsigned char *)realeeprom;
+    uint8_t *pb = (uint8_t *)&eeprom;
+    uint8_t *pc = (uint8_t *)realeeprom;
     for (int i = 0; i < sizeof(EEPROMDATA); i++) {
         if (pb[i] != pc[i]) // Compare byte by byte.
         {
@@ -61,9 +61,9 @@ static void BootEepromCompareAndWriteEEPROM(EEPROMDATA *realeeprom) {
  * Rewritten to ANSI C by David Pye (dmp@davidmpye.dyndns.org)
  *
  * Thanks! */
-void EepromCRC(unsigned char *crc, unsigned char *data, long dataLen) {
-    unsigned char CRC_Data[0x5b + 4];
-    int           pos = 0;
+void EepromCRC(uint8_t *crc, uint8_t *data, int32_t dataLen) {
+    uint8_t CRC_Data[0x5b + 4];
+    int     pos = 0;
     memset(crc, 0x00, 4);
 
     memset(CRC_Data, 0x00, dataLen + 4);
@@ -72,13 +72,13 @@ void EepromCRC(unsigned char *crc, unsigned char *data, long dataLen) {
     memcpy(CRC_Data, data + dataLen - 1, 0x01);
 
     for (pos = 0; pos < 4; ++pos) {
-        unsigned short CRCPosVal = 0xFFFF;
-        unsigned long  l;
+        uint16_t CRCPosVal = 0xFFFF;
+        uint32_t l;
         for (l = pos; l < dataLen; l += 4) {
-            CRCPosVal -= *(unsigned short *)(&CRC_Data[l]);
+            CRCPosVal -= *(uint16_t *)(&CRC_Data[l]);
         }
         CRCPosVal &= 0xFF00;
-        crc[pos] = (unsigned char)(CRCPosVal >> 8);
+        crc[pos] = (uint8_t)(CRCPosVal >> 8);
     }
 }
 
@@ -103,12 +103,12 @@ void assertWriteEEPROM(void) {
 }
 
 int getGameRegionValue(EEPROMDATA *eepromPtr) {
-    int           result = -1;
-    unsigned char baEepromDataLocalCopy[0x30];
-    int           version    = 0;
-    unsigned int  gameRegion = 0;
+    int      result = -1;
+    uint8_t  baEepromDataLocalCopy[0x30];
+    int      version    = 0;
+    uint32_t gameRegion = 0;
 
-    version                  = decryptEEPROMData((unsigned char *)eepromPtr, baEepromDataLocalCopy);
+    version             = decryptEEPROMData((uint8_t *)eepromPtr, baEepromDataLocalCopy);
 
     if (version > EEPROM_EncryptV1_6) {
         result = EEPROM_XBERegionInvalid;
@@ -127,12 +127,12 @@ int getGameRegionValue(EEPROMDATA *eepromPtr) {
     return result;
 }
 
-int setGameRegionValue(unsigned char value) {
-    unsigned char baEepromDataLocalCopy[0x30];
-    int           version    = 0;
-    unsigned int  gameRegion = value;
+int setGameRegionValue(uint8_t value) {
+    uint8_t  baEepromDataLocalCopy[0x30];
+    int      version    = 0;
+    uint32_t gameRegion = value;
 
-    version                  = decryptEEPROMData((unsigned char *)&eeprom, baEepromDataLocalCopy);
+    version             = decryptEEPROMData((uint8_t *)&eeprom, baEepromDataLocalCopy);
 
     // error, let's not do something stupid here. Leave with dignity.
     if (version > EEPROM_EncryptV1_6) {
@@ -150,10 +150,10 @@ int setGameRegionValue(unsigned char value) {
 
 EEPROM_EncryptVersion EepromSanityCheck(EEPROMDATA *eepromPtr) {
     EEPROMDATA            decryptBuf;
-    EEPROM_EncryptVersion version = decryptEEPROMData((unsigned char *)eepromPtr, (unsigned char *)&decryptBuf);
+    EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t *)eepromPtr, (uint8_t *)&decryptBuf);
     debugSPIPrint(DEBUG_EEPROM_DRIVER, "Encrypt version = %u\n", version);
     if (version >= EEPROM_EncryptV1_0 && version <= EEPROM_EncryptV1_6) {
-        unsigned int fourBytesParam = *(unsigned int *)(decryptBuf.XBERegion);
+        uint32_t fourBytesParam = *(uint32_t *)(decryptBuf.XBERegion);
         debugSPIPrint(DEBUG_EEPROM_DRIVER, "XBE Region = %u\n", fourBytesParam);
         if (fourBytesParam != EEPROM_XBERegionEuropeAustralia &&
             fourBytesParam != EEPROM_XBERegionJapan &&
@@ -161,7 +161,7 @@ EEPROM_EncryptVersion EepromSanityCheck(EEPROMDATA *eepromPtr) {
             return EEPROM_EncryptInvalid;
         }
 
-        fourBytesParam = *(unsigned int *)(eepromPtr->VideoStandard);
+        fourBytesParam = *(uint32_t *)(eepromPtr->VideoStandard);
         debugSPIPrint(DEBUG_EEPROM_DRIVER, "Video Standard = %08X\n", fourBytesParam);
         if (fourBytesParam != EEPROM_VideoStandardNTSC_J &&
             fourBytesParam != EEPROM_VideoStandardNTSC_M &&
@@ -201,13 +201,13 @@ EEPROM_EncryptVersion EepromSanityCheck(EEPROMDATA *eepromPtr) {
     return EEPROM_EncryptInvalid;
 }
 
-EEPROM_EncryptVersion decryptEEPROMData(unsigned char *eepromPtr, unsigned char *decryptedBuf) {
+EEPROM_EncryptVersion decryptEEPROMData(uint8_t *eepromPtr, uint8_t *decryptedBuf) {
     struct rc4_key        RC4_key;
     EEPROM_EncryptVersion version = EEPROM_EncryptInvalid;
     EEPROM_EncryptVersion counter;
-    unsigned char         baEepromDataLocalCopy[0x30];
-    unsigned char         baKeyHash[20];
-    unsigned char         baDataHashConfirm[20];
+    uint8_t               baEepromDataLocalCopy[0x30];
+    uint8_t               baKeyHash[20];
+    uint8_t               baDataHashConfirm[20];
 
     // Static Version change not included yet
 
@@ -246,9 +246,9 @@ EEPROM_EncryptVersion decryptEEPROMData(unsigned char *eepromPtr, unsigned char 
     return version;
 }
 
-void encryptEEPROMData(unsigned char decryptedInput[0x30], EEPROMDATA *targetEEPROMPtr, EEPROM_EncryptVersion targetVersion) {
-    unsigned char  baKeyHash[20];
-    unsigned char  baDataHashConfirm[20];
+void encryptEEPROMData(uint8_t decryptedInput[0x30], EEPROMDATA *targetEEPROMPtr, EEPROM_EncryptVersion targetVersion) {
+    uint8_t        baKeyHash[20];
+    uint8_t        baDataHashConfirm[20];
     struct rc4_key RC4_key;
 
     memset(&RC4_key, 0, sizeof(rc4_key));
@@ -292,7 +292,7 @@ const EEPROMDATA *getRecoveryImage(void) {
 }
 
 // Without a list, the change is only counted
-static unsigned char addChange(EEPROMChangeList *list, EEPROMModItem item, const char *origText, const char *newText) {
+static uint8_t addChange(EEPROMChangeList *list, EEPROMModItem item, const char *origText, const char *newText) {
     if (list != NULL) {
         EEPROMChangeEntry_t *change = calloc(1, sizeof(EEPROMChangeEntry_t));
         change->eepromModItem       = item;
@@ -303,20 +303,20 @@ static unsigned char addChange(EEPROMChangeList *list, EEPROMModItem item, const
     return 1;
 }
 
-static void bytesToText(char *text, const unsigned char *bytes, int length, const char *separator) {
+static void bytesToText(char *text, const uint8_t *bytes, int length, const char *separator) {
     for (int i = 0; i < length; i++) {
         text += sprintf(text, "%s%02X", i > 0 ? separator : "", bytes[i]);
     }
 }
 
-static unsigned char listEncryptedChanges(EEPROMChangeList *list) {
-    unsigned char origHDDKey[16], HDDKey[16];
-    unsigned char nbChanges      = 0;
-    const int     origGameRegion = getGameRegionValue(&origEeprom);
-    const int     gameRegion     = getGameRegionValue(&eeprom);
+static uint8_t listEncryptedChanges(EEPROMChangeList *list) {
+    uint8_t   origHDDKey[16], HDDKey[16];
+    uint8_t   nbChanges      = 0;
+    const int origGameRegion = getGameRegionValue(&origEeprom);
+    const int gameRegion     = getGameRegionValue(&eeprom);
 
-    BootHddKeyGenerateEepromKeyData((unsigned char *)&origEeprom, origHDDKey);
-    BootHddKeyGenerateEepromKeyData((unsigned char *)&eeprom, HDDKey);
+    BootHddKeyGenerateEepromKeyData((uint8_t *)&origEeprom, origHDDKey);
+    BootHddKeyGenerateEepromKeyData((uint8_t *)&eeprom, HDDKey);
 
     if (memcmp(origHDDKey, HDDKey, sizeof(HDDKey)) != 0) {
         char origText[2 * sizeof(HDDKey) + 1], newText[2 * sizeof(HDDKey) + 1];
@@ -332,8 +332,8 @@ static unsigned char listEncryptedChanges(EEPROMChangeList *list) {
     return nbChanges;
 }
 
-static unsigned char listChecksum2Changes(EEPROMChangeList *list) {
-    unsigned char nbChanges = 0;
+static uint8_t listChecksum2Changes(EEPROMChangeList *list) {
+    uint8_t nbChanges = 0;
 
     if (memcmp(origEeprom.SerialNumber, eeprom.SerialNumber, sizeof(eeprom.SerialNumber)) != 0) {
         // It isn't terminated in the EEPROM
@@ -360,20 +360,20 @@ static unsigned char listChecksum2Changes(EEPROMChangeList *list) {
     return nbChanges;
 }
 
-static unsigned char listChecksum3Changes(EEPROMChangeList *list) {
+static uint8_t listChecksum3Changes(EEPROMChangeList *list) {
     static const struct {
         EEPROMModItem item;
-        unsigned char flag;
+        uint8_t       flag;
     } resolutions[] = {
         { EEPROMModItem_VideoFlags_480p,  EEPROM_VidResolutionEnable480p},
         { EEPROMModItem_VideoFlags_720p,  EEPROM_VidResolutionEnable720p},
         {EEPROMModItem_VideoFlags_1080i, EEPROM_VidResolutionEnable1080i},
     };
-    static const unsigned char resetChecksum[4] = {0xFF, 0xFF, 0xFF, 0xFF};
-    const unsigned char        origFlags        = origEeprom.VideoFlags[2];
-    const unsigned char        newFlags         = eeprom.VideoFlags[2];
-    const unsigned char        changedFlags     = origFlags ^ newFlags;
-    unsigned char              nbChanges        = 0;
+    static const uint8_t resetChecksum[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+    const uint8_t        origFlags        = origEeprom.VideoFlags[2];
+    const uint8_t        newFlags         = eeprom.VideoFlags[2];
+    const uint8_t        changedFlags     = origFlags ^ newFlags;
+    uint8_t              nbChanges        = 0;
 
     if (memcmp(eeprom.Checksum3, resetChecksum, sizeof(resetChecksum)) == 0) {
         return addChange(list, EEPROMModItem_UserSettings, "Saved", "Reset");
@@ -384,7 +384,7 @@ static unsigned char listChecksum3Changes(EEPROMChangeList *list) {
     }
 
     for (int i = 0; i < sizeof(resolutions) / sizeof(resolutions[0]); i++) {
-        const unsigned char flag = resolutions[i].flag;
+        const uint8_t flag = resolutions[i].flag;
         if (changedFlags & flag) {
             nbChanges += addChange(list, resolutions[i].item, (origFlags & flag) ? "Yes" : "No", (newFlags & flag) ? "Yes" : "No");
         }
@@ -397,9 +397,9 @@ static unsigned char listChecksum3Changes(EEPROMChangeList *list) {
     return nbChanges;
 }
 
-unsigned char generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out) {
+uint8_t generateEEPROMChangeList(bool genStrings, EEPROMChangeList *out) {
     EEPROMChangeList *list      = genStrings ? out : NULL;
-    unsigned char     nbChanges = 0;
+    uint8_t           nbChanges = 0;
 
     // A section is only looked at if its hash or checksum is different
     if (memcmp(origEeprom.HMAC_SHA1_Hash, eeprom.HMAC_SHA1_Hash, sizeof(eeprom.HMAC_SHA1_Hash)) != 0) {
@@ -430,11 +430,11 @@ void cleanEEPROMSettingsChangeListStruct(EEPROMChangeList *input) {
 }
 
 // Offset is from the start of the EEPROM
-static void revertEncryptedField(const unsigned int offset, const unsigned int length) {
-    unsigned char               current[0x30], original[0x30];
-    const EEPROM_EncryptVersion version = decryptEEPROMData((unsigned char *)&eeprom, current);
+static void revertEncryptedField(const uint32_t offset, const uint32_t length) {
+    uint8_t                     current[0x30], original[0x30];
+    const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t *)&eeprom, current);
 
-    if (version == EEPROM_EncryptInvalid || decryptEEPROMData((unsigned char *)&origEeprom, original) == EEPROM_EncryptInvalid) {
+    if (version == EEPROM_EncryptInvalid || decryptEEPROMData((uint8_t *)&origEeprom, original) == EEPROM_EncryptInvalid) {
         memcpy(&eeprom, &origEeprom, sizeof(current)); // Fields can't be separated
         return;
     }
@@ -443,7 +443,7 @@ static void revertEncryptedField(const unsigned int offset, const unsigned int l
     encryptEEPROMData(current, &eeprom, version);
 }
 
-static void revertVideoFlags(const unsigned char mask) {
+static void revertVideoFlags(const uint8_t mask) {
     eeprom.VideoFlags[2] = (eeprom.VideoFlags[2] & ~mask) | (origEeprom.VideoFlags[2] & mask);
 }
 
@@ -513,14 +513,14 @@ static void putNewChangeInList(EEPROMChangeList *list, EEPROMChangeEntry_t *chan
 
 const char *getGameRegionText(EEPROM_XBERegion gameRegion) {
     // The value may come straight from a blank or corrupt EEPROM
-    if ((unsigned int)gameRegion >= sizeof(Gameregiontext) / sizeof(Gameregiontext[0])) {
+    if ((uint32_t)gameRegion >= sizeof(Gameregiontext) / sizeof(Gameregiontext[0])) {
         return Gameregiontext[EEPROM_XBERegionInvalid];
     }
     return Gameregiontext[gameRegion];
 }
 
 const char *getDVDRegionText(EEPROM_DVDRegion dvdRegion) {
-    if ((unsigned int)dvdRegion >= sizeof(DVDregiontext) / sizeof(DVDregiontext[0])) {
+    if ((uint32_t)dvdRegion >= sizeof(DVDregiontext) / sizeof(DVDregiontext[0])) {
         return "Unknown";
     }
     return DVDregiontext[dvdRegion];

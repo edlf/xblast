@@ -37,20 +37,20 @@
 #define KBD_EVENT_LIFETIME_MS 500
 
 struct usb_kbd_info {
-    struct urb   *urb;
-    unsigned char keys[KBD_NUM_KEYS]; /* Keys held in the previous report */
-    unsigned char buffer[KBD_BUFFER_LENGTH];
+    struct urb *urb;
+    uint8_t     keys[KBD_NUM_KEYS]; /* Keys held in the previous report */
+    uint8_t     buffer[KBD_BUFFER_LENGTH];
 };
 
 /* Last key pressed, 0 when there is none */
-static volatile unsigned char pending_key;
-static volatile unsigned int  pending_key_time;
-static volatile bool          pending_key_shift;
+static volatile uint8_t  pending_key;
+static volatile uint32_t pending_key_time;
+static volatile bool     pending_key_shift;
 
 /* Keys down in the last report received */
-static volatile unsigned char held_keys[KBD_NUM_KEYS];
+static volatile uint8_t  held_keys[KBD_NUM_KEYS];
 
-unsigned char                 UsbKeyBoardPeekKey(void) {
+uint8_t                  UsbKeyBoardPeekKey(void) {
     if (pending_key && getElapsedTimeSince(pending_key_time) > KBD_EVENT_LIFETIME_MS) {
         pending_key = 0;
     }
@@ -62,7 +62,7 @@ void UsbKeyBoardConsumeKey(void) {
     pending_key = 0;
 }
 
-static char usb_kbd_get_character(unsigned char key, bool shift) {
+static char usb_kbd_get_character(uint8_t key, bool shift) {
     /* From 1 to /. The # and ~ key next to Enter is only on non-US keyboards, where it's the same as the \ one. */
     static const char normal[]  = "1234567890\n\x1b\b\0 -=[]\\\\;'`,./";
     static const char shifted[] = "!@#$%^&*()\n\x1b\b\0 _+{}||:\"~<>?";
@@ -89,7 +89,7 @@ char UsbKeyBoardGetCharacter(void) {
     return character;
 }
 
-bool UsbKeyBoardIsKeyHeld(unsigned char key) {
+bool UsbKeyBoardIsKeyHeld(uint8_t key) {
     for (int i = 0; i < KBD_NUM_KEYS; i++) {
         if (key && held_keys[i] == key) {
             return true;
@@ -99,14 +99,14 @@ bool UsbKeyBoardIsKeyHeld(unsigned char key) {
     return false;
 }
 
-static void usb_kbd_set_held_keys(const unsigned char *keys) {
+static void usb_kbd_set_held_keys(const uint8_t *keys) {
     for (int i = 0; i < KBD_NUM_KEYS; i++) {
         held_keys[i] = keys ? keys[i] : 0;
     }
 }
 
 static void usb_kbd_process_report(struct usb_kbd_info *kbd, int length) {
-    unsigned char keys[KBD_NUM_KEYS] = {0};
+    uint8_t keys[KBD_NUM_KEYS] = {0};
 
     if (length <= KBD_FIRST_KEY) {
         return;
@@ -163,7 +163,7 @@ static void usb_kbd_irq(struct urb *urb) {
     usb_submit_int_urb(urb);
 }
 
-static int usb_kbd_set_request(struct usb_device *udev, unsigned char request, unsigned short value, int ifnum) {
+static int usb_kbd_set_request(struct usb_device *udev, uint8_t request, uint16_t value, int ifnum) {
     return usb_control_msg(udev, usb_sndctrlpipe(udev, 0), request,
                            USB_TYPE_CLASS | USB_RECIP_INTERFACE, value, ifnum, NULL, 0, 1000);
 }
@@ -173,7 +173,7 @@ static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id 
     struct usb_host_interface      *setting = intf->altsetting;
     struct usb_endpoint_descriptor *ep_irq_in;
     struct usb_kbd_info            *usbk;
-    unsigned int                    pipe;
+    uint32_t                        pipe;
     int                             length;
 
     ep_irq_in = usb_find_int_endpoint(setting, USB_DIR_IN);

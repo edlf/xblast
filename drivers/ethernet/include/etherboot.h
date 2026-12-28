@@ -11,7 +11,7 @@
 #define dprintf(x)
 #endif
 
-extern void udelay(unsigned int usecs);
+extern void udelay(uint32_t usecs);
 extern int  find_card(void);
 
 #define printf printk

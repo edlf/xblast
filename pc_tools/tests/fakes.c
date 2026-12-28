@@ -21,23 +21,23 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 
-int           vsprintf(char *buf, const char *fmt, va_list args);
+int         vsprintf(char *buf, const char *fmt, va_list args);
 
-FakeXbox      xbox;
-char          screen[16384];
-char          menusShown[16384];
-unsigned char lastScript[65536];
-unsigned int  lastScriptSize;
-unsigned int  lastFlashedSize;
-const char   *typedText;
-char          editedText[64];
+FakeXbox    xbox;
+char        screen[16384];
+char        menusShown[16384];
+uint8_t     lastScript[65536];
+uint32_t    lastScriptSize;
+uint32_t    lastFlashedSize;
+const char *typedText;
+char        editedText[64];
 void (*onMenu)(TEXTMENU *menu);
 
 static char        selectPath[200];
 static const char *nextSelect;
 static bool        selectFailed;
 
-void               resetXbox(unsigned short modchip, bool isXBE) {
+void               resetXbox(uint16_t modchip, bool isXBE) {
     memset(&xbox, 0, sizeof(xbox));
     xbox.revision     = XboxMotherboardRevision_1_1;
     xbox.canSplitTSOP = true;
@@ -89,8 +89,8 @@ bool contains(const char *text, const char *what) {
     return strstr(text, what) != NULL;
 }
 
-static void append(char *text, unsigned int size, const char *added) {
-    const unsigned int length = strlen(text);
+static void append(char *text, uint32_t size, const char *added) {
+    const uint32_t length = strlen(text);
 
     if (length + strlen(added) < size) {
         strcpy(&text[length], added);
@@ -114,7 +114,7 @@ bool endSelect(void) {
 }
 
 static bool isNextSelect(const char *caption) {
-    const unsigned int length = strlen(caption);
+    const uint32_t length = strlen(caption);
 
     return strncmp(nextSelect, caption, length) == 0 && (nextSelect[length] == '|' || nextSelect[length] == '\0');
 }
@@ -151,10 +151,10 @@ void __wrap_TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
 
 // Screen and controller
 
-volatile unsigned int VIDEO_ATTR;
-JPEG                  jpegBackdrop;
+volatile uint32_t VIDEO_ATTR;
+JPEG              jpegBackdrop;
 
-int                   __wrap_printk(const char *format, ...) {
+int               __wrap_printk(const char *format, ...) {
     char    text[1024];
     va_list args;
 
@@ -171,7 +171,7 @@ bool ConfirmDialog(char *title, bool critical) {
     return isDialogRefused; // False is confirmed
 }
 
-bool OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line, unsigned char kbType) {
+bool OnScreenKeyboard(char *string, uint8_t maxLength, uint8_t line, uint8_t kbType) {
     CHECK(strlen(string) <= maxLength && maxLength <= KEYBOARD_MAX_LENGTH);
     strcpy(editedText, string);
     if (typedText == NULL) {
@@ -184,15 +184,15 @@ bool OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
 
 struct xpad_data XPAD_current;
 
-int              risefall_xpad_STATE(unsigned char state) {
+int              risefall_xpad_STATE(uint8_t state) {
     return 0;
 }
 
-int risefall_xpad_BUTTON(unsigned char button) {
+int risefall_xpad_BUTTON(uint8_t button) {
     return 1;
 }
 
-unsigned char cromwellLoop(void) {
+uint8_t cromwellLoop(void) {
     return 1;
 }
 
@@ -203,7 +203,7 @@ void printTextSPI(const char *functionName, char *buffer, ...) {
 void BootVideoClearScreen(JPEG *backdrop, int start, int end) {
 }
 
-unsigned int BootVideoGetStringTotalWidth(const char *text) {
+uint32_t BootVideoGetStringTotalWidth(const char *text) {
     return strlen(text) * 8;
 }
 
@@ -225,10 +225,10 @@ void cromwellError(void) {
 void busyLED(void) {
 }
 
-void DisplayProgressBar(int current, int max, unsigned long color) {
+void DisplayProgressBar(int current, int max, uint32_t color) {
 }
 
-void initialSetLED(unsigned char color) {
+void initialSetLED(uint8_t color) {
 }
 
 void assertInitLCD(void) {
@@ -242,7 +242,7 @@ int            BootIdeReadSector(const int drive, void *buffer, const uint64_t s
     return xbox.diskFails || hostReadDisk(sector * 512 + offset, buffer, size) == false;
 }
 
-int BootIdeWriteMultiple(const int drive, const void *buffer, const uint64_t sector, unsigned short count, unsigned char retry) {
+int BootIdeWriteMultiple(const int drive, const void *buffer, const uint64_t sector, uint16_t count, uint8_t retry) {
     CHECK(sector + count <= tsaHarddiskInfo[drive].m_dwCountSectorsTotal);
     if (xbox.writesLeft == 0) {
         return 1;
@@ -253,7 +253,7 @@ int BootIdeWriteMultiple(const int drive, const void *buffer, const uint64_t sec
     return xbox.diskFails || hostWriteDisk(sector * 512, buffer, count * 512) == false;
 }
 
-int BootIdeWriteSector(const int drive, const void *buffer, const uint64_t sector, unsigned char retry) {
+int BootIdeWriteSector(const int drive, const void *buffer, const uint64_t sector, uint8_t retry) {
     return BootIdeWriteMultiple(drive, buffer, sector, 1, retry);
 }
 
@@ -263,13 +263,13 @@ int BootIdeFlushCache(const int drive) {
 
 // The rest of the hardware
 
-unsigned int            cromwell_config;
+uint32_t                cromwell_config;
 bool                    isDialogRefused;
-unsigned int            video_encoder = ENCODER_CONEXANT;
+uint32_t                video_encoder = ENCODER_CONEXANT;
 FlashBank               currentFlashBank;
 bool                    TSOPRecoveryMode;
 _GenPurposeIOs          GenPurposeIOs;
-unsigned char           A19controlModBoot;
+uint8_t                 A19controlModBoot;
 
 XboxMotherboardRevision __wrap_getMotherboardRevision(void) {
     return xbox.revision;
@@ -279,11 +279,11 @@ bool __wrap_isTSOPSplitCapable(void) {
     return isPureXBlast() && xbox.canSplitTSOP;
 }
 
-unsigned char I2CGetFanSpeed(void) {
+uint8_t I2CGetFanSpeed(void) {
     return xbox.fanSpeed;
 }
 
-void I2CSetFanSpeed(unsigned char speed) {
+void I2CSetFanSpeed(uint8_t speed) {
     xbox.fanSpeed = speed;
 }
 
@@ -293,12 +293,12 @@ void selectFlashBank(FlashBank bank) {
 
 // Where files end up
 
-void __wrap_runScript(unsigned char *file, unsigned int size, int paramCount, int *params) {
+void __wrap_runScript(uint8_t *file, uint32_t size, int paramCount, int *params) {
     CHECK(size <= sizeof(lastScript));
     memcpy(lastScript, file, size);
     lastScriptSize = size;
 }
 
-void __wrap_FlashFileFromBuffer(unsigned char *buffer, unsigned int size, bool askConfirm) {
+void __wrap_FlashFileFromBuffer(uint8_t *buffer, uint32_t size, bool askConfirm) {
     lastFlashedSize = size;
 }

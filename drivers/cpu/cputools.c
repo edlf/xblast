@@ -3,7 +3,7 @@
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
 
-extern void cpuid(int op, unsigned int *eax, unsigned int *ebx, unsigned int *ecx, unsigned int *edx) {
+extern void cpuid(int op, uint32_t *eax, uint32_t *ebx, uint32_t *ecx, uint32_t *edx) {
     __asm__("pushl %%ebx\n\t"
             "cpuid\n\t"
             "movl    %%ebx, %%esi\n\t"
@@ -17,7 +17,7 @@ extern void cpuid(int op, unsigned int *eax, unsigned int *ebx, unsigned int *ec
 }
 
 extern void intel_interrupts_on() {
-    unsigned long low, high;
+    uint32_t low, high;
 
     /* this is so interrupts work. This is very limited scope --
      * linux will do better later, we hope ...
@@ -28,7 +28,7 @@ extern void intel_interrupts_on() {
 }
 
 extern void cache_disable(void) {
-    unsigned int tmp;
+    uint32_t tmp;
 
     /* Disable cache */
 
@@ -42,7 +42,7 @@ extern void cache_disable(void) {
 }
 
 extern void cache_enable(void) {
-    unsigned int tmp;
+    uint32_t tmp;
 
     asm volatile("movl  %%cr0, %0\n\t"
                  "andl  $0x9fffffff, %0\n\t"
@@ -53,16 +53,16 @@ extern void cache_enable(void) {
 
 // Thanks to anyone involved in XBMC for CPU freq code!
 static double RDTSC(void) {
-    unsigned long a, d;
+    uint32_t a, d;
 
     rdtsc(a, d);
-    return (((unsigned long long)a) | (((unsigned long long)d) << 32));
+    return (((uint64_t)a) | (((uint64_t)d) << 32));
 }
 
-extern unsigned long getCPUFreq(void) {
-    double        Tcpu_fsb, Tcpu_result, Fcpu;
-    unsigned int  Twin_fsb, Twin_result;
-    unsigned long finalResult;
+extern uint32_t getCPUFreq(void) {
+    double   Tcpu_fsb, Tcpu_result, Fcpu;
+    uint32_t Twin_fsb, Twin_result;
+    uint32_t finalResult;
 
     Tcpu_fsb = RDTSC();
     Twin_fsb = IoInputDword(0x8008);

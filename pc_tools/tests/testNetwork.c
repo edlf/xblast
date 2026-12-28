@@ -4,21 +4,21 @@
 #include "tests.h"
 #include <stdbool.h>
 
-static unsigned int  readRegister(unsigned int address);
-static void          writeRegister(unsigned int value, unsigned int address);
-static void          fakeDelay(unsigned int us);
-static unsigned long fakeTicks(void);
-static int           fakeFindCard(void);
+static uint32_t readRegister(uint32_t address);
+static void     writeRegister(uint32_t value, uint32_t address);
+static void     fakeDelay(uint32_t us);
+static uint32_t fakeTicks(void);
+static int      fakeFindCard(void);
 
 // The driver, that talks to the card below
 #undef readl
 #undef writel
-#define readl(address)         readRegister((unsigned int)(address))
-#define writel(value, address) writeRegister(value, (unsigned int)(address))
+#define readl(address)         readRegister((uint32_t)(address))
+#define writel(value, address) writeRegister(value, (uint32_t)(address))
 #define udelay                 fakeDelay
 #define currticks              fakeTicks
 #define find_card              fakeFindCard
-const unsigned long virt_offset = 0;
+const uint32_t virt_offset = 0;
 #include "drivers/ethernet/forcedeth.c"
 #include "drivers/ethernet/nic.c"
 
@@ -26,18 +26,18 @@ const unsigned long virt_offset = 0;
 #define FRAME_SIZE    100
 #define SEND_DELAY_US 50 // For each packet
 
-static const unsigned char mac[6] = {0x00, 0x50, 0xF2, 0x12, 0x34, 0x57}; // Would be refused if it was read backwards
+static const uint8_t mac[6] = {0x00, 0x50, 0xF2, 0x12, 0x34, 0x57}; // Would be refused if it was read backwards
 
 static struct {
-    unsigned int registers[0x400 / 4];
-    bool         exists;
-    bool         hasLink;
-    unsigned int time; // In microseconds
-    unsigned int sendTime;
-    int          probeCount;
-    int          rxIndex, txIndex;
-    int          sentCount;
-    char         lastSent[FRAME_SIZE];
+    uint32_t registers[0x400 / 4];
+    bool     exists;
+    bool     hasLink;
+    uint32_t time; // In microseconds
+    uint32_t sendTime;
+    int      probeCount;
+    int      rxIndex, txIndex;
+    int      sentCount;
+    char     lastSent[FRAME_SIZE];
 } card;
 
 #define REGISTER(offset) card.registers[(offset) / 4]
@@ -56,7 +56,7 @@ static void sendPackets(void) {
 }
 
 // Returns false if the card didn't write it to the RAM
-static bool receivePacket(unsigned char content) {
+static bool receivePacket(uint8_t content) {
     struct ring_desc *ring = (struct ring_desc *)REGISTER(NvRegRxRingPhysAddr);
 
     if (ring == NULL || (REGISTER(NvRegReceiverControl) & NVREG_RCVCTL_START) == 0 || (ring[card.rxIndex].Flags & NV_RX_AVAIL) == 0) {
@@ -69,12 +69,12 @@ static bool receivePacket(unsigned char content) {
     return true;
 }
 
-static unsigned int readRegister(unsigned int address) {
+static uint32_t readRegister(uint32_t address) {
     return REGISTER(address - 0xFEF00000);
 }
 
-static void writeRegister(unsigned int value, unsigned int address) {
-    const unsigned int offset = address - 0xFEF00000;
+static void writeRegister(uint32_t value, uint32_t address) {
+    const uint32_t offset = address - 0xFEF00000;
 
     switch (offset) {
     case NvRegTxRxControl:
@@ -112,12 +112,12 @@ static void writeRegister(unsigned int value, unsigned int address) {
     REGISTER(offset) = value;
 }
 
-static void fakeDelay(unsigned int us) {
+static void fakeDelay(uint32_t us) {
     card.time += us;
     sendPackets();
 }
 
-static unsigned long fakeTicks(void) {
+static uint32_t fakeTicks(void) {
     return card.time / 100 * 358;
 }
 
@@ -129,7 +129,7 @@ static int fakeFindCard(void) {
 // The MAC address is backwards in the registers, like BootResetAction() writes it. The driver corrects it.
 static void setMac(void) {
     for (int i = 0; i < 6; i++) {
-        ((unsigned char *)&REGISTER(NvRegMacAddrA))[i] = mac[5 - i];
+        ((uint8_t *)&REGISTER(NvRegMacAddrA))[i] = mac[5 - i];
     }
 }
 
@@ -153,11 +153,11 @@ static void sendPacket(char content) {
     eth_transmit("\xFF\xFF\xFF\xFF\xFF\xFF", 0x800, sizeof(data), data);
 }
 
-static bool canReceive(unsigned char content) {
+static bool canReceive(uint8_t content) {
     char buffer[ETH_FRAME_LEN];
     int  length = 0;
 
-    return receivePacket(content) && eth_poll_into(buffer, &length) && length == FRAME_SIZE && (unsigned char)buffer[50] == content;
+    return receivePacket(content) && eth_poll_into(buffer, &length) && length == FRAME_SIZE && (uint8_t)buffer[50] == content;
 }
 
 static void testSessions(void) {
@@ -182,9 +182,9 @@ static void testSessions(void) {
 }
 
 static void testStopped(void) {
-    static unsigned char oldBuffers[sizeof(rxb)];
-    char                 buffer[ETH_FRAME_LEN];
-    int                  length;
+    static uint8_t oldBuffers[sizeof(rxb)];
+    char           buffer[ETH_FRAME_LEN];
+    int            length;
 
     startTest("Network: a stopped card leaves the RAM alone");
     start();
@@ -209,7 +209,7 @@ static void testStopped(void) {
 }
 
 static void testNoLink(void) {
-    unsigned int startTime;
+    uint32_t startTime;
 
     startTest("Network: no cable or no card");
     start();

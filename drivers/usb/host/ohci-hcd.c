@@ -49,11 +49,11 @@ void ohci_disable(void) {
  * queue up an urb for anything except the root hub
  */
 int ohci_urb_enqueue(struct urb *urb) {
-    struct ed   *ed;
-    urb_priv_t  *urb_priv;
-    unsigned int pipe = urb->pipe;
-    int          i, size = 0;
-    int          retval = 0;
+    struct ed  *ed;
+    urb_priv_t *urb_priv;
+    uint32_t    pipe = urb->pipe;
+    int         i, size = 0;
+    int         retval = 0;
 
 
     /* every endpoint has a ed, locate and maybe (re)initialize it */
@@ -225,9 +225,9 @@ rescan:
 /* reset the HC and BUS */
 
 static int hc_reset(void) {
-    unsigned int temp;
-    unsigned int ints;
-    unsigned int control;
+    uint32_t temp;
+    uint32_t ints;
+    uint32_t control;
 
     /* Disable HC interrupts */
     writel(OHCI_INTR_MIE, &OHCI_REGS->intrdisable);
@@ -289,7 +289,7 @@ static int hc_reset(void) {
  * connect the virtual root hub
  */
 static int hc_start(void) {
-    unsigned int       mask, tmp;
+    uint32_t           mask, tmp;
     struct usb_device *udev;
 
     ohci.disabled = 1;
@@ -379,7 +379,7 @@ void ohci_irq(void) {
         ints = OHCI_INTR_WDH;
 
         /* the controller doesn't answer */
-    } else if ((ints = readl(&OHCI_REGS->intrstatus)) == ~(unsigned int)0) {
+    } else if ((ints = readl(&OHCI_REGS->intrstatus)) == ~(uint32_t)0) {
         ohci_disable();
         ohci_dbg("device removed!\n");
         return;

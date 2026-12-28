@@ -90,7 +90,7 @@ void populateSettingsStructWithDefault(_LPCmodSettings *inout) {
     inout->LCDsettings.customTextBoot      = 0;
     inout->LCDsettings.displayBIOSNameBoot = 0;
 
-    for (unsigned char i = 0; i < (HDD4780_DEFAULT_LINELGTH + 1); i++) {
+    for (uint8_t i = 0; i < (HDD4780_DEFAULT_LINELGTH + 1); i++) {
         inout->OSsettings.biosName512Bank[i]        = 0;
         inout->OSsettings.biosName256Bank[i]        = 0;
         inout->OSsettings.biosNameTSOPFullSplit0[i] = 0;
@@ -105,7 +105,7 @@ void populateSettingsStructWithDefault(_LPCmodSettings *inout) {
     inout->flashScript.scriptSize = 0;
 }
 
-static bool isBankOfThisModchip(unsigned char bank) {
+static bool isBankOfThisModchip(uint8_t bank) {
     if (isXenium()) {
         return bank == BNKOS || bank == BNKFULLTSOP || (getXeniumBank(bank) != NULL && Xenium_isUsedByOS(bank) == false);
     }
@@ -121,7 +121,7 @@ void validateBankSettings(_LPCmodSettings *settings) {
     }
 }
 
-const char *LPCMod_LCDBankString(unsigned char bankID) {
+const char *LPCMod_LCDBankString(uint8_t bankID) {
     const char *name;
 
     switch (bankID) {
@@ -146,7 +146,7 @@ const char *LPCMod_LCDBankString(unsigned char bankID) {
     return (name[0] != '\0') ? name : getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, bankID);
 }
 
-const char *getSpecialSettingString(unsigned char SpecialSettingindex, unsigned char value) {
+const char *getSpecialSettingString(uint8_t SpecialSettingindex, uint8_t value) {
     switch (SpecialSettingindex) {
     case SpecialSettingsPtrArrayIndexName_ActiveBank:
     case SpecialSettingsPtrArrayIndexName_AltBank:
@@ -198,7 +198,7 @@ const char *getSpecialSettingString(unsigned char SpecialSettingindex, unsigned 
 // Without a modchip there is no saved fan speed, and the SMC can change the speed by itself at any time.
 // Until the user picks one, use the current speed as the original value too, so it doesn't count as a change.
 void followSMCFanSpeed(void) {
-    unsigned char fanSpeed;
+    uint8_t fanSpeed;
 
     if (isXBE() == false || isXBlastOnLPC()) {
         return; // The saved speed is used

@@ -38,12 +38,12 @@
 
 #define BUFFER_LENGTH 8
 
-unsigned short current_remote_key;
-unsigned char  remotekeyIsRepeat;
+uint16_t current_remote_key;
+uint8_t  remotekeyIsRepeat;
 
 struct xremote_info {
-    struct urb   *urb;
-    unsigned char irpkt[BUFFER_LENGTH];
+    struct urb *urb;
+    uint8_t     irpkt[BUFFER_LENGTH];
 };
 
 /*  USB callback completion handler

@@ -41,11 +41,11 @@ static bool isScanned;
 
 #ifdef DEV_FEATURES
 // What the last check read, to compare with what is read later
-static unsigned char scanRegister;
-static unsigned char scanStart[BLOCK_COUNT * 4]; // First bytes of each block
+static uint8_t scanRegister;
+static uint8_t scanStart[BLOCK_COUNT * 4]; // First bytes of each block
 #endif
 
-static int findBank(unsigned int start, unsigned int size) {
+static int findBank(uint32_t start, uint32_t size) {
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
         if (xeniumBanks[i].start == start && xeniumBanks[i].size == size) {
             return i;
@@ -71,11 +71,11 @@ static void addToList(int bank, const char *name) {
 #define PROMETHEOS_HEADER_SIZE 8
 
 typedef struct {
-    unsigned char firstMinor; // Of version 1.x
-    unsigned char entryCount;
-    unsigned char entrySize;
-    unsigned char slotsOffset; // Number of blocks the BIOS uses. 0: no BIOS starts in this block.
-    unsigned char nameOffset;
+    uint8_t firstMinor; // Of version 1.x
+    uint8_t entryCount;
+    uint8_t entrySize;
+    uint8_t slotsOffset; // Number of blocks the BIOS uses. 0: no BIOS starts in this block.
+    uint8_t nameOffset;
 } PrometheOSFormat;
 
 // Newest first. The checksum of the versions before these can't be verified.
@@ -84,21 +84,21 @@ static const PrometheOSFormat prometheOSFormats[] = {
     {2,  4, 44, 1, 2},
 };
 
-static unsigned char readPrometheOS(unsigned int offset) {
+static uint8_t readPrometheOS(uint32_t offset) {
     return FlashLowLevel_ReadByte(PROMETHEOS_OFFSET + offset);
 }
 
 static bool isPrometheOSValid(const PrometheOSFormat *format) {
-    const unsigned int minSize  = PROMETHEOS_HEADER_SIZE + format->entryCount * format->entrySize;
-    unsigned int       checksum = 0;
-    unsigned int       state    = 0xFFFFFFFF;
+    const uint32_t minSize  = PROMETHEOS_HEADER_SIZE + format->entryCount * format->entrySize;
+    uint32_t       checksum = 0;
+    uint32_t       state    = 0xFFFFFFFF;
 
     for (int i = 3; i >= 0; i--) {
         checksum = (checksum << 8) | readPrometheOS(i);
     }
 
     // The total size isn't saved, and depends on the version.
-    for (unsigned int i = 4; i < PROMETHEOS_MAX_SIZE; i++) {
+    for (uint32_t i = 4; i < PROMETHEOS_MAX_SIZE; i++) {
         state = crc32update(state, readPrometheOS(i));
         if (i + 1 >= minSize && ~state == checksum) {
             return true;
@@ -121,8 +121,8 @@ static bool readPrometheOSList(void) {
     }
 
     for (int block = 0; block < BLOCK_COUNT; block++) {
-        const unsigned int entry = PROMETHEOS_HEADER_SIZE + block * format->entrySize;
-        const int          bank  = findBank(block * BLOCK_SIZE, readPrometheOS(entry + format->slotsOffset) * BLOCK_SIZE);
+        const uint32_t entry = PROMETHEOS_HEADER_SIZE + block * format->entrySize;
+        const int      bank  = findBank(block * BLOCK_SIZE, readPrometheOS(entry + format->slotsOffset) * BLOCK_SIZE);
 
         if (bank >= 0) {
             for (int i = 0; i < NAME_SIZE; i++) {
@@ -149,16 +149,16 @@ typedef struct {
     char name[NAME_SIZE + 1];
 } XeniumOSItem;
 
-static unsigned char readXeniumOS(unsigned int offset) {
+static uint8_t readXeniumOS(uint32_t offset) {
     return FlashLowLevel_ReadByte(XENIUMOS_OFFSET + offset);
 }
 
 // Size of the text, 0 if it's not valid
-static unsigned int getXeniumOSSize(void) {
-    unsigned int  size = 0;
-    unsigned char hash[16], byte;
-    char          hexHash[33];
-    MD5_CTX       context;
+static uint32_t getXeniumOSSize(void) {
+    uint32_t size = 0;
+    uint8_t  hash[16], byte;
+    char     hexHash[33];
+    MD5_CTX  context;
 
     for (int i = 3; i >= 0; i--) {
         size = (size << 8) | readXeniumOS(i);
@@ -168,7 +168,7 @@ static unsigned int getXeniumOSSize(void) {
     }
 
     MD5Init(&context);
-    for (unsigned int i = 0; i < size; i++) {
+    for (uint32_t i = 0; i < size; i++) {
         byte = readXeniumOS(XENIUMOS_HEADER_SIZE + i);
         MD5Update(&context, &byte, 1);
     }
@@ -188,7 +188,7 @@ static unsigned int getXeniumOSSize(void) {
 static void readXeniumOSLine(const char *line, XeniumOSItem *items) {
     const char *prefix = "VirtualBank";
     char       *field, *value;
-    long        index;
+    int32_t     index;
 
     if (strncmp(line, prefix, strlen(prefix)) != 0) {
         return;
@@ -210,13 +210,13 @@ static void readXeniumOSLine(const char *line, XeniumOSItem *items) {
 }
 
 static void readXeniumOSList(void) {
-    const unsigned int size = getXeniumOSSize();
-    XeniumOSItem       items[XENIUMOS_ITEM_COUNT];
-    char               line[64]; // Longer ones are cut, only the end of the name can be in there
-    unsigned int       length = 0;
+    const uint32_t size = getXeniumOSSize();
+    XeniumOSItem   items[XENIUMOS_ITEM_COUNT];
+    char           line[64]; // Longer ones are cut, only the end of the name can be in there
+    uint32_t       length = 0;
 
     memset(items, 0, sizeof(items));
-    for (unsigned int i = 0; i < size; i++) {
+    for (uint32_t i = 0; i < size; i++) {
         const char c = readXeniumOS(XENIUMOS_HEADER_SIZE + i);
 
         if (c == '\n') {
@@ -239,12 +239,12 @@ static void readXeniumOSList(void) {
 }
 
 // The 1MB bank has to be selected for the functions below
-static unsigned char readBlock(int block, unsigned int offset) {
+static uint8_t readBlock(int block, uint32_t offset) {
     return FlashLowLevel_ReadByte(block * BLOCK_SIZE + offset);
 }
 
 static bool isBlockEmpty(int block) {
-    for (unsigned int i = 0; i < BLOCK_SIZE; i += (i < 256 || i >= BLOCK_SIZE - 1024) ? 1 : 64) {
+    for (uint32_t i = 0; i < BLOCK_SIZE; i += (i < 256 || i >= BLOCK_SIZE - 1024) ? 1 : 64) {
         if (readBlock(block, i) != 0xFF) {
             return false;
         }
@@ -261,7 +261,7 @@ static bool isBIOSStart(int block) {
 
     // Then it runs X-codes, always from 0x80. 1 byte for the opcode, and two 32 bit values.
     for (int i = 0; i < 4; i++) {
-        const unsigned char opcode = readBlock(block, 0x80 + i * 9);
+        const uint8_t opcode = readBlock(block, 0x80 + i * 9);
 
         if ((opcode < 0x02 || opcode > 0x09) && (opcode < 0x10 || opcode > 0x12) && opcode != 0xEE) {
             return false;
@@ -274,7 +274,7 @@ static bool compareBlocks(int first, int second) {
     if (blocks[first].isEmpty || blocks[second].isEmpty) {
         return false;
     }
-    for (unsigned int i = 0; i < BLOCK_SIZE; i++) {
+    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
         if (readBlock(first, i) != readBlock(second, i)) {
             return false;
         }
@@ -461,10 +461,10 @@ const char *XeniumBanks_getName(FlashBank bank) {
 
 #ifdef DEV_FEATURES
 // Of what isn't empty in the selected bank
-static void printContent(const char *view, unsigned int start) {
-    unsigned int count = 0, first = 0;
+static void printContent(const char *view, uint32_t start) {
+    uint32_t count = 0, first = 0;
 
-    for (unsigned int i = 0; i < BLOCK_SIZE; i++) {
+    for (uint32_t i = 0; i < BLOCK_SIZE; i++) {
         if (FlashLowLevel_ReadByte(start + i) != 0xFF) {
             if (count == 0) {
                 first = i;

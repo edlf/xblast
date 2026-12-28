@@ -18,8 +18,8 @@
 #include <stdlib.h>
 
 typedef struct {
-    unsigned char reg;
-    unsigned int  value;
+    uint8_t  reg;
+    uint32_t value;
 } xcal_reg_value;
 
 /* Differences to HDTV_XCal_Vals_480p, which is for a 640 pixels wide picture.
@@ -77,8 +77,8 @@ static const xcal_reg_value xcal_720p[] = {
     {0x80, 0x0000000B},
 };
 
-static void xcalibur_patch(unsigned int *regs, const xcal_reg_value *patch, unsigned int count) {
-    unsigned int i;
+static void xcalibur_patch(uint32_t *regs, const xcal_reg_value *patch, uint32_t count) {
+    uint32_t i;
     for (i = 0; i < count; i++) {
         regs[patch[i].reg] = __builtin_bswap32(patch[i].value); // Tables are stored byte swapped
     }

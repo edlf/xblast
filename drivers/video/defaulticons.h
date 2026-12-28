@@ -4,12 +4,14 @@
 #ifndef _DEFAULTICONS_H_
 #define _DEFAULTICONS_H_
 
+#include <stdint.h>
+
 #define DEFAULT_ICON_COUNT 7
 #define DEFAULT_ICON_SIZE  32
 
 static const struct {
-    char          symbol;
-    unsigned char red, green, blue;
+    char    symbol;
+    uint8_t red, green, blue;
 } defaultIconColors[] = {
     {'.', 0xff, 0x00, 0xff}, // Transparent, magenta is what BootVideoJpegBlitBlend skips
     {'B', 0x78, 0xb4, 0xeb}, // Arrows, highlighted menu row

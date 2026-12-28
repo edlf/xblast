@@ -140,7 +140,7 @@ extern void BootResetAction(void) {
     FATXPartition *partition;
     FATXFILEINFO   fileinfo;
 
-    unsigned char  EjectButtonPressed = 0;
+    uint8_t        EjectButtonPressed = 0;
 
 #ifdef SPITRACE
     // Required to populate GenPurposeIOs before toggling GPIOs.
@@ -250,7 +250,7 @@ extern void BootResetAction(void) {
 
     if (isPureXBlast() && isXBlastOnTSOP()) {
         // LPCmodSettings.OSsettings.TSOPcontrol = (ReadFromIO(XODUS_CONTROL) & 0x20) >> 5;     //A19ctrl maps to bit5
-        LPCmodSettings.OSsettings.TSOPcontrol              = (unsigned char)GenPurposeIOs.A19BufEn;
+        LPCmodSettings.OSsettings.TSOPcontrol              = (uint8_t)GenPurposeIOs.A19BufEn;
         LPCmodSettingsOrigFromFlash.OSsettings.TSOPcontrol = LPCmodSettings.OSsettings.TSOPcontrol; // Not a user change
         debugSPIPrint(DEBUG_BOOT_LOG, "Buffer enable for A19 control : %sabled.\n", GenPurposeIOs.A19BufEn ? "En" : "Dis");
     }
@@ -360,8 +360,8 @@ extern void BootResetAction(void) {
 
     // set Ethernet MAC address from EEPROM
     {
-        volatile unsigned char *pb = (unsigned char *)0xfef000a8; // Ethernet MMIO base + MAC register offset (<--thanks to Anders Gustafsson)
-        int                     n;
+        volatile uint8_t *pb = (uint8_t *)0xfef000a8; // Ethernet MMIO base + MAC register offset (<--thanks to Anders Gustafsson)
+        int               n;
         for (n = 5; n >= 0; n--) {
             *pb++ = eeprom.MACAddress[n];
         } // send it in backwards, its reversed by the driver

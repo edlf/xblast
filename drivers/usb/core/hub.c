@@ -141,7 +141,7 @@ static void hub_power_on(struct usb_hub *hub) {
 }
 
 static int hub_hub_status(struct usb_hub *hub,
-                          unsigned short *status, unsigned short *change) {
+                          uint16_t *status, uint16_t *change) {
     struct usb_device *dev = interface_to_usbdev(hub->intf);
     int                ret;
 
@@ -160,8 +160,8 @@ static int hub_hub_status(struct usb_hub *hub,
 
 static int hub_configure(struct usb_hub *hub, struct usb_endpoint_descriptor *endpoint) {
     struct usb_device *dev = interface_to_usbdev(hub->intf);
-    unsigned short     hubstatus, hubchange;
-    unsigned int       pipe;
+    uint16_t           hubstatus, hubchange;
+    uint32_t           pipe;
     int                maxp, ret;
     char              *message;
 
@@ -448,7 +448,7 @@ static void hub_start_disconnect(struct usb_device *dev) {
 }
 
 static int hub_port_status(struct usb_device *dev, int port,
-                           unsigned short *status, unsigned short *change) {
+                           uint16_t *status, uint16_t *change) {
     struct usb_hub *hub = usb_get_intfdata(dev->actconfig->interface);
     int             ret;
 
@@ -473,10 +473,10 @@ static int hub_port_status(struct usb_device *dev, int port,
 
 /* return: -1 on error, 0 on success, 1 on disconnect.  */
 static int hub_port_wait_reset(struct usb_device *hub, int port,
-                               struct usb_device *dev, unsigned int delay) {
-    int            delay_time, ret;
-    unsigned short portstatus;
-    unsigned short portchange;
+                               struct usb_device *dev, uint32_t delay) {
+    int      delay_time, ret;
+    uint16_t portstatus;
+    uint16_t portchange;
 
     for (delay_time = 0;
          delay_time < HUB_RESET_TIMEOUT;
@@ -520,7 +520,7 @@ static int hub_port_wait_reset(struct usb_device *hub, int port,
 
 /* return: -1 on error, 0 on success, 1 on disconnect.  */
 static int hub_port_reset(struct usb_device *hub, int port,
-                          struct usb_device *dev, unsigned int delay) {
+                          struct usb_device *dev, uint32_t delay) {
     int i, status;
 
     /* Reset the port */
@@ -577,10 +577,10 @@ static int hub_port_disable(struct usb_device *hub, int port) {
 
 /* return: -1 on error, 0 on success, 1 on disconnect.  */
 static int hub_port_debounce(struct usb_device *hub, int port) {
-    int            ret;
-    int            delay_time, stable_count;
-    unsigned short portchange, portstatus;
-    unsigned       connection;
+    int      ret;
+    int      delay_time, stable_count;
+    uint16_t portchange, portstatus;
+    uint32_t connection;
 
     connection   = 0;
     stable_count = 0;
@@ -612,10 +612,10 @@ static int hub_port_debounce(struct usb_device *hub, int port) {
 }
 
 static void hub_port_connect_change(struct usb_hub *hubstate, int port,
-                                    unsigned short portstatus, unsigned short portchange) {
+                                    uint16_t portstatus, uint16_t portchange) {
     struct usb_device *hub = interface_to_usbdev(hubstate->intf);
     struct usb_device *dev;
-    unsigned int       delay = HUB_SHORT_RESET_TIME;
+    uint32_t           delay = HUB_SHORT_RESET_TIME;
     int                i;
 
     usbprintk("port %d, status %x, change %x, %s\n", port + 1, portstatus, portchange, portspeed(portstatus));
@@ -712,10 +712,10 @@ void usb_hub_events(void) {
     struct list_head  *tmp;
     struct usb_device *dev;
     struct usb_hub    *hub;
-    unsigned short     hubstatus;
-    unsigned short     hubchange;
-    unsigned short     portstatus;
-    unsigned short     portchange;
+    uint16_t           hubstatus;
+    uint16_t           hubchange;
+    uint16_t           portstatus;
+    uint16_t           portchange;
     int                i, ret;
     int                m = 0;
     /*

@@ -10,14 +10,16 @@
 #ifndef DRIVERS_PCI_PCI_H_
 #define DRIVERS_PCI_PCI_H_
 
-void          BootPciPeripheralInitialization(void);
-void          BootAGPBUSInitialization(void);
-void          BootDetectMemorySize(void);
+#include <stdint.h>
 
-void          PciWriteByte(unsigned int bus, unsigned int dev, unsigned int func,
-                           unsigned int reg_off, unsigned char byteval);
-unsigned char PciReadByte(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off);
-unsigned int  PciWriteDword(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off, unsigned int dw);
-unsigned int  PciReadDword(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off);
+void     BootPciPeripheralInitialization(void);
+void     BootAGPBUSInitialization(void);
+void     BootDetectMemorySize(void);
+
+void     PciWriteByte(uint32_t bus, uint32_t dev, uint32_t func,
+                      uint32_t reg_off, uint8_t byteval);
+uint8_t  PciReadByte(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off);
+uint32_t PciWriteDword(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off, uint32_t dw);
+uint32_t PciReadDword(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_off);
 
 #endif /* DRIVERS_PCI_PCI_H_ */

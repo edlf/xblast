@@ -80,8 +80,8 @@ static struct {
 } state;
 
 // GCC can call these on its own
-void *memset(void *dest, int value, unsigned int size) {
-    unsigned char *d = dest;
+void *memset(void *dest, int value, uint32_t size) {
+    uint8_t *d = dest;
     while (size--) {
         *d++ = value;
         asm volatile("" : : : "memory"); // Or GCC turns this loop into a call to memset
@@ -89,9 +89,9 @@ void *memset(void *dest, int value, unsigned int size) {
     return dest;
 }
 
-void *memcpy(void *dest, const void *src, unsigned int size) {
-    unsigned char       *d = dest;
-    const unsigned char *s = src;
+void *memcpy(void *dest, const void *src, uint32_t size) {
+    uint8_t       *d = dest;
+    const uint8_t *s = src;
     while (size--) {
         *d++ = *s++;
         asm volatile("" : : : "memory");

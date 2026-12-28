@@ -13,7 +13,7 @@
 
 TEXTMENU *VideoMenuInit(void) {
     TEXTMENU              *menuPtr = newTextMenu("Video Settings Menu");
-    const unsigned char    flags   = eeprom.VideoFlags[2];
+    const uint8_t          flags   = eeprom.VideoFlags[2];
     EEPROM_VidScreenFormat format  = EEPROM_VidScreenFullScreen;
 
     if (flags & EEPROM_VidScreenWidescreen) {

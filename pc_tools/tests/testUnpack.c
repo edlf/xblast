@@ -6,7 +6,7 @@
 #include "boot_xbe/unpack.c"
 
 // Made with zlib from getByte(), one for each kind of block
-static const unsigned char stored[] = {
+static const uint8_t stored[] = {
     0x1F,
     0x8B,
     0x08,
@@ -51,7 +51,7 @@ static const unsigned char stored[] = {
     0x00,
     0x00,
 };
-static const unsigned char fixed[] = {
+static const uint8_t fixed[] = {
     0x1F,
     0x8B,
     0x08,
@@ -104,7 +104,7 @@ static const unsigned char fixed[] = {
     0x00,
     0x00,
 };
-static const unsigned char dynamic[] = {
+static const uint8_t dynamic[] = {
     0x1F,
     0x8B,
     0x08,
@@ -156,7 +156,7 @@ static const unsigned char dynamic[] = {
     0x00,
     0x00,
 };
-static const unsigned char empty[] = {
+static const uint8_t empty[] = {
     0x1F,
     0x8B,
     0x08,
@@ -180,9 +180,9 @@ static const unsigned char empty[] = {
 };
 
 static const struct {
-    const unsigned char *data;
-    unsigned int         size;
-    unsigned int         unpackedSize;
+    const uint8_t *data;
+    uint32_t       size;
+    uint32_t       unpackedSize;
 } files[] = {
     { stored,  sizeof(stored),  20},
     {  fixed,   sizeof(fixed),  40},
@@ -190,15 +190,15 @@ static const struct {
     {  empty,   sizeof(empty),   0},
 };
 
-static unsigned char getByte(unsigned int i) {
+static uint8_t getByte(uint32_t i) {
     return (i * i * 15 >> 3) % 7 + 'A';
 }
 
 // Everything is allocated with its exact size, to find what reads or writes outside
-static unsigned int unpackCopy(const unsigned char *data, unsigned int size, unsigned int damagedBit, unsigned int outMax, bool *isRight) {
-    unsigned char *const in  = malloc(size + 1);
-    unsigned char *const out = malloc(outMax + 1);
-    unsigned int         result;
+static uint32_t unpackCopy(const uint8_t *data, uint32_t size, uint32_t damagedBit, uint32_t outMax, bool *isRight) {
+    uint8_t *const in  = malloc(size + 1);
+    uint8_t *const out = malloc(outMax + 1);
+    uint32_t       result;
 
     memcpy(&in[1], data, size); // Not aligned
     if (damagedBit < size * 8) {
@@ -228,7 +228,7 @@ void testUnpack(void) {
     startTest("XBE: a damaged, incomplete or too big image isn't started");
     for (int i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
         for (int bit = 0; bit < files[i].size * 8; bit++) {
-            const unsigned int result = unpackCopy(files[i].data, files[i].size, bit, 1000, &isRight);
+            const uint32_t result = unpackCopy(files[i].data, files[i].size, bit, 1000, &isRight);
             if (bit >= 4 * 8 && bit < 10 * 8) { // Date and system, nobody cares
                 CHECK(result == files[i].unpackedSize);
             } else {

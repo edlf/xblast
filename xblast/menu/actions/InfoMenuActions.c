@@ -35,10 +35,10 @@ static void printTemperature(const char *label, bool isRead, int temperature) {
 }
 
 void ShowInfo(void *whatever) {
-    unsigned int smcChar;
-    int          temperature = 0;
-    bool         isRead;
-    char         serial[sizeof(eeprom.SerialNumber) + 1];
+    uint32_t smcChar;
+    int      temperature = 0;
+    bool     isRead;
+    char     serial[sizeof(eeprom.SerialNumber) + 1];
 
     UiHeader("Xbox information");
 

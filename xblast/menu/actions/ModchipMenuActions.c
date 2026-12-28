@@ -19,10 +19,10 @@
 #include "xblast/modchip/Xenium.h"
 #include "xblast/settings/xblastSettings.h"
 
-static void          interlinkMenuItems(TEXTMENUITEM *first, TEXTMENUITEM *second);
+static void    interlinkMenuItems(TEXTMENUITEM *first, TEXTMENUITEM *second);
 
 // Menu, every user bank, TSOP, and back to the menu. Skips the ones XBlast OS is in.
-static unsigned char getNextXeniumBank(unsigned char bank, int direction) {
+static uint8_t getNextXeniumBank(uint8_t bank, int direction) {
     const int count    = XENIUM_BANK_COUNT + 2;
     int       position = 0;
 
@@ -45,7 +45,7 @@ static unsigned char getNextXeniumBank(unsigned char bank, int direction) {
     return position == count - 1 ? BNKFULLTSOP : xeniumBanks[position - 1].bank;
 }
 
-static unsigned char getPreviousBank(unsigned char bank) {
+static uint8_t getPreviousBank(uint8_t bank) {
     if (isXenium()) {
         return getNextXeniumBank(bank, -1);
     }
@@ -67,7 +67,7 @@ static unsigned char getPreviousBank(unsigned char bank) {
     }
 }
 
-static unsigned char getNextBank(unsigned char bank) {
+static uint8_t getNextBank(uint8_t bank) {
     if (isXenium()) {
         return getNextXeniumBank(bank, 1);
     }
@@ -136,7 +136,7 @@ void resetSettings(void *ignored) {
 }
 
 void editBIOSName(void *bankID) {
-    switch (*(unsigned char *)bankID) {
+    switch (*(uint8_t *)bankID) {
     case FlashBank_512Bank:
         OnScreenKeyboard(LPCmodSettings.OSsettings.biosName512Bank, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
         break;

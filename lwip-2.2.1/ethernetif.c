@@ -65,7 +65,7 @@
 #define IFNAME0 'e'
 #define IFNAME1 'b'
 
-void eth_transmit(const char *d, unsigned int t, unsigned int s, const void *p);
+void eth_transmit(const char *d, uint32_t t, uint32_t s, const void *p);
 int eth_poll_into(char *buf, int *len);
 
 extern char forcedeth_hw_addr[6];

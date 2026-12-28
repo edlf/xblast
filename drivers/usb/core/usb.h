@@ -74,7 +74,7 @@ struct usb_interface {
      */
     struct usb_host_interface *altsetting;
 
-    unsigned                   num_altsetting; /* number of alternate settings */
+    uint32_t                   num_altsetting; /* number of alternate settings */
 
     struct usb_driver         *driver;
     void                      *driver_data;
@@ -117,8 +117,8 @@ struct usb_device {
     enum usb_device_state        state;       /* configured, not attached, etc */
     enum usb_device_speed        speed;       /* high/full/low (or error) */
 
-    unsigned int                 toggle[2];          /* one bit for each endpoint ([0] = IN, [1] = OUT) */
-    unsigned int                 halted[2];          /* endpoint halts; one bit per endpoint # & direction; */
+    uint32_t                 toggle[2];          /* one bit for each endpoint ([0] = IN, [1] = OUT) */
+    uint32_t                 halted[2];          /* endpoint halts; one bit per endpoint # & direction; */
                                                      /* [0] = IN, [1] = OUT */
     int                          epmaxpacketin[16];  /* INput endpoint specific maximums */
     int                          epmaxpacketout[16]; /* OUTput endpoint specific maximums */
@@ -155,7 +155,7 @@ extern struct usb_device    *usb_alloc_dev(struct usb_device *parent);
 extern struct usb_device    *usb_get_dev(struct usb_device *dev);
 extern void                  usb_put_dev(struct usb_device *dev);
 
-extern struct usb_endpoint_descriptor *usb_find_int_endpoint(struct usb_host_interface *setting, unsigned char direction);
+extern struct usb_endpoint_descriptor *usb_find_int_endpoint(struct usb_host_interface *setting, uint8_t direction);
 
 
 /* What a driver supports. See usb_match_id() in usb.c. */
@@ -346,13 +346,13 @@ struct urb {
     struct list_head                 urb_list;               /* in the active ones of the device, or the stalled ones */
     int                              clear_failures;         /* see usb_restart_stalled() */
     struct usb_device               *dev;                    /* (in) pointer to associated device */
-    unsigned int                     pipe;                   /* (in) pipe information */
+    uint32_t                     pipe;                   /* (in) pipe information */
     int                              status;                 /* (return) non-ISO status */
     void                            *transfer_buffer;        /* (in) associated data buffer */
     uint32_t                         transfer_dma;           /* dma addr for transfer_buffer */
     int                              transfer_buffer_length; /* (in) data buffer length */
     int                              actual_length;          /* (return) actual transfer length */
-    unsigned char                   *setup_packet;           /* (in) setup packet (control only) */
+    uint8_t                   *setup_packet;           /* (in) setup packet (control only) */
     uint32_t                         setup_dma;              /* dma addr for setup_packet */
     int                              interval;               /* (in) transfer interval (INT) */
     void                            *context;                /* (in) context for completion */
@@ -377,8 +377,8 @@ struct urb {
  */
 static inline void usb_fill_control_urb(struct urb        *urb,
                                         struct usb_device *dev,
-                                        unsigned int       pipe,
-                                        unsigned char     *setup_packet,
+                                        uint32_t       pipe,
+                                        uint8_t     *setup_packet,
                                         void              *transfer_buffer,
                                         int                buffer_length,
                                         usb_complete_t     complete,
@@ -407,7 +407,7 @@ static inline void usb_fill_control_urb(struct urb        *urb,
  */
 static inline void usb_fill_bulk_urb(struct urb        *urb,
                                      struct usb_device *dev,
-                                     unsigned int       pipe,
+                                     uint32_t       pipe,
                                      void              *transfer_buffer,
                                      int                buffer_length,
                                      usb_complete_t     complete,
@@ -437,7 +437,7 @@ static inline void usb_fill_bulk_urb(struct urb        *urb,
  */
 static inline void usb_fill_int_urb(struct urb        *urb,
                                     struct usb_device *dev,
-                                    unsigned int       pipe,
+                                    uint32_t       pipe,
                                     void              *transfer_buffer,
                                     int                buffer_length,
                                     usb_complete_t     complete,
@@ -464,16 +464,16 @@ extern int         usb_unlink_urb(struct urb *urb);
  *                         SYNCHRONOUS CALL SUPPORT                  *
  *-------------------------------------------------------------------*/
 
-extern int usb_control_msg(struct usb_device *dev, unsigned int pipe,
+extern int usb_control_msg(struct usb_device *dev, uint32_t pipe,
                            uint8_t request, uint8_t requesttype, uint16_t value, uint16_t index,
                            void *data, uint16_t size, int timeout);
-extern int usb_bulk_msg(struct usb_device *usb_dev, unsigned int pipe,
+extern int usb_bulk_msg(struct usb_device *usb_dev, uint32_t pipe,
                         void *data, int len, int *actual_length,
                         int timeout);
 
 /* wrappers around usb_control_msg() for the most common standard requests */
-extern int usb_get_descriptor(struct usb_device *dev, unsigned char desctype,
-                              unsigned char descindex, void *buf, int size);
+extern int usb_get_descriptor(struct usb_device *dev, uint8_t desctype,
+                              uint8_t descindex, void *buf, int size);
 extern int usb_get_device_descriptor(struct usb_device *dev);
 extern int usb_string(struct usb_device *dev, int index,
                       char *buf, size_t size);
@@ -536,7 +536,7 @@ extern void usb_wait(int ms, const int *done);
 #define usb_endpoint_halted(dev, ep, out)  ((dev)->halted[out] & (1 << (ep)))
 
 
-static inline unsigned int __create_pipe(struct usb_device *dev, unsigned int endpoint) {
+static inline uint32_t __create_pipe(struct usb_device *dev, uint32_t endpoint) {
     return (dev->devnum << 8) | (endpoint << 15);
 }
 
