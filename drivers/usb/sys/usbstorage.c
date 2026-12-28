@@ -483,7 +483,9 @@ static int usb_stor_read_write(struct us_data *us, unsigned int sector, unsigned
     return 0;
 }
 
-static int usb_stor_read_bytes(struct us_data *us, uint64_t offset, unsigned int length, unsigned char *buffer) {
+/* Sectors that are only partly written keep the rest of their content. */
+static int usb_stor_transfer_bytes(struct us_data *us, uint64_t offset, unsigned int length,
+                                   unsigned char *buffer, bool is_write) {
     const unsigned int size = us->info.sectorSize;
     const uint64_t end = (uint64_t)us->info.sectorCount * size;
 
@@ -500,12 +502,15 @@ static int usb_stor_read_bytes(struct us_data *us, uint64_t offset, unsigned int
         if (skip || length < size) {
             now = size - skip < length ? size - skip : length;
             result = usb_stor_read_write(us, sector, 1, us->sector, false);
-            if (result == 0) {
+            if (result == 0 && is_write) {
+                memcpy(&us->sector[skip], buffer, now);
+                result = usb_stor_read_write(us, sector, 1, us->sector, true);
+            } else if (result == 0) {
                 memcpy(buffer, &us->sector[skip], now);
             }
         } else {
             now = length - length % size;
-            result = usb_stor_read_write(us, sector, now / size, buffer, false);
+            result = usb_stor_read_write(us, sector, now / size, buffer, is_write);
         }
         if (result) {
             return result;
@@ -599,7 +604,8 @@ int UsbStorageWrite(unsigned int drive, unsigned int sector, unsigned int count,
     return usb_stor_transfer(drive, sector, count, (void *)buffer, true);
 }
 
-int UsbStorageReadBytes(unsigned int drive, uint64_t offset, unsigned int length, void *buffer) {
+static int usb_stor_access_bytes(unsigned int drive, uint64_t offset, unsigned int length,
+                                 void *buffer, bool is_write) {
     struct us_data *us;
     unsigned char mask;
     int result = usb_stor_lock(drive, &us, &mask);
@@ -608,10 +614,18 @@ int UsbStorageReadBytes(unsigned int drive, uint64_t offset, unsigned int length
         return result;
     }
 
-    result = us->opened ? usb_stor_read_bytes(us, offset, length, buffer) : -ESTALE;
+    result = us->opened ? usb_stor_transfer_bytes(us, offset, length, buffer, is_write) : -ESTALE;
 
     USBUnlock(mask);
     return result;
+}
+
+int UsbStorageReadBytes(unsigned int drive, uint64_t offset, unsigned int length, void *buffer) {
+    return usb_stor_access_bytes(drive, offset, length, buffer, false);
+}
+
+int UsbStorageWriteBytes(unsigned int drive, uint64_t offset, unsigned int length, const void *buffer) {
+    return usb_stor_access_bytes(drive, offset, length, (void *)buffer, true);
 }
 
 int UsbStorageFlush(unsigned int drive) {

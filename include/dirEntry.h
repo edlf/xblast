@@ -12,6 +12,10 @@ typedef struct {
     bool     isDirectory;
     uint32_t start; // First cluster on FATX and FAT, first sector on CD
     uint32_t size;
+
+    // Only for exFAT
+    bool     isContiguous; // The clusters follow each other, they aren't chained
+    uint32_t unwritten;    // How much of the end of the file was never written. It reads as 0.
 } DirEntry;
 
 #endif

@@ -17,7 +17,7 @@ void restoreEEPromFromFlash(void *ignored);
 #ifdef DEV_FEATURES
 void eraseEEPromFromFlash(void *ignored);
 #endif
-void                 dumpEEPROMToHDD(void *ignored);
+void                 dumpEEPROM(void *ignored);
 void                 warningDisplayEepromEditMenu(void *ignored);
 void                 wipeEEPromUserSettings(void *ignored);
 

@@ -64,7 +64,7 @@
 #define PE_PARTFLAGS_IN_USE 0x80000000
 
 
-// Drive index of the first USB drive. The ones before are IDE drives. USB drives can only be read.
+// Drive index of the first USB drive. The ones before are IDE drives.
 #define FATX_FIRST_USB_DRIVE 16
 
 // Size of FATX partition header (boot sector/superblock)
@@ -132,6 +132,9 @@ typedef struct {
 
     // Address of cluster 1
     uint64_t      cluster1Address;
+
+    // The cluster size is a guess. Good enough for reading, but nothing should be written.
+    bool          isReadOnly;
 
 } FATXPartition;
 

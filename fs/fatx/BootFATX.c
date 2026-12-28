@@ -256,6 +256,7 @@ static FATXPartition *openPartition(const unsigned char driveId, uint64_t partit
     uint32_t       sectorsPerCluster;
     uint32_t       clusterSize;
     unsigned int   clusterShift = 0;
+    bool           isGuess      = false;
 
 #ifdef FATX_DEBUG
     printk("OpenFATXPartition : Read partition header\n");
@@ -292,6 +293,7 @@ static FATXPartition *openPartition(const unsigned char driveId, uint64_t partit
     // memory unit for example, on a drive that has smaller ones.
     if (driveId >= FATX_FIRST_USB_DRIVE && sectorsPerCluster * sectorSize < 4096) {
         sectorSize = 4096;
+        isGuess    = true;
     }
     clusterSize = sectorsPerCluster * sectorSize;
     if (clusterSize > 1024 * 512) {
@@ -340,6 +342,7 @@ static FATXPartition *openPartition(const unsigned char driveId, uint64_t partit
     printk("Part stats : Part Size    %d \n", partition->partitionSize);
 #endif
 
+    partition->isReadOnly      = isGuess;
     partition->cluster1Address = ((FATX_PARTITION_HEADERSIZE + chainTableSize));
 
     return partition;
@@ -794,15 +797,26 @@ static uint64_t clusterOffset(const FATXPartition *partition, const uint32_t clu
     return partition->cluster1Address + (uint64_t)(clusterId - 1) * partition->clusterSize;
 }
 
-// Write one sector. offset is in bytes from the start of the partition, and a multiple of 512.
-static bool writePartitionSector(const FATXPartition *partition, const uint64_t offset, const unsigned char *data) {
-    if (offset + 512 > partition->partitionSize) {
+// offset is in bytes from the start of the partition. It's a multiple of 512, and length too.
+static bool writePartition(const FATXPartition *partition, const uint64_t offset, const unsigned char *data, const uint32_t length) {
+    if (offset + length > partition->partitionSize) {
         return false;
     }
-    return BootIdeWriteSector(partition->nDriveIndex, data, partition->partitionStart + offset / 512, DEFAULT_WRITE_RETRY) == 0;
+    if (partition->nDriveIndex >= FATX_FIRST_USB_DRIVE) {
+        return UsbStorageWriteBytes(partition->nDriveIndex - FATX_FIRST_USB_DRIVE, partition->partitionStart * 512 + offset, length, data) == 0;
+    }
+    for (uint32_t i = 0; i < length; i += 512) {
+        if (BootIdeWriteSector(partition->nDriveIndex, &data[i], partition->partitionStart + (offset + i) / 512, DEFAULT_WRITE_RETRY)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static bool flushPartition(const FATXPartition *partition) {
+    if (partition->nDriveIndex >= FATX_FIRST_USB_DRIVE) {
+        return UsbStorageFlush(partition->nDriveIndex - FATX_FIRST_USB_DRIVE) == 0;
+    }
     return BootIdeFlushCache(partition->nDriveIndex) == 0;
 }
 
@@ -821,7 +835,7 @@ static bool writeChainMapEntry(FATXPartition *partition, const uint32_t clusterI
         *(uint32_t *)&partition->chainMapCache[offset % 512] = entry;
     }
 
-    if (writePartitionSector(partition, FATX_PARTITION_HEADERSIZE + (uint64_t)(offset / 512) * 512, partition->chainMapCache) == false) {
+    if (writePartition(partition, FATX_PARTITION_HEADERSIZE + (uint64_t)(offset / 512) * 512, partition->chainMapCache, 512) == false) {
         partition->chainMapSector = FATX_NO_CHAINMAP_SECTOR; // No idea what's on the disk now.
         return false;
     }
@@ -862,7 +876,7 @@ static bool writeFolderEntry(const FATXPartition *partition, const uint64_t offs
         return false;
     }
     memcpy(&sector[offset % 512], entry, FATX_DIRECTORYENTRY_SIZE);
-    return writePartitionSector(partition, offset - offset % 512, sector) && flushPartition(partition);
+    return writePartition(partition, offset - offset % 512, sector, 512) && flushPartition(partition);
 }
 
 typedef struct {
@@ -931,19 +945,22 @@ static bool searchFolder(FATXPartition *partition, const int folderCluster, cons
 // Get a cluster for a folder, without entries in it. Returns 0 if it fails.
 static uint32_t makeFolderCluster(FATXPartition *partition) {
     const uint32_t clusterId = findFreeCluster(partition, 0);
-    unsigned char  sector[512];
+    unsigned char *cluster;
+    bool           written;
 
     if (clusterId == 0) {
         return 0;
     }
 
-    memset(sector, 0xff, sizeof(sector));
-    for (uint32_t i = 0; i < partition->clusterSize; i += 512) {
-        if (writePartitionSector(partition, clusterOffset(partition, clusterId) + i, sector) == false) {
-            return 0;
-        }
+    cluster = malloc(partition->clusterSize);
+    if (cluster == NULL) {
+        return 0;
     }
-    if (flushPartition(partition) && writeChainMapEntry(partition, clusterId, FATX_CHAINMAP_END) && flushPartition(partition)) {
+    memset(cluster, 0xff, partition->clusterSize);
+    written = writePartition(partition, clusterOffset(partition, clusterId), cluster, partition->clusterSize);
+    free(cluster);
+
+    if (written && flushPartition(partition) && writeChainMapEntry(partition, clusterId, FATX_CHAINMAP_END) && flushPartition(partition)) {
         return clusterId;
     }
     return 0;
@@ -978,8 +995,8 @@ static bool addFolderEntry(FATXPartition *partition, const FolderSearch *search,
 static bool canWriteName(const FATXPartition *partition, const char *name) {
     const int length = strlen(name);
 
-    if (partition->nDriveIndex >= FATX_FIRST_USB_DRIVE) {
-        return false; // Read only
+    if (partition->isReadOnly) {
+        return false;
     }
     // The Xbox kernel uses 4 byte chain map entries from 0xfff0 entries, OpenFATXPartition a bit later. Don't write in between.
     if (partition->chainMapEntrySize == 2 && partition->clusterCount + 1 >= 0xfff0) {
@@ -1013,31 +1030,31 @@ int FATXMakeDir(FATXPartition *partition, int parentCluster, char *name) {
 // Write a file's data in free clusters, and chain them. Returns the first cluster, or 0 if it fails.
 static uint32_t writeFileData(FATXPartition *partition, const unsigned char *data, const uint32_t size) {
     const uint32_t clusterCount = (size - 1) / partition->clusterSize + 1;
-    unsigned char  sector[512];
+    unsigned char *cluster      = malloc(partition->clusterSize);
     uint32_t       firstCluster = 0;
     uint32_t       clusterId    = 0;
-    uint32_t       written      = 0;
+
+    if (cluster == NULL) {
+        return 0;
+    }
 
     // Data first. The clusters are still free, so nothing is lost if it stops here.
     for (uint32_t i = 0; i < clusterCount; i++) {
-        clusterId = findFreeCluster(partition, clusterId);
-        if (clusterId == 0) {
-            return 0; // Disk is full
-        }
+        const uint32_t remaining = size - i * partition->clusterSize;
+        const uint32_t length    = remaining < partition->clusterSize ? remaining : partition->clusterSize;
+
+        clusterId                = findFreeCluster(partition, clusterId); // 0 if the disk is full
         if (i == 0) {
             firstCluster = clusterId;
         }
-        for (uint32_t offset = 0; offset < partition->clusterSize; offset += 512) {
-            const uint32_t length = (size - written < 512) ? size - written : 512;
-
-            memset(sector, 0, sizeof(sector));
-            memcpy(sector, &data[written], length);
-            written += length;
-            if (writePartitionSector(partition, clusterOffset(partition, clusterId) + offset, sector) == false) {
-                return 0;
-            }
+        memcpy(cluster, &data[i * partition->clusterSize], length);
+        memset(&cluster[length], 0, partition->clusterSize - length);
+        if (clusterId == 0 || writePartition(partition, clusterOffset(partition, clusterId), cluster, partition->clusterSize) == false) {
+            free(cluster);
+            return 0;
         }
     }
+    free(cluster);
     if (flushPartition(partition) == false) {
         return 0;
     }

@@ -28,16 +28,16 @@ static void testEepromFiles(void) {
     startTest("EEPROM files: dump and restore");
     resetXbox(NO_MODCHIP, false);
     editeeprom = &edited;
-    dumpEEPROMToHDD(NULL);
+    dumpEEPROM(NULL);
     CHECK(contains(screen, "Unable to open E:"));
 
     formatDisk();
     eeprom.VideoFlags[2] ^= EEPROM_VidResolutionEnable480p; // The dump is what the chip holds
     clearScreen();
-    dumpEEPROMToHDD(NULL);
+    dumpEEPROM(NULL);
     CHECK(contains(screen, "Success.") && contains(screen, "E:\\XBlast\\eeproms\\eeprom_1.bin"));
     clearScreen();
-    dumpEEPROMToHDD(NULL);
+    dumpEEPROM(NULL);
     CHECK(contains(screen, "eeprom_2.bin"));
 
     memset(&edited, 0, sizeof(edited));

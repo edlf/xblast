@@ -7,7 +7,6 @@
  *                                                                         *
  ***************************************************************************/
 
-#include "BootIde.h"
 #include "MenuInits.h"
 #include "RamTestMenuActions.h"
 #include "ToolsMenuActions.h"
@@ -44,9 +43,7 @@ TEXTMENU *ToolsMenuInit(void) {
     editEEPROMPtr = addMenuItem(menuPtr, "Edit EEPROM content", warningDisplayEepromEditMenu, NULL);
 
     // Not before the entry above, its links are changed when there is no EEPROM backup on the modchip.
-    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
-        addMenuItem(menuPtr, "Dump EEPROM to HDD", dumpEEPROMToHDD, NULL);
-    }
+    addMenuItem(menuPtr, "Dump EEPROM to HDD/USB", dumpEEPROM, NULL);
 
     // Wipe EEPROM section that holds non-vital data.
     addMenuItem(menuPtr, "Reset system settings", wipeEEPromUserSettings, NULL);

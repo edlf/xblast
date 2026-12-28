@@ -10,7 +10,8 @@
 #ifndef MENU_MISC_DUMPFILE_H_
 #define MENU_MISC_DUMPFILE_H_
 
-// Save data as E:\XBlast\<folder>\<name>_<number>.bin and show the result. Existing files are never replaced.
-void saveDumpToHDD(char *folder, const char *name, const unsigned char *data, const unsigned int size);
+// Save data as \XBlast\<folder>\<name>_<number>.bin and show the result. Existing files are never replaced.
+// It goes to E:, or to the drive that the user selects if there are USB drives. data must stay valid until it returns.
+void saveDump(char *folder, const char *name, const unsigned char *data, const unsigned int size);
 
 #endif /* MENU_MISC_DUMPFILE_H_ */

@@ -125,20 +125,20 @@ static const char *getDumpName(const FlashBank bank) {
     }
 }
 
-void dumpBankToHDD(void *bank) {
+void dumpBank(void *bank) {
     const FlashBank      source = *(FlashBank *)bank;
     const unsigned char *data;
     unsigned int         size;
 
     busyLED();
-    UiHeader("Dump BIOS to HDD");
+    UiHeader("Dump BIOS");
     VIDEO_ATTR = 0xffc8c8c8;
     printk("\n           Reading flash...");
     size = readBank(source, &data);
     initialSetLED(LPCmodSettings.OSsettings.LEDColor);
 
     if (size != 0) {
-        saveDumpToHDD("bios", getDumpName(source), data, size);
+        saveDump("bios", getDumpName(source), data, size);
     } else {
         UiHeader("Error!!!");
         printk("\n           Unable to read this bank.");

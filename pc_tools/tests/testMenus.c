@@ -109,7 +109,7 @@ static void testHardwareEntries(void) {
     tsaHarddiskInfo[0].m_fDriveExists = 0;
     showAllMenus();
     CHECK(contains(menusShown, "Run script from HDD/USB;Save script to flash;") && contains(menusShown, ">HDD/USB;"));
-    CHECK(contains(menusShown, "Restore from file;") && contains(menusShown, "to HDD;") == false);
+    CHECK(contains(menusShown, "Restore from file;") && contains(menusShown, "Dump EEPROM to HDD/USB;") && contains(menusShown, "Dump BIOS to HDD/USB;"));
     tsaHarddiskInfo[0].m_fDriveExists = 1;
 
     memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));

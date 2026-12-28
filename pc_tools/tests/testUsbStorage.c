@@ -1,13 +1,16 @@
+#include "BootEEPROM.h"
 #include "BootFAT.h"
 #include "BootFATX.h"
 #include "EepromEditMenuActions.h"
 #include "FlashMenuActions.h"
+#include "ToolsMenuActions.h"
 #include "XBlastScriptMenuActions.h"
 #include "drivers/usb/sys/usbstorage.h"
 #include "drivers/usb/usb_wrapper.h"
 #include "fakes.h"
 #include "host.h"
 #include "lpcmod_v1.h"
+#include "menu/misc/DumpFile.h"
 #include "tests.h"
 
 // A drive that follows the bulk-only protocol and complains if the driver doesn't.
@@ -43,6 +46,7 @@ static struct {
     int           notReady;   // For that many commands
     unsigned int  attentions; // One hex digit each: 8 = medium changed, 9 = reset
     unsigned int  badSector;
+    unsigned int  unplugAfter; // That many transfers, 0 = never
 
     Fault         fault;
     int           faultCount;
@@ -275,6 +279,9 @@ int usb_bulk_msg(struct usb_device *dev, unsigned int pipe, void *buffer, int le
     CHECK(isLocked && dev == &device && timeout > 0);
     CHECK(usb_pipebulk(pipe) && usb_pipeendpoint(pipe) == (in ? EP_IN : EP_OUT));
     *actual = 0;
+    if (drive.unplugAfter != 0 && --drive.unplugAfter == 0) {
+        drive.unplugged = true;
+    }
     if (drive.unplugged) {
         return -ETIMEDOUT;
     }
@@ -409,6 +416,14 @@ static void testUse(void) {
     CHECK(UsbStorageReadBytes(0, sizeof(expected) - 1, 1, data) == 0 && data[0] == expected[sizeof(expected) - 1]);
     CHECK(UsbStorageReadBytes(0, sizeof(expected) - 1, 2, data) == -EINVAL);
     CHECK(UsbStorageReadBytes(0, 0x20000000000ULL, 1, data) == -EINVAL);
+
+    // Only what's asked for changes
+    memset(data, 0x33, sizeof(data));
+    memset(&expected[1000], 0x33, 5000);
+    CHECK(UsbStorageWriteBytes(0, 1000, 5000, data) == 0 && memcmp(drive.disk, expected, sizeof(expected)) == 0);
+    memset(&expected[8193], 0x33, 1);
+    CHECK(UsbStorageWriteBytes(0, 8193, 1, data) == 0 && memcmp(drive.disk, expected, sizeof(expected)) == 0);
+    CHECK(UsbStorageWriteBytes(0, sizeof(expected) - 1, 2, data) == -EINVAL && memcmp(drive.disk, expected, sizeof(expected)) == 0);
 
     isStopped = true;
     CHECK(UsbStorageRead(0, 0, 1, data) == -EBUSY);
@@ -622,8 +637,23 @@ static void testBrowser(void) {
 
         CHECK(UsbStorageOpen(0, &info) == 0);
         partition = FATXOpenUSBDrive(0, &info);
-        CHECK(partition != NULL && FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "new") == -1);
-        CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "new", data, 1) == false && drive.commands[0x2A] == 0);
+        CHECK(partition != NULL && partition->isReadOnly == (i == 1));
+        SELECT("usb0:", dumpEEPROM(NULL));
+        CHECK(contains(menusShown, "<Save to>E:;usb0:;"));
+        if (i == 1) { // Its cluster size is a guess
+            CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\"") && drive.commands[0x2A] == 0);
+        } else {
+            FATXFILEINFO file;
+
+            CHECK(contains(screen, "Saved to \"usb0:\\XBlast\\eeproms\\eeprom_1.bin\" (256 bytes)"));
+            SELECT("usb0:", dumpEEPROM(NULL));
+            CHECK(contains(screen, "eeprom_2.bin"));
+            CHECK(LoadFATXFile(partition, "\\XBlast\\eeproms\\eeprom_2.bin", &file) && file.fileSize == 256 && memcmp(file.buffer, &origEeprom, 256) == 0);
+            free(file.buffer);
+            SELECT("usb0:|[XBlast]|[files]|usb.script", runScriptFromHDD(NULL));
+            CHECK(memcmp(lastScript, script, SCRIPT_LINES * 11 - 1) == 0);
+            CHECK(UsbStorageOpen(0, &info) == 0);
+        }
 
         // Another drive in the same place can have other files
         unplug(0);
@@ -646,7 +676,7 @@ static void testBrowser(void) {
     newDrive(6);
     plug(0);
     SELECT("usb0:", flashFromHDD(NULL));
-    CHECK(contains(screen, "No readable FAT32"));
+    CHECK(contains(screen, "No readable FAT, exFAT or FATX"));
     drive.noMedium = true;
     SELECT("usb0:", restoreEEPROMFromFile(NULL));
     CHECK(contains(screen, "no card"));
@@ -664,8 +694,10 @@ static void testBrowser(void) {
 
 // A small FAT formatter. Files are scattered: each cluster is followed by the one before it, then every other run by the next.
 
+#define EXFAT 64
+
 typedef struct {
-    int          bits;
+    int          bits; // Or EXFAT
     unsigned int driveSectorSize;
     unsigned int sectorSize;
     unsigned int sectorsPerCluster;
@@ -693,7 +725,10 @@ static void put32(unsigned char *where, uint32_t value) {
 static void setTableEntry(unsigned int cluster, uint32_t value) {
     unsigned char *table = &fat.tables[fat.layout->activeTable * fat.tableSize];
 
-    if (fat.layout->bits == 32) {
+    if (fat.layout->bits == EXFAT) {
+        put32(&table[cluster * 4], value == 0x0FFFFFFF ? 0xFFFFFFFF : value);
+        fat.clusters[(cluster - 2) / 8] |= 1 << (cluster - 2) % 8; // The bitmap comes first
+    } else if (fat.layout->bits == 32) {
         put32(&table[cluster * 4], value | 0xA0000000); // The highest 4 bits have to be ignored
     } else if (fat.layout->bits == 16) {
         put16(&table[cluster * 2], value);
@@ -731,6 +766,45 @@ static unsigned int storeData(const void *source, unsigned int size) {
     return base + pickCluster(0);
 }
 
+static unsigned int log2Of(unsigned int value) {
+    unsigned int result = 0;
+
+    while (value > 1) {
+        value >>= 1;
+        result++;
+    }
+    return result;
+}
+
+static void formatExFAT(unsigned int size) {
+    const unsigned int sectorSize = fat.layout->sectorSize;
+    unsigned char     *boot       = fat.start;
+
+    fat.tables                    = &boot[24 * sectorSize];
+    fat.tableSize                 = (size / fat.clusterSize * 4 / sectorSize + 1) * sectorSize;
+    fat.clusters                  = &fat.tables[fat.tableSize];
+    fat.clusterCount              = (size - (fat.clusters - boot)) / fat.clusterSize;
+
+    memcpy(&boot[3], "EXFAT   ", 8);
+    put32(&boot[72], size / sectorSize);
+    put32(&boot[80], 24);
+    put32(&boot[84], fat.tableSize / sectorSize);
+    put32(&boot[88], (fat.clusters - boot) / sectorSize);
+    put32(&boot[92], fat.clusterCount);
+    put16(&boot[104], 0x100);
+    boot[108] = log2Of(sectorSize);
+    boot[109] = log2Of(fat.layout->sectorsPerCluster);
+    boot[110] = 1;
+    put16(&boot[510], 0xAA55);
+
+    put32(&fat.tables[0], 0xFFFFFFF8);
+    put32(&fat.tables[4], 0xFFFFFFFF);
+    for (unsigned int i = (fat.clusterCount / 8 + fat.clusterSize) / fat.clusterSize; i > 0; i--) {
+        setTableEntry(1 + i, fat.used == 1 ? 0x0FFFFFFF : 2 + i);
+        fat.used = fat.used > 1 + i ? fat.used : 1 + i;
+    }
+}
+
 static void formatFAT(const FATLayout *layout) {
     const unsigned int size     = DISK_SIZE - layout->partition * layout->driveSectorSize;
     const unsigned int sectors  = size / layout->sectorSize;
@@ -750,15 +824,19 @@ static void formatFAT(const FATLayout *layout) {
         put16(&drive.disk[510], 0xAA55);
     }
 
-    boot             = &drive.disk[layout->partition * layout->driveSectorSize];
-    fat.layout       = layout;
-    fat.start        = boot;
-    fat.clusterSize  = layout->sectorSize * layout->sectorsPerCluster;
+    boot            = &drive.disk[layout->partition * layout->driveSectorSize];
+    fat.layout      = layout;
+    fat.start       = boot;
+    fat.clusterSize = layout->sectorSize * layout->sectorsPerCluster;
+    fat.used        = 1;
+    if (layout->bits == EXFAT) {
+        formatExFAT(size);
+        return;
+    }
     fat.tableSize    = ((size / fat.clusterSize + 2) * layout->bits / 8 / layout->sectorSize + 1) * layout->sectorSize;
     fat.tables       = &boot[reserved * layout->sectorSize];
     fat.root         = &fat.tables[2 * fat.tableSize];
     fat.clusters     = &fat.root[rootSize];
-    fat.used         = 1;
     fat.clusterCount = (size - (fat.clusters - boot)) / fat.clusterSize;
 
     put16(&boot[11], layout->sectorSize);
@@ -816,13 +894,97 @@ static unsigned int addLongName(unsigned char *folder, unsigned int index, const
 
 #define FOLDER_ENTRIES 300 // Several clusters
 
+// The checksum and the entries of the name come after the others are filled in.
+static unsigned int addExFATEntry(unsigned char *folder, unsigned int index, const char *name, unsigned char attributes, unsigned char flags, unsigned int cluster, uint32_t size, uint32_t written) {
+    unsigned char     *entry  = &folder[index * 32];
+    const unsigned int length = strlen(name), count = 2 + (length + 14) / 15;
+    unsigned int       sum = 0;
+
+    memset(entry, 0, count * 32);
+    entry[0]  = 0x85;
+    entry[1]  = count - 1;
+    entry[4]  = attributes;
+    entry[32] = 0xC0;
+    entry[33] = flags;
+    entry[35] = length;
+    put32(&entry[40], written);
+    put32(&entry[52], cluster);
+    put32(&entry[56], size);
+    for (unsigned int i = 0; i < length; i++) {
+        entry[(2 + i / 15) * 32] = 0xC1;
+        put16(&entry[(2 + i / 15) * 32 + 2 + i % 15 * 2], name[i] == '#' ? 0x20AC : name[i]);
+    }
+    for (unsigned int i = 0; i < count * 32; i++) {
+        if (i != 2 && i != 3) {
+            sum = ((sum & 1) << 15 | sum >> 1) + entry[i];
+            sum &= 0xFFFF;
+        }
+    }
+    put16(&entry[2], sum);
+    return index + count;
+}
+
+// Clusters that follow each other aren't in the table.
+static unsigned int storeContiguous(const void *source, unsigned int size) {
+    const unsigned int first = fat.used + 1;
+
+    memcpy(fatCluster(first), source, size);
+    for (unsigned int i = 0; i < size; i += fat.clusterSize) {
+        setTableEntry(++fat.used, 0); // Only marks it in the bitmap
+    }
+    return first;
+}
+
+static void fillExFAT(void) {
+    static unsigned char folder[(3 * FOLDER_ENTRIES + 20) * 32], root[96 * 32];
+    static char          longName[201];
+    const unsigned int   chained = storeData(script, sizeof(script) - 1), contiguous = storeContiguous(script, sizeof(script) - 1);
+    unsigned int         index = 0, cluster, broken;
+    char                 name[16];
+
+    memset(folder, 0, sizeof(folder));
+    memset(root, 0, sizeof(root));
+
+    for (int i = 0; i < FOLDER_ENTRIES; i++) {
+        sprintf(name, "file%04d.bin", i);
+        index = addExFATEntry(folder, index, name, 0x20, 1, chained, 256 * 1024, 256 * 1024);
+    }
+    index    = addExFATEntry(folder, index, "My script, the last one.script", 0x20, 1, chained, sizeof(script) - 1, sizeof(script) - 1);
+    cluster  = storeContiguous(folder, sizeof(folder)); // Not a whole number of clusters, but that's its size
+
+    root[0]  = 0x83; // The name of the drive
+    root[32] = 0x81;
+    put32(&root[32 + 20], 2);
+    put32(&root[32 + 24], (fat.clusterCount + 7) / 8);
+    index = addExFATEntry(root, 2, "System Volume Information", 0x16, 3, cluster, sizeof(folder), sizeof(folder));
+    index = addExFATEntry(root, index, "deleted.bin", 0x20, 1, chained, 256 * 1024, 256 * 1024);
+    for (int i = 1; i <= 3; i++) {
+        root[(index - i) * 32] &= 0x7F;
+    }
+    broken = index;
+    index  = addExFATEntry(root, index, "broken.bin", 0x20, 1, chained, 256 * 1024, 256 * 1024);
+    root[broken * 32 + 2] ^= 1;
+    index = addExFATEntry(root, index, "one piece.script", 0x20, 3, contiguous, sizeof(script) - 1, sizeof(script) - 1);
+    index = addExFATEntry(root, index, "partly written.script", 0x20, 3, contiguous, sizeof(script) - 1, 10000);
+    index = addExFATEntry(root, index, "euro#.bin", 0x20, 1, chained, 256 * 1024, 256 * 1024);
+    memset(longName, 'x', 200);
+    index = addExFATEntry(root, index, longName, 0x20, 1, chained, 256 * 1024, 256 * 1024);
+    index = addExFATEntry(root, index, "A folder", 0x10, 3, cluster, sizeof(folder), sizeof(folder));
+    put32(&fat.start[96], storeData(root, sizeof(root)));
+}
+
 static void fillFAT(void) {
     static unsigned char folder[(FOLDER_ENTRIES + 20) * 32], root[64 * 32];
     static char          longName[256];
-    const unsigned int   file  = storeData(script, sizeof(script) - 1);
+    unsigned int         file;
     unsigned int         index = 0, cluster;
     char                 name[12];
 
+    if (fat.layout->bits == EXFAT) {
+        fillExFAT();
+        return;
+    }
+    file = storeData(script, sizeof(script) - 1);
     memset(folder, 0, sizeof(folder));
     memset(root, 0, sizeof(root));
 
@@ -862,6 +1024,9 @@ static void fillFAT(void) {
     } else {
         memcpy(fat.root, root, sizeof(root));
     }
+    if (fat.layout->activeTable == 0) {
+        memcpy(&fat.tables[fat.tableSize], fat.tables, fat.tableSize);
+    }
 }
 
 static const DirEntry *findEntry(const DirEntry *entries, int count, const char *name) {
@@ -874,15 +1039,19 @@ static const DirEntry *findEntry(const DirEntry *entries, int count, const char 
 }
 
 static const FATLayout fatLayouts[] = {
-    {12,  512,  512, 2,  0, 0},
-    {12,  512,  512, 8, 63, 0},
-    {16,  512,  512, 1,  0, 0},
-    {16,  512,  512, 1, 63, 0},
-    {32,  512,  512, 1,  0, 0},
-    {32,  512,  512, 4, 64, 1},
-    {32, 4096, 4096, 1,  8, 0},
-    {12, 4096,  512, 4,  0, 0}, // Copied from another drive
-    {32,  512, 4096, 2, 63, 0},
+    {   12,  512,  512, 2,  0, 0},
+    {   12,  512,  512, 8, 63, 0},
+    {   16,  512,  512, 1,  0, 0},
+    {   16,  512,  512, 1, 63, 0},
+    {   32,  512,  512, 1,  0, 0},
+    {   32,  512,  512, 4, 64, 1},
+    {   32, 4096, 4096, 1,  8, 0},
+    {   12, 4096,  512, 4,  0, 0}, // Copied from another drive
+    {   32,  512, 4096, 2, 63, 0},
+    {EXFAT,  512,  512, 1,  0, 0},
+    {EXFAT,  512,  512, 8, 63, 0},
+    {EXFAT, 4096, 4096, 2,  8, 0},
+    {EXFAT, 4096,  512, 4,  0, 0},
 };
 
 static void testFAT(void) {
@@ -894,7 +1063,7 @@ static void testFAT(void) {
     char             cut[DIRENTRY_NAME_MAX + 1];
     int              count;
 
-    startTest("File browser: FAT12, FAT16 and FAT32");
+    startTest("File browser: FAT12, FAT16, FAT32 and exFAT");
     resetXbox(SYSCON_ID_V1, false);
     for (int i = 0; i < SCRIPT_LINES; i++) {
         sprintf(&script[i * 11], "RUN(%d)\n", 10000 + i);
@@ -913,14 +1082,25 @@ static void testFAT(void) {
         CHECK(contains(menusShown, "<usb0:\\>[A folder];") && contains(menusShown, "<usb0:\\A folder>"));
 
         CHECK(UsbStorageOpen(0, &info) == 0 && FATOpenUSBDrive(0, &info, &volume));
-        CHECK(volume.entryBits == fatLayouts[i].bits && volume.clusterSize == fat.clusterSize && volume.clusterCount == fat.clusterCount);
+        CHECK(volume.isExFAT == (fatLayouts[i].bits == EXFAT) && (volume.isExFAT || volume.entryBits == fatLayouts[i].bits));
+        CHECK(volume.clusterSize == fat.clusterSize && volume.clusterCount == fat.clusterCount);
         count = FATReadDir(&volume, &volume.root, entries, 400);
-        CHECK(count == 7 && findEntry(entries, count, "SHORT.BIN") && findEntry(entries, count, "lower.bin") && findEntry(entries, count, "mixed.BIN"));
-        CHECK(findEntry(entries, count, "NOEXT") && findEntry(entries, count, "euro?.bin") && findEntry(entries, count, cut));
+        if (volume.isExFAT) {
+            CHECK(count == 5 && findEntry(entries, count, "euro?.bin") && findEntry(entries, count, cut));
+            file = findEntry(entries, count, "one piece.script");
+            CHECK(file != NULL && file->isContiguous && FATReadFile(&volume, file, data) && memcmp(data, script, sizeof(script) - 1) == 0);
+            file = findEntry(entries, count, "partly written.script");
+            memset(data, 0xEE, sizeof(data));
+            CHECK(file != NULL && FATReadFile(&volume, file, data) && memcmp(data, script, 10000) == 0);
+            CHECK(data[10000] == 0 && data[sizeof(script) - 2] == 0 && data[sizeof(script) - 1] == 0xEE);
+        } else {
+            CHECK(count == 7 && findEntry(entries, count, "SHORT.BIN") && findEntry(entries, count, "lower.bin") && findEntry(entries, count, "mixed.BIN"));
+            CHECK(findEntry(entries, count, "NOEXT") && findEntry(entries, count, "euro?.bin") && findEntry(entries, count, cut));
+        }
         CHECK(FATReadDir(&volume, &volume.root, entries, 3) == 3);
         count  = FATReadDir(&volume, &volume.root, entries, 400);
         folder = findEntry(entries, count, "A folder");
-        CHECK(folder != NULL && folder->isDirectory && folder->size == 0);
+        CHECK(folder != NULL && folder->isDirectory && (folder->size == 0 || volume.isExFAT));
         if (folder == NULL) {
             continue;
         }
@@ -961,6 +1141,225 @@ static void testFAT(void) {
     }
 }
 
+static unsigned char snapshot[DISK_SIZE];
+
+static unsigned int  countUsedClusters(void) {
+    const unsigned char *table = &fat.tables[fat.layout->activeTable * fat.tableSize];
+    unsigned int         used  = 0;
+
+    for (unsigned int cluster = 2; cluster < fat.clusterCount + 2; cluster++) {
+        const unsigned int nibble = cluster * (fat.layout->bits / 4);
+
+        if (fat.layout->bits == EXFAT) {
+            used += fat.clusters[(cluster - 2) / 8] >> (cluster - 2) % 8 & 1;
+        } else if (fat.layout->bits == 12) {
+            used += ((table[nibble / 2] | table[nibble / 2 + 1] << 8) >> (nibble % 2 * 4) & 0xFFF) != 0;
+        } else if (fat.layout->bits == 16) {
+            used += (table[nibble / 2] | table[nibble / 2 + 1]) != 0;
+        } else {
+            used += (table[nibble / 2] | table[nibble / 2 + 1] | table[nibble / 2 + 2] | (table[nibble / 2 + 3] & 0x0F)) != 0;
+        }
+    }
+    return used;
+}
+
+static bool openFAT(FATVolume *volume) {
+    USB_STORAGE_INFO info;
+    return UsbStorageOpen(0, &info) == 0 && FATOpenUSBDrive(0, &info, volume);
+}
+
+static bool findDump(FATVolume *volume, const char *name, DirEntry *file) {
+    DirEntry folder;
+
+    return FATFind(volume, &volume->root, "xblast", &folder) == 1 && folder.isDirectory &&
+           FATFind(volume, &folder, "EEPROMS", &folder) == 1 && folder.isDirectory && FATFind(volume, &folder, name, file) == 1;
+}
+
+// What was there before is still the same.
+static bool isOldFileFine(FATVolume *volume) {
+    DirEntry file;
+
+    memset(data, 0xEE, sizeof(data));
+    return FATFind(volume, &volume->root, "A FOLDER", &file) == 1 && FATFind(volume, &file, "my script, the last one.script", &file) == 1 &&
+           FATReadFile(volume, &file, data) && memcmp(data, script, sizeof(script) - 1) == 0;
+}
+
+static bool areTablesFine(void) {
+    if (fat.layout->bits == EXFAT) {
+        return (fat.start[106] & 2) == 0; // Not marked as damaged
+    }
+    return fat.layout->activeTable != 0 || memcmp(fat.tables, &fat.tables[fat.tableSize], fat.tableSize) == 0;
+}
+
+static void testWriting(void) {
+    static FATVolume volume;
+    static char      longest[] = "The longest name that can be used here, it has 64 characters.bin";
+    DirEntry         file, other;
+    char             name[32];
+    int              count;
+    unsigned int     used;
+
+    startTest("USB backups: FAT12, FAT16, FAT32 and exFAT");
+    resetXbox(SYSCON_ID_V1, false);
+    for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
+        formatFAT(&fatLayouts[i]);
+        fillFAT();
+        plug(0);
+
+        // exFAT folders don't grow
+        count = fatLayouts[i].bits == EXFAT && fat.clusterSize / 32 / 3 < 40 ? fat.clusterSize / 32 / 3 : 40;
+        for (int j = 1; j <= count; j++) {
+            SELECT("usb0:", dumpEEPROM(NULL));
+            sprintf(name, "\\eeprom_%d.bin\" (256", j);
+            CHECK(contains(menusShown, "<Save to>E:;usb0:;") && contains(screen, "Success.") && contains(screen, name));
+        }
+        if (count < 40) {
+            memcpy(snapshot, drive.disk, sizeof(snapshot));
+            SELECT("usb0:", dumpEEPROM(NULL));
+            CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\"") && memcmp(snapshot, drive.disk, sizeof(snapshot)) == 0);
+        }
+
+        CHECK(openFAT(&volume) && isOldFileFine(&volume) && areTablesFine());
+        for (int j = 1; j <= count; j++) {
+            sprintf(name, "eeprom_%d.bin", j);
+            CHECK(findDump(&volume, name, &file) && strcmp(file.name, name) == 0 && file.size == 256);
+            CHECK(FATReadFile(&volume, &file, data) && memcmp(data, &origEeprom, 256) == 0);
+        }
+
+        // Names
+        CHECK(FATWriteFile(&volume, &volume.root, longest, (unsigned char *)script, 1) && FATFind(&volume, &volume.root, longest, &file) == 1 && strcmp(file.name, longest) == 0);
+        CHECK(FATWriteFile(&volume, &volume.root, "UPPER.BIN", (unsigned char *)script, 2) && FATFind(&volume, &volume.root, "upper.bin", &file) == 1 && file.size == 2);
+        CHECK(FATWriteFile(&volume, &volume.root, "with space.a.b", (unsigned char *)script, 3) && FATFind(&volume, &volume.root, "with space.a.b", &file) == 1 && file.size == 3);
+        memcpy(snapshot, drive.disk, sizeof(snapshot));
+        CHECK(FATWriteFile(&volume, &volume.root, "Upper.bin", (unsigned char *)script, 9) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "", (unsigned char *)script, 9) == false && FATWriteFile(&volume, &volume.root, "a/b", (unsigned char *)script, 9) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "end.", (unsigned char *)script, 9) == false && FATWriteFile(&volume, &volume.root, "..", (unsigned char *)script, 9) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "The longest name that can be used here, it has 65 characters..bin", (unsigned char *)script, 9) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "empty", (unsigned char *)script, 0) == false && FATMakeDir(&volume, &volume.root, "UPPER.BIN", &file) == false);
+        CHECK(FATFind(&volume, &volume.root, "nothing", &file) == 0 && memcmp(snapshot, drive.disk, sizeof(snapshot)) == 0);
+
+        // Each cluster is accounted for
+        CHECK(FATMakeDir(&volume, &volume.root, "Big ones", &other) && other.isDirectory && FATMakeDir(&volume, &volume.root, "big ones", &file) && file.start == other.start);
+        if (fatLayouts[i].bits == EXFAT) {
+            other = volume.root; // This one does grow
+        }
+        used = countUsedClusters();
+        CHECK(FATWriteFile(&volume, &other, "exact.bin", (unsigned char *)script, 4 * fat.clusterSize > 32768 ? 32768 : 4 * fat.clusterSize));
+        CHECK(countUsedClusters() == used + (4 * fat.clusterSize > 32768 ? 32768 / fat.clusterSize : 4));
+        CHECK(FATWriteFile(&volume, &other, "plus one.bin", (unsigned char *)script, 2 * fat.clusterSize + 1));
+        CHECK(countUsedClusters() == used + (4 * fat.clusterSize > 32768 ? 32768 / fat.clusterSize : 4) + 3);
+
+        // Until it's full
+        for (int j = 0; j < 1000; j++) {
+            sprintf(name, "%d.bin", j);
+            memcpy(snapshot, drive.disk, sizeof(snapshot));
+            if (FATWriteFile(&volume, &other, name, expected, 300000 + j) == false) {
+                CHECK(memcmp(snapshot, drive.disk, sizeof(snapshot)) == 0 && j > 1);
+                count = j;
+                break;
+            }
+        }
+        for (int j = 0; j < count; j++) {
+            sprintf(name, "%d.bin", j);
+            CHECK(FATFind(&volume, &other, name, &file) == 1 && file.size == 300000 + j && FATReadFile(&volume, &file, data) && memcmp(data, expected, file.size) == 0);
+        }
+        CHECK((fat.clusterCount - countUsedClusters()) * fat.clusterSize < 300000 + count + fat.clusterSize);
+        CHECK(isOldFileFine(&volume) && areTablesFine() && findDump(&volume, "eeprom_1.bin", &file));
+        unplug(0);
+    }
+
+    // The root of FAT12 and FAT16 has a fixed size
+    formatFAT(&fatLayouts[2]);
+    memset(fat.root, 'A', 512 * 32 - 32);
+    plug(0);
+    memcpy(snapshot, drive.disk, sizeof(snapshot));
+    CHECK(openFAT(&volume) && FATMakeDir(&volume, &volume.root, "XBlast", &file) == false && memcmp(snapshot, drive.disk, sizeof(snapshot)) == 0);
+    CHECK(FATMakeDir(&volume, &volume.root, "XBLAST", &file)); // A single entry
+    unplug(0);
+
+    // Old data after the end of a folder isn't part of it
+    formatFAT(&fatLayouts[2]);
+    memset(fat.root, 'A', 512 * 32);
+    fat.root[64] = 0;
+    plug(0);
+    CHECK(openFAT(&volume) && FATMakeDir(&volume, &volume.root, "XBlast", &file) && fat.root[128] == 0 && fat.root[160] == 'A');
+    CHECK(FATFind(&volume, &volume.root, "XBlast", &file) == 1);
+    unplug(0);
+
+    startTest("USB backups: drives that can't be used");
+    formatFAT(&fatLayouts[4]);
+    fillFAT();
+    plug(0);
+    drive.writeProtected = true;
+    SELECT("usb0:", dumpEEPROM(NULL));
+    CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\""));
+    memset(fat.start, 0, 512);
+    SELECT("usb0:", dumpEEPROM(NULL));
+    CHECK(contains(screen, "Unable to open usb0:"));
+    drive.noMedium = true;
+    SELECT("usb0:", dumpEEPROM(NULL));
+    CHECK(contains(screen, "no card"));
+    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    SELECT("", dumpEEPROM(NULL));
+    CHECK(contains(menusShown, "<Save to>usb0:;"));
+    unplug(0);
+    SELECT("", dumpEEPROM(NULL));
+    CHECK(contains(menusShown, "<Save to>No drive connected;"));
+}
+
+// Unplugged at each step. Nothing that was there gets lost, and there's no backup with something else in it.
+static void testUnpluggedWhileWriting(void) {
+    static const int     layouts[] = {1, 2, 5, 10, 11};
+    static FATVolume     volume;
+    static unsigned char original[DISK_SIZE];
+
+    startTest("USB backups: unplugged while writing");
+    resetXbox(SYSCON_ID_V1, false);
+    for (int i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
+        unsigned int found = 0, steps;
+
+        formatFAT(&fatLayouts[layouts[i]]);
+        fillFAT();
+        memcpy(original, drive.disk, sizeof(original));
+
+        for (steps = 1; steps < 2000; steps++) {
+            DirEntry file;
+            bool     isDone, isFound;
+
+            memcpy(drive.disk, original, sizeof(original));
+            drive.unplugged   = false;
+            drive.unplugAfter = steps;
+            drive.phase       = PHASE_COMMAND;
+            plug(0);
+            SELECT("usb0:", saveDump("eeproms", "eeprom", expected, 20000));
+            isDone = drive.unplugged == false;
+            unplug(0);
+
+            drive.unplugged   = false;
+            drive.unplugAfter = 0;
+            drive.phase       = PHASE_COMMAND;
+            drive.halted[0] = drive.halted[1] = false;
+            plug(0);
+            CHECK(openFAT(&volume) && isOldFileFine(&volume));
+            isFound = findDump(&volume, "eeprom_1.bin", &file);
+            CHECK(isFound == false || (file.size == 20000 && FATReadFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0));
+            CHECK(contains(screen, "Success.") == false || isFound);
+            found += isFound;
+
+            // It works the second time
+            SELECT("usb0:", saveDump("eeproms", "eeprom", expected, 20000));
+            CHECK(contains(screen, isFound ? "eeprom_2.bin" : "eeprom_1.bin"));
+            CHECK(openFAT(&volume) && isOldFileFine(&volume) && findDump(&volume, isFound ? "eeprom_2.bin" : "eeprom_1.bin", &file));
+            CHECK(FATReadFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0);
+            unplug(0);
+            if (isDone) {
+                break;
+            }
+        }
+        CHECK(steps > 50 && steps < 2000 && found < steps / 2);
+    }
+}
+
 static void testDamagedFAT(void) {
     static DirEntry  entries[10];
     static FATVolume volume;
@@ -980,12 +1379,12 @@ static void testDamagedFAT(void) {
         addFATEntry(fatCluster(loop.start), i, "HIDDEN     ", 0x02, 0, 0);
     }
     setTableEntry(loop.start, loop.start);
-    volume.cacheOffset = 0xFFFFFFFF;
+    volume.table.offset = 0xFFFFFFFF;
     CHECK(FATReadDir(&volume, &loop, entries, 10) == 0);
 
     // The table can't be read
-    drive.badSector    = (fat.tables - drive.disk) / 512;
-    volume.cacheOffset = 0xFFFFFFFF;
+    drive.badSector     = (fat.tables - drive.disk) / 512;
+    volume.table.offset = 0xFFFFFFFF;
     CHECK(FATReadDir(&volume, &loop, entries, 10) == -1);
     drive.badSector = 0xFFFFFFFF;
 
@@ -995,7 +1394,7 @@ static void testDamagedFAT(void) {
     memset(&fat.start[11], 0, 53);
     memcpy(&fat.start[3], "EXFAT   ", 8);
     SELECT("usb0:", runScriptFromHDD(NULL));
-    CHECK(contains(screen, "exFAT and NTFS aren't supported"));
+    CHECK(contains(screen, "No readable FAT, exFAT or FATX"));
     unplug(0);
 
     // Anything can be in there. It has to stop, without going past the end of anything.
@@ -1024,6 +1423,7 @@ static void testDamagedFAT(void) {
                     FATReadFile(&volume, &entries[j], data);
                 }
             }
+            FATWriteFile(&volume, &volume.root, "damaged file.bin", expected, 5000);
         }
     }
     unplug(0);
@@ -1038,6 +1438,8 @@ void testUsbStorage(void) {
     testPlugging();
     testBrowser();
     testFAT();
+    testWriting();
+    testUnpluggedWhileWriting();
     testDamagedFAT();
     UsbStorageRemove();
     CHECK(!isLocked);

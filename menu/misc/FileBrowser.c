@@ -13,10 +13,9 @@
 #include "Gentoox.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
-#include "asm/errno.h"
+#include "USBDrives.h"
 #include "boot.h"
 #include "cromwell.h"
-#include "drivers/usb/sys/usbstorage.h"
 #include "i2c.h"
 #include "iso_fs.h"
 #include "lib/LPCMod/BootLPCMod.h"
@@ -251,39 +250,19 @@ static void browseFATDrive(const unsigned int drive, const USB_STORAGE_INFO *inf
     if (FATOpenUSBDrive(drive, info, browsedVolume)) {
         browseFolder(&browsedVolume->root);
     } else {
-        showMessage("No readable FAT32, FAT16, FAT12 or FATX file system.\n           exFAT and NTFS aren't supported.");
+        showMessage("No readable FAT, exFAT or FATX file system on this drive.");
     }
 
     free(browsedVolume);
     browsedVolume = NULL;
 }
 
-static const char *getUSBErrorText(const int error) {
-    switch (error) {
-    case -ENODEV:
-        return "This drive isn't connected anymore.";
-    case -ENOMEDIUM:
-        return "There is no card in this drive.";
-    case -EOPNOTSUPP:
-        return "This kind of drive isn't supported.";
-    default:
-        return "Unable to read this drive.";
-    }
-}
-
-static void openUSBDrive(void *data) {
+static void browseUSBDrive(void *data) {
     const unsigned int drive = *(const int *)data;
     const DirEntry     root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
     USB_STORAGE_INFO   info;
-    int                result;
 
-    UiHeader(browsedType->title);
-    printk("\n           Checking usb%u", drive); // Some take a while to get ready
-    dots();
-
-    result = UsbStorageOpen(drive, &info);
-    if (result != 0) {
-        showMessage(getUSBErrorText(result));
+    if (openUSBDrive(drive, browsedType->title, &info) == false) {
         return;
     }
 
@@ -334,15 +313,7 @@ void browseDriveFiles(const FileBrowserType *type) {
         addHDDDrives(menuPtr);
     }
 
-    // Sticks and memory units. Not opened yet, that can take a while.
-    for (int i = 0; i < USB_STORAGE_MAX_DRIVES; i++) {
-        if (UsbStorageIsAttached(i)) {
-            char caption[8];
-
-            sprintf(caption, "usb%d:", i);
-            addMenuItemWithValue(menuPtr, caption, openUSBDrive, i);
-        }
-    }
+    addUSBDrives(menuPtr, browseUSBDrive);
 
     if (menuPtr->firstMenuItem == NULL) {
         addMenuItem(menuPtr, "No drive connected", NULL, NULL);

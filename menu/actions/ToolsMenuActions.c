@@ -84,8 +84,8 @@ void eraseEEPromFromFlash(void *ignored) {
 #endif
 
 // What is in the chip, without the changes that aren't saved yet.
-void dumpEEPROMToHDD(void *ignored) {
-    saveDumpToHDD("eeproms", "eeprom", (const unsigned char *)&origEeprom, sizeof(EEPROMDATA));
+void dumpEEPROM(void *ignored) {
+    saveDump("eeproms", "eeprom", (const unsigned char *)&origEeprom, sizeof(EEPROMDATA));
 }
 
 void warningDisplayEepromEditMenu(void *ignored) {

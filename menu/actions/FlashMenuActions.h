@@ -9,7 +9,7 @@
 
 void flashFromHDD(void *unused);
 void flashFromCD(void *cdromId);
-void dumpBankToHDD(void *bank);
+void dumpBank(void *bank);
 
 void enableNetflash(void *flashType);
 

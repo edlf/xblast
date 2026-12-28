@@ -39,9 +39,8 @@ void TSOPBankSelectMenuDynamic(void *bank) {
 }
 
 void BankSelectDynamic(void *bank) {
-    const bool hasHDD  = tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0; // Only Master HDD is supported here.
-    FlashBank  target  = *(FlashBank *)bank;
-    TEXTMENU  *menuPtr = newTextMenu("");
+    FlashBank target  = *(FlashBank *)bank;
+    TEXTMENU *menuPtr = newTextMenu("");
 
     if (TSOPRecoveryMode) {
         if (target == FlashBank_FullTSOPBank) {
@@ -102,9 +101,7 @@ void BankSelectDynamic(void *bank) {
         }
     }
     // The other way around: flash to file.
-    if (hasHDD) {
-        addMenuItemWithValue(menuPtr, "Dump BIOS to HDD", dumpBankToHDD, target);
-    }
+    addMenuItemWithValue(menuPtr, "Dump BIOS to HDD/USB", dumpBank, target);
 
     ResetDrawChildTextMenu(menuPtr);
 }
