@@ -165,7 +165,7 @@ void eraseBank(void* bank) {
 
 void enableNetflash(void* flashType) {
 #ifdef FLASH
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
     printk("\n\n            Starting network interface.");
     VIDEO_ATTR = COLOR_GRAY;
 

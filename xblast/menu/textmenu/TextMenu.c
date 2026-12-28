@@ -301,7 +301,7 @@ static TEXTMENUITEM* getLastVisible(const TEXTMENU* menu, TEXTMENUITEM* firstVis
 }
 
 static void clearMenu(void) {
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
     VIDEO_ATTR = COLOR_WHITE;
 }
 
@@ -333,7 +333,7 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
         return;
     }
 
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
     TextMenuDraw(menu, firstVisible, selected);
     repeat_xpad_stop();
 
@@ -344,7 +344,7 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
             }
             if (selected == firstVisible) {
                 firstVisible = selected->previousMenuItem;
-                BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+                BootVideoClearScreen(0, 0xffff);
             }
             selected = selected->previousMenuItem;
         } else if (repeat_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 1) {
@@ -353,7 +353,7 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
             }
             if (selected == getLastVisible(menu, firstVisible)) {
                 firstVisible = firstVisible->nextMenuItem;
-                BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+                BootVideoClearScreen(0, 0xffff);
             }
             selected = selected->nextMenuItem;
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1 || risefall_xpad_STATE(XPAD_STATE_START) == 1) {

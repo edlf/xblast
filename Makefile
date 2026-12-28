@@ -36,7 +36,6 @@ INCLUDE = \
 	-I$(TOPDIR)/lib/cromwell/font \
 	-I$(TOPDIR)/lib/crypt \
 	-I$(TOPDIR)/lib/eeprom \
-	-I$(TOPDIR)/lib/jpeg/ \
 	-I$(TOPDIR)/lib/misc \
 	-I$(TOPDIR)/xblast/flash \
 	-I$(TOPDIR)/xblast/menu \
@@ -166,7 +165,6 @@ OBJECTS-CROM += $(TOPDIR)/output/obj/BootLibrary.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/cputools.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/microcode.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/BootInterrupts.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/nanojpeg.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FlashLowLevel.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FlashDriver.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FlashHelpers.o

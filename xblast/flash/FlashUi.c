@@ -147,7 +147,7 @@ static bool FlashPrintResult(void) {
     bool isCritical = false;
     char string[100];
 
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
     VIDEO_ATTR          = COLOR_YELLOW;
 
     FlashErrorcodes res = Flash_getProgress().flashErrorCode;
@@ -493,7 +493,7 @@ static bool executeFlashDriverUI(void) {
         static FlashOp previousFlashOp = FlashOp_PendingOp;
 
         if (previousPercent == -1) {
-            BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+            BootVideoClearScreen(0, 0xffff);
             printk("\n\n           Saving Settings to flash.");
             printk("\n           Do not manually power off your Xbox.");
             printk("\n\n           ");

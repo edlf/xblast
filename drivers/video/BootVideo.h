@@ -49,6 +49,10 @@ extern volatile uint32_t                   VIDEO_ATTR; // One of the colors belo
 #define COLOR_GREEN         0xff00ff00
 #define COLOR_BLUE          0xff3080ff
 #define COLOR_PURPLE        0xffff00ff
+#define COLOR_BLACK         0xff000000
+
+#define COLOR_BACKGROUND_BLUE   0xff012f53
+#define COLOR_BACKGROUND_PURPLE 0xff330155 // Only on the Pre-Edition
 
 // In pixels, where new lines start after the margin of the video mode. Clearing the screen sets the one of the pages, so
 // that they line up with the titles of the menus. What positions its own text sets it to 0 after that.

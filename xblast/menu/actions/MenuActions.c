@@ -54,7 +54,7 @@ void freeTextMenuAllocMem(TEXTMENU* menu) {
 }
 
 void UiHeader(char* title) {
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
     VIDEO_ATTR = COLOR_YELLOW;
     printk("\n\n\2       %s\2\n\n\n", title);
 }

@@ -158,7 +158,6 @@ void __wrap_TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
 // Screen and controller
 
 volatile uint32_t                   VIDEO_ATTR;
-JPEG                                jpegBackdrop;
 volatile uint32_t                   VIDEO_CURSOR_POSX, VIDEO_CURSOR_POSY, VIDEO_LEFT_MARGIN;
 volatile CURRENT_VIDEO_MODE_DETAILS vmode = {.width = 640, .height = 480};
 
@@ -260,7 +259,7 @@ void setTSOPBootBank(FlashBank bank) {
 void LPCMod_ReadIO(struct _GenPurposeIOs* GPIOstruct) {
 }
 
-void BootVideoClearScreen(JPEG* backdrop, int start, int end) {
+void BootVideoClearScreen(int start, int end) {
 }
 
 void BootVideoChunkedPrint(const char* szBuffer) {

@@ -48,7 +48,7 @@ static const Keyboard keyboards[] = {
 };
 
 static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int selectedX, int selectedY, const char* string, uint8_t maxLength) {
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
 
     VIDEO_ATTR = COLOR_WHITE;
     if (keyboard == &keyboards[FULL_KEYBOARD]) {
@@ -265,7 +265,7 @@ bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbT
         }
     }
 
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
     VIDEO_CURSOR_POSX = 0;
     VIDEO_CURSOR_POSY = 0;
     return accepted;

@@ -41,8 +41,6 @@
 #include "xblast/settings/xblastSettingsImportExport.h"
 #include <stdlib.h>
 
-JPEG                                jpegBackdrop;
-
 int                                 nTempCursorMbrX, nTempCursorMbrY; // Where the text of the icon menu continues
 
 extern volatile int                 nInteruptable;
@@ -50,7 +48,7 @@ extern volatile int                 nInteruptable;
 volatile CURRENT_VIDEO_MODE_DETAILS vmode;
 
 void                                ClearScreen(void) {
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
 }
 
 // For the icon menu. videosavepage must be allocated.
@@ -259,18 +257,6 @@ static void initMACAddress(void) {
     }
 }
 
-static void loadImagesFromHDD(void) {
-    // TODO: Load optional JPEG backdrop from HDD here. Maybe fetch skin name from cfg file?
-    debugSPIPrint(DEBUG_BOOT_LOG, "Trying to load new JPEG from HDD.\n");
-    if (LPCMod_ReadJPGFromHDD("\\XBlast\\icons.jpg") == 0) {
-        debugSPIPrint(DEBUG_BOOT_LOG, "\"icons.jpg\" loaded. Moving on to \"backdrop.jpg\".\n");
-    }
-    if (LPCMod_ReadJPGFromHDD("\\XBlast\\backdrop.jpg") == 0) {
-        debugSPIPrint(DEBUG_BOOT_LOG, "\"backdrop.jpg\" loaded. Repainting.\n");
-        printMainMenuHeader();
-    }
-}
-
 static bool isFolderFound(int cluster) {
     return cluster != -1 && cluster != 1;
 }
@@ -440,8 +426,6 @@ void BootResetAction(void) {
 
     memset((void*)FB_START, 0x00, FB_SIZE);
     BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
-    jpegBackdrop.pData     = NULL;
-    jpegBackdrop.pBackdrop = NULL; // Static memory alloc now.
 
     if (isTSOPSplitCapable() == false) {
         // Make sure to not show split TSOP options. Useful if modchip was moved from 1 console to another.
@@ -454,10 +438,7 @@ void BootResetAction(void) {
         runBootActions(isEjectPressed);
     }
 
-    if (BootVideoInitJPEGBackdropBuffer(&jpegBackdrop)) { // malloc backdrop bitmap
-        BootVideoLoadDefaultIcons(&jpegBackdrop);
-    }
-    // paint the backdrop
+    BootVideoUpdateBackgroundColor();
     debugSPIPrint(DEBUG_BOOT_LOG, "Print Main Menu header.\n");
     printMainMenuHeader();
 
@@ -467,12 +448,9 @@ void BootResetAction(void) {
     BootIdeInit();
     debugSPIPrint(DEBUG_BOOT_LOG, "IDE init done.\n");
 
-    // Load images and settings from the HDD. But first do we have a HDD on Master?
+    // Load settings from the HDD. But first do we have a HDD on Master?
     if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == false) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Master HDD exist.\n");
-        if (isFirstBoot == false) {
-            loadImagesFromHDD();
-        }
         if (areSettingsInFlash() == false) { // Also on the first boot
             loadSettingsFromHDD();
         }

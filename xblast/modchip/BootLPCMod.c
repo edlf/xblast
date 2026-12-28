@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "BootLPCMod.h"
-#include "BootFATX.h"
 #include "Xenium.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
 #include "lib/time/timeManagement.h"
 #include "lpcmod_v1.h"
 #include "stdio.h"
-#include "stdlib.h"
 #include "string.h"
-#include "video.h"
 #include "xblast/HardwareIdentifier.h"
 
 // Globals to save value of LPC register
@@ -116,33 +113,6 @@ void quickboot(uint8_t bank) {
     I2CRebootQuick();
     while (1)
         ;
-}
-
-int LPCMod_ReadJPGFromHDD(const char* jpgFilename) {
-    FATXFILEINFO   fileinfo;
-    FATXPartition* partition;
-    int            res    = false;
-    int            result = -1;
-    int            dcluster;
-
-
-    partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
-    if (partition != NULL) {
-        dcluster = FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
-        if ((dcluster != -1) && (dcluster != 1)) {
-            res = FATXFindFile(partition, (char*)jpgFilename, FATX_ROOT_FAT_CLUSTER, &fileinfo);
-        }
-        if (LoadFATXFile(partition, (char*)jpgFilename, &fileinfo)) {
-            if (res && fileinfo.fileSize) { // File exist and is loaded.
-                BootVideoJpegUnpackAsRgb(fileinfo.buffer, &jpegBackdrop, fileinfo.fileSize);
-                result = 0;
-            }
-            free(fileinfo.buffer);
-        }
-        CloseFATXPartition(partition);
-    }
-
-    return result;
 }
 
 // Select the bank to flash. The hardware is only switched to it while flashing.

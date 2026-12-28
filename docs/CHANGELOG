@@ -28,7 +28,8 @@ Not released yet
 -Fixed DHCP crash
 -Fixed crashes with LCDs shorter than 15 characters and with long bank names
 -A chip that doesn't answer on the I2C bus can't hang the menus anymore
--Updated LwIP to 2.2.1 and NanoJPEG to 1.3.6
+-Updated LwIP to 2.2.1
+-Removed loading icons.jpg and backdrop.jpg from the hard drive
 -The XBE is also available signed with the habibi key
 -Builds with new versions of gcc, only compiles what changed
 -Added tests that run on the PC (make test) and a script checker

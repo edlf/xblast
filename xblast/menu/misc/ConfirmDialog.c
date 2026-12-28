@@ -15,7 +15,7 @@ bool ConfirmDialog(char* question) {
     uint32_t yPos        = 120;
     bool     isConfirmed = false;
 
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
     VIDEO_ATTR = COLOR_LIGHT_RED;
     yPos       = centerScreenPrintk(yPos, "\2%s\n", question);
     VIDEO_ATTR = COLOR_WHITE;
@@ -33,7 +33,7 @@ bool ConfirmDialog(char* question) {
             break;
         }
     }
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
 
     return isConfirmed;
 }

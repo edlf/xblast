@@ -201,42 +201,19 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
             opaqueness = TRANSPARENTNESS;
         }
 
-        BootVideoJpegBlitBlend(
-            (uint8_t*)(FB_START + ((vmode.width * (nYOffset - 74)) + tempX) * 4),
-            vmode.width,   // dest bytes per line
-            &jpegBackdrop, // source jpeg object
-            (uint8_t*)(jpegBackdrop.pData + (iconPtr->iconSlot * 3)),
-            0xff00ff | (((uint32_t)opaqueness) << 24),
-            (uint8_t*)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + tempX) * 3),
-            ICON_WIDTH, ICON_HEIGHT);
+        BootVideoDrawIcon(iconPtr->picture, tempX, nYOffset - 74, opaqueness);
         lastVisibleIcon = iconPtr;
         iconPtr         = iconPtr->nextIcon;
     }
 
     // If there is an icon off screen to the left, draw this icon.
     if (firstVisibleIcon->previousIcon != NULL) {
-        opaqueness = SELECTED;
-        BootVideoJpegBlitBlend(
-            (uint8_t*)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (50)) * 4),
-            vmode.width,   // dest bytes per line
-            &jpegBackdrop, // source jpeg object
-            (uint8_t*)(jpegBackdrop.pData),
-            0xff00ff | (((uint32_t)opaqueness) << 24),
-            (uint8_t*)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (50)) * 3),
-            ICON_WIDTH, ICON_HEIGHT);
+        BootVideoDrawIcon(ICON_LEFT_ARROW, nXOffset + 50, nYOffset - 74, SELECTED);
     }
 
     // If there is an icon off screen to the right, draw this icon.
     if (lastVisibleIcon->nextIcon != NULL) {
-        opaqueness = SELECTED;
-        BootVideoJpegBlitBlend(
-            (uint8_t*)(FB_START + ((vmode.width * (nYOffset - 74)) + nXOffset + (510)) * 4),
-            vmode.width,   // dest bytes per line
-            &jpegBackdrop, // source jpeg object
-            (uint8_t*)(jpegBackdrop.pData + (ICON_WIDTH * 3)),
-            0xff00ff | (((uint32_t)opaqueness) << 24),
-            (uint8_t*)(jpegBackdrop.pBackdrop + ((BACKDROP_WIDTH * (nYOffset - 74)) + nXOffset + (510)) * 3),
-            ICON_WIDTH, ICON_HEIGHT);
+        BootVideoDrawIcon(ICON_RIGHT_ARROW, nXOffset + 510, nYOffset - 74, SELECTED);
     }
 
     tempX             = VIDEO_CURSOR_POSX;
@@ -375,7 +352,7 @@ bool IconMenu(void) {
 
         if (changed) {
             if (changed == 1) {
-                BootVideoClearScreen(&jpegBackdrop, nTempCursorY, VIDEO_CURSOR_POSY + 1);
+                BootVideoClearScreen(nTempCursorY, VIDEO_CURSOR_POSY + 1);
             }
 
             IconMenuDraw(nModeDependentOffset, nTempCursorY);

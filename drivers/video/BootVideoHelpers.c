@@ -13,7 +13,6 @@ int sprintf(char* buf, const char* fmt, ...);
 #include "lib/cromwell/cromString.h"
 #include "lpcmod_v1.h"
 #include "memory_layout.h"
-#include "nanojpegHelper.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
@@ -23,6 +22,8 @@ int sprintf(char* buf, const char* fmt, ...);
 #include <stdlib.h>
 
 #define WIDTH_SPACE_PIXELS 5
+
+static uint32_t backgroundColor = COLOR_BLACK; // Until the first BootVideoUpdateBackgroundColor()
 
 // returns number of x pixels taken up by ascii character bCharacter
 
@@ -67,45 +68,6 @@ uint32_t BootVideoGetStringTotalWidth(const char* szc) {
         }
     }
     return nWidth;
-}
-
-void BootVideoJpegBlitBlend(
-    uint8_t* pDst,
-    uint32_t dst_width,
-    JPEG*    pJpeg,
-    uint8_t* pFront,
-    RGBA     m_rgbaTransparent,
-    uint8_t* pBack,
-    int      x,
-    int      y) {
-    int      n                = 0;
-
-    int      nTransAsByte     = m_rgbaTransparent >> 24;
-    int      nBackTransAsByte = 255 - nTransAsByte;
-    uint32_t dw;
-
-    m_rgbaTransparent |= 0xff000000;
-    m_rgbaTransparent &= 0xff80c080; // Loosen tolerance from 0xffc0c0c0
-
-    while (y--) {
-
-        for (n = 0; n < x; n++) {
-
-            dw = ((*((uint32_t*)pFront)) | 0xff000000) & 0xff80c080; // Loosen tolerance from 0xffc0c0c0
-
-            if (dw != m_rgbaTransparent) {
-                pDst[2] = ((pFront[0] * nTransAsByte) + (pBack[0] * nBackTransAsByte)) >> 8;
-                pDst[1] = ((pFront[1] * nTransAsByte) + (pBack[1] * nBackTransAsByte)) >> 8;
-                pDst[0] = ((pFront[2] * nTransAsByte) + (pBack[2] * nBackTransAsByte)) >> 8;
-            }
-            pDst += 4;
-            pFront += 3;
-            pBack += 3;
-        }
-        pBack += (BACKDROP_WIDTH * 3) - (x * 3);
-        pDst += (dst_width * 4) - (x * 4);
-        pFront += (pJpeg->iconCount * ICON_WIDTH * 3) - (x * 3);
-    }
 }
 
 // returns width of character in pixels
@@ -168,146 +130,64 @@ static int BootVideoOverlayString(uint32_t* pdwaTopLeftDestination, uint32_t m_d
     return uiWidth;
 }
 
-bool BootVideoInitJPEGBackdropBuffer(JPEG* pJpeg) {
-    int i;
-
-    if (pJpeg->pBackdrop == NULL) {
-        pJpeg->pBackdrop = malloc(3 * BACKDROP_WIDTH * BACKDROP_HEIGHT); // 24bpp
+void BootVideoUpdateBackgroundColor(void) {
+    if (fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION && LPCmodSettings.OSsettings.backgroundColorPreset == 1) {
+        backgroundColor = COLOR_BACKGROUND_PURPLE;
+    } else {
+        backgroundColor = COLOR_BACKGROUND_BLUE; // Blue-ish background you've all grew so fond of!
     }
+}
 
-    if (pJpeg->pBackdrop == NULL) {
-        return false;
+// NULL if it's transparent
+static const IconColor* getIconColor(char symbol) {
+    for (int i = 0; i < sizeof(defaultIconColors) / sizeof(defaultIconColors[0]); i++) {
+        if (defaultIconColors[i].symbol == symbol) {
+            return &defaultIconColors[i];
+        }
     }
+    return NULL;
+}
 
-    switch (fSpecialEdition) {
-    case MODCHIP_ID_V1_PRE_EDITION:
-        if (LPCmodSettings.OSsettings.backgroundColorPreset == 1) {
-            // Purple-ish background for Pre-Edition
-            for (i = 0; i < 3 * BACKDROP_WIDTH * BACKDROP_HEIGHT; i += 3) {
-                pJpeg->pBackdrop[i]     = 0x33;
-                pJpeg->pBackdrop[i + 1] = 0x01;
-                pJpeg->pBackdrop[i + 2] = 0x55;
+static uint32_t mixColors(uint8_t front, uint8_t back, uint8_t opacity) {
+    return (front * opacity + back * (255 - opacity)) >> 8;
+}
+
+void BootVideoDrawIcon(IconPicture picture, int left, int top, uint8_t opacity) {
+    uint32_t* line = (uint32_t*)FB_START + vmode.width * top + left;
+
+    for (int y = 0; y < ICON_HEIGHT; y++) {
+        const char* symbols = defaultIcons[picture][y * DEFAULT_ICON_SIZE / ICON_HEIGHT];
+
+        for (int x = 0; x < ICON_WIDTH; x++) {
+            const IconColor* color = getIconColor(symbols[x * DEFAULT_ICON_SIZE / ICON_WIDTH]);
+
+            if (color != NULL) {
+                line[x] = 0xff000000 |
+                          mixColors(color->red, backgroundColor >> 16, opacity) << 16 |
+                          mixColors(color->green, backgroundColor >> 8, opacity) << 8 |
+                          mixColors(color->blue, backgroundColor, opacity);
             }
-        } else {
-            goto blueColorDraw;
         }
-        break;
-    default:
-    blueColorDraw:
-        // Blue-ish background you've all grew so fond of!
-        for (i = 0; i < 3 * BACKDROP_WIDTH * BACKDROP_HEIGHT; i += 3) {
-            *(pJpeg->pBackdrop + i)     = 0x01;
-            *(pJpeg->pBackdrop + i + 1) = 0x2F;
-            *(pJpeg->pBackdrop + i + 2) = 0x53;
-        }
-        break;
+        line += vmode.width;
     }
-
-    return true;
 }
 
-// Expand the built-in icons to the same format as the ones loaded from a JPEG
-bool BootVideoLoadDefaultIcons(JPEG* pJpeg) {
-    const int nWidth = DEFAULT_ICON_COUNT * ICON_WIDTH;
-    uint8_t*  pDst   = malloc(3 * nWidth * ICON_HEIGHT);
-    int       x, y, i;
-
-    if (pDst == NULL) {
-        return false;
-    }
-
-    if (pJpeg->pData != NULL) {
-        free(pJpeg->pData);
-    }
-    pJpeg->pData     = pDst;
-    pJpeg->iconCount = DEFAULT_ICON_COUNT;
-
-    for (y = 0; y < ICON_HEIGHT; y++) {
-        for (x = 0; x < nWidth; x++) {
-            const char symbol = defaultIcons[x / ICON_WIDTH][y * DEFAULT_ICON_SIZE / ICON_HEIGHT][(x % ICON_WIDTH) * DEFAULT_ICON_SIZE / ICON_WIDTH];
-
-            for (i = 0; i < sizeof(defaultIconColors) / sizeof(defaultIconColors[0]); i++) {
-                if (defaultIconColors[i].symbol == symbol) {
-                    pDst[0] = defaultIconColors[i].red;
-                    pDst[1] = defaultIconColors[i].green;
-                    pDst[2] = defaultIconColors[i].blue;
-                    break;
-                }
-            }
-            pDst += 3;
-        }
-    }
-
-    return true;
-}
-
-bool BootVideoJpegUnpackAsRgb(uint8_t* pbaJpegFileImage, JPEG* pJpeg, int size) {
-    uint8_t* tempPtr;
-    njInit();
-    if (njDecode(pbaJpegFileImage, size)) {
-        printk("Error decode picture\n");
-        return true;
-    }
-    tempPtr = (uint8_t*)njGetImage();
-    if (njGetWidth() % ICON_WIDTH) {
-        return true;
-    }
-
-    if (njGetHeight() == ICON_HEIGHT) {
-        if (pJpeg->pData != NULL) {
-            free(pJpeg->pData);
-        }
-        pJpeg->pData     = malloc(3 * njGetWidth() * njGetHeight());
-        pJpeg->iconCount = njGetWidth() / ICON_WIDTH;
-        memcpy(pJpeg->pData, tempPtr, 3 * njGetWidth() * njGetHeight());
-    } else if (njGetHeight() == 768 && njGetImageSize() == (3 * 1024 * 768)) {
-        // Centered when the screen is wider than the picture, the sides keep the default colour
-        int      line;
-        uint8_t* pDst = pJpeg->pBackdrop;
-
-        if (vmode.width > 1024) {
-            pDst += 3 * ((vmode.width - 1024) / 2);
-        }
-        for (line = 0; line < 768; line++) {
-            memcpy(pDst, tempPtr, 3 * 1024);
-            pDst += 3 * BACKDROP_WIDTH;
-            tempPtr += 3 * 1024;
-        }
-    }
-
-    njDone();
-
-    return false;
-}
-
-void BootVideoClearScreen(JPEG* pJpeg, int nStartLine, int nEndLine) {
+void BootVideoClearScreen(int nStartLine, int nEndLine) {
     VIDEO_LEFT_MARGIN = PAGE_MARGIN;
     VIDEO_CURSOR_POSX = (vmode.xmargin + VIDEO_LEFT_MARGIN) << 2;
     VIDEO_CURSOR_POSY = vmode.ymargin;
 
-    if (nEndLine >= vmode.height) {
-        nEndLine = vmode.height - 1;
+    if (nEndLine > vmode.height) {
+        nEndLine = vmode.height;
     }
 
-    if (pJpeg->pData != NULL) {
-        volatile uint32_t* pdw                       = ((uint32_t*)FB_START) + vmode.width * nStartLine;
-        int                n1                        = 3 * BACKDROP_WIDTH * nStartLine;
-        uint8_t*           pbJpegBitmapAdjustedDatum = pJpeg->pBackdrop;
+    volatile uint32_t* line = (uint32_t*)FB_START + vmode.width * nStartLine;
 
-        while (nStartLine++ < nEndLine) {
-            int n;
-            for (n = 0; n < vmode.width; n++) {
-                pdw[n] = 0xff000000 |
-                         ((pbJpegBitmapAdjustedDatum[n1 + 2])) |
-                         ((pbJpegBitmapAdjustedDatum[n1 + 1]) << 8) |
-                         ((pbJpegBitmapAdjustedDatum[n1]) << 16)
-                    // XXX: could be pdw[n] = 0xff000000|0x012F53; for static color
-                    ;
-                n1 += 3;
-            }
-            n1 += 3 * (BACKDROP_WIDTH - vmode.width);
-            pdw += vmode.width; // adding unsigned int footprints
+    while (nStartLine++ < nEndLine) {
+        for (int x = 0; x < vmode.width; x++) {
+            line[x] = backgroundColor;
         }
+        line += vmode.width;
     }
 }
 

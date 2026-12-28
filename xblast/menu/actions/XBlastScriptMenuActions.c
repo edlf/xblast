@@ -147,7 +147,7 @@ void toggleRunBootScript(void* itemStr) {
         if (LPCmodSettings.flashScript.scriptSize > 0) {
             LPCmodSettings.OSsettings.runBootScript = 1;
         } else {
-            BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+            BootVideoClearScreen(0, 0xffff);
             UiHeader("Cannot activate boot script.");
             printk("\n           No script found in flash.");
             UIFooter();
@@ -162,7 +162,7 @@ void toggleRunBankScript(void* itemStr) {
     if (LPCmodSettings.OSsettings.runBankScript) {
         LPCmodSettings.OSsettings.runBankScript = 0;
     } else {
-        BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+        BootVideoClearScreen(0, 0xffff);
         if (loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &fileinfo)) {
             free(fileinfo.buffer);
             LPCmodSettings.OSsettings.runBankScript = 1;

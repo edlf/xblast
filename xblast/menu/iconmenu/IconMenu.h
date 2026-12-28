@@ -3,28 +3,19 @@
 #ifndef _ICONMENU_H_
 #define _ICONMENU_H_
 
+#include "drivers/video/video.h"
 #include "xblast/modchip/Xenium.h"
 #include <stdbool.h>
 #include <stdint.h>
-
-#define ICON_SOURCE_SLOT0 0
-#define ICON_SOURCE_SLOT1 ICON_WIDTH
-#define ICON_SOURCE_SLOT2 ICON_WIDTH * 2
-#define ICON_SOURCE_SLOT3 ICON_WIDTH * 3
-#define ICON_SOURCE_SLOT4 ICON_WIDTH * 4
-#define ICON_SOURCE_SLOT5 ICON_WIDTH * 5
-#define ICON_SOURCE_SLOT6 ICON_WIDTH * 6
-#define ICON_SOURCE_SLOT7 ICON_WIDTH * 7
-#define ICON_SOURCE_SLOT8 ICON_WIDTH * 8
 
 #define XENIUM_CAPTION_SIZE 50
 
 struct ICON;
 
 typedef struct ICON {
-    int     iconSlot;
-    uint8_t bankID;
-    char*   szCaption;
+    IconPicture picture;
+    uint8_t     bankID;
+    char*       szCaption;
     void (*functionPtr)(void*);
     void*        functionDataPtr;
     bool         dataPtrAlloc;

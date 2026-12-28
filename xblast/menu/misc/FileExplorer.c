@@ -357,7 +357,7 @@ static void drawPanel(Panel* panel) {
 static void draw(void) {
     char text[40];
 
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    BootVideoClearScreen(0, 0xffff);
     drawPanel(&panels[0]);
     drawPanel(&panels[1]);
     if (active->markedCount > 0) {
@@ -388,14 +388,14 @@ static bool showProgress(const char* name, uint64_t done, uint64_t total) {
         printk("\n\n           Press Button 'B' to cancel.");
     }
     if (progress.isShown == false || strcmp(text, progress.name) != 0) {
-        BootVideoClearScreen(&jpegBackdrop, progress.nameTop, progress.nameTop + LINE_HEIGHT);
+        BootVideoClearScreen(progress.nameTop, progress.nameTop + LINE_HEIGHT);
         VIDEO_CURSOR_POSY = progress.nameTop;
         VIDEO_ATTR        = COLOR_SELECTED;
         printk("           %s", text);
         strcpy(progress.name, text);
     }
     if (percent < progress.percent) { // Moving: copied, now it's deleting
-        BootVideoClearScreen(&jpegBackdrop, vmode.height - 100, vmode.height - 48);
+        BootVideoClearScreen(vmode.height - 100, vmode.height - 48);
     }
     if (total != 0 && (progress.isShown == false || percent != progress.percent)) {
         DisplayProgressBar(percent, 100, COLOR_PURPLE);

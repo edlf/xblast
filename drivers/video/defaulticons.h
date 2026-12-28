@@ -1,19 +1,20 @@
 // Default icons, drawn at half their size (each pixel becomes a 2x2 block).
-// They are in the same order as ICON_SOURCE_SLOTx in IconMenu.h.
+// They are in the same order as IconPicture in video.h. A dot is transparent.
 
 #ifndef _DEFAULTICONS_H_
 #define _DEFAULTICONS_H_
 
+#include "video.h"
 #include <stdint.h>
 
-#define DEFAULT_ICON_COUNT 7
-#define DEFAULT_ICON_SIZE  32
+#define DEFAULT_ICON_SIZE 32
 
-static const struct {
+typedef struct {
     char    symbol;
     uint8_t red, green, blue;
-} defaultIconColors[] = {
-    {'.', 0xff, 0x00, 0xff}, // Transparent, magenta is what BootVideoJpegBlitBlend skips
+} IconColor;
+
+static const IconColor defaultIconColors[] = {
     {'B', 0x78, 0xb4, 0xeb}, // Arrows, highlighted menu row
     {'G', 0xd6, 0xdc, 0xe4}, // Menu frame
     {'P', 0xa0, 0xaa, 0xb6}, // Chip pins, menu rows
@@ -23,7 +24,7 @@ static const struct {
 };
 
 // clang-format off
-static const char defaultIcons[DEFAULT_ICON_COUNT][DEFAULT_ICON_SIZE][DEFAULT_ICON_SIZE + 1] = {
+static const char defaultIcons[ICON_COUNT][DEFAULT_ICON_SIZE][DEFAULT_ICON_SIZE + 1] = {
     { // Left arrow
         "................................",
         "................................",

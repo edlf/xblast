@@ -23,7 +23,7 @@ void LPCIOWrite(void* ignored) {
 
     while (cromwellLoop()) {
         if (refresh) {
-            BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+            BootVideoClearScreen(0, 0xffff);
             VIDEO_ATTR = COLOR_WHITE;
             UiHeader("Write LPC I/O");
             VIDEO_ATTR = line == 0 ? COLOR_YELLOW : COLOR_WHITE;
@@ -95,7 +95,7 @@ void LPCIORead(void* ignored) {
     bool     refresh = true;
     while (cromwellLoop()) {
         if (refresh) {
-            BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+            BootVideoClearScreen(0, 0xffff);
             VIDEO_ATTR = COLOR_WHITE;
             UiHeader("Read LPC I/O");
             VIDEO_ATTR = line == 0 ? COLOR_YELLOW : COLOR_WHITE;
@@ -163,7 +163,7 @@ void SMBusRead(void* ignored) {
 
     while (cromwellLoop()) {
         if (refresh) {
-            BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+            BootVideoClearScreen(0, 0xffff);
             VIDEO_ATTR = COLOR_WHITE;
             UiHeader("Read SMBus");
 

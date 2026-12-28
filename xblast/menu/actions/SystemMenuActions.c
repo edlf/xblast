@@ -15,7 +15,7 @@ void toggleBGColor(void* itemStr) {
         LPCmodSettings.OSsettings.backgroundColorPreset = 0;
     }
 
-    BootVideoInitJPEGBackdropBuffer(&jpegBackdrop);
+    BootVideoUpdateBackgroundColor();
     // Screen will be refreched in TextMenu main routine.
     bgColorString((char*)itemStr);
 }
