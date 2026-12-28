@@ -46,7 +46,7 @@
 #define VIDEO_OUTPUT_ENABLED  4 // Composite needs this
 #define VIDEO_OUTPUT_DISABLED 5
 
-static void DetectVideoEncoder(void) {
+static void detectVideoEncoder(void) {
     if (I2CTransmitByteGetReturn(CONEXANT_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
         video_encoder = ENCODER_CONEXANT;
     } else if (I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
@@ -70,7 +70,7 @@ const char* VideoEncoderName(void) {
 }
 
 const char* AvCableName(void) {
-    switch (DetectAvType()) {
+    switch (getAvType()) {
     case AV_SCART_RGB:
         return "RGB SCART";
     case AV_SVIDEO:
@@ -393,18 +393,18 @@ static void enableOutput(const void* registers, bool isSupported, bool is720p) {
 }
 
 void initVideo(void) {
-    const xbox_tv_encoding tvEncoding = DetectVideoStd();
+    const xbox_tv_encoding tvEncoding = detectVideoStandard();
     struct riva_regs       registers  = {.encoder_regs = NULL};
     GPUMode                gpuMode;
     bool                   isSupported;
 
-    DetectVideoEncoder();
+    detectVideoEncoder();
     if (isFrostySupport() == false) {
         LPCmodSettings.OSsettings.enableVGA = 0;
     }
     VIDEO_AV_MODE             = smcRead(SMC_REG_AV_PACK);
 
-    const xbox_av_type avType = DetectAvType();
+    const xbox_av_type avType = getAvType();
     const bool         isHDTV = avType == AV_HDTV;
     const bool         isVGA  = avType == AV_VGA || avType == AV_VGA_SOG;
     const bool         isRGB  = (avType == AV_SCART_RGB || isVGA || (isHDTV && isVGAModEnabled())) && video_encoder != ENCODER_XCALIBUR;

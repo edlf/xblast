@@ -5,9 +5,8 @@
 
 #include <stdint.h>
 
-typedef enum enumVideoStandards {
-    TV_ENC_INVALID = -1,
-    TV_ENC_NTSC    = 0,
+typedef enum {
+    TV_ENC_NTSC,
     TV_ENC_NTSC60,
     TV_ENC_PALBDGHI,
     TV_ENC_PALN,
@@ -16,8 +15,7 @@ typedef enum enumVideoStandards {
     TV_ENC_PAL60
 } xbox_tv_encoding;
 
-typedef enum enumAvTypes {
-    AV_INVALID = -1,
+typedef enum {
     AV_SCART_RGB,
     AV_SVIDEO,
     AV_VGA_SOG,
@@ -26,7 +24,7 @@ typedef enum enumAvTypes {
     AV_VGA
 } xbox_av_type;
 
-typedef enum enumHdtvModes {
+typedef enum {
     HDTV_480p,
     HDTV_720p,
     HDTV_1080i
@@ -44,10 +42,11 @@ typedef struct {
     int32_t vsyncWidth;
 } GPUMode;
 
-///////// VideoInitialization.c
+// From the EEPROM: NTSC or PAL
+xbox_tv_encoding detectVideoStandard(void);
 
-xbox_tv_encoding DetectVideoStd(void);
-xbox_av_type     DetectAvType(void);
+// The cable that is plugged in, according to VIDEO_AV_MODE
+xbox_av_type     getAvType(void);
 
 void             setGPUMode(const GPUMode* mode);
 
