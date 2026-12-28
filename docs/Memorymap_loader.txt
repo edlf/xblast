@@ -1,6 +1,6 @@
 Memory map of the loader (2bl), which unpacks XBlast OS from flash and starts it
-The addresses are set in bootrom.ld, 2bBootStartup.S, 2bBootStartBios.c and lib/gzip/misc.c.
-boot/Memorymap.txt has what XBlast OS uses after that.
+The addresses are set in bootrom.ld, 2bBootStartup.S and 2bBootStartBios.c of boot_rom, and lib/gzip/misc.c.
+docs/Memorymap.txt has what XBlast OS uses after that.
 
 RAM
     0x0010 0000 Loader: code, constants and variables
