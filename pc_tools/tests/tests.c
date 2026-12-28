@@ -57,6 +57,7 @@ int main(void) {
     testFiles();
     testScripts();
     testFlash();
+    testIde();
     testMenus();
     testUsbStorage();
 

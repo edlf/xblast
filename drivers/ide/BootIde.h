@@ -59,44 +59,22 @@ typedef enum {
     IDE_CMD_SECURITY_DISABLE      = 0xF6
 } ide_command_t;
 
-typedef struct { // PRD table entry. 8 bytes in length
-    unsigned int   address;
-    unsigned short byteCount;
-    unsigned short reserved : 15;
-    unsigned short endoftable : 1;
-} __attribute__((packed)) PRD; // No filling. SHouldn't matter since its elements makes it already aligned.
-
-typedef struct PRDT {
-    PRD __attribute__((aligned(4))) PRD1; // All aligned on a Dword boundary
-    PRD __attribute__((aligned(4))) PRD2;
-    PRD __attribute__((aligned(4))) PRD3;
-    PRD __attribute__((aligned(4))) PRD4;
-} __attribute__((packed, aligned(64 * 1024))) PRDTable; // Aligned on a 64K boundary.
-                                                        // So no crossing unless struct is > 64K in size.
-
-
 // Methods
-int                                           BootIdeInit(void);
+int  BootIdeInit(void);
 
-int                                           DriveSecurityChange(unsigned uIoBase, const int driveId, ide_command_t ide_cmd, unsigned char *password);
-int                                           CalculateDrivePassword(const int driveId, unsigned char *key, unsigned char *eepromPtr);
+int  DriveSecurityChange(unsigned uIoBase, const int driveId, ide_command_t ide_cmd, unsigned char *password);
+int  CalculateDrivePassword(const int driveId, unsigned char *key, unsigned char *eepromPtr);
 
-int                                           BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t block, int byte_offset, int n_bytes);
-int                                           BootIdeReadData(unsigned uIoBase, void *buf, size_t size);
+int  BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t block, int byte_offset, int n_bytes);
 
-int                                           BootIdeWriteSector(const int nDriveIndex, const void *pbBuffer, const uint64_t block, unsigned char retry);
-int                                           BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint64_t startLBA, unsigned short len, unsigned char retry);
-int                                           BootIdeFlushCache(const int nDriveIndex);
+int  BootIdeWriteSector(const int nDriveIndex, const void *pbBuffer, const uint64_t block, unsigned char retry);
+int  BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint64_t startLBA, unsigned short len, unsigned char retry);
+int  BootIdeFlushCache(const int nDriveIndex);
 
-int                                           BootIdeWaitNotBusy(unsigned uIoBase);
-int                                           BootIdeAtapiAdditionalSenseCode(const int nDrive, unsigned char *pba, int nLengthMaxReturn);
-int                                           BootIdeSetTransferMode(const int nIndexDrive, const int nMode);
-int                                           BootIdeSetMultimodeSectors(const unsigned char nIndexDrive, unsigned char nbSectors);
+bool driveToggleSMARTFeature(const int nDriveIndex, unsigned short smart_cmd);
+int  driveSMARTRETURNSTATUS(const int nDriveIndex);
+bool driveSMARTReadData(const int nDriveIndex, const unsigned char smart_cmd, unsigned char *buffer);
 
-bool                                          driveToggleSMARTFeature(const int nDriveIndex, unsigned short smart_cmd);
-int                                           driveSMARTRETURNSTATUS(const int nDriveIndex);
-bool                                          driveSMARTReadData(const int nDriveIndex, const unsigned char smart_cmd, unsigned char *buffer);
-
-int                                           HDD_SECURITY_SendATACommand(const int nIndexDrive, ide_command_t ATACommand, char *password, bool masterPassword);
+int  HDD_SECURITY_SendATACommand(const int nIndexDrive, ide_command_t ATACommand, char *password, bool masterPassword);
 
 #endif

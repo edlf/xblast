@@ -15,6 +15,7 @@ void testEeprom(void);
 void testFatx(void);
 void testFiles(void);
 void testFlash(void);
+void testIde(void);
 void testMenus(void);
 void testScripts(void);
 void testSettings(void);
