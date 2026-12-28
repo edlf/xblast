@@ -36,7 +36,7 @@
 #define MTRR_MASK_64MB     0xFC000800
 #define MTRR_MASK_256MB    0xF0000800
 
-// The kernel and initrd are only loaded here when booting Linux, it is free while in the menus
+// Nothing uses this part of the RAM, see boot/Memorymap.txt
 #define FREE_RAM_START KERNEL_PM_CODE
 #define FREE_RAM_END   MAX_INITRD_END
 

@@ -21,6 +21,9 @@ jobs:
       run: |
         make test
         make test DEBUG=1
+    # Before the normal build, which replaces its files
+    - name: Build Debug Version
+      run: make DEBUG=1
     - name: Build
       run: make
     - name: Upload Artifacts

@@ -1,3 +1,60 @@
+Not released yet
+-Flash BIOS files, restore the EEPROM and run scripts from anywhere on C:, E:, F: or G:, with a file browser
+-The same from USB drives and Xbox memory units (FAT12, FAT16, FAT32, exFAT and FATX)
+-Save the BIOS and the EEPROM to the hard drive or USB
+-Support for hard drives bigger than 137GB when formatting. The partition table is also saved at the end of the drive, for BIOSes with the Titan patch
+-Added a full RAM test, which includes the RAM that XBlast OS runs from
+-(XBE)Added "Return to dashboard"
+-Added support for USB keyboards and the DVD remote
+-Holding up or down scrolls through menus
+-Added 720p, fixed a crash with 480p and fixed colors, including with digital HDMI mods
+-New font and icons
+-HDD info shows the cable, the sector size and if the drive is IDE or SATA
+-Hold only Start to confirm flashing
+-Don't erase the other banks of a flash chip that can only be erased completely
+-Lock drives only after the new HDD key is in the EEPROM
+-Fixed several FATX bugs
+-Fixed DHCP crash
+-Fixed crashes with LCDs shorter than 15 characters and with long bank names
+-A chip that doesn't answer on the I2C bus can't hang the menus anymore
+-Updated LwIP to 2.2.1 and NanoJPEG to 1.3.6
+-The XBE is also available signed with the habibi key
+-Builds with new versions of gcc, only compiles what changed
+-Added tests that run on the PC (make test) and a script checker
+
+v0.65
+-Fixed flashing of Sharp chips (28xxx)
+-Added a screen for when verification fails after flashing
+-Don't reboot after flashing fails
+
+v0.64
+-Show the SMC version in the info menu
+-Fixed the 256MB RAM test when only 128MB is detected
+
+v0.63
+-RAMTESTER: faster, LED codes are easier to tell apart
+-RAMTESTER: same bank numbers as the other RAM tests
+
+v0.62
+-Fixed booting on 1.4 and 1.6
+-(1.0 only)Fixed software bank switching with the Xecuter 3
+-Added the RAMTESTER version, which tests the RAM before starting XBlast OS
+
+v0.61
+-Added detection of 256MB of RAM and a test for it
+-Added a check of the BIOS before flashing it
+-NetFlash can be cancelled, shows an error if it can't start, and DHCP works more than once
+-Added an option to restart XBlast OS, for flashing another chip while the console is on
+-Show the real CPU frequency
+
+v0.60
+-Continues from v0.56
+-Fixed very slow network
+-The RAM test isn't only for 1.6 anymore
+
+v0.57 to v0.59
+-Development versions with a new file system library, an FTP server and a debug log. All of this was removed again in v0.60, because of problems with FATX and networking
+
 v0.56
 -Updated LwIP network stack to 2.0.3
 -Fixed extremely long transfer time in NetFlash

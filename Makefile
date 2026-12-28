@@ -315,6 +315,9 @@ _dir_$(LWIPFOLDER): $(FSDATA)
 bin/makefsdata: $(HTTPDIR)/makefsdata/makefsdata.c Makefile
 	gcc -I"$(TOPDIR)/$(LWIPFOLDER)" -I"$(TOPDIR)/$(LWIPFOLDER)/src/include" -I"$(TOPDIR)" -Og -Wall -MMD -MP -MF obj/makefsdata.d -MT $@ -o $@ $<
 
+# Without this, make tries to compile the "fs" folder from fs.c when that file is newer
+$(shell find $(HTTPDIR)/fs -type d): ;
+
 $(FSDATA): bin/makefsdata $(shell find $(HTTPDIR)/fs)
 	bin/makefsdata "$(HTTPDIR)/fs" -e -nossi
 	mv fsdata.c $@

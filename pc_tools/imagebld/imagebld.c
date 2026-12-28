@@ -318,7 +318,7 @@ int romcopy(uint8_t *blbinname, uint8_t *cromimage, uint8_t *binname256) {
         printf("Total size required            : %08x (%d Byte)\n", bootloaderpos + bootloaderstruct.Size_ramcopy, bootloaderpos + bootloaderstruct.Size_ramcopy);
         printf("Maximum size allowed           : %08x (%d Byte)\n\n", BL_END_ADDR, BL_END_ADDR);
 
-        return 0;
+        return 1;
     }
     temp = BL_END_ADDR;
 
@@ -344,7 +344,7 @@ int romcopy(uint8_t *blbinname, uint8_t *cromimage, uint8_t *binname256) {
         printf("Total size required            : %08x (%d Byte)\n", cromwellChecksumStruct.compressed_image_size, cromwellChecksumStruct.compressed_image_size);
         printf("Maximum size allowed           : %08x (%d Byte)\n\n", freeflashspace, freeflashspace);
 
-        return 0;
+        return 1;
     }
 
     memcpy(&flash256[bootloaderpos], &bootloaderstruct, sizeof(struct Checksumstruct));

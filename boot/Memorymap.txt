@@ -1,45 +1,38 @@
-Memory Mapping C/X romwell
-     
-    0x0000 0000 -> free ?
-    0x0009 0000 Kernel info header start
-    0x0009 05FF Kernel info header end
-    
-    0x0009 0800 Kernel command line start
-    0x0009 09ff Kernel command line end
-    
-    0x000a 0000 Kernel / cromwell GDT Table
-    0x000B 0000 Kernel / cromwell IDT Table
-    
-    
-    0x0010 0000 Compressed Kernel ( max size = 8 MB)
-    0x008F FFFF Compressed Kernel end
-    
-    0x0090 0000 Linux Ramdisk Starting address (max size = 33 MB)
-    0x029F FFFF Linux Ramdisk End address
-    
-    0x02A0 0000 Memory manager for Cromwell (0x1000000 size = 16 MB)
-     0x039F FFFF Memory manager end
+Memory map of XBlast OS while it's running
+The addresses are set in include/memory_layout.h and scripts/ldscript-crom.ld.
+boot_rom/Memorymap.txt has what the loader uses before that. The XBE doesn't need the loader,
+boot_xbe/xbeboot.S copies XBlast OS to the same place.
 
-     0x0380 0000 c/x romwell Ramcopy Start (max size = 1MB) 
-     0x03BF FFFF c/x romwell Ramcopy End 
-     
-    0x0380 0000 c/x romwell Stackpointer upper limit 
+RAM
+    0x000A 0000 GDT
+    0x000B 0000 IDT
 
-     0x03C0 0000 Video Memory Start (4MB)
-     0x03FF FFFF Video Memory End
-     
-     0x0400 0000 Physical Ram End
+    0x0010 0000 Not used. The full RAM test starts from here
+    0x019F FFFF
 
-     0xFFF0 0000 Flash Copy(0) Start
-     0xFFF3 FFFF Flash Copy(0) End
+    0x01A0 0000 Heap, for malloc (22MB)
+    0x02FF FFFF
 
-    0xFFF4 0000 Flash Copy(1) Start
-     0xFFF7 FFFF Flash Copy(1) End
+    0x0300 0000 Not used, except for the stack at the end. It starts at 0x0380 0000 and grows down
+    0x037F FFFF
 
-     0xFFF8 0000 Flash Copy(2) Start
-     0xFFFB FFFF Flash Copy(2) End 
+    0x0380 0000 XBlast OS: code, constants and variables (4MB at most)
+    0x03BF FFFF
 
-    0xFFFC 0000 Flash Copy(3) Start
-    0xFFFF FFFF Flash Copy(3) End 
+    0x03C0 0000 Video memory (4MB). XBlast OS draws to it through 0xF3C0 0000
+    0x03FF FFFF
 
-hamtitampti & ed
+    0x0400 0000 End of the RAM of a normal Xbox. More RAM is only used by the RAM tests
+
+Hardware
+    0xF000 0000 The RAM again, how the video chip sees it
+    0xFD00 0000 Video chip
+    0xFE80 0000 Audio (APU)
+    0xFEC0 0000 Audio (AC97)
+    0xFED0 0000 USB, first controller
+    0xFED0 8000 USB, second controller
+    0xFEF0 0000 Network
+    0xFF00 0000 Flash chip (16MB). Smaller chips repeat until the end
+    0xFFFF FFFF
+
+Original by hamtitampti & ed

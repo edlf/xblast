@@ -1,38 +1,35 @@
-Memory Mapping 2BLoader for Cromwell Loading
-    0x0008 0000 Stack pointer TOP
+Memory map of the loader (2bl), which unpacks XBlast OS from flash and starts it
+The addresses are set in bootrom.ld, 2bBootStartup.S, 2bBootStartBios.c and lib/gzip/misc.c.
+boot/Memorymap.txt has what XBlast OS uses after that.
 
-    0x0040 0000 IDT for the CPU
+RAM
+    0x0010 0000 Loader: code, constants and variables
+    0x001F FFF0 Stack, grows down
 
-    0x0010 0000 2BL programm for runnin in Memory 
-     0x001F FFFF 2BL programm for runnin in Memory (ESP is there too)
-    0x0030 0000 Decompressor RAM
-         
-     0x0100 0000 for 2bLoader Memory(0x1000000 size = 16 MB)
-     0x01FF FFFF End Memory
-     
-     0x0200 0000 2bLoader Decompression Memory 
-     0x024F FFFF 2bLoader Decompression MemoryEnd
-     
-     0x01A0 0000 2bLoader Dynamic Memory Start 
-     0x02FF FFFF 2bLoader Dynamic Memory End
-     
-     0x0380 0000 c/x romwell Ramcopy Start (0x400000 size = 4MB) 
-     0x03BF FFFF c/x romwell Ramcopy End
-     0x03C0 0000 Video Memory Start (4MB)
-     0x03FF FFFF Video Memory End
-     
-     0x0400 0000 Physical Ram End
+    0x0040 0000 IDT
 
-     0xFFF0 0000 Flash Copy(0) Start
-     0xFFF3 FFFF Flash Copy(0) End
+    0x0100 0000 Memory for unpacking (16MB)
+    0x01FF FFFF
 
-     0xFFF4 0000 Flash Copy(1) Start
+    0x0200 0000 Copy of the packed XBlast OS, less than 256KB
 
-     0xFFF7 FFFF Flash Copy(1) End
+    0x0380 0000 Unpacked XBlast OS (4MB). The loader jumps here when it's done
+    0x03BF FFFF
 
-     0xFFF8 0000 Flash Copy(2) Start
-    0xFFFB FFFF Flash Copy(2) End 
-    0xFFFC 0000 Flash Copy(3) Start
-    
-    0xFFFF FFFF Flash Copy(3) End 
-hamtitampti & ed
+    0x03C0 0000 Video memory (4MB)
+    0x03FF FFFF
+
+    0x0400 0000 End of the RAM of a normal Xbox
+
+Flash
+    0xFF00 0000 Flash chip (16MB). Smaller chips repeat until the end
+    0xFFFF FFFF
+
+    What's in the 256KB image, from its start:
+    0x0 0000 X-codes and the loader. Its code is copied to RAM, except for the first part
+    0x0 3600 SHA-1 and size of the packed XBlast OS. This is BL_END_ADDR in the main Makefile
+    0x0 3618 Packed XBlast OS
+    0x3 0000 Settings. They go after the packed XBlast OS if it's longer than this, on the next multiple of 4KB
+    0x3 FFFF End
+
+Original by hamtitampti & ed
