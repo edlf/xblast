@@ -25,11 +25,13 @@ struct nic {
     unsigned char   *packet;
     unsigned int     packetlen;
     void            *priv_data; /* driver can hang private data here */
+    int(*restart) P((struct nic *)); /* after dev.disable, without looking for the card again */
 };
 
 
 extern struct nic nic;
-extern int        eth_probe(struct dev *dev);
+extern int        eth_start(void);
+extern void       eth_stop(void);
 extern int        eth_poll(void);
 extern void       eth_transmit(const char *d, unsigned int t, unsigned int s, const void *p);
 #endif /* NIC_H */

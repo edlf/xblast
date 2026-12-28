@@ -1141,6 +1141,18 @@ static void forcedeth_transmit(struct nic *nic, const char *d,	/* Destination */
 
 }
 
+static int tx_pending(void)
+{
+	int i;
+
+	for (i = 0; i < TX_RING; i++) {
+		if (((volatile struct ring_desc *) tx_ring)[i].Flags &
+		    cpu_to_le16(NV_TX_VALID))
+			return 1;
+	}
+	return 0;
+}
+
 /**************************************************************************
 DISABLE - Turn off ethernet interface
 ***************************************************************************/
@@ -1157,7 +1169,14 @@ static void forcedeth_disable(struct dev *dev __unused)
 	 *  if something is something goes wrong.
 	 */
 	u8 *base = (u8 *) BASE;
+	int i;
+
 	np->in_shutdown = 1;
+
+	/* The last packets may still be waiting. Without a link they never leave. */
+	for (i = 0; i < 1000 && tx_pending(); i++)
+		udelay(10);
+
 	stop_tx();
 	stop_rx();
 
@@ -1313,6 +1332,7 @@ static int forcedeth_probe(struct dev *dev, struct pci_device *pci)
 	dev->disable = forcedeth_disable;
 	nic->poll = forcedeth_poll;
 	nic->transmit = forcedeth_transmit;
+	nic->restart = forcedeth_reset;
 	return 1;
 //      }
 	/* else */

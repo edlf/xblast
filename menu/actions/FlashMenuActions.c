@@ -27,7 +27,7 @@
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
 
-extern int  etherboot(void);
+extern int  eth_start(void);
 
 static bool isBiosSize(const uint32_t size) {
     return size == 256 * 1024 || size == 512 * 1024 || size == 1024 * 1024;
@@ -148,13 +148,11 @@ void dumpBank(void *bank) {
 
 void enableNetflash(void *flashType) {
 #ifdef FLASH
-    static bool nicInit = false;
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
     printk("\n\n            Starting network interface.");
     VIDEO_ATTR = 0xffc8c8c8;
 
-    if (nicInit == true || etherboot() == 0) {
-        nicInit = true;
+    if (eth_start()) {
         cromwellSuccess();
         debugSPIPrint(DEBUG_GENERAL_UI, "Starting network service\n");
         startNetFlash(*(WebServerOps *)flashType);

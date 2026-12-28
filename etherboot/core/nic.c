@@ -63,15 +63,37 @@ struct nic           nic =
         packet + ETH_DATA_ALIGN, /* packet */
         0, /* packetlen */
         0, /* priv_data */
+        0, /* restart */
 };
 
 
-int eth_probe(struct dev *dev) {
-    return probe(dev);
+static int found, running;
+
+/* Returns 0 if there is no card. A link isn't needed, it may come up later. */
+int eth_start(void) {
+    if (running) {
+        return 1;
+    }
+    if (found) {
+        nic.restart(&nic);
+    } else if (probe(&nic.dev) == PROBE_FAILED) {
+        return 0;
+    }
+    found   = 1;
+    running = 1;
+    return 1;
+}
+
+/* The card doesn't access the RAM after this, and nothing is sent until eth_start() */
+void eth_stop(void) {
+    if (running) {
+        running = 0;
+        nic.dev.disable(&nic.dev);
+    }
 }
 
 int eth_poll(void) {
-    return ((*nic.poll)(&nic));
+    return running && ((*nic.poll)(&nic));
 }
 
 int eth_poll_into(char *buf, int *len) {
@@ -84,5 +106,7 @@ int eth_poll_into(char *buf, int *len) {
 }
 
 void eth_transmit(const char *d, unsigned int t, unsigned int s, const void *p) {
-    (*nic.transmit)(&nic, d, t, s, p);
+    if (running) {
+        (*nic.transmit)(&nic, d, t, s, p);
+    }
 }

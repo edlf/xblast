@@ -20,19 +20,6 @@ const unsigned long virt_offset = 0;
 struct pci_driver* pci_drivers = &forcedeth_driver;
 struct pci_driver* pci_drivers_end = &forcedeth_driver + 1;
 
-int etherboot(void)
-{
-	struct dev* dev = &nic.dev;
-	//print_config();
-	if (eth_probe(dev) == -1)
-	{
-		printk("eth_probe failed\n");
-		return 1;
-	}
-
-	return 0;   //Keep compiler happy
-}
-
 int pcibios_read_config_byte(unsigned int bus, unsigned int device_fn, unsigned int where, uint8_t *value)
 {
 	*value = PciReadByte(bus, PCI_SLOT(device_fn), PCI_FUNC(device_fn), where);

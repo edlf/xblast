@@ -18,6 +18,7 @@ void testFlash(void);
 void testIde(void);
 void testKeyboard(void);
 void testMenus(void);
+void testNetwork(void);
 void testScripts(void);
 void testSettings(void);
 void testUsbStorage(void);

@@ -9,6 +9,7 @@
 #include "ResetMenuActions.h"
 #include "BootEEPROM.h"
 #include "FlashUi.h"
+#include "WebServerOps.h"
 #include "boot.h"
 #include "i2c.h"
 #include "lib/LPCMod/BootLPCMod.h"
@@ -70,6 +71,7 @@ void PowerOffNoSave(void *ignored) {
 }
 
 void Restart_Xblast(void *ignored) {
+    stopNetwork();
     BootStopUSB();
     BootResetAction();
 }

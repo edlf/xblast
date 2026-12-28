@@ -101,6 +101,7 @@ static u32_t shutdownStartTime;
 
 void eth_transmit(const char *d, unsigned int t, unsigned int s, const void *p);
 int eth_poll_into(char *buf, int *len);
+void eth_stop(void);
 
 /**
  * Helper struct to hold private data used to operate your ethernet interface.
@@ -605,6 +606,7 @@ void run_lwip(void)
         }
 
         dhcp_stop(netif);
+        eth_stop();
         currentNetworkState = NetworkState_Cleanup;
         debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_Cleanup\n");
         break;
@@ -628,6 +630,17 @@ void run_lwip(void)
     }
 
     sys_check_timeouts();
+}
+
+// Without waiting for open connections. For when the console isn't reset, everything else is.
+void stopNetwork(void)
+{
+    if (currentNetworkState != NetworkState_Idle && netif != NULL)
+    {
+        dhcp_stop(netif);
+    }
+    eth_stop();
+    currentNetworkState = NetworkState_Idle;
 }
 
 void startNetFlash(WebServerOps flashType)

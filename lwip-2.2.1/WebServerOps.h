@@ -31,6 +31,7 @@ typedef enum
 }WebServerOps;
 
 void startNetFlash(WebServerOps flashType);
+void stopNetwork(void);
 bool newPostProcessData(WebServerOps op, const unsigned char* buf, unsigned int size);
 bool netflashPostProcess(void);
 void run_lwip(void);
