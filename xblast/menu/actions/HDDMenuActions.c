@@ -65,7 +65,7 @@ void AssertLockUnlockFromNetwork(void* customStructPtr) {
     }
 }
 
-bool LockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
+static bool lockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
     uint8_t  password[20];
     uint32_t uIoBase = tsaHarddiskInfo[nIndexDrive].m_fwPortBase;
     int      i;
@@ -73,12 +73,6 @@ bool LockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
     if (eepromPtr == NULL) {
         printk("\n\n\n\n\n");
         goto endExec;
-    }
-
-    if (verbose) {
-        if (ConfirmDialog("Confirm Lock HDD?", 1)) {
-            return false;
-        }
     }
 
     if (CalculateDrivePassword(nIndexDrive, password, eepromPtr)) {
@@ -122,7 +116,14 @@ bool LockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
     return true;
 }
 
-int UnlockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool internalEEPROM) {
+bool LockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
+    if (verbose == false || ConfirmDialog("Confirm Lock HDD?")) {
+        return lockDrive(nIndexDrive, verbose, eepromPtr);
+    }
+    return false;
+}
+
+static int unlockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool internalEEPROM) {
     uint8_t userPassword[21];
     int     result = -1; // Start assuming not good.
     int     i;
@@ -130,20 +131,6 @@ int UnlockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool internalEE
     if (eepromPtr == NULL) {
         printk("\n\n\n\n\n           Security disable failed. No EEPROM data supplied!");
         goto endExec;
-    }
-
-
-    if (tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0010) // Unlock attempt counter expired
-    {
-        printk("\n\n\n\n\n           \2Drive is now locked out.\n           \2Reboot system to reset\n           \2HDD unlock capabilities.\n\n");
-        UIFooter();
-        return -1;
-    }
-
-    if (verbose) {
-        if (ConfirmDialog("Confirm Unlock HDD?", true)) {
-            return false;
-        }
     }
 
     memset(userPassword, 0, sizeof(userPassword));
@@ -214,6 +201,21 @@ endExec:
     return result;
 }
 
+// Returns 0 if it worked
+int UnlockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool internalEEPROM) {
+    if (tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0010) // Unlock attempt counter expired
+    {
+        printk("\n\n\n\n\n           \2Drive is now locked out.\n           \2Reboot system to reset\n           \2HDD unlock capabilities.\n\n");
+        UIFooter();
+        return -1;
+    }
+
+    if (verbose == false || ConfirmDialog("Confirm Unlock HDD?")) {
+        return unlockDrive(nIndexDrive, verbose, eepromPtr, internalEEPROM);
+    }
+    return -1;
+}
+
 static bool masterPasswordUnlockSequence(int nIndexDrive) {
     uint8_t     i;
     const char* MasterPasswordList[] =
@@ -280,37 +282,31 @@ void DisplayHDDPassword(void* customString) {
 void FormatCacheDrives(void* driveId) {
     uint8_t nIndexDrive = *(uint8_t*)driveId;
 
-    if (ConfirmDialog("Confirm format cache drives?", 1)) {
-        return; // Cancel operation.
+    if (ConfirmDialog("Confirm format cache drives?")) {
+        UiHeader("Format cache drives");
+        FATXFormatCacheDrives(nIndexDrive, 1); //'1' for verbose
+        UIFooter();
     }
-
-    UiHeader("Format cache drives");
-    FATXFormatCacheDrives(nIndexDrive, 1); //'1' for verbose
-    UIFooter();
 }
 
 void FormatDriveC(void* driveId) {
     uint8_t nIndexDrive = *(uint8_t*)driveId;
 
-    if (ConfirmDialog("Confirm format C: drive?", 1)) {
-        return; // Cancel operation.
+    if (ConfirmDialog("Confirm format C: drive?")) {
+        UiHeader("Format C: drive"); //'1' for verbose
+        FATXFormatDriveC(nIndexDrive, 1);
+        UIFooter();
     }
-
-    UiHeader("Format C: drive"); //'1' for verbose
-    FATXFormatDriveC(nIndexDrive, 1);
-    UIFooter();
 }
 
 void FormatDriveE(void* driveId) {
     uint8_t nIndexDrive = *(uint8_t*)driveId;
 
-    if (ConfirmDialog("Confirm format E: drive?", 1)) {
-        return; // Cancel operation.
+    if (ConfirmDialog("Confirm format E: drive?")) {
+        UiHeader("Format E: drive"); //'1' for verbose
+        FATXFormatDriveE(nIndexDrive, 1);
+        UIFooter();
     }
-
-    UiHeader("Format E: drive"); //'1' for verbose
-    FATXFormatDriveE(nIndexDrive, 1);
-    UIFooter();
 }
 
 void DisplayHDDInfo(void* driveId) {
@@ -412,7 +408,7 @@ void FormatDriveFG(void* driveId) {
     gsize  = nExtendSectors - fsize;
 
 
-    if (ConfirmDialog(buffer, 1) == false) {
+    if (ConfirmDialog(buffer)) {
         UiHeader("Format F: drive");
         FATXFormatExtendedDrive(nDriveIndex, 5, SECTOR_EXTEND, fsize); // F: drive is partition 5 in table
         UIFooter();

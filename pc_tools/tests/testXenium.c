@@ -847,12 +847,12 @@ static void testSettingsFile(void) {
         CHECK(LPCmodSettings.OSsettings.activeBank == banks[i].bank && LPCmodSettings.OSsettings.altBank == BNKFULLTSOP);
     }
 
-    fHasHardware = SYSCON_ID_V1;
+    fHasHardware = MODCHIP_ID_V1;
     CHECK(loadCFG());
     CHECK(LPCmodSettings.OSsettings.activeBank == BNKOS);
     LPCmodSettings.OSsettings.activeBank = BNK256;
     CHECK(LPCMod_SaveCFGToHDD() == 0);
-    fHasHardware = SYSCON_ID_XENIUM;
+    fHasHardware = MODCHIP_ID_XENIUM;
     CHECK(loadCFG());
     CHECK(LPCmodSettings.OSsettings.activeBank == BNKOS);
 }

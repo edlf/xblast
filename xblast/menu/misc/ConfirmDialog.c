@@ -16,32 +16,23 @@
 #include "video.h"
 #include "xblast/modchip/xblastDebug.h"
 
-#define ComparebufSize 100
-char bypassConfirmDialog[ComparebufSize]; // Arbitrary length
+char lastConfirmedQuestion[100];
 
-bool ConfirmDialog(char* string, bool critical) {
-    uint32_t yPos         = 120;
-    uint32_t stringLength = strlen(string);
-    bool     result       = true; // True = cancel.
-
-    stringLength          = stringLength > ComparebufSize ? ComparebufSize : stringLength;
-    if (strncmp(string, bypassConfirmDialog, stringLength) == false && critical == false) {
-        return false;
-    }
+bool ConfirmDialog(char* question) {
+    uint32_t yPos        = 120;
+    bool     isConfirmed = false;
 
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
     VIDEO_ATTR = 0xffff1515; // Red characters.
-    yPos       = centerScreenPrintk(yPos, "\2%s\n", string);
+    yPos       = centerScreenPrintk(yPos, "\2%s\n", question);
     VIDEO_ATTR = 0x00ffffff; // Back to white
     yPos       = centerScreenPrintk(yPos, "Hold Start to confirm (keyboard: F1, remote: Play)\n");
     centerScreenPrintk(yPos, "Press Back to cancel (keyboard: Esc)");
 
     while (cromwellLoop()) {
-        if (risefall_xpad_STATE(XPAD_STATE_START)) // white button
-        {
+        if (risefall_xpad_STATE(XPAD_STATE_START)) {
             debugSPIPrint(DEBUG_GENERAL_UI, "All correct buttons pressed. Accepting.\n");
-            strncpy(bypassConfirmDialog, string, stringLength);
-            result = false;
+            isConfirmed = true;
             break;
         }
 
@@ -51,5 +42,17 @@ bool ConfirmDialog(char* string, bool critical) {
     }
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
 
-    return result;
+    return isConfirmed;
+}
+
+bool ConfirmDialogOnce(char* question) {
+    if (strncmp(question, lastConfirmedQuestion, sizeof(lastConfirmedQuestion) - 1) == 0) {
+        return true;
+    }
+
+    if (ConfirmDialog(question)) {
+        strncpy(lastConfirmedQuestion, question, sizeof(lastConfirmedQuestion) - 1);
+        return true;
+    }
+    return false;
 }

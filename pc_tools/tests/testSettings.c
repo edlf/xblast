@@ -37,7 +37,7 @@ static void testSaveAndLoad(void) {
     _LPCmodSettings saved;
 
     startTest("xblast.cfg: what is saved can be loaded");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
     LPCmodSettings.OSsettings.Quickboot     = 1;
     LPCmodSettings.OSsettings.fanSpeed      = 46;
@@ -61,7 +61,7 @@ static void testLoadedFiles(void) {
     char line[400];
 
     startTest("xblast.cfg: files made by hand");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     CHECK(loadCFG() == false); // Not formatted
     formatDisk();
     CHECK(loadCFG() == false); // No file
@@ -91,7 +91,7 @@ static void testLoadedValues(void) {
     const _LPCmodSettings* loaded = &LPCmodSettings;
 
     startTest("xblast.cfg: what can be written for each kind of setting");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
 
     LPCmodSettingsOrigFromFlash.OSsettings.useDHCP       = 1;
@@ -139,7 +139,7 @@ static void testLEDColors(void) {
     char text[30];
 
     startTest("xblast.cfg: LED colors");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
     LPCmodSettingsOrigFromFlash.OSsettings.LEDColor = 77;
     for (int i = 0; i < sizeof(colors) / sizeof(colors[0]); i++) {
@@ -151,7 +151,7 @@ static void testLEDColors(void) {
 
 static void testLoadedLines(void) {
     startTest("xblast.cfg: which lines are used");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
 
     CHECK(loadText("#quickboot=1\n quickboot=1\nQuickboot=1\nunknown=1\n=1\nquick=1\n\n\r\n"));
@@ -194,7 +194,7 @@ static void testFanSpeedOfSMC(void) {
     CHECK(LPCmodSettings.OSsettings.fanSpeed == 50 && countChanges() == 1);
 
     // The saved speed is used with a modchip
-    resetXbox(SYSCON_ID_V1, true);
+    resetXbox(MODCHIP_ID_V1, true);
     xbox.fanSpeed = 36;
     followSMCFanSpeed();
     CHECK(LPCmodSettings.OSsettings.fanSpeed == LPCmodSettingsOrigFromFlash.OSsettings.fanSpeed);
@@ -204,7 +204,7 @@ static void testLongNames(void) {
     OSSettingsChangeList list = {0};
 
     startTest("Settings: changes with long names");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     strcpy(LPCmodSettingsOrigFromFlash.OSsettings.biosName512Bank, "12345678901234567890");
     strcpy(LPCmodSettings.OSsettings.biosName512Bank, "ABCDEFGHIJKLMNOPQRST");
     CHECK(LPCMod_CountNumberOfChangesInSettings(true, &list) == 1);

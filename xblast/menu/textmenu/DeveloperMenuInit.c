@@ -19,7 +19,7 @@ TEXTMENU* DeveloperMenuInit(void) {
     addMenuItem(menuPtr, "Write LPC I/O", LPCIOWrite, NULL);
     addMenuItem(menuPtr, "Read LPC I/O", LPCIORead, NULL);
     addMenuItem(menuPtr, "Read SMBus", SMBusRead, NULL);
-    if (fHasHardware == SYSCON_ID_V1 || fHasHardware == SYSCON_ID_V1_TSOP) {
+    if (fHasHardware == MODCHIP_ID_V1 || fHasHardware == MODCHIP_ID_V1_TSOP) {
         addMenuItem(menuPtr, "Read XBlast GPI/O port", GPIORead, NULL);
     }
     if (isXenium()) {

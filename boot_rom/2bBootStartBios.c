@@ -32,7 +32,7 @@
 #define SHA1Length 20
 
 extern void BootStartBiosLoader(void) {
-    const uint16_t     sysconreg        = SYSCON_REG;
+    const uint16_t     modchipreg       = MODCHIP_ID_REG;
     const uint16_t     xodusreg         = XODUS_CONTROL;
     const uint16_t     xblastreg        = XBLAST_CONTROL;
     uint32_t           cromwellidentify = 1;
@@ -131,9 +131,9 @@ extern void BootStartBiosLoader(void) {
 kill:
 
     // Compatible modchip?
-    __asm__ __volatile__("inb %w1,%0" : "=a"(sysID) : "Nd"(sysconreg));
+    __asm__ __volatile__("inb %w1,%0" : "=a"(sysID) : "Nd"(modchipreg));
 
-    if (sysID == SYSCON_ID_V1 || sysID == SYSCON_ID_V1_PRE_EDITION || sysID == SYSCON_ID_XT) {
+    if (sysID == MODCHIP_ID_V1 || sysID == MODCHIP_ID_V1_PRE_EDITION || sysID == MODCHIP_ID_XT) {
         // On OS bank? (or close enough)
         __asm__ __volatile__("inb %w1,%0" : "=a"(bankReg) : "Nd"(xodusreg));
         if (bankReg == 0x0C) {

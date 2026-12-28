@@ -187,7 +187,7 @@ bool BootVideoInitJPEGBackdropBuffer(JPEG* pJpeg) {
     }
 
     switch (fSpecialEdition) {
-    case SYSCON_ID_V1_PRE_EDITION:
+    case MODCHIP_ID_V1_PRE_EDITION:
         if (LPCmodSettings.OSsettings.backgroundColorPreset == 1) {
             // Purple-ish background for Pre-Edition
             for (i = 0; i < 3 * BACKDROP_WIDTH * BACKDROP_HEIGHT; i += 3) {

@@ -28,7 +28,7 @@ extern uint8_t     lastScript[65536];
 extern uint32_t    lastScriptSize;
 extern uint32_t    lastFlashedSize;
 
-extern bool        isDialogRefused; // What ConfirmDialog() answers. Confirms by default.
+extern bool        isDialogRefused; // Cancels in ConfirmDialog(). Confirms by default.
 
 // A console with default settings, a valid EEPROM and a blank master HDD.
 void               resetXbox(uint16_t modchip, bool isXBE);

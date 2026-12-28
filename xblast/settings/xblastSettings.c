@@ -49,7 +49,7 @@ void populateSettingsStructWithDefault(_LPCmodSettings* inout) {
     inout->OSsettings.enableVGA = 0;
 #endif
     switch (fSpecialEdition) {
-    case SYSCON_ID_V1_PRE_EDITION:
+    case MODCHIP_ID_V1_PRE_EDITION:
         inout->OSsettings.backgroundColorPreset = 1;
         break;
     default:

@@ -28,7 +28,7 @@ static TEXTMENU* newSystemMenu(void) {
     addChildMenu(menuPtr, "LED", LEDMenuInit());
     sprintf(value, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
     addMenuSlider(menuPtr, "Fan speed : ", value, decrementFanSpeed, incrementFanSpeed);
-    if (fSpecialEdition == SYSCON_ID_V1_PRE_EDITION) {
+    if (fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION) {
         bgColorString(value);
         addMenuSetting(menuPtr, "Background color : ", value, NULL, toggleBGColor, toggleBGColor);
     }

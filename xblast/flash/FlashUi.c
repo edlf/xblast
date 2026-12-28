@@ -77,16 +77,14 @@ void EraseUserBank(FlashBank bank) {
         sprintf(&question[strlen(question)], "\n\2Eject button boot uses it!");
     }
 
-    if (ConfirmDialog(question, 1)) {
-        return;
+    if (ConfirmDialog(question)) {
+        mustRestart = false;
+        isErasing   = true;
+        switchOSBank(bank); // Goes back to the OS bank once done
+        Flash_eraseUserBank(bank);
+        blockExecuteFlashJob();
+        isErasing = false;
     }
-
-    mustRestart = false;
-    isErasing   = true;
-    switchOSBank(bank); // Goes back to the OS bank once done
-    Flash_eraseUserBank(bank);
-    blockExecuteFlashJob();
-    isErasing = false;
 }
 
 
@@ -334,11 +332,11 @@ static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
         const XeniumBank* xeniumBank = getXeniumBank(currentFlashBank);
 
         if (currentFlashBank == FlashBank_OSBank) {
-            if (askConfirm == false || ConfirmDialog("Confirm update XBlast OS?", 1) == false) {
+            if (askConfirm == false || ConfirmDialog("Confirm update XBlast OS?")) {
                 flashProgress = Flash_XBlastOSBankFlash(data, size, 0, false);
 
                 if (flashProgress.flashErrorCode == FlashErrorcodes_DowngradeWarning) {
-                    if (ConfirmDialog("Downgrade XBlast OS version?", 1) == false) {
+                    if (ConfirmDialog("Downgrade XBlast OS version?")) {
                         Flash_freeFlashFSM();
                         flashProgress = Flash_XBlastOSBankFlash(data, size, 0, true);
                     } else {
@@ -372,7 +370,7 @@ static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
                 stringTemp = "Confirm flash bank?";
             }
 
-            if (askConfirm == false || ConfirmDialog(stringTemp, 1) == false) {
+            if (askConfirm == false || ConfirmDialog(stringTemp)) {
                 switchOSBank(currentFlashBank); // Goes back to the OS bank once done
                 flashProgress = Flash_XBlastUserBankFlash(data, size, 0, currentFlashBank);
             } else {
@@ -384,7 +382,7 @@ static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
     } else // If no XBlast mod
     {
         // This can be the TSOP. Always ask, a failed flash could leave the console unable to boot.
-        if (ConfirmDialog("Confirm flash active bank?", 1) == false) {
+        if (ConfirmDialog("Confirm flash active bank?")) {
             mustRestart   = true;
             flashProgress = Flash_SimpleBIOSBankFlash(data, size, 0);
         } else {
@@ -397,9 +395,9 @@ static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
 static void setTSOPJob(const uint8_t* data, uint32_t size) {
     FlashBank target   = FlashBank_FullTSOPBank;
     char*     question = "Confirm TSOP (whole)?";
+    bool      verified = true;
 
     if (LPCmodSettings.OSsettings.TSOPcontrol) {
-        bool verified;
         target = currentFlashBank;
 
         printk("\n               Checking TSOP banks...");
@@ -409,10 +407,6 @@ static void setTSOPJob(const uint8_t* data, uint32_t size) {
             return;
         }
 
-        if (verified == false && ConfirmDialog("Both TSOP banks are the same.\n\2Can't check bank switching.\n\2BIOS in use may be replaced!", 1)) {
-            Flash_forceUserAbort();
-            return;
-        }
         question = (target == FlashBank_SplitTSOP0Bank) ? "Confirm TSOP bank0(512KB)?" : "Confirm TSOP bank1(512KB)?";
     } else {
         LPCMod_ReadIO(NULL);
@@ -421,18 +415,18 @@ static void setTSOPJob(const uint8_t* data, uint32_t size) {
         }
     }
 
-    if (ConfirmDialog(question, 1)) {
-        Flash_forceUserAbort();
-        return;
-    }
-
-    mustRestart = true;
-    if (target == FlashBank_FullTSOPBank) {
-        switchOSBank(FlashBank_OSBank);
+    if ((verified || ConfirmDialog("Both TSOP banks are the same.\n\2Can't check bank switching.\n\2BIOS in use may be replaced!")) &&
+        ConfirmDialog(question)) {
+        mustRestart = true;
+        if (target == FlashBank_FullTSOPBank) {
+            switchOSBank(FlashBank_OSBank);
+        } else {
+            driveTSOPBank(target);
+        }
+        Flash_XBlastUserBankFlash(data, size, 0, target);
     } else {
-        driveTSOPBank(target);
+        Flash_forceUserAbort();
     }
-    Flash_XBlastUserBankFlash(data, size, 0, target);
 }
 
 static void blockExecuteFlashJob(void) {
@@ -552,9 +546,7 @@ static bool executeFlashDriverUI(void) {
             resultSuccess = FlashPrintResult() == false;
 
             if (resultSuccess) {
-                if (ConfirmDialog("Settings not saved.\n\2Continue anyway?", 1)) {
-                    resultSuccess = false; // Do not continue
-                }
+                resultSuccess = ConfirmDialog("Settings not saved.\n\2Continue anyway?");
             }
             Flash_freeFlashFSM();
         }

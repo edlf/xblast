@@ -76,8 +76,6 @@ typedef struct TEXTMENU {
     const char*           columnTitles;
 } TEXTMENU;
 
-extern char   bypassConfirmDialog[50];
-
 TEXTMENU*     newTextMenu(const char* caption);
 
 // These create an entry at the end of the menu. It's returned for anything else that needs to be set.

@@ -63,46 +63,42 @@ void decrementFanSpeed(void* itemStr) {
 
 void incrementGameRegion(void* itemStr) {
 
-    if (ConfirmDialog("Confirm change Game region?", 0)) {
-        return;
+    if (ConfirmDialogOnce("Confirm change Game region?")) {
+        int gameRegion = getGameRegionValue(&eeprom);
+        switch (gameRegion) {
+        case EEPROM_XBERegionNorthAmerica:
+            gameRegion = setGameRegionValue(EEPROM_XBERegionJapan);
+            break;
+        case EEPROM_XBERegionJapan:
+            gameRegion = setGameRegionValue(EEPROM_XBERegionEuropeAustralia);
+            break;
+        case EEPROM_XBERegionEuropeAustralia:
+        default:
+            gameRegion = setGameRegionValue(EEPROM_XBERegionNorthAmerica);
+            break;
+        }
+        strcpy(itemStr, getGameRegionText(gameRegion));
     }
-
-    int gameRegion = getGameRegionValue(&eeprom);
-    switch (gameRegion) {
-    case EEPROM_XBERegionNorthAmerica:
-        gameRegion = setGameRegionValue(EEPROM_XBERegionJapan);
-        break;
-    case EEPROM_XBERegionJapan:
-        gameRegion = setGameRegionValue(EEPROM_XBERegionEuropeAustralia);
-        break;
-    case EEPROM_XBERegionEuropeAustralia:
-    default:
-        gameRegion = setGameRegionValue(EEPROM_XBERegionNorthAmerica);
-        break;
-    }
-    strcpy(itemStr, getGameRegionText(gameRegion));
 }
 
 void decrementGameRegion(void* itemStr) {
 
-    if (ConfirmDialog("Confirm change Game region?", 0)) {
-        return;
+    if (ConfirmDialogOnce("Confirm change Game region?")) {
+        int gameRegion = getGameRegionValue(&eeprom);
+        switch (gameRegion) {
+        case EEPROM_XBERegionNorthAmerica:
+            gameRegion = setGameRegionValue(EEPROM_XBERegionEuropeAustralia);
+            break;
+        case EEPROM_XBERegionEuropeAustralia:
+            gameRegion = setGameRegionValue(EEPROM_XBERegionJapan);
+            break;
+        case EEPROM_XBERegionJapan:
+        default:
+            gameRegion = setGameRegionValue(EEPROM_XBERegionNorthAmerica);
+            break;
+        }
+        strcpy(itemStr, getGameRegionText(gameRegion));
     }
-
-    int gameRegion = getGameRegionValue(&eeprom);
-    switch (gameRegion) {
-    case EEPROM_XBERegionNorthAmerica:
-        gameRegion = setGameRegionValue(EEPROM_XBERegionEuropeAustralia);
-        break;
-    case EEPROM_XBERegionEuropeAustralia:
-        gameRegion = setGameRegionValue(EEPROM_XBERegionJapan);
-        break;
-    case EEPROM_XBERegionJapan:
-    default:
-        gameRegion = setGameRegionValue(EEPROM_XBERegionNorthAmerica);
-        break;
-    }
-    strcpy(itemStr, getGameRegionText(gameRegion));
 }
 
 void incrementDVDRegion(void* itemStr) {

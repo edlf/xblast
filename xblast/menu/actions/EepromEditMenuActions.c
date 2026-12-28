@@ -70,14 +70,11 @@ void        displayEditEEPROMBuffer(void* ignored) {
 
 
 void LastResortRecovery(void* ignored) {
-    if (ConfirmDialog("Overwrite EEPROM with generic image?", 1)) // First generic warning
-    {
-        return;
+    if (ConfirmDialog("Overwrite EEPROM with generic image?")) {
+        const EEPROMDATA* data = getRecoveryImage();
+
+        updateEEPROMEditBufferFromInputBuffer((uint8_t*)data, sizeof(EEPROMDATA), true);
     }
-
-    const EEPROMDATA* data = getRecoveryImage();
-
-    updateEEPROMEditBufferFromInputBuffer((uint8_t*)data, sizeof(EEPROMDATA), true);
 }
 
 void bruteForceFixDisplayresult(void* ignored) {
@@ -228,12 +225,10 @@ void editHDDKey(void* ignored) {
     }
 
     // Connected drives are locked again with the new key when saving. Nothing can be done for the others.
-    if (ConfirmDialog("Drives that aren't connected\n\2stay locked with the old key!", 1)) {
-        return;
-    }
-
-    if (editHexField(&decrypted[offsetof(EEPROMDATA, HDDKkey)], sizeof(editeeprom->HDDKkey))) {
-        encryptEEPROMData(decrypted, editeeprom, version);
+    if (ConfirmDialog("Drives that aren't connected\n\2stay locked with the old key!")) {
+        if (editHexField(&decrypted[offsetof(EEPROMDATA, HDDKkey)], sizeof(editeeprom->HDDKkey))) {
+            encryptEEPROMData(decrypted, editeeprom, version);
+        }
     }
 }
 
@@ -300,22 +295,19 @@ int updateEEPROMEditBufferFromInputBuffer(uint8_t* buffer, uint32_t size, bool v
                 break;
             }
 
-            if (hostVersion != newVersion) {
-                if (ConfirmDialog("EEPROM versions mismatch!\n\2Continue anyway?", true)) {
-                    res = -2;
-                    goto endExec;
-                }
+            if (hostVersion == newVersion || ConfirmDialog("EEPROM versions mismatch!\n\2Continue anyway?")) {
+                debugSPIPrint(DEBUG_GENERAL_UI, "Encrypt new image into version : %u\n", hostVersion);
+                encryptEEPROMData(decryptedData, &result, hostVersion);
+
+                // Save back to EEprom
+                memcpy((uint8_t*)editeeprom, &result, sizeof(EEPROMDATA));
+
+                // Recalculate checksums to be nice.
+                EepromCRC((uint8_t*)editeeprom->Checksum2, (uint8_t*)editeeprom->SerialNumber, 0x28);
+                EepromCRC((uint8_t*)editeeprom->Checksum3, (uint8_t*)editeeprom->TimeZoneBias, 0x5b);
+            } else {
+                res = -2;
             }
-
-            debugSPIPrint(DEBUG_GENERAL_UI, "Encrypt new image into version : %u\n", hostVersion);
-            encryptEEPROMData(decryptedData, &result, hostVersion);
-
-            // Save back to EEprom
-            memcpy((uint8_t*)editeeprom, &result, sizeof(EEPROMDATA));
-
-            // Recalculate checksums to be nice.
-            EepromCRC((uint8_t*)editeeprom->Checksum2, (uint8_t*)editeeprom->SerialNumber, 0x28);
-            EepromCRC((uint8_t*)editeeprom->Checksum3, (uint8_t*)editeeprom->TimeZoneBias, 0x5b);
         } else // Content of new EEPROM image is not valid.
         {
             res = -1; // loaded EEPROM image is not valid

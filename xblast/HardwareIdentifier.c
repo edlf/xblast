@@ -57,7 +57,7 @@ static bool identifyXenium(void) {
 
     debugSPIPrint(DEBUG_HW_ID, "Xenium detected on LPC bus.\n");
     Xenium_init();
-    fHasHardware     = SYSCON_ID_XENIUM;
+    fHasHardware     = MODCHIP_ID_XENIUM;
     TSOPRecoveryMode = 0;
     return true;
 }
@@ -79,20 +79,20 @@ void identifyModchipHardware(void) {
     fHasHardware = LPCMod_HW_rev(); // Will output 0xff if no supported modchip detected.
 
     if (fHasHardware == 0xff) {
-        fHasHardware = SYSCON_ID_UNKNOWN;
+        fHasHardware = MODCHIP_ID_UNKNOWN;
     }
     debugSPIPrint(DEBUG_HW_ID, "Modchip hardware ID is: 0x%04X\n", fHasHardware);
 
     switch (fHasHardware) {
-    case SYSCON_ID_V1:
+    case MODCHIP_ID_V1:
         debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 detected on LPC bus.\n");
         goto nextStepXBLASTV1;
 
-    case SYSCON_ID_V1_PRE_EDITION:
+    case MODCHIP_ID_V1_PRE_EDITION:
         debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 Pre detected on LPC bus.\n");
-        fSpecialEdition = SYSCON_ID_V1_PRE_EDITION;
+        fSpecialEdition = MODCHIP_ID_V1_PRE_EDITION;
         // Since Pre-Edition is the same device functionality-wise, we just force fHasHardware back to plain V1 to offer same features in OS.
-        fHasHardware    = SYSCON_ID_V1;
+        fHasHardware    = MODCHIP_ID_V1;
     nextStepXBLASTV1:
 
         if (bootFlash != NULL && bootFlash->flashType.m_bManufacturerId == 0xbf && bootFlash->flashType.m_bDeviceId == 0x5b) { // If we detected a SST49LF080A
@@ -101,7 +101,7 @@ void identifyModchipHardware(void) {
             switchOSBank(FlashBank_OSBank);
         } else { // SST49LF080A flash chip was NOT detected.
             debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 flash chip NOT detected. Assuming we booted from TSOP\n");
-            fHasHardware = SYSCON_ID_V1_TSOP;
+            fHasHardware = MODCHIP_ID_V1_TSOP;
             WriteToIO(XODUS_CONTROL, RELEASED0); // Make sure D0/A15 is not grounded.
         }
 
@@ -109,7 +109,7 @@ void identifyModchipHardware(void) {
         debugSPIPrint(DEBUG_HW_ID, "Read XBlast Lite V1 IO status.\n");
         break;
 
-    case SYSCON_ID_XT:
+    case MODCHIP_ID_XT:
         debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast detected on LPC bus.\n");
 
         if (bootFlash != NULL && bootFlash->flashType.m_bManufacturerId == 0xbf && bootFlash->flashType.m_bDeviceId == 0x5b) { // If we detected a SST49LF080A
@@ -118,7 +118,7 @@ void identifyModchipHardware(void) {
             switchOSBank(FlashBank_OSBank);
         } else { // SST49LF080A flash chip was NOT detected.
             debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast flash chip NOT detected. Assuming we booted from TSOP\n");
-            fHasHardware = SYSCON_ID_XT_TSOP;
+            fHasHardware = MODCHIP_ID_XT_TSOP;
             WriteToIO(XODUS_CONTROL, RELEASED0); // Make sure D0/A15 is not grounded.
         }
         break;
@@ -129,7 +129,7 @@ void identifyModchipHardware(void) {
         debugSPIPrint(DEBUG_HW_ID, "Probing for X3 EEprom. Result: 0x%08X\n", x3probe);
         if (x3probe != 0xff && x3probe != ERR_I2C_ERROR_BUS && x3probe != ERR_I2C_ERROR_TIMEOUT) // Another (hacky) way to detect is to probe SMBus at addresses
         {
-            fHasHardware = SYSCON_ID_X3;                                // normally unused by the Xbox. By my own experimentation, address
+            fHasHardware = MODCHIP_ID_X3;                               // normally unused by the Xbox. By my own experimentation, address
             debugSPIPrint(DEBUG_HW_ID, "Assuming X3 chip detected.\n"); // 0x51 isn't used when X3 is NOT plugged. Then probing the SMBus
         } // offset 0 of address 0x51 will return either 0xff or 0x80000002.
           // Any other value will be assumed coming from the (encrypted?)
@@ -166,13 +166,13 @@ void identifyXboxHardware(void) {
 }
 
 bool isXBlastOnTSOP(void) {
-    return fHasHardware == SYSCON_ID_V1_TSOP ||
-           fHasHardware == SYSCON_ID_XT_TSOP;
+    return fHasHardware == MODCHIP_ID_V1_TSOP ||
+           fHasHardware == MODCHIP_ID_XT_TSOP;
 }
 
 bool isXBlastOnLPC(void) {
-    return fHasHardware == SYSCON_ID_V1 ||
-           fHasHardware == SYSCON_ID_XT;
+    return fHasHardware == MODCHIP_ID_V1 ||
+           fHasHardware == MODCHIP_ID_XT;
 }
 
 bool isXBlastCompatible(void) {
@@ -181,25 +181,25 @@ bool isXBlastCompatible(void) {
 }
 
 bool isPureXBlast(void) {
-    return fHasHardware == SYSCON_ID_V1 ||
-           fHasHardware == SYSCON_ID_V1_TSOP;
+    return fHasHardware == MODCHIP_ID_V1 ||
+           fHasHardware == MODCHIP_ID_V1_TSOP;
 }
 
 bool isLCDSupported(void) {
     return isPureXBlast() ||
-           fHasHardware == SYSCON_ID_XX1 ||
-           fHasHardware == SYSCON_ID_XX2 ||
-           fHasHardware == SYSCON_ID_XXOPX ||
-           fHasHardware == SYSCON_ID_XX3 ||
-           fHasHardware == SYSCON_ID_X3;
+           fHasHardware == MODCHIP_ID_XX1 ||
+           fHasHardware == MODCHIP_ID_XX2 ||
+           fHasHardware == MODCHIP_ID_XXOPX ||
+           fHasHardware == MODCHIP_ID_XX3 ||
+           fHasHardware == MODCHIP_ID_X3;
 }
 
 bool isXecuter3(void) {
-    return (fHasHardware == SYSCON_ID_X3);
+    return (fHasHardware == MODCHIP_ID_X3);
 }
 
 bool isXenium(void) {
-    return (fHasHardware == SYSCON_ID_XENIUM);
+    return (fHasHardware == MODCHIP_ID_XENIUM);
 }
 
 bool areSettingsInFlash(void) {
@@ -214,7 +214,7 @@ bool isXBE(void) {
 }
 
 bool isLCDContrastSupport(void) {
-    return isLCDSupported() && isXecuter3() == false && fHasHardware != SYSCON_ID_XXOPX;
+    return isLCDSupported() && isXecuter3() == false && fHasHardware != MODCHIP_ID_XXOPX;
 }
 
 bool isFrostySupport(void) {
@@ -223,23 +223,23 @@ bool isFrostySupport(void) {
 
 const char* getModchipName(void) {
     switch (fHasHardware) {
-    case SYSCON_ID_V1:
-        if (fSpecialEdition == SYSCON_ID_V1_PRE_EDITION) {
+    case MODCHIP_ID_V1:
+        if (fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION) {
             return "XBlast Lite V1 Pre-Edition";
         }
         return "XBlast Lite V1";
-    case SYSCON_ID_XT:
+    case MODCHIP_ID_XT:
         return "Aladdin XBlast";
-    case SYSCON_ID_XX1:
-    case SYSCON_ID_XX2:
+    case MODCHIP_ID_XX1:
+    case MODCHIP_ID_XX2:
         return "SmartXX V1/V2";
-    case SYSCON_ID_XXOPX:
+    case MODCHIP_ID_XXOPX:
         return "SmartXX LT OPX";
-    case SYSCON_ID_XX3:
+    case MODCHIP_ID_XX3:
         return "SmartXX V3";
-    case SYSCON_ID_X3:
+    case MODCHIP_ID_X3:
         return "Xecuter 3";
-    case SYSCON_ID_XENIUM:
+    case MODCHIP_ID_XENIUM:
         return "Xenium";
     }
     return "Unsupported modchip";

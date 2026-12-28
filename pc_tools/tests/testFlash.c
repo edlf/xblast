@@ -32,6 +32,8 @@ static void    makeOSImage(uint32_t biosSize) {
     for (int i = 0; i < biosSize; i++) {
         image[i] = i * 13 + (i >> 9);
     }
+    image[0]          = 0x09; // Start of a real BIOS
+    image[3]          = 0xFF;
     id->HeaderVersion = CurrentHeaderVersion;
     id->Option1       = Option1_SaveSettingsLocationBit;
     id->BiosSize      = biosSize;
@@ -78,7 +80,7 @@ static bool isUnchanged(uint32_t start, uint32_t size) {
 
 static void testUserBanks(void) {
     startTest("Flash: each bank, without changing the others");
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     makeOSImage(150 * KB);
     memcpy(&image[256 * KB], image, 256 * KB);
 
@@ -108,7 +110,7 @@ static void testEraseBank(void) {
     FlashBank bank = FlashBank_256Bank;
 
     startTest("Flash: erasing the user banks");
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     LPCmodSettings.OSsettings.activeBank = BNKOS;
     LPCmodSettings.OSsettings.altBank    = BNK256;
     memset(flashMemory, 0x25, FLASH_SIZE);
@@ -131,7 +133,7 @@ static void testEraseBank(void) {
 
     // Can only erase the whole chip
     bank = FlashBank_256Bank;
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     memset(flashMemory, 0x25, FLASH_SIZE);
     memcpy(before, flashMemory, sizeof(before));
     flash.sectorErase = false;
@@ -140,7 +142,7 @@ static void testEraseBank(void) {
     eraseBank(&bank);
     CHECK(contains(screen, "Erasing failed") && isUnchanged(0, FLASH_SIZE));
 
-    static const uint16_t modchips[] = {SYSCON_ID_V1, SYSCON_ID_V1_TSOP, SYSCON_ID_X3, NO_MODCHIP};
+    static const uint16_t modchips[] = {MODCHIP_ID_V1, MODCHIP_ID_V1_TSOP, MODCHIP_ID_X3, NO_MODCHIP};
     for (int i = 0; i < sizeof(modchips) / sizeof(modchips[0]); i++) {
         resetWithFlash(modchips[i]);
         CHECK(Flash_canEraseBank(FlashBank_256Bank) == (i == 0) && Flash_canEraseBank(FlashBank_512Bank) == (i == 0));
@@ -155,7 +157,7 @@ static void testEraseBank(void) {
 static void testEraseMethods(void) {
     startTest("Flash: chips that erase differently");
     for (int i = 0; i < 3; i++) {
-        resetWithFlash(SYSCON_ID_V1);
+        resetWithFlash(MODCHIP_ID_V1);
         makeOSImage(150 * KB);
         if (i == 0) {
             flash.sectorErase = false; // 64KB blocks instead
@@ -169,7 +171,7 @@ static void testEraseMethods(void) {
     }
 
     // Only the whole chip can be erased. Fine with a single bank, not when there are others.
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     flash.sectorErase = false;
     flash.blockErase  = false;
     CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_FailedErase);
@@ -260,17 +262,17 @@ static void testPowerCut(void) {
 
 static void testFlashFailures(void) {
     startTest("Flash: failures are reported");
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     makeOSImage(150 * KB);
     flash.brokenByte = BANK256_START + 1000;
     CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_FailedVerify);
 
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     flash.isWriteProtected = true;
     CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_UnknownFlash);
     CHECK(isUnchanged(0, FLASH_SIZE));
 
-    resetWithFlash(SYSCON_ID_X3);
+    resetWithFlash(MODCHIP_ID_X3);
     flash.isWriteProtected = true;
     Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
     CHECK(finish() == FlashErrorcodes_WriteProtect);
@@ -284,7 +286,7 @@ static void flashOnScreen(void) {
 
 static void testErrorScreen(void) {
     startTest("Flash: errors on screen, with what the chip reports");
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     makeOSImage(150 * KB);
     image[0]       = 0x09; // Start of a real BIOS
     image[3]       = 0xFF;
@@ -320,7 +322,7 @@ static void testErrorScreen(void) {
     flashOnScreen();
     CHECK(contains(screen, "Unknown flash device.") && contains(screen, "+5V") == false);
 
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     flashOnScreen();
     CHECK(contains(screen, "Flashing successful!!!") && contains(screen, "failed") == false);
 
@@ -331,9 +333,69 @@ static void testErrorScreen(void) {
     CHECK(contains(screen, "Verification failed, please reflash.\n") && contains(screen, "Chip status") == false);
 }
 
+// Returns true if this is asked, and if nothing gets flashed after refusing
+static bool isCancelled(bool askConfirm, const char* question) {
+    memcpy(before, flashMemory, sizeof(before));
+    clearScreen();
+    isDialogRefused = true;
+    __real_FlashFileFromBuffer(image, 256 * KB, askConfirm);
+    isDialogRefused = false;
+    return contains(screen, question) && contains(screen, "Updating") == false && isUnchanged(0, sizeof(before));
+}
+
+static void testCancel(void) {
+    static const struct {
+        uint16_t    modchip;
+        FlashBank   bank;
+        const char* question;
+    } targets[] = {
+        {     MODCHIP_ID_V1,       FlashBank_OSBank,   "Confirm update XBlast OS?"},
+        {     MODCHIP_ID_V1,      FlashBank_512Bank, "Confirm flash bank0(512KB)?"},
+        {     MODCHIP_ID_V1,      FlashBank_256Bank, "Confirm flash bank1(256KB)?"},
+        {MODCHIP_ID_V1_TSOP, FlashBank_FullTSOPBank,       "Confirm TSOP (whole)?"},
+        {        NO_MODCHIP,       FlashBank_OSBank,  "Confirm flash active bank?"},
+    };
+
+    startTest("Flash: nothing happens when a question is cancelled");
+    makeOSImage(150 * KB);
+    for (int i = 0; i < sizeof(targets) / sizeof(targets[0]); i++) {
+        resetWithFlash(targets[i].modchip);
+        currentFlashBank = targets[i].bank;
+        CHECK(isCancelled(true, targets[i].question));
+    }
+
+    // Split TSOP, with the same in both banks
+    resetWithFlash(MODCHIP_ID_V1_TSOP);
+    memset(flashMemory, 0x25, FLASH_SIZE);
+    LPCmodSettings.OSsettings.TSOPcontrol = 1;
+    currentFlashBank                      = FlashBank_SplitTSOP0Bank;
+    CHECK(isCancelled(true, "Both TSOP banks are the same.") && contains(screen, "Confirm TSOP") == false);
+
+    // The web server doesn't ask, except for a downgrade
+    struct BiosIdentifier* id = (struct BiosIdentifier*)&image[256 * KB - sizeof(struct BiosIdentifier)];
+    MD5_CTX                md5;
+    id->HeaderVersion = HeaderVersionV1;
+    MD5Init(&md5);
+    MD5Update(&md5, image, 252 * KB);
+    MD5Final(id->MD5Hash, &md5);
+    resetWithFlash(MODCHIP_ID_V1);
+    currentFlashBank = FlashBank_OSBank;
+    CHECK(isCancelled(false, "Downgrade XBlast OS version?") && contains(screen, "Confirm update") == false);
+
+    resetWithFlash(MODCHIP_ID_V1);
+    LPCmodSettings.OSsettings.activeBank = BNKOS;
+    memset(flashMemory, 0x25, FLASH_SIZE);
+    memcpy(before, flashMemory, sizeof(before));
+    clearScreen();
+    isDialogRefused = true;
+    EraseUserBank(FlashBank_512Bank);
+    isDialogRefused = false;
+    CHECK(strcmp(screen, "Erase bank0(512KB)?") == 0 && isUnchanged(0, sizeof(before)));
+}
+
 static void testProgressBar(void) {
     startTest("Flash: colors of the progress bar");
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     makeOSImage(150 * KB);
     image[0] = 0x09; // Start of a real BIOS
     image[3] = 0xFF;
@@ -359,7 +421,7 @@ static void testProgressBar(void) {
 }
 
 static void reset28xxx(void) {
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     flash.is28xxx = true;
 }
 
@@ -407,7 +469,7 @@ static void testOSUpdate(void) {
     _LPCmodSettings saved;
 
     startTest("Flash: XBlast OS updates are checked, and keep the settings");
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     makeOSImage(150 * KB);
     image[5000] ^= 1;
     CHECK(flashOS() == FlashErrorcodes_MD5Mismatch);
@@ -435,7 +497,7 @@ static void testSaveSettings(void) {
         const uint32_t biosSize = i == 0 ? 150 * KB : 203 * KB + 7;
         const uint32_t offset   = i == 0 ? 192 * KB : 204 * KB;
 
-        resetWithFlash(SYSCON_ID_V1);
+        resetWithFlash(MODCHIP_ID_V1);
         flash.sectorErase = i != 2;
         flash.sectorSize  = i == 3 ? 64 * KB : 4 * KB;
         flash.is28xxx     = i == 4;
@@ -484,7 +546,7 @@ static void testSaveSettings(void) {
     CHECK(bootReadXBlastOSSettings() && LPCmodSettings.OSsettings.fanSpeed == 60);
 
     // Another BIOS in this bank
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     memcpy(before, flashMemory, sizeof(before));
     Flash_SaveXBlastOSSettings();
     CHECK(finish() == FlashErrorcodes_FlashContentError);
@@ -509,7 +571,7 @@ static void testDump(void) {
     FlashBank              wholeChip = FlashBank_NoBank;
 
     startTest("Flash: BIOS dumps");
-    resetWithFlash(SYSCON_ID_V1);
+    resetWithFlash(MODCHIP_ID_V1);
     formatDisk();
     for (int i = 0; i < 3; i++) {
         SELECT("E:|Save in \\XBlast\\bios", dumpBank((void*)&banks[i]));
@@ -536,6 +598,7 @@ void testFlash(void) {
     testPowerCut();
     testFlashFailures();
     testErrorScreen();
+    testCancel();
     testProgressBar();
     test28xxx();
     testOSUpdate();

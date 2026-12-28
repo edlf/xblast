@@ -36,7 +36,7 @@ _GenPurposeIOs   GenPurposeIOs;
 // Probes CPLD for chip revision and return a single byte ID.
 // SmartXX compliant but need to mask out upper nibble
 uint16_t         LPCMod_HW_rev(void) {
-    uint16_t returnValue = ReadFromIO(SYSCON_REG);
+    uint16_t returnValue = ReadFromIO(MODCHIP_ID_REG);
 
     return returnValue;
 }
@@ -46,7 +46,7 @@ void LPCMod_ReadIO(struct _GenPurposeIOs* GPIOstruct) {
     uint8_t                temp;
 
     // We have a XBlast Mod detected or else there's a strong possibility function will return 0xff;
-    if (fHasHardware == SYSCON_ID_V1 || fHasHardware == SYSCON_ID_V1_TSOP) {
+    if (fHasHardware == MODCHIP_ID_V1 || fHasHardware == MODCHIP_ID_V1_TSOP) {
         temp = ReadFromIO(XBLAST_IO);
     } else {
         temp = 0;
@@ -73,7 +73,7 @@ void LPCMod_WriteIO(uint8_t port, uint8_t value) {
     uint8_t temp;
 
     // We have a XBlast Mod detected or else there's a strong possibility function will return 0xff;
-    if (fHasHardware == SYSCON_ID_V1 || fHasHardware == SYSCON_ID_V1_TSOP) {
+    if (fHasHardware == MODCHIP_ID_V1 || fHasHardware == MODCHIP_ID_V1_TSOP) {
         temp = ReadFromIO(XBLAST_IO);
     } else {
         temp = 0;

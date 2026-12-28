@@ -14,7 +14,7 @@ FIRMWARE := \
 	BootFAT FATFolder BootFATX BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf cromString string sortHelpers strtol \
 	FlashDriver FlashHelpers FlashLowLevel FlashUi HardwareIdentifier xblastScriptEngine \
 	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
-	Xenium XeniumBanks TextMenu DumpFile FileBrowser FileExplorer FileOperations USBDrives usbstorage \
+	Xenium XeniumBanks TextMenu ConfirmDialog DumpFile FileBrowser FileExplorer FileOperations USBDrives usbstorage \
 	BankSelectMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
 	ModchipMenuInit NetworkMenuInit ResetMenuInit SystemMenuInit TextMenuInit EepromMenuInit DiagnosticsMenuInit \
 	UncommittedChangesMenuInit VideoMenuInit XBlastScriptMenuInit \
@@ -24,7 +24,7 @@ FIRMWARE := \
 vpath %.c $(sort $(dir $(shell find $(addprefix $(TOPDIR)/,drivers fs lib xblast) -name '*.c')))
 
 # Replaced by the __wrap_ functions of fakes.c, even though the original is in a file that's being tested.
-WRAP := TextMenu printk runScript FlashFileFromBuffer getMotherboardRevision isTSOPSplitCapable
+WRAP := TextMenu ConfirmDialog ConfirmDialogOnce printk runScript FlashFileFromBuffer getMotherboardRevision isTSOPSplitCapable
 
 # Finds buffer overruns, use after free, double free and leaks.
 # Also ends the test on undefined behavior, except for what the firmware does on purpose:

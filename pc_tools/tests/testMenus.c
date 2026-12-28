@@ -2,14 +2,17 @@
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "DeveloperMenuActions.h"
+#include "EepromEditMenuActions.h"
 #include "HDDMenuActions.h"
 #include "MenuActions.h"
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
+#include "SystemMenuActions.h"
 #include "ToolsMenuActions.h"
 #include "VideoMenuActions.h"
 #include "fakes.h"
 #include "lpcmod_v1.h"
+#include "misc/ConfirmDialog.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/settings/xblastSettings.h"
@@ -22,6 +25,8 @@ void HDDLockUnlockMenuDynamic(void* drive);
 
 // The original. The other tests only look at the entries.
 void __real_TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem);
+bool __real_ConfirmDialog(char* question);
+bool __real_ConfirmDialogOnce(char* question);
 
 // Entries that open another menu
 static void (*const openers[])(void*) = {
@@ -71,7 +76,7 @@ static void showAllMenus(void) {
 }
 
 static void testAllMenus(void) {
-    static const uint16_t modchips[] = {SYSCON_ID_V1, SYSCON_ID_V1_TSOP, SYSCON_ID_XT, SYSCON_ID_XT_TSOP, SYSCON_ID_XX1, SYSCON_ID_XXOPX, SYSCON_ID_X3, SYSCON_ID_XENIUM, NO_MODCHIP};
+    static const uint16_t modchips[] = {MODCHIP_ID_V1, MODCHIP_ID_V1_TSOP, MODCHIP_ID_XT, MODCHIP_ID_XT_TSOP, MODCHIP_ID_XX1, MODCHIP_ID_XXOPX, MODCHIP_ID_X3, MODCHIP_ID_XENIUM, NO_MODCHIP};
 
     startTest("Menus: every menu, with different hardware");
     for (int i = 0; i < sizeof(modchips) / sizeof(modchips[0]); i++) {
@@ -82,7 +87,7 @@ static void testAllMenus(void) {
             LPCmodSettings.flashScript.scriptSize = (options & 4) ? 5 : 0;
             if (options & 4) {
                 memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
-                fSpecialEdition = SYSCON_ID_V1_PRE_EDITION;
+                fSpecialEdition = MODCHIP_ID_V1_PRE_EDITION;
             }
 
             for (int drive = 0; drive < 2; drive++) {
@@ -105,7 +110,7 @@ static void testAllMenus(void) {
 
 static void testHardwareEntries(void) {
     startTest("Menus: entries that depend on the hardware");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     showAllMenus();
     CHECK(contains(menusShown, "<Boot settings>") && contains(menusShown, "<TSOP>") && contains(menusShown, "<BIOS names>") && contains(menusShown, "<Select flash bank>"));
     CHECK(contains(menusShown, "Save EEPROM to modchip;Restore EEPROM from modchip;"));
@@ -125,7 +130,7 @@ static void testHardwareEntries(void) {
     CHECK(contains(menusShown, "Save EEPROM to modchip;Edit EEPROM content;"));
 
     // Settings of a modchip that isn't in use
-    resetXbox(SYSCON_ID_V1_TSOP, false);
+    resetXbox(MODCHIP_ID_V1_TSOP, false);
     showAllMenus();
     CHECK(contains(menusShown, "Boot settings") == false && contains(menusShown, "<XBlast Mod settings>System settings;"));
     LPCmodSettings.OSsettings.TSOPcontrol = 1;
@@ -144,7 +149,7 @@ static void testMainMenu(void) {
     int       count = 0;
 
     startTest("Menus: the main menu fits on the screen");
-    resetXbox(SYSCON_ID_V1, true); // Has every entry
+    resetXbox(MODCHIP_ID_V1, true); // Has every entry
     menu = TextMenuInit();
     for (TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
         count++;
@@ -155,7 +160,7 @@ static void testMainMenu(void) {
 
 static void testRefresh(void) {
     startTest("Menus: entries that change others");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     LPCmodSettings.OSsettings.activeBank = BNKFULLTSOP;
     breakOutOfMenu                       = 0;
     SELECT("TSOP|Control Xbox TSOP : ", BootSettingsMenuDynamic(NULL));
@@ -174,7 +179,7 @@ static void testRefresh(void) {
 
 static void testUncommittedChanges(void) {
     startTest("Menus: uncommitted changes");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     UncommittedChangesMenuDynamic(NULL);
     CHECK(contains(menusShown, "No uncommitted change."));
 
@@ -196,7 +201,7 @@ static void testBanks(void) {
     char text[MENUCAPTIONSIZE + 1];
 
     startTest("Menus: banks");
-    resetXbox(SYSCON_ID_V1_TSOP, false);
+    resetXbox(MODCHIP_ID_V1_TSOP, false);
     for (int split = 0; split < 2; split++) {
         LPCmodSettings.OSsettings.TSOPcontrol = split;
         LPCmodSettings.OSsettings.activeBank  = order[split][0];
@@ -231,7 +236,7 @@ static void testToggles(void) {
     char text[MENUCAPTIONSIZE + 1];
 
     startTest("Menus: Yes/No settings");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     eeprom.VideoFlags[2] = EEPROM_VidScreenLetterbox | EEPROM_VidResolutionEnable720p;
     toggle480p(text);
     CHECK(strcmp(text, "Yes") == 0);
@@ -259,7 +264,7 @@ static void     revertFirstEntry(TEXTMENU* menu) {
 
 static void testRevert(void) {
     startTest("Menus: reverting all the changes one by one");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     LPCmodSettings.OSsettings.staticIP[2] = 9;
     LPCmodSettings.flashScript.scriptSize = 5;
     LPCmodSettings.bakeeprom.MACAddress[0] ^= 1;
@@ -414,6 +419,148 @@ static void testMenuScrolling(void) {
     freeTextMenuAllocMem(menu);
 }
 
+// Back is pressed after the buttons
+static bool isConfirmed(bool (*dialog)(char*), char* question, const char* pressed) {
+    bool result;
+
+    clearScreen();
+    buttons = pressed;
+    result  = dialog(question);
+    buttons = NULL;
+    return result;
+}
+
+static void testConfirmDialog(void) {
+    char longQuestion[250];
+
+    startTest("Confirm dialog: only Start confirms");
+    lastConfirmedQuestion[0] = '\0';
+    CHECK(isConfirmed(__real_ConfirmDialog, "Format?", "S") && contains(screen, "Format?"));
+    CHECK(isConfirmed(__real_ConfirmDialog, "Format?", "") == false && contains(screen, "Format?")); // Always asked again
+
+    CHECK(isConfirmed(__real_ConfirmDialogOnce, "Region?", "") == false);
+    CHECK(isConfirmed(__real_ConfirmDialogOnce, "Region?", "") == false && contains(screen, "Region?")); // It was refused
+    CHECK(isConfirmed(__real_ConfirmDialogOnce, "Region?", "S") && contains(screen, "Region?"));
+    CHECK(isConfirmed(__real_ConfirmDialogOnce, "Region?", "") && screen[0] == '\0'); // Not asked again
+    CHECK(isConfirmed(__real_ConfirmDialogOnce, "Other?", "") == false);
+    CHECK(isConfirmed(__real_ConfirmDialog, "Region?", "") == false && contains(screen, "Region?"));
+
+    // Until the menu is closed
+    TEXTMENU* menu = newTextMenu("Menu");
+    addMenuItem(menu, "Entry", NULL, NULL);
+    buttons = "";
+    __real_TextMenu(menu, NULL);
+    freeTextMenuAllocMem(menu);
+    CHECK(isConfirmed(__real_ConfirmDialogOnce, "Region?", "") == false && contains(screen, "Region?"));
+
+    memset(longQuestion, 'x', sizeof(longQuestion) - 1);
+    longQuestion[sizeof(longQuestion) - 1] = '\0';
+    CHECK(isConfirmed(__real_ConfirmDialogOnce, longQuestion, "S"));
+    CHECK(isConfirmed(__real_ConfirmDialogOnce, longQuestion, "") && screen[0] == '\0');
+    lastConfirmedQuestion[0] = '\0';
+}
+
+static bool lockDriveC(void) {
+    return LockHDD(0, true, (uint8_t*)&eeprom);
+}
+
+static bool unlockDriveC(void) {
+    return UnlockHDD(0, true, (uint8_t*)&eeprom, true) == 0;
+}
+
+#ifdef DEV_FEATURES
+static void runEveryEntry(TEXTMENU* menu) {
+    menusOpened++;
+    for (TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
+        if (item->functionPtr != NULL) {
+            item->functionPtr(item->functionDataPtr);
+        }
+    }
+}
+#endif
+
+static void testCancel(void) {
+    static uint8_t drive   = 0;
+    static uint8_t driveFG = F_NOG;
+    static char    text[50];
+    static const struct {
+        void (*function)(void*);
+        void*       data;
+        const char* question; // All that is on the screen
+    } entries[] = {
+        {           FormatCacheDrives,   &drive,           "Confirm format cache drives?"},
+        {                FormatDriveC,   &drive,               "Confirm format C: drive?"},
+        {                FormatDriveE,   &drive,               "Confirm format E: drive?"},
+        {               FormatDriveFG, &driveFG, "Confirm format:\n\2F: take all, no G:?"},
+        {               resetSettings,     NULL,      "Confirm reset XBlast OS settings?"},
+        {         incrementGameRegion,     text,            "Confirm change Game region?"},
+        {         decrementGameRegion,     text,            "Confirm change Game region?"},
+        {           saveEEPromToFlash,     NULL,      "Overwrite back up EEProm content?"},
+        {warningDisplayEepromEditMenu,     NULL,      "Use these tools at your own risk!"},
+        {      wipeEEPromUserSettings,     NULL,      "Reset user EEProm settings(safe)?"},
+        {          LastResortRecovery,     NULL,   "Overwrite EEPROM with generic image?"},
+#ifdef DEV_FEATURES
+        {               saveXBlastcfg,     NULL,          "Write C:\\XBlast\\xblast.cfg?"},
+#endif
+    };
+    _LPCmodSettings settings;
+    EEPROMDATA      oldEeprom, edited;
+
+    startTest("Menus: nothing happens when a question is cancelled");
+    resetXbox(MODCHIP_ID_V1, false);
+    formatDisk();
+    LPCmodSettings.OSsettings.fanSpeed = 55;
+    eeprom.MACAddress[0] ^= 1;
+    memcpy(&settings, &LPCmodSettings, sizeof(settings));
+    memcpy(&oldEeprom, &eeprom, sizeof(oldEeprom));
+    memset(&edited, 0x55, sizeof(edited));
+    editeeprom      = &edited;
+    xbox.writesLeft = 1000000;
+    isDialogRefused = true;
+
+    for (int i = 0; i < sizeof(entries) / sizeof(entries[0]); i++) {
+        strcpy(text, "old");
+        clearScreen();
+        entries[i].function(entries[i].data);
+        CHECK(strcmp(screen, entries[i].question) == 0 && menusShown[0] == '\0');
+        CHECK(xbox.writesLeft == 1000000 && strcmp(text, "old") == 0);
+        CHECK(memcmp(&settings, &LPCmodSettings, sizeof(settings)) == 0);
+        CHECK(memcmp(&oldEeprom, &eeprom, sizeof(eeprom)) == 0);
+        CHECK(editeeprom == &edited && edited.Checksum2[0] == 0x55);
+    }
+
+    loadXBlastcfg(NULL);
+    CHECK(contains(screen, "aborted") && memcmp(&settings, &LPCmodSettings, sizeof(settings)) == 0);
+
+    clearScreen();
+    CHECK(lockDriveC() == false && strcmp(screen, "Confirm Lock HDD?") == 0);
+    clearScreen();
+    CHECK(unlockDriveC() == false && strcmp(screen, "Confirm Unlock HDD?") == 0);
+
+    // The image is for another revision
+    xbox.revision = XboxMotherboardRevision_1_6;
+    CHECK(updateEEPROMEditBufferFromInputBuffer((uint8_t*)&eeprom, sizeof(eeprom), true) == -2);
+    CHECK(contains(screen, "EEPROM versions mismatch!") && contains(screen, "Aborted operation.") && edited.Checksum2[0] == 0x55);
+    isDialogRefused = false;
+    CHECK(updateEEPROMEditBufferFromInputBuffer((uint8_t*)&eeprom, sizeof(eeprom), true) == 0 && edited.Checksum2[0] != 0x55);
+    editeeprom = NULL;
+
+#ifdef DEV_FEATURES
+    LPCmodSettings.flashScript.scriptSize = 5;
+    LPCmodSettings.bakeeprom.MACAddress[0] ^= 1;
+    memcpy(&settings, &LPCmodSettings, sizeof(settings));
+    isDialogRefused = true;
+    menusOpened     = 0;
+    onMenu          = runEveryEntry;
+    clearScreen();
+    UncommittedChangesMenuDynamic(NULL);
+    onMenu          = NULL;
+    isDialogRefused = false;
+    CHECK(contains(screen, "Boot script in flash modified") && contains(screen, "Backup EEPROM modified") && menusOpened == 1);
+    CHECK(memcmp(&settings, &LPCmodSettings, sizeof(settings)) == 0 && memcmp(&oldEeprom, &eeprom, sizeof(eeprom)) == 0);
+#endif
+}
+
 void testMenus(void) {
     testAllMenus();
     testHardwareEntries();
@@ -425,6 +572,8 @@ void testMenus(void) {
     testSMBusCount();
     testMenuButtons();
     testMenuScrolling();
+    testConfirmDialog();
+    testCancel();
 #ifdef DEV_FEATURES
     testRevert();
 #endif

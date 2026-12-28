@@ -10,6 +10,13 @@
 
 #include <stdbool.h>
 
-bool ConfirmDialog(char* string, bool critical);
+// Returns true if the user confirms, false to cancel
+bool        ConfirmDialog(char* question);
+
+// Isn't asked again once confirmed, until the menu is closed. For settings that change with each press of left or right.
+bool        ConfirmDialogOnce(char* question);
+
+// Set the first character to 0 to ask it again
+extern char lastConfirmedQuestion[100];
 
 #endif /* MENU_MISC_CONFIRMDIALOG_H_ */

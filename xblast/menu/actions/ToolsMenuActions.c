@@ -33,27 +33,25 @@ TEXTMENUITEM* eraseEEPROMPtr;
 #endif
 
 void saveEEPromToFlash(void* ignored) {
-    int version;
+    int  version;
+    bool hasBackup;
 
-    version = decryptEEPROMData((uint8_t*)&(LPCmodSettings.bakeeprom), NULL);
-    if (version >= EEPROM_EncryptV1_0 && version <= EEPROM_EncryptV1_6) // Current content in eeprom is valid.
-    {
-        if (ConfirmDialog("Overwrite back up EEProm content?", 1)) {
-            return;
-        }
-    }
+    version   = decryptEEPROMData((uint8_t*)&(LPCmodSettings.bakeeprom), NULL);
+    hasBackup = version >= EEPROM_EncryptV1_0 && version <= EEPROM_EncryptV1_6;
 
-    saveEEPROMPtr->nextMenuItem = restoreEEPROMPtr;
+    if (hasBackup == false || ConfirmDialog("Overwrite back up EEProm content?")) {
+        saveEEPROMPtr->nextMenuItem = restoreEEPROMPtr;
 #ifdef DEV_FEATURES
-    editEEPROMPtr->previousMenuItem = eraseEEPROMPtr;
+        editEEPROMPtr->previousMenuItem = eraseEEPROMPtr;
 #else
-    editEEPROMPtr->previousMenuItem = restoreEEPROMPtr;
+        editEEPROMPtr->previousMenuItem = restoreEEPROMPtr;
 #endif
 
-    memcpy(&(LPCmodSettings.bakeeprom), &eeprom, sizeof(EEPROMDATA));
-    UiHeader("Back up to flash successful");
+        memcpy(&(LPCmodSettings.bakeeprom), &eeprom, sizeof(EEPROMDATA));
+        UiHeader("Back up to flash successful");
 
-    UIFooter();
+        UIFooter();
+    }
 }
 
 void restoreEEPromFromFlash(void* ignored) {
@@ -90,15 +88,13 @@ void dumpEEPROM(void* ignored) {
 }
 
 void warningDisplayEepromEditMenu(void* ignored) {
-    if (ConfirmDialog("Use these tools at your own risk!", 1)) {
-        return;
+    if (ConfirmDialog("Use these tools at your own risk!")) {
+        editeeprom = (EEPROMDATA*)malloc(sizeof(EEPROMDATA));
+        memcpy(editeeprom, &eeprom, sizeof(EEPROMDATA)); // Initial copy into edition buffer.
+        ResetDrawChildTextMenu(eepromEditMenuDynamic());
+        free(editeeprom);
+        editeeprom = NULL;
     }
-
-    editeeprom = (EEPROMDATA*)malloc(sizeof(EEPROMDATA));
-    memcpy(editeeprom, &eeprom, sizeof(EEPROMDATA)); // Initial copy into edition buffer.
-    ResetDrawChildTextMenu(eepromEditMenuDynamic());
-    free(editeeprom);
-    editeeprom = NULL;
 }
 
 // The values on screen are out of date. Close the menu, SystemMenuDynamic opens a new one.
@@ -108,62 +104,58 @@ static void refreshSystemMenu(void) {
 }
 
 void wipeEEPromUserSettings(void* ignored) {
-    if (ConfirmDialog("Reset user EEProm settings(safe)?", 1)) {
-        return;
+    if (ConfirmDialog("Reset user EEProm settings(safe)?")) {
+        memset(eeprom.Checksum3, 0xFF, 4);       // Checksum3 need to be 0xFFFFFFFF
+        memset(eeprom.TimeZoneBias, 0x00, 0x5b); // Start from Checksum3 address in struct and write 0x00 up to UNKNOWN6.
+        UiHeader("Reset user EEProm settings successful");
+        UIFooter();
+        refreshSystemMenu();
     }
-
-    memset(eeprom.Checksum3, 0xFF, 4);       // Checksum3 need to be 0xFFFFFFFF
-    memset(eeprom.TimeZoneBias, 0x00, 0x5b); // Start from Checksum3 address in struct and write 0x00 up to UNKNOWN6.
-    UiHeader("Reset user EEProm settings successful");
-    UIFooter();
-    refreshSystemMenu();
 }
 
 /*
 void TSOPRecoveryReboot(void *ignored){
-    if(ConfirmDialog("       Confirm reboot in TSOP recovery mode?", 1))
-        return;
-    WriteToIO(XODUS_CONTROL, RELEASED0 | GROUNDA15);
-    WriteToIO(XBLAST_CONTROL, BNKOS);   //Make sure A19 signal is not controlled.
-    BootFlashSaveOSSettings();
-    assertWriteEEPROM();
-    I2CTransmitWord(0x10, 0x1b00 + ( I2CTransmitByteGetReturn(0x10, 0x1b) | 0x04 )); // set noani-bit
-    I2CRebootQuick();        //Retry
-    while(1);
+    if (ConfirmDialog("       Confirm reboot in TSOP recovery mode?")) {
+        WriteToIO(XODUS_CONTROL, RELEASED0 | GROUNDA15);
+        WriteToIO(XBLAST_CONTROL, BNKOS);   //Make sure A19 signal is not controlled.
+        BootFlashSaveOSSettings();
+        assertWriteEEPROM();
+        I2CTransmitWord(0x10, 0x1b00 + ( I2CTransmitByteGetReturn(0x10, 0x1b) | 0x04 )); // set noani-bit
+        I2CRebootQuick();        //Retry
+        while(1);
+    }
 }
 */
 #ifdef DEV_FEATURES
 void saveXBlastcfg(void* ignored) {
-    if (ConfirmDialog("Write C:\\XBlast\\xblast.cfg?", 1)) {
-        return;
+    if (ConfirmDialog("Write C:\\XBlast\\xblast.cfg?")) {
+        switch (LPCMod_SaveCFGToHDD()) {
+        case 0:
+            UiHeader("Success.");
+            printk("\n           Settings saved to \"C:\\XBlast\\xblast.cfg\".");
+            break;
+        case 2:
+            UiHeader("Error!!!");
+            printk("\n           Unable to open partition. Is drive formatted?");
+            break;
+        default:
+            UiHeader("Error!!!");
+            printk("\n           Unable to write \"C:\\XBlast\\xblast.cfg\". Is drive full?");
+            break;
+        }
+        UIFooter();
     }
-
-    switch (LPCMod_SaveCFGToHDD()) {
-    case 0:
-        UiHeader("Success.");
-        printk("\n           Settings saved to \"C:\\XBlast\\xblast.cfg\".");
-        break;
-    case 2:
-        UiHeader("Error!!!");
-        printk("\n           Unable to open partition. Is drive formatted?");
-        break;
-    default:
-        UiHeader("Error!!!");
-        printk("\n           Unable to write \"C:\\XBlast\\xblast.cfg\". Is drive full?");
-        break;
-    }
-    UIFooter();
 }
 #endif
 
 void loadXBlastcfg(void* ignored) {
     int             result;
     _LPCmodSettings tempSettings;
-    if (ConfirmDialog("Restore settings from \"xblast.cfg\"?", 1)) {
+    if (ConfirmDialog("Restore settings from \"xblast.cfg\"?")) {
+        result = LPCMod_ReadCFGFromHDD(&tempSettings);
+    } else {
         UiHeader("Loading from C:\\XBlast\\xblast.cfg aborted.");
         result = 1;
-    } else {
-        result = LPCMod_ReadCFGFromHDD(&tempSettings);
     }
 
     if (result == 0) {
@@ -235,7 +227,7 @@ void prevA19controlModBootValue(void* itemPtr) {
 
 bool replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
     uint8_t i, unlockConfirm[2];
-    bool    cancelChanges = false;
+    bool    isConfirmed = true;
 
     for (i = 0; i < 2; i++) // Probe 2 possible drives
     {
@@ -261,10 +253,10 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
 
     if (unlockConfirm[0] == 255 || unlockConfirm[1] == 255) // error in unlocking one of 2 drives.
     {
-        cancelChanges = ConfirmDialog("Drive(s) still locked\n\2Continue anyway?", 1);
+        isConfirmed = ConfirmDialog("Drive(s) still locked\n\2Continue anyway?");
     }
 
-    if (cancelChanges == false) {
+    if (isConfirmed) {
         memcpy(&eeprom, eepromPtr, sizeof(EEPROMDATA));
 
         UiHeader("Saved EEPROM image");

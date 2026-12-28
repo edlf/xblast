@@ -131,11 +131,10 @@ void toggleQuickboot(void* itemStr) {
 }
 
 void resetSettings(void* ignored) {
-    if (ConfirmDialog("Confirm reset XBlast OS settings?", 1)) {
-        return;
+    if (ConfirmDialog("Confirm reset XBlast OS settings?")) {
+        populateSettingsStructWithDefault(&LPCmodSettings);
+        SlowReboot(NULL);
     }
-    populateSettingsStructWithDefault(&LPCmodSettings);
-    SlowReboot(NULL);
 }
 
 void editBIOSName(void* bankID) {

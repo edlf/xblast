@@ -52,7 +52,7 @@ void BootOriginalBios(FlashBank bank) {
         assertWriteEEPROM();
         BootStopUSB();
 
-        if (fHasHardware == SYSCON_ID_V1 || fHasHardware == SYSCON_ID_XT || fHasHardware == SYSCON_ID_V1_TSOP || fHasHardware == SYSCON_ID_XT_TSOP) {
+        if (fHasHardware == MODCHIP_ID_V1 || fHasHardware == MODCHIP_ID_XT || fHasHardware == MODCHIP_ID_V1_TSOP || fHasHardware == MODCHIP_ID_XT_TSOP) {
             if (getMotherboardRevision() == XboxMotherboardRevision_1_6 || getMotherboardRevision() == XboxMotherboardRevision_UNKNOWN) {
                 switchBootBank(KILL_MOD); // switch to original bios. Mute modchip.
             } else {
@@ -79,7 +79,7 @@ void BootModBios(FlashBank bank) {
 
         BootStopUSB();
 
-        if (isXBE() == false || fHasHardware == SYSCON_ID_V1_TSOP || fHasHardware == SYSCON_ID_XT_TSOP) {
+        if (isXBE() == false || fHasHardware == MODCHIP_ID_V1_TSOP || fHasHardware == MODCHIP_ID_XT_TSOP) {
             smcSkipBootAnimation(false);
         } else {
             smcSkipBootAnimation(true);

@@ -173,10 +173,14 @@ int                                 __wrap_printk(const char* format, ...) {
     return 0;
 }
 
-bool ConfirmDialog(char* title, bool critical) {
+bool __wrap_ConfirmDialog(char* title) {
     CHECK(strlen(title) < 300);
     append(screen, sizeof(screen), title);
-    return isDialogRefused; // False is confirmed
+    return isDialogRefused == false;
+}
+
+bool __wrap_ConfirmDialogOnce(char* title) {
+    return __wrap_ConfirmDialog(title);
 }
 
 bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbType) {
@@ -245,7 +249,22 @@ uint8_t  cromwellLoop(void) {
 void printTextSPI(const char* functionName, char* buffer, ...) {
 }
 
+// The same half of the TSOP stays visible
+void driveTSOPBank(FlashBank bank) {
+}
+
+void setTSOPBootBank(FlashBank bank) {
+}
+
+// GenPurposeIOs is already right
+void LPCMod_ReadIO(struct _GenPurposeIOs* GPIOstruct) {
+}
+
 void BootVideoClearScreen(JPEG* backdrop, int start, int end) {
+}
+
+void BootVideoChunkedPrint(const char* szBuffer) {
+    append(screen, sizeof(screen), szBuffer);
 }
 
 uint32_t BootVideoGetStringTotalWidth(const char* text) {

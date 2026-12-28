@@ -106,7 +106,7 @@ static void testRunScript(void) {
     static const char trimmed[] = "FOO(1,2)\n\nBAR(\"a b\")";
 
     startTest("Scripts: run from HDD");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
     writeFile('E', "scripts", "test.script", script, strlen(script));
     writeFile('E', "scripts", "empty.script", "# nothing\n\n", 11);
@@ -135,7 +135,7 @@ static void testSaveScript(void) {
     const uint32_t maxSize = ScriptSavedInFlashMaxSizeInBytes;
 
     startTest("Scripts: save to flash");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
     saveScript("RUN(1)\n");
     CHECK(isSaved("RUN(1)"));
@@ -165,7 +165,7 @@ static void testSaveScript(void) {
 
 static void testScriptMenu(void) {
     startTest("Scripts: only entries that can be used are shown");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
     XBlastScriptMenuDynamic(NULL);
     CHECK(strcmp(menusShown, "<Scripts>Run script from HDD/USB;Save script to flash;") == 0);

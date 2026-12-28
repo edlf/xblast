@@ -16,6 +16,7 @@
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
 #include "memory_layout.h"
+#include "misc/ConfirmDialog.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/BootLCD.h"
@@ -402,7 +403,7 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
             }
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
             clearMenu();
-            bypassConfirmDialog[0] = 0; // reset for confirmDialog
+            lastConfirmedQuestion[0] = 0;
             return;
         } else {
             continue; // Nothing pressed, nothing to draw

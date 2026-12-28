@@ -106,30 +106,31 @@ typedef enum {
 #define XENIUM_LED_READ_VALUE 0x55u
 #define XENIUM_CONTROL        0x00EFu // Lower half is the flash bank. It keeps its value when the console reboots.
 
-#define SYSCON_REG 0xF701u
+// ID of the modchip. These used to be called SYSCON_REG and SYSCON_ID_...
+#define MODCHIP_ID_REG 0xF701u
 // For XBlast Lite
-#define SYSCON_ID_V1             0x15u // Spoof SmartXX OPX using lower nibble. Highest nibble is what's different from SmartXX.
-#define SYSCON_ID_V1_PRE_EDITION 0x55u // Special version of SYSCON for the special "Pre-Edition" of the XBlast Lite V1.
+#define MODCHIP_ID_V1             0x15u // Spoof SmartXX OPX using lower nibble. Highest nibble is what's different from SmartXX.
+#define MODCHIP_ID_V1_PRE_EDITION 0x55u // Special ID for the special "Pre-Edition" of the XBlast Lite V1.
 // Other revision will have to be identified here.
-#define SYSCON_ID_V1_TSOP 0x1015u // Arbitrary value, constant used to specify to program that XBlast mod was
+#define MODCHIP_ID_V1_TSOP 0x1015u // Arbitrary value, constant used to specify to program that XBlast mod was
 // detected but active flash device detected is not SST49LF080A which suggest a TSOP boot
-#define SYSCON_ID_XT      0x11u // Aladdin XT Diamond mod.
-#define SYSCON_ID_XT_TSOP 0x1011u
+#define MODCHIP_ID_XT      0x11u // Aladdin XT Diamond mod.
+#define MODCHIP_ID_XT_TSOP 0x1011u
 
 // SmartXX chip id
-#define SYSCON_ID_XX1   0xF1u
-#define SYSCON_ID_XX2   0xF2u
-#define SYSCON_ID_XXOPX 0xF5u
-#define SYSCON_ID_XX3   0xF8u
+#define MODCHIP_ID_XX1   0xF1u
+#define MODCHIP_ID_XX2   0xF2u
+#define MODCHIP_ID_XXOPX 0xF5u
+#define MODCHIP_ID_XX3   0xF8u
 
-#define SYSCON_ID_X3 0x2Au
+#define MODCHIP_ID_X3 0x2Au
 
-#define SYSCON_ID_XENIUM 0x2055u // Arbitrary value, it doesn't have this register.
+#define MODCHIP_ID_XENIUM 0x2055u // Arbitrary value, it doesn't have this register.
 
-#define SYSCON_ID_CHAM 0xAAu // Xodus Chameleon ID at 0x00FE
+#define MODCHIP_ID_CHAM 0xAAu // Xodus Chameleon ID at 0x00FE
 
-#define SYSCON_ID_UNKNOWN      0x00u
-#define SYSCON_ID_UNKNOWN_TSOP 0x1000u
+#define MODCHIP_ID_UNKNOWN      0x00u
+#define MODCHIP_ID_UNKNOWN_TSOP 0x1000u
 
 // Other modchips ID by flash type.
 #define FLASH_ID_XECUTER3 0x01ADu

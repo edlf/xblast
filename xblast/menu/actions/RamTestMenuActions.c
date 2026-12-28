@@ -192,13 +192,9 @@ static void stopBusMasters(void) {
     }
 }
 
-void showFullRamTest(void* ignored) {
+static void startFullRamTest(void) {
     RamTestParams params;
     uint32_t      block, fbStart;
-
-    if (ConfirmDialog("Test all RAM? Ends with a reboot.", 1)) {
-        return;
-    }
 
     drawProgress      = false;
     block             = findGoodBlock(FREE_RAM_START, FREE_RAM_END, false);
@@ -239,4 +235,10 @@ void showFullRamTest(void* ignored) {
     asm volatile("wbinvd\n\t"
                  "jmp *%1" : : "a"(&params), "d"(block) : "memory");
     __builtin_unreachable();
+}
+
+void showFullRamTest(void* ignored) {
+    if (ConfirmDialog("Test all RAM? Ends with a reboot.")) {
+        startFullRamTest();
+    }
 }

@@ -444,7 +444,7 @@ static bool confirmDelete(const DirEntry* files, const int count) {
     } else {
         sprintf(question, "Delete the %d selected?%s", count, hasFolder ? "\nEverything in the selected folders will be deleted too." : "");
     }
-    return ConfirmDialog(question, true) == false;
+    return ConfirmDialog(question);
 }
 
 static void doAction(const Action action, const DirEntry* files, const int count) {

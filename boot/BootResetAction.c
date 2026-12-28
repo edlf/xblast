@@ -90,7 +90,7 @@ static void printMainMenuHeader(void) {
     printk("           THIS IS A WIP BUILD, flash manID= %x  devID= %x\n", bootFlash->flashType.m_bManufacturerId, bootFlash->flashType.m_bDeviceId);
 #else
     printk("           Modchip: ");
-    if (fSpecialEdition == SYSCON_ID_V1_PRE_EDITION) {
+    if (fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION) {
         VIDEO_ATTR = 0xffef37;
     }
     printk("%s\n", getModchipName());
@@ -353,7 +353,7 @@ static void formatNewDrive(int driveId) {
     // We save the complete framebuffer to memory (we restore at exit)
     memcpy(videosavepage, (void*)FB_START, FB_SIZE);
     sprintf(question, "Format new drive (%s)?", driveId ? "slave" : "master");
-    if (ConfirmDialog(question, 1) == false) {
+    if (ConfirmDialog(question)) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Formatting base partitions.\n");
         FATXFormatDriveC(driveId, 0); //'0' is for non verbose
         FATXFormatDriveE(driveId, 0);

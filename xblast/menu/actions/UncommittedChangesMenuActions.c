@@ -97,30 +97,24 @@ static void revertOSChange(void* change) {
     char                           confirmString[120];
 
     sprintf(confirmString, "Revert change :\n%s %s", entry->label, entry->changeString);
-    if (ConfirmDialog(confirmString, true)) {
-        return;
+    if (ConfirmDialog(confirmString)) {
+        memcpy(entry->newSetting, entry->origSettings, entry->settingSize);
+        refreshMenu();
     }
-
-    memcpy(entry->newSetting, entry->origSettings, entry->settingSize);
-    refreshMenu();
 }
 
 static void revertBootScriptChange(void* ignored) {
-    if (ConfirmDialog("Revert change :\nBoot script in flash modified", true)) {
-        return;
+    if (ConfirmDialog("Revert change :\nBoot script in flash modified")) {
+        memcpy(&LPCmodSettings.flashScript, &LPCmodSettingsOrigFromFlash.flashScript, sizeof(LPCmodSettings.flashScript));
+        refreshMenu();
     }
-
-    memcpy(&LPCmodSettings.flashScript, &LPCmodSettingsOrigFromFlash.flashScript, sizeof(LPCmodSettings.flashScript));
-    refreshMenu();
 }
 
 static void revertBackupEEPROMChange(void* ignored) {
-    if (ConfirmDialog("Revert change :\nBackup EEPROM modified", true)) {
-        return;
+    if (ConfirmDialog("Revert change :\nBackup EEPROM modified")) {
+        memcpy(&LPCmodSettings.bakeeprom, &LPCmodSettingsOrigFromFlash.bakeeprom, sizeof(EEPROMDATA));
+        refreshMenu();
     }
-
-    memcpy(&LPCmodSettings.bakeeprom, &LPCmodSettingsOrigFromFlash.bakeeprom, sizeof(EEPROMDATA));
-    refreshMenu();
 }
 
 static void revertEEPROMChange(void* change) {
@@ -128,11 +122,9 @@ static void revertEEPROMChange(void* change) {
     char                       confirmString[120];
 
     sprintf(confirmString, "Revert change :\n%s %s", entry->label, entry->changeString);
-    if (ConfirmDialog(confirmString, true)) {
-        return;
+    if (ConfirmDialog(confirmString)) {
+        revertEEPROMItem(entry->eepromModItem);
+        refreshMenu();
     }
-
-    revertEEPROMItem(entry->eepromModItem);
-    refreshMenu();
 }
 #endif

@@ -704,7 +704,7 @@ static void putFilesOnDrive(uint32_t clusterSize) {
     FATXPartition*   partition;
     int              folder;
 
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     memset(data, 0xFF, sizeof(data));
     header->magic       = FATX_PARTITION_MAGIC;
     header->clusterSize = 32;
@@ -1308,7 +1308,7 @@ static void testFAT(void) {
     int              count;
 
     startTest("File browser: FAT12, FAT16, FAT32 and exFAT");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     for (int i = 0; i < SCRIPT_LINES; i++) {
         sprintf(&script[i * 11], "RUN(%d)\n", 10000 + i);
     }
@@ -1446,7 +1446,7 @@ static void testWriting(void) {
     uint32_t         used;
 
     startTest("USB backups: FAT12, FAT16, FAT32 and exFAT");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
         formatFAT(&fatLayouts[i]);
         fillFAT();
@@ -1584,7 +1584,7 @@ static void testUnpluggedWhileWriting(void) {
     static FATVolume volume;
 
     startTest("USB backups: unplugged while writing");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     for (int i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
         uint32_t found = 0, steps;
 
@@ -1659,7 +1659,7 @@ static void testExplorer(void) {
     for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
         uint32_t used;
 
-        resetXbox(SYSCON_ID_V1, false);
+        resetXbox(MODCHIP_ID_V1, false);
         formatDisk();
         formatFAT(&fatLayouts[i]); // Also changes expected
         fillFAT();
@@ -1740,7 +1740,7 @@ static void testExplorer(void) {
     }
 
     startTest("File explorer: another drive in the same place");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
     formatFAT(&fatLayouts[4]);
     fillFAT();
@@ -1758,7 +1758,7 @@ static void testUnpluggedWhileDeleting(void) {
     DirEntry         file;
 
     startTest("File explorer: unplugged while deleting");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     for (int i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
         uint32_t steps, used, kept = 0;
 
@@ -1812,7 +1812,7 @@ static void testGPT(void) {
     uint32_t         seed = 1;
 
     startTest("File browser: GPT partition tables");
-    resetXbox(SYSCON_ID_V1, false);
+    resetXbox(MODCHIP_ID_V1, false);
     for (int i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
         formatFAT(&fatLayouts[layouts[i]]);
         fillFAT();
