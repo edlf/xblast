@@ -4,16 +4,37 @@
 #include "lib/time/timeManagement.h"
 
 extern void cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx) {
-    __asm__("pushl %%ebx\n\t"
-            "cpuid\n\t"
-            "movl    %%ebx, %%esi\n\t"
-            "popl    %%ebx\n\t"
-            : "=a"(*eax),
-              "=S"(*ebx),
-              "=c"(*ecx),
-              "=d"(*edx)
-            : "a"(op)
-            : "cc");
+    // Volatile, as it also updates the microcode revision MSR
+    __asm__ __volatile__("pushl %%ebx\n\t"
+                         "cpuid\n\t"
+                         "movl    %%ebx, %%esi\n\t"
+                         "popl    %%ebx\n\t"
+                         : "=a"(*eax),
+                           "=S"(*ebx),
+                           "=c"(*ecx),
+                           "=d"(*edx)
+                         : "a"(op)
+                         : "cc");
+}
+
+// One bit set, like the platform masks of the microcode updates. Needs a model 5 or later, so any Xbox CPU.
+uint32_t getCPUPlatformMask(void) {
+    uint32_t low, high;
+
+    rdmsr(0x17, low, high);
+    return 1 << ((high >> 18) & 7);
+}
+
+// 0 if no update is loaded.
+uint32_t getMicrocodeRevision(void) {
+    uint32_t eax, ebx, ecx, edx;
+    uint32_t low, high;
+
+    // CPUID only writes the revision if an update is loaded
+    wrmsr(0x8B, 0, 0);
+    cpuid(1, &eax, &ebx, &ecx, &edx);
+    rdmsr(0x8B, low, high);
+    return high;
 }
 
 extern void intel_interrupts_on() {

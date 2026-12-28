@@ -17,6 +17,8 @@ Not released yet
 -Holding up or down scrolls through menus
 -Added 720p, fixed a crash with 480p and fixed colors, including with digital HDMI mods
 -New font and icons
+-Show the CPUID, the platform and the microcode revision of the CPU in the info menu
+-Added microcode updates for Tualatin CPUs
 -HDD info shows the cable, the sector size and if the drive is IDE or SATA
 -Hold only Start to confirm flashing
 -Don't erase the other banks of a flash chip that can only be erased completely

@@ -46,6 +46,7 @@ bool                    isFrostySupport(void);
 const char*             getModchipName(void);
 
 uint16_t                getCPUSPeedInMHz(void);
+uint32_t                getCPUSignature(void); // Family, model and stepping, from CPUID
 XboxMotherboardRevision getMotherboardRevision(void);
 const char*             getMotherboardRevisionString(void);
 uint8_t                 getMCPXRevision(void);

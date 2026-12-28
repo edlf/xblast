@@ -25,6 +25,7 @@
 uint16_t                       fHasHardware;
 uint8_t                        fSpecialEdition;
 static uint16_t                cpuSpeed;
+static uint32_t                cpuSignature;
 static XboxMotherboardRevision mbVersion;
 static uint8_t                 mcpxRevision;
 static uint8_t                 gpuRevision;
@@ -146,11 +147,15 @@ void identifyModchipHardware(void) {
 }
 
 void identifyXboxHardware(void) {
+    uint32_t ebx, ecx, edx;
+
     // We look how much memory we have ..
     BootDetectMemorySize();
     debugSPIPrint(DEBUG_HW_ID, "Detected RAM size : %uMB.\n", xbox_ram);
 
-    cpuSpeed  = getCPUFreq();
+    cpuSpeed = getCPUFreq();
+    cpuid(1, &cpuSignature, &ebx, &ecx, &edx);
+    debugSPIPrint(DEBUG_HW_ID, "CPUID: 0x%03X, platform: 0x%02X, microcode: 0x%X.\n", cpuSignature, getCPUPlatformMask(), getMicrocodeRevision());
 
     mbVersion = I2CGetXboxMBRev();
     debugSPIPrint(DEBUG_HW_ID, "Xbox motherboad rev: %s.\n", xbox_mb_rev[mbVersion]);
@@ -247,6 +252,10 @@ const char* getModchipName(void) {
 
 uint16_t getCPUSPeedInMHz(void) {
     return cpuSpeed;
+}
+
+uint32_t getCPUSignature(void) {
+    return cpuSignature;
 }
 
 XboxMotherboardRevision getMotherboardRevision(void) {
