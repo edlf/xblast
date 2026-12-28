@@ -17,339 +17,203 @@
 #include "string.h"
 #include "video.h"
 
-#define FULL_KEYBOARD 0
-#define IP_KEYPAD     1
-#define HEX_KEYPAD    2
+#define ROWS 4
 
-#define KeymapNumberOfRows    4
-#define KeymapNumberOfColumns 10
+typedef struct {
+    const char   *keys[ROWS];
+    const char   *shiftedKeys[ROWS];
+    unsigned char textIndent; // In spaces, like the others
+    unsigned char keyIndents[ROWS];
+} Keyboard;
 
-const char keymap[KeymapNumberOfRows][KeymapNumberOfColumns] =
-    {
-        {'1', '2', '3', '4', '5', '6', '7', '8',  '9', '0'},
-        {'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H',  'I', 'J'},
-        {'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R',  'S', 'T'},
-        {'U', 'V', 'W', 'X', 'Y', 'Z', ',', '.', '\'', ';'}
+static const Keyboard keyboards[] = {
+    [FULL_KEYBOARD] = {
+                       .keys        = {"1234567890", "ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ,.';"},
+                       .shiftedKeys = {"!@#$%?&*()", "abcdefghij", "klmnopqrst", "uvwxyz-+\":"},
+                       .textIndent  = 17,
+                       .keyIndents  = {11, 11, 11, 11},
+                       },
+    [IP_KEYPAD] = {
+                       .keys       = {"123", "456", "789", " 0."}, // The space can't be selected
+        .textIndent = 24,
+                       .keyIndents = {46, 46, 46, 48}, // The space is narrower than the numbers
+    },
+    [HEX_KEYPAD] = {
+                       .keys       = {"A123", "B456", "C789", "DEF0"},
+                       .textIndent = 24,
+                       .keyIndents = {34, 34, 34, 34},
+                       },
 };
 
-const char shiftkeymap[KeymapNumberOfRows][KeymapNumberOfColumns] =
-    {
-        {'!', '@', '#', '$', '%', '?', '&', '*',  '(', ')'},
-        {'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h',  'i', 'j'},
-        {'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r',  's', 't'},
-        {'u', 'v', 'w', 'x', 'y', 'z', '-', '+', '\"', ':'}
-};
+static void drawKeyboard(const Keyboard *keyboard, const char *const *keys, int selectedX, int selectedY, const char *string) {
+    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
 
-#define IPKeypadNumberOfRows    4
-#define IPKeypadNumberOfColumns 3
+    VIDEO_ATTR = 0xffffffff; // White
+    if (keyboard == &keyboards[FULL_KEYBOARD]) {
+        centerScreenPrintk(56, "Back=Cancel   Start=Confirm   B=Backspace   X=Space   Y=Shift");
+        centerScreenPrintk(72, "Keyboard: Esc=Cancel   F1=Confirm   Enter=Select   Tab=Shift");
+    } else {
+        centerScreenPrintk(56, "Back=Cancel   Start=Confirm   B=Backspace");
+        centerScreenPrintk(72, "Keyboard: Esc=Cancel   F1=Confirm   Enter=Select   Backspace");
+    }
 
-const char ipKeypad[IPKeypadNumberOfRows][IPKeypadNumberOfColumns] =
-    {
-        {'1', '2', '3'},
-        {'4', '5', '6'},
-        {'7', '8', '9'},
-        {' ', '0', '.'}
-};
+    VIDEO_ATTR        = 0xffff9f00; // Orangeish
+    VIDEO_CURSOR_POSX = 75;
+    VIDEO_CURSOR_POSY = 50;
+    printk("\n\n\n\n\2%*s%s", keyboard->textIndent, "", string);
 
-#define HexKeypadNumberOfRows    4
-#define HexKeypadNumberOfColumns 4
+    printk("\n\n\n");
+    for (int y = 0; y < ROWS; y++) {
+        printk("\n\n\n%*s", keyboard->keyIndents[y], "");
+        for (int x = 0; keys[y][x] != '\0'; x++) {
+            VIDEO_ATTR = (x == selectedX && y == selectedY) ? 0xffffef37 : 0xffffffff; // Yellow or white
+            printk("\2%c    ", keys[y][x]);
+        }
+    }
+}
 
-const char hexKeypad[HexKeypadNumberOfRows][HexKeypadNumberOfColumns] =
-    {
-        {'A', '1', '2', '3'},
-        {'B', '4', '5', '6'},
-        {'C', '7', '8', '9'},
-        {'D', 'E', 'F', '0'}
-};
+static void addCharacter(char *string, unsigned char maxLength, char character) {
+    unsigned int length = strlen(string);
+
+    if (length < maxLength) {
+        string[length]     = character;
+        string[length + 1] = '\0';
+    }
+}
+
+// Only allows what can become an IP address. The dot is added by itself once a number can't get longer.
+static void addIPCharacter(char *string, unsigned char maxLength, char character) {
+    char        *number = string; // The one being typed
+    int          dots   = 0;
+    unsigned int digits;
+
+    for (char *c = string; *c != '\0'; c++) {
+        if (*c == '.') {
+            number = c + 1;
+            dots++;
+        }
+    }
+    digits = strlen(number);
+
+    if (character == '.') {
+        if (digits > 0 && dots < 3) {
+            addCharacter(string, maxLength, '.');
+        }
+        return;
+    }
+
+    if (digits >= 3 || (string[0] == '\0' && character == '0')) {
+        return;
+    }
+    addCharacter(string, maxLength, character);
+    if (myAtoi(number) > 255) {
+        strcpy(number, "255");
+    }
+    if (dots < 3 && (digits == 2 || strcmp(number, "0") == 0)) {
+        addCharacter(string, maxLength, '.');
+    }
+}
+
+static void removeCharacter(char *string, unsigned char kbType) {
+    unsigned int length = strlen(string);
+
+    if (length == 0) {
+        return;
+    }
+    string[--length] = '\0';
+    // The dot after a 0 was added with it
+    if (kbType == IP_KEYPAD && length > 2 && string[length - 1] == '0' && string[length - 2] == '.') {
+        string[length - 1] = '\0';
+    }
+}
 
 // maxLength doesn't include the terminating character. "string" must be at least 1 byte longer.
 void OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line, unsigned char kbType) {
-    bool          exit       = false;
-    unsigned char cursorposX = 0;
-    unsigned char cursorposY = 0;
-    unsigned char textpos    = 0;
-    unsigned char x, y, i;
-    bool          shift        = false;
-    bool          refresh      = true;
-    bool          charAccepted = false;
-    unsigned char rowLength, stringLength;
-    char          ipFieldLength, dotCount;            // Assume IP string is properly constructed.
-    char          limitFieldString[4] = {0, 0, 0, 0}; // To check if user enters a number bigger than 255 in IP Keypad.
-    // Array of function pointers to let "line" value decide which function needs to be called.
-    char          oldString[32];
+    const Keyboard    *keyboard = &keyboards[kbType];
+    const char *const *keys     = keyboard->keys;
+    const int          columns  = strlen(keys[0]);
+    int                x        = 0;
+    int                y        = 0;
+    bool               refresh  = true;
+    char               oldString[32];
 
-    sprintf(oldString, "%s", string); // Copy input string in case user cancels.
-    textpos = strlen(string);         // Place cursor at end of entering string.
-
-    if (kbType == IP_KEYPAD) {
-        rowLength = IPKeypadNumberOfColumns;
-    } else if (kbType == HEX_KEYPAD) {
-        rowLength = HexKeypadNumberOfColumns;
-    } else {
-        rowLength = KeymapNumberOfColumns; // Full keyboard by default;
-    }
+    sprintf(oldString, "%s", string); // In case the user cancels
 
     while (cromwellLoop()) {
         if (refresh) {
-            BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
-
-            VIDEO_CURSOR_POSY = 56;
-            VIDEO_ATTR        = 0xffffffff; // White characters.
-            if (kbType == IP_KEYPAD || kbType == HEX_KEYPAD) {
-                centerScreenPrintk(VIDEO_CURSOR_POSY, "Back=Cancel   Start=Confirm   B=Backspace");
-                centerScreenPrintk(72, "Keyboard: Esc=Cancel   F1=Confirm   Enter=Select   Backspace");
-            } else {
-                centerScreenPrintk(VIDEO_CURSOR_POSY, "Back=Cancel   Start=Confirm   B=Backspace   X=Space   Y=Shift");
-                centerScreenPrintk(72, "Keyboard: Esc=Cancel   F1=Confirm   Enter=Select   Tab=Shift");
-            }
-
-            VIDEO_ATTR        = 0xffff9f00; // Orangeish
-            VIDEO_CURSOR_POSX = 75;
-            VIDEO_CURSOR_POSY = 50;
-            if (kbType == IP_KEYPAD || kbType == HEX_KEYPAD) {
-                printk("\n\n\n\n\2                        %s", string);
-            } else {
-                printk("\n\n\n\n\2                 %s", string);
-            }
-
-            VIDEO_ATTR = 0xffffffff;
-            if (kbType == IP_KEYPAD) {
-                printk("\n\n\n                                  ");
-            } else if (kbType == HEX_KEYPAD) {
-                printk("\n\n\n                                     ");
-            } else {
-                printk("\n\n\n           ");
-            }
-
-            for (y = 0; y < 4; y++) {
-                if (kbType == IP_KEYPAD) {
-                    if (y == 3) {
-                        printk("\n\n\n                                                "); // Add extra space to align with other rows
-                    } else {
-                        printk("\n\n\n                                              ");
-                    }
-                } else if (kbType == HEX_KEYPAD) {
-                    printk("\n\n\n                                  ");
-                } else {
-                    printk("\n\n\n           ");
-                }
-
-                for (x = 0; x < rowLength; x++) {
-                    if (x == cursorposX && y == cursorposY) // About to draw selected character
-                    {
-                        VIDEO_ATTR = 0xffffef37; // In yellow
-                    } else {
-                        VIDEO_ATTR = 0xffffffff; // the rest in white.
-                    }
-
-                    if (kbType == IP_KEYPAD) {
-                        printk("\2%c    ", ipKeypad[y][x]);
-                    } else if (kbType == HEX_KEYPAD) {
-                        printk("\2%c    ", hexKeypad[y][x]);
-                    } else {
-                        if (shift) {
-                            printk("\2%c    ", shiftkeymap[y][x]);
-                        } else {
-                            printk("\2%c    ", keymap[y][x]);
-                        }
-                    }
-                }
-            }
-
+            drawKeyboard(keyboard, keys, x, y, string);
             if (xLCD.enable == 1 && xLCD.LineOwner[line] != SCRIPT_OWNER) {
                 xLCD.PrintLine[line](JUSTIFYLEFT, string);
             }
             refresh = false;
         }
 
-        if (risefall_xpad_STATE(XPAD_STATE_BACK)) // Cancel
-        {
-            sprintf(string, "%s", oldString);
-            exit = true;
+        if (risefall_xpad_STATE(XPAD_STATE_BACK)) { // Cancel
+            strcpy(string, oldString);
+            break;
         }
 
-        if (risefall_xpad_STATE(XPAD_STATE_START)) // Accept
-        {
-            string[textpos] = '\0';
-            exit            = true;
+        if (risefall_xpad_STATE(XPAD_STATE_START)) { // Accept
+            break;
         }
 
-        if (kbType != IP_KEYPAD && kbType != HEX_KEYPAD) {
-            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_Y) == 1) // Shift toggle
-            {
-                shift   = !shift;
+        if (kbType == FULL_KEYBOARD) {
+            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_Y) == 1) { // Shift
+                keys    = (keys == keyboard->keys) ? keyboard->shiftedKeys : keyboard->keys;
+                refresh = true;
+            }
+
+            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_X) == 1) { // Space
+                addCharacter(string, maxLength, ' ');
                 refresh = true;
             }
         }
 
-        if (kbType != IP_KEYPAD && kbType != HEX_KEYPAD) {
-            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_X) == 1) // Space
-            {
-                if (textpos < maxLength) {
-                    string[textpos] = ' '; // Add space character
-                    textpos += 1;          // Move cursor one position to the right
-                    string[textpos] = '\0';
-                    refresh = true;
-                }
-            }
+        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1) { // Backspace
+            removeCharacter(string, kbType);
+            refresh = true;
         }
 
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1) // Backspace
-        {
-            if (textpos > 0) // Full keyboard
-            {
-                textpos -= 1; // Move cursor one position to the left
-                if (kbType == IP_KEYPAD) {
-                    if (textpos > 2 && string[textpos - 1] == '0' && string[textpos - 2] == '.') {
-                        string[textpos] = '\0';
-                        textpos -= 1;
-                    }
-                }
-                string[textpos] = '\0'; // Erase character
-                refresh         = true;
-            }
-        }
-
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) // Select character
-        {
-            charAccepted = false;
-            if (textpos < maxLength) {
-                if (kbType == IP_KEYPAD) {
-                    ipFieldLength = 0;
-                    if (textpos > 0) {
-                        if (string[textpos - 1] != '.') // IP field already contains 1 digit, we're currently adding another so total length will be 2.
-                        {
-                            ipFieldLength++;
-                            if (textpos > 1) {
-                                if (string[textpos - 2] != '.') // IP field already contains 2 digits, we're currently adding another so total length will be 3.
-                                {
-                                    ipFieldLength++;
-                                    if (textpos > 2) {
-                                        if (string[textpos - 3] != '.') // IP field already contains 3 digits max digit per field. Useful only for last IP field.
-                                        {
-                                            ipFieldLength++;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if ((textpos == 0 && ipKeypad[cursorposY][cursorposX] != '.' && ipKeypad[cursorposY][cursorposX] != '0') || (textpos > 0)) // Don't start string with a '.' or '0'
-                    {
-                        if ((string[textpos - 1] == '.' && ipKeypad[cursorposY][cursorposX] != '.') || // Don't put 2 successive '.'
-                            (string[textpos - 1] != '.'))                                              // Selected character is not a '.'. Let it go through.
-                        {
-                            stringLength = strlen(string);
-                            dotCount     = 0;
-                            for (i = 0; i < stringLength; i++) {
-                                dotCount += (string[i] == '.');
-                            }
-
-                            if (dotCount < 3 &&                                                            // if not in the last IP field.
-                                (ipFieldLength == 2 ||                                                     // And field will contain 3 digit(with current character input)
-                                 (ipKeypad[cursorposY][cursorposX] == '0' && string[textpos - 1] == '.'))) // or '0' is entered just after a '.'.
-                            {
-                                charAccepted        = true;
-                                string[textpos]     = ipKeypad[cursorposY][cursorposX];
-                                string[textpos + 1] = '.'; // add '.' automatically
-                                string[textpos + 2] = '\0';
-                            } else if (dotCount <= 3 && ipFieldLength <= 2) // or last possible character to write
-                            {
-                                charAccepted        = true;
-                                string[textpos]     = ipKeypad[cursorposY][cursorposX];
-                                string[textpos + 1] = '\0'; // Safe in this situation. Will not write outside buffer because of maxLength's check.
-                            }
-
-                            // Check to see if entered value for current field is bigger than 255.
-                            memset(limitFieldString, 0, 4);                                                 // Clear buffer.
-                            strncpy(limitFieldString, &string[textpos - ipFieldLength], ipFieldLength + 1); // Copy field
-                            if (myAtoi(limitFieldString) > 255) {
-                                strncpy(&string[textpos - ipFieldLength], "255", ipFieldLength + 1); // Either that or cancel character input.
-                            }
-                        }
-                    } else {
-                        charAccepted = false;
-                    }
-                } else if (kbType == HEX_KEYPAD) {
-                    charAccepted    = true;
-                    string[textpos] = hexKeypad[cursorposY][cursorposX];
-                } else {
-                    charAccepted = true;
-                    if (shift) {
-                        string[textpos] = shiftkeymap[cursorposY][cursorposX];
-                    } else {
-                        string[textpos] = keymap[cursorposY][cursorposX];
-                    }
-                }
-                refresh = true;
-            }
-
-            if (charAccepted) {
-                textpos += 1;
-                if (kbType != IP_KEYPAD) { // Already done for IP strings
-                    string[textpos] = '\0';
-                }
-                if (string[textpos] == '.' && kbType == IP_KEYPAD) // Moving cursor forward, we stumbled on a dot. just skip to next digit.
-                {
-                    textpos += 1;
-                }
-            }
-        }
-
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_UP) == 1) {
-            if (cursorposY == 0) // Already at the top line
-            {
-                if (kbType == IP_KEYPAD && cursorposX == 0) {
-                    cursorposY = 2;
-                } else {
-                    cursorposY = 3; // Roll to last
-                }
+        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) { // Select character
+            if (kbType == IP_KEYPAD) {
+                addIPCharacter(string, maxLength, keys[y][x]);
             } else {
-                cursorposY -= 1;
+                addCharacter(string, maxLength, keys[y][x]);
             }
+            refresh = true;
+        }
+
+        // At the edges, continue from the other side
+        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_UP) == 1) {
+            do {
+                y = (y + ROWS - 1) % ROWS;
+            } while (keys[y][x] == ' ');
             refresh = true;
         }
 
         if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 1) {
-            if ((kbType == IP_KEYPAD && cursorposY == 2 && cursorposX == 0) || cursorposY == 3) // Already at the last line
-            {
-                cursorposY = 0; // Roll to top
-            } else {
-                cursorposY += 1;
-            }
+            do {
+                y = (y + 1) % ROWS;
+            } while (keys[y][x] == ' ');
             refresh = true;
         }
 
         if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) == 1) {
-            if (kbType == IP_KEYPAD && cursorposY == 3 && cursorposX == 1) {
-                cursorposX = rowLength - 1;
-            } else if (cursorposX == 0) // Already at the first column
-            {
-                cursorposX = rowLength - 1; // Roll to last
-            } else {
-                cursorposX -= 1;
-            }
+            do {
+                x = (x + columns - 1) % columns;
+            } while (keys[y][x] == ' ');
             refresh = true;
         }
 
         if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) == 1) {
-            if (kbType == IP_KEYPAD && cursorposY == 3 && cursorposX == (rowLength - 1)) {
-                cursorposX = 1;
-            } else if (cursorposX == (rowLength - 1)) // Already at the last column
-            {
-                cursorposX = 0; // Roll to first
-            } else {
-                cursorposX += 1;
-            }
+            do {
+                x = (x + 1) % columns;
+            } while (keys[y][x] == ' ');
             refresh = true;
         }
-
-        if (exit) {
-            BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
-            VIDEO_CURSOR_POSX = 0;
-            VIDEO_CURSOR_POSY = 0;
-            return;
-        }
     }
-    return; // Keep compiler happy.
+
+    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
+    VIDEO_CURSOR_POSX = 0;
+    VIDEO_CURSOR_POSY = 0;
 }

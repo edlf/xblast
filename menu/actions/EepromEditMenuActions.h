@@ -10,8 +10,6 @@
  ***************************************************************************/
 #include <stdbool.h>
 
-#define HEX_KEYPAD 2
-
 void displayEditEEPROMBuffer(void *ignored);
 
 void LastResortRecovery(void *ignored);

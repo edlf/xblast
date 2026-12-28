@@ -10,8 +10,6 @@
  ***************************************************************************/
 #include "boot.h"
 
-#define IP_KEYPAD 1
-
 void           toggleUseDHCP(void *itemStr);
 void           editStaticIP(void *itemStr);
 void           editStaticMask(void *itemStr);
