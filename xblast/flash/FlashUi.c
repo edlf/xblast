@@ -90,7 +90,7 @@ void EraseUserBank(FlashBank bank) {
 }
 
 
-// What's verified stays purple while the next part is flashed
+// What's verified stays purple while the next part is flashed. Then the final check fills it with blue.
 static void drawFlashProgress(FlashProgress progress) {
     const uint32_t purple = 0xffff00ff;
     uint32_t       color  = purple;
@@ -99,6 +99,8 @@ static void drawFlashProgress(FlashProgress progress) {
         color = 0xffffff00;
     } else if (progress.currentFlashOp == FlashOp_WriteInProgress) {
         color = 0xff00ff00;
+    } else if (progress.isFinalCheck) {
+        color = 0xff3080ff;
     }
     DisplayTwoColorProgressBar(progress.verifiedInPercent, progress.progressInPercent, 100, purple, color);
 }
@@ -474,6 +476,9 @@ static bool executeFlashDriverUI(void) {
                 VIDEO_ATTR = 0xffffff;
                 printk("\n\n\n           WARNING!\n");
                 printk("           Do not turn off your console during this process!\n");
+            }
+            if (Flash_getPartCount() > 1) {
+                printk("\n           This bank is %s in %u parts of 256KB.\n", isErasing ? "erased" : "flashed", Flash_getPartCount());
             }
         } else if (flashProgress.currentFlashOp == FlashOp_Completed) {
             debugSPIPrint(DEBUG_FLASH_UI, "Flash update sequence completed\n");

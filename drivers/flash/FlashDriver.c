@@ -49,6 +49,7 @@ static uint32_t              currentAddr;
 static uint32_t              partSize; // One part is erased, written and verified before the next one
 static uint32_t              currentPart;
 static uint32_t              partStart, partEnd;
+static bool                  isFinalCheck;
 static FlashTask             currentFlashTask;
 static EraseSequenceMethod   eraseSequenceMethod;
 static uint32_t              eraseBusyCount;
@@ -244,7 +245,8 @@ void Flash_executeFlashFSM(void) {
                 }
                 if (partEnd - partStart < biosBufferSize) {
                     // Everything once more, in case a part has changed another one
-                    partSize = biosBufferSize;
+                    isFinalCheck = true;
+                    partSize     = biosBufferSize;
                     startPart(0);
                     return;
                 }
@@ -309,6 +311,7 @@ void Flash_freeFlashFSM(void) {
     currentAddr      = 0;
     currentPart      = 0;
     partStart        = 0;
+    isFinalCheck     = false;
     currentFlashTask = FlashTask_NoTask;
     switchOSBank(FlashBank_OSBank);
 }
@@ -329,6 +332,7 @@ FlashProgress Flash_getProgress(void) {
     result.currentFlashOp   = currentFlashOp;
     result.currentFlashTask = currentFlashTask;
     result.flashErrorCode   = flashErrorCode;
+    result.isFinalCheck     = isFinalCheck;
     if (biosBufferSize == 0) {
         result.progressInPercent = 0;
         result.verifiedInPercent = 0;
@@ -340,6 +344,10 @@ FlashProgress Flash_getProgress(void) {
     }
 
     return result;
+}
+
+uint32_t Flash_getPartCount(void) {
+    return (biosBufferSize + ImageSize256KB - 1) / ImageSize256KB;
 }
 
 FlashProgress Flash_ReadDeviceInfo(const OBJECT_FLASH** const output) {

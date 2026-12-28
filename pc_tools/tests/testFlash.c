@@ -125,6 +125,7 @@ static void testEraseBank(void) {
     clearScreen();
     eraseBank(&bank);
     CHECK(contains(screen, "Erase bank0(512KB)?") && contains(screen, "button") == false);
+    CHECK(contains(screen, "This bank is erased in 2 parts of 256KB."));
     CHECK(flashMemory[BANK512_START] == 0xFF && memcmp(&flashMemory[BANK512_START], &flashMemory[BANK512_START + 1], 512 * KB - 1) == 0);
     CHECK(isUnchanged(BANK256_START, 512 * KB));
 
@@ -331,7 +332,7 @@ static void testErrorScreen(void) {
 }
 
 static void testProgressBar(void) {
-    startTest("Flash: the verified part of the progress bar stays purple");
+    startTest("Flash: colors of the progress bar");
     resetWithFlash(SYSCON_ID_V1);
     makeOSImage(150 * KB);
     image[0] = 0x09; // Start of a real BIOS
@@ -341,8 +342,19 @@ static void testProgressBar(void) {
     currentFlashBank = FlashBank_512Bank; // In two parts
     __real_FlashFileFromBuffer(image, 256 * KB, true);
     CHECK(contains(screen, "Flashing successful!!!"));
+    CHECK(contains(screen, "This bank is flashed in 2 parts of 256KB."));
     for (int i = 0; i < 100; i++) {
-        CHECK(strcmp(progressBar[i], "ygp") == 0); // Erased, written, verified
+        CHECK(strcmp(progressBar[i], "ygpb") == 0); // Erased, written, verified, final check
+    }
+
+    // A single part is only verified once
+    memset(progressBar, 0, sizeof(progressBar));
+    clearScreen();
+    currentFlashBank = FlashBank_256Bank;
+    __real_FlashFileFromBuffer(image, 256 * KB, true);
+    CHECK(contains(screen, "Flashing successful!!!") && contains(screen, "parts of") == false);
+    for (int i = 0; i < 100; i++) {
+        CHECK(strcmp(progressBar[i], "ygp") == 0);
     }
 }
 

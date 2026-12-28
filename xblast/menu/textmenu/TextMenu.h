@@ -65,7 +65,6 @@ typedef struct TEXTMENU {
     TEXTMENUITEM*         firstMenuItem;
     // Every item that was added, including the ones that are hidden by changing the links between menu items
     TEXTMENUITEM*         firstAllocatedItem;
-    uint32_t              timeout;
     int                   visibleCount;
     bool                  smallChars;
     bool                  hideUncommittedChangesLabel;

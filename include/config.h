@@ -18,9 +18,6 @@
 // Time to wait in seconds before auto-selecting default boot item
 #define BOOT_TIMEWAIT 0
 
-// Time to wait in seconds before auto-selecting default menu item
-#define MENU_TIMEWAIT 5
-
 #undef DEBUG_MODE
 // enable/ disable LWIP
 #define LWIP

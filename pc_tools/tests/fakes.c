@@ -279,6 +279,7 @@ void DisplayTwoColorProgressBar(int done, int current, int max, uint32_t doneCol
         const uint32_t drawn  = i < done * 100 / max ? doneColor : color;
         const char     letter = drawn == 0xFFFFFF00 ? 'y' : drawn == 0xFF00FF00 ? 'g'
                                                         : drawn == 0xFFFF00FF   ? 'p'
+                                                        : drawn == 0xFF3080FF   ? 'b'
                                                                                 : '?';
         const int      length = strlen(progressBar[i]);
 
@@ -291,7 +292,9 @@ void DisplayTwoColorProgressBar(int done, int current, int max, uint32_t doneCol
 void initialSetLED(uint8_t color) {
 }
 
-void assertInitLCD(void) {
+_xLCD xLCD; // Disabled
+
+void  assertInitLCD(void) {
 }
 
 // Drive

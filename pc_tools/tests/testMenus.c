@@ -20,6 +20,9 @@ void HDDSMARTOperationsMenuDynamic(void* drive);
 void HDDFormatMenuDynamic(void* drive);
 void HDDLockUnlockMenuDynamic(void* drive);
 
+// The original. The other tests only look at the entries.
+void __real_TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem);
+
 // Entries that open another menu
 static void (*const openers[])(void*) = {
     DrawChildTextMenu,
@@ -299,6 +302,118 @@ static void testSMBusCount(void) {
     CHECK(isSMBusCount("ddrrrrrrrrrrrrrrrrX", "0x0C"));
 }
 
+static char        actions[100]; // What the entries of the menu below did
+static const char* closingAction;
+
+static void        logAction(void* action) {
+    strcpy(&actions[strlen(actions)], action);
+    breakOutOfMenu = closingAction != NULL && strcmp(action, closingAction) == 0;
+    clearScreen(); // Only leaves what is drawn after this
+}
+
+// Entries a to l. The second one also uses the other buttons, the third one does nothing.
+static TEXTMENU* newButtonsMenu(void) {
+    TEXTMENU* menu = newTextMenu("Buttons");
+    char      caption[20];
+
+    for (int i = 0; i < 12; i++) {
+        sprintf(caption, "Entry %c.", 'a' + i);
+        TEXTMENUITEM* item = addMenuItemWithValue(menu, caption, logAction, 'a' + i); // The value is also a string
+
+        if (i == 1) {
+            item->functionLeftPtr      = logAction;
+            item->functionLeftDataPtr  = "l";
+            item->functionRightPtr     = logAction;
+            item->functionRightDataPtr = "r";
+            item->functionLTPtr        = logAction;
+            item->functionLTDataPtr    = "<";
+            item->functionRTPtr        = logAction;
+            item->functionRTDataPtr    = ">";
+        } else if (i == 2) {
+            item->functionPtr = NULL;
+        }
+    }
+    return menu;
+}
+
+// Returns true if the menu does what's expected, and closes before the buttons that come after a space
+static bool isMenuDoing(TEXTMENU* menu, const char* pressed, const char* expected) {
+    char        used[50];
+    const char* rest = strchr(pressed, ' ');
+
+    strcpy(used, pressed);
+    if (rest != NULL) {
+        strcpy(&used[rest - pressed], rest + 1);
+    }
+    actions[0]     = '\0';
+    breakOutOfMenu = 0;
+    buttons        = used;
+    __real_TextMenu(menu, menu->firstMenuItem);
+
+    const bool isRestLeft = strcmp(buttons, rest != NULL ? rest + 1 : "") == 0;
+
+    buttons               = NULL;
+    return isRestLeft && breakOutOfMenu == 0 && strcmp(actions, expected) == 0;
+}
+
+static void testMenuButtons(void) {
+    resetXbox(NO_MODCHIP, false);
+    startTest("Menus: what each button does");
+    TEXTMENU* menu = newButtonsMenu();
+
+    CHECK(isMenuDoing(menu, "A", "a"));
+    CHECK(isMenuDoing(menu, "SdSuA", "aba"));
+    CHECK(isMenuDoing(menu, "uuA", "a"));             // Already at the top
+    CHECK(isMenuDoing(menu, "ddddddddddddddA", "l")); // Or at the bottom
+    CHECK(isMenuDoing(menu, "dl<r>A", "l<r>b"));
+    CHECK(isMenuDoing(menu, "lr<>A", "a"));    // These do nothing here
+    CHECK(isMenuDoing(menu, "ddASlrdA", "d")); // Same with A
+    CHECK(isMenuDoing(menu, "dAB A", "b"));
+    CHECK(isMenuDoing(menu, "B A", ""));
+
+    // An action that closes the menu
+    static const char* const closing[] = {"l", "r", "<", ">"};
+    for (int i = 0; i < 4; i++) {
+        char pressed[10];
+
+        sprintf(pressed, "d%s A", closing[i]);
+        closingAction = closing[i];
+        CHECK(isMenuDoing(menu, pressed, closing[i]));
+    }
+    closingAction = "a";
+    CHECK(isMenuDoing(menu, "A A", "a"));
+    closingAction = NULL;
+    freeTextMenuAllocMem(menu);
+
+    TEXTMENU* empty = newTextMenu("Empty");
+    breakOutOfMenu  = 1;
+    __real_TextMenu(empty, NULL);
+    CHECK(breakOutOfMenu == 0);
+    freeTextMenuAllocMem(empty);
+}
+
+static void testMenuScrolling(void) {
+    startTest("Menus: scrolling");
+    TEXTMENU* menu = newButtonsMenu();
+
+    CHECK(isMenuDoing(menu, "dddddddddA", "j")); // The last one that fits
+    CHECK(contains(screen, "Entry a.") && contains(screen, "Entry j.") && contains(screen, "Entry k.") == false);
+    CHECK(isMenuDoing(menu, "ddddddddddA", "k"));
+    CHECK(contains(screen, "Entry a.") == false && contains(screen, "Entry b.") && contains(screen, "Entry k.") && contains(screen, "Entry l.") == false);
+    CHECK(isMenuDoing(menu, "dddddddddddddA", "l"));
+    CHECK(contains(screen, "Entry b.") == false && contains(screen, "Entry c.") && contains(screen, "Entry l."));
+    CHECK(isMenuDoing(menu, "ddddddddddduuuuuuuuuuA", "b"));
+    CHECK(contains(screen, "Entry a.") == false && contains(screen, "Entry b.") && contains(screen, "Entry k."));
+
+    menu->visibleCount = 3;
+    CHECK(isMenuDoing(menu, "dddA", "d"));
+    CHECK(contains(screen, "Entry a.") == false && contains(screen, "Entry b.") && contains(screen, "Entry d.") && contains(screen, "Entry e.") == false);
+
+    menu->firstMenuItem->nextMenuItem->nextMenuItem->noSelect = NOSELECTERROR;
+    CHECK(isMenuDoing(menu, "ddddA", "b")); // Can't go past it
+    freeTextMenuAllocMem(menu);
+}
+
 void testMenus(void) {
     testAllMenus();
     testHardwareEntries();
@@ -308,6 +423,8 @@ void testMenus(void) {
     testBanks();
     testToggles();
     testSMBusCount();
+    testMenuButtons();
+    testMenuScrolling();
 #ifdef DEV_FEATURES
     testRevert();
 #endif

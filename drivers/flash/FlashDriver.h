@@ -27,6 +27,7 @@ typedef struct
     FlashTask       currentFlashTask;
     uint8_t         progressInPercent;
     uint8_t         verifiedInPercent; // The parts that are done, see startPart()
+    bool            isFinalCheck;      // All the parts are done, and verified once more
     FlashErrorcodes flashErrorCode;
 } FlashProgress;
 
@@ -49,6 +50,9 @@ void                  Flash_forceError(FlashErrorcodes errorCode);
 FlashErrorcodes       Flash_checkTSOPBanks(FlashBank target, bool* verified);
 
 FlashProgress         Flash_getProgress(void);
+
+// How many parts of 256KB the current job has
+uint32_t              Flash_getPartCount(void);
 
 // Read flash device info. Returns immediately
 FlashProgress         Flash_ReadDeviceInfo(const OBJECT_FLASH** const output);
