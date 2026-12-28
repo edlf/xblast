@@ -11,27 +11,12 @@
  *
  *      none
  */
-#define NUM_CONEXANT_REGS 0x69
 
 #ifndef encoder_h
 #define encoder_h
 
 #include "VideoInitialization.h"
 #include <stdint.h>
-
-typedef struct {
-    double   m_dHzBurstFrequency;
-    double   m_dSecBurstStart;
-    double   m_dSecBurstEnd;
-    double   m_dSecHsyncWidth;
-    double   m_dSecHsyncPeriod;
-    double   m_dSecActiveBegin;
-    double   m_dSecImageCentre;
-    double   m_dSecBlankBeginToHsync;
-    uint32_t m_dwALO;
-    double   m_TotalLinesOut;
-    double   m_dSecHsyncToBlankEnd;
-} conexant_video_parameter;
 
 typedef struct _xbox_video_mode {
     int              xres;

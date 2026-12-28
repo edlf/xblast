@@ -13,54 +13,85 @@
  */
 
 #include "conexant.h"
-#include "focus.h"
 #include "string.h"
 #include "xblast/settings/xblastSettingsDefs.h"
+#include <stdbool.h>
 #include <stdlib.h>
 
-static inline double min(double a, double b) {
-    if (a < b) {
-        return a;
-    } else {
-        return b;
-    }
-}
+/* The names in capitals are the ones of the CX25870/871 datasheet. "Input" is the picture that the GPU sends, "output" is
+ * the signal for the TV. A clock is a pixel for the input, and half a pixel for the output. */
 
-static inline double max(double a, double b) {
-    if (a > b) {
-        return a;
-    } else {
-        return b;
-    }
-}
+#define REGISTER_COUNT 0x69
+#define ADR(x)         ((x) / 2 - 0x17) // Only the even registers exist, from 0x2E
 
-#define ADR(x) (x / 2 - 0x17)
+#define PLL_BASE 13.5e6 // Hz
+#define PLL_MAX  36     // 36 / 6 * 13.5 MHz = 81 MHz, just above the limit
+
+// Register 0x2E
+#define HDTV_EN               0x80
+#define RPR_SYNC_DIS          0x20
+#define GY_SYNC_DIS           0x10
+#define BPB_SYNC_DIS          0x08
+#define HD_SYNC_EDGE          0x04
+#define RASTER_SEL(selection) (selection)
+
+// Register 0x38
+#define EN_32CLK 0x20 // 3:2 clocking mode
+
+// Register 0x6C
+#define FLD_MODE  0x40
+#define EACTIVE   0x04
+#define EN_REG_RD 0x02
+#define EN_SCART  0x08
+
+// Register 0xA2
+#define PAL_MD    0x20
+#define VSYNC_DUR 0x08
+#define LINES_625 0x04
+#define SETUP     0x02
+
+// Register 0xBA
+#define SLAVER  0x20
+#define DACDISD 0x08
+#define DACDISC 0x04
+
+// Register 0xC6, IN_MODE
+#define IN_MODE_RGB 0x98 // 24 bits, multiplexed
+#define IN_MODE_YUV 0x9C // Same, with the same gains as RGB per datasheet appendix C
+
+// Register 0xCE: what each of the four DACs puts out
+#define OUT_MUX(a, b, c, d) ((a) | (b) << 2 | (c) << 4 | (d) << 6)
+
+// Register 0xD6, OUT_MODE
+#define OUT_MODE_CVBS       0x00
+#define OUT_MODE_COMPONENTS 0x0C // RGB, SCART and HDTV
 
 typedef struct {
-    int32_t v_activeo;
-    int32_t v_linesi;
-    int32_t h_clki;
-    int32_t h_clko;
-    int32_t h_blanki;
-    int32_t h_blanko;
-    int32_t v_blanki;
-    int32_t v_blanko;
-    int32_t vscale;
-    double  clk_ratio;
-} xbox_tv_mode_parameter;
+    double   burstFrequency; // Hz, everything until activeLines is in seconds
+    double   burstStart;
+    double   burstEnd;
+    double   hsyncWidth;
+    double   linePeriod;
+    double   activeBegin;
+    double   imageCenter;
+    double   blankBeginToHsync;
+    uint32_t activeLines; // Per field, a picture has two of them
+    double   totalLines;
+    uint8_t  mode; // Register 0xA2
+} TVStandard;
 
-// and here is all the video timing for every standard
-static const conexant_video_parameter vidstda[] = {
-    {3579545.00, 0.0000053, 0.00000782, 0.0000047, 0.000063555, 0.0000094, 0.000035667, 0.0000015, 243, 262.5, 0.0000092},
-    {3579545.00, 0.0000053, 0.00000782, 0.0000047, 0.000064000, 0.0000094, 0.000035667, 0.0000015, 243, 262.5, 0.0000092},
-    {4433618.75, 0.0000056, 0.00000785, 0.0000047, 0.000064000, 0.0000105, 0.000036407, 0.0000015, 288, 312.5, 0.0000105},
-    {4433618.75, 0.0000056, 0.00000785, 0.0000047, 0.000064000, 0.0000094, 0.000035667, 0.0000015, 288, 312.5, 0.0000092},
-    {3582056.25, 0.0000056, 0.00000811, 0.0000047, 0.000064000, 0.0000105, 0.000036407, 0.0000015, 288, 312.5, 0.0000105},
-    {3575611.88, 0.0000058, 0.00000832, 0.0000047, 0.000063555, 0.0000094, 0.000035667, 0.0000015, 243, 262.5, 0.0000092},
-    {4433619.49, 0.0000053, 0.00000755, 0.0000047, 0.000063555, 0.0000105, 0.000036407, 0.0000015, 243, 262.5, 0.0000092}
+static const TVStandard standards[] = {
+    [TV_ENC_NTSC]     = {3579545.00, 0.0000053, 0.00000782, 0.0000047, 0.000063555, 0.0000094, 0.000035667, 0.0000015, 243, 262.5,                      SETUP | VSYNC_DUR},
+    [TV_ENC_NTSC60]   = {3579545.00, 0.0000053, 0.00000782, 0.0000047, 0.000064000, 0.0000094, 0.000035667, 0.0000015, 243, 262.5,                              VSYNC_DUR},
+    [TV_ENC_PALBDGHI] = {4433618.75, 0.0000056, 0.00000785, 0.0000047, 0.000064000, 0.0000105, 0.000036407, 0.0000015, 288, 312.5,                     PAL_MD | LINES_625},
+    [TV_ENC_PALN]     = {4433618.75, 0.0000056, 0.00000785, 0.0000047, 0.000064000, 0.0000094, 0.000035667, 0.0000015, 288, 312.5, PAL_MD | SETUP | LINES_625 | VSYNC_DUR},
+    [TV_ENC_PALNC]    = {3582056.25, 0.0000056, 0.00000811, 0.0000047, 0.000064000, 0.0000105, 0.000036407, 0.0000015, 288, 312.5,                     PAL_MD | LINES_625},
+    [TV_ENC_PALM]     = {3575611.88, 0.0000058, 0.00000832, 0.0000047, 0.000063555, 0.0000094, 0.000035667, 0.0000015, 243, 262.5,             PAL_MD | SETUP | VSYNC_DUR},
+    [TV_ENC_PAL60]    = {4433619.49, 0.0000053, 0.00000755, 0.0000047, 0.000063555, 0.0000105, 0.000036407, 0.0000015, 243, 262.5,                     PAL_MD | VSYNC_DUR},
 };
 
-static const uint8_t default_mode[] = {
+// From register 0x2E
+static const uint8_t defaultRegisters[REGISTER_COUNT] = {
     0x00,
     0x00, 0x28, 0x80, 0xE4, 0x00, 0x00, 0x80, 0x80,
     0x80, 0x13, 0xDA, 0x4B, 0x28, 0xA3, 0x9F, 0x25,
@@ -76,579 +107,399 @@ static const uint8_t default_mode[] = {
     0x40, 0x6E, 0x7E, 0xF4, 0x51, 0x0F, 0xF1, 0x05,
     0xD3, 0x78, 0xA2, 0x25, 0x54, 0xA5, 0x00, 0x00};
 
-static const double pll_base = 13.5e6;
+typedef struct {
+    int32_t inputLines;        // V_LINESI
+    int32_t inputClocks;       // H_CLKI, per line
+    int32_t inputLineBlank;    // H_BLANKI
+    int32_t inputFieldBlank;   // V_BLANKI
+    int32_t outputActiveLines; // V_ACTIVEO
+    int32_t outputClocks;      // H_CLKO, per line
+    int32_t outputLineBlank;   // H_BLANKO
+    int32_t outputFieldBlank;  // V_BLANKO
+    int32_t verticalScale;     // V_SCALE
+    double  clockRatio;        // 1, or 1.5 in 3:2 clocking mode
+} Timing;
 
-static void         conexant_calc_blankings(
-            xbox_video_mode*        mode,
-            xbox_tv_mode_parameter* param);
-
-static int conexant_calc_mode_params(
-    xbox_video_mode*        mode,
-    xbox_tv_mode_parameter* param);
-
-static double fabs(double d) {
-    if (d > 0) {
-        return d;
-    } else {
-        return -d;
-    }
+static double min(double a, double b) {
+    return a < b ? a : b;
 }
 
-int conexant_calc_vga_mode(
-    xbox_av_type av_type,
-    uint8_t      pll_int,
-    void**       reg_ptr) {
-    uint8_t* regs;
-    *reg_ptr = malloc(sizeof(char) * NUM_CONEXANT_REGS);
-    regs     = *reg_ptr;
-    memset(regs, 0, NUM_CONEXANT_REGS);
-    // Protect against overclocking
-    if (pll_int > 36) {
-        pll_int = 36; // 36 / 6 * 13.5 MHz = 81 MHz, just above the limit.
-    }
-    if (pll_int == 0) {
-        pll_int = 1; // 0 will cause a burnout ...
-    }
-    if (av_type == AV_VGA) {
-        // use internal sync signals
-        regs[ADR(0x2e)] = 0xbd; // HDTV_EN = 1, RPR_SYNC_DIS = 1, BPB_SYNC_DIS = 1, GY_SYNC_DIS=1, HD_SYNC_EDGE = 1, RASTER_SEL = 01
-    } else {
-        // use sync on green
-        regs[ADR(0x2e)] = 0xad; // HDTV_EN = 1, RPR_SYNC_DIS = 1, BPB_SYNC_DIS = 1, HD_SYNC_EDGE = 1, RASTER_SEL = 01
-    }
-    regs[ADR(0x32)] = 0x48;    // DRVS = 2, IN_MODE[3] = 1;
-    regs[ADR(0x3c)] = 0x80;    // MCOMPY
-    regs[ADR(0x3e)] = 0x80;    // MCOMPU
-    regs[ADR(0x40)] = 0x80;    // MCOMPV
-    regs[ADR(0xc6)] = 0x98;    // IN_MODE = 24 bit RGB multiplexed
-    regs[ADR(0x6c)] = 0x46;    // FLD_MODE = 10, EACTIVE = 1, EN_SCART = 0, EN_REG_RD = 1
-    regs[ADR(0x9c)] = 0x00;    // PLL_FRACT
-    regs[ADR(0x9e)] = 0x00;    // PLL_FRACT
-    regs[ADR(0xa0)] = pll_int; // PLL_INT
-    regs[ADR(0xba)] = 0x28;    // SLAVER = 1, DACDISD = 1
-    regs[ADR(0xce)] = 0xe1;    // OUT_MUXA = 01, OUT_MUXB = 00, OUT_MUXC = 10, OUT_MUXD = 11
-    regs[ADR(0xd6)] = 0x0c;    // OUT_MODE = 11 (RGB / SCART / HDTV)
-
-    return 1;
+static double max(double a, double b) {
+    return a > b ? a : b;
 }
 
-int conexant_calc_hdtv_mode(
-    xbox_hdtv_mode hdtv_mode,
-    uint8_t        pll_int,
-    void**         reg_ptr) {
+static double fabs(double value) {
+    return value > 0 ? value : -value;
+}
+
+static bool is625Lines(const TVStandard* standard) {
+    return (standard->mode & LINES_625) != 0;
+}
+
+// Only changes the bits in the mask. The value has to be shifted to its place already.
+static void setBits(uint8_t* regs, uint8_t address, uint8_t mask, uint32_t value) {
+    regs[ADR(address)] = (regs[ADR(address)] & ~mask) | (value & mask);
+}
+
+// ----------------------------------------------------------------------------
+// HDTV and VGA: the picture isn't converted, only the outputs have to be set up
+
+static uint8_t* createDirectRegisters(uint8_t pll, uint8_t inputMode) {
+    uint8_t* regs = malloc(REGISTER_COUNT);
+
+    memset(regs, 0, REGISTER_COUNT);
+    // Protect against overclocking, and 0 will cause a burnout ...
+    if (pll > PLL_MAX) {
+        pll = PLL_MAX;
+    } else if (pll == 0) {
+        pll = 1;
+    }
+    regs[ADR(0x32)] = 0x48; // DRVS = 2, IN_MODE[3] = 1
+    regs[ADR(0x3c)] = 0x80; // MCOMPY
+    regs[ADR(0x3e)] = 0x80; // MCOMPU, unity gain
+    regs[ADR(0x40)] = 0x80; // MCOMPV, unity gain
+    regs[ADR(0x6c)] = FLD_MODE | EACTIVE | EN_REG_RD;
+    regs[ADR(0xa0)] = pll; // PLL_INT. PLL_FRACT stays 0.
+    regs[ADR(0xba)] = SLAVER | DACDISD;
+    regs[ADR(0xc6)] = inputMode;
+    regs[ADR(0xce)] = OUT_MUX(1, 0, 2, 3);
+    regs[ADR(0xd6)] = OUT_MODE_COMPONENTS;
+    return regs;
+}
+
+bool conexant_calc_vga_mode(xbox_av_type av_type, uint8_t pll_int, void** reg_ptr) {
+    uint8_t* regs   = createDirectRegisters(pll_int, IN_MODE_RGB);
+
+    regs[ADR(0x2e)] = HDTV_EN | RPR_SYNC_DIS | BPB_SYNC_DIS | HD_SYNC_EDGE | RASTER_SEL(1);
+    if (av_type == AV_VGA) { // It has its own sync signals, the other cable needs sync on green
+        regs[ADR(0x2e)] |= GY_SYNC_DIS;
+    }
+    *reg_ptr = regs;
+    return true;
+}
+
+bool conexant_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, uint8_t pll_int, void** reg_ptr) {
     uint8_t* regs;
-    *reg_ptr = malloc(sizeof(char) * NUM_CONEXANT_REGS);
-    regs     = *reg_ptr;
-    memset(regs, 0, NUM_CONEXANT_REGS);
-    // Protect against overclocking
-    if (pll_int > 36) {
-        pll_int = 36; // 36 / 6 * 13.5 MHz = 81 MHz, just above the limit.
+
+    if (LPCmodSettings.OSsettings.enableVGA) { // Frosty's VGA mod
+        *reg_ptr = createDirectRegisters(pll_int, IN_MODE_RGB);
+        return true;
     }
-    if (pll_int == 0) {
-        pll_int = 1; // 0 will cause a burnout ...
-    }
+
+    // The GPU sends YPrPb, see datasheet table E-2. The sync is on green.
+    regs            = createDirectRegisters(pll_int, IN_MODE_YUV);
+    regs[ADR(0x2e)] = HDTV_EN | RPR_SYNC_DIS | BPB_SYNC_DIS;
     switch (hdtv_mode) {
     case HDTV_480p:
-        // use sync on green
-        if (LPCmodSettings.OSsettings.enableVGA) {
-            regs[ADR(0x2e)] = 0x00; // HDTV_EN = 0, RGB2PRPB = 0, RPR_SYNC_DIS = 0, BPB_SYNC_DIS = 0, HD_SYNC_EDGE = 0, RASTER_SEL = 00
-            regs[ADR(0x32)] = 0x48; // DRVS = 2, IN_MODE[3] = 1;
-            regs[ADR(0x3e)] = 0x80; // MCOMPU
-            regs[ADR(0x40)] = 0x80; // MCOMPV
-        } else {
-            // GPU sends YPrPb, see CX25870/871 datasheet table E-2
-            regs[ADR(0x2e)] = 0xAD; // HDTV_EN = 1, RGB2PRPB = 0, RPR_SYNC_DIS = 1, BPB_SYNC_DIS = 1, HD_SYNC_EDGE = 1, RASTER_SEL = 01
-            regs[ADR(0x32)] = 0x48; // DRVS = 2, IN_MODE[3] = 1;
-            regs[ADR(0x3e)] = 0x80; // MCOMPU, unity gain (0x45 is for RGB input only)
-            regs[ADR(0x40)] = 0x80; // MCOMPV, unity gain (0x51 is for RGB input only)
-        }
+        regs[ADR(0x2e)] |= HD_SYNC_EDGE | RASTER_SEL(1);
         break;
     case HDTV_720p:
-        // use sync on green
-        if (LPCmodSettings.OSsettings.enableVGA) {
-            regs[ADR(0x2e)] = 0x00; // HDTV_EN = 0, RGB2PRPB = 0, RPR_SYNC_DIS = 0, BPB_SYNC_DIS = 0, HD_SYNC_EDGE = 0, RASTER_SEL = 00
-            regs[ADR(0x32)] = 0x48; // DRVS = 2, IN_MODE[3] = 1, CSC_SEL=1;
-            regs[ADR(0x3e)] = 0x80; // MCOMPU
-            regs[ADR(0x40)] = 0x80; // MCOMPV
-        } else {
-            // GPU sends YPrPb, see CX25870/871 datasheet table E-2
-            regs[ADR(0x2e)] = 0xAA; // HDTV_EN = 1, RGB2PRPB = 0, RPR_SYNC_DIS = 1, BPB_SYNC_DIS = 1, HD_SYNC_EDGE = 0, RASTER_SEL = 10
-            regs[ADR(0x32)] = 0x49; // DRVS = 2, IN_MODE[3] = 1, CSC_SEL=1;
-            regs[ADR(0x3e)] = 0x80; // MCOMPU, unity gain (0x45 is for RGB input only)
-            regs[ADR(0x40)] = 0x80; // MCOMPV, unity gain (0x51 is for RGB input only)
-        }
+        regs[ADR(0x2e)] |= RASTER_SEL(2);
+        regs[ADR(0x32)] |= 0x01; // CSC_SEL
         break;
-    case HDTV_1080i:
-        // use sync on green
-        if (LPCmodSettings.OSsettings.enableVGA) {
-            regs[ADR(0x2e)] = 0x00; // HDTV_EN = 0, RGB2PRPB = 0, RPR_SYNC_DIS = 0, BPB_SYNC_DIS = 0, HD_SYNC_EDGE = 0, RASTER_SEL = 00
-            regs[ADR(0x32)] = 0x48; // DRVS = 2, IN_MODE[3] = 1, CSC_SEL=0;
-            regs[ADR(0x3e)] = 0x80; // MCOMPU
-            regs[ADR(0x40)] = 0x80; // MCOMPV
-        } else {
-            regs[ADR(0x2e)] = 0xAB; // HDTV_EN = 1, RGB2PRPB = 0, RPR_SYNC_DIS = 1, BPB_SYNC_DIS = 1, HD_SYNC_EDGE = 1, RASTER_SEL = 01
-            regs[ADR(0x32)] = 0x49; // DRVS = 2, IN_MODE[3] = 1, CSC_SEL=1;
-            regs[ADR(0x3e)] = 0x48; // MCOMPU
-            regs[ADR(0x40)] = 0x5b; // MCOMPV
-        }
+    case HDTV_1080i: // Nothing uses this yet
+        regs[ADR(0x2e)] |= RASTER_SEL(3);
+        regs[ADR(0x32)] |= 0x01; // CSC_SEL
+        regs[ADR(0x3e)] = 0x48;  // MCOMPU
+        regs[ADR(0x40)] = 0x5b;  // MCOMPV
         break;
     }
-    regs[ADR(0x3c)] = 0x80;    // MCOMPY
-    regs[ADR(0xa0)] = pll_int; // PLL_INT
-    if (LPCmodSettings.OSsettings.enableVGA) {
-        regs[ADR(0xc6)] = 0x98; // IN_MODE = 24 bit RGB multiplexed
-    } else {
-        regs[ADR(0xc6)] = 0x9C; // IN_MODE = 24 bit YUV multiplexed
-    }
-    regs[ADR(0x6c)] = 0x46; // FLD_MODE = 10, EACTIVE = 1, EN_SCART = 0, EN_REG_RD = 1
-    regs[ADR(0x9c)] = 0x00; // PLL_FRACT
-    regs[ADR(0x9e)] = 0x00; // PLL_FRACT
-    regs[ADR(0xba)] = 0x28; // SLAVER = 1, DACDISD = 1
-    regs[ADR(0xce)] = 0xe1; // OUT_MUXA = 01, OUT_MUXB = 00, OUT_MUXC = 10, OUT_MUXD = 11
-    regs[ADR(0xd6)] = 0x0c; // OUT_MODE = 11 (RGB / SCART / HDTV)
-
-    return 1;
+    *reg_ptr = regs;
+    return true;
 }
 
-int conexant_calc_mode(xbox_video_mode* mode, struct riva_regs* riva_out) {
-    uint8_t                b;
-    uint32_t               m = 0;
-    double                 dPllOutputFrequency;
-    xbox_tv_mode_parameter param;
-    char*                  regs;
+// ----------------------------------------------------------------------------
+// TV: the encoder scales the picture, and converts it to the lines and the speed of the TV standard
 
-    riva_out->encoder_regs = malloc((sizeof(char) * NUM_CONEXANT_REGS));
+// Input and output have to take exactly as long. Returns 0 if that isn't possible with these values.
+static uint32_t getInputClocks(const xbox_video_mode* mode, const TVStandard* standard, uint32_t lines, uint32_t outputClocks, double clockRatio) {
+    const double   minLineBlankTime = 2.5e-6; // For the horizontal sync
+    const uint32_t clocks           = (uint32_t)((outputClocks * clockRatio) * (standard->totalLines / lines) + 0.5);
+    const uint32_t minClocks        = (uint32_t)((minLineBlankTime / standard->linePeriod) * clocks + mode->xres);
 
-    regs                   = riva_out->encoder_regs;
-
-    if (conexant_calc_mode_params(mode, &param)) {
-        // copy default mode settings
-        memcpy(regs, default_mode, sizeof(default_mode));
-
-        regs[ADR(0x32)] = 0x28; // DRVS = 1, IN_MODE[3] = 1;
-
-        // H_CLKI
-        b               = regs[ADR(0x8e)] & (~0x07);
-        regs[ADR(0x8e)] = ((param.h_clki >> 8) & 0x07) | b;
-        regs[ADR(0x8a)] = ((param.h_clki) & 0xff);
-        // H_CLKO
-        b               = regs[ADR(0x86)] & (~0x0f);
-        regs[ADR(0x86)] = ((param.h_clko >> 8) & 0x0f) | b;
-        regs[ADR(0x76)] = ((param.h_clko) & 0xff);
-        // V_LINESI
-        b               = regs[ADR(0x38)] & (~0x02);
-        regs[ADR(0x38)] = ((param.v_linesi >> 9) & 0x02) | b;
-        b               = regs[ADR(0x96)] & (~0x03);
-        regs[ADR(0x96)] = ((param.v_linesi >> 8) & 0x03) | b;
-        regs[ADR(0x90)] = ((param.v_linesi) & 0xff);
-        // V_ACTIVEO
-        /* TODO: Absolutely not sure about other modes than plain NTSC / PAL */
-        switch (mode->tv_encoding) {
-        case TV_ENC_NTSC:
-        case TV_ENC_NTSC60:
-        case TV_ENC_PALM:
-        case TV_ENC_PAL60:
-            m = param.v_activeo + 1;
-            break;
-        case TV_ENC_PALBDGHI:
-            m = param.v_activeo + 2;
-            break;
-        default:
-            m = param.v_activeo + 2;
-            break;
-        }
-
-        b               = regs[ADR(0x86)] & (~0x80);
-        regs[ADR(0x86)] = ((m >> 1) & 0x80) | b;
-        regs[ADR(0x84)] = ((m) & 0xff);
-        // H_ACTIVE
-        b               = regs[ADR(0x86)] & (~0x70);
-        regs[ADR(0x86)] = (((mode->xres + 5) >> 4) & 0x70) | b;
-        regs[ADR(0x78)] = ((mode->xres + 5) & 0xff);
-        // V_ACTIVEI
-        b               = regs[ADR(0x96)] & (~0x0c);
-        regs[ADR(0x96)] = ((mode->yres >> 6) & 0x0c) | b;
-        regs[ADR(0x94)] = ((mode->yres) & 0xff);
-        // H_BLANKI
-        b               = regs[ADR(0x38)] & (~0x01);
-        regs[ADR(0x38)] = ((param.h_blanki >> 9) & 0x01) | b;
-        b               = regs[ADR(0x8e)] & (~0x08);
-        regs[ADR(0x8e)] = ((param.h_blanki >> 5) & 0x08) | b;
-        regs[ADR(0x8c)] = ((param.h_blanki) & 0xff);
-        // H_BLANKO
-        b               = regs[ADR(0x9a)] & (~0xc0);
-        regs[ADR(0x9a)] = ((param.h_blanko >> 2) & 0xc0) | b;
-        regs[ADR(0x80)] = ((param.h_blanko) & 0xff);
-
-        // V_SCALE
-        b               = regs[ADR(0x9a)] & (~0x3f);
-        regs[ADR(0x9a)] = ((param.vscale >> 8) & 0x3f) | b;
-        regs[ADR(0x98)] = ((param.vscale) & 0xff);
-        // V_BLANKO
-        regs[ADR(0x82)] = ((param.v_blanko) & 0xff);
-        // V_BLANKI
-        regs[ADR(0x92)] = ((param.v_blanki) & 0xff);
-        {
-            uint32_t dwPllRatio, dwFract, dwInt;
-            // adjust PLL
-            dwPllRatio          = (int)(6.0 * ((double)param.h_clko / vidstda[mode->tv_encoding].m_dSecHsyncPeriod) *
-                                   param.clk_ratio * 0x10000 / pll_base +
-                               0.5);
-
-            dwInt               = dwPllRatio / 0x10000;
-            dwFract             = dwPllRatio - (dwInt * 0x10000);
-            b                   = regs[ADR(0xa0)] & (~0x3f);
-            regs[ADR(0xa0)]     = ((dwInt) & 0x3f) | b;
-            regs[ADR(0x9e)]     = ((dwFract >> 8) & 0xff);
-            regs[ADR(0x9c)]     = ((dwFract) & 0xff);
-
-            // recalc value
-            dPllOutputFrequency = ((double)dwInt + ((double)dwFract) / 65536.0) / (6 * param.clk_ratio / pll_base);
-
-            // enable 3:2 clocking mode
-            b                   = regs[ADR(0x38)] & (~0x20);
-            if (param.clk_ratio > 1.1) {
-                b |= 0x20;
-            }
-            regs[ADR(0x38)] = b;
-
-            // update burst start position
-            m               = (vidstda[mode->tv_encoding].m_dSecBurstStart) * dPllOutputFrequency + 0.5;
-            b               = regs[ADR(0x38)] & (~0x04);
-            regs[ADR(0x38)] = ((m >> 6) & 0x04) | b;
-            regs[ADR(0x7c)] = (m & 0xff);
-
-            // update burst end position (note +128 is in hardware)
-            m               = (vidstda[mode->tv_encoding].m_dSecBurstEnd) * dPllOutputFrequency + 0.5;
-            if (m < 128) {
-                m = 128;
-            }
-            b               = regs[ADR(0x38)] & (~0x08);
-            regs[ADR(0x38)] = (((m - 128) >> 5) & 0x08) | b;
-            regs[ADR(0x7e)] = ((m - 128) & 0xff);
-
-            // update HSYNC width
-            m               = (vidstda[mode->tv_encoding].m_dSecHsyncWidth) * dPllOutputFrequency + 0.5;
-            regs[ADR(0x7a)] = ((m) & 0xff);
-        }
-        // adjust Subcarrier generation increment
-        {
-            uint32_t dwSubcarrierIncrement = (uint32_t)((65536.0 * 65536.0) * (vidstda[mode->tv_encoding].m_dHzBurstFrequency * vidstda[mode->tv_encoding].m_dSecHsyncPeriod / (double)param.h_clko) + 0.5);
-
-            regs[ADR(0xae)]                = (dwSubcarrierIncrement & 0xff);
-            regs[ADR(0xb0)]                = ((dwSubcarrierIncrement >> 8) & 0xff);
-            regs[ADR(0xb2)]                = ((dwSubcarrierIncrement >> 16) & 0xff);
-            regs[ADR(0xb4)]                = ((dwSubcarrierIncrement >> 24) & 0xff);
-        }
-        // adjust WSS increment
-        {
-            uint32_t dwWssIncrement = 0;
-
-            switch (mode->tv_encoding) {
-            case TV_ENC_NTSC:
-            case TV_ENC_NTSC60:
-                dwWssIncrement = (uint32_t)((1048576.0 / (0.000002234 * dPllOutputFrequency)) + 0.5);
-                break;
-            case TV_ENC_PALBDGHI:
-            case TV_ENC_PALN:
-            case TV_ENC_PALNC:
-            case TV_ENC_PALM:
-            case TV_ENC_PAL60:
-                dwWssIncrement = (uint32_t)((1048576.0 / (0.0000002 * dPllOutputFrequency)) + 0.5);
-                break;
-            default:
-                break;
-            }
-
-            regs[ADR(0x66)] = (dwWssIncrement & 0xff);
-            regs[ADR(0x68)] = ((dwWssIncrement >> 8) & 0xff);
-            regs[ADR(0x6a)] = ((dwWssIncrement >> 16) & 0xf);
-        }
-
-        // set mode register
-        b = regs[ADR(0xa2)] & (0x41);
-        switch (mode->tv_encoding) {
-        case TV_ENC_NTSC:
-            b |= 0x0a; // SETUP + VSYNC_DUR
-            break;
-        case TV_ENC_NTSC60:
-            b |= 0x08; // VSYNC_DUR
-            break;
-        case TV_ENC_PALBDGHI:
-        case TV_ENC_PALNC:
-            b |= 0x24; // PAL_MD + 625LINE
-            break;
-        case TV_ENC_PALN:
-            b |= 0x2e; // PAL_MD + SETUP + 625LINE + VSYNC_DUR
-            break;
-        case TV_ENC_PALM:
-            b |= 0x2a; // PAL_MD + SETUP + VSYNC_DUR
-            break;
-        case TV_ENC_PAL60:
-            b |= 0x28; // PAL_MD + VSYNC_DUR
-            break;
-        default:
-            break;
-        }
-
-        regs[ADR(0xa2)] = b;
-        regs[ADR(0xc6)] = 0x98; // IN_MODE = 24 bit RGB multiplexed
-
-        switch (mode->av_type) {
-        case AV_COMPOSITE:
-        case AV_SVIDEO:
-            regs[ADR(0xc6)] = 0x9C; // IN_MODE = 24 bit YUV multiplexed, same gains as RGB per datasheet appendix C
-            regs[ADR(0x6c)] = 0x46; // FLD_MODE = 10, EACTIVE = 1, EN_SCART = 0, EN_REG_RD = 1
-            regs[ADR(0x5a)] = 0x00; // Y_OFF (Brightness)
-            regs[ADR(0xa4)] = 0xe5; // SYNC_AMP
-            regs[ADR(0xa6)] = 0x74; // BST_AMP
-            regs[ADR(0xba)] = 0x24; // SLAVER = 1, DACDISC = 1
-            regs[ADR(0xce)] = 0x19; // OUT_MUXA = 01, OUT_MUXB = 10, OUT_MUXC = 10, OUT_MUXD = 00
-            regs[ADR(0xd6)] = 0x00; // OUT_MODE = 00 (CVBS)
-            break;
-        case AV_SCART_RGB:
-            regs[ADR(0x6c)] = 0x4e; // FLD_MODE = 10, EACTIVE = 1, EN_SCART = 1, EN_REG_RD = 1
-            regs[ADR(0x5a)] = 0xff; // Y_OFF (Brightness)
-            regs[ADR(0xa4)] = 0xe7; // SYNC_AMP
-            regs[ADR(0xa6)] = 0x77; // BST_AMP
-            regs[ADR(0xba)] = 0x20; // SLAVER = 1, enable all DACs
-            regs[ADR(0xce)] = 0xe1; // OUT_MUXA = 01, OUT_MUXB = 00, OUT_MUXC = 10, OUT_MUXD = 11
-            regs[ADR(0xd6)] = 0x0c; // OUT_MODE = 11 (RGB / SCART / HDTV)
-            break;
-        default:
-            break;
-        }
-
-        riva_out->ext.vtotal     = param.v_linesi - 1;
-        riva_out->ext.vsyncstart = param.v_linesi - param.v_blanki + 1;
-        riva_out->ext.htotal     = param.h_clki - 1;
-        riva_out->ext.hsyncstart = param.h_clki - param.h_blanki - 7;
-
-        return 1;
-    } else {
+    if (fabs((double)(lines * clocks) - standard->totalLines * outputClocks * clockRatio) >= 1e-3 || clocks < minClocks || clocks >= 2048) {
         return 0;
     }
+    return clocks;
 }
 
-static int conexant_calc_mode_params(
-    xbox_video_mode*        mode,
-    xbox_tv_mode_parameter* param) {
-    const double dMinHBT       = 2.5e-6; // 2.5uSec time for horizontal syncing
-    const double invalidMetric = 1000;
+// Finds the timing that comes closest to the overscan that we want, by trying all of them. The algorithm is from
+// nvtv/calc_bt.c
+static bool findTiming(const xbox_video_mode* mode, const TVStandard* standard, Timing* timing) {
+    const double   range           = 0.02; // Of the overscan
 
-    /* algorithm shamelessly ripped from nvtv/calc_bt.c */
-    double       dTempVOC      = 0;
-    double       dTempHOC      = 0;
-    double       dBestMetric   = invalidMetric;
-    double       dTempCLKRATIO = 1;
-    double       dBestCLKRATIO = 1;
-    uint32_t     minTLI        = 0;
-    uint32_t     maxTLI        = 0;
-    uint32_t     tempTLI       = 0;
-    uint32_t     bestTLI       = 0;
-    uint32_t     minHCLKO      = 0;
-    uint32_t     maxHCLKO      = 0;
-    uint32_t     minHCLKI      = 0;
-    uint32_t     tempHCLKI     = 0;
-    uint32_t     bestHCLKI     = 0;
-    int          actCLKRATIO;
-    uint32_t     dTempHCLKO    = 0;
-    double       dTempVACTIVEO = 0;
-    double       dDelta        = 0;
-    double       dMetric       = 0;
-    double       alo           = vidstda[mode->tv_encoding].m_dwALO;
-    double       tlo           = vidstda[mode->tv_encoding].m_TotalLinesOut;
-    double       tto           = vidstda[mode->tv_encoding].m_dSecHsyncPeriod;
-    double       ato           = tto - (vidstda[mode->tv_encoding].m_dSecBlankBeginToHsync + vidstda[mode->tv_encoding].m_dSecActiveBegin);
+    const double   totalLines      = standard->totalLines;
+    const double   activeLines     = standard->activeLines;
+    const double   linePeriod      = standard->linePeriod;
+    const double   activePeriod    = linePeriod - (standard->blankBeginToHsync + standard->activeBegin);
 
-    /* Range to search */
-    double       dMinHOC       = mode->hoc - 0.02;
-    double       dMaxHOC       = mode->hoc + 0.02;
-    double       dMinVOC       = mode->voc - 0.02;
-    double       dMaxVOC       = mode->voc + 0.02;
+    const double   minHOC          = max(mode->hoc - range, 0);
+    const double   maxHOC          = mode->hoc + range;
+    const double   minVOC          = max(mode->voc - range, 0);
+    const double   maxVOC          = mode->voc + range;
 
-    if (dMinHOC < 0) {
-        dMinHOC = 0;
-    }
-    if (dMinVOC < 0) {
-        dMinVOC = 0;
-    }
+    const uint32_t minLines        = (uint32_t)(mode->yres / ((1 - minVOC) * activeLines) * totalLines);
+    const uint32_t maxLines        = min((uint32_t)(mode->yres / ((1 - maxVOC) * activeLines) * totalLines), 1023);
+    const uint32_t minOutputClocks = (uint32_t)((mode->xres * 2) / ((1 - minHOC) * (activePeriod / linePeriod)));
+    const uint32_t maxOutputClocks = (uint32_t)((mode->xres * 2) / ((1 - maxHOC) * (activePeriod / linePeriod)));
 
-    minTLI   = (uint32_t)(mode->yres / ((1 - dMinVOC) * alo) * tlo);
-    maxTLI   = min((uint32_t)(mode->yres / ((1 - dMaxVOC) * alo) * tlo), (uint32_t)1023);
-    minHCLKO = (uint32_t)((mode->xres * 2) /
-                          ((1 - dMinHOC) * (ato / tto)));
-    maxHCLKO = (uint32_t)((mode->xres * 2) /
-                          ((1 - dMaxHOC) * (ato / tto)));
-    for (actCLKRATIO = 0; actCLKRATIO <= 1; actCLKRATIO++) {
-        dTempCLKRATIO = 1.0;
-        if (actCLKRATIO) {
-            dTempCLKRATIO = 3.0 / 2.0;
+    bool           isFound         = false;
+    double         bestError       = 0;
+
+    for (uint32_t lines = minLines; lines <= maxLines; lines++) {
+        const double outputActiveLines = (int)(((double)mode->yres * totalLines + (lines - 1)) / lines);
+        const double voc               = 1 - outputActiveLines / activeLines;
+
+        for (uint32_t outputClocks = minOutputClocks; outputClocks <= maxOutputClocks; outputClocks++) {
+            // The overscan is the same with both ratios. We always had 3:2 where it is possible, so it goes first.
+            double   clockRatio  = 3.0 / 2.0;
+            uint32_t inputClocks = getInputClocks(mode, standard, lines, outputClocks, clockRatio);
+
+            if (inputClocks == 0) {
+                clockRatio  = 1.0;
+                inputClocks = getInputClocks(mode, standard, lines, outputClocks, clockRatio);
+            }
+            if (inputClocks == 0) {
+                continue;
+            }
+
+            const double hoc      = 1 - ((double)mode->xres / ((double)outputClocks / 2)) / (activePeriod / linePeriod);
+            const double hocError = hoc - mode->hoc;
+            const double vocError = voc - mode->voc;
+            const double sum      = fabs(hocError) + fabs(vocError);
+            const double error    = hocError * hocError + vocError * vocError + 2 * sum * sum;
+
+            if (isFound == false || error < bestError) {
+                isFound             = true;
+                bestError           = error;
+                timing->inputLines  = lines;
+                timing->inputClocks = inputClocks;
+                timing->clockRatio  = clockRatio;
+            }
         }
-        for (tempTLI = minTLI; tempTLI <= maxTLI; tempTLI++) {
-            dTempVACTIVEO = (int)((((double)mode->yres * tlo) +
-                                   (tempTLI - 1)) /
-                                  tempTLI);
-            dTempVOC      = 1 - dTempVACTIVEO / alo;
-
-            for (dTempHCLKO = minHCLKO; dTempHCLKO <= maxHCLKO; dTempHCLKO++) {
-                tempHCLKI = (uint32_t)((dTempHCLKO * dTempCLKRATIO) * (tlo / tempTLI) + 0.5);
-                minHCLKI  = ((dMinHBT / tto) * tempHCLKI) + mode->xres;
-                // check if solution is valid
-                if ((fabs((double)(tempTLI * tempHCLKI) - (tlo * dTempHCLKO * dTempCLKRATIO)) < 1e-3) &&
-                    (tempHCLKI >= minHCLKI) && (tempHCLKI < 2048)) {
-                    dTempHOC = 1 - (((double)mode->xres / ((double)dTempHCLKO / 2)) /
-                                    (ato / tto));
-                    dDelta   = fabs(dTempHOC - mode->hoc) + fabs(dTempVOC - mode->voc);
-                    dMetric  = ((dTempHOC - mode->hoc) * (dTempHOC - mode->hoc)) +
-                              ((dTempVOC - mode->voc) * (dTempVOC - mode->voc)) +
-                              (2 * dDelta * dDelta);
-                    if (dMetric < dBestMetric) {
-                        dBestMetric   = dMetric;
-                        bestTLI       = tempTLI;
-                        bestHCLKI     = tempHCLKI;
-                        dBestCLKRATIO = dTempCLKRATIO;
-                    }
-                } /* valid solution */
-            } /* dTempHCLKO loop */
-        } /* tempTLI loop */
-    } /* CLKRATIO loop */
-
-    if (dBestMetric != invalidMetric) {
-        param->v_linesi  = bestTLI;
-        param->h_clki    = bestHCLKI;
-        param->clk_ratio = dBestCLKRATIO;
-        param->v_activeo = (uint32_t)((
-                                          (mode->yres * vidstda[mode->tv_encoding].m_TotalLinesOut) + param->v_linesi - 1) /
-                                      param->v_linesi);
-        param->h_clko    = (uint32_t)((
-                                       (param->v_linesi * param->h_clki) /
-                                       (vidstda[mode->tv_encoding].m_TotalLinesOut * param->clk_ratio)) +
-                                   0.5);
-        conexant_calc_blankings(mode, param);
-        return 1;
-    } else {
-        return 0;
     }
+    if (isFound == false) {
+        return false;
+    }
+
+    timing->outputActiveLines = (uint32_t)((mode->yres * totalLines + timing->inputLines - 1) / timing->inputLines);
+    timing->outputClocks      = (uint32_t)((timing->inputLines * timing->inputClocks) / (totalLines * timing->clockRatio) + 0.5);
+    return true;
 }
 
-static void conexant_calc_blankings(
-    xbox_video_mode*        mode,
-    xbox_tv_mode_parameter* param) {
-    double    dTotalHBlankI;
-    double    dFrontPorchIn;
-    double    dFrontPorchOut;
-    double    dMinFrontPorchIn;
-    double    dBackPorchIn;
-    double    dBackPorchOut;
-    double    dTotalHBlankO;
-    double    dHeadRoom;
-    double    dMaxHsyncDrift;
-    double    dFifoMargin;
-    double    vsrq;
-    double    dMaxHR;
-    double    tlo       = vidstda[mode->tv_encoding].m_TotalLinesOut;
-    const int MFP       = 14; // Minimum front porch
-    const int MBP       = 4;  // Minimum back porch
-    const int FIFO_SIZE = 1024;
-    double    vsr       = (double)param->v_linesi / vidstda[mode->tv_encoding].m_TotalLinesOut;
+/* The encoder has a buffer (FIFO) between the input and the output. These calculations pick the place of the picture in the
+ * input lines so that it never gets full (overflow) or empty (underflow). */
 
+#define FIFO_SIZE       1024
+#define MIN_FRONT_PORCH 14
+#define MIN_BACK_PORCH  4
+
+// Sets the scale in the timing, and returns its exact value
+static double calculateVerticalScale(const xbox_video_mode* mode, const TVStandard* standard, Timing* timing) {
+    const double step     = 1.0 / 4096; // Of the register
+    const double exact    = (double)timing->inputLines / standard->totalLines;
+    double       scale    = (int)(exact * 4096.0 + .5) / 4096.0;
+
+    timing->verticalScale = (int)((exact - 1) * 4096 + 0.5);
+    if (scale >= exact) {
+        return scale;
+    }
+
+    // In output clocks
+    const int    outputClocks    = timing->outputClocks;
+    const double drift           = (scale - exact) * standard->totalLines / exact * outputClocks;
+    const double minFrontPorchIn = MIN_FRONT_PORCH / ((double)timing->inputClocks * exact) * outputClocks;
+    const double frontPorchOut   = outputClocks - timing->outputLineBlank - mode->xres * 2;
+    const double fifoMargin      = (FIFO_SIZE - mode->xres) * 2;
+
+    if (frontPorchOut + fifoMargin < -drift + minFrontPorchIn) { // Overflow
+        const double blankOut      = outputClocks - mode->xres * 2;
+        const double blankIn       = ((double)timing->inputClocks - (double)mode->xres) / timing->inputClocks / exact * outputClocks;
+        // Try forcing the drift in the opposite direction
+        const double oppositeDrift = (scale + step - exact) * standard->totalLines / exact * outputClocks;
+
+        if (blankOut + fifoMargin >= blankIn + oppositeDrift) {
+            scale += step;
+            timing->verticalScale = (int)((scale - 1) * 4096);
+        }
+        /* NOTE: If overflow and underflow can't be avoided, alternative overscan compensation ratios should be selected and
+         * all calculations repeated. If that is not feasible, calculateInputLineBlank() will delay the overflow or underflow
+         * as much as possible, to minimize the visible artifacts. */
+    }
+    return scale;
+}
+
+static int calculateInputLineBlank(const xbox_video_mode* mode, const TVStandard* standard, const Timing* timing, double scale) {
+    // In input clocks
+    const double exactScale    = (double)timing->inputLines / standard->totalLines;
+    const double outputClocks  = timing->outputClocks;
+    const double drift         = (scale - exactScale) * standard->totalLines * timing->inputClocks;
+    const double blankIn       = timing->inputClocks - mode->xres;
+    const double blankOut      = (outputClocks - mode->xres * 2.0) / outputClocks * exactScale * timing->inputClocks;
+    const double backPorchOut  = timing->outputLineBlank / outputClocks * exactScale * timing->inputClocks;
+    const double frontPorchOut = blankOut - backPorchOut;
+    const double fifoMargin    = (FIFO_SIZE - mode->xres) * 2.0 / outputClocks * exactScale * timing->inputClocks;
+    double       headRoom      = 32.0; // This may be excessive, but is adjusted below
+    double       frontPorchIn  = max(MIN_FRONT_PORCH, min(blankIn / 8.0, blankIn - MIN_BACK_PORCH));
+    double       backPorchIn   = blankIn - frontPorchIn;
+
+    if (blankOut + fifoMargin >= blankIn + fabs(drift)) { // Overflow and underflow can be avoided
+        const double maxHeadRoom = (blankOut + fifoMargin) - (blankIn - fabs(drift));
+
+        if (maxHeadRoom < headRoom * 2.0) {
+            headRoom = (int)(maxHeadRoom / 2.0);
+        }
+        if (frontPorchOut + fifoMargin - headRoom < frontPorchIn - min(drift, 0.0)) { // Overflow
+            frontPorchIn = max(MIN_FRONT_PORCH, frontPorchOut + fifoMargin + min(drift, 0.0) - headRoom);
+            backPorchIn  = blankIn - frontPorchIn;
+        }
+        if (backPorchOut - headRoom < backPorchIn + max(drift, 0.0)) { // Underflow
+            backPorchIn = max(MIN_BACK_PORCH, backPorchOut - max(drift, 0.0) - headRoom);
+        }
+    } else if (drift < 0) { // Delay the overflow as long as possible
+        backPorchIn = min(backPorchOut - 1, blankIn - MIN_FRONT_PORCH);
+    } else { // Delay the underflow as long as possible
+        frontPorchIn = min(frontPorchOut + fifoMargin - 1, blankIn - MIN_BACK_PORCH);
+        backPorchIn  = blankIn - frontPorchIn;
+    }
+    return (int)backPorchIn;
+}
+
+static void calculateBlanking(const xbox_video_mode* mode, const TVStandard* standard, Timing* timing) {
+    const int center = is625Lines(standard) ? 167 : 140;
+    double    scale;
+
+    timing->outputLineBlank  = 2 * (int)(standard->imageCenter / (2 * standard->linePeriod) * timing->outputClocks + 0.5) - mode->xres + 15;
+    timing->outputFieldBlank = (int)(center - (timing->outputActiveLines / 2.0) + 0.5);
+
+    scale                    = calculateVerticalScale(mode, standard, timing);
+    timing->inputFieldBlank  = (int)((timing->outputFieldBlank - 1) * scale);
+    timing->inputLineBlank   = calculateInputLineBlank(mode, standard, timing, scale);
+}
+
+static void setTimingRegisters(uint8_t* regs, const xbox_video_mode* mode, const TVStandard* standard, const Timing* timing) {
+    // TODO: Absolutely not sure about other modes than plain NTSC / PAL
+    const uint32_t outputActiveLines = timing->outputActiveLines + (is625Lines(standard) ? 2 : 1);
+    const uint32_t activeClocks      = mode->xres + 5;
+
+    // H_CLKI
+    regs[ADR(0x8a)]                  = timing->inputClocks;
+    setBits(regs, 0x8e, 0x07, timing->inputClocks >> 8);
+    // H_CLKO
+    regs[ADR(0x76)] = timing->outputClocks;
+    setBits(regs, 0x86, 0x0f, timing->outputClocks >> 8);
+    // V_LINESI
+    regs[ADR(0x90)] = timing->inputLines;
+    setBits(regs, 0x96, 0x03, timing->inputLines >> 8);
+    setBits(regs, 0x38, 0x02, timing->inputLines >> 9);
+    // V_ACTIVEO
+    regs[ADR(0x84)] = outputActiveLines;
+    setBits(regs, 0x86, 0x80, outputActiveLines >> 1);
+    // H_ACTIVE
+    regs[ADR(0x78)] = activeClocks;
+    setBits(regs, 0x86, 0x70, activeClocks >> 4);
+    // V_ACTIVEI
+    regs[ADR(0x94)] = mode->yres;
+    setBits(regs, 0x96, 0x0c, mode->yres >> 6);
+    // H_BLANKI
+    regs[ADR(0x8c)] = timing->inputLineBlank;
+    setBits(regs, 0x8e, 0x08, timing->inputLineBlank >> 5);
+    setBits(regs, 0x38, 0x01, timing->inputLineBlank >> 9);
     // H_BLANKO
-    param->h_blanko     = 2 * (int)(vidstda[mode->tv_encoding].m_dSecImageCentre / (2 * vidstda[mode->tv_encoding].m_dSecHsyncPeriod) *
-                                    param->h_clko +
-                                0.5) -
-                      mode->xres + 15;
+    regs[ADR(0x80)] = timing->outputLineBlank;
+    setBits(regs, 0x9a, 0xc0, timing->outputLineBlank >> 2);
+    // V_SCALE
+    regs[ADR(0x98)] = timing->verticalScale;
+    setBits(regs, 0x9a, 0x3f, timing->verticalScale >> 8);
+    // V_BLANKO and V_BLANKI
+    regs[ADR(0x82)] = timing->outputFieldBlank;
+    regs[ADR(0x92)] = timing->inputFieldBlank;
+}
 
-    // V_BLANKO
-    switch (mode->tv_encoding) {
-    case TV_ENC_NTSC:
-    case TV_ENC_NTSC60:
-    case TV_ENC_PAL60:
-    case TV_ENC_PALM:
-        param->v_blanko = (int)(140 - (param->v_activeo / 2.0) + 0.5);
+// What depends on the clock of the encoder: colors (burst and subcarrier), sync and widescreen signaling (WSS)
+static void setClockRegisters(uint8_t* regs, const TVStandard* standard, const Timing* timing) {
+    const uint32_t pll        = (int)(6.0 * ((double)timing->outputClocks / standard->linePeriod) * timing->clockRatio * 0x10000 / PLL_BASE + 0.5);
+    const double   frequency  = ((double)(pll >> 16) + (double)(pll & 0xffff) / 65536.0) / (6 * timing->clockRatio / PLL_BASE);
+    const uint32_t burstStart = standard->burstStart * frequency + 0.5;
+    const uint32_t burstEnd   = max((uint32_t)(standard->burstEnd * frequency + 0.5), 128) - 128; // The hardware adds 128
+    const uint32_t subcarrier = (uint32_t)((65536.0 * 65536.0) * (standard->burstFrequency * standard->linePeriod / (double)timing->outputClocks) + 0.5);
+    const double   wssPeriod  = (standard->mode & PAL_MD) ? 0.0000002 : 0.000002234;
+    const uint32_t wss        = (uint32_t)(1048576.0 / (wssPeriod * frequency) + 0.5);
+
+    // PLL_INT and PLL_FRACT
+    setBits(regs, 0xa0, 0x3f, pll >> 16);
+    regs[ADR(0x9e)] = pll >> 8;
+    regs[ADR(0x9c)] = pll;
+    setBits(regs, 0x38, EN_32CLK, timing->clockRatio > 1.1 ? EN_32CLK : 0);
+
+    regs[ADR(0x7c)] = burstStart;
+    setBits(regs, 0x38, 0x04, burstStart >> 6);
+    regs[ADR(0x7e)] = burstEnd;
+    setBits(regs, 0x38, 0x08, burstEnd >> 5);
+    regs[ADR(0x7a)] = (uint32_t)(standard->hsyncWidth * frequency + 0.5);
+
+    regs[ADR(0xae)] = subcarrier;
+    regs[ADR(0xb0)] = subcarrier >> 8;
+    regs[ADR(0xb2)] = subcarrier >> 16;
+    regs[ADR(0xb4)] = subcarrier >> 24;
+
+    regs[ADR(0x66)] = wss;
+    regs[ADR(0x68)] = wss >> 8;
+    regs[ADR(0x6a)] = (wss >> 16) & 0xf;
+}
+
+static void setOutputRegisters(uint8_t* regs, xbox_av_type avType) {
+    regs[ADR(0xc6)] = IN_MODE_RGB;
+
+    switch (avType) {
+    case AV_COMPOSITE:
+    case AV_SVIDEO:
+        regs[ADR(0xc6)] = IN_MODE_YUV;
+        regs[ADR(0x6c)] = FLD_MODE | EACTIVE | EN_REG_RD;
+        regs[ADR(0x5a)] = 0x00; // Y_OFF (Brightness)
+        regs[ADR(0xa4)] = 0xe5; // SYNC_AMP
+        regs[ADR(0xa6)] = 0x74; // BST_AMP
+        regs[ADR(0xba)] = SLAVER | DACDISC;
+        regs[ADR(0xce)] = OUT_MUX(1, 2, 1, 0);
+        regs[ADR(0xd6)] = OUT_MODE_CVBS;
+        break;
+    case AV_SCART_RGB:
+        regs[ADR(0x6c)] = FLD_MODE | EACTIVE | EN_SCART | EN_REG_RD;
+        regs[ADR(0x5a)] = 0xff;   // Y_OFF (Brightness)
+        regs[ADR(0xa4)] = 0xe7;   // SYNC_AMP
+        regs[ADR(0xa6)] = 0x77;   // BST_AMP
+        regs[ADR(0xba)] = SLAVER; // All DACs are on
+        regs[ADR(0xce)] = OUT_MUX(1, 0, 2, 3);
+        regs[ADR(0xd6)] = OUT_MODE_COMPONENTS;
         break;
     default:
-        param->v_blanko = (int)(167 - (param->v_activeo / 2.0) + 0.5);
         break;
     }
+}
 
-    // V_BLANKI
-    vsrq          = ((int)(vsr * 4096.0 + .5)) / 4096.0;
-    param->vscale = (int)((vsr - 1) * 4096 + 0.5);
-    if (vsrq < vsr) {
-        // These calculations are in units of dHCLKO
-        dMaxHsyncDrift   = (vsrq - vsr) * tlo / vsr * param->h_clko;
-        dMinFrontPorchIn = MFP / ((double)param->h_clki * vsr) * param->h_clko;
-        dFrontPorchOut   = param->h_clko - param->h_blanko - mode->xres * 2;
-        dFifoMargin      = (FIFO_SIZE - mode->xres) * 2;
+bool conexant_calc_mode(const xbox_video_mode* mode, struct riva_regs* riva_out) {
+    const TVStandard* standard = &standards[mode->tv_encoding];
+    Timing            timing;
+    uint8_t*          regs;
 
-        // Check for fifo overflow
-        if (dFrontPorchOut + dFifoMargin < -dMaxHsyncDrift + dMinFrontPorchIn) {
-            dTotalHBlankO  = param->h_clko - mode->xres * 2;
-            dTotalHBlankI  = ((double)param->h_clki - (double)mode->xres) / param->h_clki / vsr * param->h_clko;
-
-            // Try forcing the Hsync drift the opposite direction
-            dMaxHsyncDrift = (vsrq + 1.0 / 4096 - vsr) * tlo / vsr * param->h_clko;
-
-            // Check that fifo overflow and underflow can be avoided
-            if (dTotalHBlankO + dFifoMargin >= dTotalHBlankI + dMaxHsyncDrift) {
-                vsrq          = vsrq + 1.0 / 4096;
-                param->vscale = (int)((vsrq - 1) * 4096);
-            }
-
-            // NOTE: If fifo overflow and underflow can't be avoided,
-            //       alternative overscan compensation ratios should
-            //       be selected and all calculations repeated.  If
-            //       that is not feasible, the calculations for
-            //       H_BLANKI below will delay the overflow or under-
-            //       flow as much as possible, to minimize the visible
-            //       artifacts.
-        }
+    if (findTiming(mode, standard, &timing) == false) {
+        return false;
     }
+    calculateBlanking(mode, standard, &timing);
 
-    param->v_blanki = (int)((param->v_blanko - 1) * vsrq);
+    regs = malloc(REGISTER_COUNT);
+    memcpy(regs, defaultRegisters, REGISTER_COUNT);
+    regs[ADR(0x32)] = 0x28; // DRVS = 1, IN_MODE[3] = 1
+    setBits(regs, 0xa2, PAL_MD | SETUP | LINES_625 | VSYNC_DUR, standard->mode);
+    setTimingRegisters(regs, mode, standard, &timing);
+    setClockRegisters(regs, standard, &timing);
+    setOutputRegisters(regs, mode->av_type);
+    riva_out->encoder_regs   = regs;
 
-    // H_BLANKI
-
-    // These calculations are in units of dHCLKI
-    dTotalHBlankI   = param->h_clki - mode->xres;
-    dFrontPorchIn   = max((double)MFP, min(dTotalHBlankI / 8.0, dTotalHBlankI - (double)MBP));
-    dBackPorchIn    = dTotalHBlankI - dFrontPorchIn;
-    dMaxHsyncDrift  = (vsrq - vsr) * tlo * param->h_clki;
-    dTotalHBlankO   = (param->h_clko - mode->xres * 2.0) / param->h_clko * vsr * param->h_clki;
-    dBackPorchOut   = ((double)param->h_blanko) / (double)param->h_clko * vsr * param->h_clki;
-    dFrontPorchOut  = dTotalHBlankO - dBackPorchOut;
-    dFifoMargin     = (FIFO_SIZE - mode->xres) * 2.0 / param->h_clko * vsr * param->h_clki;
-    // This may be excessive, but is adjusted by the code.
-    dHeadRoom       = 32.0;
-
-    // Check that fifo overflow and underflow can be avoided
-    if ((dTotalHBlankO + dFifoMargin) >= (dTotalHBlankI + fabs(dMaxHsyncDrift))) {
-        dMaxHR = (dTotalHBlankO + dFifoMargin) - (dTotalHBlankI - fabs(dMaxHsyncDrift));
-        if (dMaxHR < (dHeadRoom * 2.0)) {
-            dHeadRoom = (int)(dMaxHR / 2.0);
-        }
-
-        // Check for overflow
-        if (((dFrontPorchOut + dFifoMargin) - dHeadRoom) < (dFrontPorchIn - min(dMaxHsyncDrift, 0.0))) {
-            dFrontPorchIn = max((double)MFP, (dFrontPorchOut + dFifoMargin + min(dMaxHsyncDrift, 0.0) - dHeadRoom));
-            dBackPorchIn  = dTotalHBlankI - dFrontPorchIn;
-        }
-
-        // Check for underflow
-        if (dBackPorchOut - dHeadRoom < dBackPorchIn + max(dMaxHsyncDrift, 0.0)) {
-            dBackPorchIn  = max((double)MBP, (dBackPorchOut - max(dMaxHsyncDrift, 0.0) - dHeadRoom));
-            dFrontPorchIn = dTotalHBlankI - dBackPorchIn;
-        }
-    } else if (dMaxHsyncDrift < 0) {
-        // Delay the overflow as long as possible
-        dBackPorchIn  = min((dBackPorchOut - 1), (dTotalHBlankI - MFP));
-        dFrontPorchIn = dTotalHBlankI - dBackPorchIn;
-    } else {
-        // Delay the underflow as long as possible
-        dFrontPorchIn = min((dFrontPorchOut + dFifoMargin - 1), (dTotalHBlankI - MBP));
-        dBackPorchIn  = dTotalHBlankI - dFrontPorchIn;
-    }
-
-    param->h_blanki = (int)(dBackPorchIn);
+    // What the GPU has to send
+    riva_out->ext.vtotal     = timing.inputLines - 1;
+    riva_out->ext.vsyncstart = timing.inputLines - timing.inputFieldBlank + 1;
+    riva_out->ext.htotal     = timing.inputClocks - 1;
+    riva_out->ext.hsyncstart = timing.inputClocks - timing.inputLineBlank - 7;
+    return true;
 }
