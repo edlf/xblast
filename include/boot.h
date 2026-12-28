@@ -236,6 +236,9 @@ void BootStopUSB(void);
 void BootStartUSB(void);
 void USBGetEvents(void);
 void USBPoll(void);
+// For transfers done by the main loop. Fails if USB is stopped or already in use.
+bool USBLock(unsigned char *mask);
+void USBUnlock(unsigned char mask);
 
 #include "xpad.h"
 

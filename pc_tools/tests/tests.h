@@ -18,5 +18,6 @@ void testFlash(void);
 void testMenus(void);
 void testScripts(void);
 void testSettings(void);
+void testUsbStorage(void);
 
 #endif /* TESTS_TESTS_H_ */

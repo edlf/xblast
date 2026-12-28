@@ -7,6 +7,7 @@
 
 #include "../usb_wrapper.h"
 #include "usbkey.h"
+#include "usbstorage.h"
 
 void subsys_usb_init(void);
 void module_exit_usb_exit(void);
@@ -68,6 +69,23 @@ static void usb_leave(unsigned char mask) {
     IoOutputByte(PIC1_MASK_PORT, mask);
 }
 
+/*
+ * For drivers used by the main loop. Transfers can be done while it is locked,
+ * but plugging and unplugging is only handled afterwards.
+ */
+bool USBLock(unsigned char *mask) {
+    if (usb_busy) {
+        return false;
+    }
+
+    *mask = usb_enter();
+    return true;
+}
+
+void USBUnlock(unsigned char mask) {
+    usb_leave(mask);
+}
+
 /* Completed transfers and root hub status only, this never waits */
 static void usb_process_transfers(void) {
     inc_jiffies(1);
@@ -92,6 +110,7 @@ void BootStartUSB(void) {
     XPADInit();
     XRemoteInit();
     UsbKeyBoardInit();
+    UsbStorageInit();
 
     for(int n=0; n < 30; n++) {
         usb_process_events();
@@ -144,6 +163,7 @@ void BootStopUSB(void) {
     XPADRemove();
     XRemoteRemove();
     UsbKeyBoardRemove();
+    UsbStorageRemove();
 
     for(int n = 0; n < 100; n++) {
         usb_process_events();

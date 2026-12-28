@@ -7,14 +7,14 @@ DEPEND := -MMD -MP
 # A folder for each set of options
 BUILD := $(TOPDIR)/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
-TESTS := tests fakes fakeFlash testCrypto testEeprom testFatx testFiles testFlash testMenus testScripts testSettings
+TESTS := tests fakes fakeFlash testCrypto testEeprom testFatx testFiles testFlash testMenus testScripts testSettings testUsbStorage
 
 # The code to test
 FIRMWARE := \
 	BootFATX BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf cromString string sortHelpers strtol \
 	FlashDriver FlashHelpers FlashLowLevel FlashUi HardwareIdentifier xblastScriptEngine \
 	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
-	TextMenu DumpFile FileBrowser \
+	TextMenu DumpFile FileBrowser usbstorage \
 	BankSelectMenuInit CDMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
 	ModchipMenuInit NetworkMenuInit ResetMenuInit SystemMenuInit TextMenuInit ToolsMenuInit \
 	UncommittedChangesMenuInit VideoMenuInit XBlastScriptMenuInit \
