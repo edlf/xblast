@@ -17,13 +17,13 @@
 #include "lpcmod_v1.h"
 #include "memory_layout.h"
 #include "sha1.h"
-
-extern int decompress_kernel(uint8_t *out, uint8_t *data, int len);
+#include "unpack.h"
 
 /* -------------------------  Main Entry for after the ASM sequences ------------------------ */
 // do not change this, this is linked to many many scipts
 
 #define CROMWELL_Memory_pos       CODE_LOC_START
+#define CROMWELL_Memory_size      0x400000 // The video memory comes after it
 #define PROGRAMM_Memory_2bl       0x00100000
 #define CROMWELL_compress_temploc 0x02000000
 #define compressed_image_start    (BL_END_ADDR + 0x18) // Start offset is just after 20 bytes SHA1 + binsize(unsigned int)
@@ -100,12 +100,11 @@ extern void BootStartBiosLoader(void) {
 
         if (memcmp(&compressedKernelChecksum[0], SHA1_result, SHA1Length) == 0) {
             // The Checksum is good
+            memset((void *)CROMWELL_Memory_pos, 0x00, CROMWELL_Memory_size);
+            if (unpackGzip((uint8_t *)CROMWELL_compress_temploc, compressed_image_size, (uint8_t *)CROMWELL_Memory_pos, CROMWELL_Memory_size) == 0) {
+                continue; // Damaged, try again
+            }
             // We start the Cromwell immediatly
-            BufferIN    = (uint8_t *)(CROMWELL_compress_temploc);
-            BufferINlen = compressed_image_size;
-            BufferOUT   = (uint8_t *)CROMWELL_Memory_pos;
-            memset((void *)CROMWELL_Memory_pos, 0x00, 0x400000);
-            decompress_kernel(BufferOUT, BufferIN, BufferINlen);
 
             // This is a config bit in Cromwell, telling the Cromwell, that it is a Cromwell and not a Xromwell
             // Will be cromwell_config in Cromwell

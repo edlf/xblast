@@ -15,10 +15,6 @@
 #include "2bload.h"
 #include <stdbool.h>
 
-uint8_t *BufferIN;
-int      BufferINlen;
-uint8_t *BufferOUT;
-
 // ----------------------------  I2C -----------------------------------------------------------
 
 // The same limit as in drivers/pci/i2cio.c. The timer counts at 3.58 MHz.
