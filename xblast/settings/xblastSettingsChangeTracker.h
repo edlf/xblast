@@ -30,9 +30,13 @@ extern OSSettingsChangeList osSettingsChangeList;
 
 void                        settingsTrackerInit(void);
 
-uint8_t                     LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList* output);
+// Returns how many settings are different from the saved ones, and adds them to the list if it isn't NULL
+uint8_t                     listSettingsChanges(OSSettingsChangeList* list);
 bool                        LPCMod_checkForBootScriptChanges(void);
 bool                        LPCMod_checkForBackupEEPROMChange(void);
+
+// Everything that isn't saved yet: settings, boot script, EEPROM and its backup
+uint8_t                     countUncommittedChanges(void);
 void                        cleanOSSettingsChangeListStruct(OSSettingsChangeList* input);
 
 #endif /* XBLASTSETTINGSCHANGETRACKER_H_ */

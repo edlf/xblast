@@ -397,9 +397,8 @@ static uint8_t listChecksum3Changes(EEPROMChangeList* list) {
     return nbChanges;
 }
 
-uint8_t generateEEPROMChangeList(bool genStrings, EEPROMChangeList* out) {
-    EEPROMChangeList* list      = genStrings ? out : NULL;
-    uint8_t           nbChanges = 0;
+uint8_t listEEPROMChanges(EEPROMChangeList* list) {
+    uint8_t nbChanges = 0;
 
     // A section is only looked at if its hash or checksum is different
     if (memcmp(origEeprom.HMAC_SHA1_Hash, eeprom.HMAC_SHA1_Hash, sizeof(eeprom.HMAC_SHA1_Hash)) != 0) {

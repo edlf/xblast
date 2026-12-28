@@ -1,3 +1,4 @@
+#include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "DeveloperMenuActions.h"
 #include "LEDMenuActions.h"
@@ -12,7 +13,7 @@
 #include "xblast/settings/xblastSettingsImportExport.h"
 
 static uint32_t countChanges(void) {
-    return LPCMod_CountNumberOfChangesInSettings(false, NULL);
+    return listSettingsChanges(NULL);
 }
 
 static void writeCFG(const char* text) {
@@ -228,8 +229,65 @@ static void testLongNames(void) {
     resetXbox(MODCHIP_ID_V1, false);
     strcpy(LPCmodSettingsOrigFromFlash.OSsettings.biosName512Bank, "12345678901234567890");
     strcpy(LPCmodSettings.OSsettings.biosName512Bank, "ABCDEFGHIJKLMNOPQRST");
-    CHECK(LPCMod_CountNumberOfChangesInSettings(true, &list) == 1);
+    CHECK(listSettingsChanges(&list) == 1);
     CHECK(strcmp(list.firstChangeEntry->changeString, "\"12345678901234567890\" -> \"ABCDEFGHIJKLMNOPQRST\"") == 0);
+    cleanOSSettingsChangeListStruct(&list);
+}
+
+static void testChangeList(void) {
+    static const char* const texts[] = {
+        "quickboot=",
+        "0 -> 1",
+        "staticgateway=",
+        "\"192.168.0.1\" -> \"192.168.0.254\"",
+        "512kbname=",
+        "\"Saved\" -> \"New\"",
+        "altbank=",
+        "\"512KB bank\" -> \"256KB bank 3\"",
+        "ledcolor=",
+        "\"Green\" -> \"Orange\"",
+        "lcdtype=",
+        "\"HD44780\" -> \"<NULL>\"",
+    };
+    OSSettingsChangeList     list = {0};
+    OSSettingsChangeEntry_t* change;
+    int                      i = 0;
+
+    startTest("Settings: list of the changes, and reverting them");
+    resetXbox(MODCHIP_ID_V1, false);
+    CHECK(countUncommittedChanges() == 0);
+
+    LPCmodSettingsOrigFromFlash.OSsettings.Quickboot        = 0;
+    LPCmodSettings.OSsettings.Quickboot                     = 1;
+    LPCmodSettingsOrigFromFlash.OSsettings.staticGateway[3] = 1;
+    LPCmodSettings.OSsettings.staticGateway[3]              = 254;
+    LPCmodSettingsOrigFromFlash.OSsettings.altBank          = BNK512;
+    LPCmodSettings.OSsettings.altBank                       = FlashBank_Xenium256Bank3;
+    LPCmodSettingsOrigFromFlash.OSsettings.LEDColor         = LED_GREEN;
+    LPCmodSettings.OSsettings.LEDColor                      = LED_ORANGE;
+    LPCmodSettingsOrigFromFlash.LCDsettings.lcdType         = LCDTYPE_HD44780;
+    LPCmodSettings.LCDsettings.lcdType                      = 0x55;
+    strcpy(LPCmodSettingsOrigFromFlash.OSsettings.biosName512Bank, "Saved");
+    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "A longer name");
+    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "New"); // Leaves the end of the longer one
+
+    CHECK(listSettingsChanges(&list) == 6 && list.changeCount == 6);
+    for (change = list.firstChangeEntry; change != NULL && i < 12; change = change->nextChange, i += 2) {
+        CHECK(strcmp(change->label, texts[i]) == 0 && strcmp(change->changeString, texts[i + 1]) == 0);
+    }
+    CHECK(change == NULL && i == 12);
+
+    LPCmodSettings.flashScript.scriptSize++;
+    LPCmodSettings.bakeeprom.MACAddress[0] ^= 1;
+    eeprom.MACAddress[0] ^= 1;
+    EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
+    CHECK(countUncommittedChanges() == 9);
+
+    for (change = list.firstChangeEntry; change != NULL; change = change->nextChange) {
+        memcpy(change->newSetting, change->origSettings, change->settingSize);
+    }
+    CHECK(countUncommittedChanges() == 3 && listSettingsChanges(NULL) == 0);
+    CHECK(strcmp(LPCmodSettings.OSsettings.biosName512Bank, "Saved") == 0);
     cleanOSSettingsChangeListStruct(&list);
 }
 
@@ -243,4 +301,5 @@ void testSettings(void) {
     testFanLimits();
     testFanSpeedOfSMC();
     testLongNames();
+    testChangeList();
 }

@@ -8,7 +8,6 @@
  ***************************************************************************/
 
 #include "TextMenu.h"
-#include "BootEEPROM.h"
 #include "BootVideo.h"
 #include "MenuActions.h"
 #include "drivers/usb/sys/xpad.h"
@@ -194,22 +193,14 @@ static void drawTableHeader(const TEXTMENU* menu) {
     // 2 lines thick so it doesn't flicker on interlaced TVs
     for (uint32_t y = VIDEO_CURSOR_POSY; y < VIDEO_CURSOR_POSY + 2; y++) {
         for (uint32_t x = left; x < left + menu->tableWidth; x++) {
-            fb[y * vmode.width + x] = 0xffc8c8c8;
+            fb[y * vmode.width + x] = COLOR_GRAY;
         }
     }
     VIDEO_CURSOR_POSY += 4;
 }
 
 static void drawUncommittedChanges(void) {
-    // Without a text, these only count the changes
-    uint8_t count = LPCMod_CountNumberOfChangesInSettings(false, NULL) + generateEEPROMChangeList(false, NULL);
-
-    if (LPCMod_checkForBootScriptChanges()) {
-        count++;
-    }
-    if (LPCMod_checkForBackupEEPROMChange()) {
-        count++;
-    }
+    const uint8_t count = countUncommittedChanges();
 
     if (count > 0) {
         VIDEO_CURSOR_POSY = vmode.height - 30;

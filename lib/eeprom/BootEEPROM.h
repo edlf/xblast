@@ -170,7 +170,8 @@ EEPROM_EncryptVersion   EepromSanityCheck(EEPROMDATA* eepromPtr);
 EEPROM_EncryptVersion   decryptEEPROMData(uint8_t* eepromPtr, uint8_t* decryptedBuf);
 void                    encryptEEPROMData(uint8_t decryptedInput[0x30], EEPROMDATA* targetEEPROMPtr, EEPROM_EncryptVersion targetVersion);
 const EEPROMDATA*       getRecoveryImage(void);
-uint8_t                 generateEEPROMChangeList(bool genStrings, EEPROMChangeList* out);
+// Returns how many values are different from the ones read at boot, and adds them to the list if it isn't NULL
+uint8_t                 listEEPROMChanges(EEPROMChangeList* list);
 void                    cleanEEPROMSettingsChangeListStruct(EEPROMChangeList* input);
 void                    revertEEPROMItem(EEPROMModItem item);
 

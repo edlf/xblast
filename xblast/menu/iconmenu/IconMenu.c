@@ -14,7 +14,6 @@
  */
 
 #include "IconMenu.h"
-#include "BootEEPROM.h"
 #include "BootVideo.h"
 #include "config.h"
 #include "drivers/usb/sys/xpad.h"
@@ -81,15 +80,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
     uint8_t opaqueness;
     int     tempX, tempY;
 
-    uint8_t uncommittedChanges = LPCMod_CountNumberOfChangesInSettings(false, NULL);
-    uncommittedChanges += generateEEPROMChangeList(false, NULL); // do not generate strings
-    if (LPCMod_checkForBootScriptChanges()) {
-        uncommittedChanges += 1;
-    }
-
-    if (LPCMod_checkForBackupEEPROMChange()) {
-        uncommittedChanges += 1;
-    }
+    uint8_t uncommittedChanges = countUncommittedChanges();
 
     generateIconMenuStructure();
 

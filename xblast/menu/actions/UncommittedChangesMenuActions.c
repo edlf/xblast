@@ -39,8 +39,8 @@ TEXTMENU* generateMenuEntries(void) {
     cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
     const bool bootScriptChange   = LPCMod_checkForBootScriptChanges();
     const bool backupEEPROMChange = LPCMod_checkForBackupEEPROMChange();
-    int        totalChangesCount  = LPCMod_CountNumberOfChangesInSettings(true, &osSettingsChangeList);
-    totalChangesCount += generateEEPROMChangeList(true, &eepromChangeList); // generate strings
+    int        totalChangesCount  = listSettingsChanges(&osSettingsChangeList);
+    totalChangesCount += listEEPROMChanges(&eepromChangeList);
     totalChangesCount += bootScriptChange + backupEEPROMChange;
 
     sprintf(menuPtr->szCaption, "Uncommitted Change%s:", totalChangesCount > 1 ? "s" : "");
