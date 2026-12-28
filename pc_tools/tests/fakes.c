@@ -69,7 +69,7 @@ void               resetXbox(unsigned short modchip, bool isXBE) {
     memcpy(&eeprom, getRecoveryImage(), sizeof(EEPROMDATA));
     EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
     memcpy(&origEeprom, &eeprom, sizeof(EEPROMDATA));
-    eepromChangeTrackerInit();
+    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
 }
 
 void formatDisk(void) {

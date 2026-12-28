@@ -18,6 +18,7 @@
 TEXTMENU *ToolsMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("Tools");
 
+    saveEEPROMPtr     = NULL; // Not the one of a previous menu
     if (areSettingsInFlash()) {
         saveEEPROMPtr    = addMenuItem(menuPtr, "Save EEPROM to modchip", saveEEPromToFlash, NULL);
         restoreEEPROMPtr = addMenuItem(menuPtr, "Restore EEPROM from modchip", restoreEEPromFromFlash, NULL);
@@ -55,7 +56,7 @@ TEXTMENU *ToolsMenuInit(void) {
     addMenuItem(menuPtr, "Load C:\\xblast.cfg", loadXBlastcfg, NULL);
     addMenuItem(menuPtr, "XBlast scripts", XBlastScriptMenuDynamic, NULL);
 #ifdef DEV_FEATURES
-    addMenuItem(menuPtr, "Developer tools", DrawChildTextMenu, DeveloperMenuInit());
+    addChildMenu(menuPtr, "Developer tools", DeveloperMenuInit());
 #endif
 
     // The backup entries don't exist without a modchip to save to.

@@ -19,7 +19,7 @@ void DrawChildTextMenu(void *menu);
 void ResetDrawChildTextMenu(TEXTMENU *menu);
 void DrawLargeHDDTextMenu(unsigned char drive);
 
-
+// Also frees the menus added with addChildMenu()
 void freeTextMenuAllocMem(TEXTMENU *menu);
 
 void UiHeader(char *title);

@@ -99,3 +99,33 @@ void IconMenuInit(void) {
 
     initXeniumIcons();
 }
+
+static void freeIcon(ICON **icon) {
+    if (*icon == NULL) {
+        return;
+    }
+    if ((*icon)->dataPtrAlloc) {
+        free((*icon)->functionDataPtr);
+    }
+    free(*icon);
+    *icon = NULL;
+}
+
+void IconMenuFree(void) {
+    if (advancedMenuIcon != NULL) {
+        freeTextMenuAllocMem(advancedMenuIcon->functionDataPtr);
+    }
+    freeIcon(&advancedMenuIcon);
+    freeIcon(&icon512BankIcon);
+    freeIcon(&icon256BankIcon);
+    freeIcon(&iconSplitTSOPBank0Icon);
+    freeIcon(&iconSplitTSOPBank1Icon);
+    freeIcon(&iconFullTSOPBankIcon);
+    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+        if (iconXeniumBankIcons[i] != NULL) {
+            free(iconXeniumBankIcons[i]->szCaption);
+        }
+        freeIcon(&iconXeniumBankIcons[i]);
+    }
+    selectedIcon = NULL;
+}

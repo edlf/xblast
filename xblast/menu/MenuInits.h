@@ -11,6 +11,8 @@
 #include "MenuActions.h"
 
 void      IconMenuInit(void);
+// Frees the icons and all the menus below
+void      IconMenuFree(void);
 
 // Generated only once. Static entries.
 TEXTMENU *BankSelectMenuInit(void);
