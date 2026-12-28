@@ -57,7 +57,7 @@ struct usb_host_interface {
  * @act_altsetting: index of current altsetting.  this number is always
  *    less than num_altsetting.  after the device is configured, each
  *    interface uses its default setting of zero.
- * @max_altsetting:
+ * @max_altsetting: number of altsettings there is room for
  * @driver: the driver bound to this interface, NULL if there's none
  * @driver_data: private data of that driver, see usb_set_intfdata()
  * @usb_dev: the device this interface belongs to
@@ -115,33 +115,6 @@ struct usb_host_config {
 
 /* -------------------------------------------------------------------------- */
 
-struct usb_operations;
-
-/* USB device number allocation bitmap */
-struct usb_devmap {
-    unsigned long devicemap[128 / (8 * sizeof(unsigned long))];
-};
-
-/*
- * Allocated per bus (tree of devices) we have:
- */
-struct usb_bus {
-    int                    busnum;     /* Bus number (in order of reg) */
-    char                  *bus_name;   /* stable id */
-
-    int                    devnum_next; /* Next open device number in round-robin allocation */
-
-    struct usb_devmap      devmap;   /* device address allocation map */
-    struct usb_operations *op;       /* Operations (specific to the HC) */
-    struct usb_device     *root_hub; /* Root hub */
-    void                  *hcpriv;   /* Host Controller private data */
-
-    int                    refcnt;
-};
-
-
-/* -------------------------------------------------------------------------- */
-
 /* This is arbitrary.
  * From USB 2.0 spec Table 11-13, offset 7, a hub can
  * have up to 255 ports. The most yet reported is 10.
@@ -161,7 +134,6 @@ struct usb_device {
     int                          epmaxpacketout[16]; /* OUTput endpoint specific maximums */
 
     struct usb_device           *parent; /* our hub, unless we're the root */
-    struct usb_bus              *bus;    /* Bus we're part of */
 
     char                         name[128]; /* Made of its strings, to be shown */
     int                          refcount;  /* See usb_get_dev() */
@@ -173,7 +145,9 @@ struct usb_device {
     int                          have_langid;   /* whether string_langid is valid yet */
     int                          string_langid; /* language ID for strings */
 
-    void                        *hcpriv; /* Host Controller private data */
+    struct list_head             dev_list; /* All the devices */
+    struct list_head             urb_list; /* Its pending transfers */
+    void                        *ep[32];   /* Its endpoints, for the controller */
 
     /*
      * Child devices - these can be either new devices
@@ -187,7 +161,7 @@ struct usb_device {
     struct usb_device           *children[USB_MAXCHILDREN];
 };
 
-extern struct usb_device    *usb_alloc_dev(struct usb_device *parent, struct usb_bus *);
+extern struct usb_device    *usb_alloc_dev(struct usb_device *parent);
 extern struct usb_device    *usb_get_dev(struct usb_device *dev);
 extern void                  usb_put_dev(struct usb_device *dev);
 
@@ -250,7 +224,7 @@ struct usb_device_id {
 /* -------------------------------------------------------------------------- */
 
 /**
- * struct usb_driver - identifies USB driver to usbcore
+ * struct usb_driver - identifies a USB driver
  * @name: Used in debug messages.
  * @probe: Called to see if the driver is willing to manage a particular
  *    interface on a device.  If it is, probe returns zero and uses
@@ -287,11 +261,6 @@ extern int  usb_register(struct usb_driver *);
  * URB support, for asynchronous request completions
  */
 
-/*
- * urb->transfer_flags:
- */
-#define URB_NO_DMA_MAP   0x0004 /* urb->*_dma are valid on submit */
-
 struct urb;
 
 typedef void (*usb_complete_t)(struct urb *);
@@ -311,16 +280,14 @@ typedef void (*usb_complete_t)(struct urb *);
  * @dev: Identifies the USB device to perform the request.
  * @status: This is read in completion functions to get the
  *    status of the request.
- * @transfer_flags: Zero or URB_NO_DMA_MAP.
  * @transfer_buffer:  This identifies the buffer to (or from) which
- *     the I/O request will be performed (unless URB_NO_DMA_MAP is set).
+ *    the I/O request will be performed.
  *    This buffer must be suitable for DMA; allocate it with malloc()
  *    or equivalent.  For transfers to "in" endpoints, contents of
  *    this buffer will be modified.  This buffer is used for data
  *    phases of control transfers.
- * @transfer_dma: When transfer_flags includes URB_NO_DMA_MAP, the device
- *     driver is saying that it provided this DMA address, which the host
- *     controller driver should use instead of the transfer_buffer.
+ * @transfer_dma: The address of transfer_buffer for the controller, set when
+ *    the URB is submitted.
  * @transfer_buffer_length: How big is transfer_buffer.  The transfer may
  *    be broken up into chunks according to the current maximum packet
  *    size for the endpoint, which is a function of the configuration
@@ -334,11 +301,7 @@ typedef void (*usb_complete_t)(struct urb *);
  * @setup_packet: Only used for control transfers, this points to eight bytes
  *    of setup data.  Control transfers always start by sending this data
  *    to the device.  Then transfer_buffer is read or written, if needed.
- *    (Not used when URB_NO_DMA_MAP is set.)
- * @setup_dma: For control transfers with URB_NO_DMA_MAP set, the device
- *     driver has provided this DMA address for the setup packet.  The
- *     host controller driver should use this instead of setup_buffer.
- *     If there is a data phase, its buffer is identified by transfer_dma.
+ * @setup_dma: The same for setup_packet.
  * @interval: Specifies the polling interval for interrupt transfers.
  *    The units are frames (milliseconds).
  * @context: For use in completion functions.  This normally points to
@@ -358,14 +321,9 @@ typedef void (*usb_complete_t)(struct urb *);
  * Normally drivers provide I/O buffers allocated with malloc(), in
  * transfer_buffer (control requests also use setup_packet).
  *
- * Alternatively, drivers may pass the URB_NO_DMA_MAP transfer flag. Then the
- * dma addresses found in the transfer_dma and/or setup_dma fields are used, see
- * usb_buffer_alloc().
- *
  * Initialization:
  *
- * All URBs submitted must initialize dev, pipe,
- * transfer_flags (may be zero), complete.
+ * All URBs submitted must initialize dev, pipe, complete.
  *
  * All URBs must also initialize
  * transfer_buffer and transfer_buffer_length.
@@ -400,13 +358,12 @@ struct urb {
     struct usb_device               *dev;                    /* (in) pointer to associated device */
     unsigned int                     pipe;                   /* (in) pipe information */
     int                              status;                 /* (return) non-ISO status */
-    unsigned int                     transfer_flags;         /* (in) 0 or URB_NO_DMA_MAP */
     void                            *transfer_buffer;        /* (in) associated data buffer */
-    uint32_t                         transfer_dma;           /* (in) dma addr for transfer_buffer */
+    uint32_t                         transfer_dma;           /* dma addr for transfer_buffer */
     int                              transfer_buffer_length; /* (in) data buffer length */
     int                              actual_length;          /* (return) actual transfer length */
     unsigned char                   *setup_packet;           /* (in) setup packet (control only) */
-    uint32_t                         setup_dma;              /* (in) dma addr for setup_packet */
+    uint32_t                         setup_dma;              /* dma addr for setup_packet */
     int                              interval;               /* (in) transfer interval (INT) */
     void                            *context;                /* (in) context for completion */
     usb_complete_t                   complete;               /* (in) completion routine */
@@ -505,18 +462,12 @@ static inline void usb_fill_int_urb(struct urb        *urb,
     urb->interval               = interval;
 }
 
-extern void        usb_init_urb(struct urb *urb);
 extern struct urb *usb_alloc_urb(void);
 extern void        usb_free_urb(struct urb *urb);
 #define usb_put_urb usb_free_urb
 extern struct urb *usb_get_urb(struct urb *urb);
 extern int         usb_submit_urb(struct urb *urb);
 extern int         usb_unlink_urb(struct urb *urb);
-
-void       *usb_buffer_alloc(struct usb_device *dev, size_t size,
-                             uint32_t *dma);
-void        usb_buffer_free(struct usb_device *dev, size_t size,
-                            void *addr, uint32_t dma);
 
 /*-------------------------------------------------------------------*
  *                         SYNCHRONOUS CALL SUPPORT                  *
@@ -533,12 +484,10 @@ extern int usb_bulk_msg(struct usb_device *usb_dev, unsigned int pipe,
 extern int usb_get_descriptor(struct usb_device *dev, unsigned char desctype,
                               unsigned char descindex, void *buf, int size);
 extern int usb_get_device_descriptor(struct usb_device *dev);
-extern int usb_get_string(struct usb_device *dev,
-                          unsigned short langid, unsigned char index, void *buf, int size);
 extern int usb_string(struct usb_device *dev, int index,
                       char *buf, size_t size);
 
-/* wrappers that also update important state inside usbcore */
+/* wrappers that also update important state inside the USB code */
 extern int usb_clear_halt(struct usb_device *dev, int pipe);
 extern int usb_set_configuration(struct usb_device *dev, int configuration);
 extern int usb_set_interface(struct usb_device *dev, int ifnum, int alternate);
@@ -559,39 +508,14 @@ extern void usb_wait(int ms, const int *done);
 /* -------------------------------------------------------------------------- */
 
 /*
- * Calling this entity a "pipe" is glorifying it. A USB pipe
- * is something embarrassingly simple: it basically consists
- * of the following information:
- *  - device number (7 bits)
- *  - endpoint number (4 bits)
- *  - current Data0/1 state (1 bit) [Historical; now gone]
- *  - direction (1 bit)
- *  - speed (1 bit) [Historical and specific to USB 1.1; now gone.]
- *  - max packet size (2 bits: 8, 16, 32 or 64) [Historical; now gone.]
- *  - pipe type (2 bits: control, interrupt, bulk, isochronous)
- *
- * That's 18 bits. Really. Nothing more. And the USB people have
- * documented these eighteen bits as some kind of glorious
- * virtual data structure.
- *
- * Let's not fall in that trap. We'll just encode it as a simple
- * unsigned int. The encoding is:
- *
- *  - max size:        bits 0-1    [Historical; now gone.]
+ * A "pipe" tells where a transfer goes to:
  *  - direction:    bit 7        (0 = Host-to-Device [Out],
  *                     1 = Device-to-Host [In] ...
  *                    like endpoint bEndpointAddress)
- *  - device:        bits 8-14       ... bit positions known to uhci-hcd
- *  - endpoint:        bits 15-18      ... bit positions known to uhci-hcd
- *  - Data0/1:        bit 19        [Historical; now gone. ]
- *  - lowspeed:        bit 26        [Historical; now gone. ]
+ *  - device:       bits 8-14
+ *  - endpoint:     bits 15-18
  *  - pipe type:    bits 30-31    (00 = isochronous, 01 = interrupt,
  *                     10 = control, 11 = bulk)
- *
- * Why? Because it's arbitrary, and whatever encoding we select is really
- * up to us. This one happens to share a lot of bit positions with the UHCI
- * specification, so that much of the uhci driver can just mask the bits
- * appropriately.
  */
 
 /* NOTE:  these are not the standard USB_ENDPOINT_XFER_* values!! */
@@ -631,6 +555,7 @@ static inline unsigned int __create_pipe(struct usb_device *dev, unsigned int en
 #define usb_rcvctrlpipe(dev, endpoint) ((PIPE_CONTROL << 30) | __create_pipe(dev, endpoint) | USB_DIR_IN)
 #define usb_sndbulkpipe(dev, endpoint) ((PIPE_BULK << 30) | __create_pipe(dev, endpoint))
 #define usb_rcvbulkpipe(dev, endpoint) ((PIPE_BULK << 30) | __create_pipe(dev, endpoint) | USB_DIR_IN)
+#define usb_sndintpipe(dev, endpoint)  ((PIPE_INTERRUPT << 30) | __create_pipe(dev, endpoint))
 #define usb_rcvintpipe(dev, endpoint)  ((PIPE_INTERRUPT << 30) | __create_pipe(dev, endpoint) | USB_DIR_IN)
 
 /* -------------------------------------------------------------------------- */
@@ -638,10 +563,6 @@ static inline unsigned int __create_pipe(struct usb_device *dev, unsigned int en
 /*
  * Debugging and troubleshooting/diagnostic helpers.
  */
-void usb_show_device_descriptor(struct usb_device_descriptor *);
-void usb_show_config_descriptor(struct usb_config_descriptor *);
-void usb_show_interface_descriptor(struct usb_interface_descriptor *);
-void usb_show_endpoint_descriptor(struct usb_endpoint_descriptor *);
 void usb_show_device(struct usb_device *);
 void usb_show_string(struct usb_device *dev, char *id, int index);
 

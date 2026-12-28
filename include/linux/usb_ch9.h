@@ -23,6 +23,7 @@
  */
 #define USB_TYPE_STANDARD (0x00 << 5)
 #define USB_TYPE_CLASS    (0x01 << 5)
+#define USB_TYPE_VENDOR   (0x02 << 5)
 
 /*
  * USB recipients, the third of three bRequestType fields
@@ -92,8 +93,6 @@ struct usb_ctrlrequest {
 #define USB_DT_STRING             0x03
 #define USB_DT_INTERFACE          0x04
 #define USB_DT_ENDPOINT           0x05
-#define USB_DT_DEVICE_QUALIFIER   0x06
-#define USB_DT_OTHER_SPEED_CONFIG 0x07
 
 /* All standard descriptors have these 2 fields at the beginning */
 struct usb_descriptor_header {
@@ -203,12 +202,11 @@ struct usb_endpoint_descriptor {
 #define USB_ENDPOINT_XFER_INT      3
 
 
-/* USB 2.0 defines three speeds */
+/* The controller only does USB 1.1 */
 enum usb_device_speed {
     USB_SPEED_UNKNOWN = 0, /* enumerating */
     USB_SPEED_LOW,
-    USB_SPEED_FULL, /* usb 1.1 */
-    USB_SPEED_HIGH  /* usb 2.0 */
+    USB_SPEED_FULL
 };
 
 enum usb_device_state {
@@ -222,14 +220,7 @@ enum usb_device_state {
     USB_STATE_POWERED,
     USB_STATE_DEFAULT, /* limited function */
     USB_STATE_ADDRESS,
-    USB_STATE_CONFIGURED, /* most functions */
-
-    USB_STATE_SUSPENDED
-
-    /* NOTE:  there are actually four different SUSPENDED
-     * states, returning to POWERED, DEFAULT, ADDRESS, or
-     * CONFIGURED respectively when SOF tokens flow again.
-     */
+    USB_STATE_CONFIGURED /* most functions */
 };
 
 #endif /* __LINUX_USB_CH9_H */

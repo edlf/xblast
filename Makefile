@@ -203,7 +203,6 @@ OBJECTS-CROM += $(TOPDIR)/obj/hcd.o
 OBJECTS-CROM += $(TOPDIR)/obj/hub.o
 OBJECTS-CROM += $(TOPDIR)/obj/message.o
 OBJECTS-CROM += $(TOPDIR)/obj/ohci-hcd.o
-OBJECTS-CROM += $(TOPDIR)/obj/buffer_simple.o
 OBJECTS-CROM += $(TOPDIR)/obj/urb.o
 OBJECTS-CROM += $(TOPDIR)/obj/usb-debug.o
 OBJECTS-CROM += $(TOPDIR)/obj/usb.o

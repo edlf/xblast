@@ -12,58 +12,56 @@
  * OHCI Root Hub ... the nonsharable stuff
  */
 
-#define read_roothub(hc, register) ({ \
-    unsigned int temp = readl (&hc->regs->roothub.register); \
+#define read_roothub(register) ({ \
+    unsigned int temp = readl (&OHCI_REGS->roothub.register); \
     if (temp == -1) \
-        disable (hc); \
+        ohci_disable (); \
     temp; })
 
-static unsigned int        roothub_a(struct ohci_hcd *hc) { return read_roothub(hc, a); }
-static inline unsigned int roothub_b(struct ohci_hcd *hc) { return readl(&hc->regs->roothub.b); }
-static inline unsigned int roothub_status(struct ohci_hcd *hc) { return readl(&hc->regs->roothub.status); }
-static unsigned int        roothub_portstatus(struct ohci_hcd *hc, int i) { return read_roothub(hc, portstatus[i]); }
+static unsigned int        roothub_a(void) { return read_roothub(a); }
+static inline unsigned int roothub_b(void) { return readl(&OHCI_REGS->roothub.b); }
+static inline unsigned int roothub_status(void) { return readl(&OHCI_REGS->roothub.status); }
+static unsigned int        roothub_portstatus(int i) { return read_roothub(portstatus[i]); }
 
 
-#define dbg_port(hc, label, num, value)            \
-    ohci_dbg(hc,                                   \
-             "%s roothub.portstatus [%d] "         \
-             "= 0x%08x%s%s%s%s%s%s%s%s%s%s%s%s\n", \
-             label, num, temp,                     \
-             (temp & RH_PS_PRSC) ? " PRSC" : "",   \
-             (temp & RH_PS_OCIC) ? " OCIC" : "",   \
-             (temp & RH_PS_PSSC) ? " PSSC" : "",   \
-             (temp & RH_PS_PESC) ? " PESC" : "",   \
-             (temp & RH_PS_CSC) ? " CSC" : "",     \
-                                                   \
-             (temp & RH_PS_LSDA) ? " LSDA" : "",   \
-             (temp & RH_PS_PPS) ? " PPS" : "",     \
-             (temp & RH_PS_PRS) ? " PRS" : "",     \
-             (temp & RH_PS_POCI) ? " POCI" : "",   \
-             (temp & RH_PS_PSS) ? " PSS" : "",     \
-                                                   \
-             (temp & RH_PS_PES) ? " PES" : "",     \
-             (temp & RH_PS_CCS) ? " CCS" : "");
+#define dbg_port(label, num, value)           \
+    ohci_dbg(                                 \
+        "%s roothub.portstatus [%d] "         \
+        "= 0x%08x%s%s%s%s%s%s%s%s%s%s%s%s\n", \
+        label, num, temp,                     \
+        (temp & RH_PS_PRSC) ? " PRSC" : "",   \
+        (temp & RH_PS_OCIC) ? " OCIC" : "",   \
+        (temp & RH_PS_PSSC) ? " PSSC" : "",   \
+        (temp & RH_PS_PESC) ? " PESC" : "",   \
+        (temp & RH_PS_CSC) ? " CSC" : "",     \
+                                              \
+        (temp & RH_PS_LSDA) ? " LSDA" : "",   \
+        (temp & RH_PS_PPS) ? " PPS" : "",     \
+        (temp & RH_PS_PRS) ? " PRS" : "",     \
+        (temp & RH_PS_POCI) ? " POCI" : "",   \
+        (temp & RH_PS_PSS) ? " PSS" : "",     \
+                                              \
+        (temp & RH_PS_PES) ? " PES" : "",     \
+        (temp & RH_PS_CCS) ? " CCS" : "");
 
 
 /* build "status change" packet (one or two bytes) from HC registers */
 
-static int
-ohci_hub_status_data(struct usb_hcd *hcd, char *buf) {
-    struct ohci_hcd *ohci = hcd_to_ohci(hcd);
-    int              ports, i, changed = 0, length = 1;
+int ohci_hub_status_data(char *buf) {
+    int ports, i, changed = 0, length = 1;
 
-    ports = roothub_a(ohci) & RH_A_NDP;
+    ports = roothub_a() & RH_A_NDP;
     if (ports > MAX_ROOT_PORTS) {
-        if (ohci->disabled)
+        if (ohci.disabled)
             return -ESHUTDOWN;
-        ohci_err(ohci, "bogus NDP=%d, rereads as NDP=%d\n",
-                 ports, readl(&ohci->regs->roothub.a) & RH_A_NDP);
+        ohci_err("bogus NDP=%d, rereads as NDP=%d\n",
+                 ports, readl(&OHCI_REGS->roothub.a) & RH_A_NDP);
         /* retry later; "should not happen" */
         return 0;
     }
 
     /* init status */
-    if (roothub_status(ohci) & (RH_HS_LPSC | RH_HS_OCIC))
+    if (roothub_status() & (RH_HS_LPSC | RH_HS_OCIC))
         buf[0] = changed = 1;
     else
         buf[0] = 0;
@@ -74,7 +72,7 @@ ohci_hub_status_data(struct usb_hcd *hcd, char *buf) {
 
     /* look at each port */
     for (i = 0; i < ports; i++) {
-        unsigned int status = roothub_portstatus(ohci, i);
+        unsigned int status = roothub_portstatus(i);
 
         status &= RH_PS_CSC | RH_PS_PESC | RH_PS_PSSC | RH_PS_OCIC | RH_PS_PRSC;
         if (status) {
@@ -91,9 +89,8 @@ ohci_hub_status_data(struct usb_hcd *hcd, char *buf) {
 
 static void
 ohci_hub_descriptor(
-    struct ohci_hcd           *ohci,
     struct usb_hub_descriptor *desc) {
-    unsigned int   rh    = roothub_a(ohci);
+    unsigned int   rh    = roothub_a();
     int            ports = rh & RH_A_NDP;
     unsigned short temp;
 
@@ -115,7 +112,7 @@ ohci_hub_descriptor(
     desc->wHubCharacteristics = temp;
 
     /* two bitmaps:  ports removable, and usb 1.0 legacy PortPwrCtrlMask */
-    rh                        = roothub_b(ohci);
+    rh                        = roothub_b();
     desc->bitmap[0]           = rh & RH_B_DR;
     if (ports > 7) {
         desc->bitmap[1] = (rh & RH_B_DR) >> 8;
@@ -125,23 +122,21 @@ ohci_hub_descriptor(
 }
 
 
-static int ohci_hub_control(
-    struct usb_hcd *hcd,
-    unsigned short  typeReq,
-    unsigned short  wValue,
-    unsigned short  wIndex,
-    unsigned char  *buf,
-    unsigned short  wLength) {
-    struct ohci_hcd *ohci  = hcd_to_ohci(hcd);
-    int              ports = hcd_to_bus(hcd)->root_hub->maxchild;
-    unsigned int     temp;
-    int              retval = 0;
+int ohci_hub_control(
+    unsigned short typeReq,
+    unsigned short wValue,
+    unsigned short wIndex,
+    unsigned char *buf,
+    unsigned short wLength) {
+    int          ports = usb_hcd.root_hub->maxchild;
+    unsigned int temp;
+    int          retval = 0;
 
     switch (typeReq) {
     case ClearHubFeature:
         switch (wValue) {
         case C_HUB_OVER_CURRENT:
-            writel(RH_HS_OCIC, &ohci->regs->roothub.status);
+            writel(RH_HS_OCIC, &OHCI_REGS->roothub.status);
         case C_HUB_LOCAL_POWER:
             break;
         default:
@@ -181,24 +176,24 @@ static int ohci_hub_control(
         default:
             goto error;
         }
-        writel(temp, &ohci->regs->roothub.portstatus[wIndex]);
+        writel(temp, &OHCI_REGS->roothub.portstatus[wIndex]);
         break;
     case GetHubDescriptor:
-        ohci_hub_descriptor(ohci, (struct usb_hub_descriptor *)buf);
+        ohci_hub_descriptor((struct usb_hub_descriptor *)buf);
         break;
     case GetHubStatus:
-        temp                 = roothub_status(ohci) & ~(RH_HS_CRWE | RH_HS_DRWE);
+        temp                 = roothub_status() & ~(RH_HS_CRWE | RH_HS_DRWE);
         *(unsigned int *)buf = temp;
         break;
     case GetPortStatus:
         if (!wIndex || wIndex > ports)
             goto error;
         wIndex--;
-        temp                 = roothub_portstatus(ohci, wIndex);
+        temp                 = roothub_portstatus(wIndex);
         *(unsigned int *)buf = temp;
 
         if (*(unsigned short *)(buf + 2)) /* only if wPortChange is interesting */
-            dbg_port(ohci, "GetStatus", wIndex + 1, temp);
+            dbg_port("GetStatus", wIndex + 1, temp);
         break;
     case SetHubFeature:
         switch (wValue) {
@@ -217,17 +212,17 @@ static int ohci_hub_control(
         switch (wValue) {
         case USB_PORT_FEAT_SUSPEND:
             writel(RH_PS_PSS,
-                   &ohci->regs->roothub.portstatus[wIndex]);
+                   &OHCI_REGS->roothub.portstatus[wIndex]);
             break;
         case USB_PORT_FEAT_POWER:
             writel(RH_PS_PPS,
-                   &ohci->regs->roothub.portstatus[wIndex]);
+                   &OHCI_REGS->roothub.portstatus[wIndex]);
             break;
         case USB_PORT_FEAT_RESET:
-            temp = readl(&ohci->regs->roothub.portstatus[wIndex]);
+            temp = readl(&OHCI_REGS->roothub.portstatus[wIndex]);
             if (temp & RH_PS_CCS)
                 writel(RH_PS_PRS,
-                       &ohci->regs->roothub.portstatus[wIndex]);
+                       &OHCI_REGS->roothub.portstatus[wIndex]);
             break;
         default:
             goto error;

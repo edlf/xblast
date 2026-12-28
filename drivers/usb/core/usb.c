@@ -53,7 +53,7 @@ int                       usb_register(struct usb_driver *new_driver) {
 }
 
 /**
- * usb_ifnum_to_if - get the interface object with a given interface number (usbcore-internal)
+ * usb_ifnum_to_if - get the interface object with a given interface number
  * @dev: the device whose current configuration is considered
  * @ifnum: the desired interface
  *
@@ -105,7 +105,7 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id) {
     dev  = interface_to_usbdev(interface);
 
     usbprintk("Checking USB named \"%s\": Vendor:0x%04X  Product:0x%04X  Class:0x%02X\n", dev->name, dev->descriptor.idVendor, dev->descriptor.idProduct, dev->descriptor.bDeviceClass);
-    for (; id->idVendor || id->bDeviceClass || id->bInterfaceClass; id++) {
+    for (; id->match_flags; id++) {
         if ((id->match_flags & USB_DEVICE_ID_MATCH_VENDOR) &&
             id->idVendor != dev->descriptor.idVendor) {
             continue;
@@ -164,16 +164,14 @@ static void usb_unbind_interface(struct usb_interface *intf) {
 }
 
 /**
- * usb_alloc_dev - allocate a usb device structure (usbcore-internal)
+ * usb_alloc_dev - allocate a usb device structure
  * @parent: hub to which device is connected
- * @bus: bus used to access the device
  *
- * Only hub drivers (including virtual root hub drivers for host
- * controllers) should ever call this.
+ * Only the hub driver and the root hub should ever call this.
  *
  * This waits, so completion functions may not call it.
  */
-struct usb_device *usb_alloc_dev(struct usb_device *parent, struct usb_bus *bus) {
+struct usb_device *usb_alloc_dev(struct usb_device *parent) {
     struct usb_device *dev;
 
     dev = malloc(sizeof(*dev));
@@ -185,15 +183,11 @@ struct usb_device *usb_alloc_dev(struct usb_device *parent, struct usb_bus *bus)
     dev->refcount = 1;
     dev->state    = USB_STATE_ATTACHED;
 
-    usb_bus_get(bus);
-
     if (!parent)
         dev->devpath[0] = '0';
-    dev->bus    = bus;
     dev->parent = parent;
-
-    if (dev->bus->op->allocate)
-        dev->bus->op->allocate(dev);
+    INIT_LIST_HEAD(&dev->urb_list);
+    list_add(&dev->dev_list, &usb_hcd.dev_list);
 
     return dev;
 }
@@ -223,41 +217,31 @@ void usb_put_dev(struct usb_device *dev) {
     if (!dev || --dev->refcount != 0)
         return;
 
-    if (dev->bus->op->deallocate)
-        dev->bus->op->deallocate(dev);
+    /* Every pending transfer uses the device too, so there are none left */
+    list_del(&dev->dev_list);
     usb_destroy_configuration(dev);
-    usb_bus_put(dev->bus);
     free(dev);
 }
 
 
 /**
- * usb_disconnect - disconnect a device (usbcore-internal)
+ * usb_disconnect - disconnect a device
  * @pdev: pointer to device being disconnected
  *
  * Something got disconnected. Get rid of it, and all of its children.
  *
- * Only hub drivers (including virtual root hub drivers for host
- * controllers) should ever call this.
+ * Only the hub driver and the root hub should ever call this.
  *
  * This waits, so completion functions may not call it.
  */
 void usb_disconnect(struct usb_device **pdev) {
-    struct usb_device     *dev = *pdev;
-    struct usb_bus        *bus;
-    struct usb_operations *ops;
-    int                    i;
+    struct usb_device *dev = *pdev;
+    int                i;
 
     if (!dev) {
         usbprintk("%s nodev\n", __FUNCTION__);
         return;
     }
-    bus = dev->bus;
-    if (!bus) {
-        usbprintk("%s nobus\n", __FUNCTION__);
-        return;
-    }
-    ops        = bus->op;
 
     *pdev      = NULL;
 
@@ -283,19 +267,15 @@ void usb_disconnect(struct usb_device **pdev) {
     }
 
     /* deallocate hcd/hardware state */
-    if (ops->disable) {
-        void (*disable)(struct usb_device *, int) = ops->disable;
-
-        for (i = 0; i < 15; i++) {
-            disable(dev, i);
-            disable(dev, USB_DIR_IN | i);
-        }
+    for (i = 0; i < 16; i++) {
+        usb_hcd_endpoint_disable(dev, i);
+        usb_hcd_endpoint_disable(dev, USB_DIR_IN | i);
     }
 
     usbprintk("unregistering device\n");
     /* Free the device number */
     if (dev->devnum > 0) {
-        clear_bit(dev->devnum, dev->bus->devmap.devicemap);
+        clear_bit(dev->devnum, usb_hcd.devmap);
     }
     usb_put_dev(dev); /* taken by usb_new_device() */
 
@@ -305,35 +285,33 @@ void usb_disconnect(struct usb_device **pdev) {
 }
 
 /**
- * usb_connect - pick device address (usbcore-internal)
+ * usb_connect - pick device address
  * @dev: newly detected device (in DEFAULT state)
  *
  * Picks a device address.  It's up to the hub (or root hub) driver
  * to handle and manage enumeration, starting from the DEFAULT state.
- * Only hub drivers (including virtual root hub drivers for host
- * controllers) should ever call this.
+ * Only the hub driver and the root hub should ever call this.
  */
 void usb_connect(struct usb_device *dev) {
     int devnum;
 
     dev->descriptor.bMaxPacketSize0 = 8; /* Start off at 8 bytes  */
 
-    /* Try to allocate the next devnum beginning at bus->devnum_next. */
-    devnum                          = find_next_zero_bit(dev->bus->devmap.devicemap, 128, dev->bus->devnum_next);
+    /* Try to allocate the next devnum beginning at usb_hcd.devnum_next. */
+    devnum                          = find_next_zero_bit(usb_hcd.devmap, 128, usb_hcd.devnum_next);
     if (devnum >= 128)
-        devnum = find_next_zero_bit(dev->bus->devmap.devicemap, 128, 1);
+        devnum = find_next_zero_bit(usb_hcd.devmap, 128, 1);
 
-    dev->bus->devnum_next = (devnum >= 127 ? 1 : devnum + 1);
+    usb_hcd.devnum_next = (devnum >= 127 ? 1 : devnum + 1);
 
     if (devnum < 128) {
-        set_bit(devnum, dev->bus->devmap.devicemap);
+        set_bit(devnum, usb_hcd.devmap);
         dev->devnum = devnum;
     }
 }
 
 
-// hub-only!! ... and only exported for reset/reinit path.
-// otherwise used internally, for usb_new_device()
+// used by usb_new_device(), and by the hub driver to reset a device
 int usb_set_address(struct usb_device *dev) {
     int retval;
 
@@ -426,8 +404,7 @@ static void set_device_description(struct usb_device *dev) {
  *
  * This waits, so completion functions may not call it.
  *
- * Only hub drivers (including virtual root hub drivers for host
- * controllers) should ever call this.
+ * Only the hub driver and the root hub should ever call this.
  */
 #define NEW_DEVICE_RETRYS  2
 #define SET_ADDRESS_RETRYS 2
@@ -445,7 +422,7 @@ int usb_new_device(struct usb_device *dev) {
          * bytes from the device descriptor to get bMaxPacketSize0;
          * then correct our initial (small) guess.
          */
-        // FALLTHROUGH
+        /* FALLTHROUGH */
     case USB_SPEED_LOW: /* fixed at 8 */
         i = 8;
         break;
@@ -466,7 +443,7 @@ int usb_new_device(struct usb_device *dev) {
         if (err < 0) {
             usbprintk("USB device not accepting new address=%d (error=%d)\n", dev->devnum, err);
             dev->state = USB_STATE_DEFAULT;
-            clear_bit(dev->devnum, dev->bus->devmap.devicemap);
+            clear_bit(dev->devnum, usb_hcd.devmap);
             dev->devnum = -1;
             return 1;
         }
@@ -485,7 +462,7 @@ int usb_new_device(struct usb_device *dev) {
             usbprintk("USB device not responding, giving up (error=%d)\n", err);
         else
             usbprintk("USB device descriptor short read (expected %i, got %i)\n", 8, err);
-        clear_bit(dev->devnum, dev->bus->devmap.devicemap);
+        clear_bit(dev->devnum, usb_hcd.devmap);
         dev->devnum = -1;
         return 1;
     }
@@ -501,9 +478,9 @@ int usb_new_device(struct usb_device *dev) {
         if (err < 0)
             usbprintk("unable to get device descriptor (error=%d)\n", err);
         else
-            usbprintk("USB device descriptor short read (expected %Zi, got %i)\n", sizeof(dev->descriptor), err);
+            usbprintk("USB device descriptor short read (expected %u, got %i)\n", sizeof(dev->descriptor), err);
 
-        clear_bit(dev->devnum, dev->bus->devmap.devicemap);
+        clear_bit(dev->devnum, usb_hcd.devmap);
         dev->devnum = -1;
         return 1;
     }
@@ -511,7 +488,7 @@ int usb_new_device(struct usb_device *dev) {
     err = usb_get_configuration(dev);
     if (err < 0) {
         usbprintk("unable to get device %d configuration (error=%d)\n", dev->devnum, err);
-        clear_bit(dev->devnum, dev->bus->devmap.devicemap);
+        clear_bit(dev->devnum, usb_hcd.devmap);
         dev->devnum = -1;
         return 1;
     }
@@ -520,7 +497,7 @@ int usb_new_device(struct usb_device *dev) {
     err = usb_set_configuration(dev, dev->config[0].desc.bConfigurationValue);
     if (err) {
         usbprintk("failed to set device %d default configuration (error=%d)\n", dev->devnum, err);
-        clear_bit(dev->devnum, dev->bus->devmap.devicemap);
+        clear_bit(dev->devnum, usb_hcd.devmap);
         dev->devnum = -1;
         return 1;
     }
@@ -541,7 +518,7 @@ int usb_new_device(struct usb_device *dev) {
         struct usb_interface *interface = &dev->actconfig->interface[i];
 
         interface->usb_dev              = dev;
-        usbprintk("%s-%s: interface %d\n", dev->bus->bus_name, dev->devpath,
+        usbprintk("%s: interface %d\n", dev->devpath,
                   interface->altsetting[interface->act_altsetting].desc.bInterfaceNumber);
         usb_bind_interface(interface);
     }
@@ -549,56 +526,6 @@ int usb_new_device(struct usb_device *dev) {
     usb_show_device(dev);
 
     return 0;
-}
-
-/**
- * usb_buffer_alloc - allocate dma-consistent buffer for URB_NO_DMA_MAP
- * @dev: device the buffer will be used with
- * @size: requested buffer size
- * @dma: used to return DMA address of buffer
- *
- * Return value is either null (indicating no buffer could be allocated), or
- * the cpu-space pointer to a buffer that may be used to perform DMA to the
- * specified device.  Such cpu-space buffers are returned along with the DMA
- * address (through the pointer provided).
- *
- * These buffers are used with URB_NO_DMA_MAP set in urb->transfer_flags to
- * avoid behaviors like using "DMA bounce buffers", or tying down I/O mapping
- * hardware for long idle periods.  The implementation varies between
- * platforms, depending on details of how DMA will work to this device.
- * Using these buffers also helps prevent cacheline sharing problems on
- * architectures where CPU caches are not DMA-coherent.
- *
- * When the buffer is no longer used, free it with usb_buffer_free().
- */
-void *usb_buffer_alloc(
-    struct usb_device *dev,
-    size_t             size,
-    uint32_t          *dma) {
-    if (!dev || !dev->bus || !dev->bus->op || !dev->bus->op->buffer_alloc)
-        return 0;
-    return dev->bus->op->buffer_alloc(dev->bus, size, dma);
-}
-
-/**
- * usb_buffer_free - free memory allocated with usb_buffer_alloc()
- * @dev: device the buffer was used with
- * @size: requested buffer size
- * @addr: CPU address of buffer
- * @dma: DMA address of buffer
- *
- * This reclaims an I/O buffer, letting it be reused.  The memory must have
- * been allocated using usb_buffer_alloc(), and the parameters must match
- * those provided in that allocation request.
- */
-void usb_buffer_free(
-    struct usb_device *dev,
-    size_t             size,
-    void              *addr,
-    uint32_t           dma) {
-    if (!dev || !dev->bus || !dev->bus->op || !dev->bus->op->buffer_free)
-        return;
-    dev->bus->op->buffer_free(dev->bus, size, addr, dma);
 }
 
 /*

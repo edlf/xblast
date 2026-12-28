@@ -19,9 +19,7 @@
  * Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-/* This file contains declarations of usbcore internals that are mostly
- * used or exposed by Host Controller Drivers.
- */
+/* Internals of the USB code, for the files of core/ and the OHCI driver */
 
 #include "linux/usb.h"
 
@@ -37,159 +35,76 @@ static inline uint32_t dma_address(void *ptr) {
     return (unsigned int)ptr & 0xfffffff;
 }
 
-/*
- * USB Host Controller Driver (usb_hcd) framework
- *
- * Since "struct usb_bus" is so thin, you can't share much code in it.
- * This framework is a layer over that, and should be more sharable.
- */
+/* The only controller: what isn't specific to its hardware */
+struct usb_hcd {
+    int is_started; /* Since usb_hcd_start(), until usb_hcd_stop() */
+    enum {
+        USB_HCD_STOPPED, /* Nothing is used anymore */
+        USB_HCD_RUNNING,
+        USB_HCD_STOPPING, /* No new transfers */
+        USB_HCD_DEAD,     /* Failed. usb_poll() still has to give everything back and to stop it. */
+    } state;
 
+    int                devnum_next;                               /* Next open device number in round-robin allocation */
+    unsigned long      devmap[128 / (8 * sizeof(unsigned long))]; /* Device numbers in use */
 
-struct usb_hcd { /* usb_bus.hcpriv points to this */
-    /*
-     * housekeeping
-     */
-    struct usb_bus          self; /* hcd is-a bus */
-
-    const char             *product_desc; /* product/vendor string */
-    const char             *description;  /* "ehci-hcd" etc */
-
-    struct urb             *rh_urb;   /* status transfer of the root hub, NULL if none is waiting */
-    struct list_head        dev_list; /* devices on this bus */
-
-    /*
-     * hardware info/state
-     */
-    const struct hc_driver *driver; /* hw-specific hooks */
-    void                   *regs;   /* device memory/io */
-
-    int                     state;
-#define __ACTIVE    0x01
-#define __SLEEPY    0x02
-#define __SUSPEND   0x04
-#define __TRANSIENT 0x80
-
-#define USB_STATE_HALT      0
-#define USB_STATE_READY     (__ACTIVE | __SLEEPY)
-#define USB_STATE_QUIESCING (__SUSPEND | __TRANSIENT | __ACTIVE)
-#define USB_STATE_SUSPENDED (__SUSPEND)
-
-#define HCD_IS_RUNNING(state) ((state) & __ACTIVE)
-
-    /* more shared queuing code would be good; it should support
-     * smarter scheduling, handle transaction translators, etc;
-     * input size of periodic table to an interrupt scheduler.
-     * (ohci 32, uhci 1024, ehci 256/512/1024).
-     */
+    struct list_head   dev_list; /* Every device, the root hub included */
+    struct usb_device *root_hub;
+    struct urb        *rh_urb; /* status transfer of the root hub, NULL if none is waiting */
 };
 
-static inline struct usb_bus *hcd_to_bus(struct usb_hcd *hcd) {
-    return &hcd->self;
+extern struct usb_hcd usb_hcd;
+
+static inline bool    usb_hcd_is_running(void) {
+    return usb_hcd.state == USB_HCD_RUNNING || usb_hcd.state == USB_HCD_STOPPING;
 }
 
+/* In milliseconds. A controller that takes longer to let go of something hangs. */
+#define USB_HCD_UNLINK_TIMEOUT 1000
 
-struct hcd_dev {               /* usb_device.hcpriv points to this */
-    struct list_head dev_list; /* on this hcd */
-    struct list_head urb_list; /* pending on this dev */
-
-    /* per-configuration HC/HCD state, such as QH or ED */
-    void            *ep[32];
-};
-
-// urb.hcpriv is really hardware-specific
-
-/*
- * FIXME usb_operations should vanish or become hc_driver,
- * when usb_bus and usb_hcd become the same thing.
- */
-
-struct usb_operations {
-    int (*allocate)(struct usb_device *);
-    int (*deallocate)(struct usb_device *);
-    int (*submit_urb)(struct urb *urb);
-    int (*unlink_urb)(struct urb *urb);
-
-    /* allocate dma-consistent buffer for URB_DMA_NOMAPPING */
-    void *(*buffer_alloc)(struct usb_bus *bus, size_t size,
-                          uint32_t *dma);
-    void (*buffer_free)(struct usb_bus *bus, size_t size,
-                        void *addr, uint32_t dma);
-
-    void (*disable)(struct usb_device *udev, int bEndpointAddress);
-};
-
-/* each driver provides one of these, and hardware init support */
-
-struct hc_driver {
-    const char *description; /* "ehci-hcd" etc */
-
-    /* irq handler */
-    void (*irq)(struct usb_hcd *hcd);
-
-    /* called to init HCD and root hub */
-    int (*start)(struct usb_hcd *hcd);
-
-    /* cleanly make HCD stop writing memory and doing I/O */
-    void (*stop)(struct usb_hcd *hcd);
-
-    /* memory lifecycle */
-    struct usb_hcd *(*hcd_alloc)(void);
-    void (*hcd_free)(struct usb_hcd *hcd);
-
-    /* manage i/o requests, device state */
-    int (*urb_enqueue)(struct usb_hcd *hcd, struct urb *urb);
-    int (*urb_dequeue)(struct usb_hcd *hcd, struct urb *urb);
-
-    /* hw synch, freeing endpoint resources that urb_dequeue can't */
-    void (*endpoint_disable)(struct usb_hcd *hcd,
-                             struct hcd_dev *dev, int bEndpointAddress);
-
-    /* root hub support */
-    int (*hub_status_data)(struct usb_hcd *hcd, char *buf);
-    int (*hub_control)(struct usb_hcd *hcd,
-                       unsigned short typeReq, unsigned short wValue, unsigned short wIndex,
-                       unsigned char *buf, unsigned short wLength);
-};
-
-extern void                   usb_hcd_giveback_urb(struct usb_hcd *hcd, struct urb *urb);
-extern void                   usb_bus_init(struct usb_bus *bus);
-extern void                   usb_rh_status_dequeue(struct usb_hcd *hcd, struct urb *urb);
-
-/* The only controller. Its driver is in ohci-hcd.c. */
-extern const struct hc_driver ohci_hc_driver;
-extern int                    usb_hcd_start(const struct hc_driver *driver, void *regs);
-extern void                   usb_hcd_stop(void);
+extern int  usb_hcd_start(void);
+extern void usb_hcd_stop(void);
 
 /* Handles everything the controller has done. Nothing happens without calling this, see usb_wait(). */
-extern void                   usb_poll(void);
+extern void usb_poll(void);
 
+/* What's behind usb_submit_urb(), which checks the urb first */
+extern int  usb_hcd_submit_urb(struct urb *urb);
+extern void usb_hcd_giveback_urb(struct urb *urb);
+extern void usb_hcd_endpoint_disable(struct usb_device *udev, int endpoint);
 
-/* buffer alloc/mapping support */
-void                         *hcd_buffer_alloc(struct usb_bus *bus, size_t size, uint32_t *dma);
-void                          hcd_buffer_free(struct usb_bus *bus, size_t size,
-                                              void *addr, uint32_t dma);
-
-extern struct usb_operations  usb_hcd_operations;
+/* The hardware, see ohci-hcd.c */
+extern int  ohci_start(void);
+extern void ohci_stop(void);
+extern void ohci_irq(void);
+extern void ohci_disable(void);
+extern void ohci_finish_unlinks(void);
+extern int  ohci_urb_enqueue(struct urb *urb);
+extern void ohci_urb_dequeue(struct urb *urb);
+extern void ohci_endpoint_disable(struct usb_device *dev, int ep);
+extern int  ohci_hub_status_data(char *buf);
+extern int  ohci_hub_control(unsigned short typeReq, unsigned short wValue, unsigned short wIndex,
+                             unsigned char *buf, unsigned short wLength);
 
 /* -------------------------------------------------------------------------- */
 
-/* Enumeration is only for the hub driver, or HCD virtual root hubs */
-extern int                    usb_new_device(struct usb_device *dev);
-extern void                   usb_connect(struct usb_device *dev);
-extern void                   usb_disconnect(struct usb_device **);
+/* Enumeration is only for the hub driver and the root hub */
+extern int  usb_new_device(struct usb_device *dev);
+extern void usb_connect(struct usb_device *dev);
+extern void usb_disconnect(struct usb_device **);
 
-/* only for the hub driver, to reset a device */
-extern int                    usb_get_configuration(struct usb_device *dev);
-extern void                   usb_set_maxpacket(struct usb_device *dev);
-extern void                   usb_destroy_configuration(struct usb_device *dev);
-extern int                    usb_set_address(struct usb_device *dev);
+extern int  usb_get_configuration(struct usb_device *dev);
+extern void usb_destroy_configuration(struct usb_device *dev);
+
+/* also for the hub driver, to reset a device */
+extern int  usb_set_address(struct usb_device *dev);
 
 /* use these only before the device's address has been set */
 #define usb_snddefctrl(dev) ((PIPE_CONTROL << 30))
 
 
 /*
- * HCD Root Hub support
+ * Root hub
  */
 
 #include "hub.h"
@@ -235,17 +150,6 @@ extern int                    usb_set_address(struct usb_device *dev);
 
 extern long usb_calc_bus_time(int speed, int is_input, int bytecount);
 
-
-extern void usb_register_bus(struct usb_bus *);
-extern void usb_deregister_bus(struct usb_bus *);
-
-extern int  usb_register_root_hub(struct usb_device *usb_dev);
-
-
-/* exported only within usbcore */
-
-extern void usb_bus_get(struct usb_bus *bus);
-extern void usb_bus_put(struct usb_bus *bus);
 
 #define usb_endpoint_halt(dev, ep, out) ((dev)->halted[out] |= (1 << (ep)))
 

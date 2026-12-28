@@ -3,27 +3,6 @@
 #include "string.h"
 
 /**
- * usb_init_urb - initializes a urb so that it can be used by a USB driver
- * @urb: pointer to the urb to initialize
- *
- * Initializes a urb so that the USB subsystem can use it properly.
- *
- * If a urb is created with a call to usb_alloc_urb() it is not
- * necessary to call this function.  Only use this if you allocate the
- * space for a struct urb on your own.  If you call this function, be
- * careful when freeing the memory for your urb that it is no longer in
- * use by the USB core.
- *
- * Only use this function if you _really_ understand what you are doing.
- */
-void usb_init_urb(struct urb *urb) {
-    if (urb) {
-        memset(urb, 0, sizeof(*urb));
-        urb->count = 1;
-    }
-}
-
-/**
  * usb_alloc_urb - creates a new urb for a USB driver to use
  *
  * Creates an urb for the USB driver to use, initializes a few internal
@@ -41,7 +20,8 @@ struct urb *usb_alloc_urb(void) {
         err("alloc_urb: malloc failed");
         return NULL;
     }
-    usb_init_urb(urb);
+    memset(urb, 0, sizeof(*urb));
+    urb->count = 1;
     return urb;
 }
 
@@ -140,23 +120,19 @@ struct urb *usb_get_urb(struct urb *urb) {
  * until the driver longer needs that periodic bandwidth.
  */
 int usb_submit_urb(struct urb *urb) {
-    int                    pipe, temp, max;
-    struct usb_device     *dev;
-    struct usb_operations *op;
-    int                    is_out;
+    int                pipe, temp, max;
+    struct usb_device *dev;
+    int                is_out;
     if (!urb || urb->hcpriv || !urb->complete)
         return -EINVAL;
     if (!(dev = urb->dev) ||
-        (dev->state < USB_STATE_DEFAULT) ||
-        (!dev->bus) || (dev->devnum <= 0))
-        return -ENODEV;
-    if (!(op = dev->bus->op) || !op->submit_urb)
+        (dev->state < USB_STATE_DEFAULT) || (dev->devnum <= 0))
         return -ENODEV;
 
     urb->status        = -EINPROGRESS;
     urb->actual_length = 0;
 
-    /* Lots of sanity checks, so HCDs can rely on clean data
+    /* Lots of sanity checks, so ohci_urb_enqueue() can rely on clean data
      * and don't need to duplicate tests
      */
     pipe               = urb->pipe;
@@ -166,7 +142,7 @@ int usb_submit_urb(struct urb *urb) {
     if (!usb_pipecontrol(pipe) && dev->state < USB_STATE_CONFIGURED)
         return -ENODEV;
 
-    /* (actually HCDs may need to duplicate this, endpoint might yet
+    /* (actually it may need to duplicate this, endpoint might yet
      * stall due to queued bulk/intr transactions that complete after
      * we check)
      */
@@ -175,10 +151,10 @@ int usb_submit_urb(struct urb *urb) {
 
     max = usb_maxpacket(dev, pipe, is_out);
     if (max <= 0) {
-        dbg("%s: bogus endpoint %d-%s on usb-%s-%s (bad maxpacket %d)",
+        dbg("%s: bogus endpoint %d-%s on usb-%s (bad maxpacket %d)",
             __FUNCTION__,
             usb_pipeendpoint(pipe), is_out ? "OUT" : "IN",
-            dev->bus->bus_name, dev->devpath,
+            dev->devpath,
             max);
         return -EMSGSIZE;
     }
@@ -193,7 +169,7 @@ int usb_submit_urb(struct urb *urb) {
 
     /*
      * Force periodic transfer intervals to be legal values that are
-     * a power of two (so HCDs don't need to).
+     * a power of two (so ohci_urb_enqueue() doesn't need to).
      */
     if (temp == PIPE_INTERRUPT) {
         if (urb->interval <= 0 || urb->interval > 255)
@@ -206,28 +182,5 @@ int usb_submit_urb(struct urb *urb) {
         urb->interval = temp;
     }
 
-    return op->submit_urb(urb);
-}
-
-/*-------------------------------------------------------------------*/
-
-/**
- * usb_unlink_urb - abort/cancel a transfer request for an endpoint
- * @urb: pointer to urb describing a previously submitted request
- *
- * This routine cancels an in-progress request.  The requests's
- * completion handler will be called with a status code indicating
- * that the request has been canceled, and that control of the URB
- * has been returned to that device driver.
- *
- * This waits, so completion functions may not call it.  Success is indicated by
- * returning zero, at which time the urb will have been unlinked, and the
- * completion function will have seen status -ENOENT.  Failure is indicated by
- * any other return value.
- */
-int usb_unlink_urb(struct urb *urb) {
-    if (urb && urb->dev && urb->dev->bus && urb->dev->bus->op)
-        return urb->dev->bus->op->unlink_urb(urb);
-    else
-        return -ENODEV;
+    return usb_hcd_submit_urb(urb);
 }

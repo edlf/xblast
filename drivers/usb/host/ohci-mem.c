@@ -21,29 +21,13 @@
  */
 
 
-static struct usb_hcd *ohci_hcd_alloc(void) {
-    struct ohci_hcd *ohci;
-
-    ohci = (struct ohci_hcd *)malloc(sizeof *ohci);
-    if (ohci != 0) {
-        memset(ohci, 0, sizeof(struct ohci_hcd));
-        return &ohci->hcd;
-    }
-    return 0;
-}
-
-static void ohci_hcd_free(struct usb_hcd *hcd) {
-    free(hcd_to_ohci(hcd));
-}
-
-
 /* ohci "done list" processing needs this mapping */
 static inline struct td *
-dma_to_td(struct ohci_hcd *hc, uint32_t td_dma) {
+dma_to_td(uint32_t td_dma) {
     struct td *td;
 
     td_dma &= TD_MASK;
-    td = hc->td_hash[TD_HASH_FUNC(td_dma)];
+    td = ohci.td_hash[TD_HASH_FUNC(td_dma)];
     while (td && td->td_dma != td_dma)
         td = td->td_hash;
     return td;
@@ -51,7 +35,7 @@ dma_to_td(struct ohci_hcd *hc, uint32_t td_dma) {
 
 /* TDs ... */
 static struct td *
-td_alloc(struct ohci_hcd *hc) {
+td_alloc(void) {
     uint32_t   dma;
     struct td *td;
 
@@ -68,22 +52,22 @@ td_alloc(struct ohci_hcd *hc) {
 }
 
 static void
-td_free(struct ohci_hcd *hc, struct td *td) {
-    struct td **prev = &hc->td_hash[TD_HASH_FUNC(td->td_dma)];
+td_free(struct td *td) {
+    struct td **prev = &ohci.td_hash[TD_HASH_FUNC(td->td_dma)];
 
     while (*prev && *prev != td)
         prev = &(*prev)->td_hash;
     if (*prev)
         *prev = td->td_hash;
     else if ((td->hwINFO & TD_DONE) != 0)
-        ohci_dbg(hc, "no hash for td %p\n", td);
+        ohci_dbg("no hash for td %p\n", td);
     free(td);
 }
 
 
 /* EDs ... */
 static struct ed *
-ed_alloc(struct ohci_hcd *hc) {
+ed_alloc(void) {
     uint32_t   dma;
     struct ed *ed;
 
@@ -98,6 +82,6 @@ ed_alloc(struct ohci_hcd *hc) {
 }
 
 static void
-ed_free(struct ohci_hcd *hc, struct ed *ed) {
+ed_free(struct ed *ed) {
     free(ed);
 }

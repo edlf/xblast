@@ -11,10 +11,9 @@
 #ifdef DEBUG
 
 static void ohci_dump_intr_mask(
-    struct ohci_hcd *ohci,
-    char            *label,
-    unsigned int     mask) {
-    ohci_dbg(ohci, "%s 0x%08x%s%s%s%s%s%s%s%s%s\n",
+    char        *label,
+    unsigned int mask) {
+    ohci_dbg("%s 0x%08x%s%s%s%s%s%s%s%s%s\n",
              label,
              mask,
              (mask & OHCI_INTR_MIE) ? " MIE" : "",
@@ -29,11 +28,10 @@ static void ohci_dump_intr_mask(
 }
 
 static void maybe_print_eds(
-    struct ohci_hcd *ohci,
-    char            *label,
-    unsigned int     value) {
+    char        *label,
+    unsigned int value) {
     if (value)
-        ohci_dbg(ohci, "%s %08x\n", label, value);
+        ohci_dbg("%s %08x\n", label, value);
 }
 
 static char *hcfs2string(int state) {
@@ -52,19 +50,16 @@ static char *hcfs2string(int state) {
 
 // dump control and status registers
 static void
-ohci_dump_status(struct ohci_hcd *controller) {
-    struct ohci_regs *regs = controller->regs;
-    unsigned int      temp;
+ohci_dump_status(void) {
+    unsigned int temp;
 
-    temp = readl(&regs->revision) & 0xff;
-    ohci_dbg(controller,
-             "OHCI %d.%d, %s legacy support registers\n",
+    temp = readl(&OHCI_REGS->revision) & 0xff;
+    ohci_dbg("OHCI %d.%d, %s legacy support registers\n",
              0x03 & (temp >> 4), (temp & 0x0f),
              (temp & 0x10) ? "with" : "NO");
 
-    temp = readl(&regs->control);
-    ohci_dbg(controller,
-             "control 0x%03x%s%s%s HCFS=%s%s%s%s%s CBSR=%d\n",
+    temp = readl(&OHCI_REGS->control);
+    ohci_dbg("control 0x%03x%s%s%s HCFS=%s%s%s%s%s CBSR=%d\n",
              temp,
              (temp & OHCI_CTRL_RWE) ? " RWE" : "",
              (temp & OHCI_CTRL_RWC) ? " RWC" : "",
@@ -76,73 +71,49 @@ ohci_dump_status(struct ohci_hcd *controller) {
              (temp & OHCI_CTRL_PLE) ? " PLE" : "",
              temp & OHCI_CTRL_CBSR);
 
-    temp = readl(&regs->cmdstatus);
-    ohci_dbg(controller,
-             "cmdstatus 0x%05x SOC=%d%s%s%s%s\n", temp,
+    temp = readl(&OHCI_REGS->cmdstatus);
+    ohci_dbg("cmdstatus 0x%05x SOC=%d%s%s%s%s\n", temp,
              (temp & OHCI_SOC) >> 16,
              (temp & OHCI_OCR) ? " OCR" : "",
              (temp & OHCI_BLF) ? " BLF" : "",
              (temp & OHCI_CLF) ? " CLF" : "",
              (temp & OHCI_HCR) ? " HCR" : "");
 
-    ohci_dump_intr_mask(controller, "intrstatus",
-                        readl(&regs->intrstatus));
-    ohci_dump_intr_mask(controller, "intrenable",
-                        readl(&regs->intrenable));
+    ohci_dump_intr_mask("intrstatus",
+                        readl(&OHCI_REGS->intrstatus));
+    ohci_dump_intr_mask("intrenable",
+                        readl(&OHCI_REGS->intrenable));
     // intrdisable always same as intrenable
 
-    maybe_print_eds(controller, "ed_periodcurrent",
-                    readl(&regs->ed_periodcurrent));
+    maybe_print_eds("ed_periodcurrent",
+                    readl(&OHCI_REGS->ed_periodcurrent));
 
-    maybe_print_eds(controller, "ed_controlhead",
-                    readl(&regs->ed_controlhead));
-    maybe_print_eds(controller, "ed_controlcurrent",
-                    readl(&regs->ed_controlcurrent));
+    maybe_print_eds("ed_controlhead",
+                    readl(&OHCI_REGS->ed_controlhead));
+    maybe_print_eds("ed_controlcurrent",
+                    readl(&OHCI_REGS->ed_controlcurrent));
 
-    maybe_print_eds(controller, "ed_bulkhead",
-                    readl(&regs->ed_bulkhead));
-    maybe_print_eds(controller, "ed_bulkcurrent",
-                    readl(&regs->ed_bulkcurrent));
+    maybe_print_eds("ed_bulkhead",
+                    readl(&OHCI_REGS->ed_bulkhead));
+    maybe_print_eds("ed_bulkcurrent",
+                    readl(&OHCI_REGS->ed_bulkcurrent));
 
-    maybe_print_eds(controller, "donehead",
-                    readl(&regs->donehead));
+    maybe_print_eds("donehead",
+                    readl(&OHCI_REGS->donehead));
 }
-
-#define dbg_port_sw(hc, num, value)              \
-    ohci_dbg(hc,                                 \
-             "roothub.portstatus [%d] "          \
-             "0x%08x%s%s%s%s%s%s%s%s%s%s%s%s\n", \
-             num, temp,                          \
-             (temp & RH_PS_PRSC) ? " PRSC" : "", \
-             (temp & RH_PS_OCIC) ? " OCIC" : "", \
-             (temp & RH_PS_PSSC) ? " PSSC" : "", \
-             (temp & RH_PS_PESC) ? " PESC" : "", \
-             (temp & RH_PS_CSC) ? " CSC" : "",   \
-                                                 \
-             (temp & RH_PS_LSDA) ? " LSDA" : "", \
-             (temp & RH_PS_PPS) ? " PPS" : "",   \
-             (temp & RH_PS_PRS) ? " PRS" : "",   \
-             (temp & RH_PS_POCI) ? " POCI" : "", \
-             (temp & RH_PS_PSS) ? " PSS" : "",   \
-                                                 \
-             (temp & RH_PS_PES) ? " PES" : "",   \
-             (temp & RH_PS_CCS) ? " CCS" : "");
-
 
 static void
 ohci_dump_roothub(
-    struct ohci_hcd *controller,
-    int              verbose) {
+    int verbose) {
     unsigned int temp, ndp, i;
 
-    temp = roothub_a(controller);
+    temp = roothub_a();
     if (temp == ~(unsigned int)0)
         return;
     ndp = (temp & RH_A_NDP);
 
     if (verbose) {
-        ohci_dbg(controller,
-                 "roothub.a %08x POTPGT=%d%s%s%s%s%s NDP=%d\n", temp,
+        ohci_dbg("roothub.a %08x POTPGT=%d%s%s%s%s%s NDP=%d\n", temp,
                  ((temp & RH_A_POTPGT) >> 24) & 0xff,
                  (temp & RH_A_NOCP) ? " NOCP" : "",
                  (temp & RH_A_OCPM) ? " OCPM" : "",
@@ -150,15 +121,13 @@ ohci_dump_roothub(
                  (temp & RH_A_NPS) ? " NPS" : "",
                  (temp & RH_A_PSM) ? " PSM" : "",
                  ndp);
-        temp = roothub_b(controller);
-        ohci_dbg(controller,
-                 "roothub.b %08x PPCM=%04x DR=%04x\n",
+        temp = roothub_b();
+        ohci_dbg("roothub.b %08x PPCM=%04x DR=%04x\n",
                  temp,
                  (temp & RH_B_PPCM) >> 16,
                  (temp & RH_B_DR));
-        temp = roothub_status(controller);
-        ohci_dbg(controller,
-                 "roothub.status %08x%s%s%s%s%s%s\n",
+        temp = roothub_status();
+        ohci_dbg("roothub.status %08x%s%s%s%s%s%s\n",
                  temp,
                  (temp & RH_HS_CRWE) ? " CRWE" : "",
                  (temp & RH_HS_OCIC) ? " OCIC" : "",
@@ -169,23 +138,22 @@ ohci_dump_roothub(
     }
 
     for (i = 0; i < ndp; i++) {
-        temp = roothub_portstatus(controller, i);
-        dbg_port_sw(controller, i, temp);
+        temp = roothub_portstatus(i);
+        dbg_port("dump", i, temp);
     }
 }
 
-static void ohci_dump(struct ohci_hcd *controller, int verbose) {
-    ohci_dbg(controller, "OHCI controller state\n");
+static void ohci_dump(int verbose) {
+    ohci_dbg("OHCI controller state\n");
 
     // dumps some of the state we know about
-    ohci_dump_status(controller);
-    if (controller->hcca)
-        ohci_dbg(controller,
-                 "hcca frame #%04x\n", controller->hcca->frame_no);
-    ohci_dump_roothub(controller, verbose);
+    ohci_dump_status();
+    if (ohci.hcca)
+        ohci_dbg("hcca frame #%04x\n", ohci.hcca->frame_no);
+    ohci_dump_roothub(verbose);
 }
 
 #else
-static inline void ohci_dump(struct ohci_hcd *controller, int verbose) {}
+static inline void ohci_dump(int verbose) {}
 
 #endif /* DEBUG */

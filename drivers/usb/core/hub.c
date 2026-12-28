@@ -113,10 +113,15 @@ static void hub_irq(struct urb *urb) {
         list_add(&hub->event_list, &hub_event_list);
 
 resubmit:
-    if ((status = usb_submit_urb(hub->urb)) != 0
-        /* ENODEV means we raced disconnect() */
-        && status != -ENODEV)
-        usbprintk("resubmit --> %d\n", urb->status);
+    status = usb_submit_urb(hub->urb);
+    /* The last two mean that it's going away */
+    if (status != 0 && status != -ENODEV && status != -ESHUTDOWN) {
+        usbprintk("resubmit --> %d\n", status);
+        /* It stalled for example. It couldn't tell about changes anymore, so it has to be reset. */
+        hub->error = status;
+        if (list_empty(&hub->event_list))
+            list_add(&hub->event_list, &hub_event_list);
+    }
 }
 
 static void hub_power_on(struct usb_hub *hub) {
@@ -140,6 +145,8 @@ static int hub_hub_status(struct usb_hub *hub,
     int                ret;
 
     ret = get_hub_status(dev, &hub->status->hub);
+    if (ret >= 0 && ret < sizeof(hub->status->hub))
+        ret = -EIO;
     if (ret < 0)
         usbprintk("%s failed (err = %d)\n", __FUNCTION__, ret);
     else {
@@ -157,7 +164,7 @@ static int hub_configure(struct usb_hub *hub, struct usb_endpoint_descriptor *en
     int                maxp, ret;
     char              *message;
 
-    hub->buffer = usb_buffer_alloc(dev, sizeof(*hub->buffer), &hub->buffer_dma);
+    hub->buffer = malloc(sizeof(*hub->buffer));
     if (!hub->buffer) {
         message = "can't allocate hub irq buffer";
         ret     = -ENOMEM;
@@ -185,6 +192,10 @@ static int hub_configure(struct usb_hub *hub, struct usb_endpoint_descriptor *en
     ret = get_hub_descriptor(dev, hub->descriptor, sizeof(*hub->descriptor));
     if (ret < 0) {
         message = "can't read hub descriptor";
+        goto fail;
+    } else if (ret < offsetof(struct usb_hub_descriptor, DeviceRemovable)) {
+        message = "hub descriptor too short";
+        ret     = -EIO;
         goto fail;
     } else if (hub->descriptor->bNbrPorts > USB_MAXCHILDREN) {
         message = "hub has too many ports!";
@@ -276,8 +287,6 @@ static int hub_configure(struct usb_hub *hub, struct usb_endpoint_descriptor *en
 
     usb_fill_int_urb(hub->urb, dev, pipe, *hub->buffer, maxp, hub_irq,
                      hub, endpoint->bInterval);
-    hub->urb->transfer_dma = hub->buffer_dma;
-    hub->urb->transfer_flags |= URB_NO_DMA_MAP;
     ret = usb_submit_urb(hub->urb);
     if (ret) {
         message = "couldn't submit status urb";
@@ -304,9 +313,7 @@ static void hub_disconnect(struct usb_interface *intf) {
 
     usb_set_intfdata(intf, NULL);
 
-    /* Delete it and then reset it */
-    list_del(&hub->event_list);
-    INIT_LIST_HEAD(&hub->event_list);
+    list_del_init(&hub->event_list);
 
     if (hub->urb) {
         usb_unlink_urb(hub->urb);
@@ -325,9 +332,7 @@ static void hub_disconnect(struct usb_interface *intf) {
     }
 
     if (hub->buffer) {
-        usb_buffer_free(interface_to_usbdev(intf),
-                        sizeof(*hub->buffer), hub->buffer,
-                        hub->buffer_dma);
+        free(hub->buffer);
         hub->buffer = NULL;
     }
 
@@ -351,6 +356,11 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
         return -EIO;
     }
 
+    /* It's the only interface of a real one, hub_port_status() relies on it */
+    if (intf != interface_to_usbdev(intf)->actconfig->interface) {
+        goto descriptor_error;
+    }
+
     /* Multiple endpoints? What kind of mutant ninja-hub is this? */
     if (desc->desc.bNumEndpoints != 1) {
         goto descriptor_error;
@@ -366,7 +376,6 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
     /* If it's not an interrupt endpoint, we'd better punt! */
     if ((endpoint->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) != USB_ENDPOINT_XFER_INT) {
         goto descriptor_error;
-        return -EIO;
     }
 
     /* We found a hub */
@@ -443,6 +452,8 @@ static int hub_port_status(struct usb_device *dev, int port,
     int             ret;
 
     ret = get_port_status(dev, port + 1, &hub->status->port);
+    if (ret >= 0 && ret < sizeof(hub->status->port))
+        ret = -EIO;
     if (ret < 0)
         usbprintk("%s failed (err = %d)\n", __FUNCTION__, ret);
     else {
@@ -639,7 +650,7 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
         int                len;
 
         /* Allocate a new device struct */
-        dev = usb_alloc_dev(hub, hub->bus);
+        dev = usb_alloc_dev(hub);
         if (!dev) {
             usbprintk("couldn't allocate usb_device\n");
             break;
@@ -674,8 +685,8 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
         else
             len = snprintf(dev->devpath, sizeof dev->devpath,
                            "%d", port + 1);
-        if (len == sizeof dev->devpath)
-            usbprintk("devpath size! usb/%03d/%03d path %s\n", dev->bus->busnum, dev->devnum, dev->devpath);
+        if (len >= sizeof dev->devpath)
+            usbprintk("devpath size! usb/%03d path %s\n", dev->devnum, dev->devpath);
         usbprintk("new USB device on port %d, assigned address %d\n", port + 1, dev->devnum);
 
         /* Run it through the hoops (find a driver, etc) */
@@ -684,8 +695,7 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
 
         /* Free the endpoint used to talk to the device and the
          * configuration if there was an error */
-        if (hub->bus->op->disable)
-            hub->bus->op->disable(dev, 0);
+        usb_hcd_endpoint_disable(dev, 0);
         usb_put_dev(dev);
 
         /* Switch to a long reset time */
@@ -833,7 +843,9 @@ int usb_hub_init(void) {
     return 0;
 }
 
-/* Resets a device and restores its address and configuration */
+/* Resets a device and restores its address and configuration. If that fails, it
+ * has to be disconnected.
+ */
 static int usb_reset_device(struct usb_device *dev) {
     struct usb_device            *parent = dev->parent;
     struct usb_device_descriptor *descriptor;
@@ -877,61 +889,18 @@ static int usb_reset_device(struct usb_device *dev) {
     /* Let the SET_ADDRESS settle */
     wait_ms_blocking(10);
 
-    /*
-     * Now we fetch the configuration descriptors for the device and
-     * see if anything has changed. If it has, we dump the current
-     * parsed descriptors and reparse from scratch. Then we leave
-     * the device alone for the caller to finish setting up.
-     *
-     * If nothing changed, we reprogram the configuration and then
-     * the alternate settings.
+    /* It has to be the same device as before. Its configuration can't be
+     * replaced here, the driver still uses it.
      */
-
     ret = usb_get_descriptor(dev, USB_DT_DEVICE, 0, descriptor,
                              sizeof(*descriptor));
+    if (ret >= 0 && memcmp(&dev->descriptor, descriptor, sizeof(*descriptor)))
+        ret = -ENODEV;
+    free(descriptor);
     if (ret < 0) {
-        free(descriptor);
+        err("device %s changed or can't be read (error=%d)", dev->devpath, ret);
         return ret;
     }
-
-
-    if (memcmp(&dev->descriptor, descriptor, sizeof(*descriptor))) {
-        free(descriptor);
-        usb_destroy_configuration(dev);
-
-        ret = usb_get_device_descriptor(dev);
-        if (ret < sizeof(dev->descriptor)) {
-            if (ret < 0)
-                err("unable to get device %s descriptor "
-                    "(error=%d)",
-                    dev->devpath, ret);
-            else
-                err("USB device %s descriptor short read "
-                    "(expected %Zi, got %i)",
-                    dev->devpath,
-                    sizeof(dev->descriptor), ret);
-
-            clear_bit(dev->devnum, dev->bus->devmap.devicemap);
-            dev->devnum = -1;
-            return -EIO;
-        }
-
-        ret = usb_get_configuration(dev);
-        if (ret < 0) {
-            err("unable to get configuration (error=%d)", ret);
-            usb_destroy_configuration(dev);
-            clear_bit(dev->devnum, dev->bus->devmap.devicemap);
-            dev->devnum = -1;
-            return 1;
-        }
-
-        dev->actconfig = dev->config;
-        usb_set_maxpacket(dev);
-
-        return 1;
-    }
-
-    free(descriptor);
 
     ret = usb_set_configuration(dev, dev->actconfig->desc.bConfigurationValue);
     if (ret < 0) {

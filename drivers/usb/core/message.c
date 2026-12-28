@@ -4,7 +4,7 @@
 #include "linux/usb.h"
 #include "string.h"
 
-#include "hcd.h" /* for usbcore internals */
+#include "hcd.h"
 
 struct usb_api_data {
     int done;
@@ -54,8 +54,8 @@ static int usb_start_wait_urb(struct urb *urb, int timeout, int *actual_length) 
 
 /*-------------------------------------------------------------------*/
 // returns status (negative) or length (positive)
-int usb_internal_control_msg(struct usb_device *usb_dev, unsigned int pipe,
-                             struct usb_ctrlrequest *cmd, void *data, int len, int timeout) {
+static int usb_internal_control_msg(struct usb_device *usb_dev, unsigned int pipe,
+                                    struct usb_ctrlrequest *cmd, void *data, int len, int timeout) {
     struct urb *urb;
     int         retv;
     int         length;
@@ -168,7 +168,7 @@ int usb_bulk_msg(struct usb_device *usb_dev, unsigned int pipe,
  * Gets a USB descriptor.  Convenience functions exist to simplify
  * getting some types of descriptors.  Use
  * usb_get_device_descriptor() for USB_DT_DEVICE,
- * and usb_get_string() or usb_string() for USB_DT_STRING.
+ * and usb_string() for USB_DT_STRING.
  * Configuration descriptors (USB_DT_CONFIG) are part of the device
  * structure, at least for the current configuration.
  * In addition to a number of USB-standard descriptors, some
@@ -218,7 +218,7 @@ int usb_get_descriptor(struct usb_device *dev, unsigned char type, unsigned char
  * Returns the number of bytes received on success, or else the status code
  * returned by the underlying usb_control_msg() call.
  */
-int usb_get_string(struct usb_device *dev, unsigned short langid, unsigned char index, void *buf, int size) {
+static int usb_get_string(struct usb_device *dev, unsigned short langid, unsigned char index, void *buf, int size) {
     return usb_control_msg(dev, usb_rcvctrlpipe(dev, 0),
                            USB_REQ_GET_DESCRIPTOR, USB_DIR_IN,
                            (USB_DT_STRING << 8) + index, langid, buf, size,
@@ -248,9 +248,8 @@ int usb_get_device_descriptor(struct usb_device *dev) {
                               sizeof(dev->descriptor));
 }
 
-// hub-only!! ... and only exported for reset/reinit path.
-// otherwise used internally, when setting up a config
-void usb_set_maxpacket(struct usb_device *dev) {
+// used when setting up a config
+static void usb_set_maxpacket(struct usb_device *dev) {
     int i, b;
 
     /* NOTE:  affects all endpoints _except_ ep0 */
@@ -368,9 +367,8 @@ int usb_set_interface(struct usb_device *dev, int interface, int alternate) {
     struct usb_interface      *iface;
     struct usb_host_interface *iface_as;
     int                        i, ret;
-    void (*disable)(struct usb_device *, int) = dev->bus->op->disable;
 
-    iface                                     = usb_ifnum_to_if(dev, interface);
+    iface = usb_ifnum_to_if(dev, interface);
     if (!iface) {
         usbprintk("selecting invalid interface %d\n", interface);
         return -EINVAL;
@@ -401,8 +399,7 @@ int usb_set_interface(struct usb_device *dev, int interface, int alternate) {
         int           out = !(ep & USB_DIR_IN);
 
         /* clear out hcd state, then usbcore state */
-        if (disable)
-            disable(dev, ep);
+        usb_hcd_endpoint_disable(dev, ep);
         ep &= USB_ENDPOINT_NUMBER_MASK;
         (out ? dev->epmaxpacketout : dev->epmaxpacketin)[ep] = 0;
     }
@@ -465,8 +462,7 @@ int usb_set_interface(struct usb_device *dev, int interface, int alternate) {
  */
 int usb_set_configuration(struct usb_device *dev, int configuration) {
     int                     i, ret;
-    struct usb_host_config *cp                = NULL;
-    void (*disable)(struct usb_device *, int) = dev->bus->op->disable;
+    struct usb_host_config *cp = NULL;
 
     for (i = 0; i < dev->descriptor.bNumConfigurations; i++) {
         if (dev->config[i].desc.bConfigurationValue == configuration) {
@@ -474,16 +470,16 @@ int usb_set_configuration(struct usb_device *dev, int configuration) {
             break;
         }
     }
-    if ((!cp && configuration != 0) || (cp && configuration == 0)) {
+    if (!cp || configuration == 0) {
         usbprintk("selecting invalid configuration %d\n", configuration);
         return -EINVAL;
     }
 
     /* if it's already configured, clear out old state first. */
-    if (dev->state != USB_STATE_ADDRESS && disable) {
-        for (i = 1 /* skip ep0 */; i < 15; i++) {
-            disable(dev, i);
-            disable(dev, USB_DIR_IN | i);
+    if (dev->state != USB_STATE_ADDRESS) {
+        for (i = 1 /* skip ep0 */; i < 16; i++) {
+            usb_hcd_endpoint_disable(dev, i);
+            usb_hcd_endpoint_disable(dev, USB_DIR_IN | i);
         }
     }
     dev->toggle[0] = dev->toggle[1] = 0;
@@ -494,8 +490,7 @@ int usb_set_configuration(struct usb_device *dev, int configuration) {
                                USB_REQ_SET_CONFIGURATION, 0, configuration, 0,
                                NULL, 0, USB_CTRL_SET_TIMEOUT)) < 0)
         return ret;
-    if (configuration)
-        dev->state = USB_STATE_CONFIGURED;
+    dev->state     = USB_STATE_CONFIGURED;
     dev->actconfig = cp;
 
     /* reset more hc/hcd endpoint state */
@@ -546,7 +541,7 @@ int usb_string(struct usb_device *dev, int index, char *buf, size_t size) {
         if (err < 0) {
             err("error getting string descriptor 0 (error=%d)", err);
             goto errout;
-        } else if (tbuf[0] < 4) {
+        } else if (err < 4 || tbuf[0] < 4) {
             err("string descriptor 0 too short");
             err = -EINVAL;
             goto errout;
@@ -564,8 +559,11 @@ int usb_string(struct usb_device *dev, int index, char *buf, size_t size) {
      */
 
     err = usb_get_string(dev, dev->string_langid, index, tbuf, 2);
-    if (err < 2)
+    if (err < 2) {
+        if (err >= 0)
+            err = -EINVAL;
         goto errout;
+    }
     len = tbuf[0];
 
     err = usb_get_string(dev, dev->string_langid, index, tbuf, len);
@@ -573,7 +571,7 @@ int usb_string(struct usb_device *dev, int index, char *buf, size_t size) {
         goto errout;
 
     size--; /* leave room for trailing NULL char in output buffer */
-    for (idx = 0, u = 2; u < err; u += 2) {
+    for (idx = 0, u = 2; u + 1 < err; u += 2) {
         if (idx >= size)
             break;
         if (tbuf[u + 1])      /* high byte */

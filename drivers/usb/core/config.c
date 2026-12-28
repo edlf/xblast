@@ -169,8 +169,10 @@ static int usb_parse_interface(struct usb_interface *interface, unsigned char *b
         header = (struct usb_descriptor_header *)buffer;
         if ((size >= sizeof(struct usb_descriptor_header)) &&
             ((header->bDescriptorType == USB_DT_CONFIG) ||
-             (header->bDescriptorType == USB_DT_DEVICE)))
+             (header->bDescriptorType == USB_DT_DEVICE))) {
+            ifp->desc.bNumEndpoints = 0; /* None were read */
             return parsed;
+        }
 
         if (ifp->desc.bNumEndpoints > USB_MAXENDPOINTS) {
             usbprintk("too many endpoints\n");
@@ -217,12 +219,16 @@ static int usb_parse_interface(struct usb_interface *interface, unsigned char *b
     return parsed;
 }
 
-int usb_parse_configuration(struct usb_host_config *config, unsigned char *buffer) {
-    int                           i, retval, size;
+/* The size is the one of the buffer. The total length in it could be another one than when it was allocated. */
+static int usb_parse_configuration(struct usb_host_config *config, unsigned char *buffer, int size) {
+    int                           i, retval;
     struct usb_descriptor_header *header;
 
+    if (size < USB_DT_CONFIG_SIZE) {
+        usbprintk("config descriptor too short\n");
+        return -1;
+    }
     memcpy(&config->desc, buffer, USB_DT_CONFIG_SIZE);
-    size = config->desc.wTotalLength;
 
     if (config->desc.bLength < USB_DT_CONFIG_SIZE || config->desc.bLength > size) {
         usbprintk("invalid config descriptor length of %d\n", config->desc.bLength);
@@ -290,8 +296,7 @@ int usb_parse_configuration(struct usb_host_config *config, unsigned char *buffe
     return size;
 }
 
-// hub-only!! ... and only exported for reset/reinit path.
-// otherwise used internally on disconnect/destroy path
+// used when the device is freed
 void usb_destroy_configuration(struct usb_device *dev) {
     int c, i, j;
 
@@ -329,8 +334,7 @@ void usb_destroy_configuration(struct usb_device *dev) {
 }
 
 
-// hub-only!! ... and only in reset path, or usb_new_device()
-// (used by real hubs and virtual root hubs)
+// used by usb_new_device()
 int usb_get_configuration(struct usb_device *dev) {
     int                           result;
     unsigned int                  cfgno, length;
@@ -403,7 +407,7 @@ int usb_get_configuration(struct usb_device *dev) {
             goto err;
         }
 
-        result = usb_parse_configuration(&dev->config[cfgno], bigbuffer);
+        result = usb_parse_configuration(&dev->config[cfgno], bigbuffer, length);
         free(bigbuffer);
         if (result > 0)
             usbprintk("descriptor data left\n");

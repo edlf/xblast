@@ -21,8 +21,6 @@ void XRemoteInit(void);
 #define PIC1_MASK_PORT 0x21
 #define PIC1_USB_IRQ   (1 << 1)
 
-#define OHCI_REGISTERS ((void *)0xfed00000)
-
 /*
  * The stack is not reentrant: enumerating a device means waiting for transfers
  * and modifying lists shared with everything else. The USB interrupt must not
@@ -81,7 +79,7 @@ void BootStartUSB(void) {
     const unsigned char mask = usb_enter();
 
     usb_init();
-    usb_hcd_start(&ohci_hc_driver, OHCI_REGISTERS);
+    usb_hcd_start();
 
     XPADInit();
     XRemoteInit();

@@ -106,7 +106,11 @@ static int xremote_probe(struct usb_interface *intf, const struct usb_device_id 
                      xri->irpkt, BUFFER_LENGTH, xremote_irq,
                      xri, 8);
 
-    usb_submit_urb(urb);
+    if (usb_submit_urb(urb) != 0) {
+        usb_free_urb(urb);
+        free(xri);
+        return -EIO;
+    }
     usb_set_intfdata(intf, xri);
 
     usbprintk("DVD Remote connected\n");
@@ -124,7 +128,6 @@ static void xremote_disconnect(struct usb_interface *intf) {
 static struct usb_device_id xremote_id_table[] = {
     {USB_DEVICE(0x040b, 0x6521)}, // Gamester Xbox DVD Movie Playback Kit IR
     {USB_DEVICE(0x045e, 0x0284)}, // Microsoft Xbox DVD Movie Playback Kit IR
-    {USB_DEVICE(0x0000, 0x0000)}, // nothing detected - FAIL
     {}                            /* Terminating entry */
 };
 

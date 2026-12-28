@@ -295,19 +295,11 @@ typedef struct urb_priv {
 #define TD_HASH_FUNC(td_dma) ((td_dma ^ (td_dma >> 6)) % TD_HASH_SIZE)
 
 
-/*
- * This is the full ohci controller description
- *
- * Note how the "proper" USB information is just
- * a subset of what the full implementation needs. (Linus)
- */
+/* I/O memory used to communicate with the HC */
+#define OHCI_REGS ((struct ohci_regs *)0xfed00000)
 
-struct ohci_hcd {
-
-    /*
-     * I/O memory used to communicate with the HC (dma-consistent)
-     */
-    struct ohci_regs *regs;
+/* The state of the controller, usb_hcd has the rest */
+static struct {
 
     /*
      * main memory used to communicate with the HC (dma-consistent).
@@ -315,7 +307,6 @@ struct ohci_hcd {
      * only at the start of the next frame.
      */
     struct ohci_hcca *hcca;
-    uint32_t          hcca_dma;
 
     struct ed        *ed_rm_list; /* to be removed */
 
@@ -335,20 +326,9 @@ struct ohci_hcd {
     int               load[NUM_INTS];
     unsigned int      hc_control; /* copy of hc control reg */
 
-    // there are also chip quirks/bugs in init logic
+} ohci;
 
-    /*
-     * framework state
-     */
-    struct usb_hcd    hcd;
-};
-
-static inline struct ohci_hcd *hcd_to_ohci(struct usb_hcd *hcd) {
-    return (struct ohci_hcd *)((char *)hcd - offsetof(struct ohci_hcd, hcd));
-}
-
-
-#define ohci_dbg(ohci, fmt, args...) \
+#define ohci_dbg(fmt, args...) \
     usbprintk(fmt, ##args)
-#define ohci_err(ohci, fmt, args...) \
+#define ohci_err(fmt, args...) \
     usbprintk(fmt, ##args)

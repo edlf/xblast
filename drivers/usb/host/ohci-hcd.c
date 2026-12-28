@@ -27,13 +27,13 @@
 #define OHCI_CONTROL_INIT \
     (OHCI_CTRL_CBSR & 0x3) | OHCI_CTRL_IE | OHCI_CTRL_PLE
 
-static const char hcd_name[] = "ohci-hcd";
-
 #include "ohci.h"
 
-static inline void disable(struct ohci_hcd *ohci) {
-    ohci->disabled  = 1;
-    ohci->hcd.state = USB_STATE_HALT;
+/* It failed. usb_poll() does the rest. */
+void ohci_disable(void) {
+    ohci.disabled = 1;
+    if (usb_hcd_is_running())
+        usb_hcd.state = USB_HCD_DEAD;
 }
 
 // Used by the next ones
@@ -47,19 +47,16 @@ static inline void disable(struct ohci_hcd *ohci) {
 /*
  * queue up an urb for anything except the root hub
  */
-static int ohci_urb_enqueue(
-    struct usb_hcd *hcd,
-    struct urb     *urb) {
-    struct ohci_hcd *ohci = hcd_to_ohci(hcd);
-    struct ed       *ed;
-    urb_priv_t      *urb_priv;
-    unsigned int     pipe = urb->pipe;
-    int              i, size = 0;
-    int              retval = 0;
+int ohci_urb_enqueue(struct urb *urb) {
+    struct ed   *ed;
+    urb_priv_t  *urb_priv;
+    unsigned int pipe = urb->pipe;
+    int          i, size = 0;
+    int          retval = 0;
 
 
     /* every endpoint has a ed, locate and maybe (re)initialize it */
-    if (!(ed = ed_get(ohci, urb->dev, pipe, urb->interval)))
+    if (!(ed = ed_get(urb->dev, pipe, urb->interval)))
         return -ENOMEM;
 
     /* for the private part of the URB we need the number of TDs (size) */
@@ -98,23 +95,23 @@ static int ohci_urb_enqueue(
 
     /* allocate the TDs (deferring hash chain updates) */
     for (i = 0; i < size; i++) {
-        urb_priv->td[i] = td_alloc(ohci);
+        urb_priv->td[i] = td_alloc();
         if (!urb_priv->td[i]) {
             urb_priv->length = i;
-            urb_free_priv(ohci, urb_priv);
+            urb_free_priv(urb_priv);
             return -ENOMEM;
         }
     }
 
     /* don't submit to a dead HC */
-    if (ohci->disabled) {
+    if (ohci.disabled) {
         retval = -ENODEV;
         goto fail;
     }
 
     /* schedule the ed if needed */
     if (ed->state == ED_IDLE) {
-        retval = ed_schedule(ohci, ed);
+        retval = ed_schedule(ed);
         if (retval < 0)
             goto fail;
     }
@@ -124,11 +121,11 @@ static int ohci_urb_enqueue(
      * and update count of queued periodic urbs
      */
     urb->hcpriv = urb_priv;
-    td_submit_urb(ohci, urb);
+    td_submit_urb(urb);
 
 fail:
     if (retval)
-        urb_free_priv(ohci, urb_priv);
+        urb_free_priv(urb_priv);
     return retval;
 }
 
@@ -138,22 +135,19 @@ fail:
  * asynchronously, and we might be dealing with an urb that's
  * partially transferred, or an ED with other urbs being unlinked.
  */
-static int ohci_urb_dequeue(struct usb_hcd *hcd, struct urb *urb) {
-    struct ohci_hcd *ohci = hcd_to_ohci(hcd);
-
-
-    if (!ohci->disabled) {
+void ohci_urb_dequeue(struct urb *urb) {
+    if (!ohci.disabled) {
         urb_priv_t *urb_priv;
 
         /* Unless an IRQ completed the unlink while it was being
          * handed to us, flag it for unlink and giveback, and force
-         * some upcoming INTR_SF to call finish_unlinks()
+         * some upcoming INTR_SF to call ohci_finish_unlinks()
          */
         urb_priv = urb->hcpriv;
         if (urb_priv) {
             urb_priv->state = URB_DEL;
             if (urb_priv->ed->state == ED_OPER)
-                start_urb_unlink(ohci, urb_priv->ed);
+                start_urb_unlink(urb_priv->ed);
         }
     } else {
         /*
@@ -161,10 +155,9 @@ static int ohci_urb_dequeue(struct usb_hcd *hcd, struct urb *urb) {
          * any more ... just clean up every urb's memory.
          */
         if (urb->hcpriv) {
-            finish_urb(ohci, urb);
+            finish_urb(urb);
         }
     }
-    return 0;
 }
 
 
@@ -172,11 +165,10 @@ static int ohci_urb_dequeue(struct usb_hcd *hcd, struct urb *urb) {
  * including ED memory, dummy TD, and bulk/intr data toggle
  */
 
-static void
-ohci_endpoint_disable(struct usb_hcd *hcd, struct hcd_dev *dev, int ep) {
-    struct ohci_hcd *ohci  = hcd_to_ohci(hcd);
-    int              epnum = ep & USB_ENDPOINT_NUMBER_MASK;
-    struct ed       *ed;
+void ohci_endpoint_disable(struct usb_device *dev, int ep) {
+    int        epnum  = ep & USB_ENDPOINT_NUMBER_MASK;
+    int        waited = 0;
+    struct ed *ed;
 
     /* ASSERT:  any requests/urbs are being unlinked */
     /* ASSERT:  nobody can be submitting urbs for this any more */
@@ -188,21 +180,27 @@ ohci_endpoint_disable(struct usb_hcd *hcd, struct hcd_dev *dev, int ep) {
 rescan:
     ed = dev->ep[epnum];
     if (!ed)
-        goto done;
+        return;
 
-    if (!HCD_IS_RUNNING(ohci->hcd.state) || ohci->disabled) {
+    if (!usb_hcd_is_running() || ohci.disabled) {
         ed->state = ED_IDLE;
         /* ohci_urb_dequeue() freed the TDs without taking them off this list */
         INIT_LIST_HEAD(&ed->td_list);
     }
     switch (ed->state) {
     case ED_UNLINK: /* wait for hw to finish? */
+        if (++waited == USB_HCD_UNLINK_TIMEOUT)
+            ohci_disable();
         usb_wait(1, NULL);
         goto rescan;
     case ED_IDLE: /* fully unlinked */
         if (list_empty(&ed->td_list)) {
-            td_free(ohci, ed->dummy);
-            ed_free(ohci, ed);
+            /* It may have left the schedule just now. The controller can go on
+             * from there until the next frame. */
+            if (!ohci.disabled)
+                usb_wait(2, NULL);
+            td_free(ed->dummy);
+            ed_free(ed);
             break;
         }
         /* else FALL THROUGH */
@@ -210,15 +208,13 @@ rescan:
         /* caller was supposed to have unlinked any requests;
          * that's not our job.  can't recover; must leak ed.
          */
-        ohci_err(ohci, "ed %p (#%d) state %d%s\n",
+        ohci_err("ed %p (#%d) state %d%s\n",
                  ed, epnum, ed->state,
                  list_empty(&ed->td_list) ? "" : "(has tds)");
-        td_free(ohci, ed->dummy);
+        td_free(ed->dummy);
         break;
     }
     dev->ep[epnum] = 0;
-done:
-    return;
 }
 
 /*-------------------------------------------------------------------------*
@@ -227,44 +223,43 @@ done:
 
 /* reset the HC and BUS */
 
-static int hc_reset(struct ohci_hcd *ohci) {
+static int hc_reset(void) {
     unsigned int temp;
     unsigned int ints;
     unsigned int control;
 
     /* Disable HC interrupts */
-    writel(OHCI_INTR_MIE, &ohci->regs->intrdisable);
+    writel(OHCI_INTR_MIE, &OHCI_REGS->intrdisable);
     // acknowledge all pending interrupts
-    ints = readl(&ohci->regs->intrstatus);
-    writel(ints, &ohci->regs->intrstatus);
+    ints = readl(&OHCI_REGS->intrstatus);
+    writel(ints, &OHCI_REGS->intrstatus);
 
-    if (readl(&ohci->regs->control) & OHCI_CTRL_IR) {
+    if (readl(&OHCI_REGS->control) & OHCI_CTRL_IR) {
         // takeover without negotiation - there is noone to negotiate with
-        control = readl(&ohci->regs->control) & ~OHCI_CTRL_IR;
-        writel(control, &ohci->regs->control);
+        control = readl(&OHCI_REGS->control) & ~OHCI_CTRL_IR;
+        writel(control, &OHCI_REGS->control);
     }
 
-    ohci_dbg(ohci, "USB HC reset_hc %s: ctrl = 0x%x ;\n",
-             hcd_to_bus(&ohci->hcd)->bus_name,
-             readl(&ohci->regs->control));
+    ohci_dbg("USB HC reset_hc: ctrl = 0x%x ;\n",
+             readl(&OHCI_REGS->control));
 
     /* Reset USB (needed by some controllers); RemoteWakeupConnected
      * saved if boot firmware (BIOS/SMM/...) told us it's connected
      */
-    ohci->hc_control = readl(&ohci->regs->control);
-    ohci->hc_control &= OHCI_CTRL_RWC; /* hcfs 0 = RESET */
-    writel(ohci->hc_control, &ohci->regs->control);
+    ohci.hc_control = readl(&OHCI_REGS->control);
+    ohci.hc_control &= OHCI_CTRL_RWC; /* hcfs 0 = RESET */
+    writel(ohci.hc_control, &OHCI_REGS->control);
     // flush those writes
-    (void)readl(&ohci->regs->control);
+    (void)readl(&OHCI_REGS->control);
     wait_ms_blocking(50);
 
     /* HC Reset requires max 10 us delay. It must be OPERATIONAL within 2 ms
      * after that, so don't wait for longer than needed. */
-    writel(OHCI_HCR, &ohci->regs->cmdstatus);
+    writel(OHCI_HCR, &OHCI_REGS->cmdstatus);
     temp = 1000; /* ... allow extra time */
-    while ((readl(&ohci->regs->cmdstatus) & OHCI_HCR) != 0) {
+    while ((readl(&OHCI_REGS->cmdstatus) & OHCI_HCR) != 0) {
         if (--temp == 0) {
-            ohci_err(ohci, "USB HC reset timed out!\n");
+            ohci_err("USB HC reset timed out!\n");
             return -1;
         }
         wait_us_blocking(1);
@@ -277,9 +272,9 @@ static int hc_reset(struct ohci_hcd *ohci) {
      * (SiS, OPTi ...), so reset again instead.  SiS doesn't need
      * this if we write fmInterval after we're OPERATIONAL.
      */
-    writel(ohci->hc_control, &ohci->regs->control);
+    writel(ohci.hc_control, &OHCI_REGS->control);
     // flush those writes
-    (void)readl(&ohci->regs->control);
+    (void)readl(&OHCI_REGS->control);
 
     return 0;
 }
@@ -292,81 +287,81 @@ static int hc_reset(struct ohci_hcd *ohci) {
  * enable interrupts
  * connect the virtual root hub
  */
-static int hc_start(struct ohci_hcd *ohci) {
+static int hc_start(void) {
     unsigned int       mask, tmp;
     struct usb_device *udev;
-    struct usb_bus    *bus;
 
-    ohci->disabled = 1;
+    ohci.disabled = 1;
 
     /* Tell the controller where the control and bulk lists are
      * The lists are empty now. */
-    writel(0, &ohci->regs->ed_controlhead);
-    writel(0, &ohci->regs->ed_bulkhead);
+    writel(0, &OHCI_REGS->ed_controlhead);
+    writel(0, &OHCI_REGS->ed_bulkhead);
 
     /* a reset clears this */
-    writel((unsigned int)ohci->hcca_dma, &ohci->regs->hcca);
+    writel(dma_address(ohci.hcca), &OHCI_REGS->hcca);
 
     /* force default fmInterval (we won't adjust it); init thresholds
      * for last FS and LS packets, reserve 90% for periodic.
      */
-    writel((((6 * (FI - 210)) / 7) << 16) | FI, &ohci->regs->fminterval);
-    writel(((9 * FI) / 10) & 0x3fff, &ohci->regs->periodicstart);
-    writel(LSTHRESH, &ohci->regs->lsthresh);
+    writel((((6 * (FI - 210)) / 7) << 16) | FI, &OHCI_REGS->fminterval);
+    writel(((9 * FI) / 10) & 0x3fff, &OHCI_REGS->periodicstart);
+    writel(LSTHRESH, &OHCI_REGS->lsthresh);
 
     /* some OHCI implementations are finicky about how they init.
      * bogus values here mean not even enumeration could work.
      */
-    if ((readl(&ohci->regs->fminterval) & 0x3fff0000) == 0 || !readl(&ohci->regs->periodicstart)) {
-        ohci_err(ohci, "init err\n");
+    if ((readl(&OHCI_REGS->fminterval) & 0x3fff0000) == 0 || !readl(&OHCI_REGS->periodicstart)) {
+        ohci_err("init err\n");
         return -EOVERFLOW;
     }
 
     /* start controller operations */
-    ohci->hc_control &= OHCI_CTRL_RWC;
-    ohci->hc_control |= OHCI_CONTROL_INIT | OHCI_USB_OPER;
-    ohci->disabled = 0;
-    writel(ohci->hc_control, &ohci->regs->control);
+    ohci.hc_control &= OHCI_CTRL_RWC;
+    ohci.hc_control |= OHCI_CONTROL_INIT | OHCI_USB_OPER;
+    ohci.disabled = 0;
+    writel(ohci.hc_control, &OHCI_REGS->control);
 
     /* Choose the interrupts we care about now, others later on demand */
     mask = OHCI_INTR_MIE | OHCI_INTR_UE | OHCI_INTR_WDH;
-    writel(mask, &ohci->regs->intrstatus);
-    writel(mask, &ohci->regs->intrenable);
+    writel(mask, &OHCI_REGS->intrstatus);
+    writel(mask, &OHCI_REGS->intrenable);
 
     /* handle root hub init quirks ... */
-    tmp = roothub_a(ohci);
+    tmp = roothub_a();
     tmp &= ~(RH_A_PSM | RH_A_OCPM);
     /* hub power always on */
     tmp |= RH_A_NPS;
-    writel(tmp, &ohci->regs->roothub.a);
-    writel(RH_HS_LPSC, &ohci->regs->roothub.status);
-    writel(0, &ohci->regs->roothub.b);
+    writel(tmp, &OHCI_REGS->roothub.a);
+    writel(RH_HS_LPSC, &OHCI_REGS->roothub.status);
+    writel(0, &OHCI_REGS->roothub.b);
     // flush those writes
-    (void)readl(&ohci->regs->control);
+    (void)readl(&OHCI_REGS->control);
 
     // POTPGT delay is bits 24-31, in 2 ms units.
-    wait_ms_blocking((roothub_a(ohci) >> 23) & 0x1fe);
+    wait_ms_blocking((roothub_a() >> 23) & 0x1fe);
 
     /* connect the virtual root hub */
-    bus           = hcd_to_bus(&ohci->hcd);
-    bus->root_hub = udev = usb_alloc_dev(NULL, bus);
-    ohci->hcd.state      = USB_STATE_READY;
+    usb_hcd.root_hub = udev = usb_alloc_dev(NULL);
+    usb_hcd.state           = USB_HCD_RUNNING;
     if (!udev) {
-        disable(ohci);
-        ohci->hc_control &= ~OHCI_CTRL_HCFS;
-        writel(ohci->hc_control, &ohci->regs->control);
-        ohci_err(ohci, "out of mem");
+        ohci_disable();
+        ohci.hc_control &= ~OHCI_CTRL_HCFS;
+        writel(ohci.hc_control, &OHCI_REGS->control);
+        ohci_err("out of mem");
         return -ENOMEM;
     }
 
     usb_connect(udev);
     udev->speed = USB_SPEED_FULL;
-    if (usb_register_root_hub(udev) != 0) {
+    udev->state = USB_STATE_DEFAULT;
+    if (usb_new_device(udev) != 0) {
+        ohci_err("can't register the root hub\n");
         usb_put_dev(udev);
-        bus->root_hub = NULL;
-        disable(ohci);
-        ohci->hc_control &= ~OHCI_CTRL_HCFS;
-        writel(ohci->hc_control, &ohci->regs->control);
+        usb_hcd.root_hub = NULL;
+        ohci_disable();
+        ohci.hc_control &= ~OHCI_CTRL_HCFS;
+        writel(ohci.hc_control, &OHCI_REGS->control);
         return -ENODEV;
     }
     return 0;
@@ -375,144 +370,102 @@ static int hc_start(struct ohci_hcd *ohci) {
 
 /* an interrupt happens */
 
-static void ohci_irq(struct usb_hcd *hcd) {
-    struct ohci_hcd  *ohci = hcd_to_ohci(hcd);
-    struct ohci_regs *regs = ohci->regs;
-    int               ints;
+void ohci_irq(void) {
+    int ints;
 
     /* we can eliminate a (slow) readl() if _only_ WDH caused this irq */
-    if ((ohci->hcca->done_head != 0) && !(ohci->hcca->done_head & 0x01)) {
+    if ((ohci.hcca->done_head != 0) && !(ohci.hcca->done_head & 0x01)) {
         ints = OHCI_INTR_WDH;
 
         /* the controller doesn't answer */
-    } else if ((ints = readl(&regs->intrstatus)) == ~(unsigned int)0) {
-        disable(ohci);
-        ohci_dbg(ohci, "device removed!\n");
+    } else if ((ints = readl(&OHCI_REGS->intrstatus)) == ~(unsigned int)0) {
+        ohci_disable();
+        ohci_dbg("device removed!\n");
         return;
 
         /* interrupt for some other device? */
-    } else if ((ints &= readl(&regs->intrenable)) == 0) {
+    } else if ((ints &= readl(&OHCI_REGS->intrenable)) == 0) {
         return;
     }
 
     if (ints & OHCI_INTR_UE) {
-        disable(ohci);
-        ohci_err(ohci, "OHCI Unrecoverable Error, disabled\n");
-        ohci_dump(ohci, 1);
-        hc_reset(ohci);
+        ohci_disable();
+        ohci_err("OHCI Unrecoverable Error, disabled\n");
+        ohci_dump(1);
+        hc_reset();
     }
 
     if (ints & OHCI_INTR_WDH) {
-        writel(OHCI_INTR_WDH, &regs->intrdisable);
-        dl_done_list(ohci, dl_reverse_done_list(ohci));
-        writel(OHCI_INTR_WDH, &regs->intrenable);
+        writel(OHCI_INTR_WDH, &OHCI_REGS->intrdisable);
+        dl_done_list(dl_reverse_done_list());
+        writel(OHCI_INTR_WDH, &OHCI_REGS->intrenable);
     }
 
     /* handle any pending URB/ED unlinks, leaving INTR_SF enabled
      * when there's still unlinking to be done (next frame).
      */
-    if (ohci->ed_rm_list)
-        finish_unlinks(ohci, ohci->hcca->frame_no);
-    if ((ints & OHCI_INTR_SF) != 0 && !ohci->ed_rm_list)
-        writel(OHCI_INTR_SF, &regs->intrdisable);
+    if (ohci.ed_rm_list)
+        ohci_finish_unlinks();
+    if ((ints & OHCI_INTR_SF) != 0 && !ohci.ed_rm_list)
+        writel(OHCI_INTR_SF, &OHCI_REGS->intrdisable);
 
-    writel(ints, &regs->intrstatus);
-    writel(OHCI_INTR_MIE, &regs->intrenable);
+    writel(ints, &OHCI_REGS->intrstatus);
+    writel(OHCI_INTR_MIE, &OHCI_REGS->intrenable);
     // flush those writes
-    (void)readl(&ohci->regs->control);
+    (void)readl(&OHCI_REGS->control);
 }
 
 
-static void ohci_stop(struct usb_hcd *hcd) {
-    struct ohci_hcd  *ohci = hcd_to_ohci(hcd);
-    struct ohci_regs *regs = ohci->regs;
-    int               ints;
+void ohci_stop(void) {
+    int ints;
 
-    ohci_dbg(ohci, "stop %s controller%s\n",
-             hcfs2string(ohci->hc_control & OHCI_CTRL_HCFS),
-             ohci->disabled ? " (disabled)" : "");
-    ohci_dump(ohci, 1);
+    ohci_dbg("stop %s controller%s\n",
+             hcfs2string(ohci.hc_control & OHCI_CTRL_HCFS),
+             ohci.disabled ? " (disabled)" : "");
+    ohci_dump(1);
 
-    if (!ohci->disabled)
-        hc_reset(ohci);
+    if (!ohci.disabled)
+        hc_reset();
 
     // Disable all interrupts
-    writel(OHCI_INTR_MIE, &regs->intrdisable);
+    writel(OHCI_INTR_MIE, &OHCI_REGS->intrdisable);
     // acknowledge all pending interrupts
-    ints = readl(&regs->intrstatus);
-    writel(ints, &regs->intrstatus);
+    ints = readl(&OHCI_REGS->intrstatus);
+    writel(ints, &OHCI_REGS->intrstatus);
     // flush register writes
-    (void)readl(&ohci->regs->control);
+    (void)readl(&OHCI_REGS->control);
 
-    if (ohci->hcca) {
-        free(ohci->hcca);
-        ohci->hcca     = NULL;
-        ohci->hcca_dma = 0;
+    if (ohci.hcca) {
+        free(ohci.hcca);
+        ohci.hcca = NULL;
     }
 }
 
 
-static int ohci_start(struct usb_hcd *hcd) {
-    struct ohci_hcd *ohci = hcd_to_ohci(hcd);
-
-    ohci->regs            = hcd->regs; /* ohci_stop() needs it */
+int ohci_start(void) {
+    memset(&ohci, 0, sizeof(ohci));
 
     /* It has to be aligned to 256 bytes, malloc() does that */
-    ohci->hcca            = malloc(sizeof *ohci->hcca);
-    if (!ohci->hcca) {
+    ohci.hcca = malloc(sizeof *ohci.hcca);
+    if (!ohci.hcca) {
         return -ENOMEM;
     }
 
-    memset(ohci->hcca, 0, sizeof(struct ohci_hcca));
-    ohci->hcca_dma = dma_address(ohci->hcca);
+    memset(ohci.hcca, 0, sizeof(struct ohci_hcca));
 
-    if (hc_reset(ohci) < 0) {
-        ohci_stop(hcd);
+    if (hc_reset() < 0) {
+        ohci_stop();
         return -ENODEV;
     }
 
-    if (hc_start(ohci) < 0) {
-        ohci_err(ohci, "can't start\n");
-        ohci_stop(hcd);
+    if (hc_start() < 0) {
+        ohci_err("can't start\n");
+        ohci_stop();
         return -EBUSY;
     }
 
 #ifdef DEBUG
-    ohci_dump(ohci, 1);
+    ohci_dump(1);
 #endif
     return 0;
 }
-
-const struct hc_driver ohci_hc_driver = {
-    .description      = hcd_name,
-
-    /*
-     * generic hardware linkage
-     */
-    .irq              = ohci_irq,
-
-    /*
-     * basic lifecycle operations
-     */
-    .start            = ohci_start,
-    .stop             = ohci_stop,
-
-    /*
-     * memory lifecycle (except per-request)
-     */
-    .hcd_alloc        = ohci_hcd_alloc,
-    .hcd_free         = ohci_hcd_free,
-
-    /*
-     * managing i/o requests and associated device resources
-     */
-    .urb_enqueue      = ohci_urb_enqueue,
-    .urb_dequeue      = ohci_urb_dequeue,
-    .endpoint_disable = ohci_endpoint_disable,
-
-    /*
-     * root hub support
-     */
-    .hub_status_data  = ohci_hub_status_data,
-    .hub_control      = ohci_hub_control,
-};
