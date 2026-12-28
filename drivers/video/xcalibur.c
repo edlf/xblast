@@ -1,11 +1,9 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
 /*
  * linux/drivers/video/xbox/xcalibur.c - Xbox driver for Xcalibur encoder
  *
  * Maintainer: David Pye (dmp) <dmp@davidmpye.dyndns.org>
- *
- * This file is subject to the terms and conditions of the GNU General Public
- * License.  See the file COPYING in the main directory of this archive
- * for more details.
  *
  * Known bugs and issues:
  * Overscanned composite and svideo, 480p and 720p component only.

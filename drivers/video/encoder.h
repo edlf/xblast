@@ -1,13 +1,11 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
 /*
  * linux/drivers/video/riva/encoder.h - Xbox driver for encoder chip
  *
  * Maintainer: Oliver Schwartz <Oliver.Schwartz@gmx.de>
  *
  * Contributors:
- *
- * This file is subject to the terms and conditions of the GNU General Public
- * License.  See the file COPYING in the main directory of this archive
- * for more details.
  *
  * Known bugs and issues:
  *

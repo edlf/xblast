@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-1.0-or-later
+
 /*
  * OHCI HCD (Host Controller Driver) for USB.
  *
@@ -14,8 +16,6 @@
  * interfaces (though some non-x86 Intel chips use it).  It supports
  * smarter hardware than UHCI.  A download link for the spec available
  * through the http://www.usb.org website.
- *
- * This file is licenced under the GPL.
  */
 
 

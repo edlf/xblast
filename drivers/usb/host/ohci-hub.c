@@ -1,10 +1,10 @@
+// SPDX-License-Identifier: GPL-1.0-or-later
+
 /*
  * OHCI HCD (Host Controller Driver) for USB.
  *
  * (C) Copyright 1999 Roman Weissgaerber <weissg@vienna.at>
  * (C) Copyright 2000-2002 David Brownell <dbrownell@users.sourceforge.net>
- *
- * This file is licenced under GPL
  */
 
 
