@@ -120,7 +120,7 @@ Notable feature available on both versions are:
 * Save the BIOS in LPC/TSOP flash to `E:\XBlast\bios` (limited to current bank on non XBlast mod)
 * Save the EEPROM to `E:\XBlast\eeproms`, restore it from a file anywhere on C:, E:, F: or G:
 * Run a script, or save it to flash, from a file anywhere on C:, E:, F: or G:
-* These files can also be on Xbox memory units and USB drives (usb0:, usb1:...). They have to be formatted as FATX, without a partition table
+* These files can also be on Xbox memory units and USB drives (usb0:, usb1:...). Drives can be formatted as FAT32, FAT16 or FAT12, or as FATX without a partition table
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
 
 Notable features only available in BIOS version

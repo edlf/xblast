@@ -11,7 +11,7 @@ TESTS := tests fakes fakeFlash testCrypto testEeprom testFatx testFiles testFlas
 
 # The code to test
 FIRMWARE := \
-	BootFATX BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf cromString string sortHelpers strtol \
+	BootFAT BootFATX BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf cromString string sortHelpers strtol \
 	FlashDriver FlashHelpers FlashLowLevel FlashUi HardwareIdentifier xblastScriptEngine \
 	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
 	TextMenu DumpFile FileBrowser usbstorage \

@@ -30,6 +30,7 @@ INCLUDE = \
 	-I$(TOPDIR)/drivers/ide \
 	-I$(TOPDIR)/drivers/video \
 	-I$(TOPDIR)/fs/cdrom \
+	-I$(TOPDIR)/fs/fat \
 	-I$(TOPDIR)/fs/fatx \
 	-I$(TOPDIR)/lib/cromwell/font \
 	-I$(TOPDIR)/lib/crypt \
@@ -166,6 +167,7 @@ OBJECTS-CROM += $(TOPDIR)/obj/BootEEPROM.o
 OBJECTS-CROM += $(TOPDIR)/obj/BootLPCMod.o
 OBJECTS-CROM += $(TOPDIR)/obj/BootLCD.o
 OBJECTS-CROM += $(TOPDIR)/obj/LCDRingBuffer.o
+OBJECTS-CROM += $(TOPDIR)/obj/BootFAT.o
 OBJECTS-CROM += $(TOPDIR)/obj/BootFATX.o
 OBJECTS-CROM += $(TOPDIR)/obj/ProgressBar.o
 OBJECTS-CROM += $(TOPDIR)/obj/ConfirmDialog.o

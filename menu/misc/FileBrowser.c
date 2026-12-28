@@ -8,6 +8,7 @@
  ***************************************************************************/
 
 #include "FileBrowser.h"
+#include "BootFAT.h"
 #include "BootFATX.h"
 #include "Gentoox.h"
 #include "LEDMenuActions.h"
@@ -27,9 +28,10 @@
 
 #define MAX_ENTRIES 4096
 
-// Partition or disc, and folder currently shown. Only one can be browsed at a time.
+// Partition, volume or disc, and folder currently shown. Only one can be browsed at a time.
 static const FileBrowserType *browsedType;
 static FATXPartition         *browsedPartition;
+static FATVolume             *browsedVolume;
 static ISODisc               *browsedDisc;
 static char                   browsedPath[256];
 
@@ -118,6 +120,8 @@ static void openFile(void *data) {
 
     if (browsedDisc != NULL) {
         loaded = ISOReadFile(browsedDisc, file, buffer);
+    } else if (browsedVolume != NULL) {
+        loaded = FATReadFile(browsedVolume, file, buffer);
     } else {
         FATXFILEINFO fileinfo;
         memset(&fileinfo, 0, sizeof(fileinfo));
@@ -156,6 +160,8 @@ static void browseFolder(const DirEntry *folder) {
 
     if (browsedDisc != NULL) {
         count = ISOReadDir(browsedDisc, folder, entries, MAX_ENTRIES);
+    } else if (browsedVolume != NULL) {
+        count = FATReadDir(browsedVolume, folder, entries, MAX_ENTRIES);
     } else {
         count = FATXReadDir(browsedPartition, folder->start, entries, MAX_ENTRIES);
     }
@@ -235,6 +241,36 @@ static void openDrive(void *letter) {
     browsedPartition = NULL;
 }
 
+static void browseFATDrive(const unsigned int drive, const USB_STORAGE_INFO *info) {
+    browsedVolume = malloc(sizeof(FATVolume));
+    if (browsedVolume == NULL) {
+        showMessage("Not enough memory.");
+        return;
+    }
+
+    if (FATOpenUSBDrive(drive, info, browsedVolume)) {
+        browseFolder(&browsedVolume->root);
+    } else {
+        showMessage("No readable FAT32, FAT16, FAT12 or FATX file system.\n           exFAT and NTFS aren't supported.");
+    }
+
+    free(browsedVolume);
+    browsedVolume = NULL;
+}
+
+static const char *getUSBErrorText(const int error) {
+    switch (error) {
+    case -ENODEV:
+        return "This drive isn't connected anymore.";
+    case -ENOMEDIUM:
+        return "There is no card in this drive.";
+    case -EOPNOTSUPP:
+        return "This kind of drive isn't supported.";
+    default:
+        return "Unable to read this drive.";
+    }
+}
+
 static void openUSBDrive(void *data) {
     const unsigned int drive = *(const int *)data;
     const DirEntry     root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
@@ -247,20 +283,19 @@ static void openUSBDrive(void *data) {
 
     result = UsbStorageOpen(drive, &info);
     if (result != 0) {
-        showMessage(result == -ENODEV      ? "This drive isn't connected anymore." :
-                    result == -ENOMEDIUM   ? "There is no card in this drive." :
-                    result == -EOPNOTSUPP ? "This kind of drive isn't supported." :
-                                            "Unable to read this drive.");
-        return;
-    }
-
-    browsedPartition = FATXOpenUSBDrive(drive, &info);
-    if (browsedPartition == NULL) {
-        showMessage("This drive isn't formatted as FATX, or it can't be read.");
+        showMessage(getUSBErrorText(result));
         return;
     }
 
     sprintf(browsedPath, "usb%u:\\", drive);
+
+    // Memory units always use FATX, other drives can too.
+    browsedPartition = FATXOpenUSBDrive(drive, &info);
+    if (browsedPartition == NULL) {
+        browseFATDrive(drive, &info);
+        return;
+    }
+
     browseFolder(&root);
 
     CloseFATXPartition(browsedPartition);
