@@ -160,6 +160,15 @@ reload_cs:
 	clts
 	fninit
 
+	// SSE SETUP
+	// The compiler uses it, and it is off after a reset. Only the Xbox kernel turns it on, so the XBE works without this.
+	mov	%cr4, %eax
+	orl	$0x600, %eax		// OSFXSR + OSXMMEXCPT
+	mov	%eax, %cr4
+	pushl	$0x1f80			// Default value, all exceptions masked
+	ldmxcsr	(%esp)
+	popl	%eax
+
 	xor	%eax, %eax
 	xor	%edx, %edx
 	xor	%ecx, %ecx
@@ -252,9 +261,6 @@ reload_cs:
 
 
 
-//	movl	$0x600, %eax
-//	mov	%eax, %cr4
-
 	mov	%eax, %eax       // Flush the TLB    and resets it
 	mov	%eax, %cr3
  	wbinvd
@@ -270,7 +276,8 @@ reload_cs:
 //	movl	%eax, %cr0
 //	wbinvd
 
-	jmp BootResetAction
+	// Never returns. It is a call because the compiler expects the stack to be aligned to 16 bytes before one.
+	call	BootResetAction
 
 ///////////////////////////////////////////
 //
@@ -278,12 +285,26 @@ reload_cs:
 //
 
 
+		// The C code can use the FPU and SSE, and so can the code that was interrupted.
+		// ebx is restored by popa. The stack is aligned to 16 bytes, as fxsave and the compiler need.
+	.macro callSavingFpu handler
+	mov	%esp, %ebx
+	sub	$512, %esp
+	andl	$0xfffffff0, %esp
+	fxsave	(%esp)
+	fninit
+	call	\handler
+	fxrstor	(%esp)
+	mov	%ebx, %esp
+	.endm
+
+
 		.global	IntHandlerTimer0
 IntHandlerTimer0:
 	cli
 	pusha
 	pushf
-	call	IntHandlerCTimer0
+	callSavingFpu IntHandlerCTimer0
 	mov	$0x20, %al
 	outb	%al, $0x20
 	popf
@@ -297,7 +318,7 @@ IntHandler1:
 	pusha
 	pushf
 	cli
-	call	IntHandler1C
+	callSavingFpu IntHandler1C
 	mov	$0x21, %al
 	outb	%al, $0x20
 	popf
@@ -311,7 +332,7 @@ IntHandler2:
 	cli
 	pusha
 	pushf
-	call	IntHandler2C
+	callSavingFpu IntHandler2C
 	mov	$0x22, %al
 	outb	%al, $0x20
 	popf
@@ -326,7 +347,7 @@ IntHandler3:
 	cli
 	pusha
 	pushf
-	call	IntHandler3VsyncC
+	callSavingFpu IntHandler3VsyncC
 	mov	$0x23, %al
 	outb	%al, $0x20
 	popf
@@ -340,7 +361,7 @@ IntHandler4:
 	cli
 	pusha
 	pushf
-	call	IntHandler4C
+	callSavingFpu IntHandler4C
 	mov	$0x24, %al
 	outb	%al, $0x20
 	popf
@@ -354,7 +375,7 @@ IntHandler5:
 	cli
 	pusha
 	pushf
-	call	IntHandler5C
+	callSavingFpu IntHandler5C
 	mov	$0x25, %al
 	outb	%al, $0x20
 	popf
@@ -368,7 +389,7 @@ IntHandler6:
 	cli
 	pusha
 	pushf
-	call	IntHandler6C
+	callSavingFpu IntHandler6C
 	mov	$0x26, %al
 	outb	%al, $0x20
 	popf
@@ -383,7 +404,7 @@ IntHandler7:
 	cli
 	pusha
 	pushf
-	call	IntHandler7C
+	callSavingFpu IntHandler7C
 	mov	$0x27, %al
 	outb	%al, $0x20
 	popf
@@ -398,7 +419,7 @@ IntHandler8:
 	cli
 	pusha
 	pushf
-	call	IntHandler8C
+	callSavingFpu IntHandler8C
 		// EOI on master and slave needed
 	mov	$0x60, %al
 	out	%al, $0xa0
@@ -416,7 +437,7 @@ IntHandler9:
 	pusha
 	pushf
 	cli
-	call	IntHandler9C
+	callSavingFpu IntHandler9C
 		// EOI on master and slave needed
 	mov	$0x61, %al
 	out	%al, $0xa0
@@ -433,7 +454,7 @@ IntHandler10:
 	pusha
 	pushf
 	cli
-	call	IntHandler10C
+	callSavingFpu IntHandler10C
 		// EOI on master and slave needed
 	mov	$0x62, %al
 	out	%al, $0xa0
@@ -450,7 +471,7 @@ IntHandlerI2C:
 	pusha
 	pushf
 	cli
-	call	IntHandlerCI2C
+	callSavingFpu IntHandlerCI2C
 
 		// EOI on master and slave needed
 	mov	$0x63, %al
@@ -469,7 +490,7 @@ IntHandlerSmc:
 	pusha
 	pushf
 
-	call	IntHandlerCSmc
+	callSavingFpu IntHandlerCSmc
 
 		// acknowledge EXTSMI# action (from PIC p6)
 
@@ -495,7 +516,7 @@ IntHandler13:
 	pusha
 	pushf
 
-	call	IntHandler13C
+	callSavingFpu IntHandler13C
 		// EOI on master and slave needed
 	mov	$0x65, %al
 	out	%al, $0xa0
@@ -513,7 +534,7 @@ IntHandlerIde:
 	pusha
 	pushf
 
-	call	IntHandlerCIde
+	callSavingFpu IntHandlerCIde
 
 		// EOI on master and slave needed
 	mov	$0x66, %al // was $0x20
@@ -532,7 +553,7 @@ IntHandler15:
 	pusha
 	pushf
 
-	call	IntHandler15C
+	callSavingFpu IntHandler15C
 		// EOI on master and slave needed
 	mov	$0x67, %al
 	out	%al, $0xa0
@@ -551,7 +572,7 @@ IntHandlerUnused:
 	pusha
 	pushf
 
-	call	IntHandlerUnusedC
+	callSavingFpu IntHandlerUnusedC
 	mov	$0x20, %al
 	out	%al, $0x20
 	popf
@@ -566,7 +587,7 @@ IntHandlerUnusedPic2:
 	pusha
 	pushf
 
-	call	IntHandlerUnusedC2
+	callSavingFpu IntHandlerUnusedC2
 	mov $0xffff, %ax
 	mov	$0x8028, %dx
 	outw	%ax, %dx
