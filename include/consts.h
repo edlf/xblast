@@ -7,7 +7,7 @@
  *
  */
 
-  /***************************************************************************
+/***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
  *   it under the terms of the GNU General Public License as published by  *
@@ -29,22 +29,22 @@
 #define BUS_0 0
 #define BUS_1 1
 
-#define DEV_0 0x00
-#define DEV_1 0x01
-#define DEV_2 0x02
-#define DEV_3 0x03
-#define DEV_4 0x04
-#define DEV_5 0x05
-#define DEV_6 0x06
-#define DEV_7 0x07
-#define DEV_8 0x08
-#define DEV_9 0x09
-#define DEV_a 0x0a
-#define DEV_b 0x0b
-#define DEV_c 0x0c
-#define DEV_d 0x0d
-#define DEV_e 0x0e
-#define DEV_f 0x0f
+#define DEV_0  0x00
+#define DEV_1  0x01
+#define DEV_2  0x02
+#define DEV_3  0x03
+#define DEV_4  0x04
+#define DEV_5  0x05
+#define DEV_6  0x06
+#define DEV_7  0x07
+#define DEV_8  0x08
+#define DEV_9  0x09
+#define DEV_a  0x0a
+#define DEV_b  0x0b
+#define DEV_c  0x0c
+#define DEV_d  0x0d
+#define DEV_e  0x0e
+#define DEV_f  0x0f
 #define DEV_10 0x10
 #define DEV_11 0x11
 #define DEV_12 0x12
@@ -70,5 +70,3 @@
 */
 
 #endif // _Consts_H_
-
-

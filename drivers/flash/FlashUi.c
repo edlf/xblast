@@ -242,7 +242,7 @@ static void setBiosJob(const unsigned char *data, unsigned int size, bool askCon
     mustRestart = false;
 
     // Check bios data for obvious issues
-    bool  pass = true;
+    bool pass   = true;
     printk("\n\n\n\n");
     if ((data[0] & 1) == 0) {
         printk("\n               ERROR: This BIOS will not work on a TSOP chip!");

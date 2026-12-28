@@ -21,21 +21,21 @@
 #include "xblast/HardwareIdentifier.h"
 
 // Globals to save value of LPC register
-unsigned char  xF70ELPCRegister;
-unsigned char  x00FFLPCRegister;
+unsigned char    xF70ELPCRegister;
+unsigned char    x00FFLPCRegister;
 
-bool           TSOPRecoveryMode;
+bool             TSOPRecoveryMode;
 
-FlashBank      currentFlashBank; // Bank selected in the flash menu. Not always the active one, see selectFlashBank().
+FlashBank        currentFlashBank; // Bank selected in the flash menu. Not always the active one, see selectFlashBank().
 // Register value that gives back the TSOP bank the console booted from. NoBank as long as we didn't drive the A19 line.
 static FlashBank TSOPBootBank = FlashBank_NoBank;
-unsigned char  A19controlModBoot;
+unsigned char    A19controlModBoot;
 
-_GenPurposeIOs GenPurposeIOs;
+_GenPurposeIOs   GenPurposeIOs;
 
 // Probes CPLD for chip revision and return a single byte ID.
 // SmartXX compliant but need to mask out upper nibble
-unsigned short LPCMod_HW_rev(void) {
+unsigned short   LPCMod_HW_rev(void) {
     unsigned short returnValue = ReadFromIO(SYSCON_REG);
 
     return returnValue;

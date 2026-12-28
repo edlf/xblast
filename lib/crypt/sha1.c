@@ -250,12 +250,12 @@ void SHA1ProcessMessageBlock(SHA1Context *context) {
     for (t = 0; t < 20; t++) {
         temp = SHA1CircularShift(5, A) +
                ((B & C) | ((~B) & D)) + E + W[t] + K[0];
-        E    = D;
-        D    = C;
-        C    = SHA1CircularShift(30, B);
+        E = D;
+        D = C;
+        C = SHA1CircularShift(30, B);
 
-        B    = A;
-        A    = temp;
+        B = A;
+        A = temp;
     }
 
     for (t = 20; t < 40; t++) {
@@ -270,11 +270,11 @@ void SHA1ProcessMessageBlock(SHA1Context *context) {
     for (t = 40; t < 60; t++) {
         temp = SHA1CircularShift(5, A) +
                ((B & C) | (B & D) | (C & D)) + E + W[t] + K[2];
-        E    = D;
-        D    = C;
-        C    = SHA1CircularShift(30, B);
-        B    = A;
-        A    = temp;
+        E = D;
+        D = C;
+        C = SHA1CircularShift(30, B);
+        B = A;
+        A = temp;
     }
 
     for (t = 60; t < 80; t++) {

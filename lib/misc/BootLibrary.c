@@ -15,7 +15,7 @@
 #include "stdlib.h"
 #include "string.h"
 
-inline void BootPciInterruptEnable() { __asm__ __volatile__("sti"); }
+inline void                BootPciInterruptEnable() { __asm__ __volatile__("sti"); }
 
 // Interrupt handlers allocate memory too. Don't enable interrupts for a caller
 // that had them disabled.
@@ -33,7 +33,7 @@ static inline void restoreInterrupts(unsigned int flags) {
 #define MEMORY_BLOCK_MAGIC   0x1234567
 
 
-int         tolower(int ch) {
+int tolower(int ch) {
     if ((unsigned int)(ch - 'A') < 26u)
         ch += 'a' - 'A';
     return ch;
@@ -44,7 +44,7 @@ int         tolower(int ch) {
 
 unsigned int MemoryManagerStartAddress = 0;
 
-void MemoryManagementInitialization(void *pvStartAddress, unsigned int dwTotalMemoryAllocLength) {
+void         MemoryManagementInitialization(void *pvStartAddress, unsigned int dwTotalMemoryAllocLength) {
     unsigned char *mem        = pvStartAddress;
 
     MemoryManagerStartAddress = (unsigned int)pvStartAddress;

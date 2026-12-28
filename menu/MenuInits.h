@@ -11,7 +11,7 @@
 #include "MenuActions.h"
 #include "stdlib.h"
 
-void IconMenuInit(void);
+void      IconMenuInit(void);
 
 // Generated only once. Static entries.
 TEXTMENU *BankSelectMenuInit(void);
@@ -31,10 +31,10 @@ TEXTMENU *ToolsMenuInit(void);
 TEXTMENU *VideoMenuInit(void);
 
 // Generated on the fly. Must free any alloc on exit.
-void UncommittedChangesMenuDynamic(void *unused);
-void XBlastScriptMenuDynamic(void *unused);
-void TSOPBankSelectMenuDynamic(void *bank);
-void BankSelectDynamic(void *bank);
-void LargeHDDMenuDynamic(void *drive);
+void      UncommittedChangesMenuDynamic(void *unused);
+void      XBlastScriptMenuDynamic(void *unused);
+void      TSOPBankSelectMenuDynamic(void *bank);
+void      BankSelectDynamic(void *bank);
+void      LargeHDDMenuDynamic(void *drive);
 
 #endif /* MENU_MENUINITS_H_ */

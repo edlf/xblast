@@ -9,10 +9,10 @@
 #define USB_STORAGE_MAX_SECTOR_SIZE 4096
 
 typedef struct {
-    bool isMemoryUnit;       /* Xbox memory unit, there is no partition table on those */
-    unsigned int sectorSize; /* In bytes */
-    uint64_t sectorCount;
-    char name[26];           /* Vendor and model, can be empty */
+    bool         isMemoryUnit; /* Xbox memory unit, there is no partition table on those */
+    unsigned int sectorSize;   /* In bytes */
+    uint64_t     sectorCount;
+    char         name[26]; /* Vendor and model, can be empty */
 } USB_STORAGE_INFO;
 
 void UsbStorageInit(void);
@@ -35,13 +35,13 @@ bool UsbStorageIsAttached(unsigned int drive);
  */
 
 /* Needed before reading or writing, and again after the drive was unplugged. */
-int UsbStorageOpen(unsigned int drive, USB_STORAGE_INFO *info);
-int UsbStorageRead(unsigned int drive, uint64_t sector, unsigned int count, void *buffer);
-int UsbStorageWrite(unsigned int drive, uint64_t sector, unsigned int count, const void *buffer);
+int  UsbStorageOpen(unsigned int drive, USB_STORAGE_INFO *info);
+int  UsbStorageRead(unsigned int drive, uint64_t sector, unsigned int count, void *buffer);
+int  UsbStorageWrite(unsigned int drive, uint64_t sector, unsigned int count, const void *buffer);
 /* Any part of the drive, in bytes. For what doesn't care about the size of the sectors. */
-int UsbStorageReadBytes(unsigned int drive, uint64_t offset, unsigned int length, void *buffer);
-int UsbStorageWriteBytes(unsigned int drive, uint64_t offset, unsigned int length, const void *buffer);
+int  UsbStorageReadBytes(unsigned int drive, uint64_t offset, unsigned int length, void *buffer);
+int  UsbStorageWriteBytes(unsigned int drive, uint64_t offset, unsigned int length, const void *buffer);
 /* Call it after the last write. Drives are allowed to keep data in a cache. */
-int UsbStorageFlush(unsigned int drive);
+int  UsbStorageFlush(unsigned int drive);
 
 #endif

@@ -64,8 +64,8 @@ static const unsigned char default_mode[] = {
 static const double pll_base = 13.5e6;
 
 static void         conexant_calc_blankings(
-    xbox_video_mode        *mode,
-    xbox_tv_mode_parameter *param);
+            xbox_video_mode        *mode,
+            xbox_tv_mode_parameter *param);
 
 static int conexant_calc_mode_params(
     xbox_video_mode        *mode,
@@ -276,8 +276,8 @@ int conexant_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
             unsigned int dwPllRatio, dwFract, dwInt;
             // adjust PLL
             dwPllRatio          = (int)(6.0 * ((double)param.h_clko / vidstda[mode->tv_encoding].m_dSecHsyncPeriod) *
-                                            param.clk_ratio * 0x10000 / pll_base +
-                                        0.5);
+                                   param.clk_ratio * 0x10000 / pll_base +
+                               0.5);
 
             dwInt               = dwPllRatio / 0x10000;
             dwFract             = dwPllRatio - (dwInt * 0x10000);
@@ -380,14 +380,14 @@ int conexant_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
         switch (mode->av_type) {
         case AV_COMPOSITE:
         case AV_SVIDEO:
-            regs[ADR(0xc6)] = 0x9C;  // IN_MODE = 24 bit YUV multiplexed, same gains as RGB per datasheet appendix C
-            regs[ADR(0x6c)] = 0x46;  // FLD_MODE = 10, EACTIVE = 1, EN_SCART = 0, EN_REG_RD = 1
-            regs[ADR(0x5a)] = 0x00;  // Y_OFF (Brightness)
-            regs[ADR(0xa4)] = 0xe5;  // SYNC_AMP
-            regs[ADR(0xa6)] = 0x74;  // BST_AMP
-            regs[ADR(0xba)] = 0x24;  // SLAVER = 1, DACDISC = 1
-            regs[ADR(0xce)] = 0x19;  // OUT_MUXA = 01, OUT_MUXB = 10, OUT_MUXC = 10, OUT_MUXD = 00
-            regs[ADR(0xd6)] = 0x00;  // OUT_MODE = 00 (CVBS)
+            regs[ADR(0xc6)] = 0x9C; // IN_MODE = 24 bit YUV multiplexed, same gains as RGB per datasheet appendix C
+            regs[ADR(0x6c)] = 0x46; // FLD_MODE = 10, EACTIVE = 1, EN_SCART = 0, EN_REG_RD = 1
+            regs[ADR(0x5a)] = 0x00; // Y_OFF (Brightness)
+            regs[ADR(0xa4)] = 0xe5; // SYNC_AMP
+            regs[ADR(0xa6)] = 0x74; // BST_AMP
+            regs[ADR(0xba)] = 0x24; // SLAVER = 1, DACDISC = 1
+            regs[ADR(0xce)] = 0x19; // OUT_MUXA = 01, OUT_MUXB = 10, OUT_MUXC = 10, OUT_MUXD = 00
+            regs[ADR(0xd6)] = 0x00; // OUT_MODE = 00 (CVBS)
             break;
         case AV_SCART_RGB:
             regs[ADR(0x6c)] = 0x4e; // FLD_MODE = 10, EACTIVE = 1, EN_SCART = 1, EN_REG_RD = 1
@@ -494,8 +494,8 @@ static int conexant_calc_mode_params(
                                     (ato / tto));
                     dDelta   = fabs(dTempHOC - mode->hoc) + fabs(dTempVOC - mode->voc);
                     dMetric  = ((dTempHOC - mode->hoc) * (dTempHOC - mode->hoc)) +
-                               ((dTempVOC - mode->voc) * (dTempVOC - mode->voc)) +
-                               (2 * dDelta * dDelta);
+                              ((dTempVOC - mode->voc) * (dTempVOC - mode->voc)) +
+                              (2 * dDelta * dDelta);
                     if (dMetric < dBestMetric) {
                         dBestMetric   = dMetric;
                         bestTLI       = tempTLI;
@@ -515,9 +515,9 @@ static int conexant_calc_mode_params(
                                               (mode->yres * vidstda[mode->tv_encoding].m_TotalLinesOut) + param->v_linesi - 1) /
                                           param->v_linesi);
         param->h_clko    = (unsigned int)((
-                                              (param->v_linesi * param->h_clki) /
-                                              (vidstda[mode->tv_encoding].m_TotalLinesOut * param->clk_ratio)) +
-                                          0.5);
+                                           (param->v_linesi * param->h_clki) /
+                                           (vidstda[mode->tv_encoding].m_TotalLinesOut * param->clk_ratio)) +
+                                       0.5);
         conexant_calc_blankings(mode, param);
         return 1;
     } else {
@@ -548,9 +548,9 @@ static void conexant_calc_blankings(
 
     // H_BLANKO
     param->h_blanko     = 2 * (int)(vidstda[mode->tv_encoding].m_dSecImageCentre / (2 * vidstda[mode->tv_encoding].m_dSecHsyncPeriod) *
-                                        param->h_clko +
-                                    0.5) -
-                          mode->xres + 15;
+                                    param->h_clko +
+                                0.5) -
+                      mode->xres + 15;
 
     // V_BLANKO
     switch (mode->tv_encoding) {

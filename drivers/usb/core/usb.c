@@ -31,48 +31,44 @@ extern int  usb_hub_init(void);
 extern void usb_hub_cleanup(void);
 
 
-static int generic_probe (struct device *dev)
-{
+static int  generic_probe(struct device *dev) {
     return 0;
 }
-static int generic_remove (struct device *dev)
-{
+static int generic_remove(struct device *dev) {
     return 0;
 }
 
 static struct device_driver usb_generic_driver = {
-    .name =    "usb",
-    .bus = &usb_bus_type,
-    .probe = generic_probe,
+    .name   = "usb",
+    .bus    = &usb_bus_type,
+    .probe  = generic_probe,
     .remove = generic_remove,
 };
 
 static int usb_generic_driver_data;
 
 /* needs to be called with BKL held */
-int usb_device_probe(struct device *dev)
-{
-    struct usb_interface * intf = to_usb_interface(dev);
-    struct usb_driver * driver = to_usb_driver(dev->driver);
+int        usb_device_probe(struct device *dev) {
+    struct usb_interface       *intf   = to_usb_interface(dev);
+    struct usb_driver          *driver = to_usb_driver(dev->driver);
     const struct usb_device_id *id;
-    int error = -ENODEV;
+    int                         error = -ENODEV;
 
-    //usbprintk("Entering usb_device_probe\n");
+    // usbprintk("Entering usb_device_probe\n");
 
-    if (!driver->probe){
-    	usbprintk("Error in usb_device_probe!\n");
+    if (!driver->probe) {
+        usbprintk("Error in usb_device_probe!\n");
         return error;
     }
 
-    id = usb_match_id (intf, driver->id_table);
+    id = usb_match_id(intf, driver->id_table);
     if (id) {
-        dev_dbg (dev, "%s - got id\n", __FUNCTION__);
-        down (&driver->serialize);
-        error = driver->probe (intf, id);
-        up (&driver->serialize);
-    }
-    else{
-        //TODO: Add debug print to screen to show user VendorID/ProductID of incompatible hardware.
+        dev_dbg(dev, "%s - got id\n", __FUNCTION__);
+        down(&driver->serialize);
+        error = driver->probe(intf, id);
+        up(&driver->serialize);
+    } else {
+        // TODO: Add debug print to screen to show user VendorID/ProductID of incompatible hardware.
         usbprintk("Device named %s is not compatible.\n", dev->name);
     }
     if (!error)
@@ -81,12 +77,11 @@ int usb_device_probe(struct device *dev)
     return error;
 }
 
-int usb_device_remove(struct device *dev)
-{
+int usb_device_remove(struct device *dev) {
     struct usb_interface *intf;
-    struct usb_driver *driver;
+    struct usb_driver    *driver;
 
-    intf = list_entry(dev,struct usb_interface,dev);
+    intf   = list_entry(dev, struct usb_interface, dev);
     driver = to_usb_driver(dev->driver);
 
     down(&driver->serialize);
@@ -116,13 +111,12 @@ int usb_device_remove(struct device *dev)
  * usb_register_dev() to enable that functionality.  This function no longer
  * takes care of that.
  */
-int usb_register(struct usb_driver *new_driver)
-{
-    int retval = 0;
+int usb_register(struct usb_driver *new_driver) {
+    int retval                = 0;
 
-    new_driver->driver.name = (char *)new_driver->name;
-    new_driver->driver.bus = &usb_bus_type;
-    new_driver->driver.probe = usb_device_probe;
+    new_driver->driver.name   = (char *)new_driver->name;
+    new_driver->driver.bus    = &usb_bus_type;
+    new_driver->driver.probe  = usb_device_probe;
     new_driver->driver.remove = usb_device_remove;
 
     init_MUTEX(&new_driver->serialize);
@@ -130,8 +124,8 @@ int usb_register(struct usb_driver *new_driver)
     retval = driver_register(&new_driver->driver);
 
     if (retval) {
-    	usbprintk("problem %d when registering driver %s\n",
-            retval, new_driver->name);
+        usbprintk("problem %d when registering driver %s\n",
+                  retval, new_driver->name);
     }
 
     return retval;
@@ -148,11 +142,10 @@ int usb_register(struct usb_driver *new_driver)
  * usb_deregister_dev() to clean up your driver's allocated minor numbers,
  * this * call will no longer do it for you.
  */
-void usb_deregister(struct usb_driver *driver)
-{
+void usb_deregister(struct usb_driver *driver) {
     info("deregistering driver %s", driver->name);
 
-    driver_unregister (&driver->driver);
+    driver_unregister(&driver->driver);
 }
 
 /**
@@ -171,13 +164,11 @@ void usb_deregister(struct usb_driver *driver)
  * However, you should make sure that you do the right thing with any
  * alternate settings available for this interfaces.
  */
-struct usb_interface *usb_ifnum_to_if(struct usb_device *dev, unsigned ifnum)
-{
+struct usb_interface *usb_ifnum_to_if(struct usb_device *dev, unsigned ifnum) {
     int i;
 
     for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++)
-        if (dev->actconfig->interface[i].altsetting[0]
-                .desc.bInterfaceNumber == ifnum)
+        if (dev->actconfig->interface[i].altsetting[0].desc.bInterfaceNumber == ifnum)
             return &dev->actconfig->interface[i];
 
     return NULL;
@@ -197,8 +188,7 @@ struct usb_interface *usb_ifnum_to_if(struct usb_device *dev, unsigned ifnum)
  * means that even drivers that used usb_driver_claim_interface()
  * usually won't need to call this.
  */
-void usb_driver_release_interface(struct usb_driver *driver, struct usb_interface *iface)
-{
+void usb_driver_release_interface(struct usb_driver *driver, struct usb_interface *iface) {
     /* this should never happen, don't release something that's not ours */
     if (!iface || iface->driver != driver)
         return;
@@ -270,39 +260,39 @@ void usb_driver_release_interface(struct usb_driver *driver, struct usb_interfac
  * its associated class and subclass.
  */
 const struct usb_device_id *
-usb_match_id(struct usb_interface *interface, const struct usb_device_id *id)
-{
+usb_match_id(struct usb_interface *interface, const struct usb_device_id *id) {
     struct usb_host_interface *intf;
-    struct usb_device *dev;
+    struct usb_device         *dev;
 
     /* proc_connectinfo in devio.c may call us with id == NULL. */
-    if (id == NULL){
-    	usbprintk("NULL id...\n");
+    if (id == NULL) {
+        usbprintk("NULL id...\n");
         return NULL;
     }
 
-    intf = &interface->altsetting [interface->act_altsetting];
-    dev = interface_to_usbdev(interface);
+    intf = &interface->altsetting[interface->act_altsetting];
+    dev  = interface_to_usbdev(interface);
 
     /* It is important to check that id->driver_info is nonzero,
        since an entry that is all zeroes except for a nonzero
        id->driver_info is the way to create an entry that
        indicates that the driver want to examine every
        device and interface. */
-	usbprintk("Checking USB named \"%s\": Vendor:0x%04X  Product:0x%04X  Class:0x%02X\n", dev->dev.name, dev->descriptor.idVendor, dev->descriptor.idProduct, dev->descriptor.bDeviceClass);
+    usbprintk("Checking USB named \"%s\": Vendor:0x%04X  Product:0x%04X  Class:0x%02X\n", dev->dev.name, dev->descriptor.idVendor, dev->descriptor.idProduct, dev->descriptor.bDeviceClass);
     for (; id->idVendor || id->bDeviceClass || id->bInterfaceClass ||
-           id->driver_info; id++) {
+           id->driver_info;
+         id++) {
 
 
         if ((id->match_flags & USB_DEVICE_ID_MATCH_VENDOR) &&
             id->idVendor != dev->descriptor.idVendor) {
-            //usbprintk("VendorID mismatch: Listed Vendor:0x%04X  Device Vendor:0x%04X\n", id->idVendor, dev->descriptor.idVendor);
+            // usbprintk("VendorID mismatch: Listed Vendor:0x%04X  Device Vendor:0x%04X\n", id->idVendor, dev->descriptor.idVendor);
             continue;
         }
 
         if ((id->match_flags & USB_DEVICE_ID_MATCH_PRODUCT) &&
-            id->idProduct != dev->descriptor.idProduct){
-            //usbprintk("ProductID mismatch: Listed Product:0x%04X  Device Product:0x%04X\n", id->idProduct, dev->descriptor.idProduct);
+            id->idProduct != dev->descriptor.idProduct) {
+            // usbprintk("ProductID mismatch: Listed Product:0x%04X  Device Product:0x%04X\n", id->idProduct, dev->descriptor.idProduct);
             continue;
         }
         /* No need to test id->bcdDevice_lo != 0, since 0 is never
@@ -320,7 +310,7 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id)
             continue;
 
         if ((id->match_flags & USB_DEVICE_ID_MATCH_DEV_SUBCLASS) &&
-            (id->bDeviceSubClass!= dev->descriptor.bDeviceSubClass))
+            (id->bDeviceSubClass != dev->descriptor.bDeviceSubClass))
             continue;
 
         if ((id->match_flags & USB_DEVICE_ID_MATCH_DEV_PROTOCOL) &&
@@ -346,24 +336,23 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id)
     return NULL;
 }
 
-static int usb_device_match (struct device *dev, struct device_driver *drv)
-{
-    struct usb_interface *intf;
-    struct usb_driver *usb_drv;
+static int usb_device_match(struct device *dev, struct device_driver *drv) {
+    struct usb_interface       *intf;
+    struct usb_driver          *usb_drv;
     const struct usb_device_id *id;
 
     /* check for generic driver, which we don't match any device with */
-    if (drv == &usb_generic_driver){
-    	//usbprintk("Generic driver loaded. No matching to occur...\n");
+    if (drv == &usb_generic_driver) {
+        // usbprintk("Generic driver loaded. No matching to occur...\n");
         return 0;
     }
 
-    intf = to_usb_interface(dev);
+    intf    = to_usb_interface(dev);
 
     usb_drv = to_usb_driver(drv);
-    id = usb_drv->id_table;
+    id      = usb_drv->id_table;
 
-    id = usb_match_id (intf, usb_drv->id_table);
+    id      = usb_match_id(intf, usb_drv->id_table);
     if (id)
         return 1;
 
@@ -372,8 +361,7 @@ static int usb_device_match (struct device *dev, struct device_driver *drv)
 }
 
 
-
-static void usb_release_dev(struct device *dev);
+static void        usb_release_dev(struct device *dev);
 
 /**
  * usb_alloc_dev - allocate a usb device structure (usbcore-internal)
@@ -386,8 +374,7 @@ static void usb_release_dev(struct device *dev);
  *
  * This call is synchronous, and may not be used in an interrupt context.
  */
-struct usb_device *usb_alloc_dev(struct usb_device *parent, struct usb_bus *bus)
-{
+struct usb_device *usb_alloc_dev(struct usb_device *parent, struct usb_bus *bus) {
     struct usb_device *dev;
 
     dev = kmalloc(sizeof(*dev), GFP_KERNEL);
@@ -398,13 +385,13 @@ struct usb_device *usb_alloc_dev(struct usb_device *parent, struct usb_bus *bus)
 
     device_initialize(&dev->dev);
     dev->dev.release = usb_release_dev;
-    dev->state = USB_STATE_ATTACHED;
+    dev->state       = USB_STATE_ATTACHED;
 
     usb_bus_get(bus);
 
     if (!parent)
-        dev->devpath [0] = '0';
-    dev->bus = bus;
+        dev->devpath[0] = '0';
+    dev->bus    = bus;
     dev->parent = parent;
 
     if (dev->bus->op->allocate)
@@ -425,8 +412,7 @@ struct usb_device *usb_alloc_dev(struct usb_device *parent, struct usb_bus *bus)
  *
  * A pointer to the device with the incremented reference counter is returned.
  */
-struct usb_device *usb_get_dev (struct usb_device *dev)
-{
+struct usb_device *usb_get_dev(struct usb_device *dev) {
     struct device *tmp;
 
     if (!dev)
@@ -446,8 +432,7 @@ struct usb_device *usb_get_dev (struct usb_device *dev)
  * Must be called when a user of a device is finished with it.  When the last
  * user of the device calls this function, the memory of the device is freed.
  */
-void usb_put_dev(struct usb_device *dev)
-{
+void usb_put_dev(struct usb_device *dev) {
     if (dev)
         put_device(&dev->dev);
 }
@@ -467,9 +452,9 @@ static void usb_release_dev(struct device *dev) {
     if (udev->bus && udev->bus->op && udev->bus->op->deallocate) {
         udev->bus->op->deallocate(udev);
     }
-    usb_destroy_configuration (udev);
-    usb_bus_put (udev->bus);
-    kfree (udev);
+    usb_destroy_configuration(udev);
+    usb_bus_put(udev->bus);
+    kfree(udev);
 }
 
 
@@ -485,34 +470,33 @@ static void usb_release_dev(struct device *dev) {
  *
  * This call is synchronous, and may not be used in an interrupt context.
  */
-void usb_disconnect(struct usb_device **pdev)
-{
-    struct usb_device    *dev = *pdev;
+void usb_disconnect(struct usb_device **pdev) {
+    struct usb_device     *dev = *pdev;
     struct usb_bus        *bus;
-    struct usb_operations    *ops;
-    int            i;
+    struct usb_operations *ops;
+    int                    i;
 
-    might_sleep ();
+    might_sleep();
 
     if (!dev) {
-        pr_debug ("%s nodev\n", __FUNCTION__);
+        pr_debug("%s nodev\n", __FUNCTION__);
         return;
     }
     bus = dev->bus;
     if (!bus) {
-        pr_debug ("%s nobus\n", __FUNCTION__);
+        pr_debug("%s nobus\n", __FUNCTION__);
         return;
     }
-    ops = bus->op;
+    ops        = bus->op;
 
-    *pdev = NULL;
+    *pdev      = NULL;
 
     /* mark the device as inactive, so any further urb submissions for
      * this device will fail.
      */
     dev->state = USB_STATE_NOTATTACHED;
 
-    dev_info (&dev->dev, "USB disconnect, address %d\n", dev->devnum);
+    dev_info(&dev->dev, "USB disconnect, address %d\n", dev->devnum);
 
     /* Free up all the children before we remove this device */
     for (i = 0; i < USB_MAXCHILDREN; i++) {
@@ -522,10 +506,10 @@ void usb_disconnect(struct usb_device **pdev)
     }
 
     /* disconnect() drivers from interfaces (a key side effect) */
-    dev_dbg (&dev->dev, "unregistering interfaces\n");
+    dev_dbg(&dev->dev, "unregistering interfaces\n");
     if (dev->actconfig) {
         for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++) {
-            struct usb_interface    *interface;
+            struct usb_interface *interface;
 
             /* remove this interface */
             interface = &dev->actconfig->interface[i];
@@ -535,15 +519,15 @@ void usb_disconnect(struct usb_device **pdev)
 
     /* deallocate hcd/hardware state */
     if (ops->disable) {
-        void    (*disable)(struct usb_device *, int) = ops->disable;
+        void (*disable)(struct usb_device *, int) = ops->disable;
 
         for (i = 0; i < 15; i++) {
-            disable (dev, i);
-            disable (dev, USB_DIR_IN | i);
+            disable(dev, i);
+            disable(dev, USB_DIR_IN | i);
         }
     }
 
-    dev_dbg (&dev->dev, "unregistering device\n");
+    dev_dbg(&dev->dev, "unregistering device\n");
     /* Free the device number and remove the /proc/bus/usb entry */
     if (dev->devnum > 0) {
         clear_bit(dev->devnum, dev->bus->devmap.devicemap);
@@ -564,8 +548,7 @@ void usb_disconnect(struct usb_device **pdev)
  * Only hub drivers (including virtual root hub drivers for host
  * controllers) should ever call this.
  */
-void usb_connect(struct usb_device *dev)
-{
+void usb_connect(struct usb_device *dev) {
     int devnum;
     // FIXME needs locking for SMP!!
     /* why? this is called only from the hub thread,
@@ -574,14 +557,14 @@ void usb_connect(struct usb_device *dev)
      * of virtual root hub init/reinit.  In the init case, the hub code
      * won't have seen this, but not so for reinit ...
      */
-    dev->descriptor.bMaxPacketSize0 = 8;  /* Start off at 8 bytes  */
+    dev->descriptor.bMaxPacketSize0 = 8; /* Start off at 8 bytes  */
 
     /* Try to allocate the next devnum beginning at bus->devnum_next. */
-    devnum = find_next_zero_bit(dev->bus->devmap.devicemap, 128, dev->bus->devnum_next);
+    devnum                          = find_next_zero_bit(dev->bus->devmap.devicemap, 128, dev->bus->devnum_next);
     if (devnum >= 128)
         devnum = find_next_zero_bit(dev->bus->devmap.devicemap, 128, 1);
 
-    dev->bus->devnum_next = ( devnum >= 127 ? 1 : devnum + 1);
+    dev->bus->devnum_next = (devnum >= 127 ? 1 : devnum + 1);
 
     if (devnum < 128) {
         set_bit(devnum, dev->bus->devmap.devicemap);
@@ -592,8 +575,7 @@ void usb_connect(struct usb_device *dev)
 
 // hub-only!! ... and only exported for reset/reinit path.
 // otherwise used internally, for usb_new_device()
-int usb_set_address(struct usb_device *dev)
-{
+int usb_set_address(struct usb_device *dev) {
     int retval;
 
     if (dev->devnum == 0)
@@ -601,7 +583,7 @@ int usb_set_address(struct usb_device *dev)
     if (dev->state != USB_STATE_DEFAULT && dev->state != USB_STATE_ADDRESS)
         return -EINVAL;
     retval = usb_control_msg(dev, usb_snddefctrl(dev), USB_REQ_SET_ADDRESS,
-        0, dev->devnum, 0, NULL, 0, HZ * USB_CTRL_SET_TIMEOUT);
+                             0, dev->devnum, 0, NULL, 0, HZ * USB_CTRL_SET_TIMEOUT);
     if (retval == 0)
         dev->state = USB_STATE_ADDRESS;
     return retval;
@@ -611,36 +593,35 @@ int usb_set_address(struct usb_device *dev)
 /* improve on the default device description, if we can ... and
  * while we're at it, maybe show the vendor and product strings.
  */
-static void set_device_description (struct usb_device *dev)
-{
-    void    *buf;
-    int    mfgr = dev->descriptor.iManufacturer;
-    int    prod = dev->descriptor.iProduct;
-    int    vendor_id = dev->descriptor.idVendor;
-    int    product_id = dev->descriptor.idProduct;
-    char    *mfgr_str, *prod_str;
+static void set_device_description(struct usb_device *dev) {
+    void *buf;
+    int   mfgr       = dev->descriptor.iManufacturer;
+    int   prod       = dev->descriptor.iProduct;
+    int   vendor_id  = dev->descriptor.idVendor;
+    int   product_id = dev->descriptor.idProduct;
+    char *mfgr_str, *prod_str;
 
     /* set default; keep it if there are no strings, or kmalloc fails */
-    sprintf (dev->dev.name, "USB device %04x:%04x",
-         vendor_id, product_id);
+    sprintf(dev->dev.name, "USB device %04x:%04x",
+            vendor_id, product_id);
 
     if (!(buf = kmalloc(256 * 2, GFP_KERNEL)))
         return;
 
-    prod_str = (char *) buf;
-    mfgr_str = (char *) buf + 256;
+    prod_str = (char *)buf;
+    mfgr_str = (char *)buf + 256;
 
-    if (prod && usb_string (dev, prod, prod_str, 256) > 0) {
+    if (prod && usb_string(dev, prod, prod_str, 256) > 0) {
 #ifdef DEBUG
-        dev_printk (KERN_INFO, &dev->dev, "Product: %s\n", prod_str);
+        dev_printk(KERN_INFO, &dev->dev, "Product: %s\n", prod_str);
 #endif
     } else {
         prod_str = 0;
     }
 
-    if (mfgr && usb_string (dev, mfgr, mfgr_str, 256) > 0) {
+    if (mfgr && usb_string(dev, mfgr, mfgr_str, 256) > 0) {
 #ifdef DEBUG
-        dev_printk (KERN_INFO, &dev->dev, "Manufacturer: %s\n", mfgr_str);
+        dev_printk(KERN_INFO, &dev->dev, "Manufacturer: %s\n", mfgr_str);
 #endif
     } else {
         mfgr_str = 0;
@@ -656,18 +637,18 @@ static void set_device_description (struct usb_device *dev)
     if (prod_str && mfgr_str) {
 
         snprintf(dev->dev.name, sizeof dev->dev.name,
-             "%s (%s)", prod_str, mfgr_str);
+                 "%s (%s)", prod_str, mfgr_str);
     } else if (prod_str) {
         snprintf(dev->dev.name, sizeof dev->dev.name,
-             "%s (USB device %04x:%04x)",
-             prod_str, vendor_id, product_id);
+                 "%s (USB device %04x:%04x)",
+                 prod_str, vendor_id, product_id);
 
     } else if (mfgr_str) {
         snprintf(dev->dev.name, sizeof dev->dev.name,
-             "USB device %04x:%04x (%s)",
-             vendor_id, product_id, mfgr_str);
+                 "USB device %04x:%04x (%s)",
+                 vendor_id, product_id, mfgr_str);
     }
-    //usbprintk("USB connected: %s\n",dev->dev.name);
+    // usbprintk("USB connected: %s\n",dev->dev.name);
     kfree(buf);
 }
 
@@ -683,10 +664,9 @@ static void set_device_description (struct usb_device *dev)
  * Only hub drivers (including virtual root hub drivers for host
  * controllers) should ever call this.
  */
-#define NEW_DEVICE_RETRYS    2
-#define SET_ADDRESS_RETRYS    2
-int usb_new_device(struct usb_device *dev, struct device *parent)
-{
+#define NEW_DEVICE_RETRYS  2
+#define SET_ADDRESS_RETRYS 2
+int usb_new_device(struct usb_device *dev, struct device *parent) {
     int err = 0;
     int i;
     int j;
@@ -700,13 +680,13 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
      * utilities) can be used in hcd submit/unlink code paths.
      */
     usb_generic_driver.bus = &usb_bus_type;
-    dev->dev.parent = parent;
-    dev->dev.driver = &usb_generic_driver;
-    dev->dev.bus = &usb_bus_type;
-    dev->dev.driver_data = &usb_generic_driver_data;
+    dev->dev.parent        = parent;
+    dev->dev.driver        = &usb_generic_driver;
+    dev->dev.bus           = &usb_bus_type;
+    dev->dev.driver_data   = &usb_generic_driver_data;
     if (dev->dev.bus_id[0] == 0)
-        sprintf (&dev->dev.bus_id[0], "%d-%s",
-             dev->bus->busnum, dev->devpath);
+        sprintf(&dev->dev.bus_id[0], "%d-%s",
+                dev->bus->busnum, dev->devpath);
 
     /* dma masks come from the controller; readonly, except to hcd */
     dev->dev.dma_mask = parent->dma_mask;
@@ -715,19 +695,19 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
      * it's fixed size except for full speed devices.
      */
     switch (dev->speed) {
-    case USB_SPEED_FULL:        /* 8, 16, 32, or 64 */
+    case USB_SPEED_FULL: /* 8, 16, 32, or 64 */
         /* to determine the ep0 maxpacket size, read the first 8
          * bytes from the device descriptor to get bMaxPacketSize0;
          * then correct our initial (small) guess.
          */
         // FALLTHROUGH
-    case USB_SPEED_LOW:        /* fixed at 8 */
+    case USB_SPEED_LOW: /* fixed at 8 */
         i = 8;
         break;
     default:
         return -EINVAL;
     }
-    dev->epmaxpacketin [0] = i;
+    dev->epmaxpacketin[0]  = i;
     dev->epmaxpacketout[0] = i;
 
     for (i = 0; i < NEW_DEVICE_RETRYS; ++i) {
@@ -740,14 +720,14 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
         }
         if (err < 0) {
             dev_err(&dev->dev, "USB device not accepting new address=%d (error=%d)\n",
-                dev->devnum, err);
+                    dev->devnum, err);
             dev->state = USB_STATE_DEFAULT;
             clear_bit(dev->devnum, dev->bus->devmap.devicemap);
             dev->devnum = -1;
             return 1;
         }
 
-        wait_ms_blocking(10);    /* Let the SET_ADDRESS settle */
+        wait_ms_blocking(10); /* Let the SET_ADDRESS settle */
 
         /* high and low speed devices don't need this... */
         err = usb_get_descriptor(dev, USB_DT_DEVICE, 0, &dev->descriptor, 8);
@@ -766,7 +746,7 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
         return 1;
     }
     if (dev->speed == USB_SPEED_FULL) {
-        dev->epmaxpacketin [0] = dev->descriptor.bMaxPacketSize0;
+        dev->epmaxpacketin[0]  = dev->descriptor.bMaxPacketSize0;
         dev->epmaxpacketout[0] = dev->descriptor.bMaxPacketSize0;
     }
 
@@ -778,7 +758,7 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
             dev_err(&dev->dev, "unable to get device descriptor (error=%d)\n", err);
         else
             dev_err(&dev->dev, "USB device descriptor short read (expected %Zi, got %i)\n",
-                sizeof(dev->descriptor), err);
+                    sizeof(dev->descriptor), err);
 
         clear_bit(dev->devnum, dev->bus->devmap.devicemap);
         dev->devnum = -1;
@@ -788,7 +768,7 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
     err = usb_get_configuration(dev);
     if (err < 0) {
         dev_err(&dev->dev, "unable to get device %d configuration (error=%d)\n",
-            dev->devnum, err);
+                dev->devnum, err);
         clear_bit(dev->devnum, dev->bus->devmap.devicemap);
         dev->devnum = -1;
         return 1;
@@ -798,7 +778,7 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
     err = usb_set_configuration(dev, dev->config[0].desc.bConfigurationValue);
     if (err) {
         dev_err(&dev->dev, "failed to set device %d default configuration (error=%d)\n",
-            dev->devnum, err);
+                dev->devnum, err);
         clear_bit(dev->devnum, dev->bus->devmap.devicemap);
         dev->devnum = -1;
         return 1;
@@ -807,18 +787,17 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
     /* USB device state == configured ... tell the world! */
 
     dev_dbg(&dev->dev, "new device strings: Mfr=%d, Product=%d, SerialNumber=%d\n",
-        dev->descriptor.iManufacturer, dev->descriptor.iProduct, dev->descriptor.iSerialNumber);
-    set_device_description (dev);
+            dev->descriptor.iManufacturer, dev->descriptor.iProduct, dev->descriptor.iSerialNumber);
+    set_device_description(dev);
 
 #ifdef DEBUG
     if (dev->descriptor.iSerialNumber)
         usb_show_string(dev, "SerialNumber", dev->descriptor.iSerialNumber);
 #endif
     /* put into sysfs, with device and config specific files */
-    usb_get_dev(dev);    /* released by device_unregister() */
-    err = device_add (&dev->dev);
-    if (err)
-    {
+    usb_get_dev(dev); /* released by device_unregister() */
+    err = device_add(&dev->dev);
+    if (err) {
         usb_put_dev(dev);
         usbprintk("Error during device_add\n");
         return err;
@@ -827,33 +806,32 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
     /* Register all of the interfaces for this device with the driver core.
      * Remember, interfaces get bound to drivers, not devices. */
     for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++) {
-        struct usb_interface *interface = &dev->actconfig->interface[i];
+        struct usb_interface            *interface = &dev->actconfig->interface[i];
         struct usb_interface_descriptor *desc;
 
-        desc = &interface->altsetting [interface->act_altsetting].desc;
-        interface->dev.parent = &dev->dev;
-        interface->dev.driver = NULL;
-        interface->dev.bus = &usb_bus_type;
+        desc                    = &interface->altsetting[interface->act_altsetting].desc;
+        interface->dev.parent   = &dev->dev;
+        interface->dev.driver   = NULL;
+        interface->dev.bus      = &usb_bus_type;
         interface->dev.dma_mask = parent->dma_mask;
-        sprintf (&interface->dev.bus_id[0], "%d-%s:%d",
-             dev->bus->busnum, dev->devpath,
-             desc->bInterfaceNumber);
-        if (!desc->iInterface
-                || usb_string (dev, desc->iInterface,
-                    interface->dev.name,
-                    sizeof interface->dev.name) <= 0) {
+        sprintf(&interface->dev.bus_id[0], "%d-%s:%d",
+                dev->bus->busnum, dev->devpath,
+                desc->bInterfaceNumber);
+        if (!desc->iInterface || usb_string(dev, desc->iInterface,
+                                            interface->dev.name,
+                                            sizeof interface->dev.name) <= 0) {
             /* typically devices won't bother with interface
              * descriptions; this is the normal case.  an
              * interface's driver might describe it better.
              * (also: iInterface is per-altsetting ...)
              */
-            sprintf (&interface->dev.name[0],
-                "usb-%s-%s interface %d",
-                dev->bus->bus_name, dev->devpath,
-                desc->bInterfaceNumber);
+            sprintf(&interface->dev.name[0],
+                    "usb-%s-%s interface %d",
+                    dev->bus->bus_name, dev->devpath,
+                    desc->bInterfaceNumber);
         }
-        dev_dbg (&dev->dev, "%s - registering interface %s\n", __FUNCTION__, interface->dev.bus_id);
-        device_add (&interface->dev);
+        dev_dbg(&dev->dev, "%s - registering interface %s\n", __FUNCTION__, interface->dev.bus_id);
+        device_add(&interface->dev);
     }
 
     usb_show_device(dev);
@@ -882,16 +860,14 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
  *
  * When the buffer is no longer used, free it with usb_buffer_free().
  */
-void *usb_buffer_alloc (
+void *usb_buffer_alloc(
     struct usb_device *dev,
-    size_t size,
-    int mem_flags,
-    dma_addr_t *dma
-)
-{
+    size_t             size,
+    int                mem_flags,
+    dma_addr_t        *dma) {
     if (!dev || !dev->bus || !dev->bus->op || !dev->bus->op->buffer_alloc)
         return 0;
-    return dev->bus->op->buffer_alloc (dev->bus, size, mem_flags, dma);
+    return dev->bus->op->buffer_alloc(dev->bus, size, mem_flags, dma);
 }
 
 /**
@@ -905,21 +881,19 @@ void *usb_buffer_alloc (
  * been allocated using usb_buffer_alloc(), and the parameters must match
  * those provided in that allocation request.
  */
-void usb_buffer_free (
+void usb_buffer_free(
     struct usb_device *dev,
-    size_t size,
-    void *addr,
-    dma_addr_t dma
-)
-{
+    size_t             size,
+    void              *addr,
+    dma_addr_t         dma) {
     if (!dev || !dev->bus || !dev->bus->op || !dev->bus->op->buffer_free)
-            return;
-    dev->bus->op->buffer_free (dev->bus, size, addr, dma);
+        return;
+    dev->bus->op->buffer_free(dev->bus, size, addr, dma);
 }
 
 struct bus_type usb_bus_type = {
-    .name =        "usb",
-    .match =    usb_device_match,
+    .name  = "usb",
+    .match = usb_device_match,
 };
 
 
@@ -929,8 +903,7 @@ struct bus_type usb_bus_type = {
 /*
  * Init
  */
-static int __init usb_init(void)
-{
+static int __init usb_init(void) {
     bus_register(&usb_bus_type);
     usb_hub_init();
 
@@ -942,8 +915,7 @@ static int __init usb_init(void)
 /*
  * Cleanup
  */
-static void __exit usb_exit(void)
-{
+static void __exit usb_exit(void) {
     driver_unregister(&usb_generic_driver);
     usb_hub_cleanup();
     bus_unregister(&usb_bus_type);

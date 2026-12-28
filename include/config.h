@@ -2,30 +2,29 @@
 
 #define PROG_NAME "XBlast OS"
 
-//XBlast OS version number
+// XBlast OS version number
 #define VERSION "0.65"
 
 // selects between the supported video modes, see boot.h for enum listing those available
-//#define VIDEO_PREFERRED_MODE VIDEO_MODE_800x600
+// #define VIDEO_PREFERRED_MODE VIDEO_MODE_800x600
 #define VIDEO_PREFERRED_MODE VIDEO_MODE_640x480
 
-//Uncomment to include BIOS flashing support from CD
+// Uncomment to include BIOS flashing support from CD
 #define FLASH
 
-//Uncomment to enable the 'advanced menu'
+// Uncomment to enable the 'advanced menu'
 #define ADVANCED_MENU
 
-//Time to wait in seconds before auto-selecting default boot item
+// Time to wait in seconds before auto-selecting default boot item
 #define BOOT_TIMEWAIT 0
 
-//Time to wait in seconds before auto-selecting default menu item
+// Time to wait in seconds before auto-selecting default menu item
 #define MENU_TIMEWAIT 5
 
-//Uncomment for ultra-quiet mode. Menu is still present, but not
-//shown unless you move the xpad. Just backdrop->boot, otherwise
+// Uncomment for ultra-quiet mode. Menu is still present, but not
+// shown unless you move the xpad. Just backdrop->boot, otherwise
 #define SILENT_MODE
 
 #undef DEBUG_MODE
 // enable/ disable LWIP
 #define LWIP
-

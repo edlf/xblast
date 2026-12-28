@@ -17,14 +17,14 @@ void restoreEEPromFromFlash(void *ignored);
 #ifdef DEV_FEATURES
 void eraseEEPromFromFlash(void *ignored);
 #endif
-void                 dumpEEPROM(void *ignored);
-void                 warningDisplayEepromEditMenu(void *ignored);
-void                 wipeEEPromUserSettings(void *ignored);
+void dumpEEPROM(void *ignored);
+void warningDisplayEepromEditMenu(void *ignored);
+void wipeEEPromUserSettings(void *ignored);
 
 // void TSOPRecoveryReboot(void *ignored);
 
 #ifdef DEV_FEATURES
-void                 saveXBlastcfg(void *ignored);
+void saveXBlastcfg(void *ignored);
 #endif
 void                 loadXBlastcfg(void *ignored);
 

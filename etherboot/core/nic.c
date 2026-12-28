@@ -70,7 +70,7 @@ struct nic           nic =
 static int found, running;
 
 /* Returns 0 if there is no card. A link isn't needed, it may come up later. */
-int eth_start(void) {
+int        eth_start(void) {
     if (running) {
         return 1;
     }

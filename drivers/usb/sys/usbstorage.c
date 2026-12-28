@@ -42,8 +42,8 @@
  * 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#include "../usb_wrapper.h"
 #include "usbstorage.h"
+#include "../usb_wrapper.h"
 
 #define US_CLASS_MASS_STORAGE 0x08
 #define US_SC_SCSI            0x06 /* Transparent SCSI */
@@ -55,10 +55,10 @@ struct bulk_cb_wrap {
     __u32 Signature;          /* contains 'USBC' */
     __u32 Tag;                /* unique per command id */
     __u32 DataTransferLength; /* size of data */
-    __u8 Flags;               /* direction in bit 7 */
-    __u8 Lun;                 /* LUN normally 0 */
-    __u8 Length;              /* of the CDB */
-    __u8 CDB[16];             /* max command */
+    __u8  Flags;              /* direction in bit 7 */
+    __u8  Lun;                /* LUN normally 0 */
+    __u8  Length;             /* of the CDB */
+    __u8  CDB[16];            /* max command */
 };
 
 #define US_BULK_CB_WRAP_LEN 31
@@ -70,7 +70,7 @@ struct bulk_cs_wrap {
     __u32 Signature; /* should = 'USBS' */
     __u32 Tag;       /* same as original command */
     __u32 Residue;   /* amount not transferred */
-    __u8 Status;     /* see below */
+    __u8  Status;    /* see below */
 };
 
 #define US_BULK_CS_WRAP_LEN 13
@@ -95,10 +95,10 @@ struct bulk_cs_wrap {
 #define SERVICE_ACTION_IN 0x9e
 #define READ_CAPACITY_16  0x10 /* Service action */
 
-#define INQUIRY_LENGTH  36
-#define SENSE_LENGTH    18
-#define CAPACITY_LENGTH 8
-#define CAPACITY_16_LENGTH 32
+#define INQUIRY_LENGTH         36
+#define SENSE_LENGTH           18
+#define CAPACITY_LENGTH        8
+#define CAPACITY_16_LENGTH     32
 #define CAPACITY_16_MIN_LENGTH 12 /* The rest isn't used */
 
 /* Sense keys */
@@ -141,21 +141,21 @@ struct bulk_cs_wrap {
 #define US_TRANSPORT_FAILED 1 /* Transport good, command failed. There is sense data. */
 
 struct us_data {
-    struct usb_device *pusb_dev;
-    unsigned int send_bulk_pipe;
-    unsigned int recv_bulk_pipe;
-    __u8 ifnum;
-    __u32 tag;
+    struct usb_device  *pusb_dev;
+    unsigned int        send_bulk_pipe;
+    unsigned int        recv_bulk_pipe;
+    __u8                ifnum;
+    __u32               tag;
 
-    bool opened;
-    bool dead; /* Doesn't answer anymore, it has to be plugged in again */
-    USB_STORAGE_INFO info;
+    bool                opened;
+    bool                dead; /* Doesn't answer anymore, it has to be plugged in again */
+    USB_STORAGE_INFO    info;
 
     struct bulk_cb_wrap bcb;
     struct bulk_cs_wrap bcs;
-    unsigned char sense[SENSE_LENGTH];
-    unsigned char buffer[INQUIRY_LENGTH];
-    unsigned char sector[USB_STORAGE_MAX_SECTOR_SIZE];
+    unsigned char       sense[SENSE_LENGTH];
+    unsigned char       buffer[INQUIRY_LENGTH];
+    unsigned char       sector[USB_STORAGE_MAX_SECTOR_SIZE];
 };
 
 static struct us_data *us_drives[USB_STORAGE_MAX_DRIVES];
@@ -165,10 +165,10 @@ static struct us_data *us_drives[USB_STORAGE_MAX_DRIVES];
  */
 
 /* A stalled endpoint is ready to be used again when this returns -EPIPE. */
-static int usb_stor_bulk_transfer(struct us_data *us, unsigned int pipe, void *buf,
-                                  unsigned int length, unsigned int *act_len) {
+static int             usb_stor_bulk_transfer(struct us_data *us, unsigned int pipe, void *buf,
+                                              unsigned int length, unsigned int *act_len) {
     int partial = 0;
-    int result = usb_bulk_msg(us->pusb_dev, pipe, buf, length, &partial, US_TIMEOUT);
+    int result  = usb_bulk_msg(us->pusb_dev, pipe, buf, length, &partial, US_TIMEOUT);
 
     if (result == -EPIPE) {
         usbprintk("usb-storage: clearing endpoint halt for pipe 0x%x\n", pipe);
@@ -183,22 +183,22 @@ static int usb_stor_bulk_transfer(struct us_data *us, unsigned int pipe, void *b
 
 static int usb_stor_Bulk_transport(struct us_data *us, const unsigned char *cdb, unsigned int cdb_length,
                                    void *data, unsigned int length, bool is_write, unsigned int *act_len) {
-    struct bulk_cb_wrap *bcb = &us->bcb;
-    struct bulk_cs_wrap *bcs = &us->bcs;
-    unsigned int transferred = 0;
-    unsigned int partial;
-    unsigned int used;
-    int result;
+    struct bulk_cb_wrap *bcb         = &us->bcb;
+    struct bulk_cs_wrap *bcs         = &us->bcs;
+    unsigned int         transferred = 0;
+    unsigned int         partial;
+    unsigned int         used;
+    int                  result;
 
     *act_len = 0;
 
     /* set up the command wrapper */
     memset(bcb, 0, sizeof(*bcb));
-    bcb->Signature = cpu_to_le32(US_BULK_CB_SIGN);
-    bcb->Tag = ++us->tag;
+    bcb->Signature          = cpu_to_le32(US_BULK_CB_SIGN);
+    bcb->Tag                = ++us->tag;
     bcb->DataTransferLength = cpu_to_le32(length);
-    bcb->Flags = (length && !is_write) ? US_BULK_FLAG_IN : 0;
-    bcb->Length = cdb_length;
+    bcb->Flags              = (length && !is_write) ? US_BULK_FLAG_IN : 0;
+    bcb->Length             = cdb_length;
     memcpy(bcb->CDB, cdb, cdb_length);
 
     result = usb_stor_bulk_transfer(us, us->send_bulk_pipe, bcb, US_BULK_CB_WRAP_LEN, &partial);
@@ -238,7 +238,7 @@ static int usb_stor_Bulk_transport(struct us_data *us, const unsigned char *cdb,
     }
 
     /* A drive can take all the data and use only a part of it */
-    used = le32_to_cpu(bcs->Residue) < length ? length - le32_to_cpu(bcs->Residue) : 0;
+    used     = le32_to_cpu(bcs->Residue) < length ? length - le32_to_cpu(bcs->Residue) : 0;
     *act_len = transferred < used ? transferred : used;
 
     return bcs->Status == US_BULK_STAT_OK ? US_TRANSPORT_GOOD : US_TRANSPORT_FAILED;
@@ -257,7 +257,7 @@ static int usb_stor_Bulk_reset(struct us_data *us) {
     if (result >= 0) {
         schedule_timeout(US_RESET_DELAY);
 
-        result = usb_clear_halt(us->pusb_dev, us->recv_bulk_pipe);
+        result  = usb_clear_halt(us->pusb_dev, us->recv_bulk_pipe);
         result2 = usb_clear_halt(us->pusb_dev, us->send_bulk_pipe);
         if (result >= 0 && result2 >= 0) {
             return 0;
@@ -276,7 +276,7 @@ static int usb_stor_Bulk_reset(struct us_data *us) {
 /* Why the last command failed. -EAGAIN if it only has to be sent again. */
 static int usb_stor_get_sense(struct us_data *us) {
     static const unsigned char cdb[6] = {REQUEST_SENSE, 0, 0, 0, SENSE_LENGTH, 0};
-    unsigned int length;
+    unsigned int               length;
 
     if (us->info.isMemoryUnit) {
         return -EAGAIN;
@@ -293,29 +293,29 @@ static int usb_stor_get_sense(struct us_data *us) {
     usbprintk("usb-storage: key 0x%x, ASC 0x%x, ASCQ 0x%x\n",
               us->sense[2] & 0xf, us->sense[12], us->sense[13]);
     switch (us->sense[2] & 0xf) {
-        case NO_SENSE:
-        case RECOVERED_ERROR:
-        case ABORTED_COMMAND:
-            return -EAGAIN;
-        case NOT_READY:
-            if (us->sense[12] == ASC_NO_MEDIUM) {
-                us->opened = false;
-                return -ENOMEDIUM;
-            }
-            return -EBUSY;
-        case ILLEGAL_REQUEST:
-            return -EOPNOTSUPP;
-        case UNIT_ATTENTION:
-            /* Don't go on with a card that isn't the one that was opened */
-            if (us->sense[12] == ASC_MEDIUM_CHANGED) {
-                us->opened = false;
-                return -ESTALE;
-            }
-            return -EAGAIN;
-        case DATA_PROTECT:
-            return -EROFS;
-        default:
-            return -EIO;
+    case NO_SENSE:
+    case RECOVERED_ERROR:
+    case ABORTED_COMMAND:
+        return -EAGAIN;
+    case NOT_READY:
+        if (us->sense[12] == ASC_NO_MEDIUM) {
+            us->opened = false;
+            return -ENOMEDIUM;
+        }
+        return -EBUSY;
+    case ILLEGAL_REQUEST:
+        return -EOPNOTSUPP;
+    case UNIT_ATTENTION:
+        /* Don't go on with a card that isn't the one that was opened */
+        if (us->sense[12] == ASC_MEDIUM_CHANGED) {
+            us->opened = false;
+            return -ESTALE;
+        }
+        return -EAGAIN;
+    case DATA_PROTECT:
+        return -EROFS;
+    default:
+        return -EIO;
     }
 }
 
@@ -326,7 +326,7 @@ static int usb_stor_command(struct us_data *us, const unsigned char *cdb, unsign
 
     for (int i = 0; i < US_MAX_TRIES; i++) {
         unsigned int act_len;
-        int result = usb_stor_Bulk_transport(us, cdb, cdb_length, data, length, is_write, &act_len);
+        int          result = usb_stor_Bulk_transport(us, cdb, cdb_length, data, length, is_write, &act_len);
 
         if (result == US_TRANSPORT_GOOD) {
             return act_len;
@@ -366,8 +366,8 @@ static char *usb_stor_copy_name(char *to, const unsigned char *from, int length)
 
 static int usb_stor_inquiry(struct us_data *us) {
     static const unsigned char cdb[6] = {INQUIRY, 0, 0, 0, INQUIRY_LENGTH, 0};
-    char *name = us->info.name;
-    int result;
+    char                      *name   = us->info.name;
+    int                        result;
 
     memset(us->buffer, 0, sizeof(us->buffer));
     result = usb_stor_command(us, cdb, sizeof(cdb), us->buffer, INQUIRY_LENGTH, false);
@@ -393,8 +393,8 @@ static int usb_stor_inquiry(struct us_data *us) {
 
 static int usb_stor_wait_ready(struct us_data *us) {
     static const unsigned char cdb[6] = {TEST_UNIT_READY};
-    const unsigned int start = getMS();
-    int result;
+    const unsigned int         start  = getMS();
+    int                        result;
 
     /* A new drive starts by reporting that its medium has changed */
     do {
@@ -417,13 +417,12 @@ static uint64_t usb_stor_get_be64(const unsigned char *from) {
 }
 
 static int usb_stor_read_capacity(struct us_data *us) {
-    static const unsigned char cdb[10] = {READ_CAPACITY};
+    static const unsigned char cdb[10]    = {READ_CAPACITY};
     static const unsigned char cdb_16[16] = {
-        SERVICE_ACTION_IN, READ_CAPACITY_16, [13] = CAPACITY_16_LENGTH
-    };
-    uint64_t last;
+        SERVICE_ACTION_IN, READ_CAPACITY_16, [13] = CAPACITY_16_LENGTH};
+    uint64_t     last;
     unsigned int size;
-    int result;
+    int          result;
 
     result = usb_stor_command(us, cdb, sizeof(cdb), us->buffer, CAPACITY_LENGTH, false);
     if (result < 0) {
@@ -456,14 +455,14 @@ static int usb_stor_read_capacity(struct us_data *us) {
     }
 
     us->info.sectorCount = last + 1;
-    us->info.sectorSize = size;
+    us->info.sectorSize  = size;
     return 0;
 }
 
 static int usb_stor_open(struct us_data *us) {
     int result;
 
-    us->opened = false;
+    us->opened       = false;
     us->info.name[0] = 0;
 
     if (us->info.isMemoryUnit) {
@@ -492,22 +491,20 @@ static int usb_stor_read_write(struct us_data *us, uint64_t sector, unsigned int
     }
 
     while (count) {
-        const unsigned int now = count < max_count ? count : max_count;
-        const unsigned int length = now * us->info.sectorSize;
+        const unsigned int  now     = count < max_count ? count : max_count;
+        const unsigned int  length  = now * us->info.sectorSize;
         const unsigned char cdb[10] = {
             is_write ? WRITE_10 : READ_10, 0,
             sector >> 24, sector >> 16, sector >> 8, sector, 0,
-            now >> 8, now, 0
-        };
+            now >> 8, now, 0};
         const unsigned char cdb_16[16] = {
             is_write ? WRITE_16 : READ_16, 0,
             sector >> 56, sector >> 48, sector >> 40, sector >> 32,
             sector >> 24, sector >> 16, sector >> 8, sector,
-            0, 0, now >> 8, now, 0, 0
-        };
+            0, 0, now >> 8, now, 0, 0};
         const bool is_far = sector + now > US_10_BYTE_SECTORS;
-        const int result = usb_stor_command(us, is_far ? cdb_16 : cdb, is_far ? sizeof(cdb_16) : sizeof(cdb),
-                                            buffer, length, is_write);
+        const int  result = usb_stor_command(us, is_far ? cdb_16 : cdb, is_far ? sizeof(cdb_16) : sizeof(cdb),
+                                             buffer, length, is_write);
 
         if (result < 0) {
             return result;
@@ -528,20 +525,20 @@ static int usb_stor_read_write(struct us_data *us, uint64_t sector, unsigned int
 static int usb_stor_transfer_bytes(struct us_data *us, uint64_t offset, unsigned int length,
                                    unsigned char *buffer, bool is_write) {
     const unsigned int size = us->info.sectorSize;
-    const uint64_t end = us->info.sectorCount * size;
+    const uint64_t     end  = us->info.sectorCount * size;
 
     if (offset > end || length > end - offset) {
         return -EINVAL;
     }
 
     while (length) {
-        const uint64_t sector = offset / size;
-        const unsigned int skip = offset % size;
-        unsigned int now;
-        int result;
+        const uint64_t     sector = offset / size;
+        const unsigned int skip   = offset % size;
+        unsigned int       now;
+        int                result;
 
         if (skip || length < size) {
-            now = size - skip < length ? size - skip : length;
+            now    = size - skip < length ? size - skip : length;
             result = usb_stor_read_write(us, sector, 1, us->sector, false);
             if (result == 0 && is_write) {
                 memcpy(&us->sector[skip], buffer, now);
@@ -550,7 +547,7 @@ static int usb_stor_transfer_bytes(struct us_data *us, uint64_t offset, unsigned
                 memcpy(buffer, &us->sector[skip], now);
             }
         } else {
-            now = length - length % size;
+            now    = length - length % size;
             result = usb_stor_read_write(us, sector, now / size, buffer, is_write);
         }
         if (result) {
@@ -567,7 +564,7 @@ static int usb_stor_transfer_bytes(struct us_data *us, uint64_t offset, unsigned
 
 static int usb_stor_flush(struct us_data *us) {
     static const unsigned char cdb[10] = {SYNCHRONIZE_CACHE};
-    int result;
+    int                        result;
 
     if (us->info.isMemoryUnit) {
         return 0;
@@ -605,8 +602,8 @@ bool UsbStorageIsAttached(unsigned int drive) {
 
 int UsbStorageOpen(unsigned int drive, USB_STORAGE_INFO *info) {
     struct us_data *us;
-    unsigned char mask;
-    int result = usb_stor_lock(drive, &us, &mask);
+    unsigned char   mask;
+    int             result = usb_stor_lock(drive, &us, &mask);
 
     if (result) {
         return result;
@@ -624,8 +621,8 @@ int UsbStorageOpen(unsigned int drive, USB_STORAGE_INFO *info) {
 static int usb_stor_transfer(unsigned int drive, uint64_t sector, unsigned int count,
                              void *buffer, bool is_write) {
     struct us_data *us;
-    unsigned char mask;
-    int result = usb_stor_lock(drive, &us, &mask);
+    unsigned char   mask;
+    int             result = usb_stor_lock(drive, &us, &mask);
 
     if (result) {
         return result;
@@ -648,8 +645,8 @@ int UsbStorageWrite(unsigned int drive, uint64_t sector, unsigned int count, con
 static int usb_stor_access_bytes(unsigned int drive, uint64_t offset, unsigned int length,
                                  void *buffer, bool is_write) {
     struct us_data *us;
-    unsigned char mask;
-    int result = usb_stor_lock(drive, &us, &mask);
+    unsigned char   mask;
+    int             result = usb_stor_lock(drive, &us, &mask);
 
     if (result) {
         return result;
@@ -671,8 +668,8 @@ int UsbStorageWriteBytes(unsigned int drive, uint64_t offset, unsigned int lengt
 
 int UsbStorageFlush(unsigned int drive) {
     struct us_data *us;
-    unsigned char mask;
-    int result = usb_stor_lock(drive, &us, &mask);
+    unsigned char   mask;
+    int             result = usb_stor_lock(drive, &us, &mask);
 
     if (result) {
         return result;
@@ -689,12 +686,12 @@ int UsbStorageFlush(unsigned int drive) {
  */
 
 static int storage_probe(struct usb_interface *intf, const struct usb_device_id *id) {
-    struct usb_device *udev = interface_to_usbdev(intf);
-    struct usb_host_interface *altsetting = &intf->altsetting[intf->act_altsetting];
-    struct usb_endpoint_descriptor *ep_in = NULL;
-    struct usb_endpoint_descriptor *ep_out = NULL;
-    struct us_data *us;
-    int drive;
+    struct usb_device              *udev       = interface_to_usbdev(intf);
+    struct usb_host_interface      *altsetting = &intf->altsetting[intf->act_altsetting];
+    struct usb_endpoint_descriptor *ep_in      = NULL;
+    struct usb_endpoint_descriptor *ep_out     = NULL;
+    struct us_data                 *us;
+    int                             drive;
 
     /* We are expecting a minimum of 2 endpoints - in and out (bulk).
      * We will ignore any others. */
@@ -728,10 +725,10 @@ static int storage_probe(struct usb_interface *intf, const struct usb_device_id 
     }
     memset(us, 0, sizeof(struct us_data));
 
-    us->pusb_dev = udev;
-    us->ifnum = altsetting->desc.bInterfaceNumber;
-    us->send_bulk_pipe = usb_sndbulkpipe(udev, ep_out->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK);
-    us->recv_bulk_pipe = usb_rcvbulkpipe(udev, ep_in->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK);
+    us->pusb_dev          = udev;
+    us->ifnum             = altsetting->desc.bInterfaceNumber;
+    us->send_bulk_pipe    = usb_sndbulkpipe(udev, ep_out->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK);
+    us->recv_bulk_pipe    = usb_rcvbulkpipe(udev, ep_in->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK);
     us->info.isMemoryUnit = altsetting->desc.bInterfaceSubClass == US_SC_XBOX_MU;
 
     /* No command is sent yet. A drive that is slow to start would hold up the
@@ -761,17 +758,17 @@ static void storage_disconnect(struct usb_interface *intf) {
 }
 
 static struct usb_device_id storage_usb_ids[] = {
-    { USB_INTERFACE_INFO(US_CLASS_MASS_STORAGE, US_SC_SCSI, US_PR_BULK) },
-    { USB_INTERFACE_INFO(US_CLASS_MASS_STORAGE, US_SC_XBOX_MU, US_PR_BULK) },
-    { } /* Terminating entry */
+    {USB_INTERFACE_INFO(US_CLASS_MASS_STORAGE, US_SC_SCSI, US_PR_BULK)},
+    {USB_INTERFACE_INFO(US_CLASS_MASS_STORAGE, US_SC_XBOX_MU, US_PR_BULK)},
+    {} /* Terminating entry */
 };
 
 static struct usb_driver usb_storage_driver = {
-    .owner =      THIS_MODULE,
-    .name =       "usb-storage",
-    .probe =      storage_probe,
+    .owner      = THIS_MODULE,
+    .name       = "usb-storage",
+    .probe      = storage_probe,
     .disconnect = storage_disconnect,
-    .id_table =   storage_usb_ids,
+    .id_table   = storage_usb_ids,
 };
 
 void UsbStorageInit(void) {

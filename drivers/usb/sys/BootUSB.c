@@ -3,39 +3,39 @@
  *
  * 2003-06-21 Georg Acher (georg@acher.org)
  *
-*/
+ */
 
 #include "../usb_wrapper.h"
 #include "usbkey.h"
 #include "usbstorage.h"
 
-void subsys_usb_init(void);
-void module_exit_usb_exit(void);
+void                         subsys_usb_init(void);
+void                         module_exit_usb_exit(void);
 
-extern struct pci_device_id* module_table_pci_ids;
+extern struct pci_device_id *module_table_pci_ids;
 
 // straigth call...
-int usb_hcd_pci_probe (struct pci_dev *dev, const struct pci_device_id *id);
-void usb_hcd_pci_remove (struct pci_dev *dev);
+int                          usb_hcd_pci_probe(struct pci_dev *dev, const struct pci_device_id *id);
+void                         usb_hcd_pci_remove(struct pci_dev *dev);
 
-void XPADInit(void);
-void XPADRemove(void);
-void XRemoteInit(void);
-void XRemoteRemove(void);
+void                         XPADInit(void);
+void                         XPADRemove(void);
+void                         XRemoteInit(void);
+void                         XRemoteRemove(void);
 
-extern int (*thread_handler)(void*);
-int (*hub_thread_handler)(void*);
+extern int (*thread_handler)(void *);
+int (*hub_thread_handler)(void *);
 
-extern int xpad_num;
+extern int     xpad_num;
 
-struct pci_dev xx_ohci_dev={
-    .vendor = 0,
-    .device = 0,
-    .bus = NULL,
-    .irq = 1, // currently not used...
+struct pci_dev xx_ohci_dev = {
+    .vendor    = 0,
+    .device    = 0,
+    .bus       = NULL,
+    .irq       = 1, // currently not used...
     .slot_name = "OHCI",
-    .dev = {.name = "PCI",.dma_mask=1},
-    .base = {0xfed00000},
+    .dev       = {.name = "PCI", .dma_mask = 1},
+    .base      = {0xfed00000},
 };
 
 /*
@@ -46,8 +46,8 @@ struct pci_dev xx_ohci_dev={
  * It is also set while USB is not running. An interrupt coming in after
  * BootStopUSB would otherwise use freed memory.
  */
-static volatile bool usb_busy = true;
-static bool usb_started = false;
+static volatile bool usb_busy    = true;
+static bool          usb_started = false;
 
 #define USB_POLL_INTERVAL_MS 100
 
@@ -59,7 +59,7 @@ static unsigned char usb_enter(void) {
     unsigned char mask;
 
     usb_busy = true;
-    mask = IoInputByte(PIC1_MASK_PORT);
+    mask     = IoInputByte(PIC1_MASK_PORT);
     IoOutputByte(PIC1_MASK_PORT, mask | PIC1_USB_IRQ);
     return mask;
 }
@@ -112,7 +112,7 @@ void BootStartUSB(void) {
     UsbKeyBoardInit();
     UsbStorageInit();
 
-    for(int n=0; n < 30; n++) {
+    for (int n = 0; n < 30; n++) {
         usb_process_events();
         wait_ms_blocking(1);
     }
@@ -139,14 +139,14 @@ void USBGetEvents(void) {
  * would never be noticed by relying on interrupts alone. */
 void USBPoll(void) {
     static unsigned int last_poll = 0;
-    unsigned char mask;
+    unsigned char       mask;
 
     if (usb_busy || getElapsedTimeSince(last_poll) < USB_POLL_INTERVAL_MS) {
         return;
     }
 
     last_poll = getMS();
-    mask = usb_enter();
+    mask      = usb_enter();
     usb_process_events();
     usb_leave(mask);
 }
@@ -158,14 +158,14 @@ void BootStopUSB(void) {
         return;
     }
     usb_started = false;
-    mask = usb_enter();
+    mask        = usb_enter();
 
     XPADRemove();
     XRemoteRemove();
     UsbKeyBoardRemove();
     UsbStorageRemove();
 
-    for(int n = 0; n < 100; n++) {
+    for (int n = 0; n < 100; n++) {
         usb_process_events();
         wait_ms_blocking(1);
     }

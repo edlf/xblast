@@ -24,7 +24,7 @@ struct nic {
     unsigned char   *node_addr;
     unsigned char   *packet;
     unsigned int     packetlen;
-    void            *priv_data; /* driver can hang private data here */
+    void            *priv_data;      /* driver can hang private data here */
     int(*restart) P((struct nic *)); /* after dev.disable, without looking for the card again */
 };
 

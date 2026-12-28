@@ -16,8 +16,7 @@
  *
  * Only use this function if you _really_ understand what you are doing.
  */
-void usb_init_urb(struct urb *urb)
-{
+void usb_init_urb(struct urb *urb) {
     if (urb) {
         memset(urb, 0, sizeof(*urb));
         urb->count = (atomic_t)ATOMIC_INIT(1);
@@ -37,8 +36,7 @@ void usb_init_urb(struct urb *urb)
  *
  * The driver must call usb_free_urb() when it is finished with the urb.
  */
-struct urb *usb_alloc_urb(int mem_flags)
-{
+struct urb *usb_alloc_urb(int mem_flags) {
     struct urb *urb;
 
     urb = (struct urb *)kmalloc(sizeof(struct urb), mem_flags);
@@ -60,11 +58,9 @@ struct urb *usb_alloc_urb(int mem_flags)
  * Note: The transfer buffer associated with the urb is not freed, that must be
  * done elsewhere.
  */
-void usb_free_urb(struct urb *urb)
-{
+void usb_free_urb(struct urb *urb) {
     if (urb)
-        if (atomic_dec_and_test(&urb->count))
-        {
+        if (atomic_dec_and_test(&urb->count)) {
             kfree(urb);
         }
 }
@@ -79,16 +75,15 @@ void usb_free_urb(struct urb *urb)
  *
  * A pointer to the urb with the incremented reference counter is returned.
  */
-struct urb * usb_get_urb(struct urb *urb)
-{
+struct urb *usb_get_urb(struct urb *urb) {
     if (urb) {
         atomic_inc(&urb->count);
         return urb;
     } else
         return NULL;
 }
-        
-        
+
+
 /*-------------------------------------------------------------------*/
 
 /**
@@ -170,7 +165,7 @@ struct urb * usb_get_urb(struct urb *urb)
  *       semaphores), or
  *   (c) current->state != TASK_RUNNING, this is the case only after
  *       you've changed it.
- * 
+ *
  * GFP_NOIO is used in the block io path and error handling of storage
  * devices.
  *
@@ -190,14 +185,13 @@ struct urb * usb_get_urb(struct urb *urb)
  *      GFP_NOIO, unless b) or c) apply
  *
  */
-int usb_submit_urb(struct urb *urb, int mem_flags)
-{
-    int            pipe, temp, max;
-    struct usb_device    *dev;
-    struct usb_operations    *op;
-    int            is_out;
-//    printk("sub dev %p bus %p num %i op %p sub %p\n",
-//           urb->dev, urb->dev->bus,urb->dev->devnum,urb->dev->bus->op, urb->dev->bus->op->submit_urb);
+int usb_submit_urb(struct urb *urb, int mem_flags) {
+    int                    pipe, temp, max;
+    struct usb_device     *dev;
+    struct usb_operations *op;
+    int                    is_out;
+    // printk("sub dev %p bus %p num %i op %p sub %p\n",
+    //        urb->dev, urb->dev->bus,urb->dev->devnum,urb->dev->bus->op, urb->dev->bus->op->submit_urb);
     if (!urb || urb->hcpriv || !urb->complete)
         return -EINVAL;
     if (!(dev = urb->dev) ||
@@ -207,24 +201,24 @@ int usb_submit_urb(struct urb *urb, int mem_flags)
     if (!(op = dev->bus->op) || !op->submit_urb)
         return -ENODEV;
 
-    urb->status = -EINPROGRESS;
+    urb->status        = -EINPROGRESS;
     urb->actual_length = 0;
 
     /* Lots of sanity checks, so HCDs can rely on clean data
      * and don't need to duplicate tests
      */
-    pipe = urb->pipe;
-    temp = usb_pipetype (pipe);
-    is_out = usb_pipeout (pipe);
+    pipe               = urb->pipe;
+    temp               = usb_pipetype(pipe);
+    is_out             = usb_pipeout(pipe);
 
-    if (!usb_pipecontrol (pipe) && dev->state < USB_STATE_CONFIGURED)
+    if (!usb_pipecontrol(pipe) && dev->state < USB_STATE_CONFIGURED)
         return -ENODEV;
 
     /* (actually HCDs may need to duplicate this, endpoint might yet
      * stall due to queued bulk/intr transactions that complete after
      * we check)
      */
-    if (usb_endpoint_halted (dev, usb_pipeendpoint (pipe), is_out))
+    if (usb_endpoint_halted(dev, usb_pipeendpoint(pipe), is_out))
         return -EPIPE;
 
     /* FIXME there should be a sharable lock protecting us against
@@ -233,11 +227,11 @@ int usb_submit_urb(struct urb *urb, int mem_flags)
      * checks get made.)
      */
 
-    max = usb_maxpacket (dev, pipe, is_out);
+    max = usb_maxpacket(dev, pipe, is_out);
     if (max <= 0) {
-        dbg ("%s: bogus endpoint %d-%s on usb-%s-%s (bad maxpacket %d)",
+        dbg("%s: bogus endpoint %d-%s on usb-%s-%s (bad maxpacket %d)",
             __FUNCTION__,
-            usb_pipeendpoint (pipe), is_out ? "OUT" : "IN",
+            usb_pipeendpoint(pipe), is_out ? "OUT" : "IN",
             dev->bus->bus_name, dev->devpath,
             max);
         return -EMSGSIZE;
@@ -256,31 +250,31 @@ int usb_submit_urb(struct urb *urb, int mem_flags)
      * cause problems in HCDs if they get it wrong.
      */
     {
-    unsigned int    orig_flags = urb->transfer_flags;
-    unsigned int    allowed;
+        unsigned int orig_flags = urb->transfer_flags;
+        unsigned int allowed;
 
-    /* enforce simple/standard policy */
-    allowed = URB_ASYNC_UNLINK;    // affects later unlinks
-    allowed |= URB_NO_DMA_MAP;
-    allowed |= URB_NO_INTERRUPT;
-    switch (temp) {
-    case PIPE_BULK:
-        if (is_out)
-            allowed |= URB_ZERO_PACKET;
-        /* FALLTHROUGH */
-    default:
-        if (!is_out)
-            allowed |= URB_SHORT_NOT_OK;
-        break;
-    }
-    urb->transfer_flags &= allowed;
+        /* enforce simple/standard policy */
+        allowed = URB_ASYNC_UNLINK; // affects later unlinks
+        allowed |= URB_NO_DMA_MAP;
+        allowed |= URB_NO_INTERRUPT;
+        switch (temp) {
+        case PIPE_BULK:
+            if (is_out)
+                allowed |= URB_ZERO_PACKET;
+            /* FALLTHROUGH */
+        default:
+            if (!is_out)
+                allowed |= URB_SHORT_NOT_OK;
+            break;
+        }
+        urb->transfer_flags &= allowed;
 
-    /* fail if submitter gave bogus flags */
-    if (urb->transfer_flags != orig_flags) {
-        err ("BOGUS urb flags, %x --> %x",
-            orig_flags, urb->transfer_flags);
-        return -EINVAL;
-    }
+        /* fail if submitter gave bogus flags */
+        if (urb->transfer_flags != orig_flags) {
+            err("BOGUS urb flags, %x --> %x",
+                orig_flags, urb->transfer_flags);
+            return -EINVAL;
+        }
     }
 #endif
     /*
@@ -298,7 +292,7 @@ int usb_submit_urb(struct urb *urb, int mem_flags)
         urb->interval = temp;
     }
 
-    return op->submit_urb (urb, mem_flags);
+    return op->submit_urb(urb, mem_flags);
 }
 
 /*-------------------------------------------------------------------*/
@@ -326,8 +320,7 @@ int usb_submit_urb(struct urb *urb, int mem_flags)
  * and the completion function will see status -ECONNRESET.  Failure is
  * indicated by any other return value.
  */
-int usb_unlink_urb(struct urb *urb)
-{
+int usb_unlink_urb(struct urb *urb) {
     if (urb && urb->dev && urb->dev->bus && urb->dev->bus->op)
         return urb->dev->bus->op->unlink_urb(urb);
     else

@@ -73,7 +73,7 @@ bool FlashLowLevel_ReadDevice(void) {
             debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "m_support4KBErase = %d\n", flashDevice.flashType.m_support4KBErase);
             if (flashDevice.flashType.m_support4KBErase & 2) {
                 debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "confirm m_support4KBErase = %d\n", flashDevice.flashType.m_support4KBErase);
-                is28xxxProtocol = true;           // 28xxx may not be detected depending on the device (for example Sharp LH28F008SCT)
+                is28xxxProtocol = true; // 28xxx may not be detected depending on the device (for example Sharp LH28F008SCT)
                 _28xxxReadLocks();
                 _28xxxResetFlashICStateMachine(); // 29xxx init could leave it in a weird state
             }

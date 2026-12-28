@@ -19,12 +19,12 @@
 // configuration
 
 #include "consts.h"
-#include <stdint.h>
-#include <stddef.h>
-#include <stdbool.h>
-#include <stdlib.h>
 #include "cromwell_types.h"
 #include "memory_layout.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
 
 
 extern unsigned int cromwell_config;
@@ -34,45 +34,49 @@ extern unsigned int cromwell_2blsize;
 
 extern unsigned int xbox_ram;
 
-#define XROMWELL    0
-#define CROMWELL    1
+#define XROMWELL 0
+#define CROMWELL 1
 
-#define ICON_WIDTH 64
+#define ICON_WIDTH  64
 #define ICON_HEIGHT 64
 
-static inline double min (double a, double b)
-{
-    if (a < b) return a; else return b;
+static inline double min(double a, double b) {
+    if (a < b)
+        return a;
+    else
+        return b;
 }
 
-static inline double max (double a, double b)
-{
-    if (a > b) return a; else return b;
+static inline double max(double a, double b) {
+    if (a > b)
+        return a;
+    else
+        return b;
 }
 
-#include "iso_fs.h"
 #include "BootVideo.h"
+#include "iso_fs.h"
 
 extern volatile CURRENT_VIDEO_MODE_DETAILS vmode;
-extern unsigned int video_encoder;
+extern unsigned int                        video_encoder;
 
-extern volatile unsigned int VIDEO_CURSOR_POSX;
-extern volatile unsigned int VIDEO_CURSOR_POSY;
-extern volatile unsigned int VIDEO_ATTR;
-extern volatile unsigned int BIOS_TICK_COUNT;
-extern volatile unsigned int DVD_TRAY_STATE;
+extern volatile unsigned int               VIDEO_CURSOR_POSX;
+extern volatile unsigned int               VIDEO_CURSOR_POSY;
+extern volatile unsigned int               VIDEO_ATTR;
+extern volatile unsigned int               BIOS_TICK_COUNT;
+extern volatile unsigned int               DVD_TRAY_STATE;
 
-extern unsigned char VIDEO_AV_MODE ;
+extern unsigned char                       VIDEO_AV_MODE;
 
-#define DVD_CLOSED         0
-#define DVD_CLOSING         1
-#define DVD_OPEN           2
-#define DVD_OPENING           3
+#define DVD_CLOSED  0
+#define DVD_CLOSING 1
+#define DVD_OPEN    2
+#define DVD_OPENING 3
 
 /////////////////////////////////
 // Superfunky i386 internal structures
 
-typedef struct {  // inside an 8-byte protected mode interrupt vector
+typedef struct { // inside an 8-byte protected mode interrupt vector
     unsigned short m_wHandlerHighAddressLow16;
     unsigned short m_wSelector;
     unsigned short m_wType;
@@ -80,40 +84,40 @@ typedef struct {  // inside an 8-byte protected mode interrupt vector
 } ts_pm_interrupt;
 
 typedef enum {
-    EDT_UNKNOWN= 0,
+    EDT_UNKNOWN = 0,
     EDT_XBOXFS
 } enumDriveType;
 
-typedef struct tsHarddiskInfo {  // this is the retained knowledge about an IDE device after init
+typedef struct tsHarddiskInfo { // this is the retained knowledge about an IDE device after init
     unsigned short m_fwPortBase;
     unsigned short m_wCountHeads;
     unsigned short m_wCountCylinders;
     unsigned short m_wCountSectorsPerTrack;
-    uint64_t m_dwCountSectorsTotal; /* total */
-    unsigned int m_dwLogicalSectorSize;   // In bytes
-    unsigned int m_dwPhysicalSectorSize;  // In bytes
-    unsigned char m_bLbaMode;    /* am i lba (0x40) or chs (0x00) */
-    unsigned char m_szIdentityModelNumber[40];
-    unsigned char term_space_1[2];
-    unsigned char m_szSerial[20];
-    unsigned char term_space_2[2];
-    unsigned char m_szFirmware[8];
-    unsigned char term_space_3[2];
-    unsigned char m_fDriveExists;
-    unsigned char m_fAtapi;  // true if a CDROM, etc
-    enumDriveType m_enumDriveType;
-    unsigned char m_bCableConductors;  // 40, 80 or 0 if unknown. Same for both devices, they share the cable
-    bool m_fSATA;  // true if it's a SATA drive behind an adapter
+    uint64_t       m_dwCountSectorsTotal;  /* total */
+    unsigned int   m_dwLogicalSectorSize;  // In bytes
+    unsigned int   m_dwPhysicalSectorSize; // In bytes
+    unsigned char  m_bLbaMode;             /* am i lba (0x40) or chs (0x00) */
+    unsigned char  m_szIdentityModelNumber[40];
+    unsigned char  term_space_1[2];
+    unsigned char  m_szSerial[20];
+    unsigned char  term_space_2[2];
+    unsigned char  m_szFirmware[8];
+    unsigned char  term_space_3[2];
+    unsigned char  m_fDriveExists;
+    unsigned char  m_fAtapi; // true if a CDROM, etc
+    enumDriveType  m_enumDriveType;
+    unsigned char  m_bCableConductors; // 40, 80 or 0 if unknown. Same for both devices, they share the cable
+    bool           m_fSATA;            // true if it's a SATA drive behind an adapter
     unsigned short m_wAtaRevisionSupported;
-    unsigned char s_length;
-    unsigned char m_length;
-    char m_fHasPartitionTable : 2;
-    unsigned short m_securitySettings; //This contains the contents of the ATA security regs
+    unsigned char  s_length;
+    unsigned char  m_length;
+    char           m_fHasPartitionTable : 2;
+    unsigned short m_securitySettings; // This contains the contents of the ATA security regs
     unsigned short m_masterPassSupport;
-    unsigned char m_maxBlockTransfer;  //Max number of blocks allowed in a single transfer.
-    bool m_fHasSMARTcapabilities;
-    bool m_fSMARTEnabled;
-    unsigned char m_SMARTFeaturesSupported;
+    unsigned char  m_maxBlockTransfer; // Max number of blocks allowed in a single transfer.
+    bool           m_fHasSMARTcapabilities;
+    bool           m_fSMARTEnabled;
+    unsigned char  m_SMARTFeaturesSupported;
 } tsHarddiskInfo;
 
 /////////////////////////////////
@@ -121,10 +125,10 @@ typedef struct tsHarddiskInfo {  // this is the retained knowledge about an IDE 
 // or these together as argument to I2cSetFrontpanelLed
 
 enum {
-    I2C_LED_RED0 = 0x80,
-    I2C_LED_RED1 = 0x40,
-    I2C_LED_RED2 = 0x20,
-    I2C_LED_RED3 = 0x10,
+    I2C_LED_RED0   = 0x80,
+    I2C_LED_RED1   = 0x40,
+    I2C_LED_RED2   = 0x20,
+    I2C_LED_RED3   = 0x10,
     I2C_LED_GREEN0 = 0x08,
     I2C_LED_GREEN1 = 0x04,
     I2C_LED_GREEN2 = 0x02,
@@ -135,10 +139,10 @@ enum {
 /* BIOS-wide error codes        all have b31 set  */
 
 enum {
-    ERR_SUCCESS = 0,  // completed without error
+    ERR_SUCCESS             = 0, // completed without error
 
-    ERR_I2C_ERROR_TIMEOUT = 0x80000001,  // I2C action failed because it did not complete in a reasonable time
-    ERR_I2C_ERROR_BUS = 0x80000002, // I2C action failed due to non retryable bus error
+    ERR_I2C_ERROR_TIMEOUT   = 0x80000001, // I2C action failed because it did not complete in a reasonable time
+    ERR_I2C_ERROR_BUS       = 0x80000002, // I2C action failed due to non retryable bus error
 
     ERR_BOOT_PIC_ALG_BROKEN = 0x80000101 // PIC algorithm did not pass its self-test
 };
@@ -149,97 +153,97 @@ enum {
 //////// BootPerformPicChallengeResponseAction.c
 
 /* ----------------------------  IO primitives -----------------------------------------------------------
-*/
+ */
 
 static __inline void IoOutputByte(unsigned short wAds, unsigned char bValue) {
-    __asm__ __volatile__ ("outb %b0,%w1": :"a" (bValue), "Nd" (wAds));
+    __asm__ __volatile__("outb %b0,%w1" : : "a"(bValue), "Nd"(wAds));
 }
 
 static __inline void IoOutputWord(unsigned short wAds, unsigned short wValue) {
-    __asm__ __volatile__ ("outw %0,%w1": :"a" (wValue), "Nd" (wAds));
-    }
+    __asm__ __volatile__("outw %0,%w1" : : "a"(wValue), "Nd"(wAds));
+}
 
 static __inline void IoOutputDword(unsigned short wAds, unsigned int dwValue) {
-    __asm__ __volatile__ ("outl %0,%w1": :"a" (dwValue), "Nd" (wAds));
+    __asm__ __volatile__("outl %0,%w1" : : "a"(dwValue), "Nd"(wAds));
 }
 
 
 static __inline unsigned char IoInputByte(unsigned short wAds) {
-  unsigned char _v;
+    unsigned char _v;
 
-  __asm__ __volatile__ ("inb %w1,%0":"=a" (_v):"Nd" (wAds));
-  return _v;
+    __asm__ __volatile__("inb %w1,%0" : "=a"(_v) : "Nd"(wAds));
+    return _v;
 }
 
 static __inline unsigned short IoInputWord(unsigned short wAds) {
-  unsigned short _v;
+    unsigned short _v;
 
-  __asm__ __volatile__ ("inw %w1,%0":"=a" (_v):"Nd" (wAds));
-  return _v;
+    __asm__ __volatile__("inw %w1,%0" : "=a"(_v) : "Nd"(wAds));
+    return _v;
 }
 
 static __inline unsigned int IoInputDword(unsigned short wAds) {
-  unsigned int _v;
+    unsigned int _v;
 
-  __asm__ __volatile__ ("inl %w1,%0":"=a" (_v):"Nd" (wAds));
-  return _v;
+    __asm__ __volatile__("inl %w1,%0" : "=a"(_v) : "Nd"(wAds));
+    return _v;
 }
 
-#define rdmsr(msr,val1,val2) \
-       __asm__ __volatile__("rdmsr" \
-                : "=a" (val1), "=d" (val2) \
-                : "c" (msr))
+#define rdmsr(msr, val1, val2)                    \
+    __asm__ __volatile__("rdmsr"                  \
+                         : "=a"(val1), "=d"(val2) \
+                         : "c"(msr))
 
-#define wrmsr(msr,val1,val2) \
-     __asm__ __volatile__("wrmsr" \
-              : /* no outputs */ \
-              : "c" (msr), "a" (val1), "d" (val2))
+#define wrmsr(msr, val1, val2)              \
+    __asm__ __volatile__("wrmsr"            \
+                         : /* no outputs */ \
+                         : "c"(msr), "a"(val1), "d"(val2))
 
 
 void BootPciInterruptEnable(void);
 
-    // boot process
-int BootPerformPicChallengeResponseAction(void);
+// boot process
+int  BootPerformPicChallengeResponseAction(void);
 
 #include "BootEEPROM.h"
 
 ////////// BootResetActions.c
-void BootResetAction(void);
+void                  BootResetAction(void);
 
 
 ///////// BootPciPeripheralInitialization.c
-void BootPciPeripheralInitialization(void);
-void BootAGPBUSInitialization(void);
-void BootDetectMemorySize(void);
+void                  BootPciPeripheralInitialization(void);
+void                  BootAGPBUSInitialization(void);
+void                  BootDetectMemorySize(void);
 
-void PciWriteByte (unsigned int bus, unsigned int dev, unsigned int func,
-        unsigned int reg_off, unsigned char byteval);
-unsigned char PciReadByte(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off);
-unsigned int PciWriteDword(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off, unsigned int dw);
-unsigned int PciReadDword(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off);
+void                  PciWriteByte(unsigned int bus, unsigned int dev, unsigned int func,
+                                   unsigned int reg_off, unsigned char byteval);
+unsigned char         PciReadByte(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off);
+unsigned int          PciWriteDword(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off, unsigned int dw);
+unsigned int          PciReadDword(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off);
 
 ///////// BootIde.c
 
-extern tsHarddiskInfo tsaHarddiskInfo[];  // static struct stores data about attached drives
+extern tsHarddiskInfo tsaHarddiskInfo[]; // static struct stores data about attached drives
 
 ///////// BootUSB.c
 
-void BootStopUSB(void);
-void BootStartUSB(void);
-void USBGetEvents(void);
-void USBPoll(void);
+void                  BootStopUSB(void);
+void                  BootStartUSB(void);
+void                  USBGetEvents(void);
+void                  USBPoll(void);
 // For transfers done by the main loop. Fails if USB is stopped or already in use.
-bool USBLock(unsigned char *mask);
-void USBUnlock(unsigned char mask);
+bool                  USBLock(unsigned char *mask);
+void                  USBUnlock(unsigned char mask);
 
 #include "xpad.h"
 
 extern struct xpad_data XPAD_current[4];
 extern struct xpad_data XPAD_last[4];
 
-void MemoryManagementInitialization(void * pvStartAddress, unsigned int dwTotalMemoryAllocLength);
+void                    MemoryManagementInitialization(void *pvStartAddress, unsigned int dwTotalMemoryAllocLength);
 
-extern volatile int nCountI2cinterrupts, nCountUnusedInterrupts, nCountUnusedInterruptsPic2, nCountInterruptsSmc, nCountInterruptsIde;
+extern volatile int     nCountI2cinterrupts, nCountUnusedInterrupts, nCountUnusedInterruptsPic2, nCountInterruptsSmc, nCountInterruptsIde;
 typedef enum {
     ETS_NOTHING = 0,
     ETS_OPEN_OR_OPENING,
@@ -249,17 +253,17 @@ typedef enum {
 extern volatile TRAY_STATE traystate;
 
 
-extern void BootInterruptsWriteIdt(void);
+extern void                BootInterruptsWriteIdt(void);
 
-int copy_swap_trim(unsigned char *dst, unsigned char *src, int len);
-void HMAC_SHA1( unsigned char *result,
-                unsigned char *key, int key_length,
-                unsigned char *text1, int text1_length,
-                unsigned char *text2, int text2_length );
+int                        copy_swap_trim(unsigned char *dst, unsigned char *src, int len);
+void                       HMAC_SHA1(unsigned char *result,
+                                     unsigned char *key, int key_length,
+                                     unsigned char *text1, int text1_length,
+                                     unsigned char *text2, int text2_length);
 
-void setLED(char *pattern);
+void                       setLED(char *pattern);
 
-//Global for convenience.
-extern unsigned char *videosavepage;
+// Global for convenience.
+extern unsigned char      *videosavepage;
 
 #endif // _Boot_H_

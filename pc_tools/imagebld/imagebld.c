@@ -56,20 +56,20 @@ void writeBiosIdentifier(uint8_t *cromimage, int biosSize) {
     sprintf(BiosHeader->Name, "%s %s", PROG_NAME, VERSION);
     printf("\n");
 
-    BiosHeader->XboxVersion  = BiosID_Version10 |
-                               BiosID_Version11 |
-                               BiosID_Version12 |
-                               BiosID_Version13 |
-                               BiosID_Version14 |
-                               BiosID_Version15 |
-                               BiosID_Version16 |
-                               BiosID_Version17;
+    BiosHeader->XboxVersion = BiosID_Version10 |
+                              BiosID_Version11 |
+                              BiosID_Version12 |
+                              BiosID_Version13 |
+                              BiosID_Version14 |
+                              BiosID_Version15 |
+                              BiosID_Version16 |
+                              BiosID_Version17;
 
     BiosHeader->VideoEncoder = BiosID_VideoEncoder_Conexant |
                                BiosID_VideoEncoder_Focus |
                                BiosID_VideoEncoder_Xcalibur;
 
-    BiosHeader->Option1      = Option1_SaveSettingsLocationBit;
+    BiosHeader->Option1 = Option1_SaveSettingsLocationBit;
 
     if (BiosHeader->HeaderVersion == HeaderVersionV2) {
         md5Size = BiosHeader->BiosSize;

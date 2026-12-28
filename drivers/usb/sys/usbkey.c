@@ -2,8 +2,8 @@
  * Simple USB HID boot protocol keyboard driver for XBOX
  */
 
-#include "../usb_wrapper.h"
 #include "usbkey.h"
+#include "../usb_wrapper.h"
 
 /* HID class requests, see HID 1.11 section 7.2 */
 #define HID_REQ_SET_IDLE     0x0A
@@ -27,19 +27,19 @@
 #define KBD_EVENT_LIFETIME_MS 500
 
 struct usb_kbd_info {
-    struct urb *urb;
+    struct urb   *urb;
     unsigned char keys[KBD_NUM_KEYS]; /* Keys held in the previous report */
     unsigned char buffer[KBD_BUFFER_LENGTH];
 };
 
 /* Last key pressed, 0 when there is none */
 static volatile unsigned char pending_key;
-static volatile unsigned int pending_key_time;
+static volatile unsigned int  pending_key_time;
 
 /* Keys down in the last report received */
 static volatile unsigned char held_keys[KBD_NUM_KEYS];
 
-unsigned char UsbKeyBoardPeekKey(void) {
+unsigned char                 UsbKeyBoardPeekKey(void) {
     if (pending_key && getElapsedTimeSince(pending_key_time) > KBD_EVENT_LIFETIME_MS) {
         pending_key = 0;
     }
@@ -98,7 +98,7 @@ static void usb_kbd_process_report(struct usb_kbd_info *kbd, int length) {
         }
         if (!held) {
             pending_key_time = getMS();
-            pending_key = keys[i];
+            pending_key      = keys[i];
         }
     }
 
@@ -108,18 +108,18 @@ static void usb_kbd_process_report(struct usb_kbd_info *kbd, int length) {
 
 static void usb_kbd_irq(struct urb *urb, struct pt_regs *regs) {
     switch (urb->status) {
-        case 0:
-            usb_kbd_process_report(urb->context, urb->actual_length);
-            break;
-        case -ENOENT:
-        case -ECONNRESET:
-        case -ESHUTDOWN:
-            /* Unlinked, the keyboard is going away */
-            return;
-        default:
-            /* Transfer error, try again. If the keyboard was unplugged, the
-             * hub driver will notice and unlink us. */
-            break;
+    case 0:
+        usb_kbd_process_report(urb->context, urb->actual_length);
+        break;
+    case -ENOENT:
+    case -ECONNRESET:
+    case -ESHUTDOWN:
+        /* Unlinked, the keyboard is going away */
+        return;
+    default:
+        /* Transfer error, try again. If the keyboard was unplugged, the
+         * hub driver will notice and unlink us. */
+        break;
     }
 
     usb_submit_urb(urb, GFP_ATOMIC);
@@ -131,12 +131,12 @@ static int usb_kbd_set_request(struct usb_device *udev, unsigned char request, u
 }
 
 static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id *id) {
-    struct usb_device *udev = interface_to_usbdev (intf);
-    struct usb_host_interface *setting = &intf->altsetting[intf->act_altsetting];
+    struct usb_device              *udev      = interface_to_usbdev(intf);
+    struct usb_host_interface      *setting   = &intf->altsetting[intf->act_altsetting];
     struct usb_endpoint_descriptor *ep_irq_in = NULL;
-    struct usb_kbd_info *usbk;
-    unsigned int pipe;
-    int length;
+    struct usb_kbd_info            *usbk;
+    unsigned int                    pipe;
+    int                             length;
 
     for (int i = 0; i < setting->desc.bNumEndpoints; i++) {
         struct usb_endpoint_descriptor *ep = &setting->endpoint[i].desc;
@@ -169,7 +169,7 @@ static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id 
     /* Only report changes. Optional for the device, so failing is fine. */
     usb_kbd_set_request(udev, HID_REQ_SET_IDLE, 0, setting->desc.bInterfaceNumber);
 
-    pipe = usb_rcvintpipe(udev, ep_irq_in->bEndpointAddress);
+    pipe   = usb_rcvintpipe(udev, ep_irq_in->bEndpointAddress);
     length = usb_maxpacket(udev, pipe, usb_pipeout(pipe));
     if (length > KBD_BUFFER_LENGTH) {
         length = KBD_BUFFER_LENGTH;
@@ -192,7 +192,7 @@ static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id 
 
 
 static void usb_kbd_disconnect(struct usb_interface *intf) {
-    struct usb_kbd_info *usbk = usb_get_intfdata (intf);
+    struct usb_kbd_info *usbk = usb_get_intfdata(intf);
 
     usbprintk("Keyboard disconnected\n ");
     if (!usbk) {
@@ -207,17 +207,17 @@ static void usb_kbd_disconnect(struct usb_interface *intf) {
     usb_kbd_set_held_keys(NULL);
 }
 
-static struct usb_device_id usb_kbd_id_table [] = {
-    { USB_INTERFACE_INFO(3, 1, 1) },
-    { } /* Terminating entry */
+static struct usb_device_id usb_kbd_id_table[] = {
+    {USB_INTERFACE_INFO(3, 1, 1)},
+    {} /* Terminating entry */
 };
 
 static struct usb_driver usb_kbd_driver = {
-    .owner =      THIS_MODULE,
-    .name =       "keyboard",
-    .probe =      usb_kbd_probe,
+    .owner      = THIS_MODULE,
+    .name       = "keyboard",
+    .probe      = usb_kbd_probe,
     .disconnect = usb_kbd_disconnect,
-    .id_table =   usb_kbd_id_table,
+    .id_table   = usb_kbd_id_table,
 };
 
 void UsbKeyBoardInit(void) {

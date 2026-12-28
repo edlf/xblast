@@ -116,7 +116,7 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
                     valueStartPtr = 0;
                     CRdetected    = stringStopPtr > stringStartPtr && fileinfo.buffer[stringStopPtr - 1] == '\r' ? 1 : 0; // Dos formatted line?
                     // Copy line in compareBuf.
-                    lineLength = stringStopPtr - CRdetected - stringStartPtr;
+                    lineLength    = stringStopPtr - CRdetected - stringStartPtr;
                     if (lineLength < 0) {
                         lineLength = 0;
                     } else if (lineLength > sizeof(compareBuf) - 1) {

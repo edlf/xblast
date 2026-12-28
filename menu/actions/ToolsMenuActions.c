@@ -149,8 +149,8 @@ void saveXBlastcfg(void *ignored) {
 #endif
 
 void loadXBlastcfg(void *ignored) {
-    int             result;
-    _LPCmodSettings tempSettings;
+    int                result;
+    _LPCmodSettings    tempSettings;
     _settingsPtrStruct tempSettingsPtrStruct;
     if (ConfirmDialog("Restore settings from \"xblast.cfg\"?", 1)) {
         UiHeader("Loading from C:\\xblast.cfg aborted.");

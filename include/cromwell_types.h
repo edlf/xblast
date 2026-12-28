@@ -6,7 +6,7 @@
 
 typedef long long __int64;
 
-#define guint int
+#define guint  int
 #define guint8 unsigned char
 
 #endif /* #ifndef cromwell_types_h */
