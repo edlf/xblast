@@ -111,14 +111,14 @@ ohci_hub_descriptor(
         temp |= 0x0008;
     desc->wHubCharacteristics = temp;
 
-    /* two bitmaps:  ports removable, and usb 1.0 legacy PortPwrCtrlMask */
+    /* two bitmaps next to each other:  ports removable, and usb 1.0 legacy PortPwrCtrlMask */
     rh                        = roothub_b();
-    desc->bitmap[0]           = rh & RH_B_DR;
+    desc->DeviceRemovable[0]  = rh & RH_B_DR;
     if (ports > 7) {
-        desc->bitmap[1] = (rh & RH_B_DR) >> 8;
-        desc->bitmap[2] = 0xff;
+        desc->DeviceRemovable[1] = (rh & RH_B_DR) >> 8;
+        desc->DeviceRemovable[2] = 0xff;
     } else
-        desc->bitmap[1] = 0xff;
+        desc->DeviceRemovable[1] = 0xff;
 }
 
 
@@ -137,6 +137,7 @@ int ohci_hub_control(
         switch (wValue) {
         case C_HUB_OVER_CURRENT:
             writel(RH_HS_OCIC, &OHCI_REGS->roothub.status);
+            break;
         case C_HUB_LOCAL_POWER:
             break;
         default:
@@ -155,14 +156,8 @@ int ohci_hub_control(
         case USB_PORT_FEAT_C_ENABLE:
             temp = RH_PS_PESC;
             break;
-        case USB_PORT_FEAT_SUSPEND:
-            temp = RH_PS_POCI;
-            break;
         case USB_PORT_FEAT_C_SUSPEND:
             temp = RH_PS_PSSC;
-            break;
-        case USB_PORT_FEAT_POWER:
-            temp = RH_PS_LSDA;
             break;
         case USB_PORT_FEAT_C_CONNECTION:
             temp = RH_PS_CSC;
@@ -195,25 +190,11 @@ int ohci_hub_control(
         if (*(unsigned short *)(buf + 2)) /* only if wPortChange is interesting */
             dbg_port("GetStatus", wIndex + 1, temp);
         break;
-    case SetHubFeature:
-        switch (wValue) {
-        case C_HUB_OVER_CURRENT:
-            // FIXME:  this can be cleared, yes?
-        case C_HUB_LOCAL_POWER:
-            break;
-        default:
-            goto error;
-        }
-        break;
     case SetPortFeature:
         if (!wIndex || wIndex > ports)
             goto error;
         wIndex--;
         switch (wValue) {
-        case USB_PORT_FEAT_SUSPEND:
-            writel(RH_PS_PSS,
-                   &OHCI_REGS->roothub.portstatus[wIndex]);
-            break;
         case USB_PORT_FEAT_POWER:
             writel(RH_PS_PPS,
                    &OHCI_REGS->roothub.portstatus[wIndex]);

@@ -159,7 +159,7 @@ static void usb_kbd_irq(struct urb *urb) {
         break;
     }
 
-    usb_submit_urb(urb);
+    usb_submit_int_urb(urb);
 }
 
 static int usb_kbd_set_request(struct usb_device *udev, unsigned char request, unsigned short value, int ifnum) {
@@ -168,22 +168,14 @@ static int usb_kbd_set_request(struct usb_device *udev, unsigned char request, u
 }
 
 static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id *id) {
-    struct usb_device              *udev      = interface_to_usbdev(intf);
-    struct usb_host_interface      *setting   = &intf->altsetting[intf->act_altsetting];
-    struct usb_endpoint_descriptor *ep_irq_in = NULL;
+    struct usb_device              *udev    = interface_to_usbdev(intf);
+    struct usb_host_interface      *setting = intf->altsetting;
+    struct usb_endpoint_descriptor *ep_irq_in;
     struct usb_kbd_info            *usbk;
     unsigned int                    pipe;
     int                             length;
 
-    for (int i = 0; i < setting->desc.bNumEndpoints; i++) {
-        struct usb_endpoint_descriptor *ep = &setting->endpoint[i].desc;
-
-        if ((ep->bEndpointAddress & USB_DIR_IN) &&
-            (ep->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_INT) {
-            ep_irq_in = ep;
-            break;
-        }
-    }
+    ep_irq_in = usb_find_int_endpoint(setting, USB_DIR_IN);
     if (!ep_irq_in) {
         return -ENODEV;
     }

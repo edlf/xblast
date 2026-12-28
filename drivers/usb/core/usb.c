@@ -53,32 +53,6 @@ int                       usb_register(struct usb_driver *new_driver) {
 }
 
 /**
- * usb_ifnum_to_if - get the interface object with a given interface number
- * @dev: the device whose current configuration is considered
- * @ifnum: the desired interface
- *
- * This walks the device descriptor for the currently active configuration
- * and returns a pointer to the interface with that particular interface
- * number, or null.
- *
- * Note that configuration descriptors are not required to assign interface
- * numbers sequentially, so that it would be incorrect to assume that
- * the first interface in that descriptor corresponds to interface zero.
- * This routine helps device drivers avoid such mistakes.
- * However, you should make sure that you do the right thing with any
- * alternate settings available for this interfaces.
- */
-struct usb_interface *usb_ifnum_to_if(struct usb_device *dev, unsigned ifnum) {
-    int i;
-
-    for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++)
-        if (dev->actconfig->interface[i].altsetting[0].desc.bInterfaceNumber == ifnum)
-            return &dev->actconfig->interface[i];
-
-    return NULL;
-}
-
-/**
  * usb_match_id - find first usb_device_id matching device or interface
  * @interface: the interface of interest
  * @id: array of usb_device_id structures, terminated by zero entry
@@ -101,7 +75,7 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id) {
         return NULL;
     }
 
-    intf = &interface->altsetting[interface->act_altsetting];
+    intf = interface->altsetting;
     dev  = interface_to_usbdev(interface);
 
     usbprintk("Checking USB named \"%s\": Vendor:0x%04X  Product:0x%04X  Class:0x%02X\n", dev->name, dev->descriptor.idVendor, dev->descriptor.idProduct, dev->descriptor.bDeviceClass);
@@ -136,6 +110,19 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id) {
     }
     usbprintk("USB named \"%s\" not found... Vendor:0x%04X  Product:0x%04X\n", dev->name, dev->descriptor.idVendor, dev->descriptor.idProduct);
 
+    return NULL;
+}
+
+/* Its first interrupt endpoint of that direction, NULL if there's none */
+struct usb_endpoint_descriptor *usb_find_int_endpoint(struct usb_host_interface *setting, unsigned char direction) {
+    for (int i = 0; i < setting->desc.bNumEndpoints; i++) {
+        struct usb_endpoint_descriptor *endpoint = &setting->endpoint[i].desc;
+
+        if ((endpoint->bEndpointAddress & USB_DIR_IN) == direction &&
+            (endpoint->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_INT) {
+            return endpoint;
+        }
+    }
     return NULL;
 }
 
@@ -438,7 +425,7 @@ int usb_new_device(struct usb_device *dev) {
             err = usb_set_address(dev);
             if (err >= 0)
                 break;
-            wait_ms_blocking(200);
+            usb_wait(200, NULL);
         }
         if (err < 0) {
             usbprintk("USB device not accepting new address=%d (error=%d)\n", dev->devnum, err);
@@ -448,13 +435,13 @@ int usb_new_device(struct usb_device *dev) {
             return 1;
         }
 
-        wait_ms_blocking(10); /* Let the SET_ADDRESS settle */
+        usb_wait(10, NULL); /* Let the SET_ADDRESS settle */
 
         /* high and low speed devices don't need this... */
         err = usb_get_descriptor(dev, USB_DT_DEVICE, 0, &dev->descriptor, 8);
         if (err >= 8)
             break;
-        wait_ms_blocking(100);
+        usb_wait(100, NULL);
     }
 
     if (err < 8) {
@@ -519,7 +506,7 @@ int usb_new_device(struct usb_device *dev) {
 
         interface->usb_dev              = dev;
         usbprintk("%s: interface %d\n", dev->devpath,
-                  interface->altsetting[interface->act_altsetting].desc.bInterfaceNumber);
+                  interface->altsetting[0].desc.bInterfaceNumber);
         usb_bind_interface(interface);
     }
 

@@ -295,7 +295,7 @@ static void ed_deschedule(struct ed *ed) {
 
 
 /* get and maybe (re)init an endpoint. init _should_ be done only as part
- * of usb_set_configuration() or usb_set_interface() ... but the USB stack
+ * of usb_set_configuration() ... but the USB stack
  * isn't very stateful, so we re-init whenever the HC isn't looking.
  */
 static struct ed *ed_get(

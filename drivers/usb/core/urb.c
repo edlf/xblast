@@ -2,6 +2,12 @@
 #include "linux/usb.h"
 #include "string.h"
 
+/* How often to try to clear the same stall */
+#define MAX_CLEAR_TRIES 3
+
+/* Waiting for usb_restart_stalled(), linked by their urb_list */
+static LIST_HEAD(stalled_urbs);
+
 /**
  * usb_alloc_urb - creates a new urb for a USB driver to use
  *
@@ -22,6 +28,7 @@ struct urb *usb_alloc_urb(void) {
     }
     memset(urb, 0, sizeof(*urb));
     urb->count = 1;
+    INIT_LIST_HEAD(&urb->urb_list);
     return urb;
 }
 
@@ -183,4 +190,58 @@ int usb_submit_urb(struct urb *urb) {
     }
 
     return usb_hcd_submit_urb(urb);
+}
+
+/**
+ * usb_submit_int_urb - usb_submit_urb() for a transfer that has to go on
+ * @urb: pointer to the urb describing the request
+ *
+ * For completion functions that submit their interrupt urb again. An endpoint
+ * that stalled doesn't do anything until that is cleared, which completion
+ * functions can't do because it waits. The main loop does it instead, and
+ * submits the urb afterwards. That also counts as successful here.
+ *
+ * If it can't be cleared, the urb completes with -ESHUTDOWN like when the
+ * device is going away.
+ */
+int usb_submit_int_urb(struct urb *urb) {
+    int status = usb_submit_urb(urb);
+
+    if (status == -EPIPE) {
+        list_add_tail(&urb->urb_list, &stalled_urbs);
+        status = 0;
+    }
+    return status;
+}
+
+/* Clears the endpoints that stalled and submits their urbs again. To be called
+ * regularly by the main loop, this waits. */
+void usb_restart_stalled(void) {
+    struct list_head *pos;
+    int               count = 0;
+
+    /* Only the ones there are now. An endpoint could stall again right away. */
+    for (pos = stalled_urbs.next; pos != &stalled_urbs; pos = pos->next)
+        count++;
+
+    while (count-- > 0) {
+        struct urb *urb = list_entry(stalled_urbs.next, struct urb, urb_list);
+        int         status;
+
+        list_del_init(&urb->urb_list);
+        status = usb_clear_halt(urb->dev, urb->pipe);
+        if (status == 0) {
+            urb->clear_failures = 0;
+            status              = usb_submit_urb(urb);
+        } else if (++urb->clear_failures < MAX_CLEAR_TRIES) {
+            list_add_tail(&urb->urb_list, &stalled_urbs);
+            continue;
+        }
+
+        if (status != 0) {
+            usbprintk("can't restart stalled endpoint --> %d\n", status);
+            urb->status = -ESHUTDOWN;
+            urb->complete(urb);
+        }
+    }
 }

@@ -255,7 +255,7 @@ static void usb_set_maxpacket(struct usb_device *dev) {
     /* NOTE:  affects all endpoints _except_ ep0 */
     for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++) {
         struct usb_interface      *ifp = dev->actconfig->interface + i;
-        struct usb_host_interface *as  = ifp->altsetting + ifp->act_altsetting;
+        struct usb_host_interface *as  = ifp->altsetting;
         struct usb_host_endpoint  *ep  = as->endpoint;
         int                        e;
 
@@ -332,106 +332,6 @@ int usb_clear_halt(struct usb_device *dev, int pipe) {
 }
 
 /**
- * usb_set_interface - Makes a particular alternate setting be current
- * @dev: the device whose interface is being updated
- * @interface: the interface being updated
- * @alternate: the setting being chosen.
- *
- * This is used to enable data transfers on interfaces that may not
- * be enabled by default.  Not all devices support such configurability.
- * Only the driver bound to an interface may change its setting.
- *
- * Within any given configuration, each interface may have several
- * alternative settings.  These are often used to control levels of
- * bandwidth consumption.  For example, the default setting for a high
- * speed interrupt endpoint may not send more than 64 bytes per microframe,
- * while interrupt transfers of up to 3KBytes per microframe are legal.
- * Also, isochronous endpoints may never be part of an
- * interface's default setting.  To access such bandwidth, alternate
- * interface settings must be made current.
- *
- * Note that the bandwidth associated with
- * an endpoint in a given alternate setting is not reserved until an URB
- * is submitted that needs that bandwidth.  Some other operating systems
- * allocate bandwidth early, when a configuration is chosen.
- *
- * This waits, so completion functions may not call it.
- * Also, drivers must not change altsettings while urbs are scheduled for
- * endpoints in that interface; all such urbs must first be completed
- * (perhaps forced by unlinking).
- *
- * Returns zero on success, or else the status code returned by the
- * underlying usb_control_msg() call.
- */
-int usb_set_interface(struct usb_device *dev, int interface, int alternate) {
-    struct usb_interface      *iface;
-    struct usb_host_interface *iface_as;
-    int                        i, ret;
-
-    iface = usb_ifnum_to_if(dev, interface);
-    if (!iface) {
-        usbprintk("selecting invalid interface %d\n", interface);
-        return -EINVAL;
-    }
-
-    /* 9.4.10 says devices don't need this, if the interface
-       only has one alternate setting */
-    if (iface->num_altsetting == 1) {
-        dbg("ignoring set_interface for dev %d, iface %d, alt %d\n",
-            dev->devnum, interface, alternate);
-        return 0;
-    }
-
-    if (alternate < 0 || alternate >= iface->num_altsetting)
-        return -EINVAL;
-
-    if ((ret = usb_control_msg(dev, usb_sndctrlpipe(dev, 0),
-                               USB_REQ_SET_INTERFACE, USB_RECIP_INTERFACE,
-                               iface->altsetting[alternate]
-                                   .desc.bAlternateSetting,
-                               interface, NULL, 0, 5000)) < 0)
-        return ret;
-
-    /* prevent submissions using previous endpoint settings */
-    iface_as = iface->altsetting + iface->act_altsetting;
-    for (i = 0; i < iface_as->desc.bNumEndpoints; i++) {
-        unsigned char ep  = iface_as->endpoint[i].desc.bEndpointAddress;
-        int           out = !(ep & USB_DIR_IN);
-
-        /* clear out hcd state, then usbcore state */
-        usb_hcd_endpoint_disable(dev, ep);
-        ep &= USB_ENDPOINT_NUMBER_MASK;
-        (out ? dev->epmaxpacketout : dev->epmaxpacketin)[ep] = 0;
-    }
-    iface->act_altsetting = alternate;
-
-    /* 9.1.1.5: reset toggles for all endpoints affected by this iface-as
-     *
-     * Note:
-     * Despite EP0 is always present in all interfaces/AS, the list of
-     * endpoints from the descriptor does not contain EP0. Due to its
-     * omnipresence one might expect EP0 being considered "affected" by
-     * any SetInterface request and hence assume toggles need to be reset.
-     * However, EP0 toggles are re-synced for every individual transfer
-     * during the SETUP stage - hence EP0 toggles are "don't care" here.
-     * (Likewise, EP0 never "halts" on well designed devices.)
-     */
-
-    iface_as              = &iface->altsetting[alternate];
-    for (i = 0; i < iface_as->desc.bNumEndpoints; i++) {
-        unsigned char ep  = iface_as->endpoint[i].desc.bEndpointAddress;
-        int           out = !(ep & USB_DIR_IN);
-
-        ep &= USB_ENDPOINT_NUMBER_MASK;
-        usb_settoggle(dev, ep, out, 0);
-        (out ? dev->epmaxpacketout : dev->epmaxpacketin)[ep] = iface_as->endpoint[i].desc.wMaxPacketSize;
-        usb_endpoint_running(dev, ep, out);
-    }
-
-    return 0;
-}
-
-/**
  * usb_set_configuration - Makes a particular device setting be current
  * @dev: the device whose configuration is being updated
  * @configuration: the configuration being chosen.
@@ -450,10 +350,6 @@ int usb_set_interface(struct usb_device *dev, int interface, int alternate) {
  * reflected as configuration options, such as whether two ISDN
  * channels are presented as independent 64Kb/s interfaces or as one
  * bonded 128Kb/s interface.
- *
- * Note that USB has an additional level of device configurability,
- * associated with interfaces.  That configurability is accessed using
- * usb_set_interface().
  *
  * This waits, so completion functions may not call it.
  *

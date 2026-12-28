@@ -143,18 +143,6 @@ static int rh_call_control(struct urb *urb) {
 
         /* DEVICE REQUESTS */
 
-    case DeviceRequest | USB_REQ_GET_STATUS:
-        // DEVICE_REMOTE_WAKEUP
-        ubuf[0] = 1; // selfpowered
-        ubuf[1] = 0;
-        /* FALLTHROUGH */
-    case DeviceOutRequest | USB_REQ_CLEAR_FEATURE:
-    case DeviceOutRequest | USB_REQ_SET_FEATURE:
-        usbprintk("no device features yet yet\n");
-        break;
-    case DeviceRequest | USB_REQ_GET_CONFIGURATION:
-        ubuf[0] = 1;
-        /* FALLTHROUGH */
     case DeviceOutRequest | USB_REQ_SET_CONFIGURATION:
         break;
     case DeviceRequest | USB_REQ_GET_DESCRIPTOR:
@@ -171,28 +159,9 @@ static int rh_call_control(struct urb *urb) {
             goto error;
         }
         break;
-    case DeviceRequest | USB_REQ_GET_INTERFACE:
-        ubuf[0] = 0;
-        /* FALLTHROUGH */
-    case DeviceOutRequest | USB_REQ_SET_INTERFACE:
-        break;
     case DeviceOutRequest | USB_REQ_SET_ADDRESS:
         // wValue == urb->dev->devaddr
         usbprintk("root hub device address %d\n", wValue);
-        break;
-
-        /* INTERFACE REQUESTS (no defined feature/status flags) */
-
-        /* ENDPOINT REQUESTS */
-
-    case EndpointRequest | USB_REQ_GET_STATUS:
-        // ENDPOINT_HALT flag
-        ubuf[0] = 0;
-        ubuf[1] = 0;
-        /* FALLTHROUGH */
-    case EndpointOutRequest | USB_REQ_CLEAR_FEATURE:
-    case EndpointOutRequest | USB_REQ_SET_FEATURE:
-        usbprintk("no endpoint features yet\n");
         break;
 
         /* CLASS REQUESTS (and errors) */
@@ -332,10 +301,8 @@ static void urb_unlink(struct urb *urb) {
 int usb_hcd_submit_urb(struct urb *urb) {
     int status;
 
-    if (usb_hcd.state != USB_HCD_RUNNING) {
-        INIT_LIST_HEAD(&urb->urb_list);
+    if (usb_hcd.state != USB_HCD_RUNNING)
         return -ESHUTDOWN;
-    }
 
     /* urb->status changes on i/o completion (normal or fault) or unlinking. */
     usb_get_dev(urb->dev);
@@ -426,9 +393,11 @@ int usb_unlink_urb(struct urb *urb) {
     if (!urb || !urb->dev)
         return -ENODEV;
 
-    /* It isn't queued */
-    if (!urb->hcpriv)
+    /* It isn't queued, but usb_restart_stalled() could be about to do that */
+    if (!urb->hcpriv) {
+        list_del_init(&urb->urb_list);
         return -EINVAL;
+    }
 
     /* Any status except -EINPROGRESS means something already started to
      * unlink this URB from the hardware.  So there's no more work to do.
@@ -448,7 +417,7 @@ int usb_unlink_urb(struct urb *urb) {
     unlink1(urb);
 
     /* wait till giveback, it takes a frame or two */
-    usb_wait(USB_HCD_UNLINK_TIMEOUT, &splice.done);
+    usb_hcd_wait(USB_HCD_UNLINK_TIMEOUT, &splice.done);
     if (!splice.done) {
         /* The controller hangs. Get the urb back, it refers to splice. */
         ohci_disable();
@@ -583,22 +552,47 @@ void usb_poll(void) {
         usb_hc_died();
 }
 
+/* Timeouts and delays don't get closer by more than this at once, in
+ * milliseconds. When the main loop was busy for longer than that, a transfer
+ * wouldn't have had its chance. */
+#define MAX_PAUSE 50
+
+static void wait_for(int ms, const int *done, bool can_cancel) {
+    int waited = 0;
+
+    for (;;) {
+        int passed;
+
+        usb_poll();
+        if ((done && *done) || waited >= ms)
+            return;
+        if (can_cancel && usb_hcd.state != USB_HCD_RUNNING)
+            return;
+
+        /* Most transfers only take a frame or two */
+        passed = usb_pause(done ? waited >= 3 : ms - waited > 3);
+        waited += passed < MAX_PAUSE ? passed : MAX_PAUSE;
+    }
+}
+
 /**
  * usb_wait - keeps the USB going for some time
  * @ms: for how long
  * @done: stops earlier once this isn't 0. NULL to always wait for that long.
  *
- * Never use wait_ms() in the USB code. It may run in interrupt context, where
- * wait_ms() may wait forever for the timer interrupt and reenters whatever
- * cromwellLoop() was doing (LwIP for example).
+ * It also stops earlier when the USB is about to be stopped, or failed.
+ *
+ * Use this for every delay in the USB code, except when starting and stopping
+ * the controller. The main loop goes on in the meantime, see usb_pause().
  */
 void usb_wait(int ms, const int *done) {
-    for (;;) {
-        usb_poll();
-        if ((done && *done) || ms-- <= 0)
-            return;
-        wait_ms_blocking(1);
-    }
+    wait_for(ms, done, true);
+}
+
+/* Same for what can't be left unfinished: the controller still uses memory
+ * that is going to be released. */
+void usb_hcd_wait(int ms, const int *done) {
+    wait_for(ms, done, false);
 }
 
 /**
@@ -618,6 +612,12 @@ int usb_hcd_start(void) {
     return retval;
 }
 
+/* No new transfers from now on, and usb_wait() doesn't wait anymore */
+void usb_hcd_cancel(void) {
+    if (usb_hcd_is_running())
+        usb_hcd.state = USB_HCD_STOPPING;
+}
+
 /**
  * usb_hcd_stop - disconnects everything and stops the controller
  */
@@ -629,8 +629,7 @@ void usb_hcd_stop(void) {
     usbprintk("remove, state %x\n", usb_hcd.state);
 
     /* A dead controller was already stopped, its interrupts must stay ignored */
-    if (usb_hcd_is_running())
-        usb_hcd.state = USB_HCD_STOPPING;
+    usb_hcd_cancel();
 
     hub = usb_hcd.root_hub;
     usb_disconnect(&hub);

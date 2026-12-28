@@ -148,7 +148,7 @@ static void xpad_send_next(struct xpad_info *xpi) {
 
     if (length != 0) {
         xpi->out_urb->transfer_buffer_length = length;
-        xpi->is_sending                      = usb_submit_urb(xpi->out_urb) == 0;
+        xpi->is_sending                      = usb_submit_int_urb(xpi->out_urb) == 0;
     }
 }
 
@@ -258,7 +258,7 @@ static void xpad_irq(struct urb *urb) {
         return;
     default:
         /* Transfer error, there is no new data */
-        usb_submit_urb(urb);
+        usb_submit_int_urb(urb);
         return;
     }
 
@@ -273,25 +273,13 @@ static void xpad_irq(struct urb *urb) {
         xpad_read_one(xpi, xp, xpi->data, urb->actual_length);
         break;
     }
-    usb_submit_urb(urb);
+    usb_submit_int_urb(urb);
 }
 /*------------------------------------------------------------------------*/
 static void xpad_free(struct xpad_info *xpi) {
     usb_free_urb(xpi->urb);
     usb_free_urb(xpi->out_urb);
     free(xpi);
-}
-
-static struct usb_endpoint_descriptor *xpad_find_endpoint(struct usb_host_interface *setting, unsigned char direction) {
-    for (int i = 0; i < setting->desc.bNumEndpoints; i++) {
-        struct usb_endpoint_descriptor *endpoint = &setting->endpoint[i].desc;
-
-        if ((endpoint->bEndpointAddress & USB_DIR_IN) == direction &&
-            (endpoint->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_INT) {
-            return endpoint;
-        }
-    }
-    return NULL;
 }
 
 static xpad_type xpad_get_type(const struct usb_device_id *id) {
@@ -313,15 +301,9 @@ static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id
     const xpad_type                 type = xpad_get_type(id);
     usbprintk("entering xpad_probe\n");
 
-    if (setting->desc.bNumEndpoints < 1) {
-        return -ENODEV;
-    }
-
-    if (type == XPAD_ORIGINAL) {
-        in = &setting->endpoint[0].desc;
-    } else {
-        in  = xpad_find_endpoint(setting, USB_DIR_IN);
-        out = xpad_find_endpoint(setting, USB_DIR_OUT);
+    in = usb_find_int_endpoint(setting, USB_DIR_IN);
+    if (type != XPAD_ORIGINAL) { // Nothing is sent to that one
+        out = usb_find_int_endpoint(setting, USB_DIR_OUT);
     }
     if (in == NULL) {
         return -ENODEV;

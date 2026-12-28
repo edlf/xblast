@@ -191,14 +191,14 @@ rescan:
     case ED_UNLINK: /* wait for hw to finish? */
         if (++waited == USB_HCD_UNLINK_TIMEOUT)
             ohci_disable();
-        usb_wait(1, NULL);
+        usb_hcd_wait(1, NULL);
         goto rescan;
     case ED_IDLE: /* fully unlinked */
         if (list_empty(&ed->td_list)) {
             /* It may have left the schedule just now. The controller can go on
              * from there until the next frame. */
             if (!ohci.disabled)
-                usb_wait(2, NULL);
+                usb_hcd_wait(2, NULL);
             td_free(ed->dummy);
             ed_free(ed);
             break;

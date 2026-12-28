@@ -18,6 +18,7 @@ static int submit(struct urb *urb) {
 #define getMS               getTime
 #define getElapsedTimeSince getTimeSince
 #define usb_submit_urb      submit
+#define usb_submit_int_urb  submit
 #include "drivers/usb/sys/usbkey.c"
 
 #define LEFT_SHIFT  0x02

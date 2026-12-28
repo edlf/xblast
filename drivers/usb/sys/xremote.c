@@ -61,7 +61,7 @@ static void xremote_irq(struct urb *urb) {
 
     if (urb->status || (urb->actual_length < 6)) {
         /* Nothing usable, wait for the next one */
-        usb_submit_urb(urb);
+        usb_submit_int_urb(urb);
         return;
     }
 
@@ -76,7 +76,7 @@ static void xremote_irq(struct urb *urb) {
         remotekeyIsRepeat = 1;
     }
 
-    usb_submit_urb(urb);
+    usb_submit_int_urb(urb);
 }
 
 static int xremote_probe(struct usb_interface *intf, const struct usb_device_id *id) {
@@ -85,7 +85,8 @@ static int xremote_probe(struct usb_interface *intf, const struct usb_device_id 
     struct usb_endpoint_descriptor *ep_irq_in;
     struct xremote_info            *xri;
 
-    if (intf->altsetting[0].desc.bNumEndpoints < 1)
+    ep_irq_in = usb_find_int_endpoint(&intf->altsetting[0], USB_DIR_IN);
+    if (ep_irq_in == NULL)
         return -ENODEV;
 
     xri = (struct xremote_info *)malloc(sizeof(struct xremote_info));
@@ -98,9 +99,8 @@ static int xremote_probe(struct usb_interface *intf, const struct usb_device_id 
         return -1;
     }
 
-    xri->urb  = urb;
+    xri->urb = urb;
 
-    ep_irq_in = &intf->altsetting[0].endpoint[0].desc;
     usb_fill_int_urb(urb, udev,
                      usb_rcvintpipe(udev, ep_irq_in->bEndpointAddress),
                      xri->irpkt, BUFFER_LENGTH, xremote_irq,

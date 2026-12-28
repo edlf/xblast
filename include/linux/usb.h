@@ -54,10 +54,6 @@ struct usb_host_interface {
  *     endpoint configurations and will be in numberic order,
  *     0..num_altsetting.
  * @num_altsetting: number of altsettings defined.
- * @act_altsetting: index of current altsetting.  this number is always
- *    less than num_altsetting.  after the device is configured, each
- *    interface uses its default setting of zero.
- * @max_altsetting: number of altsettings there is room for
  * @driver: the driver bound to this interface, NULL if there's none
  * @driver_data: private data of that driver, see usb_set_intfdata()
  * @usb_dev: the device this interface belongs to
@@ -70,11 +66,8 @@ struct usb_host_interface {
  * or by a product's vendor.  The (default) control endpoint is part of
  * every interface, but is never listed among the interface's descriptors.
  *
- * Each interface may have alternate settings.  The initial configuration
- * of a device sets the first of these, but the device driver can change
- * that setting using usb_set_interface().  Alternate settings are often
- * used to control the the use of periodic endpoints, such as by having
- * different endpoints use different amounts of reserved USB bandwidth.
+ * Each interface may have alternate settings. A device starts with the first
+ * one, and nothing here ever selects another.
  */
 struct usb_interface {
     /* array of alternate settings for this interface.
@@ -82,9 +75,7 @@ struct usb_interface {
      */
     struct usb_host_interface *altsetting;
 
-    unsigned                   act_altsetting; /* active alternate setting */
     unsigned                   num_altsetting; /* number of alternate settings */
-    unsigned                   max_altsetting; /* total memory allocated */
 
     struct usb_driver         *driver;
     void                      *driver_data;
@@ -165,7 +156,7 @@ extern struct usb_device    *usb_alloc_dev(struct usb_device *parent);
 extern struct usb_device    *usb_get_dev(struct usb_device *dev);
 extern void                  usb_put_dev(struct usb_device *dev);
 
-extern struct usb_interface *usb_ifnum_to_if(struct usb_device *dev, unsigned ifnum);
+extern struct usb_endpoint_descriptor *usb_find_int_endpoint(struct usb_host_interface *setting, unsigned char direction);
 
 
 /* What a driver supports. See usb_match_id() in usb.c. */
@@ -229,8 +220,7 @@ struct usb_device_id {
  * @probe: Called to see if the driver is willing to manage a particular
  *    interface on a device.  If it is, probe returns zero and uses
  *    usb_set_intfdata() to associate driver-specific data with the
- *    interface.  It may also use usb_set_interface() to specify the
- *    appropriate altsetting.  If unwilling to manage the interface,
+ *    interface.  If unwilling to manage the interface,
  *    return a negative errno value.
  * @disconnect: Called when the interface is no longer accessible, usually
  *    because its device has been (or is being) disconnected.
@@ -354,7 +344,8 @@ typedef void (*usb_complete_t)(struct urb *);
 struct urb {
     int                              count;                  /* reference count of the URB */
     void                            *hcpriv;                 /* private data for host controller */
-    struct list_head                 urb_list;               /* list pointer to all active urbs */
+    struct list_head                 urb_list;               /* in the active ones of the device, or the stalled ones */
+    int                              clear_failures;         /* see usb_restart_stalled() */
     struct usb_device               *dev;                    /* (in) pointer to associated device */
     unsigned int                     pipe;                   /* (in) pipe information */
     int                              status;                 /* (return) non-ISO status */
@@ -467,6 +458,7 @@ extern void        usb_free_urb(struct urb *urb);
 #define usb_put_urb usb_free_urb
 extern struct urb *usb_get_urb(struct urb *urb);
 extern int         usb_submit_urb(struct urb *urb);
+extern int         usb_submit_int_urb(struct urb *urb);
 extern int         usb_unlink_urb(struct urb *urb);
 
 /*-------------------------------------------------------------------*
@@ -490,7 +482,6 @@ extern int usb_string(struct usb_device *dev, int index,
 /* wrappers that also update important state inside the USB code */
 extern int usb_clear_halt(struct usb_device *dev, int pipe);
 extern int usb_set_configuration(struct usb_device *dev, int configuration);
-extern int usb_set_interface(struct usb_device *dev, int ifnum, int alternate);
 
 /* Waits while transfers go on. In milliseconds, see hcd.c. */
 extern void usb_wait(int ms, const int *done);
@@ -576,22 +567,14 @@ void usb_show_string(struct usb_device *dev, char *id, int index);
 
 
 #ifdef DEBUG_MODE
-#define info(format, arg...) debugSPIPrint(DEBUG_USB_INFO, "INF: " __FILE__ ": " format "\n", ##arg)
 #define err(format, arg...)  debugSPIPrint(DEBUG_USB_ERR, "ERR: " __FILE__ ": " format "\n", ##arg)
-#define warn(format, arg...) debugSPIPrint(DEBUG_USB_WARN, "WRN: " __FILE__ ": " format "\n", ##arg)
 #define usbprintk            usbSPIPrint
 #else
 #define usbprintk(x, arg...) \
     do {                     \
     } while (0)
-#define info(format, arg...) \
-    do {                     \
-    } while (0)
 #define err(format, arg...) \
     do {                    \
-    } while (0)
-#define warn(format, arg...) \
-    do {                     \
     } while (0)
 #endif
 

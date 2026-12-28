@@ -77,14 +77,13 @@ static int usb_parse_endpoint(struct usb_host_endpoint *endpoint, unsigned char 
 
 static int usb_parse_interface(struct usb_interface *interface, unsigned char *buffer, int size) {
     int                           i, numskipped, retval, parsed = 0;
+    int                           max_altsetting = USB_ALTSETTINGALLOC; /* There is room for */
     struct usb_descriptor_header *header;
     struct usb_host_interface    *ifp;
 
-    interface->act_altsetting = 0;
     interface->num_altsetting = 0;
-    interface->max_altsetting = USB_ALTSETTINGALLOC;
 
-    interface->altsetting     = malloc(sizeof(*interface->altsetting) * interface->max_altsetting);
+    interface->altsetting     = malloc(sizeof(*interface->altsetting) * max_altsetting);
 
     if (!interface->altsetting) {
         usbprintk("couldn't malloc interface->altsetting\n");
@@ -92,7 +91,7 @@ static int usb_parse_interface(struct usb_interface *interface, unsigned char *b
     }
 
     /* Drivers look at the first setting even if the device didn't provide any */
-    memset(interface->altsetting, 0, sizeof(*interface->altsetting) * interface->max_altsetting);
+    memset(interface->altsetting, 0, sizeof(*interface->altsetting) * max_altsetting);
 
     while (size > 0) {
         struct usb_interface_descriptor *d;
@@ -104,19 +103,19 @@ static int usb_parse_interface(struct usb_interface *interface, unsigned char *b
             return -1;
         }
 
-        if (interface->num_altsetting >= interface->max_altsetting) {
+        if (interface->num_altsetting >= max_altsetting) {
             struct usb_host_interface *ptr;
             int                        oldmas;
 
-            oldmas = interface->max_altsetting;
-            interface->max_altsetting += USB_ALTSETTINGALLOC;
-            if (interface->max_altsetting > USB_MAXALTSETTING) {
+            oldmas = max_altsetting;
+            max_altsetting += USB_ALTSETTINGALLOC;
+            if (max_altsetting > USB_MAXALTSETTING) {
                 usbprintk("too many alternate settings (incr %d max %d)\n",
                           USB_ALTSETTINGALLOC, USB_MAXALTSETTING);
                 return -1;
             }
 
-            ptr = malloc(sizeof(*ptr) * interface->max_altsetting);
+            ptr = malloc(sizeof(*ptr) * max_altsetting);
             if (ptr == NULL) {
                 usbprintk("couldn't malloc interface->altsetting\n");
                 return -1;

@@ -16,6 +16,7 @@ static void         release(void *memory);
 #define malloc(size)              allocate(size, 256)
 #define free(memory)              release(memory)
 #define dma_address(memory)       ((uint32_t)(memory))
+#define USB_STACK_SIZE            (512 * 1024) // The checks of the compiler need a lot more
 #define IoInputByte(port)         0
 #define IoOutputByte(port, value) ((void)(value))
 #include "drivers/usb/core/config.c"
@@ -27,7 +28,9 @@ static void         release(void *memory);
 #include "drivers/usb/core/usb.c"
 #include "drivers/usb/host/ohci-hcd.c"
 #include "drivers/usb/sys/BootUSB.c"
+#include "drivers/usb/sys/usbkey.c"
 #include "drivers/usb/sys/xpad.c"
+#include "drivers/usb/sys/xremote.c"
 #undef malloc
 #undef free
 
@@ -55,6 +58,8 @@ typedef struct {
     unsigned char address, newAddress;
     unsigned char setup[8];
     unsigned int  replyPosition;
+    bool          isStalled[2]; // Interrupt endpoints, in and out
+    unsigned int  toggle[2];    // Of the next packet, a wrong one would be ignored
 } Device;
 
 static struct {
@@ -75,7 +80,8 @@ static struct {
     // A gamepad on the first port, or on the last port of a hub that is
     bool          isMute; // Never answers
     bool          hasHub;
-    bool          hasStrings; // Of the gamepad
+    int           slowness, waited; // Frames that every part of a control transfer takes
+    bool          hasStrings;       // Of the gamepad
     bool          hasShortStrings;
     bool          isUnnamed; // Copy of a gamepad with a vendor of 0
     bool          isAlsoHub; // The gamepad answers the requests for hubs too
@@ -100,12 +106,15 @@ static struct {
     bool          hasReport;
     unsigned int  reportLength;
     unsigned char report[64];
+    int           clearErrors; // Times it refuses to clear a stall
+    int           clearCount;
     int           sentCount;
     unsigned int  sentLengths[SENT_MAX];
     unsigned char sent[SENT_MAX][64]; // To the gamepad
 } controller;
 
-static unsigned int        now; // In microseconds
+static unsigned int        now;         // In microseconds
+static unsigned int        longestPoll; // The longest time the menus had to wait since newController(), in microseconds
 static int                 allocationCount;
 static int                 allocationsUntilFailure; // 0 = never
 
@@ -158,8 +167,6 @@ static const unsigned char hubDescriptor[] = {9, USB_DT_HUB, HUB_PORT_COUNT, 0, 
 
 // Used by the start and stop code
 
-void                       XRemoteInit(void) {}
-void                       UsbKeyBoardInit(void) {}
 void                       UsbStorageInit(void) {}
 
 unsigned int               getMS(void) {
@@ -288,6 +295,16 @@ static void finishRequest(Device *device) {
     unsigned int              *port;
 
     device->address = device->newAddress;
+    if (setup[0] == USB_RECIP_ENDPOINT && setup[1] == USB_REQ_CLEAR_FEATURE) {
+        const bool isOut = (setup[4] & USB_DIR_IN) == 0;
+
+        CHECK(setup[2] == 0 && device == &controller.gamepad);
+        device->isStalled[isOut] = false;
+        device->toggle[isOut]    = 0;
+        controller.clearCount++;
+    } else if (setup[0] == 0 && setup[1] == USB_REQ_SET_CONFIGURATION) {
+        device->toggle[0] = device->toggle[1] = 0;
+    }
     if (device != &controller.hub || setup[0] != USB_RT_PORT) {
         return;
     }
@@ -358,8 +375,11 @@ static int transfer(struct ed *ed, struct td *td) {
     const unsigned int   endpoint = ed->hwINFO >> 7 & 0xF;
     const unsigned int   length   = td->hwCBP == 0 ? 0 : td->hwBE - td->hwCBP + 1;
     Device *const        device   = findDevice(ed->hwINFO & 0x7F);
+    const bool           isOut    = (ed->hwINFO & (ED_IN | ED_OUT)) == ED_OUT;
     const unsigned char *reply;
     unsigned int         replyLength;
+    unsigned int         eventPosition = 0;
+    unsigned int *const  position      = endpoint == 0 ? &device->replyPosition : &eventPosition;
 
     if (controller.isMute) {
         return -1;
@@ -368,9 +388,18 @@ static int transfer(struct ed *ed, struct td *td) {
         return CC_NOT_RESPONDING;
     }
 
-    if (endpoint != 0 && (ed->hwINFO & (ED_IN | ED_OUT)) == ED_OUT) {
+    if (endpoint == 0 && controller.waited++ < controller.slowness) {
+        return -1;
+    }
+    controller.waited = endpoint == 0 ? 0 : controller.waited;
+    if (endpoint != 0 && device->isStalled[isOut]) {
+        return CC_STALL;
+    }
+    if (endpoint != 0 && isOut) {
         CHECK(device == &controller.gamepad && endpoint == (controller.type == GAMEPAD_ONE ? 2 : 1) && !controller.hasNoOutput);
         CHECK((td->hwINFO & TD_DP) == TD_DP_OUT);
+        CHECK((ed->hwHeadP & ED_C) == device->toggle[1]);
+        device->toggle[1] ^= ED_C;
         receivePacket((const unsigned char *)td->hwCBP, length);
         td->hwCBP = 0;
         return TD_CC_NOERROR;
@@ -385,7 +414,8 @@ static int transfer(struct ed *ed, struct td *td) {
         if (reply == NULL) {
             return -1;
         }
-        device->replyPosition = 0;
+        CHECK((ed->hwHeadP & ED_C) == device->toggle[0]);
+        device->toggle[0] ^= ED_C;
     } else if ((td->hwINFO & TD_DP) == TD_DP_SETUP) {
         CHECK(length == 8);
         memcpy(device->setup, (void *)td->hwCBP, 8);
@@ -396,6 +426,10 @@ static int transfer(struct ed *ed, struct td *td) {
         td->hwCBP = 0;
         return TD_CC_NOERROR;
     } else {
+        if (length == 0 && device->setup[0] == USB_RECIP_ENDPOINT && controller.clearErrors > 0) {
+            controller.clearErrors--;
+            return CC_STALL;
+        }
         if (length == 0) {
             finishRequest(device);
             return TD_CC_NOERROR;
@@ -409,15 +443,15 @@ static int transfer(struct ed *ed, struct td *td) {
         reply = getReply(device, &replyLength);
     }
 
-    replyLength -= device->replyPosition;
+    replyLength -= *position;
     if (replyLength >= length) {
-        memcpy((void *)td->hwCBP, &reply[device->replyPosition], length);
-        device->replyPosition += length;
+        memcpy((void *)td->hwCBP, &reply[*position], length);
+        *position += length;
         td->hwCBP = 0;
         return TD_CC_NOERROR;
     }
-    memcpy((void *)td->hwCBP, &reply[device->replyPosition], replyLength);
-    device->replyPosition += replyLength;
+    memcpy((void *)td->hwCBP, &reply[*position], replyLength);
+    *position += replyLength;
     td->hwCBP += replyLength;
     return td->hwINFO & TD_R ? TD_CC_NOERROR : CC_UNDERRUN;
 }
@@ -440,7 +474,7 @@ static void runList(unsigned int first) {
                 break;
             }
             td->hwINFO          = (td->hwINFO & 0x0FFFFFFF) | code << 28;
-            ed->hwHeadP         = td->hwNextTD | (code != 0 ? ED_H : 0);
+            ed->hwHeadP         = td->hwNextTD | (code != 0 ? ED_H : 0) | ((ed->hwHeadP & ED_C) ^ (code == 0 ? ED_C : 0));
             td->hwNextTD        = controller.doneList;
             controller.doneList = (unsigned int)td;
         }
@@ -601,6 +635,7 @@ static void newController(bool isPlugged) {
     REGISTER(roothub.a)     = POWER_DELAY_MS / 2 << 24 | PORT_COUNT;
     allocationCount         = 0;
     allocationsUntilFailure = 0;
+    longestPoll             = 0;
     if (isPlugged) {
         plug(true);
     }
@@ -609,9 +644,15 @@ static void newController(bool isPlugged) {
 // What the main loop and the interrupt do
 static void runFor(unsigned int ms) {
     while (ms-- > 0) {
+        unsigned int start;
+
         wait_ms_blocking(1);
+        start = now;
         USBGetEvents();
         USBPoll();
+        if (now - start > longestPoll) {
+            longestPoll = now - start;
+        }
     }
 }
 
@@ -632,6 +673,8 @@ static void press(unsigned char pressure) {
 
 static void stop(void) {
     const unsigned int start = now;
+
+    CHECK(longestPoll <= 10 * 1000 || controller.isDead);
 
     BootStopUSB();
     CHECK(now - start < 500 * 1000);
@@ -1259,7 +1302,190 @@ static void testGone(void) {
     }
 }
 
+static void stall(bool isOut) {
+    controller.gamepad.isStalled[isOut] = true;
+}
+
+static void testStalledGamepad(void) {
+    startTest("USB: gamepad with a stalled endpoint");
+    for (int i = 0; i < 4; i++) {
+        newController(true);
+        controller.hasHub = i % 2;
+        controller.type   = i < 2 ? GAMEPAD_ORIGINAL : GAMEPAD_360;
+        BootStartUSB();
+        runFor(3000);
+        CHECK(xpad_num == 1);
+        for (int j = 0; j < 5; j++) { // An odd and an even number of packets before it
+            const unsigned char data[20] = {0, sizeof(data), 0, i < 2 ? 0 : 0x10, i < 2 ? 0xFF : 0};
+            const unsigned char none[20] = {0, sizeof(none)};
+
+            report(data, sizeof(data));
+            CHECK(XPAD_current.keys[0] == 0xFF);
+            if (j % 2) {
+                report(data, sizeof(data));
+            }
+            report(none, sizeof(none));
+            CHECK(XPAD_current.keys[0] == 0);
+            stall(false);
+            runFor(300);
+            CHECK(controller.clearCount == j + 1);
+        }
+        CHECK(controller.hubResets == i % 2);
+        press(40);
+        stop();
+    }
+
+    // It refuses at first
+    newController(true);
+    BootStartUSB();
+    runFor(1000);
+    controller.clearErrors = 2;
+    stall(false);
+    runFor(500);
+    CHECK(controller.clearErrors == 0 && controller.clearCount == 1);
+    press(30);
+    CHECK(XPAD_current.keys[0] == 30);
+
+    // It never works. That may not take all the time, or break unplugging it.
+    controller.clearErrors = 1000;
+    stall(false);
+    runFor(3000);
+    CHECK(controller.clearErrors == 997);
+    controller.clearErrors = 0;
+    plug(false);
+    runFor(1000);
+    CHECK(xpad_num == 0);
+    controller.gamepad.isStalled[0] = false;
+    plug(true);
+    runFor(1000);
+    press(20);
+    CHECK(XPAD_current.keys[0] == 20);
+    stop();
+
+    // It stalls again each time
+    newController(true);
+    BootStartUSB();
+    runFor(1000);
+    for (int i = 0; i < 3000; i++) {
+        stall(false);
+        runFor(1);
+    }
+    CHECK(xpad_num == 1 && controller.clearCount > 10 && controller.clearCount <= 31);
+    runFor(200);
+    press(10);
+    CHECK(XPAD_current.keys[0] == 10);
+    stop();
+
+    // It goes away, or everything stops, at any time before or while it's cleared
+    for (int i = 0; i < 130; i++) {
+        newController(true);
+        controller.hasHub = i % 2;
+        BootStartUSB();
+        runFor(1500);
+        CHECK(xpad_num == 1);
+        stall(false);
+        runFor(i);
+        if (i % 3 == 0) {
+            plug(false);
+            runFor(500);
+            CHECK(xpad_num == 0);
+        } else if (i % 3 == 1) {
+            controller.isDead = true;
+            REGISTER(intrstatus) |= OHCI_INTR_UE;
+            runFor(500);
+        }
+        stop();
+    }
+}
+
+static void testStalledOutput(void) {
+    const unsigned char guide[] = {0x07, 0x30, 9, 2, 1, 0x5B};
+
+    startTest("USB: Xbox One gamepad with a stalled output");
+    newController(true);
+    controller.type = GAMEPAD_ONE;
+    BootStartUSB();
+    runFor(1000);
+    CHECK(xpad_num == 1 && controller.isPoweredOn);
+    for (int i = 0; i < 3; i++) {
+        controller.sentCount = 0;
+        stall(true);
+        report(guide, sizeof(guide)); // The answer to this one is lost
+        runFor(300);
+        CHECK(controller.sentCount == 0);
+        report(guide, sizeof(guide));
+        runFor(300);
+        CHECK(controller.sentCount == 1 && controller.sent[0][0] == 0x01 && controller.clearCount == i + 1);
+        controller.sentCount = 0;
+        report(guide, sizeof(guide));
+        CHECK(controller.sentCount == 1);
+    }
+
+    // Both at once
+    stall(true);
+    report(guide, sizeof(guide));
+    stall(false);
+    runFor(500);
+    controller.sentCount = 0;
+    report(guide, sizeof(guide));
+    runFor(300);
+    CHECK(controller.sentCount == 1);
+    stop();
+}
+
+static void testStalledKeyboard(void) {
+    static const unsigned char config[] = {
+        9, USB_DT_CONFIG, 34, 0, 1, 1, 0, 0xA0, 50,
+        9, USB_DT_INTERFACE, 0, 0, 1, 3, 1, 1, 0,
+        9, 0x21, 0x10, 0x01, 0, 1, 0x22, 63, 0,
+        7, USB_DT_ENDPOINT, 0x81, 3, 8, 0, 10};
+    const unsigned char key[8]  = {0, 0, 0x04};
+    const unsigned char none[8] = {0};
+
+    startTest("USB: keyboard with a stalled endpoint");
+    newController(true);
+    controller.product = 0x046DC31C;
+    setConfig(config, sizeof(config));
+    BootStartUSB();
+    runFor(1000);
+    CHECK(xpad_num == 0);
+    for (int i = 0; i < 4; i++) {
+        report(key, sizeof(key));
+        CHECK(UsbKeyBoardGetCharacter() == 'a');
+        report(none, sizeof(none));
+        stall(false);
+        runFor(300);
+        CHECK(controller.clearCount == i + 1);
+    }
+    plug(false);
+    runFor(1000);
+    stop();
+}
+
+static void testStalledRemote(void) {
+    startTest("USB: DVD remote with a stalled endpoint");
+    newController(true);
+    controller.product = 0x045E0284;
+    BootStartUSB();
+    runFor(1000);
+    CHECK(xpad_num == 0);
+    for (int i = 0; i < 4; i++) {
+        const unsigned char data[6] = {0, 6, 0xEA, 0x0A + i, 0x40, 0};
+
+        report(data, sizeof(data));
+        CHECK(current_remote_key == 0xEA0A + i);
+        stall(false);
+        runFor(300);
+        CHECK(controller.clearCount == i + 1);
+    }
+    plug(false);
+    runFor(1000);
+    stop();
+}
+
 static void testMuteDevice(void) {
+    unsigned int start;
+
     startTest("USB: device that doesn't answer");
     newController(false);
     BootStartUSB();
@@ -1267,6 +1493,141 @@ static void testMuteDevice(void) {
     plug(true);
     runFor(200);
     CHECK(xpad_num == 0);
+    stop();
+
+    // Already there when the console is switched on
+    newController(true);
+    controller.isMute = true;
+    start             = now;
+    BootStartUSB();
+    CHECK(now - start < 4000 * 1000);
+    runFor(30000);
+    CHECK(xpad_num == 0);
+    controller.isMute = false;
+    plug(false);
+    runFor(1000);
+    plug(true);
+    runFor(1000);
+    CHECK(xpad_num == 1);
+    press(50);
+    CHECK(XPAD_current.keys[0] == 50);
+    stop();
+
+    // It's replaced while it's still being waited for
+    newController(false);
+    BootStartUSB();
+    controller.isMute = true;
+    plug(true);
+    runFor(3000);
+    plug(false);
+    controller.isMute = false;
+    runFor(3000);
+    plug(true);
+    runFor(3000);
+    CHECK(xpad_num == 1);
+    stop();
+}
+
+static void testStopWhileStarting(void) {
+    startTest("USB: stop while a device is being set up");
+    for (int i = 0; i < 300; i++) {
+        newController(false);
+        controller.hasHub = i % 2;
+        controller.isMute = i % 16 == 3;
+        BootStartUSB();
+        plug(true);
+        runFor(i * 2);
+        stop();
+    }
+}
+
+// The main loop doesn't always run regularly, and can use another device in the meantime
+static void testBusyMainLoop(void) {
+    startTest("USB: busy main loop while a device is being set up");
+    for (int i = 0; i < 40; i++) {
+        newController(false);
+        BootStartUSB();
+        plug(true);
+        runFor(i * 5);
+        wait_ms_blocking(7000);
+        runFor(1000);
+        CHECK(xpad_num == 1);
+        stop();
+    }
+    // Slow devices, and something else is reported before the answer
+    for (int i = 0; i < 60; i++) {
+        newController(true);
+        controller.hasHub = true;
+        BootStartUSB();
+        plugIntoHub(false);
+        runFor(500);
+        CHECK(xpad_num == 0);
+        controller.slowness = 6;
+        plugIntoHub(true);
+        runFor(20 + i * 7);
+        controller.hubPorts[0] |= USB_PORT_STAT_C_OVERCURRENT << 16;
+        wait_ms_blocking(7000);
+        runFor(3000);
+        CHECK(xpad_num == 1);
+        stop();
+    }
+    for (int i = 0; i < 40; i++) {
+        struct usb_device *hub;
+        unsigned int       count = 0;
+
+        newController(true);
+        controller.hasHub = true;
+        BootStartUSB();
+        plugIntoHub(false);
+        runFor(500);
+        CHECK(xpad_num == 0);
+        hub = usb_hcd.root_hub->children[0];
+        plugIntoHub(true);
+        for (int j = 0; j < 100; j++) {
+            unsigned char status[4], mask;
+
+            runFor(1 + i % 7);
+            if (USBLock(&mask)) {
+                count += usb_control_msg(hub, usb_rcvctrlpipe(hub, 0), USB_REQ_GET_STATUS, USB_DIR_IN | USB_RT_HUB, 0, 0, status, 4, 1000) == 4;
+                USBUnlock(mask);
+            }
+        }
+        CHECK(count == 100);
+        runFor(500);
+        CHECK(xpad_num == 1);
+        press(60);
+        CHECK(XPAD_current.keys[0] == 60);
+        stop();
+    }
+}
+
+static void testOutputFirst(void) {
+    static const unsigned char config[] = {
+        9, USB_DT_CONFIG, 32, 0, 1, 1, 0, 0x80, 50,
+        9, USB_DT_INTERFACE, 0, 0, 2, 0x58, 0x42, 0, 0,
+        7, USB_DT_ENDPOINT, 0x02, 3, 32, 0, 4,
+        7, USB_DT_ENDPOINT, 0x81, 3, 32, 0, 4};
+    const unsigned char data[6] = {0, 6, 0xEA, 0x55, 0x40, 0};
+
+    startTest("USB: the first endpoint is an output");
+    newController(true);
+    setConfig(config, sizeof(config));
+    BootStartUSB();
+    runFor(1000);
+    CHECK(xpad_num == 1);
+    CHECK(usb_pipeendpoint(((struct xpad_info *)usb_get_intfdata(usb_hcd.root_hub->children[0]->actconfig->interface))->urb->pipe) == 1);
+    press(45);
+    CHECK(XPAD_current.keys[0] == 45);
+    stop();
+
+    newController(true);
+    controller.product = 0x045E0284;
+    setConfig(config, sizeof(config));
+    BootStartUSB();
+    runFor(1000);
+    CHECK(usb_pipeendpoint(((struct xremote_info *)usb_get_intfdata(usb_hcd.root_hub->children[0]->actconfig->interface))->urb->pipe) == 1);
+    report(data, sizeof(data));
+    CHECK(current_remote_key == 0xEA55);
     stop();
 }
 
@@ -1289,5 +1650,12 @@ void testUsb(void) {
     testNoBandwidth();
     testFrozen();
     testGone();
+    testStalledGamepad();
+    testStalledOutput();
+    testStalledKeyboard();
+    testStalledRemote();
     testMuteDevice();
+    testStopWhileStarting();
+    testBusyMainLoop();
+    testOutputFirst();
 }

@@ -136,7 +136,7 @@ static void hub_power_on(struct usb_hub *hub) {
         set_port_feature(dev, i + 1, USB_PORT_FEAT_POWER);
 
     /* Wait for power to be enabled */
-    wait_ms_blocking(hub->descriptor->bPwrOn2PwrGood * 2);
+    usb_wait(hub->descriptor->bPwrOn2PwrGood * 2, NULL);
 }
 
 static int hub_hub_status(struct usb_hub *hub,
@@ -345,7 +345,7 @@ static int hub_probe(struct usb_interface *intf, const struct usb_device_id *id)
     struct usb_endpoint_descriptor *endpoint;
     struct usb_hub                 *hub;
 
-    desc = intf->altsetting + intf->act_altsetting;
+    desc = intf->altsetting;
 
     /* Some hubs have a subclass of 1, which AFAICT according to the */
     /*  specs is not defined, but it works */
@@ -481,7 +481,7 @@ static int hub_port_wait_reset(struct usb_device *hub, int port,
          delay_time < HUB_RESET_TIMEOUT;
          delay_time += delay) {
         /* wait to give the device a chance to reset */
-        wait_ms_blocking(delay);
+        usb_wait(delay, NULL);
 
         /* read and decode port status */
         ret = hub_port_status(hub, port, &portstatus, &portchange);
@@ -584,7 +584,7 @@ static int hub_port_debounce(struct usb_device *hub, int port) {
     connection   = 0;
     stable_count = 0;
     for (delay_time = 0; delay_time < HUB_DEBOUNCE_TIMEOUT; delay_time += HUB_DEBOUNCE_STEP) {
-        wait_ms_blocking(HUB_DEBOUNCE_STEP);
+        usb_wait(HUB_DEBOUNCE_STEP, NULL);
 
         ret = hub_port_status(hub, port, &portstatus, &portchange);
         if (ret < 0)
@@ -810,7 +810,7 @@ void usb_hub_events(void) {
             }
             if (hubchange & HUB_CHANGE_OVERCURRENT) {
                 usbprintk("overcurrent change\n");
-                wait_ms_blocking(500); /* Cool down */
+                usb_wait(500, NULL); /* Cool down */
                 clear_hub_feature(dev, C_HUB_OVER_CURRENT);
                 hub_power_on(hub);
             }
@@ -887,7 +887,7 @@ static int usb_reset_device(struct usb_device *dev) {
     }
 
     /* Let the SET_ADDRESS settle */
-    wait_ms_blocking(10);
+    usb_wait(10, NULL);
 
     /* It has to be the same device as before. Its configuration can't be
      * replaced here, the driver still uses it.
@@ -907,21 +907,6 @@ static int usb_reset_device(struct usb_device *dev) {
         err("failed to set dev %s active configuration (error=%d)",
             dev->devpath, ret);
         return ret;
-    }
-
-    for (i = 0; i < dev->actconfig->desc.bNumInterfaces; i++) {
-        struct usb_interface            *intf = &dev->actconfig->interface[i];
-        struct usb_interface_descriptor *as;
-
-        as  = &intf->altsetting[intf->act_altsetting].desc;
-        ret = usb_set_interface(dev, as->bInterfaceNumber,
-                                as->bAlternateSetting);
-        if (ret < 0) {
-            err("failed to set active alternate setting "
-                "for dev %s interface %d (error=%d)",
-                dev->devpath, i, ret);
-            return ret;
-        }
     }
 
     return 0;

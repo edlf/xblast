@@ -64,9 +64,16 @@ static inline bool    usb_hcd_is_running(void) {
 
 extern int  usb_hcd_start(void);
 extern void usb_hcd_stop(void);
+extern void usb_hcd_cancel(void);
 
 /* Handles everything the controller has done. Nothing happens without calling this, see usb_wait(). */
 extern void usb_poll(void);
+
+/* usb_wait() for the code that manages the controller */
+extern void usb_hcd_wait(int ms, const int *done);
+
+/* Lets some time pass, see BootUSB.c. Returns how many milliseconds. */
+extern int  usb_pause(bool is_long);
 
 /* What's behind usb_submit_urb(), which checks the urb first */
 extern int  usb_hcd_submit_urb(struct urb *urb);
@@ -116,11 +123,6 @@ extern int  usb_set_address(struct usb_device *dev);
     ((USB_DIR_OUT | USB_TYPE_STANDARD | USB_RECIP_DEVICE) << 8)
 
 
-#define EndpointRequest \
-    ((USB_DIR_IN | USB_TYPE_STANDARD | USB_RECIP_INTERFACE) << 8)
-#define EndpointOutRequest \
-    ((USB_DIR_OUT | USB_TYPE_STANDARD | USB_RECIP_INTERFACE) << 8)
-
 /* class requests from the USB 2.0 hub spec, table 11-15 */
 /* GetBusState and SetHubDescriptor are optional, omitted */
 #define ClearHubFeature  (0x2000 | USB_REQ_CLEAR_FEATURE)
@@ -128,7 +130,6 @@ extern int  usb_set_address(struct usb_device *dev);
 #define GetHubDescriptor (0xa000 | USB_REQ_GET_DESCRIPTOR)
 #define GetHubStatus     (0xa000 | USB_REQ_GET_STATUS)
 #define GetPortStatus    (0xa300 | USB_REQ_GET_STATUS)
-#define SetHubFeature    (0x2000 | USB_REQ_SET_FEATURE)
 #define SetPortFeature   (0x2300 | USB_REQ_SET_FEATURE)
 
 
@@ -154,8 +155,5 @@ extern long usb_calc_bus_time(int speed, int is_input, int bytecount);
 #define usb_endpoint_halt(dev, ep, out) ((dev)->halted[out] |= (1 << (ep)))
 
 #define usb_endpoint_out(ep_dir) (!((ep_dir) & USB_DIR_IN))
-
-/* Both bitmaps of the hub descriptor, they are next to each other */
-#define bitmap DeviceRemovable
 
 #endif /* USB_CORE_HCD_H_ */

@@ -70,12 +70,10 @@ struct td {
 
 #define TD_CC           0xf0000000 /* condition code */
 #define TD_CC_GET(td_p) ((td_p >> 28) & 0x0f)
-#define TD_DI           0x00E00000 /* frames before interrupt */
 #define TD_DI_SET(X)    (((X) & 0x07) << 21)
     /* this bit is available for definition/use by HCDs */
 #define TD_DONE 0x00020000 /* retired to donelist */
 
-#define TD_T        0x03000000 /* data toggle state */
 #define TD_T_DATA0  0x02000000 /* DATA0 */
 #define TD_T_DATA1  0x03000000 /* DATA1 */
 #define TD_T_TOGGLE 0x00000000 /* uses ED_C */
