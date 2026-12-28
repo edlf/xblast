@@ -29,6 +29,11 @@ The full RAM test and separate tests for the upper RAM of 128MB and 256MB consol
 
 ### RAMTESTER version
 
+It isn't in the releases, build it with one of these commands and flash `output/XBlast OS.bin`:
+
+* `make BUILD_RAMTEST=1 RAMTEST_256MB=0`: for `Stock` memory
+* `make BUILD_RAMTEST=1`: for `256Mbit` memory
+
 Press power button to start the test. Press eject to launch Xblast OS as usual.
 
 There is no video output - the test result is seen on the LED.
@@ -91,14 +96,14 @@ Only what changed is compiled again, also after changing options like `DEBUG=1`.
 
 ### Tests ###
 
-`make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, IDE, EEPROM, settings, scripts, flashing, unpacking the XBE, the on-screen keyboard and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.
+`make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, IDE, EEPROM, settings, scripts, flashing, unpacking the XBE, the on-screen keyboard, USB devices, network, LCD, Xenium and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.
 
 Startup, switching TSOP banks and anything else that needs the real hardware isn't covered. The fake flash chip understands the commands of 29xxx and 28xxx chips, but not their timing.
 
 ### PC tools ###
 
 * Script checker: `make scriptchecker`, then `bin/scriptChecker file.script`. Lists the mistakes in a script with their line number. There are examples in `docs/example_scripts`
-* `pc_tools/xdecoder`: extracts the X-codes of a 256KB BIOS. Build it with `g++ -o bin/xdecoder pc_tools/xdecoder/xdecoder.cpp`
+* `pc_tools/xdecoder`: extracts the X-codes of a 256KB BIOS. It needs g++.
 
 ### Who do I talk to? ###
 
@@ -125,11 +130,11 @@ Notable feature available on both versions are:
 * Run a script, or save it to flash, from a file anywhere on C:, E:, F: or G:
 * These files can also be on Xbox memory units and USB drives (usb0:, usb1:...), and the BIOS and EEPROM can be saved there too. Drives can be formatted as FAT32, FAT16, FAT12 or exFAT (with an MBR or GPT partition table, or without one), or as FATX without a partition table
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
+* LCD ouput supported on all SmartXX/Xecuter3 and XBlast mod
 
 Notable features only available in BIOS version
 
-* LCD ouput supported on all SmartXX/Xecuter3 and XBlast mod
-* Save OS settings and backup eeprom to flash (not supported on SmartXX)
+* Save OS settings and backup eeprom to flash (not supported on SmartXX). With an XBlast mod, the XBE version can do it too
 
 Notable features only available in XBE version
 
@@ -150,5 +155,5 @@ Notable features on Xenium and OpenXenium
 * Settings are read from `C:\XBlast\xblast.cfg` at startup. They're never saved in the user banks, so Quickboot, the EEPROM backup and scripts in flash aren't available when XBlast OS runs from one of them
 * RGB LED follows the front LED color
 
-To use the BIOS version, flash `XBlast OS.bin` to a 256KB user bank and start it from XeniumOS. XBlast OS never writes to XeniumOS, its recovery, or the bank it's running from (other than its own updates). The LCD isn't supported. This was written from the source code of OpenXenium and only tested with a fake chip so far.
+To use the BIOS version, flash `XBlast OS.bin` to a 256KB user bank and start it from XeniumOS. XBlast OS never writes to XeniumOS, its recovery, or the bank it's running from (other than its own updates). The LCD isn't supported. This was written from the source code of OpenXenium and mostly tested with a fake chip so far.
 
