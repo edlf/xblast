@@ -101,9 +101,6 @@ void BankSelectDynamic(void *bank) {
             addMenuItemWithValue(menuPtr, "CD", flashFromCD, i);
         }
     }
-#if defined(LWIP) && defined(DEV_FEATURES)
-    addMenuItem(menuPtr, "Web Update", enableWebupdate, NULL);
-#endif
     // The other way around: flash to file.
     if (hasHDD) {
         addMenuItemWithValue(menuPtr, "Dump BIOS to HDD", dumpBankToHDD, target);

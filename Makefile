@@ -40,7 +40,6 @@ INCLUDE = \
 	-I$(TOPDIR)/menu/actions \
 	-I$(TOPDIR)/menu/iconmenu \
 	-I$(TOPDIR)/menu/textmenu \
-	-I$(TOPDIR)/startuploader \
 	-I$(TOPDIR)/$(LWIPFOLDER) \
 	-I$(TOPDIR)/$(LWIPFOLDER)/src/include \
 	-I$(TOPDIR)/$(LWIPFOLDER)/src/include/lwip/apps
@@ -49,7 +48,7 @@ INCLUDE = \
 CROM_CFLAGS = $(INCLUDE) $(INCLUDE_ALL)
 
 #You can override these if you wish.
-CFLAGS = $(INCLUDE_ALL) -Os -march=pentium3 -m32 -Werror -Wstrict-prototypes -Wreturn-type -pipe -fomit-frame-pointer  -DIPv4 -fpack-struct -ffreestanding -Wno-address-of-packed-member -fno-zero-initialized-in-bss -fno-stack-protector -U_FORTIFY_SOURCE -fno-PIC -Wall
+CFLAGS = $(INCLUDE_ALL) -Os -march=pentium3 -m32 -Werror -Wstrict-prototypes -Wreturn-type -pipe -fomit-frame-pointer -fpack-struct -ffreestanding -Wno-address-of-packed-member -fno-zero-initialized-in-bss -fno-stack-protector -U_FORTIFY_SOURCE -fno-PIC -Wall
 2BL_CFLAGS = -O2 -march=pentium -m32 -Werror -Wstrict-prototypes -Wreturn-type -pipe -fomit-frame-pointer -fpack-struct -ffreestanding -fno-zero-initialized-in-bss -fno-stack-protector -fno-PIC -Wall
 
 LD      = ${PREFIX}ld
@@ -61,7 +60,6 @@ TOPDIR  := $(shell /bin/pwd)
 SUBDIRS	= fs drivers lib boot menu $(LWIPFOLDER) xblast
 # NIC Drivers
 ETH_SUBDIRS = etherboot
-CROM_CFLAGS    += -DETHERBOOT
 ETH_INCLUDE =  -I$(TOPDIR)/include/linux -I$(TOPDIR)/etherboot/include -I$(TOPDIR)/etherboot/arch/i386/include -I$(TOPDIR)
 ETH_CFLAGS  =  -Os -march=pentium3 -m32 -Werror -Wreturn-type $(ETH_INCLUDE) -Wstrict-prototypes -fomit-frame-pointer -pipe -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -fno-zero-initialized-in-bss -fno-PIC -Wall
 
@@ -249,6 +247,7 @@ dummy:
 test: scriptchecker
 	@$(MAKE) --no-print-directory CFLAGS="$(CFLAGS) $(CROM_CFLAGS)" -C pc_tools/tests
 	bin/scriptChecker pc_tools/scriptChecker/good.script
+	for script in example_scripts/*.script; do bin/scriptChecker $$script || exit 1; done
 	bin/scriptChecker pc_tools/scriptChecker/bad.script | diff pc_tools/scriptChecker/bad.expected -
 
 clean:

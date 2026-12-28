@@ -88,6 +88,11 @@ int                                           BootIdeWriteSector(const int nDriv
 int                                           BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint64_t startLBA, unsigned short len, unsigned char retry);
 int                                           BootIdeFlushCache(const int nDriveIndex);
 
+int                                           BootIdeWaitNotBusy(unsigned uIoBase);
+int                                           BootIdeAtapiAdditionalSenseCode(const int nDrive, unsigned char *pba, int nLengthMaxReturn);
+int                                           BootIdeSetTransferMode(const int nIndexDrive, const int nMode);
+int                                           BootIdeSetMultimodeSectors(const unsigned char nIndexDrive, unsigned char nbSectors);
+
 bool                                          driveToggleSMARTFeature(const int nDriveIndex, unsigned short smart_cmd);
 int                                           driveSMARTRETURNSTATUS(const int nDriveIndex);
 bool                                          driveSMARTReadData(const int nDriveIndex, const unsigned char smart_cmd, unsigned char *buffer);

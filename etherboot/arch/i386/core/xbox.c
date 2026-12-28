@@ -7,8 +7,6 @@
 
 #include <stdarg.h>
 
-#define MAX_APPEND_LINE_LENGTH 512
-
 extern struct pci_driver forcedeth_driver;
 extern uint8_t PciReadByte(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off);
 extern uint16_t PciReadWord(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off);
@@ -16,22 +14,6 @@ extern uint32_t PciReadDword(unsigned int bus, unsigned int dev, unsigned int fu
 extern void PciWriteByte(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off, uint8_t value);
 extern void PciWriteWord(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off, uint16_t value);
 extern uint32_t PciWriteDword(unsigned int bus, unsigned int dev, unsigned int func, unsigned int reg_off, uint32_t value);
-extern void BootResetAction(void);
-extern void BootStopUSB(void);
-
-struct meminfo meminfo = 
-{
-	640,
-	0,
-	59*1024,
-	4,
-	{
-		{0x0000000000000000,0x000000000009f000,E820_RAM},
-		{0x000000000009f000,0x0000000000061000,E820_RESERVED},
-		{0x0000000000100000,0x0000000003B00000,E820_RAM},
-		{0x0000000003C00000,0x0000000000400000,E820_RESERVED}
-	}
-};
 
 const unsigned long virt_offset = 0;
 
@@ -110,13 +92,4 @@ unsigned long currticks(void)
 void udelay(unsigned int usecs)
 {
 	wait_us_blocking(usecs);
-}
-
-void restart_etherboot(int status)
-{
-	eth_disable();
-	nic.dev.state.pci.dev.driver = 0;
-	BootStopUSB();
-	//sleep(5); TODO:replace
-	BootResetAction();
 }

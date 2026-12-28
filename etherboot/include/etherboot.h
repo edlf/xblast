@@ -27,27 +27,6 @@ struct rom_info {
     unsigned short rom_length;
 };
 
-#define PACKED __attribute__((packed))
-
-struct e820entry {
-    uint64_t addr;
-    uint64_t size;
-    uint32_t type;
-#define E820_RAM      1
-#define E820_RESERVED 2
-#define E820_ACPI     3 /* usable as RAM once ACPI tables have been read */
-#define E820_NVS      4
-} PACKED;
-#define E820MAX 32
-struct meminfo {
-    uint16_t         basememsize;
-    uint16_t         pad;
-    uint32_t         memsize;
-    uint32_t         map_count;
-    struct e820entry map[E820MAX];
-} PACKED;
-extern struct meminfo meminfo;
-
-extern void           udelay(unsigned int usecs);
+extern void udelay(unsigned int usecs);
 
 #define printf printk

@@ -86,7 +86,3 @@ int eth_poll_into(char *buf, int *len) {
 void eth_transmit(const char *d, unsigned int t, unsigned int s, const void *p) {
     (*nic.transmit)(&nic, d, t, s, p);
 }
-
-void eth_disable(void) {
-    disable(&nic.dev);
-}

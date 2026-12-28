@@ -5,7 +5,4 @@ obj/
 output/
 xbedump/xbe
 
-boot_eth/ethboot
-boot_vml/disk/vmlboot
-
 /lwip-2.2.1/src/apps/http/fsdata.c

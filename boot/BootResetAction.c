@@ -14,6 +14,7 @@
 
 #include "BootEEPROM.h"
 #include "BootFATX.h"
+#include "BootIde.h"
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
 #include "IconMenu.h"

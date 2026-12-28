@@ -174,15 +174,6 @@ void enableNetflash(void *flashType) {
 #endif
 }
 
-void enableWebupdate(void *whatever) {
-#ifdef FLASH
-    BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
-    printk("\n\n");
-    VIDEO_ATTR = 0xffc8c8c8;
-
-#endif
-}
-
 void FlashFooter(void) {
     UIFooter();
     initialSetLED(LPCmodSettings.OSsettings.LEDColor);

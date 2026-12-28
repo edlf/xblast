@@ -22,6 +22,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include "cromwell_types.h"
 #include "memory_layout.h"
 
@@ -223,12 +224,6 @@ unsigned int PciReadDword(unsigned int bus, unsigned int dev, unsigned int func,
 ///////// BootIde.c
 
 extern tsHarddiskInfo tsaHarddiskInfo[];  // static struct stores data about attached drives
-int BootIdeInit(void);
-int BootIdeReadSector(const int nDriveIndex, void * pbBuffer, const uint64_t block, int byte_offset, int n_bytes);
-int BootIdeAtapiAdditionalSenseCode(const int nDrive, unsigned char * pba, int nLengthMaxReturn);
-int BootIdeSetTransferMode(const int nIndexDrive, const int nMode);
-int BootIdeSetMultimodeSectors(const unsigned char nIndexDrive, unsigned char nbSectors);
-int BootIdeWaitNotBusy(unsigned uIoBase);
 
 ///////// BootUSB.c
 
@@ -246,8 +241,6 @@ extern struct xpad_data XPAD_current[4];
 extern struct xpad_data XPAD_last[4];
 
 void MemoryManagementInitialization(void * pvStartAddress, unsigned int dwTotalMemoryAllocLength);
-void * malloc(size_t size);
-void free(void *);
 
 extern volatile int nCountI2cinterrupts, nCountUnusedInterrupts, nCountUnusedInterruptsPic2, nCountInterruptsSmc, nCountInterruptsIde;
 typedef enum {

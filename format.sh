@@ -1,30 +1,11 @@
 #!/bin/bash
+# Formats all our code. What comes from other projects is left out, so it can still be compared with the original.
 
-clang-format -i boot/*.c
+cd "$(dirname "$0")" || exit 1
 
-clang-format -i boot_rom/*.c
-clang-format -i boot_rom/*.h
-
-clang-format -i drivers/**/*.c
-clang-format -i drivers/**/*.h
-
-clang-format -i etherboot/**/*.c
-clang-format -i etherboot/**/*.h
-
-clang-format -i fs/**/*.c
-clang-format -i fs/**/*.h
-
-clang-format -i include/**/*.h
-
-clang-format -i lib/**/*.c
-clang-format -i lib/**/*.h
-
-clang-format -i menu/**/*.c
-clang-format -i menu/**/*.h
-
-clang-format -i pc_tools/**/*.c
-clang-format -i pc_tools/**/*.cpp
-clang-format -i pc_tools/**/*.h
-
-clang-format -i xblast/**/*.c
-clang-format -i xblast/**/*.h
+git ls-files -z --cached --others --exclude-standard -- '*.c' '*.cpp' '*.h' \
+    ':!lwip-*' \
+    ':!xbedump' \
+    ':!etherboot/arch' \
+    ':!etherboot/drivers' \
+    ':!include/linux' | xargs -0 clang-format "${@:--i}"

@@ -12,6 +12,5 @@ void flashFromCD(void *cdromId);
 void dumpBankToHDD(void *bank);
 
 void enableNetflash(void *flashType);
-void enableWebupdate(void *whatever);
 
 void FlashFooter(void);

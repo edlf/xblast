@@ -105,10 +105,3 @@ int probe(struct dev *dev) {
     }
     return dev->how_probe;
 }
-
-void disable(struct dev *dev) {
-    if (dev->disable) {
-        dev->disable(dev);
-        dev->disable = 0;
-    }
-}

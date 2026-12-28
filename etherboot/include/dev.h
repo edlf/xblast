@@ -70,7 +70,6 @@ struct dev {
 #define PROBE_FAILED PROBE_FIRST
 #define PROBE_WORKED PROBE_NEXT
 
-extern int  probe(struct dev *dev);
-extern void disable(struct dev *dev);
+extern int probe(struct dev *dev);
 
 #endif /* DEV_H */

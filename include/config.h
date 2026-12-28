@@ -21,19 +21,11 @@
 //Time to wait in seconds before auto-selecting default menu item
 #define MENU_TIMEWAIT 5
 
-//Uncomment to make connected Xpads rumble briefly at init.
-//#define XPAD_VIBRA_STARTUP
-
 //Uncomment for ultra-quiet mode. Menu is still present, but not
 //shown unless you move the xpad. Just backdrop->boot, otherwise
 #define SILENT_MODE
 
-// display a line like Composite 480 detected if uncommented
-#undef REPORT_VIDEO_MODE
-
 #undef DEBUG_MODE
-// enable/ disable Etherboot
-#undef ETHERBOOT
 // enable/ disable LWIP
 #define LWIP
 
