@@ -20,17 +20,17 @@ TEXTMENU *TextMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("XBlast Mod settings");
 
     if (isXBlastCompatible() || isXenium()) { // No need to display this menu if no modchip is present.
-        addMenuItem(menuPtr, "XBlast settings", DrawChildTextMenu, ModchipMenuInit());
+        addChildMenu(menuPtr, "XBlast settings", ModchipMenuInit());
     }
-    addMenuItem(menuPtr, "System settings", openSystemMenu, SystemMenuInit());
+    addChildMenu(menuPtr, "System settings", SystemMenuInit())->functionPtr = openSystemMenu;
     if (isLCDSupported()) { // LCD is supported on SmartXX & X3 chips.
-        addMenuItem(menuPtr, "LCD settings", DrawChildTextMenu, LCDMenuInit());
+        addChildMenu(menuPtr, "LCD settings", LCDMenuInit());
     }
-    addMenuItem(menuPtr, "Tools", DrawChildTextMenu, ToolsMenuInit());
+    addChildMenu(menuPtr, "Tools", ToolsMenuInit());
 
 #ifdef FLASH
     if (isXBlastOnLPC() || isXenium()) {
-        addMenuItem(menuPtr, "Flash menu", DrawChildTextMenu, BankSelectMenuInit());
+        addChildMenu(menuPtr, "Flash menu", BankSelectMenuInit());
     } else if (isXBlastOnTSOP() && LPCmodSettings.OSsettings.TSOPcontrol) {
         addMenuItem(menuPtr, "Flash menu", TSOPBankSelectMenuDynamic, NULL);
     } else {
@@ -39,11 +39,11 @@ TEXTMENU *TextMenuInit(void) {
     }
 #endif
 
-    addMenuItem(menuPtr, "HDD menu", DrawChildTextMenu, HDDMenuInit());
-    addMenuItem(menuPtr, "CD menu", DrawChildTextMenu, CDMenuInit());
+    addChildMenu(menuPtr, "HDD menu", HDDMenuInit());
+    addChildMenu(menuPtr, "CD menu", CDMenuInit());
     addMenuItem(menuPtr, "Xbox information", ShowInfo, NULL);
     addMenuItem(menuPtr, "Uncommitted change(s)", UncommittedChangesMenuDynamic, NULL);
-    addMenuItem(menuPtr, "Power menu", DrawChildTextMenu, ResetMenuInit());
+    addChildMenu(menuPtr, "Power menu", ResetMenuInit());
     if (isXBE()) {
         addMenuItem(menuPtr, "Exit XBlast", ReturnToDashboard, NULL);
     }

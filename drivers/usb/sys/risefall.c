@@ -1,5 +1,5 @@
 #include "config.h"
-#include "linux/usb.h"
+#include "drivers/usb/core/usb.h"
 #include "usbkey.h"
 #include "xremote.h"
 

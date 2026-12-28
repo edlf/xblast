@@ -9,8 +9,8 @@
  */
 #include "hub.h"
 #include "hcd.h"
-#include "linux/usb.h"
 #include "string.h"
+#include "usb.h"
 
 #include "xblast/modchip/BootLPCMod.h"
 

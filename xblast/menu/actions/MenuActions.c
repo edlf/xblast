@@ -37,26 +37,25 @@ void DrawLargeHDDTextMenu(unsigned char drive) {
 }
 
 void freeTextMenuAllocMem(TEXTMENU *menu) {
-    TEXTMENUITEM *currentItem = menu->firstMenuItem;
+    TEXTMENUITEM *currentItem;
     TEXTMENUITEM *nextItem;
 
-    if (menu != NULL) {
-        debugSPIPrint(DEBUG_GENERAL_UI, "freeing menu %s\n", menu->szCaption);
-        while (currentItem != NULL) {
-            nextItem = currentItem->nextMenuItem;
-            debugSPIPrint(DEBUG_GENERAL_UI, "free menu item : %s\n", currentItem->szCaption);
-            if (currentItem->functionDataPtr != NULL && currentItem->dataPtrAlloc) {
-                debugSPIPrint(DEBUG_GENERAL_UI, "free alloc param\n");
-                free(currentItem->functionDataPtr);
-            }
-            free(currentItem);
-            currentItem = nextItem;
-        }
-
-        // Finally free menuPtr since it no longer points to an allocated item entry.
-        free(menu);
-        menu = NULL;
+    if (menu == NULL) {
+        return;
     }
+
+    debugSPIPrint(DEBUG_GENERAL_UI, "freeing menu %s\n", menu->szCaption);
+    for (currentItem = menu->firstAllocatedItem; currentItem != NULL; currentItem = nextItem) {
+        nextItem = currentItem->nextAllocatedItem;
+        debugSPIPrint(DEBUG_GENERAL_UI, "free menu item : %s\n", currentItem->szCaption);
+        freeTextMenuAllocMem(currentItem->childMenu);
+        if (currentItem->dataPtrAlloc) {
+            debugSPIPrint(DEBUG_GENERAL_UI, "free alloc param\n");
+            free(currentItem->functionDataPtr);
+        }
+        free(currentItem);
+    }
+    free(menu);
 }
 
 void UiHeader(char *title) {

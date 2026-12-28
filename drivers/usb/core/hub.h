@@ -1,7 +1,7 @@
 #ifndef __LINUX_HUB_H
 #define __LINUX_HUB_H
 
-#include "linux/usb.h"
+#include "usb.h"
 
 /*
  * Hub protocol and driver data structures.

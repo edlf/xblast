@@ -39,6 +39,7 @@ static void startOS(void) {
         }
     }
     XeniumBanks_scan();
+    IconMenuFree(); // The ones of the previous start
     IconMenuInit();
 }
 
@@ -76,6 +77,7 @@ static void testErasedBank(void) {
             startOS();
         }
     }
+    IconMenuFree();
 }
 
 void testIconMenu(void) {

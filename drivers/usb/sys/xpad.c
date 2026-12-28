@@ -12,7 +12,7 @@
  */
 
 #include "config.h"
-#include "linux/usb.h"
+#include "drivers/usb/core/usb.h"
 #include "string.h"
 
 // history for the Rising - falling events

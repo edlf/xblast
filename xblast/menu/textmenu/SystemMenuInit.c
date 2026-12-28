@@ -27,11 +27,11 @@ TEXTMENU    *SystemMenuInit(void) {
         addMenuSetting(menuPtr, "Background color : ", color, NULL, toggleBGColor, toggleBGColor);
     }
 
-    addMenuItem(menuPtr, "LED", DrawChildTextMenu, LEDMenuInit());
+    addChildMenu(menuPtr, "LED", LEDMenuInit());
     // Filled when the menu is opened
     fanSpeedText = addMenuSlider(menuPtr, "Fan speed : ", "", decrementFanSpeed, incrementFanSpeed)->szParameter;
-    addMenuItem(menuPtr, "Video settings", DrawChildTextMenu, VideoMenuInit());
-    addMenuItem(menuPtr, "Network settings", DrawChildTextMenu, NetworkMenuInit());
+    addChildMenu(menuPtr, "Video settings", VideoMenuInit());
+    addChildMenu(menuPtr, "Network settings", NetworkMenuInit());
     addMenuSetting(menuPtr, "DVD region : ", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]), NULL, decrementDVDRegion, incrementDVDRegion);
     addMenuSetting(menuPtr, "Game region : ", getGameRegionText(getGameRegionValue(&eeprom)), NULL, decrementGameRegion, incrementGameRegion);
 

@@ -21,7 +21,7 @@
 
 /* Internals of the USB code, for the files of core/ and the OHCI driver */
 
-#include "linux/usb.h"
+#include "usb.h"
 
 /* Registers of the controller */
 #define readl(addr)     (*(volatile unsigned int *)(addr))

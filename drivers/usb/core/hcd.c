@@ -22,8 +22,8 @@
  * Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#include "linux/usb.h"
 #include "string.h"
+#include "usb.h"
 
 #include "hcd.h"
 

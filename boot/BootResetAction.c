@@ -482,6 +482,7 @@ extern void BootResetAction(void) {
         printMainMenuHeader();
     }
     // Good practice.
+    IconMenuFree();
     free(videosavepage);
 
     // Should never come back here.

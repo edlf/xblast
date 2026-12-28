@@ -59,7 +59,7 @@ static void walkMenu(TEXTMENU *menu) {
 static void showAllMenus(void) {
     clearScreen();
     onMenu = walkMenu;
-    DrawChildTextMenu(TextMenuInit());
+    ResetDrawChildTextMenu(TextMenuInit());
     onMenu = NULL;
 }
 

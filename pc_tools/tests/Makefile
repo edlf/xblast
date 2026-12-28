@@ -5,7 +5,7 @@
 DEPEND := -MMD -MP
 
 # A folder for each set of options
-BUILD := $(TOPDIR)/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
+BUILD := $(TOPDIR)/output/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
 TESTS := tests fakes fakeDrive fakeFlash testBus testCrypto testEeprom testFatx testFiles testFlash testIconMenu testIde testKeyboard testLcd testLoader testMenus testNetwork testScripts testSettings testUnpack testUsb testUsbKeyboard testUsbStorage testXenium
 
@@ -26,8 +26,10 @@ vpath %.c $(sort $(dir $(shell find $(addprefix $(TOPDIR)/,drivers fs lib xblast
 # Replaced by the __wrap_ functions of fakes.c, even though the original is in a file that's being tested.
 WRAP := TextMenu printk runScript FlashFileFromBuffer getMotherboardRevision isTSOPSplitCapable
 
-# Finds buffer overruns, use after free and double free. The firmware doesn't free its main menus, so leaks are ignored.
-SANITIZE := -fsanitize=address
+# Finds buffer overruns, use after free, double free and leaks.
+# Also ends the test on undefined behavior, except for what the firmware does on purpose:
+# unaligned access (-fpack-struct) and shifting into the sign bit (1 << 31).
+SANITIZE := -fsanitize=address,undefined -fno-sanitize=alignment,shift-base -fno-sanitize-recover=undefined
 TEST_CFLAGS := $(CFLAGS) -DFAKE_FLASH $(SANITIZE) -g -fno-omit-frame-pointer
 
 OBJECTS := $(patsubst %,$(BUILD)/%.o,$(TESTS) $(FIRMWARE) host)
@@ -35,7 +37,7 @@ LINK     = $(CC) -m32 -no-pie $(SANITIZE) $(patsubst %,-Wl$(comma)--wrap=%,$(WRA
 comma   := ,
 
 run: $(BUILD)/tests
-	ASAN_OPTIONS=detect_leaks=0 $<
+	$<
 
 $(BUILD)/tests: $(OBJECTS) $(BUILD)/missing.o
 	@$(LINK) $(BUILD)/missing.o -o $@

@@ -6,7 +6,7 @@
  */
 
 #include "../core/hcd.h"
-#include "linux/usb.h"
+#include "drivers/usb/core/usb.h"
 #include "usbkey.h"
 #include "usbstorage.h"
 #include <limits.h>

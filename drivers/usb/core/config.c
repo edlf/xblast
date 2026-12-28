@@ -1,5 +1,5 @@
-#include "linux/usb.h"
 #include "string.h"
+#include "usb.h"
 
 #define USB_MAXALTSETTING 128 /* Hard limit */
 #define USB_MAXENDPOINTS  30  /* Hard limit */

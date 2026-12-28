@@ -8,6 +8,7 @@
  ***************************************************************************/
 
 #include "TextMenu.h"
+#include "MenuActions.h"
 #include "boot.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
@@ -63,6 +64,15 @@ TEXTMENUITEM *addMenuItem(TEXTMENU *menu, const char *caption, void (*function)(
     item->functionPtr     = function;
     item->functionDataPtr = data;
     TextMenuAddItem(menu, item);
+    item->nextAllocatedItem  = menu->firstAllocatedItem;
+    menu->firstAllocatedItem = item;
+    return item;
+}
+
+TEXTMENUITEM *addChildMenu(TEXTMENU *menu, const char *caption, TEXTMENU *childMenu) {
+    TEXTMENUITEM *item = addMenuItem(menu, caption, DrawChildTextMenu, childMenu);
+
+    item->childMenu    = childMenu;
     return item;
 }
 
