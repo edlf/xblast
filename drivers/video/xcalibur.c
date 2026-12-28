@@ -9,36 +9,84 @@
  * Overscanned composite and svideo, 480p and 720p component only.
  *
  */
+
 #include "xcalibur.h"
-#include "encoder.h"
 #include "string.h"
-#include "xcalibur-regs.h"
 #include <stdlib.h>
 
+/* There is no public datasheet for this chip. Some of the HDTV values are from the retail BIOS, as documented by the
+ * OXOS project (https://github.com/kooscode/oxos, GPLv2).
+ * Known registers: 0x50/0x54 = totals, 0x51/0x55 = active lines, 0x52/0x56 = active pixels
+ * The ones with 0xFFFFFFFF are the same in all tables, they probably don't exist. */
+
+static const uint32_t ntscRegisters[XCALIBUR_REGISTER_COUNT] = {
+    /*0x00*/ 0x00000002, 0x03408010, 0x00000000, 0x00000000, 0x00000004, 0x558252EA, 0x00EBC524, 0x03030000,
+    /*0x08*/ 0xFFFFFFFF, 0x00000000, 0x00000000, 0xFFFFFFFF, 0x0000000F, 0x00000000, 0xFFFFFFFF, 0x00000001,
+    /*0x10*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000003, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x18*/ 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000004,
+    /*0x20*/ 0x000A00FE, 0x003701E9, 0x000000E4, 0x000301FB, 0x000F00FC, 0x007E01DB, 0x01E100C0, 0x00FF0008,
+    /*0x28*/ 0x000900FD, 0x00BE01E1, 0x01DB0080, 0x00FC000E, 0x01FC0003, 0x00E20000, 0x01E80039, 0x00FE000B,
+    /*0x30*/ 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    /*0x38*/ 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    /*0x40*/ 0x00000000, 0x00000000, 0x00000004, 0x10020D0A, 0x0000231B, 0x00000004, 0x08616538, 0x61083A3A,
+    /*0x48*/ 0x00003865, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x50*/ 0x030C820D, 0x1E00A027, 0x28000049, 0xFFFFFFFF, 0x030C020D, 0x1E109826, 0x28000060, 0xFFFFFFFF,
+    /*0x58*/ 0x00808010, 0x000000F0, 0x0000008C, 0x00001001, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x60*/ 0x01410010, 0x00907024, 0x00907024, 0x00907024, 0x00907024, 0x00907024, 0x00907024, 0xFFFFFFFF,
+    /*0x68*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x70*/ 0x00000000, 0x00000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x78*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x80*/ 0x00000005, 0x0000000F, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x88*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF};
+
+static const uint32_t palRegisters[XCALIBUR_REGISTER_COUNT] = {
+    /*0x00*/ 0x00000002, 0x03500036, 0x00000000, 0x00000000, 0x00000004, 0x218AE50B, 0x00C58977, 0x03000010,
+    /*0x08*/ 0xFFFFFFFF, 0x00000000, 0x00000000, 0xFFFFFFFF, 0x0000000F, 0x00000000, 0xFFFFFFFF, 0x00000001,
+    /*0x10*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000003, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x18*/ 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000004,
+    /*0x20*/ 0x000C00FD, 0x003B01E7, 0x000000F1, 0x000301FB, 0x000F00FC, 0x008601D9, 0x01DF00CB, 0x00FE0009,
+    /*0x28*/ 0x000900FE, 0x00CA01DF, 0x01D90087, 0x00FC000F, 0x01FB0003, 0x00F00000, 0x01E7003C, 0x00FE000B,
+    /*0x30*/ 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    /*0x38*/ 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    /*0x40*/ 0x00000000, 0x00000000, 0x00000004, 0x10020D0A, 0x0000231B, 0x00000004, 0x78556E04, 0x55784141,
+    /*0x48*/ 0x0000046E, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x50*/ 0x03008271, 0x2400BC2E, 0x28000048, 0xFFFFFFFF, 0x03200208, 0x1E109C27, 0x28000060, 0xFFFFFFFF,
+    /*0x58*/ 0x00808010, 0x000000F0, 0x000005AC, 0x00002002, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x60*/ 0x81920212, 0x00C8CA69, 0x0104D057, 0x011CD051, 0x0144D047, 0x015CD041, 0x01A4CA32, 0xFFFFFFFF,
+    /*0x68*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x70*/ 0x00000000, 0x00000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x78*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x80*/ 0x0000000C, 0x0000000F, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x88*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF};
+
+static const uint32_t hdtv480pRegisters[XCALIBUR_REGISTER_COUNT] = {
+    /*0x00*/ 0x00000002, 0x00490030, 0x00000000, 0x00000000, 0x00000008, 0x2483C0A6, 0x00466FCF, 0x00000000,
+    /*0x08*/ 0xFFFFFFFF, 0x00000000, 0x00000000, 0xFFFFFFFF, 0x0000000F, 0x00000000, 0xFFFFFFFF, 0x00000001,
+    /*0x10*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x18*/ 0x00000000, 0x00000000, 0x00000000, 0x00000001, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0x00000004,
+    /*0x20*/ 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    /*0x28*/ 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    /*0x30*/ 0x00000000, 0x0010FFFB, 0x006001DB, 0x01E800E9, 0x00020001, 0x00030002, 0x00E701E8, 0x01DA0062,
+    /*0x38*/ 0xFFFB0010, 0x00000000, 0x000EFFFC, 0x005101E0, 0x01EC00C6, 0x00020001, 0x00020002, 0x00C501EC,
+    /*0x40*/ 0x01E00052, 0xFFFC000E, 0x00000004, 0x00000000, 0x00000000, 0x00000004, 0x00000000, 0x00000000,
+    /*0x48*/ 0x00000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x50*/ 0x035A020D, 0x1E009425, 0x2D000020, 0xFFFFFFFF, 0x035A020D, 0x1E009425, 0x2D000060, 0xFFFFFFFF,
+    /*0x58*/ 0x00808010, 0x000000F0, 0x0000004E, 0x0020D20D, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x60*/ 0x01000010, 0x00808020, 0x00808020, 0x00808020, 0x00808020, 0x00808020, 0x00808020, 0xFFFFFFFF,
+    /*0x68*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x70*/ 0x00000000, 0x00000000, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x78*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x80*/ 0x00000006, 0x0000000F, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
+    /*0x88*/ 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF};
+
 typedef struct {
-    uint8_t  reg;
+    uint8_t  address;
     uint32_t value;
-} xcal_reg_value;
+} Register;
 
-/* Differences to HDTV_XCal_Vals_480p, which is for a 640 pixels wide picture.
- * There is no public datasheet for this chip, these are retail BIOS values as documented
- * by the OXOS project (https://github.com/kooscode/oxos, GPLv2).
- * Known fields: 0x50/0x54 = totals, 0x51/0x55 = active lines, 0x52/0x56 = active pixels */
-static const xcal_reg_value xcal_480p_720wide[] = {
-    {0x01, 0x00490030},
-    {0x31, 0x0010FFFB}, // The table has these four filter values with the sign cut off
-    {0x38, 0xFFFB0010},
-    {0x3A, 0x000EFFFC},
-    {0x41, 0xFFFC000E},
-    {0x50, 0x035A020D},
-    {0x52, 0x2D000020},
-    {0x54, 0x035A020D},
-    {0x56, 0x2D000060},
-    {0x5A, 0x0000004E},
-    {0x80, 0x00000006},
-};
-
-static const xcal_reg_value xcal_720p[] = {
+// What is different from 480p
+static const Register hdtv720pRegisters[] = {
+    {0x01, 0x00400030},
     {0x1B, 0x01000001},
     {0x31, 0x00000000},
     {0x32, 0x011A0000},
@@ -75,55 +123,36 @@ static const xcal_reg_value xcal_720p[] = {
     {0x80, 0x0000000B},
 };
 
-static void xcalibur_patch(uint32_t* regs, const xcal_reg_value* patch, uint32_t count) {
-    uint32_t i;
-    for (i = 0; i < count; i++) {
-        regs[patch[i].reg] = __builtin_bswap32(patch[i].value); // Tables are stored byte swapped
-    }
+static uint32_t* createRegisters(const uint32_t* values) {
+    uint32_t* regs = malloc(XCALIBUR_REGISTER_COUNT * sizeof(uint32_t));
+
+    memcpy(regs, values, XCALIBUR_REGISTER_COUNT * sizeof(uint32_t));
+    return regs;
 }
 
-int xcalibur_calc_hdtv_mode(
-    xbox_hdtv_mode hdtv_mode,
-    int            dotClock,
-    void**         regs) {
-    *regs = (void*)malloc(0x90 * sizeof(char) * 4);
-    memcpy(*regs, &HDTV_XCal_Vals_480p[0], 0x90 * sizeof(char) * 4);
+bool xcalibur_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, void** encoder_regs) {
+    uint32_t* regs;
 
-    switch (hdtv_mode) {
-    case HDTV_480p:
-        xcalibur_patch(*regs, xcal_480p_720wide, sizeof(xcal_480p_720wide) / sizeof(xcal_480p_720wide[0]));
-        return 1;
-    case HDTV_720p:
-        xcalibur_patch(*regs, xcal_720p, sizeof(xcal_720p) / sizeof(xcal_720p[0]));
-        return 1;
-    default:
-        return 0; // No 1080i yet
+    if (hdtv_mode != HDTV_480p && hdtv_mode != HDTV_720p) {
+        return false; // No 1080i yet
     }
+
+    regs = createRegisters(hdtv480pRegisters);
+    if (hdtv_mode == HDTV_720p) {
+        for (int i = 0; i < sizeof(hdtv720pRegisters) / sizeof(hdtv720pRegisters[0]); i++) {
+            regs[hdtv720pRegisters[i].address] = hdtv720pRegisters[i].value;
+        }
+    }
+    *encoder_regs = regs;
+    return true;
 }
 
-int xcalibur_calc_mode(xbox_video_mode* mode, struct riva_regs* riva_out) {
-    // These registers consist of 4 bytes per address.
-    riva_out->encoder_regs = (void*)malloc(0x90 * sizeof(char) * 4);
+bool xcalibur_calc_mode(const xbox_video_mode* mode, struct riva_regs* riva_out) {
+    static const RIVA_HW_STATE ntscTiming = {.vtotal = 525 - 1, .vsyncstart = 487, .htotal = 780 - 1, .hsyncstart = 683};
+    static const RIVA_HW_STATE palTiming  = {.vtotal = 520 - 1, .vsyncstart = 481, .htotal = 800 - 1, .hsyncstart = 703};
+    const bool                 isPAL      = mode->tv_encoding == TV_ENC_PALBDGHI;
 
-    // Syncs.
-    switch (mode->tv_encoding) {
-    case TV_ENC_PALBDGHI:
-        memcpy(riva_out->encoder_regs, &Composite_XCal_Vals_PAL[0], 0x90 * sizeof(char) * 4);
-        riva_out->ext.vsyncstart = 481;
-        riva_out->ext.hsyncstart = 703;
-        riva_out->ext.htotal     = 800 - 1;
-        riva_out->ext.vtotal     = 520 - 1;
-        break;
-
-    case TV_ENC_NTSC:
-    default: // Default to NTSC
-        memcpy(riva_out->encoder_regs, &Composite_XCal_Vals_NTSC[0], 0x90 * sizeof(char) * 4);
-        riva_out->ext.vsyncstart = 487;
-        riva_out->ext.hsyncstart = 683;
-        riva_out->ext.htotal     = 780 - 1;
-        riva_out->ext.vtotal     = 525 - 1;
-        break;
-    }
-
-    return 1;
+    riva_out->encoder_regs                = createRegisters(isPAL ? palRegisters : ntscRegisters);
+    riva_out->ext                         = isPAL ? palTiming : ntscTiming;
+    return true;
 }

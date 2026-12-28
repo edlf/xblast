@@ -39,9 +39,8 @@
 #define CONEXANT_OUTPUT         0xC4
 #define CONEXANT_LEVELS         0xA8 // Of the output, also 0xAA and 0xAC. The picture is black when they are 0.
 
-#define XCALIBUR_OUTPUT         0x00
-#define XCALIBUR_DACS           0x04
-#define XCALIBUR_REGISTER_COUNT 0x90
+#define XCALIBUR_OUTPUT 0x00
+#define XCALIBUR_DACS   0x04
 
 #define PORT_VIDEO_OUTPUT     0x80D3
 #define VIDEO_OUTPUT_ENABLED  4 // Composite needs this
@@ -124,10 +123,9 @@ static const GPUMode modes480p[] = {
 };
 
 static bool prepareHDTV(xbox_hdtv_mode hdtvMode, GPUMode* gpuMode, struct riva_regs* registers) {
-    const bool    is720p = hdtvMode == HDTV_720p;
-    const uint8_t pll    = getPLL(is720p ? 74250 : 27027);
+    const bool is720p = hdtvMode == HDTV_720p;
 
-    *gpuMode             = is720p ? modes720p[video_encoder] : modes480p[video_encoder];
+    *gpuMode          = is720p ? modes720p[video_encoder] : modes480p[video_encoder];
     setVideoMode(gpuMode->width, gpuMode->height, 0);
 
     // Make sure the GPU scans out progressive, whatever ran before us may have left interlace on
@@ -143,11 +141,11 @@ static bool prepareHDTV(xbox_hdtv_mode hdtvMode, GPUMode* gpuMode, struct riva_r
 
     switch (video_encoder) {
     case ENCODER_CONEXANT:
-        return conexant_calc_hdtv_mode(hdtvMode, pll, &registers->encoder_regs);
+        return conexant_calc_hdtv_mode(hdtvMode, getPLL(is720p ? 74250 : 27027), &registers->encoder_regs);
     case ENCODER_FOCUS:
         return focus_calc_hdtv_mode(hdtvMode, &registers->encoder_regs);
     default:
-        return xcalibur_calc_hdtv_mode(hdtvMode, pll, &registers->encoder_regs);
+        return xcalibur_calc_hdtv_mode(hdtvMode, &registers->encoder_regs);
     }
 }
 
@@ -253,9 +251,8 @@ static void loadFocus(const uint8_t* registers) {
     }
 }
 
-// The tables with these registers are stored byte swapped
 static void writeXcalibur(const uint32_t* registers, uint8_t index) {
-    WriteToSMBus(XCALIBUR_ADDRESS, index, 4, __builtin_bswap32(registers[index]));
+    WriteToSMBus(XCALIBUR_ADDRESS, index, 4, registers[index]);
 }
 
 // Leaves the DACs off, enableOutput() turns them on
