@@ -3,6 +3,6 @@
 bin/
 obj/
 output/
-xbedump/xbe
+pc_tools/xbedump/xbe
 
 /lwip-2.2.1/src/apps/http/fsdata.c

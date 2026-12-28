@@ -275,7 +275,7 @@ clean:
 	rm -f $(TOPDIR)/bin/makefsdata
 	rm -f $(TOPDIR)/bin/xbedump
 	rm -f $(FSDATA)
-	$(MAKE) -C $(TOPDIR)/xbedump clean
+	$(MAKE) -C $(TOPDIR)/pc_tools/xbedump clean
 
 obj/image-crom.bin: $(OBJECTS-CROM) scripts/ldscript-crom.ld Makefile
 	${LD} -o obj/image-crom.elf ${OBJECTS-CROM} ${LDFLAGS-ROM} -Map $(TOPDIR)/obj/image-crom.map
@@ -307,9 +307,9 @@ bin/imagebld: obj/host_imagebld.o obj/host_sha1.o obj/host_md5.o
 bin/crcbin: obj/host_crcbin.o obj/host_crc32.o
 	gcc -o $@ $^
 
-bin/xbedump: $(wildcard xbedump/*.c xbedump/*.h) xbedump/Makefile lib/crypt/sha1.c lib/crypt/sha1.h
-	$(MAKE) -C $(TOPDIR)/xbedump
-	cp $(TOPDIR)/xbedump/xbe $@
+bin/xbedump: $(wildcard pc_tools/xbedump/*.c pc_tools/xbedump/*.h) pc_tools/xbedump/Makefile lib/crypt/sha1.c lib/crypt/sha1.h
+	$(MAKE) -C $(TOPDIR)/pc_tools/xbedump
+	cp $(TOPDIR)/pc_tools/xbedump/xbe $@
 
 # The pages of the web server, as C code. The folder itself changes when a page is added or removed.
 HTTPDIR := $(TOPDIR)/$(LWIPFOLDER)/src/apps/http
