@@ -7,9 +7,10 @@
  *                                                                         *
  ***************************************************************************/
 
-// Unpacks XBlast OS when it's started from the XBE. The Xbox kernel is still running, so unlike lib/gzip this can't use
-// fixed addresses. It has no variables outside of the stack and must stay small: what's before the compressed image in
-// the XBE is limited by xbeboot.ld. The formats are described in RFC 1951 and 1952.
+// Unpacks XBlast OS, for the XBE and for the loader in boot_rom. The Xbox kernel is still running when the XBE uses it,
+// so this can't use fixed addresses. It has no variables outside of the stack and must stay small: what's before the
+// compressed image is limited by xbeboot.ld in the XBE and by BL_END_ADDR in flash. The formats are described in RFC
+// 1951 and 1952.
 
 #include "unpack.h"
 #include <stdbool.h>
@@ -249,14 +250,17 @@ static void unpackDynamic(Stream *stream, HuffmanTable *literals, HuffmanTable *
     unpackBlock(stream, literals, distances);
 }
 
+// 4 bits at a time: much faster than single bits, and the table is still small
 static uint32_t getCRC32(const uint8_t *data, uint32_t size) {
+    static const uint32_t table[16] = {
+        0x00000000, 0x1DB71064, 0x3B6E20C8, 0x26D930AC, 0x76DC4190, 0x6B6B51F4, 0x4DB26158, 0x5005713C,
+        0xEDB88320, 0xF00F9344, 0xD6D6A3E8, 0xCB61B38C, 0x9B64C2B0, 0x86D3D2D4, 0xA00AE278, 0xBDBDF21C};
     uint32_t crc = 0xFFFFFFFF;
 
     while (size-- > 0) {
         crc ^= *data++;
-        for (int bit = 0; bit < 8; bit++) {
-            crc = (crc >> 1) ^ ((crc & 1) ? 0xEDB88320 : 0);
-        }
+        crc = (crc >> 4) ^ table[crc & 0xF];
+        crc = (crc >> 4) ^ table[crc & 0xF];
     }
     return ~crc;
 }

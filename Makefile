@@ -87,16 +87,18 @@ LDFLAGS-ROM     = -s -S -T $(TOPDIR)/scripts/ldscript-crom.ld
 LDFLAGS-XBEBOOT = -s -S -T $(TOPDIR)/scripts/xbeboot.ld
 LDFLAGS-ROMBOOT = -s -S -T $(TOPDIR)/boot_rom/bootrom.ld
 
+# The XBE and the loader both use it
+OBJECT-UNPACK = $(TOPDIR)/output/obj/unpack.o
+
 # xbeboot.o has the header, it must be the first one
 OBJECTS-XBE = $(TOPDIR)/output/obj/xbeboot.o
-OBJECTS-XBE += $(TOPDIR)/output/obj/unpack.o
+OBJECTS-XBE += $(OBJECT-UNPACK)
 
 OBJECTS-ROMBOOT = $(TOPDIR)/output/obj/2bBootStartup.o
 OBJECTS-ROMBOOT += $(TOPDIR)/output/obj/2bPicResponseAction.o
 OBJECTS-ROMBOOT += $(TOPDIR)/output/obj/2bBootStartBios.o
 OBJECTS-ROMBOOT += $(TOPDIR)/output/obj/sha1.o
 OBJECTS-ROMBOOT += $(TOPDIR)/output/obj/2bBootLibrary.o
-OBJECTS-ROMBOOT += $(TOPDIR)/output/obj/misc.o
 
 OBJECTS-CROM = $(TOPDIR)/output/obj/Boot.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/BootStartup.o
@@ -287,7 +289,7 @@ output/obj/image-crom.bin: $(OBJECTS-CROM) scripts/ldscript-crom.ld Makefile
 $(TOPDIR)/output/obj/xbeboot.o: boot_xbe/xbeboot.S $(TOPDIR)/output/obj/flags Makefile
 	$(CC) ${CFLAGS} -MMD -MP -c -o $@ $<
 
-# No SSE, it runs in a thread of the Xbox kernel
+# No SSE, the XBE runs it in a thread of the Xbox kernel
 $(TOPDIR)/output/obj/unpack.o: boot_xbe/unpack.c $(TOPDIR)/output/obj/flags Makefile
 	$(CC) ${CFLAGS} -march=pentium -MMD -MP -c -o $@ $<
 
@@ -295,8 +297,8 @@ output/obj/xbeboot.bin: $(OBJECTS-XBE) scripts/xbeboot.ld
 	${LD} -o $(TOPDIR)/output/obj/xbeboot.elf ${OBJECTS-XBE} ${LDFLAGS-XBEBOOT}
 	${OBJCOPY} --output-target=binary --strip-all $(TOPDIR)/output/obj/xbeboot.elf $@
 
-output/obj/2blimage.bin: $(OBJECTS-ROMBOOT) boot_rom/bootrom.ld Makefile
-	${LD} -o $(TOPDIR)/output/obj/2lbimage.elf ${OBJECTS-ROMBOOT} ${LDFLAGS-ROMBOOT} -Map $(TOPDIR)/output/obj/2lbimage.map
+output/obj/2blimage.bin: $(OBJECTS-ROMBOOT) $(OBJECT-UNPACK) boot_rom/bootrom.ld Makefile
+	${LD} -o $(TOPDIR)/output/obj/2lbimage.elf ${OBJECTS-ROMBOOT} ${OBJECT-UNPACK} ${LDFLAGS-ROMBOOT} -Map $(TOPDIR)/output/obj/2lbimage.map
 	${OBJCOPY} --output-target=binary --strip-all $(TOPDIR)/output/obj/2lbimage.elf $@
 
 # These run on this computer, so don't use a cross compiler...

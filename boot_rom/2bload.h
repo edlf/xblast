@@ -60,16 +60,12 @@ static __inline uint32_t IoInputDword(uint16_t wAds) {
 
 ////////// BootResetActions.c
 
-void            BootStartBiosLoader(void);
+void  BootStartBiosLoader(void);
 
 ///////// 2bPicResponseAction.c
 
-int             I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
+int   I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
 
-void           *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n);
-void           *memset(void *__s, int __c, size_t __n);
-int             memcmp(const void *pb, const void *pb1, size_t n);
-
-extern uint8_t *BufferIN;
-extern int      BufferINlen;
-extern uint8_t *BufferOUT;
+void *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n);
+void *memset(void *__s, int __c, size_t __n);
+int   memcmp(const void *pb, const void *pb1, size_t n);
