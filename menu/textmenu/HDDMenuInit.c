@@ -75,7 +75,7 @@ void LargeHDDMenuDynamic(void *drive) {
     TEXTMENU           *menuPtr        = newDriveMenu("Large HDD format options", nDriveIndex);
 
     // Amount of free sectors after standard partitions
-    const uint64_t      nExtendSectors = tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal - SECTOR_EXTEND;
+    const uint64_t      nExtendSectors = FATXGetUsableEnd(nDriveIndex) - SECTOR_EXTEND;
 
     // If lbacount is not too high to waste space because F: can't get bigger.
     if (nExtendSectors > (SECTORS_SYSTEM + SECTORS_SYSTEM)) {

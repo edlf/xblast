@@ -18,7 +18,7 @@ FIRMWARE := \
 	BankSelectMenuInit CDMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
 	ModchipMenuInit NetworkMenuInit ResetMenuInit SystemMenuInit TextMenuInit ToolsMenuInit \
 	UncommittedChangesMenuInit VideoMenuInit XBlastScriptMenuInit \
-	EepromEditMenuActions FlashMenuActions MenuActions ModchipMenuActions NetworkMenuActions \
+	EepromEditMenuActions FlashMenuActions HDDMenuActions MenuActions ModchipMenuActions NetworkMenuActions \
 	SystemMenuActions ToolsMenuActions UncommittedChangesMenuActions XBlastScriptMenuActions
 
 vpath %.c $(sort $(dir $(shell find $(addprefix $(TOPDIR)/,drivers fs lib menu xblast) -name '*.c')))

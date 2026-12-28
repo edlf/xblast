@@ -336,9 +336,8 @@ void DisplayHDDInfo(void *driveId) {
 }
 
 void DisplayPartitionInfo(void *driveId) {
-    const unsigned char       nIndexDrive = *(unsigned char *)driveId;
-    unsigned char             MBRBuffer[512];
-    const XboxPartitionTable *mbr = (const XboxPartitionTable *)MBRBuffer;
+    const unsigned char nIndexDrive = *(unsigned char *)driveId;
+    XboxPartitionTable  table;
 
     UiHeader(nIndexDrive ? "Partition info : Slave" : "Partition info : Master");
     VIDEO_ATTR = 0xffffffff;
@@ -349,11 +348,11 @@ void DisplayPartitionInfo(void *driveId) {
 
     if (tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable == 0) {
         printk("\n           No partition table to display.");
-    } else if (BootIdeReadSector(nIndexDrive, MBRBuffer, 0x00, 0, 512)) {
-        printk("\n           Unable to read MBR sector...");
+    } else if (FATXReadPartitionTable(nIndexDrive, &table) == false) {
+        printk("\n           Unable to read the partition table...");
     } else {
         for (int i = 0; i < XboxPartitionTableEntryCount; i++) {
-            const XboxPartitionTableEntry *entry = &mbr->TableEntries[i];
+            const XboxPartitionTableEntry *entry = &table.TableEntries[i];
 
             if (entry->Name[0] != ' ' && entry->LBAStart != 0) { // Valid partition entry only
                 const uint64_t size = ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
@@ -376,10 +375,10 @@ void FormatDriveFG(void *driveId) {
     const unsigned char nDriveIndex  = (*(unsigned char *)driveId) & 0x0f;
     const unsigned char formatOption = (*(unsigned char *)driveId) & 0xf0;
     uint64_t            fsize, gstart = SECTOR_EXTEND, gsize = 0;
-    char                buffer[512]; // Multi purpose
-    XboxPartitionTable *mbr            = (XboxPartitionTable *)buffer;
+    char                buffer[64];
+    XboxPartitionTable  table;
 
-    uint64_t            nExtendSectors = tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal - SECTOR_EXTEND;
+    uint64_t            nExtendSectors = FATXGetUsableEnd(nDriveIndex) - SECTOR_EXTEND;
 
     // Clamp hdd size to the max of LBA48
     if (nExtendSectors > LBA_MAX_SIZE) {
@@ -388,14 +387,8 @@ void FormatDriveFG(void *driveId) {
 
     switch (formatOption) {
     case F_GEQUAL:
-        // Split amount of sectors evenly on 2 partitions
-        if (nExtendSectors % 2) // Odd number of sectors
-        {
-            // F: will be 1 sector bigger than G:
-            fsize = (nExtendSectors + 1) >> 1;
-        } else {
-            fsize = nExtendSectors >> 1;
-        }
+        // Split amount of sectors evenly on 2 partitions. Both start on a 4KB boundary.
+        fsize = (nExtendSectors / 2) & ~(uint64_t)(SECTORS_PER_4KB - 1);
         sprintf(buffer, "%s", "Confirm format:\n\2F:, G: Split evenly?");
         break;
 
@@ -431,18 +424,18 @@ void FormatDriveFG(void *driveId) {
         {
             if (tsaHarddiskInfo[nDriveIndex].m_fHasPartitionTable == 1) // No need to do anything if no MBR is on disk.
             {
-                if (BootIdeReadSector(nDriveIndex, &buffer[0], 0x00, 0, 512)) {
+                if (FATXReadPartitionTable(nDriveIndex, &table) == false) {
                     VIDEO_ATTR = 0xffff0000;
-                    printk("\n\1                Unable to read MBR sector...\n");
+                    printk("\n\1                Unable to read the partition table...\n");
                     UIFooter();
                     return;
                 } else {
-                    mbr->TableEntries[6].Flags         = 0;
-                    mbr->TableEntries[6].LBAStart      = SECTOR_EXTEND;
-                    mbr->TableEntries[6].LBAStart_high = 0;
-                    mbr->TableEntries[6].LBASize       = 0;
-                    mbr->TableEntries[6].LBASize_high  = 0;
-                    FATXSetMBR(nDriveIndex, mbr);
+                    table.TableEntries[6].Flags         = 0;
+                    table.TableEntries[6].LBAStart      = SECTOR_EXTEND;
+                    table.TableEntries[6].LBAStart_high = 0;
+                    table.TableEntries[6].LBASize       = 0;
+                    table.TableEntries[6].LBASize_high  = 0;
+                    FATXSetMBR(nDriveIndex, &table);
                 }
             }
         }

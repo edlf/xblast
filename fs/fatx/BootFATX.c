@@ -26,7 +26,8 @@
 XboxPartitionTable BackupPartTbl =
     {
         {'*', '*', '*', '*', 'P', 'A', 'R', 'T', 'I', 'N', 'F', 'O', '*', '*', '*', '*'},
-        {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+        TABLE_VERSION_32BIT,
+        {0},
         {
          {{'X', 'B', 'O', 'X', ' ', 'D', 'A', 'T', 'A', ' ', 'E', ' ', ' ', ' ', ' ', ' '}, PE_PARTFLAGS_IN_USE, SECTOR_STORE, SECTORS_STORE, 0, 0},
          {{'X', 'B', 'O', 'X', ' ', 'S', 'H', 'E', 'L', 'L', ' ', 'C', ' ', ' ', ' ', ' '}, PE_PARTFLAGS_IN_USE, SECTOR_SYSTEM, SECTORS_SYSTEM, 0, 0},
@@ -53,6 +54,18 @@ unsigned int CalculateClusterSize(const uint64_t lba_size) {
         clusterSize = clusterSize * 2;
     }
     return clusterSize;
+}
+
+// The same as what the Xbox kernel does. Entry 0 isn't a cluster, but it's counted too.
+static uint32_t chainMapEntrySize(const uint32_t clusterCount) {
+    return clusterCount + 1 < 0xfff0 ? 2 : 4;
+}
+
+// In bytes
+static uint32_t chainMapTableSize(const uint32_t clusterCount) {
+    const uint32_t size = (clusterCount + 1) * chainMapEntrySize(clusterCount);
+
+    return (size + FATX_CHAINTABLE_BLOCKSIZE - 1) & ~(FATX_CHAINTABLE_BLOCKSIZE - 1);
 }
 
 static bool readChainMapEntry(FATXPartition *partition, const uint32_t clusterId, int *next);
@@ -303,16 +316,10 @@ FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partition
     partition->partitionSize     = partitionSize;
     partition->clusterSize       = 1 << clusterShift;
     partition->clusterCount      = partitionSize >> clusterShift;
-    partition->chainMapEntrySize = (partition->clusterCount >= 0xfff4) ? 4 : 2;
+    partition->chainMapEntrySize = chainMapEntrySize(partition->clusterCount);
     partition->chainMapSector    = FATX_NO_CHAINMAP_SECTOR;
 
-    // Now, work out the size of the cluster chain map table
-    // Clusters are counted from 1, entry 0 isn't used.
-    chainTableSize               = (partition->clusterCount + 1) * partition->chainMapEntrySize;
-    if (chainTableSize % FATX_CHAINTABLE_BLOCKSIZE) {
-        // round up to nearest FATX_CHAINTABLE_BLOCKSIZE bytes
-        chainTableSize = ((chainTableSize / FATX_CHAINTABLE_BLOCKSIZE) + 1) * FATX_CHAINTABLE_BLOCKSIZE;
-    }
+    chainTableSize               = chainMapTableSize(partition->clusterCount);
 
 #ifdef FATX_DEBUG
     printk("Part stats : CL Count    %d \n", partition->clusterCount);
@@ -348,8 +355,7 @@ static bool hasFileInRoot(FATXPartition *partition) {
 FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter) {
     const uint64_t                 totalSectors = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
     const uint64_t                 lba28End     = SECTOR_EXTEND + LBASIZE_137GB;
-    unsigned char                  buffer[512];
-    const XboxPartitionTable      *table = (const XboxPartitionTable *)buffer;
+    XboxPartitionTable             table;
     const XboxPartitionTableEntry *entry;
     FATXPartition                 *partition;
     uint64_t                       start, size;
@@ -366,12 +372,12 @@ FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter) {
         return NULL;
     }
 
-    if (totalSectors <= SECTOR_EXTEND || BootIdeReadSector(driveId, buffer, 0, 0, 512)) {
+    if (totalSectors <= SECTOR_EXTEND || BootIdeReadSector(driveId, &table, 0, 0, sizeof(table))) {
         return NULL;
     }
 
-    if (memcmp(table->Magic, LBA48_Partition_Table_Magic, LBA48_Partition_Table_Magic_Size) == 0) {
-        entry = &table->TableEntries[letter == 'F' ? 5 : 6];
+    if (FATXReadPartitionTable(driveId, &table)) {
+        entry = &table.TableEntries[letter == 'F' ? 5 : 6];
         start = ((uint64_t)entry->LBAStart_high << 32) | entry->LBAStart;
         size  = ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
         if ((entry->Flags & PE_PARTFLAGS_IN_USE) == 0 || start < SECTOR_EXTEND || start >= totalSectors || size == 0) {
@@ -1068,7 +1074,7 @@ bool FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, cons
     return result;
 }
 
-void FATXSetBRFR(const unsigned char driveId) {
+bool FATXSetBRFR(const unsigned char driveId) {
     unsigned char buffer[512];
     unsigned int  counter;
 
@@ -1077,7 +1083,7 @@ void FATXSetBRFR(const unsigned char driveId) {
         if (BootIdeWriteSector(driveId, buffer, counter, DEFAULT_WRITE_RETRY)) { // 512KB = 1024 sectors.
             printk("\n           FATXSetBRFR: Write error, sector %u   ", counter);
             cromwellWarning();
-            return;
+            return false;
         }
     }
 
@@ -1087,27 +1093,112 @@ void FATXSetBRFR(const unsigned char driveId) {
     if (BootIdeWriteSector(driveId, buffer, 3, DEFAULT_WRITE_RETRY)) {
         printk("\n           FATXSetBRFR: Write error, sector %u   ", 3);
         cromwellWarning();
-        return;
+        return false;
     }
 
     tsaHarddiskInfo[driveId].m_enumDriveType = EDT_XBOXFS;
+    return true;
+}
+
+// Partition table. There are two copies of it:
+// - Sector 0, for most BIOSes.
+// - The end of the drive, the only one BIOSes with the Titan patch use. It's the last sector or, on drives with 4KB
+//   physical sectors, the first sector of the last 4KB block. XBpartitioner and FATXplorer keep their backup there.
+
+static bool isDriveWith4KSectors(const unsigned char driveId) {
+    return tsaHarddiskInfo[driveId].m_dwPhysicalSectorSize >= 4096;
+}
+
+// Returns 0 if the drive only has room for the standard partitions
+static uint64_t endTableSector(const unsigned char driveId) {
+    const uint64_t totalSectors = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
+
+    if (totalSectors < SECTOR_EXTEND + SECTORS_PER_4KB) {
+        return 0;
+    }
+    return isDriveWith4KSectors(driveId) ? (totalSectors & ~(uint64_t)(SECTORS_PER_4KB - 1)) - SECTORS_PER_4KB : totalSectors - 1;
+}
+
+uint64_t FATXGetUsableEnd(const unsigned char driveId) {
+    const uint64_t tableSector = endTableSector(driveId);
+
+    return (tableSector != 0 ? tableSector : tsaHarddiskInfo[driveId].m_dwCountSectorsTotal) & ~(uint64_t)(SECTORS_PER_4KB - 1);
+}
+
+static bool hasTableMagic(const XboxPartitionTable *table) {
+    return memcmp(table->Magic, LBA48_Partition_Table_Magic, LBA48_Partition_Table_Magic_Size) == 0;
+}
+
+static uint64_t entryStart(const XboxPartitionTableEntry *entry) {
+    return ((uint64_t)entry->LBAStart_high << 32) | entry->LBAStart;
+}
+
+static uint64_t entrySize(const XboxPartitionTableEntry *entry) {
+    return ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
+}
+
+static bool isEntryInUse(const XboxPartitionTableEntry *entry) {
+    return (entry->Flags & PE_PARTFLAGS_IN_USE) != 0;
+}
+
+static bool isSectorInPartition(const XboxPartitionTable *table, const uint64_t sector) {
+    for (int i = 0; i < XboxPartitionTableEntryCount; i++) {
+        const XboxPartitionTableEntry *entry = &table->TableEntries[i];
+
+        if (isEntryInUse(entry) && sector >= entryStart(entry) && sector - entryStart(entry) < entrySize(entry)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The end of the drive could hold anything: every partition has to make sense
+static bool isTableUsable(const unsigned char driveId, const XboxPartitionTable *table) {
+    int count = 0;
+
+    if (hasTableMagic(table) == false) {
+        return false;
+    }
+    for (int i = 0; i < XboxPartitionTableEntryCount; i++) {
+        const XboxPartitionTableEntry *entry = &table->TableEntries[i];
+        const uint64_t                 start = entryStart(entry), end = start + entrySize(entry);
+
+        if (isEntryInUse(entry) == false) {
+            continue;
+        }
+        if (end <= start || start < SECTOR_CACHE1 || end > tsaHarddiskInfo[driveId].m_dwCountSectorsTotal) {
+            return false;
+        }
+        for (int j = i + 1; j < XboxPartitionTableEntryCount; j++) {
+            const XboxPartitionTableEntry *other = &table->TableEntries[j];
+
+            if (isEntryInUse(other) && start < entryStart(other) + entrySize(other) && entryStart(other) < end) {
+                return false;
+            }
+        }
+        count++;
+    }
+    return count > 0;
+}
+
+// Returns false if the drive doesn't have a table, or if it can't be read.
+bool FATXReadPartitionTable(const unsigned char driveId, XboxPartitionTable *table) {
+    const uint64_t endSector = endTableSector(driveId);
+
+    if (BootIdeReadSector(driveId, table, 0, 0, sizeof(*table))) {
+        printk("\n\n\n           FATXReadPartitionTable : Unable to read MBR sector\n");
+        return false;
+    }
+    if (hasTableMagic(table)) {
+        return true;
+    }
+    return endSector != 0 && BootIdeReadSector(driveId, table, endSector, 0, sizeof(*table)) == 0 && isTableUsable(driveId, table);
 }
 
 bool FATXCheckMBR(const unsigned char driveId) {
-    unsigned char ba[512];
+    XboxPartitionTable table;
 
-    if (BootIdeReadSector(driveId, &ba[0], 0x00, 0, 512)) {
-        printk("\n\n\n           FATXCheckMBR : Unable to read MBR sector\n");
-        return 0;
-    } else {
-        // Check magic
-        for (unsigned char i = 0; i < LBA48_Partition_Table_Magic_Size; i++) {
-            if (ba[i] != LBA48_Partition_Table_Magic[i]) {
-                return 0;
-            }
-        }
-    }
-    return 1;
+    return FATXReadPartitionTable(driveId, &table);
 }
 
 bool FATXCheckFATXMagic(const unsigned char driveId) {
@@ -1124,334 +1215,324 @@ bool FATXCheckFATXMagic(const unsigned char driveId) {
     return true;
 }
 
-void FATXSetMBR(const unsigned char driveId, const XboxPartitionTable *p_table) {
-    const unsigned char *sourceTable = (const unsigned char *)p_table;
-    // Write on sector 0
-    if (BootIdeWriteSector(driveId, sourceTable, 0, DEFAULT_WRITE_RETRY)) {
-        printk("\n           FATXSetMBR: Write error, sector %u   ", 0);
+static bool writeTable(const unsigned char driveId, const uint64_t sector, const XboxPartitionTable *table) {
+    if (BootIdeWriteSector(driveId, table, sector, DEFAULT_WRITE_RETRY)) {
+        printk("\n           FATXSetMBR: Write error, sector %u   ", (uint32_t)sector);
         cromwellWarning();
-        return;
+        return false;
+    }
+    return true;
+}
+
+// Writes both copies. The one at the end of the drive is left out if a partition goes that far, it would damage a file.
+bool FATXSetMBR(const unsigned char driveId, const XboxPartitionTable *p_table) {
+    const uint64_t     endSector = endTableSector(driveId);
+    XboxPartitionTable table     = *p_table;
+
+    // First, so sector 0 still has the previous table if it fails
+    if (endSector != 0 && isSectorInPartition(&table, endSector) == false) {
+        table.Version = TABLE_VERSION_TITAN;
+        if (writeTable(driveId, endSector, &table) == false) {
+            return false;
+        }
     }
 
-    // TODO: Write on last sector
+    table.Version = p_table->Version == TABLE_VERSION_TITAN ? TABLE_VERSION_32BIT : p_table->Version;
+    for (int i = 0; i < XboxPartitionTableEntryCount; i++) {
+        const XboxPartitionTableEntry *entry = &table.TableEntries[i];
+
+        if (isEntryInUse(entry) && (entry->LBAStart_high != 0 || entry->LBASize_high != 0)) {
+            table.Version = TABLE_VERSION_48BIT;
+        }
+    }
+    if (writeTable(driveId, 0, &table) == false) {
+        return false;
+    }
+
     tsaHarddiskInfo[driveId].m_fHasPartitionTable = 1;
+    return true;
 }
 
 void FATXSetInitMBR(const unsigned char driveId) {
     FATXSetMBR(driveId, &BackupPartTbl);
 }
 
+// Formatting
+
+// Most a drive takes in a single command
+#define MAX_WRITE_SECTORS 256
+
+// Everything here is in 512-byte sectors, unless noted otherwise.
+typedef struct {
+    unsigned char driveId;
+    char          volumeID;
+    const char   *label; // Shown at the start of each line, if not NULL
+    bool          verbose;
+    uint64_t      start;
+    uint64_t      size;
+    uint32_t      clusterSize;
+    unsigned char usedClusters; // From the start: the root folder, then the ones in it
+    uint32_t      clearSize;    // Cleared from the first cluster on
+    unsigned char clearValue;   // 0x00 or 0xff, both are the end of a folder
+} FormatParams;
+
+static bool failedWrite(const uint64_t sector) {
+    printk("\n           Write error, sector %u   ", (uint32_t)sector);
+    cromwellWarning();
+    return false;
+}
+
+static bool writeSectors(const unsigned char driveId, const uint64_t sector, const void *data, const uint32_t count) {
+    return BootIdeWriteMultiple(driveId, data, sector, count, DEFAULT_WRITE_RETRY) == 0 || failedWrite(sector);
+}
+
+static bool fillSectors(const unsigned char driveId, uint64_t sector, uint32_t count, const unsigned char value) {
+    unsigned char *buffer = malloc(MAX_WRITE_SECTORS * 512);
+    bool           result = true;
+
+    if (buffer == NULL) {
+        printk("\n           Out of memory   ");
+        cromwellWarning();
+        return false;
+    }
+    memset(buffer, value, MAX_WRITE_SECTORS * 512);
+
+    while (count > 0 && result) {
+        const uint32_t length = count < MAX_WRITE_SECTORS ? count : MAX_WRITE_SECTORS;
+
+        result                = writeSectors(driveId, sector, buffer, length);
+        sector += length;
+        count -= length;
+    }
+    free(buffer);
+    return result;
+}
+
+static void startStep(const FormatParams *params, const char *step) {
+    if (params->verbose == false) {
+        return;
+    }
+    if (params->label != NULL) {
+        printk("           %s  %s   ", params->label, step);
+    } else {
+        printk("\n\n           %s   ", step);
+    }
+}
+
+static void endStep(const FormatParams *params) {
+    if (params->verbose) {
+        cromwellSuccess();
+    }
+}
+
+static bool writePartitionHeader(const FormatParams *params) {
+    PARTITIONHEADER header;
+
+    memset(&header, 0xff, sizeof(header));
+    header.magic       = FATX_PARTITION_MAGIC;
+    header.volumeID    = params->volumeID; // Goes with the HDD.
+    header.clusterSize = params->clusterSize;
+    header.nbFAT       = 1; // Always 1.
+    header.unknown     = 0; // Always 0.
+    return writeSectors(params->driveId, params->start, &header, sizeof(header) / 512);
+}
+
+static uint32_t chainMapSectors(const FormatParams *params) {
+    return chainMapTableSize(params->size / params->clusterSize) / 512;
+}
+
+static bool writeEmptyChainMap(const FormatParams *params) {
+    const uint64_t start = params->start + FATX_PARTITION_HEADERSIZE / 512;
+    unsigned char  sector[512];
+
+    if (fillSectors(params->driveId, start, chainMapSectors(params), 0x00) == false) {
+        return false;
+    }
+    // Entry 0 isn't a cluster, it holds 0xFFF8 or 0xFFFFFFF8. The clusters in use are a single cluster long.
+    memset(sector, 0x00, sizeof(sector));
+    memset(sector, 0xff, (1 + params->usedClusters) * chainMapEntrySize(params->size / params->clusterSize));
+    sector[0] = 0xf8;
+    return writeSectors(params->driveId, start, sector, 1);
+}
+
+static uint64_t firstClusterSector(const FormatParams *params) {
+    return params->start + FATX_PARTITION_HEADERSIZE / 512 + chainMapSectors(params);
+}
+
+// Everything but the content of the root folder. The last step is left open, end it with endStep().
+static bool formatPartition(const FormatParams *params, const char *lastStep) {
+    startStep(params, "Writing Boot Block.");
+    if (writePartitionHeader(params) == false) {
+        return false;
+    }
+    endStep(params);
+
+    startStep(params, "Writing Cluster Chain map.");
+    if (writeEmptyChainMap(params) == false) {
+        return false;
+    }
+    endStep(params);
+
+    startStep(params, lastStep);
+    return fillSectors(params->driveId, firstClusterSector(params), params->clearSize, params->clearValue);
+}
+
+static bool prepareDrive(const unsigned char driveId) {
+    return tsaHarddiskInfo[driveId].m_enumDriveType == EDT_XBOXFS || FATXSetBRFR(driveId);
+}
+
 void FATXFormatCacheDrives(const unsigned char driveId, const bool verbose) {
-    unsigned char    buffer[512], headerBuf[0x1000], driveLetter[3];
-    unsigned char   *ptrBuffer;
-    unsigned int     counter;
-    unsigned int     whichpartition;
-    PARTITIONHEADER *header;
+    static const struct {
+        uint32_t    start;
+        const char *label;
+    } drives[] = {
+        {SECTOR_CACHE1, "X:"},
+        {SECTOR_CACHE2, "Y:"},
+        {SECTOR_CACHE3, "Z:"},
+    };
 
     VIDEO_ATTR = 0xffd8d8d8;
 
-    if (tsaHarddiskInfo[driveId].m_enumDriveType != EDT_XBOXFS) {
-        FATXSetBRFR(driveId);
+    if (prepareDrive(driveId) == false) {
+        return;
     }
 
-    memset(headerBuf, 0xff, 0x1000); // First sector(and only one used) of the Partition header area.
-    header              = (PARTITIONHEADER *)headerBuf;
-    header->magic       = FATX_PARTITION_MAGIC; // Whooo, magic!
-    header->volumeID    = 'X';                  // Goes with the HDD.
-    header->clusterSize = 0x20;                 // 16KB cluster, so 32 clusters per sector.
-    header->nbFAT       = 1;                    // Always 1.
-    header->unknown     = 0;                    // Always 0.
-    memset(header->unused, 0xff, 4078);         // Fill unused area with 0xff.
-    // Partition header is ready. It's the same for all "stock" partitions.
-    // It's not necessary to fill unused area up to 0x1000 because we'll only write the first 512 bytes of headerBuf
-    // onto the HDD. Let's do it for the exercise OK? A few wasted cycles isn't going to hurt anybody.
-
-    ptrBuffer = (unsigned char *)malloc(192 * 512); // chainmap buffer total length.
-    memset(ptrBuffer, 0x0, 512 * 192);
-    ptrBuffer[0] = 0xf8; // First 2 clusters are 0xFFF8 in word mode (FATX16).
-    ptrBuffer[1] = 0xff;
-    ptrBuffer[2] = 0xff;
-    ptrBuffer[3] = 0xff;
-
-    // Cycle through all 3 cache partitions.
-    for (whichpartition = SECTOR_CACHE1; whichpartition <= SECTOR_CACHE3; whichpartition += (SECTOR_CACHE2 - SECTOR_CACHE1)) {
-        if (whichpartition == SECTOR_CACHE1) {
-            sprintf((char *)driveLetter, "%s", "X:");
-            header->volumeID = 'X';
-        } else if (whichpartition == SECTOR_CACHE2) {
-            sprintf((char *)driveLetter, "%s", "Y:");
-            header->volumeID = 'Y';
-        } else {
-            sprintf((char *)driveLetter, "%s", "Z:");
-            header->volumeID = 'Z';
-        }
-
-        memset(buffer, 0xff, 512); // Killer buffer.
+    for (int i = 0; i < sizeof(drives) / sizeof(drives[0]); i++) {
+        const FormatParams params = {
+            .driveId      = driveId,
+            .volumeID     = drives[i].label[0],
+            .label        = drives[i].label,
+            .verbose      = verbose,
+            .start        = drives[i].start,
+            .size         = SECTORS_CACHE1,
+            .clusterSize  = FATX16CLUSTERSIZE / 512,
+            .usedClusters = 1,
+            .clearSize    = 2 * FATX16CLUSTERSIZE / 512,
+            .clearValue   = 0x00,
+        };
 
         if (verbose) {
-            printk("\n\n           %s  Writing Boot Block.   ", driveLetter);
+            printk("\n\n");
         }
-        // Starting (from 0 to 512*8 = 0x1000). Erasing Partition header data.
-        // 4KB so 8*512 bytes sectors.
-        for (counter = whichpartition; counter < (whichpartition + 8); counter++) {
-            if (BootIdeWriteSector(driveId, buffer, counter, DEFAULT_WRITE_RETRY)) {
-                printk("\n           Write error, sector %u   ", counter);
-                cromwellWarning();
-                return;
-            }
-        }
-        // Write Partition info on first sector. Last seven sectors of the first 0x1000 are already 0xff anyway.
-        if (BootIdeWriteSector(driveId, headerBuf, whichpartition, DEFAULT_WRITE_RETRY)) { // Partition header write.
-            printk("\n           Write error, sector %u   ", whichpartition);
-            cromwellWarning();
+        if (formatPartition(&params, "Finalizing.") == false) {
             return;
         }
-        if (verbose)
-            cromwellSuccess();
-
-        if (verbose)
-            printk("           %s  Writing Cluster Chain map.   ", driveLetter);
-        if (BootIdeWriteMultiple(driveId, ptrBuffer, whichpartition + 8, 192, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
-            printk("\n           Write error, Cluster Chainmap   ");                                  // Length for cache drive is fixed at 192 sectors
-            cromwellWarning();
-            return;
-        }
-        if (verbose)
-            cromwellSuccess();
-
-        if (verbose)
-            printk("           %s  Finalizing.   ", driveLetter);
-        // Root Dir (from 512*200 = 0x19000 to 0x1d000 = 512*232)
-        memset(buffer, 0x00, 512);
-        // Format 2 first clusters
-        for (counter = (whichpartition + 200); counter < (whichpartition + 200 + (32 * 2)); counter++) {
-            if (BootIdeWriteSector(driveId, buffer, counter, DEFAULT_WRITE_RETRY)) {
-                printk("\n           Write error, sector %u   ", counter);
-                cromwellWarning();
-                return;
-            }
-        }
-        // For a total of 264 sectors written, each partition.
-        if (verbose) {
-            cromwellSuccess();
-        }
+        endStep(&params);
     }
-    free(ptrBuffer);
 }
 
 void FATXFormatDriveC(const unsigned char driveId, const bool verbose) {
-    unsigned char    buffer[512], headerBuf[0x1000];
-    unsigned char   *ptrBuffer;
+    const FormatParams params = {
+        .driveId      = driveId,
+        .volumeID     = 'C',
+        .verbose      = verbose,
+        .start        = SECTOR_SYSTEM,
+        .size         = SECTORS_SYSTEM,
+        .clusterSize  = FATX16CLUSTERSIZE / 512,
+        .usedClusters = 1,
+        .clearSize    = 2 * FATX16CLUSTERSIZE / 512,
+        .clearValue   = 0x00,
+    };
 
+    if (prepareDrive(driveId) && formatPartition(&params, "Finalizing.")) {
+        endStep(&params);
+    }
+}
 
-    unsigned int     counter;
-    PARTITIONHEADER *header;
+// Clusters of the folders every E: drive has
+enum {
+    CLUSTER_TDATA = FATX_ROOT_FAT_CLUSTER + 1,
+    CLUSTER_TDATA_FFFE0000,
+    CLUSTER_UDATA,
+    CLUSTER_UDATA_MUSIC,
+    CLUSTER_CACHE,
+};
 
-    if (tsaHarddiskInfo[driveId].m_enumDriveType != EDT_XBOXFS) {
-        FATXSetBRFR(driveId);
+static bool writeFolder(const FormatParams *params, const uint32_t cluster, const unsigned char *data) {
+    return writeSectors(params->driveId, firstClusterSector(params) + (cluster - FATX_ROOT_FAT_CLUSTER) * params->clusterSize, data, 1);
+}
+
+static bool writeDefaultFolders(const FormatParams *params) {
+    unsigned char sector[512];
+
+    memset(sector, 0xff, sizeof(sector));
+    FATXCreateDirectoryEntry(sector, "TDATA", 0, CLUSTER_TDATA);
+    FATXCreateDirectoryEntry(sector, "UDATA", 1, CLUSTER_UDATA);
+    FATXCreateDirectoryEntry(sector, "CACHE", 2, CLUSTER_CACHE);
+    if (writeFolder(params, FATX_ROOT_FAT_CLUSTER, sector) == false) {
+        return false;
     }
 
-    memset(headerBuf, 0xff, 0x1000); // First sector(and only one used) of the Partition header area.
-    header              = (PARTITIONHEADER *)headerBuf;
-    header->magic       = FATX_PARTITION_MAGIC; // Whooo, magic!
-    header->volumeID    = 'C';                  // Goes with the HDD.
-    header->clusterSize = 0x20;                 // 16KB cluster, so 32 clusters per sector.
-    header->nbFAT       = 1;                    // Always 1.
-    header->unknown     = 0;                    // Always 0.
-    memset(header->unused, 0xff, 4078);         // Fill unused area with 0xff.
-    // Partition header is ready. It's the same for all "stock" partitions.
-    // It's not necessary to fill unused area up to 0x1000 because we'll only write the first 512 bytes of headerBuf
-    // onto the HDD. Let's do it for the exercise OK? A few wasted cycles isn't going to hurt anybody.
-
-    ptrBuffer = (unsigned char *)malloc(128 * 512); // chainmap buffer total length.
-    memset(ptrBuffer, 0x0, 512 * 128);
-
-    ptrBuffer[0] = 0xf8; // First 2 clusters are 0xFFF8  and 0xFFFF in word mode cluster.
-    ptrBuffer[1] = 0xff;
-    ptrBuffer[2] = 0xff;
-    ptrBuffer[3] = 0xff;
-
-    memset(buffer, 0xff, 512); // Killer buffer.
-
-    if (verbose)
-        printk("\n\n           Writing Boot Block.   ");
-    // Starting (from 0 to 512*8 = 0x1000). Erasing Partition header data.
-    // 4KB so 8*512 bytes sectors.
-    for (counter = SECTOR_SYSTEM; counter < (SECTOR_SYSTEM + 8); counter++) {
-        if (BootIdeWriteSector(driveId, buffer, counter, DEFAULT_WRITE_RETRY)) {
-            printk("\n           Write error, sector %u   ", counter);
-            cromwellWarning();
-            return;
-        }
-    }
-    // Write Partition info on first sector. lest seven sectors of the first 0x1000 are already 0xff anyway.
-    if (BootIdeWriteSector(driveId, headerBuf, SECTOR_SYSTEM, DEFAULT_WRITE_RETRY)) { // Partition header write.
-        printk("\n           Write error, sector %u   ", SECTOR_SYSTEM);
-        cromwellWarning();
-        return;
-    }
-    if (verbose)
-        cromwellSuccess();
-
-    if (verbose)
-        printk("\n\n           Writing Cluster Chain map.   ");
-
-
-    if (BootIdeWriteMultiple(driveId, ptrBuffer, SECTOR_SYSTEM + 8, 128, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
-        printk("\n           Write error, Cluster Chainmap   ");                                 // Length for C: drive is fixed at 128 sectors
-        cromwellWarning();
-        return;
-    }
-    free(ptrBuffer);
-
-
-    if (verbose) {
-        cromwellSuccess();
+    memset(sector, 0x00, sizeof(sector));
+    FATXCreateDirectoryEntry(sector, "FFFE0000", 0, CLUSTER_TDATA_FFFE0000);
+    if (writeFolder(params, CLUSTER_TDATA, sector) == false) {
+        return false;
     }
 
-    if (verbose) {
-        printk("\n\n           Finalizing.   ");
-    }
-
-    // Root Dir (from 512*136 = 0x11000 )
-    memset(buffer, 0x00, 512);
-    // Format 2 first clusters
-    for (counter = (SECTOR_SYSTEM + 136); counter < (SECTOR_SYSTEM + 136 + (32 * 2)); counter++) {
-        if (BootIdeWriteSector(driveId, buffer, counter, DEFAULT_WRITE_RETRY)) {
-            printk("\n           Write error, sector %u   ", counter);
-            cromwellWarning();
-            return;
-        }
-    }
-    // For a total of 200 consecutive sectors written.
-    if (verbose) {
-        cromwellSuccess();
-    }
+    memset(sector, 0x00, sizeof(sector));
+    FATXCreateDirectoryEntry(sector, "Music", 0, CLUSTER_UDATA_MUSIC);
+    return writeFolder(params, CLUSTER_UDATA, sector);
 }
 
 void FATXFormatDriveE(const unsigned char driveId, const bool verbose) {
-    unsigned char    buffer[512], headerBuf[0x1000], i;
-    unsigned char   *ptrBuffer;
-    unsigned int     counter;
-    PARTITIONHEADER *header;
+    const FormatParams params = {
+        .driveId      = driveId,
+        .volumeID     = 'E',
+        .verbose      = verbose,
+        .start        = SECTOR_STORE,
+        .size         = SECTORS_STORE,
+        .clusterSize  = FATX16CLUSTERSIZE / 512,
+        .usedClusters = CLUSTER_CACHE,
+        .clearSize    = (CLUSTER_CACHE + 1) * FATX16CLUSTERSIZE / 512,
+        .clearValue   = 0x00,
+    };
 
-    if (tsaHarddiskInfo[driveId].m_enumDriveType != EDT_XBOXFS) {
-        FATXSetBRFR(driveId);
-    }
-
-    memset(headerBuf, 0xff, 0x1000); // First sector(and only one used) of the Partition header area.
-    header              = (PARTITIONHEADER *)headerBuf;
-    header->magic       = FATX_PARTITION_MAGIC; // Whooo, magic!
-    header->volumeID    = 'E';                  // Goes with the HDD.
-    header->clusterSize = 0x20;                 // 16KB cluster, so 32 clusters per sector.
-    header->nbFAT       = 1;                    // Always 1.
-    header->unknown     = 0;                    // Always 0.
-    memset(header->unused, 0xff, 4078);         // Fill unused area with 0xff.
-    // Partition header is ready. It's the same for all "stock" paritions.
-    // It's not necessary to fill unused area up to 0x1000 because we'll only write the first 512 bytes of headerBuf
-    // onto the HDD. Let's do it for the exercise OK? A few wasted cycles isn't going to hurt anybody.
-
-    ptrBuffer = (unsigned char *)malloc(256 * 512); // chainmap buffer. Length is of a single MULTIPLE WRITE ATA command.
-    memset(ptrBuffer, 0x0, 512 * 256);
-
-    memset(buffer, 0xff, 512); // Killer buffer.
-
-    if (verbose)
-        printk("\n\n           Writing Boot Block.   ");
-    // Starting (from 0 to 512*8 = 0x1000). Erasing Partition header data.
-    // 4KB so 8*512 bytes sectors.
-    for (counter = SECTOR_STORE; counter < (SECTOR_STORE + 8); counter++) {
-        if (BootIdeWriteSector(driveId, buffer, counter, DEFAULT_WRITE_RETRY)) {
-            printk("\n           Write error, sector %u   ", counter);
-            cromwellWarning();
-            return;
-        }
-    }
-    // Write Partition info on first sector. last seven sectors of the first 0x1000 are already 0xff anyway.
-    if (BootIdeWriteSector(driveId, headerBuf, SECTOR_STORE, DEFAULT_WRITE_RETRY)) { // Partition header write.
-        printk("\n           Write error, sector %u   ", SECTOR_STORE);
-        cromwellWarning();
-    }
-    if (verbose)
-        cromwellSuccess();
-
-    if (verbose)
-        printk("\n\n           Writing Cluster Chain map.   ");
-
-    for (i = 0; i < 9; i++) { // Must be done 9 times as WRITE MULTIPLE will only take buffers of 256 sectors long.
-        // Start by writing 0 everywhere, skip the first 144 sectors to write 9*256 sectors up to the end,
-        // Reuse 9 times memory allocated (all set to 0x00) of 256*512 bytes in size
-        if (BootIdeWriteMultiple(driveId, ptrBuffer, SECTOR_STORE + 8 + 144 + (i << 8), 256, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
-            printk("\n           Write error, Cluster Chainmap   ");                                                 // Length for E: drive is fixed at 2448 sectors
-            cromwellWarning();
-            return;
-        }
-    }
-    memset(ptrBuffer, 0xff, 4 * 7); // We'll use 5 clusters for base folders(+2 first clusters used as specs).
-    ptrBuffer[0] = 0xf8;            // First cluster is 0xFFFFFFF8 in 4 byte mode cluster.
-
-    // One last time for the first 144 sectors, with initial cluster entries.
-    if (BootIdeWriteMultiple(driveId, ptrBuffer, SECTOR_STORE + 8, 144, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
-        printk("\n           Write error, Cluster Chainmap   ");                                // Length for E: drive is fixed at 2448 sectors
-        cromwellWarning();
-        return;
-    }
-    free(ptrBuffer);
-
-    if (verbose)
-        cromwellSuccess();
-
-    if (verbose)
-        printk("\n\n           Finalizing, creating directories.   ");
-    // Root Dir (from 512*2456 = 0x133000 to 0x1d000 = 512*232)
-    // Format 6 first clusters
-    ptrBuffer = (unsigned char *)malloc(224 * 512); // chainmap buffer. Length is of a single MULTIPLE WRITE ATA command.
-    memset(ptrBuffer, 0x00, 512 * 224);
-
-    if (BootIdeWriteMultiple(driveId, ptrBuffer, SECTOR_STORE + 2456, 224, DEFAULT_WRITE_RETRY)) { // Format 7 first clusters.
-        printk("\n           Write error, Clusters 0 to 6   ");                                    // Length is fixed at 224 sectors
-        cromwellWarning();
-        return;
-    }
-    free(ptrBuffer);
-
-    // TDATA Dir points to Cluster 2
-    FATXCreateDirectoryEntry(buffer, "TDATA", 0, 2);
-    // UDATA Dir points to Cluster 4
-    FATXCreateDirectoryEntry(buffer, "UDATA", 1, 4);
-    // CACHE Dir points to Cluster 6
-    FATXCreateDirectoryEntry(buffer, "CACHE", 2, 6);
-    if (BootIdeWriteSector(driveId, buffer, SECTOR_STORE + 2456, DEFAULT_WRITE_RETRY)) { // Write Cluster 1(E: Root).
-        printk("\n           Write error, sector %u   ", SECTOR_STORE + 2456);
-        cromwellWarning();
-        return;
-    }
-
-    memset(buffer, 0x00, 512);
-    // CACHE dir is empty to 0x00 everywhere.
-    // BootIdeWriteSector(nIndexDrive,buffer,SECTOR_STORE+2456+32+32+32+32+32+32);   // Write Cluster 6(CACHE).
-    //  FFFE0000 Dir points to Cluster 3
-    FATXCreateDirectoryEntry(buffer, "FFFE0000", 0, 3);
-    if (BootIdeWriteSector(driveId, buffer, SECTOR_STORE + 2456 + 32, DEFAULT_WRITE_RETRY)) { // Write Cluster 2(TDATA).
-        printk("\n           Write error, sector %u   ", SECTOR_STORE + 2456 + 32);
-        cromwellWarning();
-        return;
-    }
-    memset(buffer, 0x00, 512);
-    // Music Dir points to Cluster 5
-    FATXCreateDirectoryEntry(buffer, "Music", 0, 5);
-    if (BootIdeWriteSector(driveId, buffer, SECTOR_STORE + 2456 + 32 + 32 + 32, DEFAULT_WRITE_RETRY)) { // Write Cluster 4(UDATA).
-        printk("\n           Write error, sector %u   ", SECTOR_STORE + 2456 + 32 + 32 + 32);
-        cromwellWarning();
-        return;
-    }
-    // For a total of 2648 sectors written
-    if (verbose) {
-        cromwellSuccess();
+    if (prepareDrive(driveId) && formatPartition(&params, "Finalizing, creating directories.") && writeDefaultFolders(&params)) {
+        endStep(&params);
     }
 }
 
+// Add or change a partition in the table of the drive. The default table is used if there's none yet.
+static bool setPartitionTableEntry(const unsigned char driveId, const unsigned char partition, const uint64_t lbaStart, const uint64_t lbaSize) {
+    XboxPartitionTable       table;
+    XboxPartitionTableEntry *entry = &table.TableEntries[partition];
+
+    if (tsaHarddiskInfo[driveId].m_fHasPartitionTable != 1) {
+        memcpy(&table, &BackupPartTbl, sizeof(table));
+    } else if (FATXReadPartitionTable(driveId, &table) == false) {
+        VIDEO_ATTR = 0xffff0000;
+        printk("\n\1                Unable to read Partition Table sector");
+        cromwellWarning();
+        return false;
+    }
+
+    printk("\n\n\n           Writing partition table in MBR.   ");
+    entry->Flags         = PE_PARTFLAGS_IN_USE;
+    entry->LBAStart      = (uint32_t)(lbaStart & LBA_LOWER_BITS);
+    entry->LBAStart_high = (uint16_t)((lbaStart >> 32) & LBA_HIGHER_BITS);
+    entry->LBASize       = (uint32_t)(lbaSize & LBA_LOWER_BITS);
+    entry->LBASize_high  = (uint16_t)((lbaSize >> 32) & LBA_HIGHER_BITS);
+    if (FATXSetMBR(driveId, &table) == false) {
+        return false;
+    }
+    cromwellSuccess();
+    return true;
+}
+
 void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char partition, const uint64_t lbaStart, const uint64_t lbaSize) {
+    const uint32_t     clusterSize = CalculateClusterSize(lbaSize) * 2; // From KB to sectors
+    const FormatParams params      = {
+             .driveId      = driveId,
+             .volumeID     = partition <= 5 ? 'F' : 'G',
+             .verbose      = true,
+             .start        = lbaStart,
+             .size         = lbaSize,
+             .clusterSize  = clusterSize,
+             .usedClusters = 1,
+             .clearSize    = 2 * clusterSize,
+             .clearValue   = 0xff,
+    };
+
     if (partition >= XboxPartitionTableEntryCount) {
         VIDEO_ATTR = 0xffff0000;
         printk("\n\1                Partition index out of bounds");
@@ -1459,154 +1540,16 @@ void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char pa
         return;
     }
 
-    unsigned char    buffer[512], headerBuf[0x1000];
-    unsigned int     i;
-    unsigned char   *ptrBuffer;
-    uint64_t         counter;
-    uint32_t         chainmapSize = 0, firstWriteSize;
-    PARTITIONHEADER *header;
-
-    VIDEO_ATTR              = 0xffd8d8d8;
-
-    XboxPartitionTable *mbr = (XboxPartitionTable *)buffer;
-
-    if (tsaHarddiskInfo[driveId].m_enumDriveType != EDT_XBOXFS) {
-        FATXSetBRFR(driveId);
-    }
-
-    // CalculateClusterSize() returns KB, everything here is in 512-byte sectors.
-    const unsigned int clusterSize = CalculateClusterSize(lbaSize) * 2;
-
-    // Calculate size of FAT, in number of 512-byte sectors.
-    chainmapSize                   = (lbaSize / clusterSize);                            // Divide total of sectors(512 bytes) by number of sector contained in a cluster
-    chainmapSize                   = chainmapSize * ((lbaSize < FATX16_MAXLBA) ? 2 : 4); // Multiply by length(in bytes) of a single entry in FAT.
-                                                                                         // FATX16 has 2 byte FAT entries and FATX32 has 4 bytes entries.
-    chainmapSize                   = (chainmapSize >> 9);                                // Divide by 512bytes,
-
-    // Round it to 4096 byte boundary
-    while ((chainmapSize % 8) != 0) {
-        chainmapSize += 1;
-    }
-
-    if (tsaHarddiskInfo[driveId].m_fHasPartitionTable == 1) {
-        if (BootIdeReadSector(driveId, &buffer[0], 0x00, 0, 512)) {
-            VIDEO_ATTR = 0xffff0000;
-            printk("\n\1                Unable to read Partition Table sector");
-            cromwellWarning();
-            return;
-        }
-    } else {
-        // If no MBR already on disk
-        memcpy(mbr, &BackupPartTbl, sizeof(BackupPartTbl)); // Copy backup in working buffer and work from there.
-    }
-
-    printk("\n\n\n           Writing partition table in MBR.   ");
-    mbr->TableEntries[partition].Flags    = PE_PARTFLAGS_IN_USE;
-    mbr->TableEntries[partition].LBAStart = (uint32_t)(lbaStart & LBA_LOWER_BITS);
-    ;
-    mbr->TableEntries[partition].LBAStart_high = (uint16_t)((lbaStart >> 32) & LBA_HIGHER_BITS);
-    mbr->TableEntries[partition].LBASize       = (uint32_t)(lbaSize & LBA_LOWER_BITS);
-    mbr->TableEntries[partition].LBASize_high  = (uint16_t)((lbaSize >> 32) & LBA_HIGHER_BITS);
-    FATXSetMBR(driveId, mbr);
-    cromwellSuccess();
-
-    memset(headerBuf, 0xff, 0x1000); // First sector(and only one used) of the Partition header area.
-    header              = (PARTITIONHEADER *)headerBuf;
-    header->magic       = FATX_PARTITION_MAGIC;       // Whoop, magic!
-    header->volumeID    = partition <= 5 ? 'F' : 'G'; // Goes with the HDD.
-    header->clusterSize = clusterSize;                // 16KB = 32 sector/cluster. 32KB = 64 sector/cluster. 64KB = 128 sector/cluster.
-    header->nbFAT       = 1;                          // Always 1.
-    header->unknown     = 0;                          // Always 0.
-    memset(header->unused, 0xff, 4078);               // Fill unused area with 0xff.
-    // Partition header is ready.
-    // It's not necessary to fill unused area up to 0x1000 because we'll only write the first 512 bytes of headerBuf
-    // onto the HDD. Let's do it for the exercise OK? A few wasted cycles isn't going to hurt anybody.
-
-    ptrBuffer = (unsigned char *)malloc(256 * 512); // chainmap buffer. Length is of a single MULTIPLE WRITE ATA command.
-    memset(ptrBuffer, 0x0, 512 * 256);
-
-    // The first write holds the initial cluster entries. It takes what remains so all the others are 256 sectors long.
-    firstWriteSize = chainmapSize % 256;
-    if (firstWriteSize == 0 && chainmapSize != 0) {
-        firstWriteSize = 256;
-    }
-
-    memset(buffer, 0xff, 512); // Killer buffer.
-
-    printk("\n\n           Writing Boot Block.   ");
-    // Starting (from 0 to 512*8 = 0x1000). Erasing Partition header data.
-    // 4KB so 8*512 bytes sectors.
-    for (counter = lbaStart; counter < (lbaStart + 8); counter++) {
-        if (BootIdeWriteSector(driveId, buffer, counter, DEFAULT_WRITE_RETRY)) {
-            printk("\n           Write error, sector %u   ", (uint32_t)counter);
-            cromwellWarning();
-            return;
-        }
-    }
-
-    // Write Partition info on first sector. last seven sectors of the first 0x1000 are already 0xff anyway.
-    if (BootIdeWriteSector(driveId, headerBuf, lbaStart, DEFAULT_WRITE_RETRY)) { // Partition header write.
-        printk("\n           Write error, sector %u   ", (uint32_t)lbaStart);
+    if (firstClusterSector(&params) - lbaStart + params.clearSize > lbaSize) {
+        VIDEO_ATTR = 0xffff0000;
+        printk("\n\1                Partition is too small");
         cromwellWarning();
         return;
     }
 
-    cromwellSuccess();
+    VIDEO_ATTR = 0xffd8d8d8;
 
-    printk("\n\n           Writing Cluster Chain map.   ");
-
-
-    for (i = 0; i < ((chainmapSize - firstWriteSize) >> 8); i++) { // Must be done multiple times as WRITE MULTIPLE will only take buffers of 256 sectors long.
-                                                                   // In fact, the number of time chainmapSize can fit 256.
-        // Start by writing 0 everywhere, skip the first 144 sectors to write 9*256 sectors up to the end,
-        // Reuse n times memory allocated (all set to 0x00) of 256*512 bytes in size in the event (chainmapSize % 256) != 0.
-        if (BootIdeWriteMultiple(driveId, ptrBuffer, lbaStart + 8 + firstWriteSize + (i << 8), 256, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
-            printk("\n           Write error, Cluster Chainmap   ");                                                        // Length for E: drive is fixed at 2448 sectors
-            cromwellWarning();
-            return;
-        }
+    if (prepareDrive(driveId) && setPartitionTableEntry(driveId, partition, lbaStart, lbaSize) && formatPartition(&params, "Finalizing.")) {
+        endStep(&params);
     }
-
-    if (firstWriteSize) {
-        if (lbaSize >= FATX16_MAXLBA) {
-            memset(ptrBuffer, 0xff, 4 * 2); // FATX32 partition, cluster entry is Dword-sized
-        } else {
-            memset(ptrBuffer, 0xff, 2 * 2);
-        }
-        ptrBuffer[0] = 0xf8; // FATX16 partitions, cluster entry is word-sized
-
-        // One last time for the first 144 sectors, with initial cluster entries.
-        if (BootIdeWriteMultiple(driveId, ptrBuffer, lbaStart + 8, firstWriteSize, DEFAULT_WRITE_RETRY)) { // Initial Cluster chain map write.
-            printk("\n           Write error, Cluster Chainmap   ");                                       // Length for E: drive is fixed at 2448 sectors
-            cromwellWarning();
-            return;
-        }
-    }
-    free(ptrBuffer);
-    cromwellSuccess();
-
-    // Root Dir
-    // 2 clusters formatted.
-    printk("\n\n           Finalizing.   ");
-
-    ptrBuffer = (unsigned char *)malloc(clusterSize * 2 * 512); // 2 first clusters.
-    memset(ptrBuffer, 0xff, 512 * clusterSize * 2);
-
-    // Up to 256 sectors per command, that's less than 2 clusters on huge partitions.
-    for (i = 0; i < clusterSize * 2; i += 256) {
-        const unsigned int remaining = clusterSize * 2 - i;
-
-        if (BootIdeWriteMultiple(driveId, ptrBuffer + i * 512, lbaStart + 8 + chainmapSize + i, remaining < 256 ? remaining : 256, DEFAULT_WRITE_RETRY)) {
-            printk("\n           Write error, Clusters 0 to 1   ");
-            cromwellWarning();
-            return;
-        }
-    }
-
-    free(ptrBuffer);
-    // for a total of 8 + chainmapSize + (clustersize * 2) sectors written.
-    cromwellSuccess();
-
-
-    return;
 }

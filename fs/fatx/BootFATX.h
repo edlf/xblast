@@ -32,6 +32,13 @@
 
 #define XboxPartitionTableEntryCount 14
 
+// XboxPartitionTable.Version
+#define TABLE_VERSION_32BIT 0x00 // LBA48 v3
+#define TABLE_VERSION_48BIT 0x01 // LBA48 v4, uses LBAStart_high and LBASize_high
+#define TABLE_VERSION_TITAN 0x03 // The copy at the end of the drive
+
+#define SECTORS_PER_4KB 8
+
 #define XBOX_PART_F_LBA_START (0xabe80000 + STORE_SIZE)
 
 #define LBA48_Partition_Table_Magic_Size 0x10
@@ -45,8 +52,6 @@
 #define LBA48_Partition_Name_G           "XBOX EXTRA G"
 
 #define LBASIZE_137GB (0x0FFFFFFFUL - SECTOR_EXTEND) // LBA28 limited F: drive size.
-
-#define FATX16_MAXLBA 2096800UL // Max number of sectors possible of a FATX16 partition. Higher than that is FATX32.
 
 #define LBA_MAX_SIZE    0x0000FFFFFFFFFFFF
 #define LBA_HIGHER_BITS 0x0000FFFF
@@ -171,14 +176,18 @@ typedef struct
 typedef struct
 {
     unsigned char           Magic[LBA48_Partition_Table_Magic_Size];
-    unsigned char           Res0[32];
+    unsigned char           Version;
+    unsigned char           Res0[31];
     XboxPartitionTableEntry TableEntries[XboxPartitionTableEntryCount];
+    unsigned char           Res1[16]; // Written as a whole sector
 } XboxPartitionTable;
 
 // Partition Table
-void           FATXSetBRFR(const unsigned char driveId);
+bool           FATXSetBRFR(const unsigned char driveId);
+uint64_t       FATXGetUsableEnd(const unsigned char driveId); // Partitions have to end there, the table is after it
+bool           FATXReadPartitionTable(const unsigned char driveId, XboxPartitionTable *table);
 bool           FATXCheckMBR(const unsigned char driveId);
-void           FATXSetMBR(const unsigned char driveId, const XboxPartitionTable *p_table);
+bool           FATXSetMBR(const unsigned char driveId, const XboxPartitionTable *p_table);
 void           FATXSetInitMBR(const unsigned char driveId);
 
 // Format
