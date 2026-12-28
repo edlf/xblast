@@ -56,9 +56,13 @@ void ReturnToDashboard(void* ignored) {
         if (isXBlastOnLPC()) {
             // The modchip is on the XBlast OS bank since boot. The XBE can only have been started from one of the 2 others.
             switchBootBank(LPCmodSettings.OSsettings.activeBank == BNK256 ? BNK256 : BNK512);
+        } else if (isXenium()) {
+            switchBootBank(FlashBank_OSBank); // The one of the BIOS
         }
 
-        smcWrite(SMC_REG_SCRATCH, SMC_SCRATCH_SKIP_ANIMATION | SMC_SCRATCH_RUN_DASHBOARD);
+        // Exactly like BootModBios(): a 1.6 with a Xenium turned off and on again with SMC_SCRATCH_RUN_DASHBOARD, and
+        // without selecting the bank
+        smcSkipBootAnimation(true);
         I2CRebootQuick();
     }
 }
