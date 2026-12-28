@@ -9,6 +9,7 @@
 #define XBLASTSETTINGSDEFS_V1_H_
 
 #include "BootEEPROM.h"
+#include <stdint.h>
 
 // Configuration parameters saved in flash
 typedef struct {
@@ -56,9 +57,9 @@ typedef struct {
     unsigned char reserved[163];
 } __attribute__((packed)) _LCDsettings_V1; // For a total of 256 bytes
 
-typedef unsigned char     _SettingsVersion;
-typedef unsigned int      _CRC32SettingsValue;
-typedef unsigned short    _ScriptSize;
+typedef uint8_t           _SettingsVersion;
+typedef uint32_t          _CRC32SettingsValue;
+typedef uint16_t          _ScriptSize;
 
 typedef struct {
     _ScriptSize scriptSize;

@@ -15,11 +15,11 @@
  */
 #define NUM_CONEXANT_REGS 0x69
 
-#define U032 long
 #ifndef encoder_h
 #define encoder_h
 
 #include "VideoInitialization.h"
+#include <stdint.h>
 
 typedef struct {
     double       m_dHzBurstFrequency;
@@ -45,10 +45,10 @@ typedef struct _xbox_video_mode {
 } xbox_video_mode;
 
 typedef struct _riva_hw_state {
-    U032 vtotal;
-    U032 vsyncstart;
-    U032 htotal;
-    U032 hsyncstart;
+    int32_t vtotal;
+    int32_t vsyncstart;
+    int32_t htotal;
+    int32_t hsyncstart;
 } RIVA_HW_STATE;
 
 struct riva_regs {

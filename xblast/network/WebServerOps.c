@@ -27,6 +27,7 @@
 #include "string.h"
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettingsDefs.h"
+#include <stdint.h>
 
 bool                   netFlashOver;
 WebServerOps           currentWebServerOp;
@@ -37,14 +38,14 @@ NetworkState           currentNetworkState = NetworkState_Idle;
 static struct ip4_addr ipaddr, netmask, gw;
 static struct netif   *netif   = NULL;
 static int             divisor = 0;
-static u32_t           shutdownStartTime;
+static uint32_t        shutdownStartTime;
 
 /* Time given to the browser to receive the end of the last page */
 #define SERVER_SHUTDOWN_TIMEOUT_MS 1000
 
 void       eth_stop(void);
 
-static int ebd_wait(u16_t time) {
+static int ebd_wait(uint16_t time) {
     unsigned long        delay_ticks;
     static unsigned long start_ticks = 0;
     extern unsigned long currticks(void);

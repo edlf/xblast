@@ -552,13 +552,13 @@ static void NVDisablePalette(RIVA_HW_INST *riva, int head) {
 }
 
 
-static void NVWriteSeq(RIVA_HW_INST *riva, CARD8 index, CARD8 value) {
+static void NVWriteSeq(RIVA_HW_INST *riva, uint8_t index, uint8_t value) {
 
     VGA_WR08(riva->PVIO, VGA_SEQ_INDEX, index);
     VGA_WR08(riva->PVIO, VGA_SEQ_DATA, value);
 }
 
-static void NVWriteGr(RIVA_HW_INST *riva, CARD8 index, CARD8 value) {
+static void NVWriteGr(RIVA_HW_INST *riva, uint8_t index, uint8_t value) {
     VGA_WR08(riva->PVIO, VGA_GRAPH_INDEX, index);
     VGA_WR08(riva->PVIO, VGA_GRAPH_DATA, value);
 }
@@ -580,7 +580,7 @@ static void NVInitGrSeq(RIVA_HW_INST *riva) {
     NVWriteGr(riva, 0x08, 0xff);
 }
 
-static void NVWriteAttr(RIVA_HW_INST *riva, int head, CARD8 index, CARD8 value) {
+static void NVWriteAttr(RIVA_HW_INST *riva, int head, uint8_t index, uint8_t value) {
     MMIO_H_OUT8(riva->PCIO, head, VGA_ATTR_INDEX, index);
     MMIO_H_OUT8(riva->PCIO, head, VGA_ATTR_DATA_W, value);
 }

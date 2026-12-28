@@ -2,8 +2,9 @@
 #define video_h
 
 #include <stdbool.h>
+#include <stdint.h>
 
-typedef unsigned long RGBA; // LSB=R -> MSB = A
+typedef uint32_t RGBA; // LSB=R -> MSB = A
 
 // The backdrop buffer has to cover the widest and tallest video modes
 #define BACKDROP_WIDTH  1280

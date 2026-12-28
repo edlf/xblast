@@ -46,12 +46,6 @@
 /* to get the interface to the body of the program */
 #include "nic.h"
 
-typedef unsigned char u8;
-typedef unsigned short u16;
-typedef signed short s16;
-typedef unsigned int u32;
-typedef signed int s32;
-
 /* Condensed operations for readability. */
 #define virt_to_le32desc(addr)  cpu_to_le32(virt_to_bus(addr))
 
@@ -306,9 +300,9 @@ enum {
 #define PHY_HALF	0x100
 
 struct ring_desc {
-	u32 PacketBuffer;
-	u16 Length;
-	u16 Flags;
+	uint32_t PacketBuffer;
+	uint16_t Length;
+	uint16_t Flags;
 };
 
 
@@ -332,13 +326,13 @@ static unsigned char rxb[RX_RING * RX_NIC_BUFSIZE];
 static struct forcedeth_private {
 	/* General data:
 	 * Locking: spin_lock(&np->lock); */
-	u32 linkspeed;
+	uint32_t linkspeed;
 	int duplex;
 	int phyaddr;
 	unsigned int phy_oui;
 
 	/* General data: RO fields */
-	u32 orig_mac[2];
+	uint32_t orig_mac[2];
 	/* rx specific fields.
 	 * Locking: Within irq hander or disable_irq+spin_lock(&np->lock);
 	 */
@@ -348,20 +342,20 @@ static struct forcedeth_private {
 	 * tx specific fields.
 	 */
 	unsigned int next_tx;
-	u16 tx_flags;
+	uint16_t tx_flags;
 } npx;
 
 static struct forcedeth_private *np;
 
-static inline void pci_push(u8 * base)
+static inline void pci_push(uint8_t * base)
 {
 	/* force out pending posted writes */
 	readl(base);
 }
-static int reg_delay(int offset, u32 mask,
-		     u32 target, int delay, int delaymax, const char *msg)
+static int reg_delay(int offset, uint32_t mask,
+		     uint32_t target, int delay, int delaymax, const char *msg)
 {
-	u8 *base = (u8 *) BASE;
+	uint8_t *base = (uint8_t *) BASE;
 
 	pci_push(base);
 	do {
@@ -484,8 +478,8 @@ static int reg_delay(int offset, u32 mask,
 static int mii_rw(struct nic *nic __unused, int addr, int miireg,
 		  int value)
 {
-	u8 *base = (u8 *) BASE;
-	u32 reg;
+	uint8_t *base = (uint8_t *) BASE;
+	uint32_t reg;
 	int retval;
 
 	writel(NVREG_MIISTAT_MASK, base + NvRegMIIStatus);
@@ -529,7 +523,7 @@ static int mii_rw(struct nic *nic __unused, int addr, int miireg,
 static int phy_reset(struct nic *nic)
 {
 
-	u32 miicontrol;
+	uint32_t miicontrol;
 	unsigned int tries = 0;
 
 	miicontrol = mii_rw(nic, np->phyaddr, MII_BMCR, MII_READ);
@@ -554,8 +548,8 @@ static int phy_reset(struct nic *nic)
 
 static int phy_init(struct nic *nic)
 {
-	u8 *base = (u8 *) BASE;
-	u32 phyinterface, phy_reserved, mii_control, reg;
+	uint8_t *base = (uint8_t *) BASE;
+	uint32_t phyinterface, phy_reserved, mii_control, reg;
 
 	/* set advertise register */
 	reg = mii_rw(nic, np->phyaddr, MII_ADVERTISE, MII_READ);
@@ -616,7 +610,7 @@ static int phy_init(struct nic *nic)
 
 static void start_rx(struct nic *nic __unused)
 {
-	u8 *base = (u8 *) BASE;
+	uint8_t *base = (uint8_t *) BASE;
 
 	dprintf(("start_rx\n"));
 	/* Already running? Stop it. */
@@ -632,7 +626,7 @@ static void start_rx(struct nic *nic __unused)
 
 static void stop_rx(void)
 {
-	u8 *base = (u8 *) BASE;
+	uint8_t *base = (uint8_t *) BASE;
 
 	dprintf(("stop_rx\n"));
 	writel(0, base + NvRegReceiverControl);
@@ -646,7 +640,7 @@ static void stop_rx(void)
 
 static void start_tx(struct nic *nic __unused)
 {
-	u8 *base = (u8 *) BASE;
+	uint8_t *base = (uint8_t *) BASE;
 
 	dprintf(("start_tx\n"));
 	writel(NVREG_XMITCTL_START, base + NvRegTransmitterControl);
@@ -655,7 +649,7 @@ static void start_tx(struct nic *nic __unused)
 
 static void stop_tx(void)
 {
-	u8 *base = (u8 *) BASE;
+	uint8_t *base = (uint8_t *) BASE;
 
 	dprintf(("stop_tx\n"));
 	writel(0, base + NvRegTransmitterControl);
@@ -670,7 +664,7 @@ static void stop_tx(void)
 
 static void txrx_reset(struct nic *nic __unused)
 {
-	u8 *base = (u8 *) BASE;
+	uint8_t *base = (uint8_t *) BASE;
 
 	dprintf(("txrx_reset\n"));
 	writel(NVREG_TXRXCTL_BIT2 | NVREG_TXRXCTL_RESET,
@@ -717,11 +711,11 @@ static int alloc_rx(struct nic *nic __unused)
 static int update_linkspeed(struct nic *nic)
 {
 	int adv, lpa;
-	u32 newls;
+	uint32_t newls;
 	int newdup = np->duplex;
 	int mii_status;
-	u32 phyreg;
-	u8 *base = (u8 *) BASE;
+	uint32_t phyreg;
+	uint8_t *base = (uint8_t *) BASE;
 
 	/* BMSR_LSTATUS is latched, read it twice:
 	 * we want the current value.
@@ -822,12 +816,12 @@ static int init_ring(struct nic *nic)
 static void set_multicast(struct nic *nic)
 {
 
-	u8 *base = (u8 *) BASE;
-	u32 addr[2];
-	u32 mask[2];
-	u32 pff;
-	u32 alwaysOff[2];
-	u32 alwaysOn[2];
+	uint8_t *base = (uint8_t *) BASE;
+	uint32_t addr[2];
+	uint32_t mask[2];
+	uint32_t pff;
+	uint32_t alwaysOff[2];
+	uint32_t alwaysOn[2];
 
 	memset(addr, 0, sizeof(addr));
 	memset(mask, 0, sizeof(mask));
@@ -857,7 +851,7 @@ RESET - Reset the NIC to prepare for use
 ***************************************************************************/
 static int forcedeth_reset(struct nic *nic)
 {
-	u8 *base = (u8 *) BASE;
+	uint8_t *base = (uint8_t *) BASE;
 	int ret, i;
 	ret = 0;
 	dprintf(("forcedeth: open\n"));
@@ -885,7 +879,7 @@ static int forcedeth_reset(struct nic *nic)
 
 	/* 3) set mac address */
 	{
-		u32 mac[2];
+		uint32_t mac[2];
 
 		mac[0] =
 		    (nic->node_addr[0] << 0) + (nic->node_addr[1] << 8) +
@@ -898,9 +892,9 @@ static int forcedeth_reset(struct nic *nic)
 	}
 
 	/* 4) give hw rings */
-	writel((u32) virt_to_le32desc(&rx_ring[0]),
+	writel((uint32_t) virt_to_le32desc(&rx_ring[0]),
 	       base + NvRegRxRingPhysAddr);
-	writel((u32) virt_to_le32desc(&tx_ring[0]),
+	writel((uint32_t) virt_to_le32desc(&tx_ring[0]),
 	       base + NvRegTxRingPhysAddr);
 
 	writel(((RX_RING - 1) << NVREG_RINGSZ_RXSHIFT) +
@@ -978,7 +972,7 @@ static int forcedeth_reset(struct nic *nic)
 	 */
 	{
 		#if TFTM_DEBUG
-		u32 miistat;
+		uint32_t miistat;
 		miistat = readl(base + NvRegMIIStatus);
 		#else
 		(void) readl(base + NvRegMIIStatus);
@@ -1015,7 +1009,7 @@ static int forcedeth_poll(struct nic *nic)
 	volatile struct ring_desc *prd;
 	int len;
 	int i, n;
-	u16 flags;
+	uint16_t flags;
 
 	check_link(nic);
 
@@ -1062,9 +1056,9 @@ static void forcedeth_transmit(struct nic *nic, const char *d,	/* Destination */
 			       const char *p)
 {				/* Packet */
 	/* send the packet to destination */
-	u8 *ptxb;
-	u16 nstype;
-	u8 *base = (u8 *) BASE;
+	uint8_t *ptxb;
+	uint16_t nstype;
+	uint8_t *base = (uint8_t *) BASE;
 	int nr, i;
 
 	dprintf(("ETH transmit\n"));
@@ -1082,15 +1076,15 @@ static void forcedeth_transmit(struct nic *nic, const char *d,	/* Destination */
 	/* copy the packet to ring buffer */
 	memcpy(ptxb, d, ETH_ALEN);	/* dst */
 	memcpy(ptxb + ETH_ALEN, nic->node_addr, ETH_ALEN);	/* src */
-	nstype = htons((u16) t);	/* type */
-	memcpy(ptxb + 2 * ETH_ALEN, (u8 *) & nstype, 2);	/* type */
+	nstype = htons((uint16_t) t);	/* type */
+	memcpy(ptxb + 2 * ETH_ALEN, (uint8_t *) & nstype, 2);	/* type */
 	memcpy(ptxb + ETH_HLEN, p, s);
 
 	s += ETH_HLEN;
 	while (s < ETH_ZLEN)	/* pad to min length */
 		ptxb[s++] = '\0';
 
-	tx_ring[nr].PacketBuffer = (u32) virt_to_le32desc(ptxb);
+	tx_ring[nr].PacketBuffer = (uint32_t) virt_to_le32desc(ptxb);
 	tx_ring[nr].Length = cpu_to_le16(s - 1);
 
 	wmb();
@@ -1131,7 +1125,7 @@ static void forcedeth_disable(struct nic *nic __unused)
 	 * This allows etherboot to reinitialize the interface
 	 *  if something is something goes wrong.
 	 */
-	u8 *base = (u8 *) BASE;
+	uint8_t *base = (uint8_t *) BASE;
 	int i;
 
 	/* The last packets may still be waiting. Without a link they never leave. */
@@ -1163,7 +1157,7 @@ static void forcedeth_disable(struct nic *nic __unused)
  *
  * Return true if the address is valid.
  */
-static inline int is_valid_ether_addr( u8 *addr ) {
+static inline int is_valid_ether_addr( uint8_t *addr ) {
         const char zaddr[6] = {0,};
                                                                                 
         return !(addr[0]&1) && memcmp( addr, zaddr, 6);
@@ -1177,7 +1171,7 @@ PROBE - Look for an adapter, this routine's visible to the outside
 int forcedeth_probe(struct nic *nic)
 {
 	int i;
-	u8 *base;
+	uint8_t *base;
 
 	if (!find_card())
 		return 0;
@@ -1186,7 +1180,7 @@ int forcedeth_probe(struct nic *nic)
 	np = &npx;
 
 	/* read the mac address */
-	base = (u8 *) BASE;
+	base = (uint8_t *) BASE;
 	np->orig_mac[0] = readl(base + NvRegMacAddrA);
 	np->orig_mac[1] = readl(base + NvRegMacAddrB);
 
