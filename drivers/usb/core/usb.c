@@ -24,6 +24,7 @@
 
 #include "usb.h"
 #include "hcd.h"
+#include <stdlib.h>
 
 
 extern int usb_hub_init(void);

@@ -1,5 +1,7 @@
 #include "boot.h"
+#include "consts.h"
 #include "i2c.h"
+#include "ioports.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"

@@ -8,9 +8,10 @@
  ***************************************************************************/
 
 #include "OnScreenKeyboard.h"
+#include "BootVideo.h"
 #include "NetworkMenuActions.h"
-#include "boot.h"
 #include "drivers/usb/sys/usbkey.h"
+#include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "string.h"

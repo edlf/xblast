@@ -1,17 +1,20 @@
 #include "BootEEPROM.h"
 #include "BootFAT.h"
 #include "BootFATX.h"
+#include "BootIde.h"
 #include "EepromEditMenuActions.h"
 #include "FlashMenuActions.h"
 #include "ToolsMenuActions.h"
 #include "XBlastScriptMenuActions.h"
 #include "drivers/usb/core/usb.h"
+#include "drivers/usb/sys/BootUSB.h"
 #include "drivers/usb/sys/usbstorage.h"
 #include "fakes.h"
 #include "host.h"
 #include "lpcmod_v1.h"
 #include "tests.h"
 #include "xblast/menu/misc/DumpFile.h"
+#include <stdlib.h>
 
 // A drive that follows the bulk-only protocol and complains if the driver doesn't.
 

@@ -9,8 +9,8 @@
 
 #include "LEDMenuActions.h"
 #include "MenuInits.h"
-#include "include/boot.h"
 #include "xblast/settings/xblastSettings.h"
+#include <stddef.h>
 
 static void addColor(TEXTMENU *menu, unsigned char color, void (*function)(void *)) {
     addMenuItem(menu, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_LEDColor, color), function, NULL);

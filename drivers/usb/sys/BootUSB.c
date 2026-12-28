@@ -5,8 +5,10 @@
  *
  */
 
+#include "BootUSB.h"
 #include "../core/hcd.h"
 #include "drivers/usb/core/usb.h"
+#include "ioports.h"
 #include "usbkey.h"
 #include "usbstorage.h"
 #include <limits.h>

@@ -8,7 +8,6 @@
 #include "MenuActions.h"
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
-#include "boot.h"
 #include "config.h"
 #include "fakeFlash.h"
 #include "fakes.h"
@@ -22,6 +21,7 @@
 #include "xblast/modchip/XeniumBanks.h"
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
+#include <stdlib.h>
 
 #define KB 1024
 

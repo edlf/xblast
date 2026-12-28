@@ -6,9 +6,10 @@
  */
 
 #include "FlashUi.h"
+#include "BootVideo.h"
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
-#include "boot.h"
+#include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"

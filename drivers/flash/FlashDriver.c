@@ -7,7 +7,6 @@
 
 #include "FlashDriver.h"
 #include "FlashLowLevel.h"
-#include "boot.h"
 #include "config.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/misc/crc32.h"

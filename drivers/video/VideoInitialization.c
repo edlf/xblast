@@ -15,6 +15,7 @@
 
 
 #include "VideoInitialization.h"
+#include "BootVideo.h"
 #include "i2c.h"
 #include <boot.h>
 

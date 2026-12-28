@@ -1,8 +1,10 @@
+#include "BootEEPROM.h"
 #include "BootIde.h"
-#include "boot.h"
 #include "fakeDrive.h"
 #include "fakes.h"
+#include "ioports.h"
 #include "lib/time/timeManagement.h"
+#include "pci.h"
 #include "string.h"
 #include "tests.h"
 

@@ -6,9 +6,11 @@
  */
 
 #include "timeManagement.h"
-#include "boot.h"
+#include "BootInterrupts.h"
+#include "ioports.h"
 #include "lib/cromwell/cromSystem.h"
 #include <limits.h>
+#include <stdbool.h>
 
 static unsigned int        currentHeldTime_ms = 0;
 

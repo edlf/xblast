@@ -10,6 +10,15 @@
 
 #include <stdbool.h>
 
+// Error codes, all have b31 set
+
+enum {
+    ERR_SUCCESS           = 0, // completed without error
+
+    ERR_I2C_ERROR_TIMEOUT = 0x80000001, // I2C action failed because it did not complete in a reasonable time
+    ERR_I2C_ERROR_BUS     = 0x80000002, // I2C action failed due to non retryable bus error
+};
+
 int           WriteToSMBus(const unsigned char Address, const unsigned char bRegister, const unsigned char Size, const unsigned int Data_to_smbus);
 int           ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, const unsigned char Size, unsigned int *Data_to_smbus);
 int           I2CTransmitByteGetReturn(const unsigned char bPicAddressI2cFormat, const unsigned char bDataToWrite);

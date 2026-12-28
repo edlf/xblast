@@ -3,7 +3,6 @@
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
 #include "FlashUi.h"
-#include "boot.h"
 #include "config.h"
 #include "fakeFlash.h"
 #include "fakes.h"
@@ -13,6 +12,7 @@
 #include "tests.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/settings/xblastSettingsDefs.h"
+#include <stdlib.h>
 
 #define KB 1024
 

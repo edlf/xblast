@@ -1,8 +1,8 @@
-#include "boot.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/scriptEngine/functionsAccessor.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
+#include <stdlib.h>
 
 // The one of the script engine. runScript() only remembers the script, for the other tests.
 void        __real_runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *param);

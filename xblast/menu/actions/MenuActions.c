@@ -7,13 +7,15 @@
  *                                                                         *
  ***************************************************************************/
 
+#include "BootVideo.h"
 #include "MenuInits.h"
-#include "boot.h"
+#include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "video.h"
 #include "xblast/modchip/xblastDebug.h"
 #include <stddef.h>
+#include <stdlib.h>
 
 void AdvancedMenu(void *textmenu) {
     TextMenu((TEXTMENU *)textmenu, NULL);

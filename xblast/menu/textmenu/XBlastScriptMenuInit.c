@@ -9,9 +9,9 @@
 
 #include "MenuInits.h"
 #include "XBlastScriptMenuActions.h"
-#include "boot.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include <stddef.h>
 
 
 // Some entries depend on the script saved in flash.

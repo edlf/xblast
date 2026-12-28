@@ -8,11 +8,11 @@
  ***************************************************************************
  */
 
+#include "BootIde.h"
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
 #include "WebServerOps.h"
-#include "boot.h"
 #include "config.h"
 #include "lpcmod_v1.h"
 #include "string.h"

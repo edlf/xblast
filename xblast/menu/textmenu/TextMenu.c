@@ -8,16 +8,21 @@
  ***************************************************************************/
 
 #include "TextMenu.h"
+#include "BootEEPROM.h"
+#include "BootVideo.h"
 #include "MenuActions.h"
-#include "boot.h"
+#include "config.h"
+#include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
+#include "memory_layout.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
+#include <stdlib.h>
 
 static void         textMenuLCDPrint(TEXTMENU *menu, TEXTMENUITEM *selectedItem);
 

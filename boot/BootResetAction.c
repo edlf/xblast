@@ -15,9 +15,13 @@
 #include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "BootIde.h"
+#include "BootInterrupts.h"
+#include "BootLibrary.h"
+#include "BootVideo.h"
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
 #include "IconMenu.h"
+#include "LED.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
 #include "MenuInits.h"
@@ -25,11 +29,13 @@
 #include "boot.h"
 #include "config.h"
 #include "cpu.h"
+#include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 #include "lpcmod_v1.h"
 #include "memory_layout.h"
+#include "pci.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
@@ -41,6 +47,7 @@
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
+#include <stdlib.h>
 
 JPEG                                jpegBackdrop;
 

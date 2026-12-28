@@ -7,8 +7,9 @@
  *                                                                         *
  ***************************************************************************/
 
-#include "boot.h"
+#include "consts.h"
 #include "i2c.h"
+#include "ioports.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"

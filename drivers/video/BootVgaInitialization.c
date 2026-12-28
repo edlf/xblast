@@ -20,12 +20,12 @@
 #include "BootEEPROM.h"
 #include "BootVideo.h"
 #include "VideoInitialization.h"
-#include "boot.h"
 #include "conexant.h"
 #include "config.h"
 #include "encoder.h"
 #include "focus.h"
 #include "i2c.h"
+#include "ioports.h"
 #include "lib/time/timeManagement.h"
 #include "memory_layout.h"
 #include "string.h"
@@ -34,6 +34,7 @@
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xcalibur.h"
+#include <stdlib.h>
 
 static void DetectVideoEncoder(void) {
     if (I2CTransmitByteGetReturn(0x45, 0x00) != ERR_I2C_ERROR_BUS) {

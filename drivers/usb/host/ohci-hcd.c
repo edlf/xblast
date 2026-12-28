@@ -22,6 +22,7 @@
 #include "../core/hcd.h"
 #include "drivers/usb/core/usb.h"
 #include "string.h"
+#include <stdlib.h>
 
 /* For initializing controller (mask in an HCFS mode too) */
 #define OHCI_CONTROL_INIT \

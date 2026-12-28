@@ -11,7 +11,48 @@
 
 #ifndef __BOOTIDE_H__
 #define __BOOTIDE_H__
-#include "boot.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef enum {
+    EDT_UNKNOWN = 0,
+    EDT_XBOXFS
+} enumDriveType;
+
+typedef struct tsHarddiskInfo { // this is the retained knowledge about an IDE device after init
+    unsigned short m_fwPortBase;
+    unsigned short m_wCountHeads;
+    unsigned short m_wCountCylinders;
+    unsigned short m_wCountSectorsPerTrack;
+    uint64_t       m_dwCountSectorsTotal;  /* total */
+    unsigned int   m_dwLogicalSectorSize;  // In bytes
+    unsigned int   m_dwPhysicalSectorSize; // In bytes
+    unsigned char  m_bLbaMode;             /* am i lba (0x40) or chs (0x00) */
+    unsigned char  m_szIdentityModelNumber[40];
+    unsigned char  term_space_1[2];
+    unsigned char  m_szSerial[20];
+    unsigned char  term_space_2[2];
+    unsigned char  m_szFirmware[8];
+    unsigned char  term_space_3[2];
+    unsigned char  m_fDriveExists;
+    unsigned char  m_fAtapi; // true if a CDROM, etc
+    enumDriveType  m_enumDriveType;
+    unsigned char  m_bCableConductors; // 40, 80 or 0 if unknown. Same for both devices, they share the cable
+    bool           m_fSATA;            // true if it's a SATA drive behind an adapter
+    unsigned short m_wAtaRevisionSupported;
+    unsigned char  s_length;
+    unsigned char  m_length;
+    char           m_fHasPartitionTable : 2;
+    unsigned short m_securitySettings; // This contains the contents of the ATA security regs
+    unsigned short m_masterPassSupport;
+    unsigned char  m_maxBlockTransfer; // Max number of blocks allowed in a single transfer.
+    bool           m_fHasSMARTcapabilities;
+    bool           m_fSMARTEnabled;
+    unsigned char  m_SMARTFeaturesSupported;
+} tsHarddiskInfo;
+
+extern tsHarddiskInfo tsaHarddiskInfo[]; // static struct stores data about attached drives
 
 typedef enum {
     IDE_CMD_READ_MULTI_RETRY      = 0x20,

@@ -1,6 +1,10 @@
 #include "drivers/usb/core/hcd.h"
 #include "drivers/usb/core/usb.h"
+#include "drivers/usb/sys/BootUSB.h"
+#include "drivers/usb/sys/xpad.h"
+#include "ioports.h"
 #include "tests.h"
+#include <stdlib.h>
 
 static unsigned int readRegister(unsigned int address);
 static void         writeRegister(unsigned int value, unsigned int address);

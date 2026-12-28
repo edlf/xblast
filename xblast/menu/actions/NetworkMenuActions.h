@@ -1,5 +1,6 @@
 #ifndef _NETWORKMENUACTIONS_H_
 #define _NETWORKMENUACTIONS_H_
+#include <stdbool.h>
 /***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
@@ -8,7 +9,6 @@
  *   (at your option) any later version.                                   *
  *                                                                         *
  ***************************************************************************/
-#include "boot.h"
 
 void           toggleUseDHCP(void *itemStr);
 void           editStaticIP(void *itemStr);

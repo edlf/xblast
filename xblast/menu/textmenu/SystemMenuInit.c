@@ -7,9 +7,9 @@
  *                                                                         *
  ***************************************************************************/
 
+#include "BootEEPROM.h"
 #include "MenuInits.h"
 #include "SystemMenuActions.h"
-#include "boot.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"

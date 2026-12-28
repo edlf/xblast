@@ -9,8 +9,8 @@
 
 #include "VideoMenuActions.h"
 #include "BootEEPROM.h"
+#include "BootVideo.h"
 #include "TextMenu.h"
-#include "boot.h"
 #include "string.h"
 
 void incrementVideoStandard(void *itemStr) {

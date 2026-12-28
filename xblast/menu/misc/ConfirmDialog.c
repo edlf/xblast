@@ -8,7 +8,8 @@
  ***************************************************************************/
 
 #include "ConfirmDialog.h"
-#include "boot.h"
+#include "BootVideo.h"
+#include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "string.h"

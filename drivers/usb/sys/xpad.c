@@ -11,9 +11,12 @@
  *
  */
 
+#include "xpad.h"
 #include "config.h"
 #include "drivers/usb/core/usb.h"
 #include "string.h"
+#include <stdbool.h>
+#include <stdlib.h>
 
 // history for the Rising - falling events
 unsigned char    xpad_button_history[7];

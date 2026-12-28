@@ -5,6 +5,7 @@
 #include "usb.h"
 
 #include "hcd.h"
+#include <stdlib.h>
 
 struct usb_api_data {
     int done;

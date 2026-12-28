@@ -7,6 +7,7 @@
  *                                                                         *
  ***************************************************************************/
 #include "ToolsMenuActions.h"
+#include "BootIde.h"
 #include "EepromEditMenuActions.h"
 #include "HDDMenuActions.h"
 #include "MenuActions.h"
@@ -20,6 +21,7 @@
 #include "xblast/menu/misc/DumpFile.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
+#include <stdlib.h>
 TEXTMENUITEM *saveEEPROMPtr;
 TEXTMENUITEM *restoreEEPROMPtr;
 TEXTMENUITEM *editEEPROMPtr;

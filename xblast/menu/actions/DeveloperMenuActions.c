@@ -7,10 +7,11 @@
  *                                                                         *
  ***************************************************************************/
 #include "DeveloperMenuActions.h"
+#include "BootVideo.h"
 #include "FlashDriver.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
-#include "boot.h"
+#include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"

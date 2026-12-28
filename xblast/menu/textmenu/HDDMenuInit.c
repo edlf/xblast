@@ -8,10 +8,11 @@
  ***************************************************************************/
 
 #include "BootFATX.h"
+#include "BootIde.h"
 #include "HDDMenuActions.h"
 #include "MenuInits.h"
-#include "boot.h"
 #include "string.h"
+#include <stdlib.h>
 
 void               HDDOperationsMenuDynamic(void *drive);
 void               HDDSMARTOperationsMenuDynamic(void *drive);

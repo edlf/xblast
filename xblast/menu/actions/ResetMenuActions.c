@@ -11,6 +11,7 @@
 #include "FlashUi.h"
 #include "WebServerOps.h"
 #include "boot.h"
+#include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/PowerManagement.h"

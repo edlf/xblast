@@ -12,6 +12,7 @@
 #include "FlashUi.h"
 #include "HDDMenuActions.h"
 #include "MenuActions.h"
+#include "drivers/usb/sys/xpad.h"
 #include "ethernetif.h"
 #include "httpd.h"
 #include "lib/cromwell/cromString.h"

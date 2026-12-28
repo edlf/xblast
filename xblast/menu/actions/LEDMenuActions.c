@@ -8,7 +8,7 @@
  ***************************************************************************/
 
 #include "LEDMenuActions.h"
-#include "boot.h"
+#include "LED.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/Xenium.h"
 #include "xblast/settings/xblastSettingsDefs.h"

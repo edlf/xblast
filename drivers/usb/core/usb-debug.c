@@ -5,6 +5,7 @@
  * face, but so that you can still use them..
  */
 #include "usb.h"
+#include <stdlib.h>
 
 
 /*

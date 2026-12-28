@@ -6,15 +6,17 @@
  */
 
 #include "PowerManagement.h"
+#include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "FlashUi.h"
 #include "XBlastScriptMenuActions.h"
-#include "boot.h"
+#include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
 #include "lpcmod_v1.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
+#include <stdlib.h>
 
 void assertBankScriptExecBankBoot(void *data) {
     FATXFILEINFO fileinfo;

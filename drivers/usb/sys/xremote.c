@@ -34,6 +34,7 @@
 
 #include "xremote.h"
 #include "drivers/usb/core/usb.h"
+#include <stdlib.h>
 
 #define BUFFER_LENGTH 8
 

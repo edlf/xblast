@@ -9,7 +9,7 @@
 
 #include "MenuInits.h"
 #include "ResetMenuActions.h"
-#include "boot.h"
+#include <stddef.h>
 
 TEXTMENU *ResetMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("Power Menu");

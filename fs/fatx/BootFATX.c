@@ -3,7 +3,7 @@
 
 #include "BootFATX.h"
 #include "BootIde.h"
-#include "boot.h"
+#include "BootVideo.h"
 #include "lib/cromwell/cromString.h"
 #include "sortHelpers.h"
 #include "statusMessages.h"

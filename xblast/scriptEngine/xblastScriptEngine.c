@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #else
-#include "boot.h"
+#include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
 #include "stdlib.h"

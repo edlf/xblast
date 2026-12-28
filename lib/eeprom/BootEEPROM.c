@@ -11,7 +11,6 @@
 #include "BootHddKey.h"
 #include "EEPROMStrings.h"
 #include "RecoveryImages.h"
-#include "boot.h"
 #include "i2c.h"
 #include "rc4.h"
 #include "stdlib.h"
