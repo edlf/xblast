@@ -89,10 +89,17 @@ struct bulk_cs_wrap {
 #define READ_10           0x28
 #define WRITE_10          0x2a
 #define SYNCHRONIZE_CACHE 0x35
+/* With 64-bit sector numbers, older and smaller drives don't know them */
+#define READ_16           0x88
+#define WRITE_16          0x8a
+#define SERVICE_ACTION_IN 0x9e
+#define READ_CAPACITY_16  0x10 /* Service action */
 
 #define INQUIRY_LENGTH  36
 #define SENSE_LENGTH    18
 #define CAPACITY_LENGTH 8
+#define CAPACITY_16_LENGTH 32
+#define CAPACITY_16_MIN_LENGTH 12 /* The rest isn't used */
 
 /* Sense keys */
 #define NO_SENSE        0x0
@@ -123,6 +130,11 @@ struct bulk_cs_wrap {
 /* Some drives can't do more than 120 KB at once. Each 4 KB also uses one
  * transfer descriptor. */
 #define US_MAX_TRANSFER 65536
+
+/* Sectors that the 10 byte commands can reach */
+#define US_10_BYTE_SECTORS 0x100000000ULL
+/* Far more than any drive, the size in bytes still fits in 64 bits */
+#define US_MAX_SECTORS (1ULL << 48)
 
 /* Result of a transport. The errors are negative. */
 #define US_TRANSPORT_GOOD   0
@@ -400,9 +412,16 @@ static unsigned int usb_stor_get_be32(const unsigned char *from) {
     return ((unsigned int)from[0] << 24) | (from[1] << 16) | (from[2] << 8) | from[3];
 }
 
+static uint64_t usb_stor_get_be64(const unsigned char *from) {
+    return ((uint64_t)usb_stor_get_be32(from) << 32) | usb_stor_get_be32(&from[4]);
+}
+
 static int usb_stor_read_capacity(struct us_data *us) {
     static const unsigned char cdb[10] = {READ_CAPACITY};
-    unsigned int last;
+    static const unsigned char cdb_16[16] = {
+        SERVICE_ACTION_IN, READ_CAPACITY_16, [13] = CAPACITY_16_LENGTH
+    };
+    uint64_t last;
     unsigned int size;
     int result;
 
@@ -416,8 +435,22 @@ static int usb_stor_read_capacity(struct us_data *us) {
 
     last = usb_stor_get_be32(&us->buffer[0]);
     size = usb_stor_get_be32(&us->buffer[4]);
-    /* The last sector is 0xffffffff if the real one needs more than 32 bits */
-    if (last == 0xffffffff || size < USB_STORAGE_MIN_SECTOR_SIZE ||
+    /* This means that the real one needs more than 32 bits */
+    if (last == 0xffffffff) {
+        if (us->info.isMemoryUnit) {
+            return -EOPNOTSUPP;
+        }
+        result = usb_stor_command(us, cdb_16, sizeof(cdb_16), us->buffer, CAPACITY_16_LENGTH, false);
+        if (result < 0) {
+            return result;
+        }
+        if (result < CAPACITY_16_MIN_LENGTH) {
+            return -EIO;
+        }
+        last = usb_stor_get_be64(&us->buffer[0]);
+        size = usb_stor_get_be32(&us->buffer[8]);
+    }
+    if (last >= US_MAX_SECTORS || size < USB_STORAGE_MIN_SECTOR_SIZE ||
         size > USB_STORAGE_MAX_SECTOR_SIZE || (size & (size - 1))) {
         return -EOPNOTSUPP;
     }
@@ -450,7 +483,7 @@ static int usb_stor_open(struct us_data *us) {
     return result;
 }
 
-static int usb_stor_read_write(struct us_data *us, unsigned int sector, unsigned int count,
+static int usb_stor_read_write(struct us_data *us, uint64_t sector, unsigned int count,
                                unsigned char *buffer, bool is_write) {
     const unsigned int max_count = US_MAX_TRANSFER / us->info.sectorSize;
 
@@ -466,7 +499,15 @@ static int usb_stor_read_write(struct us_data *us, unsigned int sector, unsigned
             sector >> 24, sector >> 16, sector >> 8, sector, 0,
             now >> 8, now, 0
         };
-        const int result = usb_stor_command(us, cdb, sizeof(cdb), buffer, length, is_write);
+        const unsigned char cdb_16[16] = {
+            is_write ? WRITE_16 : READ_16, 0,
+            sector >> 56, sector >> 48, sector >> 40, sector >> 32,
+            sector >> 24, sector >> 16, sector >> 8, sector,
+            0, 0, now >> 8, now, 0, 0
+        };
+        const bool is_far = sector + now > US_10_BYTE_SECTORS;
+        const int result = usb_stor_command(us, is_far ? cdb_16 : cdb, is_far ? sizeof(cdb_16) : sizeof(cdb),
+                                            buffer, length, is_write);
 
         if (result < 0) {
             return result;
@@ -487,14 +528,14 @@ static int usb_stor_read_write(struct us_data *us, unsigned int sector, unsigned
 static int usb_stor_transfer_bytes(struct us_data *us, uint64_t offset, unsigned int length,
                                    unsigned char *buffer, bool is_write) {
     const unsigned int size = us->info.sectorSize;
-    const uint64_t end = (uint64_t)us->info.sectorCount * size;
+    const uint64_t end = us->info.sectorCount * size;
 
     if (offset > end || length > end - offset) {
         return -EINVAL;
     }
 
     while (length) {
-        const unsigned int sector = offset / size;
+        const uint64_t sector = offset / size;
         const unsigned int skip = offset % size;
         unsigned int now;
         int result;
@@ -580,7 +621,7 @@ int UsbStorageOpen(unsigned int drive, USB_STORAGE_INFO *info) {
     return result;
 }
 
-static int usb_stor_transfer(unsigned int drive, unsigned int sector, unsigned int count,
+static int usb_stor_transfer(unsigned int drive, uint64_t sector, unsigned int count,
                              void *buffer, bool is_write) {
     struct us_data *us;
     unsigned char mask;
@@ -596,11 +637,11 @@ static int usb_stor_transfer(unsigned int drive, unsigned int sector, unsigned i
     return result;
 }
 
-int UsbStorageRead(unsigned int drive, unsigned int sector, unsigned int count, void *buffer) {
+int UsbStorageRead(unsigned int drive, uint64_t sector, unsigned int count, void *buffer) {
     return usb_stor_transfer(drive, sector, count, buffer, false);
 }
 
-int UsbStorageWrite(unsigned int drive, unsigned int sector, unsigned int count, const void *buffer) {
+int UsbStorageWrite(unsigned int drive, uint64_t sector, unsigned int count, const void *buffer) {
     return usb_stor_transfer(drive, sector, count, (void *)buffer, true);
 }
 

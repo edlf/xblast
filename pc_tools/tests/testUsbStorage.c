@@ -34,41 +34,47 @@ typedef enum { FAULT_NONE,
                FAULT_STATUS_PHASE,
                FAULT_STATUS_RESIDUE } Fault;
 
+#define NO_SECTOR 0xFFFFFFFFFFFFFFFFULL
+
 static struct {
-    bool          unplugged;
-    unsigned int  sectorSize;
-    unsigned int  lastSector;
-    unsigned char type;
-    bool          noInquiry;
-    bool          noFlush;
-    bool          writeProtected;
-    bool          noMedium;
-    int           notReady;   // For that many commands
-    unsigned int  attentions; // One hex digit each: 8 = medium changed, 9 = reset
-    unsigned int  badSector;
-    unsigned int  unplugAfter; // That many transfers, 0 = never
+    bool           unplugged;
+    unsigned int   sectorSize;
+    uint64_t       lastSector;
+    uint64_t       gapStart, gapLength; // Sectors that aren't in disk. They're empty, and lose what's written.
+    bool           noLongCommands;
+    unsigned char  type;
+    bool           noInquiry;
+    bool           noFlush;
+    bool           writeProtected;
+    bool           noMedium;
+    int            notReady;   // For that many commands
+    unsigned int   attentions; // One hex digit each: 8 = medium changed, 9 = reset
+    uint64_t       badSector;
+    unsigned int   unplugAfter; // That many transfers, 0 = never
 
-    Fault         fault;
-    int           faultCount;
+    Fault          fault;
+    int            faultCount;
 
-    Phase         phase;
-    bool          halted[2]; // Out, in
-    unsigned int  tag;
-    unsigned int  wanted;
-    bool          isIn;
-    unsigned char status;
-    unsigned char sense[2];
-    unsigned char reply[65536];
-    unsigned int  replyLength;
-    unsigned int  writeSector;
-    unsigned char disk[DISK_SIZE]; // Only the first SECTOR_COUNT are used, except for FAT
+    Phase          phase;
+    bool           halted[2]; // Out, in
+    unsigned int   tag;
+    unsigned int   wanted;
+    bool           isIn;
+    unsigned char  status;
+    unsigned char  sense[2];
+    unsigned char  reply[65536];
+    unsigned int   replyLength;
+    unsigned char *writeTo;
+    unsigned char  disk[DISK_SIZE]; // Only the first SECTOR_COUNT are used, except for FAT
 
     // What the driver did
-    unsigned int  transfers;
-    unsigned int  resets;
-    unsigned int  flushes;
-    unsigned int  longest;
-    unsigned int  commands[256];
+    unsigned int   transfers;
+    unsigned int   resets;
+    unsigned int   flushes;
+    unsigned int   longest;
+    unsigned int   commands[256];
+    unsigned int   writes;
+    unsigned int   gapUses;
 } drive;
 
 static struct usb_driver        *driver;
@@ -139,11 +145,39 @@ static void putBE32(unsigned char *to, unsigned int value) {
     }
 }
 
+static uint64_t getBE(const unsigned char *from, int bytes) {
+    uint64_t value = 0;
+
+    while (bytes-- > 0) {
+        value = value << 8 | *from++;
+    }
+    return value;
+}
+
+// Where a sector of the drive is, or NULL if it's in the gap
+static unsigned char *diskAt(uint64_t sector) {
+    if (sector >= drive.gapStart + drive.gapLength) {
+        sector -= drive.gapLength;
+    } else if (sector >= drive.gapStart) {
+        return NULL;
+    }
+    return &drive.disk[sector * drive.sectorSize];
+}
+
+static uint64_t sectorOf(const unsigned char *where) {
+    const uint64_t sector = (where - drive.disk) / drive.sectorSize;
+    return sector >= drive.gapStart ? sector + drive.gapLength : sector;
+}
+
 static void execute(const unsigned char *command) {
-    const unsigned int sector = (command[2] << 24) | (command[3] << 16) | (command[4] << 8) | command[5];
-    const unsigned int length = ((command[7] << 8) | command[8]) * drive.sectorSize;
+    const bool         isLong  = command[0] >= 0x80;
+    const bool         isWrite = command[0] == 0x2A || command[0] == 0x8A;
+    const uint64_t     sector  = isLong ? getBE(&command[2], 8) : getBE(&command[2], 4);
+    const unsigned int length  = (isLong ? getBE(&command[10], 4) : getBE(&command[7], 2)) * drive.sectorSize;
+    bool               isInGap;
 
     drive.commands[command[0]]++;
+    drive.writes += isWrite;
     drive.status      = 0;
     drive.replyLength = 0;
     memset(drive.reply, 0, 64);
@@ -181,30 +215,54 @@ static void execute(const unsigned char *command) {
         return;
     }
 
+    if (isLong && drive.noLongCommands) {
+        fail(5, 0x20);
+        return;
+    }
+
     switch (command[0]) {
     case 0x00:
         break;
     case 0x25:
-        putBE32(&drive.reply[0], drive.lastSector);
+        putBE32(&drive.reply[0], drive.lastSector < 0xFFFFFFFF ? drive.lastSector : 0xFFFFFFFF);
         putBE32(&drive.reply[4], drive.sectorSize);
         drive.replyLength = 8;
         break;
+    case 0x9E:
+        CHECK((command[1] & 0x1F) == 0x10 && getBE(&command[10], 4) == drive.wanted && drive.wanted == 32);
+        CHECK(drive.lastSector >= 0xFFFFFFFF);
+        putBE32(&drive.reply[0], drive.lastSector >> 32);
+        putBE32(&drive.reply[4], drive.lastSector);
+        putBE32(&drive.reply[8], drive.sectorSize);
+        drive.replyLength = 32;
+        break;
+    case 0x88:
+    case 0x8A:
+        CHECK(sector + length / drive.sectorSize > 0x100000000ULL); // Not needed before
+        // Fall through
     case 0x28:
     case 0x2A:
         CHECK(length != 0 && length == drive.wanted && length <= sizeof(drive.reply));
-        CHECK(sector * drive.sectorSize + length <= sizeof(drive.disk));
+        CHECK(sector + length / drive.sectorSize - 1 <= drive.lastSector);
+        isInGap = drive.gapLength != 0 && sector < drive.gapStart + drive.gapLength && sector + length / drive.sectorSize > drive.gapStart;
+        CHECK(isInGap || diskAt(sector) + length <= drive.disk + sizeof(drive.disk));
+        drive.gapUses += isInGap;
         if (length > drive.longest) {
             drive.longest = length;
         }
         if (drive.badSector >= sector && drive.badSector < sector + length / drive.sectorSize) {
             fail(3, 0x11);
-        } else if (command[0] == 0x2A) {
-            drive.writeSector = sector;
+        } else if (isWrite) {
+            drive.writeTo = isInGap ? NULL : diskAt(sector);
             if (drive.writeProtected) {
                 fail(7, 0x27);
             }
         } else {
-            memcpy(drive.reply, &drive.disk[sector * drive.sectorSize], length);
+            if (isInGap) {
+                memset(drive.reply, 0, length);
+            } else {
+                memcpy(drive.reply, diskAt(sector), length);
+            }
             drive.replyLength = length;
         }
         break;
@@ -229,7 +287,7 @@ static int transferCommand(const unsigned char *command, int length) {
 
     memcpy(&signature, command, 4);
     CHECK(length == 31 && signature == 0x43425355);
-    CHECK(command[13] == 0 && command[14] >= 6 && command[14] <= 16);
+    CHECK(command[13] == 0 && command[14] >= 6 && command[14] <= 16 && (command[15] < 0x80 || command[14] == 16));
     if (hasFault(FAULT_COMMAND_STALL)) {
         drive.phase = PHASE_BROKEN;
         return stall(false);
@@ -309,7 +367,9 @@ int usb_bulk_msg(struct usb_device *dev, unsigned int pipe, void *buffer, int le
             memcpy(buffer, drive.reply, *actual);
         } else {
             *actual = length;
-            memcpy(&drive.disk[drive.writeSector * drive.sectorSize], buffer, length);
+            if (drive.writeTo != NULL) {
+                memcpy(drive.writeTo, buffer, length);
+            }
         }
         return 0;
     case PHASE_STATUS:
@@ -354,7 +414,7 @@ static void newDrive(unsigned char subClass) {
     memset(&drive, 0, sizeof(drive));
     drive.sectorSize = 512;
     drive.lastSector = SECTOR_COUNT - 1;
-    drive.badSector  = 0xFFFFFFFF;
+    drive.badSector  = NO_SECTOR;
     for (int i = 0; i < sizeof(expected); i++) {
         drive.disk[i] = i ^ (i >> 8) ^ (i >> 16);
     }
@@ -432,6 +492,58 @@ static void testUse(void) {
     CHECK(!UsbStorageIsAttached(0) && UsbStorageRead(0, 0, 1, data) == -ENODEV);
 }
 
+static void testBigDrives(void) {
+    static const unsigned int sizes[] = {512, 4096};
+    USB_STORAGE_INFO          info;
+
+    startTest("USB storage: more than 32 bits of sectors");
+    for (int i = 0; i < 2; i++) {
+        const unsigned int size  = sizes[i];
+        const uint64_t     limit = 0x100000000ULL, first = limit - 40; // Of the ones after the gap
+        unsigned int       count;
+
+        newDrive(6);
+        drive.sectorSize = size;
+        drive.gapStart   = 10;
+        drive.gapLength  = first - 10;
+        count            = sizeof(expected) / size - 10;
+        drive.lastSector = first + count - 1;
+        plug(0);
+        CHECK(UsbStorageOpen(0, &info) == 0 && info.sectorCount == first + count && info.sectorSize == size);
+
+        // Only what's past the limit needs the other commands.
+        CHECK(UsbStorageRead(0, first, 40, data) == 0 && memcmp(data, &expected[10 * size], 40 * size) == 0);
+        CHECK(drive.commands[0x28] != 0 && drive.commands[0x88] == 0);
+        CHECK(UsbStorageRead(0, limit - 1, 1, data) == 0 && drive.commands[0x88] == 0);
+        CHECK(UsbStorageRead(0, limit, 1, data) == 0 && drive.commands[0x88] == 1 && memcmp(data, &expected[50 * size], size) == 0);
+        CHECK(UsbStorageRead(0, limit - 1, 2, data) == 0 && drive.commands[0x88] == 2 && memcmp(data, &expected[49 * size], 2 * size) == 0);
+        CHECK(UsbStorageRead(0, first, count, data) == 0 && memcmp(data, &expected[10 * size], count * size) == 0);
+        CHECK(UsbStorageRead(0, 2, 5, data) == 0 && memcmp(data, &expected[2 * size], 5 * size) == 0);
+
+        memset(data, 0x55, sizeof(data));
+        memset(&expected[45 * size], 0x55, 20 * size);
+        CHECK(UsbStorageWrite(0, first + 35, 20, data) == 0);
+        memset(&expected[70 * size + 100], 0x55, 2 * size);
+        CHECK(UsbStorageWriteBytes(0, (first + 60) * size + 100, 2 * size, data) == 0);
+        CHECK(memcmp(drive.disk, expected, sizeof(expected)) == 0);
+        CHECK(UsbStorageReadBytes(0, limit * size - 3, 7, data) == 0 && memcmp(data, &expected[50 * size - 3], 7) == 0);
+
+        CHECK(UsbStorageRead(0, first + count, 1, data) == -EINVAL && UsbStorageRead(0, first + count - 1, 2, data) == -EINVAL);
+        CHECK(UsbStorageRead(0, NO_SECTOR, 1, data) == -EINVAL && UsbStorageRead(0, NO_SECTOR, 2, data) == -EINVAL);
+        CHECK(UsbStorageWriteBytes(0, info.sectorCount * size - 1, 2, data) == -EINVAL && UsbStorageReadBytes(0, NO_SECTOR, 2, data) == -EINVAL);
+        CHECK(memcmp(drive.disk, expected, sizeof(expected)) == 0 && drive.gapUses == 0);
+        unplug(0);
+    }
+
+    // Nothing that a memory unit may not know
+    newDrive(0x42);
+    drive.sectorSize = 4096;
+    drive.lastSector = 0xFFFFFFFF;
+    plug(0);
+    CHECK(UsbStorageOpen(0, &info) == -EOPNOTSUPP && drive.commands[0x9E] == 0);
+    unplug(0);
+}
+
 static void testRefusals(void) {
     USB_STORAGE_INFO info;
 
@@ -468,8 +580,14 @@ static void testRefusals(void) {
     drive.type       = 0;
     drive.sectorSize = 520;
     CHECK(UsbStorageOpen(0, &info) == -EOPNOTSUPP);
-    drive.sectorSize = 512;
-    drive.lastSector = 0xFFFFFFFF;
+    drive.sectorSize     = 512;
+    drive.lastSector     = 0xFFFFFFFF;
+    drive.noLongCommands = true;
+    CHECK(UsbStorageOpen(0, &info) == -EOPNOTSUPP && drive.commands[0x9E] == 1);
+    drive.noLongCommands = false;
+    drive.lastSector     = 1ULL << 48;
+    CHECK(UsbStorageOpen(0, &info) == -EOPNOTSUPP);
+    drive.lastSector = NO_SECTOR;
     CHECK(UsbStorageOpen(0, &info) == -EOPNOTSUPP);
     drive.lastSector = SECTOR_COUNT - 1;
     drive.noInquiry  = true;
@@ -633,7 +751,7 @@ static void testBrowser(void) {
         SELECT("usb0:|[XBlast]|[files]|usb.script", runScriptFromHDD(NULL));
         CHECK(lastScriptSize == SCRIPT_LINES * 11 && memcmp(lastScript, script, SCRIPT_LINES * 11 - 1) == 0);
         CHECK(contains(menusShown, "<Select drive>C:;E:;usb0:;<usb0:\\>[XBlast];<usb0:\\XBlast>[files];"));
-        CHECK(drive.commands[0x2A] == 0);
+        CHECK(drive.writes == 0);
 
         CHECK(UsbStorageOpen(0, &info) == 0);
         partition = FATXOpenUSBDrive(0, &info);
@@ -641,7 +759,7 @@ static void testBrowser(void) {
         SELECT("usb0:", dumpEEPROM(NULL));
         CHECK(contains(menusShown, "<Save to>E:;usb0:;"));
         if (i == 1) { // Its cluster size is a guess
-            CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\"") && drive.commands[0x2A] == 0);
+            CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\"") && drive.writes == 0);
         } else {
             FATXFILEINFO file;
 
@@ -703,6 +821,8 @@ typedef struct {
     unsigned int sectorsPerCluster;
     unsigned int partition; // Its first sector, 0 without a partition table
     unsigned int activeTable;
+    bool         hasGPT;
+    uint64_t     gap; // Sectors before the partition, on top of the others
 } FATLayout;
 
 static struct {
@@ -710,6 +830,7 @@ static struct {
     unsigned char   *start, *tables, *root, *clusters;
     unsigned int     clusterSize, clusterCount, tableSize;
     unsigned int     used; // Last cluster in use
+    unsigned int     size; // Of the volume, in bytes
 } fat;
 
 static void put16(unsigned char *where, unsigned int value) {
@@ -739,6 +860,11 @@ static void setTableEntry(unsigned int cluster, uint32_t value) {
         table[cluster * 3 / 2]     = value;
         table[cluster * 3 / 2 + 1] = (table[cluster * 3 / 2 + 1] & 0xF0) | (value >> 8 & 0x0F);
     }
+}
+
+static void put64(unsigned char *where, uint64_t value) {
+    put32(where, value);
+    put32(&where[4], value >> 32);
 }
 
 static unsigned char *fatCluster(unsigned int cluster) {
@@ -805,8 +931,83 @@ static void formatExFAT(unsigned int size) {
     }
 }
 
-static void formatFAT(const FATLayout *layout) {
-    const unsigned int size     = DISK_SIZE - layout->partition * layout->driveSectorSize;
+static uint32_t getChecksum(const unsigned char *from, unsigned int length) {
+    uint32_t sum = 0xFFFFFFFF;
+
+    while (length-- > 0) {
+        sum ^= *from++;
+        for (int i = 0; i < 8; i++) {
+            sum = sum >> 1 ^ (sum & 1 ? 0xEDB88320 : 0);
+        }
+    }
+    return ~sum;
+}
+
+#define GPT_TABLE_SIZE (128 * 128)
+
+static unsigned char *getGPT(bool isBackup) {
+    return diskAt(isBackup ? drive.lastSector : 1);
+}
+
+static unsigned char *getGPTEntry(bool isBackup, unsigned int index) {
+    return diskAt(isBackup ? drive.lastSector - GPT_TABLE_SIZE / drive.sectorSize : 2) + index * 128;
+}
+
+static void updateGPTChecksums(bool isBackup) {
+    unsigned char *header = getGPT(isBackup);
+
+    put32(&header[88], getChecksum(getGPTEntry(isBackup, 0), GPT_TABLE_SIZE));
+    put32(&header[16], 0);
+    put32(&header[16], getChecksum(header, 92));
+}
+
+static void setGPTEntry(unsigned int index, const char *type, uint64_t first, uint64_t last) {
+    for (int i = 0; i < 2; i++) {
+        unsigned char *entry = getGPTEntry(i, index);
+
+        memcpy(entry, type, 16);
+        memset(&entry[16], index + 1, 16);
+        put64(&entry[32], first);
+        put64(&entry[40], last);
+        updateGPTChecksums(i);
+    }
+}
+
+#define GPT_TYPE_EFI   "\x28\x73\x2A\xC1\x1F\xF8\xD2\x11\xBA\x4B\x00\xA0\xC9\x3E\xC9\x3B"
+#define GPT_TYPE_DATA  "\xA2\xA0\xD0\xEB\xE5\xB9\x33\x44\x87\xC0\x68\xB6\xB7\x26\x99\xC7"
+#define GPT_TYPE_LINUX "\xAF\x3D\xC6\x0F\x83\x84\x72\x47\x8E\x79\x3D\x69\xD8\x47\x7D\xE4"
+
+// An EFI system partition and one with something else come first.
+static void addGPT(void) {
+    const unsigned int first = fat.layout->partition;
+
+    memset(drive.disk, 0, 512);
+    drive.disk[446 + 4] = 0xEE;
+    put32(&drive.disk[446 + 8], 1);
+    put32(&drive.disk[446 + 12], drive.lastSector < 0xFFFFFFFF ? drive.lastSector : 0xFFFFFFFF);
+    put16(&drive.disk[510], 0xAA55);
+
+    for (int i = 0; i < 2; i++) {
+        unsigned char *header = getGPT(i);
+
+        memcpy(header, "EFI PART\0\0\1\0\x5C", 13);
+        put64(&header[24], i ? drive.lastSector : 1);
+        put64(&header[32], i ? 1 : drive.lastSector);
+        put32(&header[40], 2 + GPT_TABLE_SIZE / drive.sectorSize);
+        put64(&header[48], drive.lastSector - 1 - GPT_TABLE_SIZE / drive.sectorSize);
+        put64(&header[72], sectorOf(getGPTEntry(i, 0)));
+        put32(&header[80], 128);
+        put32(&header[84], 128);
+    }
+    memcpy(&drive.disk[(first - 1) * drive.sectorSize], fat.start, 512);
+    setGPTEntry(0, GPT_TYPE_EFI, first - 1, first - 1);
+    setGPTEntry(1, GPT_TYPE_LINUX, first - 2, first - 2);
+    setGPTEntry(5, GPT_TYPE_DATA, sectorOf(fat.start), sectorOf(fat.start) + fat.size / drive.sectorSize - 1);
+}
+
+static void formatVolume(const FATLayout *layout) {
+    const unsigned int backup   = layout->hasGPT ? GPT_TABLE_SIZE + layout->driveSectorSize : 0;
+    const unsigned int size     = DISK_SIZE - layout->partition * layout->driveSectorSize - backup;
     const unsigned int sectors  = size / layout->sectorSize;
     const unsigned int rootSize = layout->bits == 32 ? 0 : 512 * 32;
     const unsigned int reserved = 3;
@@ -814,7 +1015,9 @@ static void formatFAT(const FATLayout *layout) {
 
     newDrive(6);
     drive.sectorSize = layout->driveSectorSize;
-    drive.lastSector = DISK_SIZE / drive.sectorSize - 1;
+    drive.lastSector = DISK_SIZE / drive.sectorSize - 1 + layout->gap;
+    drive.gapStart   = layout->partition;
+    drive.gapLength  = layout->gap;
     memset(drive.disk, 0, sizeof(drive.disk));
     if (layout->partition != 0) {
         memset(drive.disk, 0x90, 446);
@@ -829,6 +1032,7 @@ static void formatFAT(const FATLayout *layout) {
     fat.start       = boot;
     fat.clusterSize = layout->sectorSize * layout->sectorsPerCluster;
     fat.used        = 1;
+    fat.size        = size;
     if (layout->bits == EXFAT) {
         formatExFAT(size);
         return;
@@ -853,6 +1057,13 @@ static void formatFAT(const FATLayout *layout) {
         put16(&boot[40], layout->activeTable ? 0x80 | layout->activeTable : 0);
     }
     put16(&boot[510], 0xAA55);
+}
+
+static void formatFAT(const FATLayout *layout) {
+    formatVolume(layout);
+    if (layout->hasGPT) {
+        addGPT();
+    }
 }
 
 static unsigned int addFATEntry(unsigned char *folder, unsigned int index, const char *shortName, unsigned char attributes, unsigned int cluster, uint32_t size) {
@@ -1039,19 +1250,27 @@ static const DirEntry *findEntry(const DirEntry *entries, int count, const char 
 }
 
 static const FATLayout fatLayouts[] = {
-    {   12,  512,  512, 2,  0, 0},
-    {   12,  512,  512, 8, 63, 0},
-    {   16,  512,  512, 1,  0, 0},
-    {   16,  512,  512, 1, 63, 0},
-    {   32,  512,  512, 1,  0, 0},
-    {   32,  512,  512, 4, 64, 1},
-    {   32, 4096, 4096, 1,  8, 0},
-    {   12, 4096,  512, 4,  0, 0}, // Copied from another drive
-    {   32,  512, 4096, 2, 63, 0},
-    {EXFAT,  512,  512, 1,  0, 0},
-    {EXFAT,  512,  512, 8, 63, 0},
-    {EXFAT, 4096, 4096, 2,  8, 0},
-    {EXFAT, 4096,  512, 4,  0, 0},
+    {   12,  512,  512, 2,  0, 0, false,                     0},
+    {   12,  512,  512, 8, 63, 0, false,                     0},
+    {   16,  512,  512, 1,  0, 0, false,                     0},
+    {   16,  512,  512, 1, 63, 0, false,                     0},
+    {   32,  512,  512, 1,  0, 0, false,                     0},
+    {   32,  512,  512, 4, 64, 1, false,                     0},
+    {   32, 4096, 4096, 1,  8, 0, false,                     0},
+    {   12, 4096,  512, 4,  0, 0, false,                     0}, // Copied from another drive
+    {   32,  512, 4096, 2, 63, 0, false,                     0},
+    {EXFAT,  512,  512, 1,  0, 0, false,                     0},
+    {EXFAT,  512,  512, 8, 63, 0, false,                     0},
+    {EXFAT, 4096, 4096, 2,  8, 0, false,                     0},
+    {EXFAT, 4096,  512, 4,  0, 0, false,                     0},
+    {   32,  512,  512, 2, 64, 0,  true,                     0},
+    {   12, 4096, 4096, 1,  8, 0,  true,                     0},
+    {EXFAT,  512,  512, 4, 64, 0,  true,                     0},
+    {EXFAT, 4096, 4096, 1,  8, 0,  true,                     0},
+    {   32,  512,  512, 2, 64, 0,  true, 0x100000000ULL - 2000}, // 2 TB is in the middle of the volume
+    {EXFAT,  512,  512, 4, 64, 0,  true, 0x100000000ULL - 3000},
+    {   16,  512,  512, 1, 64, 0,  true,           0x17FFFFFFF},
+    {EXFAT, 4096, 4096, 1,  8, 0,  true,        0x123456789ULL},
 };
 
 static void testFAT(void) {
@@ -1131,7 +1350,9 @@ static void testFAT(void) {
         CHECK(FATReadFile(&volume, &other, data) == false && FATReadDir(&volume, &other, entries, 400) == -1);
         other.start = fat.clusterCount + 1; // The last one
         CHECK(FATReadFile(&volume, &other, data));
-        CHECK(drive.commands[0x2A] == 0);
+        CHECK(drive.writes == 0);
+
+        CHECK(drive.gapUses == 0);
 
         // Another drive in the same place
         unplug(0);
@@ -1141,7 +1362,7 @@ static void testFAT(void) {
     }
 }
 
-static unsigned char snapshot[DISK_SIZE];
+static unsigned char snapshot[DISK_SIZE], original[DISK_SIZE];
 
 static unsigned int  countUsedClusters(void) {
     const unsigned char *table = &fat.tables[fat.layout->activeTable * fat.tableSize];
@@ -1206,6 +1427,8 @@ static void testWriting(void) {
         fillFAT();
         plug(0);
 
+        memcpy(original, drive.disk, sizeof(original));
+
         // exFAT folders don't grow
         count = fatLayouts[i].bits == EXFAT && fat.clusterSize / 32 / 3 < 40 ? fat.clusterSize / 32 / 3 : 40;
         for (int j = 1; j <= count; j++) {
@@ -1265,6 +1488,11 @@ static void testWriting(void) {
         }
         CHECK((fat.clusterCount - countUsedClusters()) * fat.clusterSize < 300000 + count + fat.clusterSize);
         CHECK(isOldFileFine(&volume) && areTablesFine() && findDump(&volume, "eeprom_1.bin", &file));
+
+        // Nothing else on the drive changed
+        CHECK(drive.gapUses == 0);
+        used = fat.start - drive.disk;
+        CHECK(memcmp(drive.disk, original, used) == 0 && memcmp(&fat.start[fat.size], &original[used + fat.size], DISK_SIZE - used - fat.size) == 0);
         unplug(0);
     }
 
@@ -1309,9 +1537,8 @@ static void testWriting(void) {
 
 // Unplugged at each step. Nothing that was there gets lost, and there's no backup with something else in it.
 static void testUnpluggedWhileWriting(void) {
-    static const int     layouts[] = {1, 2, 5, 10, 11};
-    static FATVolume     volume;
-    static unsigned char original[DISK_SIZE];
+    static const int layouts[] = {1, 2, 5, 10, 11, 13, 16, 17, 20};
+    static FATVolume volume;
 
     startTest("USB backups: unplugged while writing");
     resetXbox(SYSCON_ID_V1, false);
@@ -1343,7 +1570,7 @@ static void testUnpluggedWhileWriting(void) {
             CHECK(openFAT(&volume) && isOldFileFine(&volume));
             isFound = findDump(&volume, "eeprom_1.bin", &file);
             CHECK(isFound == false || (file.size == 20000 && FATReadFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0));
-            CHECK(contains(screen, "Success.") == false || isFound);
+            CHECK(drive.gapUses == 0 && (contains(screen, "Success.") == false || isFound));
             found += isFound;
 
             // It works the second time
@@ -1357,6 +1584,109 @@ static void testUnpluggedWhileWriting(void) {
             }
         }
         CHECK(steps > 50 && steps < 2000 && found < steps / 2);
+    }
+}
+
+static void testGPT(void) {
+    static const int layouts[] = {13, 14, 15, 16, 17, 18, 19, 20};
+    static FATVolume volume;
+    USB_STORAGE_INFO info;
+    DirEntry         file;
+    unsigned int     seed = 1;
+
+    startTest("File browser: GPT partition tables");
+    resetXbox(SYSCON_ID_V1, false);
+    for (int i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
+        formatFAT(&fatLayouts[layouts[i]]);
+        fillFAT();
+        memcpy(original, drive.disk, sizeof(original));
+        plug(0);
+        CHECK(openFAT(&volume) && volume.address == sectorOf(fat.start) * drive.sectorSize && isOldFileFine(&volume) && volume.isReadOnly == false);
+
+        // The backup is used if there's anything wrong with the main one.
+        getGPT(false)[40] ^= 1;
+        CHECK(openFAT(&volume) && isOldFileFine(&volume));
+        memcpy(drive.disk, original, sizeof(original));
+        getGPTEntry(false, 5)[32] ^= 1;
+        CHECK(openFAT(&volume) && isOldFileFine(&volume));
+        memset(getGPT(false), 0, drive.sectorSize);
+        CHECK(openFAT(&volume) && isOldFileFine(&volume));
+        getGPTEntry(true, 5)[32] ^= 1;
+        CHECK(openFAT(&volume) == false);
+
+        // Without the main one, but it's on the drive
+        memcpy(drive.disk, original, sizeof(original));
+        drive.badSector = 1;
+        CHECK(openFAT(&volume) && isOldFileFine(&volume));
+        drive.badSector     = NO_SECTOR;
+
+        // Left behind by an older partitioning
+        drive.disk[446 + 4] = 0x07;
+        CHECK(openFAT(&volume) == false);
+        drive.disk[446 + 4] = 0;
+        CHECK(openFAT(&volume) == false);
+
+        // Both kinds of table
+        memcpy(drive.disk, original, sizeof(original));
+        drive.disk[446 + 16 + 4] = 0x0C;
+        put32(&drive.disk[446 + 16 + 8], sectorOf(fat.start));
+        memset(getGPT(false), 0, drive.sectorSize);
+        memset(getGPT(true), 0, drive.sectorSize);
+        if (sectorOf(fat.start) < 0x100000000ULL) {
+            CHECK(openFAT(&volume) && isOldFileFine(&volume));
+        }
+
+        // Marked as read-only
+        memcpy(drive.disk, original, sizeof(original));
+        getGPTEntry(false, 5)[48 + 7] = 0x10;
+        updateGPTChecksums(false);
+        CHECK(openFAT(&volume) && isOldFileFine(&volume) && volume.isReadOnly);
+        SELECT("usb0:", dumpEEPROM(NULL));
+        CHECK(contains(screen, "write protected?") && drive.writes == 0);
+
+        // Only an EFI system partition
+        memcpy(drive.disk, original, sizeof(original));
+        setGPTEntry(5, GPT_TYPE_EFI, sectorOf(fat.start), sectorOf(fat.start));
+        SELECT("usb0:", runScriptFromHDD(NULL));
+        CHECK(contains(screen, "No readable FAT, exFAT or FATX"));
+
+        // Past the end of the drive, also once it's in bytes
+        memcpy(drive.disk, original, sizeof(original));
+        setGPTEntry(5, GPT_TYPE_DATA, drive.lastSector + 1, drive.lastSector + 2);
+        CHECK(openFAT(&volume) == false);
+        setGPTEntry(5, GPT_TYPE_DATA, sectorOf(fat.start), sectorOf(fat.start));
+        for (int j = 0; j < 2; j++) {
+            getGPTEntry(j, 5)[32 + 7] = 0x80;
+            updateGPTChecksums(j);
+        }
+        CHECK(openFAT(&volume) == false);
+
+        CHECK(drive.gapUses == 0);
+
+        // Good checksums don't mean good values.
+        for (int j = 0; j < 2000; j++) {
+            unsigned char *header = getGPT(j & 1);
+
+            memcpy(drive.disk, original, fat.start - drive.disk);
+            memcpy(&fat.start[fat.size], &original[&fat.start[fat.size] - drive.disk], drive.disk + DISK_SIZE - &fat.start[fat.size]);
+            if (j & 1) {
+                getGPT(false)[0] = 0;
+            }
+            for (int k = 0; k < 3; k++) {
+                seed = seed * 1103515245 + 12345;
+                if (k == 0) {
+                    header[8 + (seed >> 16) % 80] = seed >> 24;
+                } else {
+                    getGPTEntry(j & 1, 0)[(seed >> 16) % (128 * 6)] = seed >> 24;
+                }
+            }
+            updateGPTChecksums(j & 1);
+            CHECK(UsbStorageOpen(0, &info) == 0);
+            if (FATOpenUSBDrive(0, &info, &volume)) {
+                FATFind(&volume, &volume.root, "nothing", &file);
+            }
+        }
+        unplug(0);
     }
 }
 
@@ -1386,7 +1716,7 @@ static void testDamagedFAT(void) {
     drive.badSector     = (fat.tables - drive.disk) / 512;
     volume.table.offset = 0xFFFFFFFF;
     CHECK(FATReadDir(&volume, &loop, entries, 10) == -1);
-    drive.badSector = 0xFFFFFFFF;
+    drive.badSector = NO_SECTOR;
 
     // Other file systems have an empty or an invalid boot sector
     SELECT("usb0:", runScriptFromHDD(NULL));
@@ -1432,6 +1762,7 @@ static void testDamagedFAT(void) {
 void testUsbStorage(void) {
     UsbStorageInit();
     testUse();
+    testBigDrives();
     testRefusals();
     testFaults();
     testMemoryUnit();
@@ -1440,6 +1771,7 @@ void testUsbStorage(void) {
     testFAT();
     testWriting();
     testUnpluggedWhileWriting();
+    testGPT();
     testDamagedFAT();
     UsbStorageRemove();
     CHECK(!isLocked);

@@ -354,7 +354,7 @@ FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partition
 
 // Memory units don't have a partition table, FATX starts with the first sector.
 FATXPartition *FATXOpenUSBDrive(const unsigned int usbDrive, const USB_STORAGE_INFO *info) {
-    return openPartition(FATX_FIRST_USB_DRIVE + usbDrive, 0, (uint64_t)info->sectorCount * info->sectorSize, info->sectorSize);
+    return openPartition(FATX_FIRST_USB_DRIVE + usbDrive, 0, info->sectorCount * info->sectorSize, info->sectorSize);
 }
 
 // Does the root folder start with something that looks like a file or a folder?

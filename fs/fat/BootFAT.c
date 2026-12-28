@@ -9,6 +9,7 @@
 
 #include "BootFAT.h"
 #include "FATInternal.h"
+#include "crc32.h"
 #include "stdlib.h"
 #include "string.h"
 
@@ -30,6 +31,11 @@
 #define MBR_SIGNATURE        0xAA55
 #define MBR_TABLE_OFFSET     446
 #define MBR_PARTITION_COUNT  4
+#define MBR_TYPE_GPT         0xEE // Covers the whole drive, the real partitions are in the GPT
+
+#define GPT_ENTRY_SIZE     128   // At least
+#define GPT_MAX_TABLE_SIZE 65536 // Four times the usual one
+#define GPT_READ_ONLY      (1ULL << 60)
 
 typedef struct {
     unsigned char jump[3];
@@ -81,6 +87,32 @@ typedef struct {
     uint32_t      firstSector;
     uint32_t      sectorCount;
 } __attribute__((packed)) MBRPartition;
+
+typedef struct {
+    char     signature[8];
+    uint32_t revision;
+    uint32_t headerSize;
+    uint32_t headerChecksum; // Of the header, with 0 in this field
+    uint32_t reserved;
+    uint64_t sector; // Where this header is
+    uint64_t otherSector;
+    uint64_t firstUsableSector;
+    uint64_t lastUsableSector;
+    uint8_t  id[16];
+    uint64_t tableSector;
+    uint32_t entryCount;
+    uint32_t entrySize;
+    uint32_t tableChecksum;
+} __attribute__((packed)) GPTHeader;
+
+typedef struct {
+    uint8_t  type[16]; // All 0 if it isn't used
+    uint8_t  id[16];
+    uint64_t firstSector;
+    uint64_t lastSector;
+    uint64_t attributes;
+    uint16_t name[36];
+} __attribute__((packed)) GPTPartition;
 
 // Opening a volume
 
@@ -197,9 +229,80 @@ static bool openVolume(const unsigned int usbDrive, const uint64_t address, cons
     return true;
 }
 
+static bool openPartition(const unsigned int usbDrive, const USB_STORAGE_INFO *info, const uint64_t firstSector, FATVolume *volume) {
+    const uint64_t address = firstSector * info->sectorSize;
+    unsigned char  boot[sizeof(ExFATBootSector)];
+
+    return firstSector != 0 && firstSector < info->sectorCount && UsbStorageReadBytes(usbDrive, address, sizeof(boot), boot) == 0 &&
+           openVolume(usbDrive, address, boot, volume);
+}
+
+// Returns the partitions, or NULL if anything is wrong with them. They have to be freed.
+static unsigned char *readGPT(const unsigned int usbDrive, const USB_STORAGE_INFO *info, const uint64_t sector, GPTHeader *header) {
+    unsigned char  buffer[512];
+    unsigned char *table;
+    uint32_t       checksum, tableSize;
+
+    if (UsbStorageReadBytes(usbDrive, sector * info->sectorSize, sizeof(buffer), buffer) != 0) {
+        return NULL;
+    }
+    memcpy(header, buffer, sizeof(*header));
+    if (memcmp(header->signature, "EFI PART", sizeof(header->signature)) != 0 || header->sector != sector ||
+        header->headerSize < sizeof(*header) || header->headerSize > sizeof(buffer)) {
+        return NULL;
+    }
+    checksum                              = header->headerChecksum;
+    ((GPTHeader *)buffer)->headerChecksum = 0;
+    if (~crc32buf(buffer, header->headerSize) != checksum) {
+        return NULL;
+    }
+
+    if (header->entrySize < GPT_ENTRY_SIZE || header->entrySize > GPT_MAX_TABLE_SIZE || header->entryCount == 0 ||
+        header->entryCount > GPT_MAX_TABLE_SIZE / header->entrySize || header->tableSector >= info->sectorCount) {
+        return NULL;
+    }
+    tableSize = header->entryCount * header->entrySize;
+    table     = malloc(tableSize);
+    if (table != NULL && (UsbStorageReadBytes(usbDrive, header->tableSector * info->sectorSize, tableSize, table) != 0 ||
+                          ~crc32buf(table, tableSize) != header->tableChecksum)) {
+        free(table);
+        table = NULL;
+    }
+    return table;
+}
+
+static bool openGPTVolume(const unsigned int usbDrive, const USB_STORAGE_INFO *info, FATVolume *volume) {
+    static const uint8_t unused[16]    = {0};
+    // Has a FAT volume with boot loaders. It's often the first partition, but nobody keeps files in there.
+    static const uint8_t efiSystem[16] = {0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B};
+    GPTHeader            header;
+    unsigned char       *table  = readGPT(usbDrive, info, 1, &header);
+    bool                 isOpen = false;
+
+    if (table == NULL) {
+        table = readGPT(usbDrive, info, info->sectorCount - 1, &header); // The backup
+    }
+    if (table == NULL) {
+        return false;
+    }
+
+    for (uint32_t i = 0; i < header.entryCount && isOpen == false; i++) {
+        const GPTPartition *partition = (const GPTPartition *)&table[i * header.entrySize];
+
+        if (memcmp(partition->type, unused, sizeof(unused)) != 0 && memcmp(partition->type, efiSystem, sizeof(efiSystem)) != 0 &&
+            openPartition(usbDrive, info, partition->firstSector, volume)) {
+            volume->isReadOnly = volume->isReadOnly || (partition->attributes & GPT_READ_ONLY) != 0;
+            isOpen             = true;
+        }
+    }
+    free(table);
+    return isOpen;
+}
+
 // The first volume of the drive that can be used. It takes the whole drive, or it's in the partition table.
 bool FATOpenUSBDrive(const unsigned int usbDrive, const USB_STORAGE_INFO *info, FATVolume *volume) {
-    unsigned char sector[512], boot[sizeof(ExFATBootSector)];
+    unsigned char sector[512];
+    bool          hasGPT = false;
 
     if (UsbStorageReadBytes(usbDrive, 0, sizeof(sector), sector) != 0) {
         return false;
@@ -213,15 +316,15 @@ bool FATOpenUSBDrive(const unsigned int usbDrive, const USB_STORAGE_INFO *info, 
 
     for (int i = 0; i < MBR_PARTITION_COUNT; i++) {
         const MBRPartition *partition = &((const MBRPartition *)&sector[MBR_TABLE_OFFSET])[i];
-        const uint64_t      address   = (uint64_t)partition->firstSector * info->sectorSize;
 
-        // What's in the partition says more than its type.
-        if (partition->type != 0 && partition->firstSector != 0 && UsbStorageReadBytes(usbDrive, address, sizeof(boot), boot) == 0 &&
-            openVolume(usbDrive, address, boot, volume)) {
+        // Other than that, what's in the partition says more than its type.
+        if (partition->type == MBR_TYPE_GPT) {
+            hasGPT = true;
+        } else if (partition->type != 0 && openPartition(usbDrive, info, partition->firstSector, volume)) {
             return true;
         }
     }
-    return false;
+    return hasGPT && openGPTVolume(usbDrive, info, volume);
 }
 
 // Tables and clusters

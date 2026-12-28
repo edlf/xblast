@@ -66,6 +66,7 @@ struct timer_list {
 struct work_struct {
     void (*func)(void *);
 };
+
 struct device {
     char name[128];
     struct bus_type *bus;
@@ -77,6 +78,7 @@ struct device {
     void    (*release)(struct device * dev);
     int refcount;
 };
+
 struct semaphore{int a;};
 
 struct device_driver{
@@ -610,5 +612,3 @@ void init_wrapper(void);
 void do_all_timers(void);
 
 #define __KERNEL_DS   0x18
-
-
