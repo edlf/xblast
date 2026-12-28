@@ -65,6 +65,7 @@ typedef enum {
     IDE_CMD_SMART                 = 0xB0,
     IDE_CMD_WRITE_MULTIPLE        = 0xC5,
     IDE_CMD_SET_MULTIPLE_MODE     = 0xC6,
+    IDE_CMD_STANDBY_IMMEDIATE     = 0xE0,
     IDE_CMD_CACHE_FLUSH           = 0xE7,
     IDE_CMD_CACHE_FLUSH_EXT       = 0xEA,
 
@@ -93,6 +94,7 @@ int  BootIdeReadSector(const int nDriveIndex, void *pbBuffer, const uint64_t blo
 int  BootIdeWriteSector(const int nDriveIndex, const void *pbBuffer, const uint64_t block, uint8_t retry);
 int  BootIdeWriteMultiple(const int nDriveIndex, const void *pbBuffer, const uint64_t startLBA, uint16_t len, uint8_t retry);
 int  BootIdeFlushCache(const int nDriveIndex);
+void BootIdeStandby(void);
 
 bool driveToggleSMARTFeature(const int nDriveIndex, uint16_t smart_cmd);
 int  driveSMARTRETURNSTATUS(const int nDriveIndex);

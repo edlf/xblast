@@ -16,6 +16,7 @@ Not released yet
 -HDD info shows the cable, the sector size and if the drive is IDE or SATA
 -Hold only Start to confirm flashing
 -Don't erase the other banks of a flash chip that can only be erased completely
+-The hard drive is stopped before the power is turned off, also for a reboot that isn't fast
 -Lock drives only after the new HDD key is in the EEPROM
 -Fixed several FATX bugs
 -Fixed DHCP crash
