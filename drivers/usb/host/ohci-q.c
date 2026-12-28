@@ -7,6 +7,7 @@
  * This file is licenced under the GPL.
  */
 
+
 static void urb_free_priv(urb_priv_t *urb_priv) {
     int last = urb_priv->length - 1;
 
@@ -82,10 +83,10 @@ static int balance(int interval, int load) {
  * tree in the appropriate place.
  */
 static void periodic_link(struct ed *ed) {
-    for (unsigned i = ed->branch; i < NUM_INTS; i += ed->interval) {
-        struct ed   **prev   = &ohci.periodic[i];
-        unsigned int *prev_p = &ohci.hcca->int_table[i];
-        struct ed    *here   = *prev;
+    for (uint32_t i = ed->branch; i < NUM_INTS; i += ed->interval) {
+        struct ed **prev   = &ohci.periodic[i];
+        uint32_t   *prev_p = &ohci.hcca->int_table[i];
+        struct ed  *here   = *prev;
 
         /* sorting each branch by period (slow before fast)
          * lets us share the faster parts of the tree.
@@ -193,9 +194,9 @@ static int ed_schedule(struct ed *ed) {
 /* scan the periodic table to find and unlink this ED */
 static void periodic_unlink(struct ed *ed) {
     for (int i = ed->branch; i < NUM_INTS; i += ed->interval) {
-        struct ed    *temp;
-        struct ed   **prev   = &ohci.periodic[i];
-        unsigned int *prev_p = &ohci.hcca->int_table[i];
+        struct ed  *temp;
+        struct ed **prev   = &ohci.periodic[i];
+        uint32_t   *prev_p = &ohci.hcca->int_table[i];
 
         while (*prev && (temp = *prev) != ed) {
             prev_p = &temp->hwNextED;
@@ -300,12 +301,12 @@ static void ed_deschedule(struct ed *ed) {
  */
 static struct ed *ed_get(
     struct usb_device *udev,
-    unsigned int       pipe,
+    uint32_t           pipe,
     int                interval) {
     int        is_out = !usb_pipein(pipe);
     int        type   = usb_pipetype(pipe);
     struct ed *ed;
-    unsigned   ep;
+    uint32_t   ep;
 
     ep = usb_pipeendpoint(pipe) << 1;
     if (type != PIPE_CONTROL && is_out) {
@@ -341,7 +342,7 @@ static struct ed *ed_get(
      * enumeration (after set_address, or if ep0 maxpacket >8).
      */
     if (ed->state == ED_IDLE) {
-        unsigned int info;
+        uint32_t info;
 
         info = usb_pipedevice(pipe);
         info |= (ep >> 1) << 7;
@@ -407,7 +408,7 @@ static void start_urb_unlink(struct ed *ed) {
 /* enqueue next TD for this URB (OHCI spec 5.2.8.2) */
 
 static void
-td_fill(unsigned int info,
+td_fill(uint32_t info,
         uint32_t data, int len,
         struct urb *urb, int index) {
     struct td       *td, *td_pt;
@@ -474,7 +475,7 @@ static void td_submit_urb(
     uint32_t         data;
     int              data_len = urb->transfer_buffer_length;
     int              cnt      = 0;
-    unsigned int     info     = 0;
+    uint32_t         info     = 0;
     int              is_out   = usb_pipeout(urb->pipe);
 
     /* OHCI handles the bulk/interrupt data toggles itself.  We just
@@ -557,8 +558,8 @@ static void td_submit_urb(
 /* calculate transfer length/status and update the urb
  */
 static void td_done(struct urb *urb, struct td *td) {
-    unsigned int tdINFO = td->hwINFO;
-    int          cc     = 0;
+    uint32_t tdINFO = td->hwINFO;
+    int      cc     = 0;
 
     list_del(&td->td_list);
 
@@ -566,10 +567,10 @@ static void td_done(struct urb *urb, struct td *td) {
      * except that "setup" bytes aren't counted and "short" transfers
      * might not be reported as errors.
      */
-    int          type = usb_pipetype(urb->pipe);
-    unsigned int tdBE = td->hwBE;
+    int      type = usb_pipetype(urb->pipe);
+    uint32_t tdBE = td->hwBE;
 
-    cc                = TD_CC_GET(tdINFO);
+    cc            = TD_CC_GET(tdINFO);
 
     /* control endpoints only have soft stalls */
     if (type != PIPE_CONTROL && cc == TD_CC_STALL) {
@@ -603,7 +604,7 @@ ed_halted(struct td *td, int cc, struct td *rev) {
     struct urb       *urb    = td->urb;
     struct ed        *ed     = td->ed;
     struct list_head *tmp    = td->td_list.next;
-    unsigned int      toggle = ed->hwHeadP & ED_C;
+    uint32_t          toggle = ed->hwHeadP & ED_C;
 
     /* clear ed halt; this is the td that caused it, but keep it inactive
      * until its urb->complete() has a chance to clean up.
@@ -617,8 +618,8 @@ ed_halted(struct td *td, int cc, struct td *rev) {
      * also patch the ed so it looks as if those tds completed normally.
      */
     while (tmp != &ed->td_list) {
-        struct td   *next;
-        unsigned int info;
+        struct td *next;
+        uint32_t   info;
 
         next = list_entry(tmp, struct td, td_list);
         tmp  = next->td_list.next;
@@ -665,9 +666,9 @@ ed_halted(struct td *td, int cc, struct td *rev) {
  * we unreverse the hc-reversed done-list
  */
 static struct td *dl_reverse_done_list(void) {
-    unsigned int td_dma;
-    struct td   *td_rev  = NULL;
-    struct td   *td      = NULL;
+    uint32_t   td_dma;
+    struct td *td_rev    = NULL;
+    struct td *td        = NULL;
 
     td_dma               = ohci.hcca->done_head;
     ohci.hcca->done_head = 0;
@@ -717,7 +718,7 @@ rescan_all:
     for (last = &ohci.ed_rm_list, ed = *last; ed != NULL; ed = *last) {
         struct list_head *entry, *tmp;
         int               completed, modified;
-        unsigned int     *prev;
+        uint32_t         *prev;
 
         /* only take off EDs that the HC isn't using, accounting for
          * frame counter wraps.
@@ -743,10 +744,10 @@ rescan_all:
         completed = 0;
         prev      = &ed->hwHeadP;
         list_for_each_safe(entry, tmp, &ed->td_list) {
-            struct td   *td;
-            struct urb  *urb;
-            urb_priv_t  *urb_priv;
-            unsigned int savebits;
+            struct td  *td;
+            struct urb *urb;
+            urb_priv_t *urb_priv;
+            uint32_t    savebits;
 
             td       = list_entry(entry, struct td, td_list);
             urb      = td->urb;
@@ -798,7 +799,7 @@ rescan_all:
 
     /* maybe reenable control and bulk lists */
     if (!ohci.disabled && !ohci.ed_rm_list) {
-        unsigned int command = 0, control = 0;
+        uint32_t command = 0, control = 0;
 
         if (ohci.ed_controltail) {
             command |= OHCI_CLF;

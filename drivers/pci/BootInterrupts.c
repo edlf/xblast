@@ -21,10 +21,10 @@
 
 static volatile int nCountInterruptsSmc;
 typedef struct { // inside an 8-byte protected mode interrupt vector
-    unsigned short m_wHandlerHighAddressLow16;
-    unsigned short m_wSelector;
-    unsigned short m_wType;
-    unsigned short m_wHandlerLinearAddressHigh16;
+    uint16_t m_wHandlerHighAddressLow16;
+    uint16_t m_wSelector;
+    uint16_t m_wType;
+    uint16_t m_wHandlerLinearAddressHigh16;
 } ts_pm_interrupt;
 
 volatile TRAY_STATE traystate;
@@ -73,51 +73,51 @@ extern void         IntHandlerException10(void);
 
 typedef struct
 {
-    unsigned char m_bInterruptCpu;
-    unsigned int  m_dwpVector;
+    uint8_t  m_bInterruptCpu;
+    uint32_t m_dwpVector;
 } ISR_PREP;
 
 static const ISR_PREP isrprep[] =
     {
-        {0x00,  (unsigned int)IntHandlerException0},
-        {0x01,  (unsigned int)IntHandlerException1},
-        {0x02,  (unsigned int)IntHandlerException2},
-        {0x03,  (unsigned int)IntHandlerException3},
-        {0x04,  (unsigned int)IntHandlerException4},
-        {0x05,  (unsigned int)IntHandlerException5},
-        {0x06,  (unsigned int)IntHandlerException6},
-        {0x07,  (unsigned int)IntHandlerException7},
-        {0x08,  (unsigned int)IntHandlerException8},
-        {0x09,  (unsigned int)IntHandlerException9},
-        {0x0a,  (unsigned int)IntHandlerExceptionA},
-        {0x0b,  (unsigned int)IntHandlerExceptionB},
-        {0x0c,  (unsigned int)IntHandlerExceptionC},
-        {0x0d,  (unsigned int)IntHandlerExceptionD},
-        {0x0e,  (unsigned int)IntHandlerExceptionE},
-        {0x0f,  (unsigned int)IntHandlerExceptionF},
-        {0x10, (unsigned int)IntHandlerException10},
+        {0x00,  (uint32_t)IntHandlerException0},
+        {0x01,  (uint32_t)IntHandlerException1},
+        {0x02,  (uint32_t)IntHandlerException2},
+        {0x03,  (uint32_t)IntHandlerException3},
+        {0x04,  (uint32_t)IntHandlerException4},
+        {0x05,  (uint32_t)IntHandlerException5},
+        {0x06,  (uint32_t)IntHandlerException6},
+        {0x07,  (uint32_t)IntHandlerException7},
+        {0x08,  (uint32_t)IntHandlerException8},
+        {0x09,  (uint32_t)IntHandlerException9},
+        {0x0a,  (uint32_t)IntHandlerExceptionA},
+        {0x0b,  (uint32_t)IntHandlerExceptionB},
+        {0x0c,  (uint32_t)IntHandlerExceptionC},
+        {0x0d,  (uint32_t)IntHandlerExceptionD},
+        {0x0e,  (uint32_t)IntHandlerExceptionE},
+        {0x0f,  (uint32_t)IntHandlerExceptionF},
+        {0x10, (uint32_t)IntHandlerException10},
 
         // interrupts from PIC1
-        {0x20,      (unsigned int)IntHandlerTimer0},
-        {0x21,           (unsigned int)IntHandler1},
-        {0x22,           (unsigned int)IntHandler2},
-        {0x23,           (unsigned int)IntHandler3},
-        {0x24,           (unsigned int)IntHandler4},
-        {0x25,           (unsigned int)IntHandler5},
-        {0x26,           (unsigned int)IntHandler6},
-        {0x27,           (unsigned int)IntHandler7},
+        {0x20,      (uint32_t)IntHandlerTimer0},
+        {0x21,           (uint32_t)IntHandler1},
+        {0x22,           (uint32_t)IntHandler2},
+        {0x23,           (uint32_t)IntHandler3},
+        {0x24,           (uint32_t)IntHandler4},
+        {0x25,           (uint32_t)IntHandler5},
+        {0x26,           (uint32_t)IntHandler6},
+        {0x27,           (uint32_t)IntHandler7},
 
         // interrupts from PIC 2
-        {0x70,           (unsigned int)IntHandler8},
-        {0x71,           (unsigned int)IntHandler9},
-        {0x72,          (unsigned int)IntHandler10},
-        {0x73,         (unsigned int)IntHandlerI2C},
-        {0x74,         (unsigned int)IntHandlerSmc},
-        {0x75,          (unsigned int)IntHandler13},
-        {0x76,         (unsigned int)IntHandlerIde},
-        {0x77,          (unsigned int)IntHandler15},
+        {0x70,           (uint32_t)IntHandler8},
+        {0x71,           (uint32_t)IntHandler9},
+        {0x72,          (uint32_t)IntHandler10},
+        {0x73,         (uint32_t)IntHandlerI2C},
+        {0x74,         (uint32_t)IntHandlerSmc},
+        {0x75,          (uint32_t)IntHandler13},
+        {0x76,         (uint32_t)IntHandlerIde},
+        {0x77,          (uint32_t)IntHandler15},
 
-        {   0,                                   0}
+        {   0,                               0}
 };
 
 void BootInterruptsWriteIdt(void) {
@@ -138,13 +138,13 @@ void BootInterruptsWriteIdt(void) {
         ptspmi[n].m_wType     = 0x8e00;       // interrupt gate, 32-bit
         if (n == isrprep[n1].m_bInterruptCpu) // is it next on our prep list?  If so, stick it in
         {
-            ptspmi[n].m_wHandlerHighAddressLow16    = (unsigned short)isrprep[n1].m_dwpVector;
-            ptspmi[n].m_wHandlerLinearAddressHigh16 = (unsigned short)(((unsigned int)isrprep[n1].m_dwpVector) >> 16);
+            ptspmi[n].m_wHandlerHighAddressLow16    = (uint16_t)isrprep[n1].m_dwpVector;
+            ptspmi[n].m_wHandlerLinearAddressHigh16 = (uint16_t)(((uint32_t)isrprep[n1].m_dwpVector) >> 16);
             n1++;
         } else // otherwise default handler (pretty useless, but will catch it)
         {
-            ptspmi[n].m_wHandlerHighAddressLow16    = (unsigned short)((unsigned int)IntHandlerUnused);
-            ptspmi[n].m_wHandlerLinearAddressHigh16 = (unsigned short)(((unsigned int)IntHandlerUnused) >> 16);
+            ptspmi[n].m_wHandlerHighAddressLow16    = (uint16_t)((uint32_t)IntHandlerUnused);
+            ptspmi[n].m_wHandlerLinearAddressHigh16 = (uint16_t)(((uint32_t)IntHandlerUnused) >> 16);
         }
     }
 
@@ -178,9 +178,9 @@ void BootInterruptsWriteIdt(void) {
 
 
 void IntHandlerCSmc(void) {
-    unsigned char bStatus, nBit = 0;
-    unsigned int  temp;
-    unsigned char temp_AV_mode;
+    uint8_t  bStatus, nBit = 0;
+    uint32_t temp;
+    uint8_t  temp_AV_mode;
 
     nCountInterruptsSmc++;
 
@@ -202,7 +202,7 @@ void IntHandlerCSmc(void) {
 
     while (nBit < 7) {
         if (bStatus & 1) {
-            unsigned char b = 0x04;
+            uint8_t b = 0x04;
             switch (nBit) {
             case 0: // POWERDOWN EVENT
                 debugSPIPrintInt("SMC Interrupt %d: Powerdown\n", nCountInterruptsSmc);
@@ -345,7 +345,7 @@ void IntHandler2C(void) {
 
 void IntHandler3VsyncC(void) // video VSYNC
 {
-    *((volatile unsigned int *)0xfd600100) = 0x1; // clear VSYNC int
+    *((volatile uint32_t *)0xfd600100) = 0x1; // clear VSYNC int
 }
 
 
@@ -427,10 +427,10 @@ void IntHandlerException5C(void) {
         ;
 }
 void IntHandlerException6C(void) {
-    unsigned int dwEbp = 0;
+    uint32_t dwEbp = 0;
     debugSPIPrint(DEBUG_EXCEPTIONS, "CPU Exc: Invalid Opcode\n");
     __asm__ __volatile__(" mov %%esp, %%eax\n " : "=a"(dwEbp));
-    debugSPIPrint(DEBUG_EXCEPTIONS, "   %08lX:%08lX\n", *((volatile unsigned int *)(dwEbp + 0x48)), *((volatile unsigned int *)(dwEbp + 0x44)));
+    debugSPIPrint(DEBUG_EXCEPTIONS, "   %08lX:%08lX\n", *((volatile uint32_t *)(dwEbp + 0x48)), *((volatile uint32_t *)(dwEbp + 0x44)));
     while (1)
         ;
 }

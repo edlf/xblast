@@ -13,7 +13,7 @@ static void testKnownResults(void) {
     SHA1Context          sha1;
     uint8_t              digest[20];
     rc4_key              key;
-    unsigned char        text[] = "Plaintext";
+    uint8_t              text[] = "Plaintext";
 
     startTest("SHA-1 and RC4: known results");
     SHA1Reset(&sha1);
@@ -21,7 +21,7 @@ static void testKnownResults(void) {
     SHA1Result(&sha1, digest);
     CHECK(memcmp(digest, sha1Result, sizeof(digest)) == 0);
 
-    rc4_prepare_key((unsigned char *)"Key", 3, &key);
+    rc4_prepare_key((uint8_t *)"Key", 3, &key);
     rc4_crypt(text, 9, &key);
     CHECK(memcmp(text, rc4Result, sizeof(rc4Result)) == 0);
 }
@@ -36,8 +36,8 @@ static void testEepromEncryption(void) {
         {XboxMotherboardRevision_1_4, EEPROM_EncryptV1_1},
         {XboxMotherboardRevision_1_6, EEPROM_EncryptV1_6},
     };
-    EEPROMDATA    copy;
-    unsigned char decrypted[0x30];
+    EEPROMDATA copy;
+    uint8_t    decrypted[0x30];
 
     startTest("EEPROM encryption of each console version");
     resetXbox(NO_MODCHIP, false);
@@ -46,7 +46,7 @@ static void testEepromEncryption(void) {
         memcpy(&copy, getRecoveryImage(), sizeof(copy));
 
         CHECK(EepromSanityCheck(&copy) == consoles[i].version);
-        CHECK(decryptEEPROMData((unsigned char *)&copy, decrypted) == consoles[i].version);
+        CHECK(decryptEEPROMData((uint8_t *)&copy, decrypted) == consoles[i].version);
         encryptEEPROMData(decrypted, &copy, consoles[i].version);
         CHECK(memcmp(&copy, getRecoveryImage(), sizeof(copy)) == 0);
 

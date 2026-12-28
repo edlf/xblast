@@ -95,106 +95,106 @@
 
 // This structure describes a FATX partition
 typedef struct {
-    int           nDriveIndex;
+    int      nDriveIndex;
 
     // The starting byte of the partition
-    uint64_t      partitionStart;
+    uint64_t partitionStart;
 
     // The size of the partition in bytes
-    uint64_t      partitionSize;
+    uint64_t partitionSize;
 
     // The cluster size of the partition
-    uint32_t      clusterSize;
+    uint32_t clusterSize;
 
     // Number of clusters in the partition
-    uint32_t      clusterCount;
+    uint32_t clusterCount;
 
     // Size of entries in the cluster chain map
-    uint32_t      chainMapEntrySize;
+    uint32_t chainMapEntrySize;
 
     // Last sector read from the cluster chain map table. The whole table is several MB on big partitions.
-    uint32_t      chainMapSector;
-    unsigned char chainMapCache[512];
+    uint32_t chainMapSector;
+    uint8_t  chainMapCache[512];
 
     // Address of cluster 1
-    uint64_t      cluster1Address;
+    uint64_t cluster1Address;
 
     // The cluster size is a guess. Good enough for reading, but nothing should be written.
-    bool          isReadOnly;
+    bool     isReadOnly;
 
 } FATXPartition;
 
 typedef struct { // Also known as FATX SuperBlock.
-    uint32_t      magic;
-    uint32_t      volumeID;
-    uint32_t      clusterSize;
-    uint16_t      nbFAT;
-    uint32_t      unknown;
-    unsigned char unused[0xfee];
+    uint32_t magic;
+    uint32_t volumeID;
+    uint32_t clusterSize;
+    uint16_t nbFAT;
+    uint32_t unknown;
+    uint8_t  unused[0xfee];
 } __attribute__((packed)) PARTITIONHEADER; // For a total of 4096(0x1000) bytes.
 
 typedef struct {
-    char           filename[FATX_FILENAME_MAX];
-    int            clusterId;
-    uint32_t       fileSize;
-    uint32_t       fileRead;
-    unsigned char *buffer;
+    char     filename[FATX_FILENAME_MAX];
+    int      clusterId;
+    uint32_t fileSize;
+    uint32_t fileRead;
+    uint8_t *buffer;
 } FATXFILEINFO;
 
 // Taken from ReactOS' vfat.h source and Xbox-Linux archives.
 typedef struct {
-    unsigned char FilenameLength;
-    unsigned char Attrib;
-    char          Filename[42];
-    uint32_t      FirstCluster;
-    uint32_t      FileSize;
-    uint16_t      UpdateTime;
-    uint16_t      UpdateDate;
-    uint16_t      CreationTime;
-    uint16_t      CreationDate;
-    uint16_t      AccessTime;
-    uint16_t      AccessDate;
+    uint8_t  FilenameLength;
+    uint8_t  Attrib;
+    char     Filename[42];
+    uint32_t FirstCluster;
+    uint32_t FileSize;
+    uint16_t UpdateTime;
+    uint16_t UpdateDate;
+    uint16_t CreationTime;
+    uint16_t CreationDate;
+    uint16_t AccessTime;
+    uint16_t AccessDate;
 } __attribute__((packed)) FATXDIRINFO; // For a total of 64 bytes.
 
 typedef struct
 {
-    unsigned char Name[16];
-    uint32_t      Flags;
-    uint32_t      LBAStart;
-    uint32_t      LBASize;
-    uint16_t      LBAStart_high;
-    uint16_t      LBASize_high;
+    uint8_t  Name[16];
+    uint32_t Flags;
+    uint32_t LBAStart;
+    uint32_t LBASize;
+    uint16_t LBAStart_high;
+    uint16_t LBASize_high;
 } XboxPartitionTableEntry;
 
 typedef struct
 {
-    unsigned char           Magic[LBA48_Partition_Table_Magic_Size];
-    unsigned char           Version;
-    unsigned char           Res0[31];
+    uint8_t                 Magic[LBA48_Partition_Table_Magic_Size];
+    uint8_t                 Version;
+    uint8_t                 Res0[31];
     XboxPartitionTableEntry TableEntries[XboxPartitionTableEntryCount];
-    unsigned char           Res1[16]; // Written as a whole sector
+    uint8_t                 Res1[16]; // Written as a whole sector
 } XboxPartitionTable;
 
 // Partition Table
-bool           FATXSetBRFR(const unsigned char driveId);
-uint64_t       FATXGetUsableEnd(const unsigned char driveId); // Partitions have to end there, the table is after it
-bool           FATXReadPartitionTable(const unsigned char driveId, XboxPartitionTable *table);
-bool           FATXCheckMBR(const unsigned char driveId);
-bool           FATXSetMBR(const unsigned char driveId, const XboxPartitionTable *p_table);
-void           FATXSetInitMBR(const unsigned char driveId);
+bool           FATXSetBRFR(const uint8_t driveId);
+uint64_t       FATXGetUsableEnd(const uint8_t driveId); // Partitions have to end there, the table is after it
+bool           FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable *table);
+bool           FATXCheckMBR(const uint8_t driveId);
+bool           FATXSetMBR(const uint8_t driveId, const XboxPartitionTable *p_table);
+void           FATXSetInitMBR(const uint8_t driveId);
 
 // Format
-unsigned int   CalculateClusterSize(const uint64_t lba_size);
-void           FATXFormatCacheDrives(const unsigned char driveId, const bool verbose);
-void           FATXFormatDriveC(const unsigned char driveId, const bool verbose);
-void           FATXFormatDriveE(const unsigned char driveId, const bool verbose);
-void           FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char partition, const uint64_t lbaStart, const uint64_t lbaSize);
+uint32_t       CalculateClusterSize(const uint64_t lba_size);
+void           FATXFormatCacheDrives(const uint8_t driveId, const bool verbose);
+void           FATXFormatDriveC(const uint8_t driveId, const bool verbose);
+void           FATXFormatDriveE(const uint8_t driveId, const bool verbose);
+void           FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t partition, const uint64_t lbaStart, const uint64_t lbaSize);
 
 // Open/Close/Check
-bool           FATXCheckFATXMagic(const unsigned char driveId);
-FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partitionOffset, uint64_t partitionSize);
-FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter);
-FATXPartition *FATXOpenUSBDrive(const unsigned int usbDrive, const USB_STORAGE_INFO *info); // After UsbStorageOpen()
+bool           FATXCheckFATXMagic(const uint8_t driveId);
+FATXPartition *OpenFATXPartition(const uint8_t driveId, uint64_t partitionOffset, uint64_t partitionSize);
+FATXPartition *FATXOpenDrive(const uint8_t driveId, const char letter);
+FATXPartition *FATXOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO *info); // After UsbStorageOpen()
 void           CloseFATXPartition(FATXPartition *partition);
 bool           FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo);
 
@@ -204,7 +204,7 @@ int            FATXReadDir(FATXPartition *partition, uint32_t clusterId, DirEntr
 int            FATXFindDir(FATXPartition *partition, int clusterId, char *dir);
 int            FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
 int            FATXMakeDir(FATXPartition *partition, int parentCluster, char *name);
-bool           FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, const unsigned char *data, uint32_t size);
+bool           FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, const uint8_t *data, uint32_t size);
 
 // Others
 

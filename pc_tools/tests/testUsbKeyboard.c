@@ -1,13 +1,13 @@
 #include "drivers/usb/core/usb.h"
 #include "tests.h"
 
-static unsigned int now; // In milliseconds
+static uint32_t now; // In milliseconds
 
-static unsigned int getTime(void) {
+static uint32_t getTime(void) {
     return now;
 }
 
-static unsigned int getTimeSince(unsigned int start) {
+static uint32_t getTimeSince(uint32_t start) {
     return now - start;
 }
 
@@ -27,7 +27,7 @@ static int submit(struct urb *urb) {
 
 static struct usb_kbd_info keyboard;
 
-static void                sendReport(unsigned char modifiers, unsigned char key) {
+static void                sendReport(uint8_t modifiers, uint8_t key) {
     struct urb urb = {0};
 
     memset(keyboard.buffer, 0, sizeof(keyboard.buffer));
@@ -38,14 +38,14 @@ static void                sendReport(unsigned char modifiers, unsigned char key
     usb_kbd_irq(&urb);
 }
 
-static char type(unsigned char modifiers, unsigned char key) {
+static char type(uint8_t modifiers, uint8_t key) {
     sendReport(modifiers, key);
     sendReport(0, 0);
     return UsbKeyBoardGetCharacter();
 }
 
 // Usages from first to last give these characters
-static bool types(unsigned char modifiers, unsigned char first, const char *characters) {
+static bool types(uint8_t modifiers, uint8_t first, const char *characters) {
     for (int i = 0; characters[i] != '\0'; i++) {
         if (type(modifiers, first + i) != characters[i]) {
             print("  usage %02X\n", first + i);

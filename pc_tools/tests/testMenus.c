@@ -64,11 +64,11 @@ static void showAllMenus(void) {
 }
 
 static void testAllMenus(void) {
-    static const unsigned short modchips[] = {SYSCON_ID_V1, SYSCON_ID_V1_TSOP, SYSCON_ID_XT, SYSCON_ID_XT_TSOP, SYSCON_ID_XX1, SYSCON_ID_XXOPX, SYSCON_ID_X3, SYSCON_ID_XENIUM, NO_MODCHIP};
+    static const uint16_t modchips[] = {SYSCON_ID_V1, SYSCON_ID_V1_TSOP, SYSCON_ID_XT, SYSCON_ID_XT_TSOP, SYSCON_ID_XX1, SYSCON_ID_XXOPX, SYSCON_ID_X3, SYSCON_ID_XENIUM, NO_MODCHIP};
 
     startTest("Menus: every menu, with different hardware");
     for (int i = 0; i < sizeof(modchips) / sizeof(modchips[0]); i++) {
-        for (unsigned int options = 0; options < 32; options++) {
+        for (uint32_t options = 0; options < 32; options++) {
             resetXbox(modchips[i], options & 1);
             xbox.canSplitTSOP                     = options & 2;
             LPCmodSettings.OSsettings.TSOPcontrol = (options & 2) != 0;
@@ -141,7 +141,7 @@ static void testUncommittedChanges(void) {
 }
 
 static void testBanks(void) {
-    static const unsigned char order[2][5] = {
+    static const uint8_t order[2][5] = {
         { BNKOS, BNK512,        BNK256,   BNKFULLTSOP, BNKOS},
         {BNK512, BNK256, BNKTSOPSPLIT0, BNKTSOPSPLIT1, BNKOS}
     };
@@ -197,9 +197,9 @@ static void testToggles(void) {
 }
 
 #ifdef DEV_FEATURES
-static unsigned int menusOpened;
+static uint32_t menusOpened;
 
-static void         revertFirstEntry(TEXTMENU *menu) {
+static void     revertFirstEntry(TEXTMENU *menu) {
     TEXTMENUITEM *item = menu->firstMenuItem;
 
     if (++menusOpened < 10 && item->functionPtr != NULL) {

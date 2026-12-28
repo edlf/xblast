@@ -10,7 +10,7 @@
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/LCDRingBuffer.h"
 
-unsigned char cromwellLoop(void) {
+uint8_t cromwellLoop(void) {
     if (currentNetworkState != NetworkState_Idle) {
         run_lwip();
     }

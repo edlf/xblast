@@ -32,44 +32,44 @@ enum {
 /* ----------------------------  IO primitives -----------------------------------------------------------
  */
 
-static __inline void IoOutputByte(unsigned short wAds, unsigned char bValue) {
+static __inline void IoOutputByte(uint16_t wAds, uint8_t bValue) {
     __asm__ __volatile__("outb %b0,%w1" : : "a"(bValue), "Nd"(wAds));
 }
 
-static __inline void IoOutputWord(unsigned short wAds, unsigned short wValue) {
+static __inline void IoOutputWord(uint16_t wAds, uint16_t wValue) {
     __asm__ __volatile__("outw %0,%w1" : : "a"(wValue), "Nd"(wAds));
 }
 
-static __inline unsigned char IoInputByte(unsigned short wAds) {
-    unsigned char _v;
+static __inline uint8_t IoInputByte(uint16_t wAds) {
+    uint8_t _v;
     __asm__ __volatile__("inb %w1,%0" : "=a"(_v) : "Nd"(wAds));
     return _v;
 }
 
-static __inline unsigned short IoInputWord(unsigned short wAds) {
-    unsigned short _v;
+static __inline uint16_t IoInputWord(uint16_t wAds) {
+    uint16_t _v;
     __asm__ __volatile__("inw %w1,%0" : "=a"(_v) : "Nd"(wAds));
     return _v;
 }
 
-static __inline unsigned int IoInputDword(unsigned short wAds) {
-    unsigned int _v;
+static __inline uint32_t IoInputDword(uint16_t wAds) {
+    uint32_t _v;
     __asm__ __volatile__("inl %w1,%0" : "=a"(_v) : "Nd"(wAds));
     return _v;
 }
 
 ////////// BootResetActions.c
 
-void                  BootStartBiosLoader(void);
+void            BootStartBiosLoader(void);
 
 ///////// 2bPicResponseAction.c
 
-int                   I2CTransmitWord(const unsigned char bPicAddressI2cFormat, const unsigned short wDataToWrite);
+int             I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
 
-void                 *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n);
-void                 *memset(void *__s, int __c, size_t __n);
-int                   memcmp(const void *pb, const void *pb1, size_t n);
+void           *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n);
+void           *memset(void *__s, int __c, size_t __n);
+int             memcmp(const void *pb, const void *pb1, size_t n);
 
-extern unsigned char *BufferIN;
-extern int            BufferINlen;
-extern unsigned char *BufferOUT;
+extern uint8_t *BufferIN;
+extern int      BufferINlen;
+extern uint8_t *BufferOUT;

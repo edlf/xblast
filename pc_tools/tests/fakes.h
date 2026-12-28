@@ -12,31 +12,31 @@
 typedef struct {
     XboxMotherboardRevision revision;
     bool                    canSplitTSOP;
-    unsigned char           fanSpeed; // What the SMC reports, and where a new speed goes
+    uint8_t                 fanSpeed; // What the SMC reports, and where a new speed goes
     bool                    diskFails;
     int                     writesLeft; // The drive fails after that many writes, if not negative
 } FakeXbox;
 
-extern FakeXbox      xbox;
+extern FakeXbox    xbox;
 
 // What the firmware did
-extern char          screen[16384];     // All the text since clearScreen()
-extern char          menusShown[16384]; // "<Title>entry;entry;" for each menu
-extern unsigned char lastScript[65536];
-extern unsigned int  lastScriptSize;
-extern unsigned int  lastFlashedSize;
+extern char        screen[16384];     // All the text since clearScreen()
+extern char        menusShown[16384]; // "<Title>entry;entry;" for each menu
+extern uint8_t     lastScript[65536];
+extern uint32_t    lastScriptSize;
+extern uint32_t    lastFlashedSize;
 
-extern bool          isDialogRefused; // What ConfirmDialog() answers. Confirms by default.
+extern bool        isDialogRefused; // What ConfirmDialog() answers. Confirms by default.
 
 // A console with default settings, a valid EEPROM and a blank master HDD.
-void                 resetXbox(unsigned short modchip, bool isXBE);
-void                 formatDisk(void);
-void                 clearScreen(void);
-bool                 contains(const char *text, const char *what);
+void               resetXbox(uint16_t modchip, bool isXBE);
+void               formatDisk(void);
+void               clearScreen(void);
+bool               contains(const char *text, const char *what);
 
 // OnScreenKeyboard() replaces the text with this one. NULL cancels.
-extern const char   *typedText;
-extern char          editedText[64]; // What it was before
+extern const char *typedText;
+extern char        editedText[64]; // What it was before
 
 // Selects entries in the menus that get opened by call: "E:|[XBlast]|file.bin". Fails if one isn't found.
 #define SELECT(path, call)  \

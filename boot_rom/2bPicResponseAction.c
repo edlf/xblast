@@ -15,24 +15,24 @@
 #include "2bload.h"
 #include <stdbool.h>
 
-unsigned char *BufferIN;
-int            BufferINlen;
-unsigned char *BufferOUT;
+uint8_t *BufferIN;
+int      BufferINlen;
+uint8_t *BufferOUT;
 
 // ----------------------------  I2C -----------------------------------------------------------
 
 // The same limit as in drivers/pci/i2cio.c. The timer counts at 3.58 MHz.
 #define I2C_TIMEOUT_TICKS (50 * 3580)
 
-static bool isTimeout(unsigned int start) {
+static bool isTimeout(uint32_t start) {
     return IoInputDword(0x8008) - start > I2C_TIMEOUT_TICKS;
 }
 
 // transmit a word, no returned data from I2C device
 
-int I2CTransmitWord(unsigned char bPicAddressI2cFormat, unsigned short wDataToWrite) {
-    int          nRetriesToLive = 400;
-    unsigned int start          = IoInputDword(0x8008);
+int I2CTransmitWord(uint8_t bPicAddressI2cFormat, uint16_t wDataToWrite) {
+    int      nRetriesToLive = 400;
+    uint32_t start          = IoInputDword(0x8008);
 
     // Franz's spin while bus busy with any master traffic
     while (IoInputWord(I2C_IO_BASE + 0) & 0x0800) {
@@ -44,13 +44,13 @@ int I2CTransmitWord(unsigned char bPicAddressI2cFormat, unsigned short wDataToWr
     while (nRetriesToLive--) {
         IoOutputByte(I2C_IO_BASE + 4, (bPicAddressI2cFormat << 1) | 0);
 
-        IoOutputByte(I2C_IO_BASE + 8, (unsigned char)(wDataToWrite >> 8));
-        IoOutputByte(I2C_IO_BASE + 6, (unsigned char)wDataToWrite);
+        IoOutputByte(I2C_IO_BASE + 8, (uint8_t)(wDataToWrite >> 8));
+        IoOutputByte(I2C_IO_BASE + 6, (uint8_t)wDataToWrite);
         IoOutputWord(I2C_IO_BASE + 0, 0xffff); // clear down all preexisting errors
         IoOutputByte(I2C_IO_BASE + 2, 0x1a);
 
         {
-            unsigned char b;
+            uint8_t b;
 
             start = IoInputDword(0x8008);
             while (((b = IoInputByte(I2C_IO_BASE + 0)) & 0x36) == 0) {

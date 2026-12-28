@@ -41,13 +41,13 @@ static int         printKeyboard(const char *format, ...) {
     return 0;
 }
 
-static void printLCD(unsigned char line, bool centered, const char *text) {
+static void printLCD(uint8_t line, bool centered, const char *text) {
     if (line == 2) {
         strcpy(lcdText, text);
     }
 }
 
-static unsigned char pressNext(void) {
+static uint8_t pressNext(void) {
     static const char buttons[] = {TRIGGER_XPAD_PAD_UP, TRIGGER_XPAD_PAD_DOWN, TRIGGER_XPAD_PAD_LEFT,
                                    TRIGGER_XPAD_PAD_RIGHT, TRIGGER_XPAD_KEY_Y, TRIGGER_XPAD_KEY_A};
     const char        wanted    = *presses;
@@ -96,11 +96,11 @@ static char nextTypedKey(void) {
     return *typedKeys != '\0' ? *typedKeys++ : 0;
 }
 
-static int isPressed(unsigned char button) {
+static int isPressed(uint8_t button) {
     return button == pressed;
 }
 
-static int isStatePressed(unsigned char state) {
+static int isStatePressed(uint8_t state) {
     return state == pressedState;
 }
 
@@ -116,7 +116,7 @@ static int isStatePressed(unsigned char state) {
 
 static bool wasAccepted;
 
-static bool typingGives(unsigned char kbType, const char *before, unsigned char maxLength, const char *typed, const char *keys, const char *after) {
+static bool typingGives(uint8_t kbType, const char *before, uint8_t maxLength, const char *typed, const char *keys, const char *after) {
     char text[KEYBOARD_MAX_LENGTH + 1];
 
     strcpy(text, before);
@@ -133,7 +133,7 @@ static bool typingGives(unsigned char kbType, const char *before, unsigned char 
     return true;
 }
 
-static bool gives(unsigned char kbType, const char *before, unsigned char maxLength, const char *keys, const char *after) {
+static bool gives(uint8_t kbType, const char *before, uint8_t maxLength, const char *keys, const char *after) {
     return typingGives(kbType, before, maxLength, "", keys, after);
 }
 

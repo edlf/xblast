@@ -32,9 +32,9 @@ const XeniumBank xeniumBanks[XENIUM_BANK_COUNT] = {
     { FlashBank_Xenium1MBBank, 0x000000, 1024 * 1024,     "1MB bank",   "BNKXENIUM1MB"},
 };
 
-static unsigned char bootBank; // Register value
+static uint8_t    bootBank; // Register value
 
-const XeniumBank    *getXeniumBank(FlashBank bank) {
+const XeniumBank *getXeniumBank(FlashBank bank) {
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
         if (xeniumBanks[i].bank == bank) {
             return &xeniumBanks[i];
@@ -43,12 +43,12 @@ const XeniumBank    *getXeniumBank(FlashBank bank) {
     return NULL;
 }
 
-static unsigned char readBankRegister(void) {
+static uint8_t readBankRegister(void) {
     return ReadFromIO(XENIUM_CONTROL) & XENIUM_BANK_MASK;
 }
 
 // The other bits of the register go to the LCD connector. They are 0 at power up, and can't be read back.
-static void writeBankRegister(unsigned char value) {
+static void writeBankRegister(uint8_t value) {
     WriteToIO(XENIUM_CONTROL, value);
 }
 
@@ -60,7 +60,7 @@ void Xenium_init(void) {
     bootBank = readBankRegister();
 }
 
-unsigned int Xenium_getBankSize(FlashBank bank) {
+uint32_t Xenium_getBankSize(FlashBank bank) {
     if (bank == FlashBank_OSBank) {
         const XeniumBank *userBank = getXeniumBank(XENIUM_BANK_FLAG | bootBank);
         return userBank != NULL ? userBank->size : 256 * 1024;
@@ -119,8 +119,8 @@ bool Xenium_canSaveSettings(void) {
     return isXBE() == false && getXeniumBank(XENIUM_BANK_FLAG | bootBank) == NULL;
 }
 
-void Xenium_setLED(unsigned char ledColor) {
-    unsigned char value;
+void Xenium_setLED(uint8_t ledColor) {
+    uint8_t value;
 
     switch (ledColor) {
     case LED_OFF:

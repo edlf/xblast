@@ -9,17 +9,18 @@
 #define HELPERS_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 typedef struct {
-    unsigned char m_bManufacturerId;
-    unsigned char m_bDeviceId;
-    char          m_szFlashDescription[32];
-    unsigned int  m_dwLengthInBytes;
-    unsigned char m_support4KBErase; // Bit 0 set when sector erase supported. Bit 1 set for 28xxx devices
+    uint8_t  m_bManufacturerId;
+    uint8_t  m_bDeviceId;
+    char     m_szFlashDescription[32];
+    uint32_t m_dwLengthInBytes;
+    uint8_t  m_support4KBErase; // Bit 0 set when sector erase supported. Bit 1 set for 28xxx devices
 } KNOWN_FLASH_TYPE;
 
 typedef struct {
-    volatile unsigned char *volatile m_pbMemoryMappedStartAddress; // fill on entry
+    volatile uint8_t *volatile m_pbMemoryMappedStartAddress; // fill on entry
     KNOWN_FLASH_TYPE flashType;
     char             m_szAdditionalErrorInfo[256];
     bool             m_fIsBelievedCapableOfWriteAndErase;

@@ -8,6 +8,8 @@
 #ifndef BIOSIDENTIFIER_H_
 #define BIOSIDENTIFIER_H_
 
+#include <stdint.h>
+
 
 #define HeaderVersionV1 1U // MD5 hash is calculated on the 0x0 to 0x3F000 range.
                            // BiosSize in identifier is always 256KB.
@@ -36,17 +38,17 @@
 
 struct BiosIdentifier {
 
-    unsigned char Magic[4]; // AUTO
-    unsigned char HeaderVersion;
-    unsigned char XboxVersion; // Which Xbox Version does it Work ? (Options)
-    unsigned char VideoEncoder;
-    unsigned char HeaderPatch;
-    unsigned char Option1;
-    unsigned char Option2;
-    unsigned char Option3;
-    unsigned int  BiosSize; // in Bytes
-    char          Name[32];
-    unsigned char MD5Hash[16];
+    uint8_t  Magic[4]; // AUTO
+    uint8_t  HeaderVersion;
+    uint8_t  XboxVersion; // Which Xbox Version does it Work ? (Options)
+    uint8_t  VideoEncoder;
+    uint8_t  HeaderPatch;
+    uint8_t  Option1;
+    uint8_t  Option2;
+    uint8_t  Option3;
+    uint32_t BiosSize; // in Bytes
+    char     Name[32];
+    uint8_t  MD5Hash[16];
 } __attribute__((packed));
 
 #endif /* INCLUDE_BIOSIDENTIFIER_H_ */

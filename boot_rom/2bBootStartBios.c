@@ -18,7 +18,7 @@
 #include "memory_layout.h"
 #include "sha1.h"
 
-extern int decompress_kernel(unsigned char *out, unsigned char *data, int len);
+extern int decompress_kernel(uint8_t *out, uint8_t *data, int len);
 
 /* -------------------------  Main Entry for after the ASM sequences ------------------------ */
 // do not change this, this is linked to many many scipts
@@ -31,30 +31,30 @@ extern int decompress_kernel(unsigned char *out, unsigned char *data, int len);
 #define SHA1Length 20
 
 extern void BootStartBiosLoader(void) {
-    const unsigned short sysconreg        = SYSCON_REG;
-    const unsigned short xodusreg         = XODUS_CONTROL;
-    const unsigned short xblastreg        = XBLAST_CONTROL;
-    unsigned int         cromwellidentify = 1;
+    const uint16_t     sysconreg        = SYSCON_REG;
+    const uint16_t     xodusreg         = XODUS_CONTROL;
+    const uint16_t     xblastreg        = XBLAST_CONTROL;
+    uint32_t           cromwellidentify = 1;
 
-    unsigned char        sysID, bankReg;
+    uint8_t            sysID, bankReg;
 
-    struct SHA1Context   context;
-    unsigned char        SHA1_result[SHA1Length];
+    struct SHA1Context context;
+    uint8_t            SHA1_result[SHA1Length];
 
-    unsigned char        bootloaderChecksum[SHA1Length];
-    unsigned int         bootloadersize;
+    uint8_t            bootloaderChecksum[SHA1Length];
+    uint32_t           bootloadersize;
 
-    unsigned char        compressedKernelChecksum[SHA1Length];
-    unsigned int         loadretry;
-    unsigned int         compressed_image_size;
+    uint8_t            compressedKernelChecksum[SHA1Length];
+    uint32_t           loadretry;
+    uint32_t           compressed_image_size;
 
-    extern int           _size_code_2bl;
-    const unsigned int   boot_ver = BootloaderVersion1;
+    extern int         _size_code_2bl;
+    const uint32_t     boot_ver = BootloaderVersion1;
 
 
     // Get data put there by imagebld
     memcpy(&bootloaderChecksum[0], (void *)PROGRAMM_Memory_2bl, SHA1Length);
-    memcpy(&bootloadersize, (void *)(PROGRAMM_Memory_2bl + SHA1Length), sizeof(unsigned int));
+    memcpy(&bootloadersize, (void *)(PROGRAMM_Memory_2bl + SHA1Length), sizeof(uint32_t));
 
     // Check reported size against actual size of data in RAM (excluding bss)
     if (bootloadersize != (int)&_size_code_2bl - PROGRAMM_Memory_2bl) {
@@ -63,7 +63,7 @@ extern void BootStartBiosLoader(void) {
 
     // Check SHA1 of 2bl code in RAM.
     SHA1Reset(&context);
-    SHA1Input(&context, (void *)(PROGRAMM_Memory_2bl + SHA1Length + sizeof(unsigned int)), bootloadersize - SHA1Length - sizeof(unsigned int));
+    SHA1Input(&context, (void *)(PROGRAMM_Memory_2bl + SHA1Length + sizeof(uint32_t)), bootloadersize - SHA1Length - sizeof(uint32_t));
     SHA1Result(&context, SHA1_result);
 
     // Avoid further 2bl execution if mismatch. Avoid potential freeze.
@@ -73,7 +73,7 @@ extern void BootStartBiosLoader(void) {
     }
     // HEHE, the Image we copy'd into ram is SHA-1 hash identical, this is Optimum
     // Sets the Graphics Card to 60 MB start address
-    (*(unsigned int *)0xFD600800) = FB_START;
+    (*(uint32_t *)0xFD600800) = FB_START;
 
     // Lets go, we have finished, the Most important Startup, we have now a valid Micro-loder im Ram
     // we are quite happy now
@@ -82,7 +82,7 @@ extern void BootStartBiosLoader(void) {
         // Copy From Flash To RAM
         // Copy Kernel SHA-1 checksum
         memcpy(&compressedKernelChecksum[0], (void *)(LPCFlashadress + BL_END_ADDR), SHA1Length); // Kernel data always starts at offset BL_END_ADDR in flash.
-        memcpy(&compressed_image_size, (void *)(LPCFlashadress + BL_END_ADDR + SHA1Length), sizeof(unsigned int));
+        memcpy(&compressed_image_size, (void *)(LPCFlashadress + BL_END_ADDR + SHA1Length), sizeof(uint32_t));
 
         // Arbitrary size validation
         if (compressed_image_size < 50000 || compressed_image_size > (256 * 1024 - compressed_image_start - (4 * 1024))) {
@@ -101,9 +101,9 @@ extern void BootStartBiosLoader(void) {
         if (memcmp(&compressedKernelChecksum[0], SHA1_result, SHA1Length) == 0) {
             // The Checksum is good
             // We start the Cromwell immediatly
-            BufferIN    = (unsigned char *)(CROMWELL_compress_temploc);
+            BufferIN    = (uint8_t *)(CROMWELL_compress_temploc);
             BufferINlen = compressed_image_size;
-            BufferOUT   = (unsigned char *)CROMWELL_Memory_pos;
+            BufferOUT   = (uint8_t *)CROMWELL_Memory_pos;
             memset((void *)CROMWELL_Memory_pos, 0x00, 0x400000);
             decompress_kernel(BufferOUT, BufferIN, BufferINlen);
 

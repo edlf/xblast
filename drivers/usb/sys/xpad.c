@@ -19,8 +19,8 @@
 #include <stdlib.h>
 
 // history for the Rising - falling events
-unsigned char    xpad_button_history[7];
-unsigned char    xpad_state_history;
+uint8_t          xpad_button_history[7];
+uint8_t          xpad_state_history;
 
 /* Stores XPAD state */
 struct xpad_data XPAD_current;
@@ -39,19 +39,19 @@ typedef enum {
 } xpad_type;
 
 struct xpad_info {
-    xpad_type     type;
-    struct urb   *urb;
-    unsigned char data[XPAD_PACKET_SIZE_MAX];
+    xpad_type   type;
+    struct urb *urb;
+    uint8_t     data[XPAD_PACKET_SIZE_MAX];
 
     /* What's sent to the controller, one packet at a time. NULL if it doesn't need any. */
-    struct urb   *out_urb;
-    unsigned char out_data[XPAD_PACKET_SIZE_MAX];
-    bool          is_sending;
-    unsigned char next_packet; // In xpad_start_packets
-    unsigned char sequence;
-    bool          has_started; // Announced itself, or sent something
-    bool          is_ack_wanted;
-    unsigned char ack_sequence;
+    struct urb *out_urb;
+    uint8_t     out_data[XPAD_PACKET_SIZE_MAX];
+    bool        is_sending;
+    uint8_t     next_packet; // In xpad_start_packets
+    uint8_t     sequence;
+    bool        has_started; // Announced itself, or sent something
+    bool        is_ack_wanted;
+    uint8_t     ack_sequence;
 };
 
 int xpad_num = 0;
@@ -75,10 +75,10 @@ int xpad_num = 0;
 
 /* Sent in that order to the controllers they are for. A vendor of 0 is for all of that type. */
 static const struct {
-    xpad_type      type;
-    unsigned short vendor, product;
-    unsigned char  length;
-    unsigned char  data[13];
+    xpad_type type;
+    uint16_t  vendor, product;
+    uint8_t   length;
+    uint8_t   data[13];
 } xpad_start_packets[] = {
     /* Lights the first quarter of the ring, it blinks otherwise */
     {XPAD_360,      0,      0,  3,                                                                                            {0x01, 0x03, 0x02}},
@@ -105,10 +105,10 @@ static const struct {
 
 #define XPAD_START_PACKET_COUNT (sizeof(xpad_start_packets) / sizeof(xpad_start_packets[0]))
 
-static const unsigned char xpad_guide_ack[] = {GIP_ACK, GIP_FLAG_INTERNAL, 0, 9, 0x00, GIP_GUIDE_BUTTON, GIP_FLAG_INTERNAL, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00};
+static const uint8_t xpad_guide_ack[] = {GIP_ACK, GIP_FLAG_INTERNAL, 0, 9, 0x00, GIP_GUIDE_BUTTON, GIP_FLAG_INTERNAL, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 /* Copies the next start packet for this controller. Returns its length, 0 if there are no more. */
-static int                 xpad_get_start_packet(struct xpad_info *xpi) {
+static int           xpad_get_start_packet(struct xpad_info *xpi) {
     const struct usb_device_descriptor *device = &xpi->urb->dev->descriptor;
 
     while (xpi->next_packet < XPAD_START_PACKET_COUNT) {
@@ -164,15 +164,15 @@ static void xpad_out_irq(struct urb *urb) {
     }
 }
 
-static short xpad_get_short(const unsigned char *data) {
-    return (short)(data[1] << 8 | data[0]);
+static int16_t xpad_get_short(const uint8_t *data) {
+    return (int16_t)(data[1] << 8 | data[0]);
 }
 
-static unsigned char xpad_get_key(unsigned char buttons, unsigned char mask) {
+static uint8_t xpad_get_key(uint8_t buttons, uint8_t mask) {
     return (buttons & mask) ? 0xff : 0;
 }
 
-static void xpad_read_original(struct xpad_data *xp, const unsigned char *data) {
+static void xpad_read_original(struct xpad_data *xp, const uint8_t *data) {
     xp->stick_left_x  = xpad_get_short(&data[12]);
     xp->stick_left_y  = xpad_get_short(&data[14]);
     xp->stick_right_x = xpad_get_short(&data[16]);
@@ -191,7 +191,7 @@ static void xpad_read_original(struct xpad_data *xp, const unsigned char *data) 
 
 /* The newer ones have bumpers where the original controller has Black and White:
  * the right one is Black and the left one White, like in the games running on an Xbox 360. */
-static void xpad_read_360(struct xpad_data *xp, const unsigned char *data, int length) {
+static void xpad_read_360(struct xpad_data *xp, const uint8_t *data, int length) {
     if (length < 14 || data[0] != 0x00) {
         return; // Not about the buttons
     }
@@ -212,7 +212,7 @@ static void xpad_read_360(struct xpad_data *xp, const unsigned char *data, int l
     xp->keys[5]       = xpad_get_key(data[3], 0x01); // left bumper
 }
 
-static void xpad_read_one(struct xpad_info *xpi, struct xpad_data *xp, const unsigned char *data, int length) {
+static void xpad_read_one(struct xpad_info *xpi, struct xpad_data *xp, const uint8_t *data, int length) {
     if (length < 4) {
         return;
     }

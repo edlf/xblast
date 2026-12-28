@@ -133,9 +133,9 @@ typedef struct {
 } Argument;
 
 typedef struct {
-    unsigned char   *file;
-    unsigned int     fileSize;
-    unsigned int     position; // Start of the next line to run
+    uint8_t         *file;
+    uint32_t         fileSize;
+    uint32_t         position; // Start of the next line to run
     _variableList    variables;
     _labelList       labels;
     _ifStatementList ifStatements;
@@ -149,7 +149,7 @@ typedef struct {
 
 static bool  stringDeclaration;
 
-static bool  ifFunction(int param1, unsigned char op, int param2);
+static bool  ifFunction(int param1, uint8_t op, int param2);
 static bool  variableFunction(const char *name, int initValue, _variableList *variableList, bool readOnly);
 static bool  checkEndOfArgument(const char *compareBuf, int position);
 static bool  updateVariable(char *name, int value, _variableList *variableList);
@@ -178,9 +178,9 @@ static char *functionCallList[NBFUNCTIONCALLS] = {
     "END"};
 
 
-static void         parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *labelList);
+static void         parseFileForLabels(uint8_t *file, uint32_t fileSize, _labelList *labelList);
 static void         addNewLabel(struct _labelList *labelList, char *compareBuf, int position);
-static bool         parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifStatementList *ifStatementList);
+static bool         parseFileForIFStatements(uint8_t *file, uint32_t fileSize, _ifStatementList *ifStatementList);
 static ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList);
 
 static void         addVariables(_variableList *variables, int paramCount, const int *param) {
@@ -653,9 +653,9 @@ static bool runArguments(ScriptState *state) {
 }
 
 static bool runLine(ScriptState *state) {
-    char                 line[MAXINSTRUCTIONLENGTH];
-    const unsigned char *text   = &state->file[state->position];
-    int                  length = 0;
+    char           line[MAXINSTRUCTIONLENGTH];
+    const uint8_t *text   = &state->file[state->position];
+    int            length = 0;
 
     while (state->position + length < state->fileSize && text[length] != '\n' && length < MAXINSTRUCTIONLENGTH) {
         length++;
@@ -680,7 +680,7 @@ static bool runLine(ScriptState *state) {
     return parseArguments(state, line) && runArguments(state);
 }
 
-void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *param) {
+void runScript(uint8_t *file, uint32_t fileSize, int paramCount, int *param) {
     ScriptState state;
 
     memset(&state, 0, sizeof(state));
@@ -698,7 +698,7 @@ void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *
     freeScriptState(&state);
 }
 
-static bool ifFunction(int param1, unsigned char op, int param2) {
+static bool ifFunction(int param1, uint8_t op, int param2) {
     switch (op) {
     case OPTYPE_EQ_EQ: //==
         return (param1 == param2);
@@ -761,7 +761,7 @@ bool variableFunction(const char *name, int initValue, _variableList *variableLi
     return true;
 }
 
-static void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *labelList) {
+static void parseFileForLabels(uint8_t *file, uint32_t fileSize, _labelList *labelList) {
     int  stringStartPtr = 0, stringStopPtr = 0, lineLength;
     char compareBuf[100];
     while (stringStopPtr < fileSize) {                                    // We stay in file
@@ -788,7 +788,7 @@ static void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labe
     }
 }
 
-static bool parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifStatementList *ifStatementList) {
+static bool parseFileForIFStatements(uint8_t *file, uint32_t fileSize, _ifStatementList *ifStatementList) {
     int               stringStartPtr = 0, stringStopPtr = 0, stringTempPtr;
     char              compareBuf[7]; // 6 characters + terminator
     ifStatementEntry *newEntry;
@@ -1116,7 +1116,7 @@ bool updateVariable(char *name, int value, _variableList *variableList) {
 }
 
 // Remove comments and spaces. file is replaced by a new buffer. Returns its size, or 0 if there is nothing to run.
-int trimScript(unsigned char **file, unsigned int fileSize) {
+int trimScript(uint8_t **file, uint32_t fileSize) {
     int  newSize = 0, stringStartPtr = 0, stringStopPtr = 0;
     bool CRdetected;
     bool insideTextString;
@@ -1214,7 +1214,7 @@ int trimScript(unsigned char **file, unsigned int fileSize) {
 
     // we know the new size of the buffer.
     free(*file);
-    *file = (unsigned char *)malloc(newSize);
+    *file = (uint8_t *)malloc(newSize);
     if (*file == NULL) {
         newSize = 0;
         goto freeSegments;

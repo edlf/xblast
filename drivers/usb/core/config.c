@@ -10,7 +10,7 @@
 #define USB_ALTSETTINGALLOC 4
 #define USB_MAXINTERFACES   32
 
-static int usb_parse_endpoint(struct usb_host_endpoint *endpoint, unsigned char *buffer, int size) {
+static int usb_parse_endpoint(struct usb_host_endpoint *endpoint, uint8_t *buffer, int size) {
     struct usb_descriptor_header *header;
     int                           parsed = 0, numskipped;
 
@@ -76,7 +76,7 @@ static int usb_parse_endpoint(struct usb_host_endpoint *endpoint, unsigned char 
     return parsed;
 }
 
-static int usb_parse_interface(struct usb_interface *interface, unsigned char *buffer, int size) {
+static int usb_parse_interface(struct usb_interface *interface, uint8_t *buffer, int size) {
     int                           i, numskipped, retval, parsed = 0;
     int                           max_altsetting = USB_ALTSETTINGALLOC; /* There is room for */
     struct usb_descriptor_header *header;
@@ -220,7 +220,7 @@ static int usb_parse_interface(struct usb_interface *interface, unsigned char *b
 }
 
 /* The size is the one of the buffer. The total length in it could be another one than when it was allocated. */
-static int usb_parse_configuration(struct usb_host_config *config, unsigned char *buffer, int size) {
+static int usb_parse_configuration(struct usb_host_config *config, uint8_t *buffer, int size) {
     int                           i, retval;
     struct usb_descriptor_header *header;
 
@@ -337,9 +337,9 @@ void usb_destroy_configuration(struct usb_device *dev) {
 // used by usb_new_device()
 int usb_get_configuration(struct usb_device *dev) {
     int                           result;
-    unsigned int                  cfgno, length;
-    unsigned char                *buffer;
-    unsigned char                *bigbuffer;
+    uint32_t                      cfgno, length;
+    uint8_t                      *buffer;
+    uint8_t                      *bigbuffer;
     struct usb_config_descriptor *desc;
 
     if (dev->descriptor.bNumConfigurations > USB_MAXCONFIG) {

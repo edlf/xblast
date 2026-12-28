@@ -20,11 +20,11 @@
 char bypassConfirmDialog[ComparebufSize]; // Arbitrary length
 
 bool ConfirmDialog(char *string, bool critical) {
-    unsigned int yPos         = 120;
-    unsigned int stringLength = strlen(string);
-    bool         result       = true; // True = cancel.
+    uint32_t yPos         = 120;
+    uint32_t stringLength = strlen(string);
+    bool     result       = true; // True = cancel.
 
-    stringLength              = stringLength > ComparebufSize ? ComparebufSize : stringLength;
+    stringLength          = stringLength > ComparebufSize ? ComparebufSize : stringLength;
     if (strncmp(string, bypassConfirmDialog, stringLength) == false && critical == false) {
         return false;
     }

@@ -5,9 +5,9 @@
 #include "string.h"
 #include <stdarg.h>
 
-int copy_swap_trim(unsigned char *dst, unsigned char *src, int len) {
-    unsigned char tmp;
-    int           i;
+int copy_swap_trim(uint8_t *dst, uint8_t *src, int len) {
+    uint8_t tmp;
+    int     i;
     for (i = 0; i < len; i += 2) {
         tmp        = src[i]; // allow swap in place
         dst[i]     = src[i + 1];
@@ -98,12 +98,12 @@ static int HMAC2hddReset(int version, SHA1Context *context) {
     return shaSuccess;
 }
 
-void HMAC_SHA1(unsigned char *result,
-               unsigned char *key, int key_length,
-               unsigned char *text1, int text1_length,
-               unsigned char *text2, int text2_length) {
-    unsigned char      state1[0x40];
-    unsigned char      state2[0x40 + 0x14];
+void HMAC_SHA1(uint8_t *result,
+               uint8_t *key, int key_length,
+               uint8_t *text1, int text1_length,
+               uint8_t *text2, int text2_length) {
+    uint8_t            state1[0x40];
+    uint8_t            state2[0x40 + 0x14];
     int                i;
     struct SHA1Context context;
 
@@ -129,7 +129,7 @@ void HMAC_SHA1(unsigned char *result,
 }
 
 
-void HMAC_hdd_calculation(int version, unsigned char *HMAC_result, ...) {
+void HMAC_hdd_calculation(int version, uint8_t *HMAC_result, ...) {
     va_list            args;
     struct SHA1Context context;
 
@@ -137,8 +137,8 @@ void HMAC_hdd_calculation(int version, unsigned char *HMAC_result, ...) {
 
     HMAC1hddReset(version, &context);
     while (1) {
-        unsigned char *buffer = va_arg(args, unsigned char *);
-        int            length;
+        uint8_t *buffer = va_arg(args, uint8_t *);
+        int      length;
 
         if (buffer == NULL)
             break;
@@ -154,16 +154,16 @@ void HMAC_hdd_calculation(int version, unsigned char *HMAC_result, ...) {
 }
 
 
-unsigned int BootHddKeyGenerateEepromKeyData(
-    unsigned char *pbEeprom_data,
-    unsigned char *pbResult
+uint32_t BootHddKeyGenerateEepromKeyData(
+    uint8_t *pbEeprom_data,
+    uint8_t *pbResult
 
 ) {
 
-    unsigned char baEepromDataLocalCopy[0x30];
-    int           version = 0;
+    uint8_t baEepromDataLocalCopy[0x30];
+    int     version = 0;
 
-    version               = decryptEEPROMData(pbEeprom_data, baEepromDataLocalCopy);
+    version         = decryptEEPROMData(pbEeprom_data, baEepromDataLocalCopy);
 
     // copy out HDKey
     memcpy(pbResult, &baEepromDataLocalCopy[28], 16);

@@ -24,14 +24,14 @@ void                 settingsTrackerInit(void) {
     osSettingsChangeList.firstChangeEntry = NULL;
 }
 
-unsigned char LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList *output) {
+uint8_t LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList *output) {
     int                      numberOfChanges = 0;
     OSSettingsChangeEntry_t *currentChangeEntry;
     if (output != NULL) { // Not needed to only count the changes
         output->changeCount = 0;
     }
 
-    unsigned char      i, j;
+    uint8_t            i, j;
     _settingsPtrStruct originalSettingsPtrStruct;
     setCFGFileTransferPtr(&LPCmodSettingsOrigFromFlash, &originalSettingsPtrStruct);
 
@@ -73,8 +73,8 @@ unsigned char LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, O
                 }
             }
         } else if (i < SPECIALPARAMGROUP) {
-            unsigned char origLength = strlen(originalSettingsPtrStruct.textSettingsPtrArray[i - TEXTPARAMGROUP]);
-            unsigned char newLength  = strlen(settingsPtrStruct.textSettingsPtrArray[i - TEXTPARAMGROUP]);
+            uint8_t origLength = strlen(originalSettingsPtrStruct.textSettingsPtrArray[i - TEXTPARAMGROUP]);
+            uint8_t newLength  = strlen(settingsPtrStruct.textSettingsPtrArray[i - TEXTPARAMGROUP]);
             if (origLength != newLength ||
                 strcmp(originalSettingsPtrStruct.textSettingsPtrArray[i - TEXTPARAMGROUP], settingsPtrStruct.textSettingsPtrArray[i - TEXTPARAMGROUP])) {
                 if (generateChangeStruct) {
@@ -113,7 +113,7 @@ unsigned char LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, O
 
 
 bool LPCMod_checkForBootScriptChanges(void) {
-    unsigned int oldBufferSize, modifiedBufferSize;
+    uint32_t oldBufferSize, modifiedBufferSize;
 
     // If there's both a new script to save and a script already saved in flash. Check if they are different.
     modifiedBufferSize = LPCmodSettings.flashScript.scriptSize;

@@ -312,7 +312,7 @@ static struct ring_desc tx_ring[TX_RING];
 /* Create a static buffer of size RX_BUF_SZ for each
 TX Descriptor.  All descriptors point to a
 part of this buffer */
-static unsigned char txb[TX_RING * RX_NIC_BUFSIZE];
+static uint8_t txb[TX_RING * RX_NIC_BUFSIZE];
 
 /* Define the TX Descriptor */
 static struct ring_desc rx_ring[RX_RING];
@@ -320,7 +320,7 @@ static struct ring_desc rx_ring[RX_RING];
 /* Create a static buffer of size RX_BUF_SZ for each
 RX Descriptor   All descriptors point to a
 part of this buffer */
-static unsigned char rxb[RX_RING * RX_NIC_BUFSIZE];
+static uint8_t rxb[RX_RING * RX_NIC_BUFSIZE];
 
 /* Private Storage for the NIC */
 static struct forcedeth_private {
@@ -329,19 +329,19 @@ static struct forcedeth_private {
 	uint32_t linkspeed;
 	int duplex;
 	int phyaddr;
-	unsigned int phy_oui;
+	uint32_t phy_oui;
 
 	/* General data: RO fields */
 	uint32_t orig_mac[2];
 	/* rx specific fields.
 	 * Locking: Within irq hander or disable_irq+spin_lock(&np->lock);
 	 */
-	unsigned int cur_rx, refill_rx;
+	uint32_t cur_rx, refill_rx;
 
 	/*
 	 * tx specific fields.
 	 */
-	unsigned int next_tx;
+	uint32_t next_tx;
 	uint16_t tx_flags;
 } npx;
 
@@ -524,7 +524,7 @@ static int phy_reset(struct nic *nic)
 {
 
 	uint32_t miicontrol;
-	unsigned int tries = 0;
+	uint32_t tries = 0;
 
 	miicontrol = mii_rw(nic, np->phyaddr, MII_BMCR, MII_READ);
 	miicontrol |= BMCR_RESET;
@@ -691,7 +691,7 @@ static void refill_rx_desc(int i)
  */
 static int alloc_rx(struct nic *nic __unused)
 {
-	unsigned int refill_rx = np->refill_rx;
+	uint32_t refill_rx = np->refill_rx;
 	int i;
 	for (i = 0; i < RX_RING; i++) {
 		refill_rx_desc(i);
@@ -785,9 +785,9 @@ static int update_linkspeed(struct nic *nic)
  */
 static void check_link(struct nic *nic)
 {
-	static unsigned long last_check = 0;
-	extern unsigned long currticks(void);
-	unsigned long now = currticks();
+	static uint32_t last_check = 0;
+	extern uint32_t currticks(void);
+	uint32_t now = currticks();
 
 	if (now - last_check < LINK_CHECK_TICKS)
 		return;
@@ -1051,8 +1051,8 @@ static int forcedeth_poll(struct nic *nic)
 TRANSMIT - Transmit a frame
 ***************************************************************************/
 static void forcedeth_transmit(struct nic *nic, const char *d,	/* Destination */
-			       unsigned int t,	/* Type */
-			       unsigned int s,	/* size */
+			       uint32_t t,	/* Type */
+			       uint32_t s,	/* size */
 			       const char *p)
 {				/* Packet */
 	/* send the packet to destination */

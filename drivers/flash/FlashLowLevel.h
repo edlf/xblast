@@ -14,20 +14,20 @@ void FlashLowLevel_Init(void);
 void FlashLowLevel_SetByteMode(bool enable); // For the chip of the Xenium. Off after FlashLowLevel_Init().
 bool FlashLowLevel_ReadDevice(void);
 bool FlashLowLevel_DeviceIsBusy(void);
-void FlashLowLevel_InititiateSectorErase(unsigned int addr); // 4KB
-void FlashLowLevel_InititiateBlockErase(unsigned int addr);  // 64KB
+void FlashLowLevel_InititiateSectorErase(uint32_t addr); // 4KB
+void FlashLowLevel_InititiateBlockErase(uint32_t addr);  // 64KB
 void FlashLowLevel_InititiateChipErase(void);
-void FlashLowLevel_WriteByte(unsigned char byte, unsigned int addr);
+void FlashLowLevel_WriteByte(uint8_t byte, uint32_t addr);
 
 #ifdef FAKE_FLASH // pc_tools/tests has its own chip
-unsigned char FlashLowLevel_ReadByte(unsigned int addr);
-void          FlashLowLevel_BusWrite(unsigned int addr, unsigned char val);
+uint8_t FlashLowLevel_ReadByte(uint32_t addr);
+void    FlashLowLevel_BusWrite(uint32_t addr, uint8_t val);
 #else
-static inline unsigned char FlashLowLevel_ReadByte(unsigned int addr) {
+static inline uint8_t FlashLowLevel_ReadByte(uint32_t addr) {
     return flashDevice.m_pbMemoryMappedStartAddress[addr];
 }
 
-static inline void FlashLowLevel_BusWrite(unsigned int addr, unsigned char val) {
+static inline void FlashLowLevel_BusWrite(uint32_t addr, uint8_t val) {
     flashDevice.m_pbMemoryMappedStartAddress[addr] = val;
 }
 #endif

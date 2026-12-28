@@ -1,11 +1,11 @@
 #include "boot_rom/2bload.h"
 #include "tests.h"
 
-static unsigned char  inputByte(unsigned short port);
-static unsigned short inputWord(unsigned short port);
-static unsigned int   inputDword(unsigned short port);
-static void           outputByte(unsigned short port, unsigned char value);
-static void           outputWord(unsigned short port, unsigned short value);
+static uint8_t  inputByte(uint16_t port);
+static uint16_t inputWord(uint16_t port);
+static uint32_t inputDword(uint16_t port);
+static void     outputByte(uint16_t port, uint8_t value);
+static void     outputWord(uint16_t port, uint16_t value);
 
 // The I2C code of the loader, that talks to the hardware below. The makefile hides everything defined here from the
 // other tests.
@@ -23,15 +23,15 @@ static void           outputWord(unsigned short port, unsigned short value);
 #define GIVE_UP_MS   5000 // A stuck bus works again after this, so that waiting without a limit fails the test
 
 static struct {
-    unsigned int   ticks;
-    unsigned int   startTicks;
-    bool           isBusy;     // Other traffic that never ends
-    int            stuckLeft;  // Transfers that never end
-    int            errorsLeft; // Transfers that fail
-    unsigned short status;
-    unsigned char  address, reg, data;
-    int            transferCount;
-    int            doneCount;
+    uint32_t ticks;
+    uint32_t startTicks;
+    bool     isBusy;     // Other traffic that never ends
+    int      stuckLeft;  // Transfers that never end
+    int      errorsLeft; // Transfers that fail
+    uint16_t status;
+    uint8_t  address, reg, data;
+    int      transferCount;
+    int      doneCount;
 } bus;
 
 static void start(void) {
@@ -40,11 +40,11 @@ static void start(void) {
     bus.startTicks = bus.ticks;
 }
 
-static unsigned int elapsedMS(void) {
+static uint32_t elapsedMS(void) {
     return (bus.ticks - bus.startTicks) / TICKS_PER_MS;
 }
 
-static unsigned char inputByte(unsigned short port) {
+static uint8_t inputByte(uint16_t port) {
     bus.ticks += 4;
     if (elapsedMS() >= GIVE_UP_MS) {
         bus.status |= STATUS_DONE;
@@ -52,17 +52,17 @@ static unsigned char inputByte(unsigned short port) {
     return (port == I2C_IO_BASE + 0) ? bus.status : 0;
 }
 
-static unsigned short inputWord(unsigned short port) {
+static uint16_t inputWord(uint16_t port) {
     bus.ticks += 4;
     return (port == I2C_IO_BASE + 0 && bus.isBusy && elapsedMS() < GIVE_UP_MS) ? STATUS_BUSY : 0;
 }
 
-static unsigned int inputDword(unsigned short port) {
+static uint32_t inputDword(uint16_t port) {
     bus.ticks += 4;
     return (port == 0x8008) ? bus.ticks : 0;
 }
 
-static void outputByte(unsigned short port, unsigned char value) {
+static void outputByte(uint16_t port, uint8_t value) {
     bus.ticks += 4;
     switch (port) {
     case I2C_IO_BASE + 2:
@@ -89,7 +89,7 @@ static void outputByte(unsigned short port, unsigned char value) {
     }
 }
 
-static void outputWord(unsigned short port, unsigned short value) {
+static void outputWord(uint16_t port, uint16_t value) {
     bus.ticks += 4;
     if (port == I2C_IO_BASE + 0) {
         bus.status &= ~value;

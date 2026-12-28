@@ -78,16 +78,16 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
     int            dcluster;
     const char    *cfgFileName = "\\XBlast\\xblast.cfg";
     char           compareBuf[100]; // 100 character long seems acceptable
-    unsigned char  i;
+    uint8_t        i;
     bool           settingLoaded[NBTXTPARAMS];
     int            stringStartPtr = 0, stringStopPtr = 0, valueStartPtr = 0;
     int            lineLength;
     bool           CRdetected;
-    unsigned char  textStringCopyLength;
+    uint8_t        textStringCopyLength;
 
     // Take what's already properly set and start from there.
     if (LPCmodSettingsPtr != &LPCmodSettings) // Avoid useless and potentially hazardous memcpy!
-        memcpy((unsigned char *)LPCmodSettingsPtr, (unsigned char *)&LPCmodSettings, sizeof(_LPCmodSettings));
+        memcpy((uint8_t *)LPCmodSettingsPtr, (uint8_t *)&LPCmodSettings, sizeof(_LPCmodSettings));
 
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
     if (partition != NULL) {
@@ -140,7 +140,7 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
                                 valueStartPtr++;
                                 if (i < IPTEXTPARAMGROUP) { // Numerical value parse
                                     if (compareBuf[valueStartPtr] >= '0' && compareBuf[valueStartPtr] <= '9') {
-                                        *settingsStruct->settingsPtrArray[i] = (unsigned char)strtol(&compareBuf[valueStartPtr], NULL, 0);
+                                        *settingsStruct->settingsPtrArray[i] = (uint8_t)strtol(&compareBuf[valueStartPtr], NULL, 0);
                                     } else if (!strncmp(&compareBuf[valueStartPtr], "Y", 1) ||
                                                !strncmp(&compareBuf[valueStartPtr], "y", 1) ||
                                                !strncmp(&compareBuf[valueStartPtr], "T", 1) ||
@@ -227,7 +227,7 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings *LPCmodSettingsPtr, _settingsPtrStruct
 }
 
 // Text of the settings that aren't a number, as LPCMod_ReadCFGFromHDD reads it. NULL if the value has no text.
-static const char *getSpecialCaseCFGText(const int setting, const unsigned char value) {
+static const char *getSpecialCaseCFGText(const int setting, const uint8_t value) {
     switch (setting) {
     case SpecialSettingsPtrArrayIndexName_ActiveBank:
     case SpecialSettingsPtrArrayIndexName_AltBank:
@@ -290,7 +290,7 @@ int LPCMod_SaveCFGToHDD(void) {
         if (i < IPTEXTPARAMGROUP) {
             cursor += sprintf(cursor, "%s%u\n", xblastcfgstrings[i], *settings.settingsPtrArray[i]);
         } else if (i < TEXTPARAMGROUP) {
-            const unsigned char *ip = settings.IPsettingsPtrArray[i - IPTEXTPARAMGROUP];
+            const uint8_t *ip = settings.IPsettingsPtrArray[i - IPTEXTPARAMGROUP];
             cursor += sprintf(cursor, "%s%u.%u.%u.%u\n", xblastcfgstrings[i], ip[0], ip[1], ip[2], ip[3]);
         } else if (i < SPECIALPARAMGROUP) {
             cursor += sprintf(cursor, "%s%.20s\n", xblastcfgstrings[i], settings.textSettingsPtrArray[i - TEXTPARAMGROUP]);
@@ -308,7 +308,7 @@ int LPCMod_SaveCFGToHDD(void) {
     }
 
     folderCluster = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
-    written       = folderCluster != -1 && FATXWriteFile(partition, folderCluster, "xblast.cfg", (unsigned char *)text, cursor - text);
+    written       = folderCluster != -1 && FATXWriteFile(partition, folderCluster, "xblast.cfg", (uint8_t *)text, cursor - text);
     CloseFATXPartition(partition);
 
     return written ? 0 : 5; // Cannot write file.
@@ -364,7 +364,7 @@ void setCFGFileTransferPtr(_LPCmodSettings *tempLPCmodSettings, _settingsPtrStru
 }
 
 void importNewSettingsFromCFGLoad(_LPCmodSettings *newSettings) {
-    unsigned char vgaAlreadyset = LPCmodSettings.OSsettings.enableVGA;
+    uint8_t vgaAlreadyset = LPCmodSettings.OSsettings.enableVGA;
 
     memcpy(&LPCmodSettings, newSettings, sizeof(_LPCmodSettings));
     validateBankSettings(&LPCmodSettings);

@@ -24,10 +24,10 @@
 #define BIG_TEXT_LENGTH 20
 
 typedef struct {
-    const char   *keys[ROWS];
-    const char   *shiftedKeys[ROWS];
-    unsigned char textIndent; // In spaces, like the others
-    unsigned char keyIndents[ROWS];
+    const char *keys[ROWS];
+    const char *shiftedKeys[ROWS];
+    uint8_t     textIndent; // In spaces, like the others
+    uint8_t     keyIndents[ROWS];
 } Keyboard;
 
 static const Keyboard keyboards[] = {
@@ -54,7 +54,7 @@ static const Keyboard keyboards[] = {
                        },
 };
 
-static void drawKeyboard(const Keyboard *keyboard, const char *const *keys, int selectedX, int selectedY, const char *string, unsigned char maxLength) {
+static void drawKeyboard(const Keyboard *keyboard, const char *const *keys, int selectedX, int selectedY, const char *string, uint8_t maxLength) {
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
 
     VIDEO_ATTR = 0xffffffff; // White
@@ -86,8 +86,8 @@ static void drawKeyboard(const Keyboard *keyboard, const char *const *keys, int 
     }
 }
 
-static void addCharacter(char *string, unsigned char maxLength, char character) {
-    unsigned int length = strlen(string);
+static void addCharacter(char *string, uint8_t maxLength, char character) {
+    uint32_t length = strlen(string);
 
     if (length < maxLength) {
         string[length]     = character;
@@ -96,10 +96,10 @@ static void addCharacter(char *string, unsigned char maxLength, char character) 
 }
 
 // Only allows what can become an IP address. The dot is added by itself once a number can't get longer.
-static void addIPCharacter(char *string, unsigned char maxLength, char character) {
-    char        *number = string; // The one being typed
-    int          dots   = 0;
-    unsigned int digits;
+static void addIPCharacter(char *string, uint8_t maxLength, char character) {
+    char    *number = string; // The one being typed
+    int      dots   = 0;
+    uint32_t digits;
 
     for (char *c = string; *c != '\0'; c++) {
         if (*c == '.') {
@@ -128,8 +128,8 @@ static void addIPCharacter(char *string, unsigned char maxLength, char character
     }
 }
 
-static void removeCharacter(char *string, unsigned char kbType) {
-    unsigned int length = strlen(string);
+static void removeCharacter(char *string, uint8_t kbType) {
+    uint32_t length = strlen(string);
 
     if (length == 0) {
         return;
@@ -152,7 +152,7 @@ static bool isOnKeyboard(const Keyboard *keyboard, char character) {
     return false;
 }
 
-static void typeCharacter(char *string, unsigned char maxLength, unsigned char kbType, char character) {
+static void typeCharacter(char *string, uint8_t maxLength, uint8_t kbType, char character) {
     if (kbType == HEX_KEYPAD && character >= 'a' && character <= 'f') {
         character -= 'a' - 'A';
     }
@@ -171,7 +171,7 @@ static void typeCharacter(char *string, unsigned char maxLength, unsigned char k
 }
 
 // maxLength doesn't include the terminating character. "string" must be at least 1 byte longer.
-bool OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line, unsigned char kbType) {
+bool OnScreenKeyboard(char *string, uint8_t maxLength, uint8_t line, uint8_t kbType) {
     const Keyboard    *keyboard = &keyboards[kbType];
     const char *const *keys     = keyboard->keys;
     const int          columns  = strlen(keys[0]);

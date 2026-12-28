@@ -118,7 +118,7 @@
 // njInit: Initialize NanoJPEG.
 // For safety reasons, this should be called at least one time before using
 // using any of the other NanoJPEG functions.
-void           njInit(void);
+void        njInit(void);
 
 // njDecode: Decode a JPEG image.
 // Decodes a memory dump of a JPEG file into internal buffers.
@@ -126,22 +126,22 @@ void           njInit(void);
 //   jpeg = The pointer to the memory dump.
 //   size = The size of the JPEG file.
 // Return value: The error code in case of failure, or NJ_OK (zero) on success.
-nj_result_t    njDecode(const void *jpeg, const int size);
+nj_result_t njDecode(const void *jpeg, const int size);
 
 // njGetWidth: Return the width (in pixels) of the most recently decoded
 // image. If njDecode() failed, the result of njGetWidth() is undefined.
-int            njGetWidth(void);
+int         njGetWidth(void);
 
 // njGetHeight: Return the height (in pixels) of the most recently decoded
 // image. If njDecode() failed, the result of njGetHeight() is undefined.
-int            njGetHeight(void);
+int         njGetHeight(void);
 
-int            njGetDepth(void);
+int         njGetDepth(void);
 
 // njIsColor: Return 1 if the most recently decoded image is a color image
 // (RGB) or 0 if it is a grayscale image. If njDecode() failed, the result
 // of njGetWidth() is undefined.
-int            njIsColor(void);
+int         njIsColor(void);
 
 // njGetImage: Returns the decoded image data.
 // Returns a pointer to the most recently image. The memory layout it byte-
@@ -150,18 +150,18 @@ int            njIsColor(void);
 // blue channels. This data format is thus compatible with the PGM or PPM
 // file formats and the OpenGL texture formats GL_LUMINANCE8 or GL_RGB8.
 // If njDecode() failed, the result of njGetImage() is undefined.
-unsigned char *njGetImage(void);
+uint8_t    *njGetImage(void);
 
 // njGetImageSize: Returns the size (in bytes) of the image data returned
 // by njGetImage(). If njDecode() failed, the result of njGetImageSize() is
 // undefined.
-int            njGetImageSize(void);
+int         njGetImageSize(void);
 
 // njDone: Uninitialize NanoJPEG.
 // Resets NanoJPEG's internal state and frees all memory that has been
 // allocated at run-time by NanoJPEG. It is still possible to decode another
 // image after a njDone() call.
-void           njDone(void);
+void        njDone(void);
 
 #endif //_NANOJPEG_H
 
@@ -269,7 +269,7 @@ int main(int argc, char *argv[]) {
 #include <windows.h>
 #define njAllocMem(size) ((void *)LocalAlloc(LMEM_FIXED, (SIZE_T)(size)))
 #define njFreeMem(block) ((void)LocalFree((HLOCAL)block))
-NJ_INLINE void njFillMem(void *block, unsigned char value, int count) {
+NJ_INLINE void njFillMem(void *block, uint8_t value, int count) {
     __asm {
         mov edi, block
         mov al, value
@@ -288,53 +288,53 @@ NJ_INLINE void njCopyMem(void *dest, const void *src, int count) {
 #else
 extern void *njAllocMem(int size);
 extern void  njFreeMem(void *block);
-extern void  njFillMem(void *block, unsigned char byte, int size);
+extern void  njFillMem(void *block, uint8_t byte, int size);
 extern void  njCopyMem(void *dest, const void *src, int size);
 #endif
 
 typedef struct _nj_code {
-    unsigned char bits, code;
+    uint8_t bits, code;
 } nj_vlc_code_t;
 
 typedef struct _nj_cmp {
-    int            cid;
-    int            ssx, ssy;
-    int            width, height;
-    int            stride;
-    int            qtsel;
-    int            actabsel, dctabsel;
-    int            dcpred;
-    unsigned char *pixels;
+    int      cid;
+    int      ssx, ssy;
+    int      width, height;
+    int      stride;
+    int      qtsel;
+    int      actabsel, dctabsel;
+    int      dcpred;
+    uint8_t *pixels;
 } nj_component_t;
 
 typedef struct _nj_ctx {
-    nj_result_t          error;
-    const unsigned char *pos;
-    int                  size;
-    int                  length;
-    int                  width, height;
-    int                  mbwidth, mbheight;
-    int                  mbsizex, mbsizey;
-    int                  ncomp;
-    nj_component_t       comp[3];
-    int                  qtused, qtavail;
-    unsigned char        qtab[4][64];
-    nj_vlc_code_t        vlctab[4][65536];
-    int                  buf, bufbits;
-    int                  block[64];
-    int                  rstinterval;
-    unsigned char       *rgb;
+    nj_result_t    error;
+    const uint8_t *pos;
+    int            size;
+    int            length;
+    int            width, height;
+    int            mbwidth, mbheight;
+    int            mbsizex, mbsizey;
+    int            ncomp;
+    nj_component_t comp[3];
+    int            qtused, qtavail;
+    uint8_t        qtab[4][64];
+    nj_vlc_code_t  vlctab[4][65536];
+    int            buf, bufbits;
+    int            block[64];
+    int            rstinterval;
+    uint8_t       *rgb;
 } nj_context_t;
 
-static nj_context_t           nj;
+static nj_context_t     nj;
 
-static const char             njZZ[64] = {0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18,
-                                          11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35,
-                                          42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45,
-                                          38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
+static const char       njZZ[64] = {0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18,
+                                    11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35,
+                                    42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45,
+                                    38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
 
-NJ_FORCE_INLINE unsigned char njClip(const int x) {
-    return (x < 0) ? 0 : ((x > 0xFF) ? 0xFF : (unsigned char)x);
+NJ_FORCE_INLINE uint8_t njClip(const int x) {
+    return (x < 0) ? 0 : ((x > 0xFF) ? 0xFF : (uint8_t)x);
 }
 
 #define W1 2841
@@ -382,12 +382,12 @@ NJ_INLINE void njRowIDCT(int *blk) {
     blk[7] = (x7 - x1) >> 8;
 }
 
-NJ_INLINE void njColIDCT(const int *blk, unsigned char *out, int stride) {
+NJ_INLINE void njColIDCT(const int *blk, uint8_t *out, int stride) {
     int x0, x1, x2, x3, x4, x5, x6, x7, x8;
     if (!((x1 = blk[8 * 4] << 8) | (x2 = blk[8 * 6]) | (x3 = blk[8 * 2]) | (x4 = blk[8 * 1]) | (x5 = blk[8 * 7]) | (x6 = blk[8 * 5]) | (x7 = blk[8 * 3]))) {
         x1 = njClip(((blk[0] + 32) >> 6) + 128);
         for (x0 = 8; x0; --x0) {
-            *out = (unsigned char)x1;
+            *out = (uint8_t)x1;
             out += stride;
         }
         return;
@@ -443,7 +443,7 @@ NJ_INLINE void njColIDCT(const int *blk, unsigned char *out, int stride) {
     } while (0)
 
 static int njShowBits(int bits) {
-    unsigned char newbyte;
+    uint8_t newbyte;
     if (!bits)
         return 0;
     while (nj.bufbits < bits) {
@@ -458,7 +458,7 @@ static int njShowBits(int bits) {
         nj.buf = (nj.buf << 8) | newbyte;
         if (newbyte == 0xFF) {
             if (nj.size) {
-                unsigned char marker = *nj.pos++;
+                uint8_t marker = *nj.pos++;
                 nj.size--;
                 switch (marker) {
                 case 0x00:
@@ -506,7 +506,7 @@ static void njSkip(int count) {
         nj.error = NJ_SYNTAX_ERROR;
 }
 
-NJ_INLINE unsigned short njDecode16(const unsigned char *pos) {
+NJ_INLINE uint16_t njDecode16(const uint8_t *pos) {
     return (pos[0] << 8) | pos[1];
 }
 
@@ -583,11 +583,11 @@ NJ_INLINE void njDecodeSOF(void) {
         c->stride = nj.mbwidth * c->ssx << 3;
         if (((c->width < 3) && (c->ssx != ssxmax)) || ((c->height < 3) && (c->ssy != ssymax)))
             njThrow(NJ_UNSUPPORTED);
-        if (!(c->pixels = (unsigned char *)njAllocMem(c->stride * nj.mbheight * c->ssy << 3)))
+        if (!(c->pixels = (uint8_t *)njAllocMem(c->stride * nj.mbheight * c->ssy << 3)))
             njThrow(NJ_OUT_OF_MEM);
     }
     if (nj.ncomp == 3) {
-        nj.rgb = (unsigned char *)njAllocMem(nj.width * nj.height * nj.ncomp);
+        nj.rgb = (uint8_t *)njAllocMem(nj.width * nj.height * nj.ncomp);
         if (!nj.rgb)
             njThrow(NJ_OUT_OF_MEM);
     }
@@ -595,9 +595,9 @@ NJ_INLINE void njDecodeSOF(void) {
 }
 
 NJ_INLINE void njDecodeDHT(void) {
-    int                  codelen, currcnt, remain, spread, i, j;
-    nj_vlc_code_t       *vlc;
-    static unsigned char counts[16];
+    int            codelen, currcnt, remain, spread, i, j;
+    nj_vlc_code_t *vlc;
+    static uint8_t counts[16];
     njDecodeLength();
     njCheckError();
     while (nj.length >= 17) {
@@ -623,9 +623,9 @@ NJ_INLINE void njDecodeDHT(void) {
             if (remain < 0)
                 njThrow(NJ_SYNTAX_ERROR);
             for (i = 0; i < currcnt; ++i) {
-                register unsigned char code = nj.pos[i];
+                register uint8_t code = nj.pos[i];
                 for (j = spread; j; --j) {
-                    vlc->bits = (unsigned char)codelen;
+                    vlc->bits = (uint8_t)codelen;
                     vlc->code = code;
                     ++vlc;
                 }
@@ -642,8 +642,8 @@ NJ_INLINE void njDecodeDHT(void) {
 }
 
 NJ_INLINE void njDecodeDQT(void) {
-    int            i;
-    unsigned char *t;
+    int      i;
+    uint8_t *t;
     njDecodeLength();
     njCheckError();
     while (nj.length >= 65) {
@@ -669,7 +669,7 @@ NJ_INLINE void njDecodeDRI(void) {
     njSkip(nj.length);
 }
 
-static int njGetVLC(nj_vlc_code_t *vlc, unsigned char *code) {
+static int njGetVLC(nj_vlc_code_t *vlc, uint8_t *code) {
     int value = njShowBits(16);
     int bits  = vlc[value].bits;
     if (!bits) {
@@ -679,7 +679,7 @@ static int njGetVLC(nj_vlc_code_t *vlc, unsigned char *code) {
     njSkipBits(bits);
     value = vlc[value].code;
     if (code)
-        *code = (unsigned char)value;
+        *code = (uint8_t)value;
     bits = value & 15;
     if (!bits)
         return 0;
@@ -689,9 +689,9 @@ static int njGetVLC(nj_vlc_code_t *vlc, unsigned char *code) {
     return value;
 }
 
-NJ_INLINE void njDecodeBlock(nj_component_t *c, unsigned char *out) {
-    unsigned char code = 0;
-    int           value, coef = 0;
+NJ_INLINE void njDecodeBlock(nj_component_t *c, uint8_t *out) {
+    uint8_t code = 0;
+    int     value, coef = 0;
     njFillMem(nj.block, 0, sizeof(nj.block));
     c->dcpred += njGetVLC(&nj.vlctab[c->dctabsel][0], NULL);
     nj.block[0] = (c->dcpred) * nj.qtab[c->qtsel][0];
@@ -778,10 +778,10 @@ NJ_INLINE void njDecodeScan(void) {
 #define CF(x) njClip(((x) + 64) >> 7)
 
 NJ_INLINE void njUpsampleH(nj_component_t *c) {
-    const int      xmax = c->width - 3;
-    unsigned char *out, *lin, *lout;
-    int            x, y;
-    out = (unsigned char *)njAllocMem((c->width * c->height) << 1);
+    const int xmax = c->width - 3;
+    uint8_t  *out, *lin, *lout;
+    int       x, y;
+    out = (uint8_t *)njAllocMem((c->width * c->height) << 1);
     if (!out)
         njThrow(NJ_OUT_OF_MEM);
     lin  = c->pixels;
@@ -807,10 +807,10 @@ NJ_INLINE void njUpsampleH(nj_component_t *c) {
 }
 
 NJ_INLINE void njUpsampleV(nj_component_t *c) {
-    const int      w = c->width, s1 = c->stride, s2 = s1 + s1;
-    unsigned char *out, *cin, *cout;
-    int            x, y;
-    out = (unsigned char *)njAllocMem((c->width * c->height) << 1);
+    const int w = c->width, s1 = c->stride, s2 = s1 + s1;
+    uint8_t  *out, *cin, *cout;
+    int       x, y;
+    out = (uint8_t *)njAllocMem((c->width * c->height) << 1);
     if (!out)
         njThrow(NJ_OUT_OF_MEM);
     for (x = 0; x < w; ++x) {
@@ -846,8 +846,8 @@ NJ_INLINE void njUpsampleV(nj_component_t *c) {
 #else
 
 NJ_INLINE void njUpsample(nj_component_t *c) {
-    int            x, y, xshift = 0, yshift = 0;
-    unsigned char *out, *lin, *lout;
+    int      x, y, xshift = 0, yshift = 0;
+    uint8_t *out, *lin, *lout;
     while (c->width < nj.width) {
         c->width <<= 1;
         ++xshift;
@@ -856,7 +856,7 @@ NJ_INLINE void njUpsample(nj_component_t *c) {
         c->height <<= 1;
         ++yshift;
     }
-    out = (unsigned char *)njAllocMem(c->width * c->height);
+    out = (uint8_t *)njAllocMem(c->width * c->height);
     if (!out)
         njThrow(NJ_OUT_OF_MEM);
     lin  = c->pixels;
@@ -896,11 +896,11 @@ NJ_INLINE void njConvert(void) {
     }
     if (nj.ncomp == 3) {
         // convert to RGB
-        int                  x, yy;
-        unsigned char       *prgb = nj.rgb;
-        const unsigned char *py   = nj.comp[0].pixels;
-        const unsigned char *pcb  = nj.comp[1].pixels;
-        const unsigned char *pcr  = nj.comp[2].pixels;
+        int            x, yy;
+        uint8_t       *prgb = nj.rgb;
+        const uint8_t *py   = nj.comp[0].pixels;
+        const uint8_t *pcb  = nj.comp[1].pixels;
+        const uint8_t *pcr  = nj.comp[2].pixels;
         for (yy = nj.height; yy; --yy) {
             for (x = 0; x < nj.width; ++x) {
                 register int y  = py[x] << 8;
@@ -916,9 +916,9 @@ NJ_INLINE void njConvert(void) {
         }
     } else if (nj.comp[0].width != nj.comp[0].stride) {
         // grayscale -> only remove stride
-        unsigned char *pin  = &nj.comp[0].pixels[nj.comp[0].stride];
-        unsigned char *pout = &nj.comp[0].pixels[nj.comp[0].width];
-        int            y;
+        uint8_t *pin  = &nj.comp[0].pixels[nj.comp[0].stride];
+        uint8_t *pout = &nj.comp[0].pixels[nj.comp[0].width];
+        int      y;
         for (y = nj.comp[0].height - 1; y; --y) {
             njCopyMem(pout, pin, nj.comp[0].width);
             pin += nj.comp[0].stride;
@@ -944,7 +944,7 @@ void njDone(void) {
 
 nj_result_t njDecode(const void *jpeg, const int size) {
     njDone();
-    nj.pos  = (const unsigned char *)jpeg;
+    nj.pos  = (const uint8_t *)jpeg;
     nj.size = size & 0x7FFFFFFF;
     if (nj.size < 2)
         return NJ_NO_JPEG;
@@ -988,11 +988,11 @@ nj_result_t njDecode(const void *jpeg, const int size) {
     return nj.error;
 }
 
-int            njGetWidth(void) { return nj.width; }
-int            njGetHeight(void) { return nj.height; }
-int            njGetDepth(void) { return nj.ncomp; }
-int            njIsColor(void) { return (nj.ncomp != 1); }
-unsigned char *njGetImage(void) { return (nj.ncomp == 1) ? nj.comp[0].pixels : nj.rgb; }
-int            njGetImageSize(void) { return nj.width * nj.height * nj.ncomp; }
+int      njGetWidth(void) { return nj.width; }
+int      njGetHeight(void) { return nj.height; }
+int      njGetDepth(void) { return nj.ncomp; }
+int      njIsColor(void) { return (nj.ncomp != 1); }
+uint8_t *njGetImage(void) { return (nj.ncomp == 1) ? nj.comp[0].pixels : nj.rgb; }
+int      njGetImageSize(void) { return nj.width * nj.height * nj.ncomp; }
 
 #endif // _NJ_INCLUDE_HEADER_ONLY

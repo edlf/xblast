@@ -10,22 +10,23 @@
 
 #include "lpcmod_v1.h"
 #include <stdbool.h>
+#include <stdint.h>
 
-bool          gpiFunction(unsigned char port);
-bool          gpoFunction(unsigned char port, unsigned char value);
-bool          waitFunction(int ms);
-bool          bootFunction(FlashBank bank);
-bool          fanFunction(unsigned char value);
-bool          ledFunction(char *value);
-bool          lcdPrintFunction(unsigned char line, char *text, unsigned char stringLength);
-bool          lcdClearLineFunction(unsigned char line);
-bool          lcdResetFunction(void);
-bool          lcdBacklightFunction(unsigned char value);
-bool          lcdPowerFunction(unsigned char value);
-unsigned char SPIRead(void);
-bool          SPIWrite(unsigned char data);
-unsigned char XPADRead(int xpadVariable);
+bool    gpiFunction(uint8_t port);
+bool    gpoFunction(uint8_t port, uint8_t value);
+bool    waitFunction(int ms);
+bool    bootFunction(FlashBank bank);
+bool    fanFunction(uint8_t value);
+bool    ledFunction(char *value);
+bool    lcdPrintFunction(uint8_t line, char *text, uint8_t stringLength);
+bool    lcdClearLineFunction(uint8_t line);
+bool    lcdResetFunction(void);
+bool    lcdBacklightFunction(uint8_t value);
+bool    lcdPowerFunction(uint8_t value);
+uint8_t SPIRead(void);
+bool    SPIWrite(uint8_t data);
+uint8_t XPADRead(int xpadVariable);
 
-bool          emergencyEscape(void);
+bool    emergencyEscape(void);
 
 #endif /* XBLAST_SCRIPTENGINE_FUNCTIONSACCESSOR_H_ */

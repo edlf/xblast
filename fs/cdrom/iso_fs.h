@@ -103,30 +103,30 @@ struct iso_supplementary_descriptor {
    there is an extra reserved byte after the flags */
 
 struct iso_directory_record {
-    char          length[ISODCL(1, 1)];          /* 711 */
-    char          ext_attr_length[ISODCL(2, 2)]; /* 711 */
-    char          extent[ISODCL(3, 10)];         /* 733 */
-    char          size[ISODCL(11, 18)];          /* 733 */
-    char          date[ISODCL(19, 25)];          /* 7 by 711 */
-    char          flags[ISODCL(26, 26)];
-    char          file_unit_size[ISODCL(27, 27)];         /* 711 */
-    char          interleave[ISODCL(28, 28)];             /* 711 */
-    char          volume_sequence_number[ISODCL(29, 32)]; /* 723 */
-    unsigned char name_len[ISODCL(33, 33)];               /* 711 */
-    char          name[0];
+    char    length[ISODCL(1, 1)];          /* 711 */
+    char    ext_attr_length[ISODCL(2, 2)]; /* 711 */
+    char    extent[ISODCL(3, 10)];         /* 733 */
+    char    size[ISODCL(11, 18)];          /* 733 */
+    char    date[ISODCL(19, 25)];          /* 7 by 711 */
+    char    flags[ISODCL(26, 26)];
+    char    file_unit_size[ISODCL(27, 27)];         /* 711 */
+    char    interleave[ISODCL(28, 28)];             /* 711 */
+    char    volume_sequence_number[ISODCL(29, 32)]; /* 723 */
+    uint8_t name_len[ISODCL(33, 33)];               /* 711 */
+    char    name[0];
 } __attribute__((packed));
 
 typedef struct {
-    int           driveId;
-    bool          joliet;
-    DirEntry      root;
-    uint32_t      descriptorSector;
-    unsigned char descriptor[ISO_BLOCKSIZE]; // To recognise the disc
+    int      driveId;
+    bool     joliet;
+    DirEntry root;
+    uint32_t descriptorSector;
+    uint8_t  descriptor[ISO_BLOCKSIZE]; // To recognise the disc
 } ISODisc;
 
 bool ISOOpenDisc(const int driveId, ISODisc *disc);
 bool ISOIsSameDisc(const ISODisc *disc);
 int  ISOReadDir(const ISODisc *disc, const DirEntry *folder, DirEntry *entries, int maxEntries);
-bool ISOReadFile(const ISODisc *disc, const DirEntry *file, unsigned char *buffer);
+bool ISOReadFile(const ISODisc *disc, const DirEntry *file, uint8_t *buffer);
 
 #endif

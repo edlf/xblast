@@ -31,8 +31,8 @@
 
 bool                   netFlashOver;
 WebServerOps           currentWebServerOp;
-unsigned char         *postProcessBuf;
-unsigned int           postProcessBufSize;
+uint8_t               *postProcessBuf;
+uint32_t               postProcessBufSize;
 
 NetworkState           currentNetworkState = NetworkState_Idle;
 static struct ip4_addr ipaddr, netmask, gw;
@@ -46,15 +46,15 @@ static uint32_t        shutdownStartTime;
 void       eth_stop(void);
 
 static int ebd_wait(uint16_t time) {
-    unsigned long        delay_ticks;
-    static unsigned long start_ticks = 0;
-    extern unsigned long currticks(void);
+    uint32_t        delay_ticks;
+    static uint32_t start_ticks = 0;
+    extern uint32_t currticks(void);
 
     delay_ticks = time * 3579;
     if (start_ticks == 0)
         start_ticks = currticks();
 
-    unsigned long ticks = currticks() - start_ticks;
+    uint32_t ticks = currticks() - start_ticks;
     if (ticks > delay_ticks) {
         start_ticks = 0;
         return 1; // Delay's over
@@ -277,7 +277,7 @@ void startNetFlash(WebServerOps flashType) {
     debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_Init\n");
 }
 
-bool newPostProcessData(WebServerOps op, const unsigned char *buf, unsigned int size) {
+bool newPostProcessData(WebServerOps op, const uint8_t *buf, uint32_t size) {
     // op param will be used in the future
     // Maybe chain up operations?
 

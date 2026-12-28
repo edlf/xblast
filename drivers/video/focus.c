@@ -19,16 +19,16 @@
 
 
 typedef struct _focus_pll_settings {
-    long dotclock;
-    int  vga_htotal;
-    int  vga_vtotal;
-    int  tv_htotal;
-    int  tv_vtotal;
+    int32_t dotclock;
+    int     vga_htotal;
+    int     vga_vtotal;
+    int     tv_htotal;
+    int     tv_vtotal;
 } focus_pll_settings;
 
-static int                 focus_calc_pll_settings(focus_pll_settings *settings, unsigned char *regs);
+static int           focus_calc_pll_settings(focus_pll_settings *settings, uint8_t *regs);
 
-static const unsigned char focus_defaults[0xc4] =
+static const uint8_t focus_defaults[0xc4] =
     {
         /*0x00*/ 0x00, 0x00, 0x00, 0x00, 0x80, 0x02, 0xaa, 0x0a,
         /*0x08*/ 0x00, 0x10, 0x00, 0x00, 0x03, 0x21, 0x15, 0x04,
@@ -58,13 +58,13 @@ static const unsigned char focus_defaults[0xc4] =
 
 int focus_calc_hdtv_mode(
     xbox_hdtv_mode hdtv_mode,
-    unsigned char  pll_int,
+    uint8_t        pll_int,
     void         **encoder_regs) {
-    unsigned char *regs;
+    uint8_t *regs;
 
     // This can be reduced
     *encoder_regs = (void *)malloc(256 * sizeof(char));
-    regs          = (unsigned char *)*encoder_regs;
+    regs          = (uint8_t *)*encoder_regs;
     memcpy(regs, focus_defaults, sizeof(focus_defaults));
     /* Uncomment for HDTV 480p colour bars */
     // regs[0x0d]|=0x02;
@@ -193,17 +193,17 @@ int focus_calc_hdtv_mode(
 }
 
 int focus_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
-    unsigned char      b;
+    uint8_t            b;
 
-    unsigned char     *regs;
+    uint8_t           *regs;
     int                tv_htotal, tv_vtotal, tv_vactive, tv_hactive;
     int                vga_htotal, vga_vtotal;
     int                vsc, hsc;
-    long               dotclock;
+    int32_t            dotclock;
     focus_pll_settings pll_settings;
 
     riva_out->encoder_regs = (void *)malloc(256 * sizeof(char));
-    regs                   = (unsigned char *)riva_out->encoder_regs;
+    regs                   = (uint8_t *)riva_out->encoder_regs;
 
     memcpy(regs, focus_defaults, sizeof(focus_defaults));
 
@@ -351,18 +351,18 @@ int focus_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
     return 1;
 }
 
-static int focus_calc_pll_settings(focus_pll_settings *settings, unsigned char *regs) {
-    int  m, n;
-    long dotclock = (*settings).dotclock;
-    int  pll_multiplier;
-    long ncon, ncod;
+static int focus_calc_pll_settings(focus_pll_settings *settings, uint8_t *regs) {
+    int     m, n;
+    int32_t dotclock = (*settings).dotclock;
+    int     pll_multiplier;
+    int32_t ncon, ncod;
 
     ncon = (*settings).vga_htotal * (*settings).vga_vtotal;
 
     // Multipliers between 1 and 6 are the limit as output clock cant be >150MHz
     // The lower the multiplier, the more stable the PLL (theoretically)
     for (pll_multiplier = 4; pll_multiplier < 6; pll_multiplier++) {
-        long nco_out_clk;
+        int32_t nco_out_clk;
         ncod        = (*settings).tv_htotal * (*settings).tv_vtotal * pll_multiplier;
         // NCO output clock is the reference clock (27MHz) multiplied by
         // the ncon/ncod fraction.
@@ -370,18 +370,18 @@ static int focus_calc_pll_settings(focus_pll_settings *settings, unsigned char *
         for (n = 2; n < 270; ++n) {
             // PLL input clock is NCO output clock divided by N
             // Valid range is 100kHz to 1000kHz
-            long pll_in_clk = nco_out_clk / n;
+            int32_t pll_in_clk = nco_out_clk / n;
 
             if (pll_in_clk >= 100000 && pll_in_clk <= 1000000) {
                 for (m = 2; m < 3000; ++m) {
                     // PLL output clock is PLL input clock multiplied
                     // by M. Valid range is 100MHz to 300MHz
-                    long pll_out_clk = pll_in_clk * m;
+                    int32_t pll_out_clk = pll_in_clk * m;
                     if (pll_out_clk >= 100000000 && pll_out_clk <= 300000000) {
                         // Output clocks are PLL output clock divided by P.
                         // Valid range is anything LESS than 150MHz, but
                         // it must match the incoming pixel clock rate.
-                        long output_clk = pll_out_clk / pll_multiplier;
+                        int32_t output_clk = pll_out_clk / pll_multiplier;
                         if (output_clk == dotclock || output_clk + 1 == dotclock || output_clk - 1 == dotclock) {
                             // Got it - the pll is now correctly aligned
                             // Set up the PLL registers

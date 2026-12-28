@@ -1,19 +1,19 @@
 /*rc4.c */
 #include "rc4.h"
-static void swap_byte(unsigned char *a, unsigned char *b) {
-    unsigned char swapByte;
+static void swap_byte(uint8_t *a, uint8_t *b) {
+    uint8_t swapByte;
 
     swapByte = *a;
     *a       = *b;
     *b       = swapByte;
 }
 
-void rc4_prepare_key(unsigned char *key_data_ptr, int key_data_len, rc4_key *key) {
+void rc4_prepare_key(uint8_t *key_data_ptr, int key_data_len, rc4_key *key) {
 
-    unsigned char  index1;
-    unsigned char  index2;
-    unsigned char *state;
-    short          counter;
+    uint8_t  index1;
+    uint8_t  index2;
+    uint8_t *state;
+    int16_t  counter;
 
     state = &key->state[0];
     for (counter = 0; counter < 256; counter++)
@@ -30,12 +30,12 @@ void rc4_prepare_key(unsigned char *key_data_ptr, int key_data_len, rc4_key *key
     }
 }
 
-void rc4_crypt(unsigned char *buffer_ptr, int buffer_len, rc4_key *key) {
-    unsigned char  x;
-    unsigned char  y;
-    unsigned char *state;
-    unsigned char  xorIndex;
-    int            counter;
+void rc4_crypt(uint8_t *buffer_ptr, int buffer_len, rc4_key *key) {
+    uint8_t  x;
+    uint8_t  y;
+    uint8_t *state;
+    uint8_t  xorIndex;
+    int      counter;
 
     x     = key->x;
     y     = key->y;

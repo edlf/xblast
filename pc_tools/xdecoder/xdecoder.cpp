@@ -2,6 +2,7 @@
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string>
 
@@ -23,22 +24,22 @@ string removeExtension(const std::string &filename) {
 }
 
 int main(int argc, char *argv[]) {
-    unsigned char buffer[0x3000];
-    int           count = 0;
-    int           inSize;
-    int           tempVar, numOp1, numOp2;
-    unsigned int  valPosition;
-    string        inFilename;
-    string        xcodeString;
-    string        outLine5, outLine4, outLine3, outLine2, outLine1, outLine0,
+    uint8_t  buffer[0x3000];
+    int      count = 0;
+    int      inSize;
+    int      tempVar, numOp1, numOp2;
+    uint32_t valPosition;
+    string   inFilename;
+    string   xcodeString;
+    string   outLine5, outLine4, outLine3, outLine2, outLine1, outLine0,
         tempString;
     char xcodeOp1[50], xcodeOp2[50], tempUnkown[3];
     int  op1Print = 0, op2Print = 0, ignore = 0, ignoreCount = 0;
 
     struct xcodeStruct {
-        unsigned char opcode;
-        unsigned int  op1;
-        unsigned int  op2;
+        uint8_t  opcode;
+        uint32_t op1;
+        uint32_t op2;
     } *xcode;
 
     if (argc != 2) {

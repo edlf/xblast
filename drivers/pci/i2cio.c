@@ -19,13 +19,13 @@
 #define I2C_TIMEOUT_TICKS (50 * 3580)
 
 // Counts at 3.58 MHz. getUS() uses floats, better avoided here because this also runs in an interrupt.
-static unsigned int getTicks(void) {
+static uint32_t getTicks(void) {
     return IoInputDword(0x8008);
 }
 
 // Returns false if other traffic keeps the bus busy for too long
 static bool waitWhileBusy(void) {
-    const unsigned int start = getTicks();
+    const uint32_t start = getTicks();
 
     while (IoInputWord(I2C_IO_BASE + 0) & 0x0800) {
         if (getTicks() - start > I2C_TIMEOUT_TICKS) {
@@ -36,9 +36,9 @@ static bool waitWhileBusy(void) {
 }
 
 // Returns the bits that tell how the transfer ended, or 0 if it didn't
-static unsigned char waitForEnd(void) {
-    const unsigned int start = getTicks();
-    unsigned char      status;
+static uint8_t waitForEnd(void) {
+    const uint32_t start = getTicks();
+    uint8_t        status;
 
     while ((status = IoInputByte(I2C_IO_BASE + 0) & 0x36) == 0) {
         if (getTicks() - start > I2C_TIMEOUT_TICKS) {
@@ -53,7 +53,7 @@ static unsigned char waitForEnd(void) {
     ReadfromSMBus() by Lehner Franz (franz@caos.at)
 */
 
-int WriteToSMBus(const unsigned char Address, const unsigned char bRegister, const unsigned char Size, const unsigned int Data_to_smbus) {
+int WriteToSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, const uint32_t Data_to_smbus) {
     int nRetriesToLive = 50;
 
     if (waitWhileBusy() == false) {
@@ -62,8 +62,8 @@ int WriteToSMBus(const unsigned char Address, const unsigned char bRegister, con
 
     while (nRetriesToLive--) {
 
-        unsigned char b;
-        unsigned int  temp;
+        uint8_t  b;
+        uint32_t temp;
 
         IoOutputByte(I2C_IO_BASE + 4, (Address << 1) | 0);
         IoOutputByte(I2C_IO_BASE + 8, bRegister);
@@ -115,7 +115,7 @@ int WriteToSMBus(const unsigned char Address, const unsigned char bRegister, con
     return ERR_I2C_ERROR_BUS;
 }
 
-int ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, const unsigned char Size, unsigned int *Data_to_smbus) {
+int ReadfromSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, uint32_t *Data_to_smbus) {
     int nRetriesToLive = 50;
 
     if (waitWhileBusy() == false) {
@@ -123,8 +123,8 @@ int ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, co
     }
 
     while (nRetriesToLive--) {
-        unsigned char b;
-        int           temp;
+        uint8_t b;
+        int     temp;
 
         IoOutputByte(I2C_IO_BASE + 4, (Address << 1) | 1);
         IoOutputByte(I2C_IO_BASE + 8, bRegister);
@@ -156,7 +156,7 @@ int ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, co
                 *Data_to_smbus = IoInputByte(I2C_IO_BASE + 9);
                 *Data_to_smbus |= IoInputByte(I2C_IO_BASE + 9) << 8;
                 *Data_to_smbus |= IoInputByte(I2C_IO_BASE + 9) << 16;
-                *Data_to_smbus |= (unsigned int)IoInputByte(I2C_IO_BASE + 9) << 24;
+                *Data_to_smbus |= (uint32_t)IoInputByte(I2C_IO_BASE + 9) << 24;
                 break;
             case 2:
                 *Data_to_smbus = IoInputWord(I2C_IO_BASE + 6);
@@ -181,8 +181,8 @@ int ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, co
 
 
 // Returns the byte, or ERR_I2C_ERROR_BUS for any error
-int I2CTransmitByteGetReturn(const unsigned char bPicAddressI2cFormat, const unsigned char bDataToWrite) {
-    unsigned int temp;
+int I2CTransmitByteGetReturn(const uint8_t bPicAddressI2cFormat, const uint8_t bDataToWrite) {
+    uint32_t temp;
     if (ReadfromSMBus(bPicAddressI2cFormat, bDataToWrite, 1, &temp) != ERR_SUCCESS) {
         return ERR_I2C_ERROR_BUS;
     }
@@ -190,17 +190,17 @@ int I2CTransmitByteGetReturn(const unsigned char bPicAddressI2cFormat, const uns
 }
 
 // transmit a word, no returned data from I2C device
-int I2CTransmitWord(const unsigned char bPicAddressI2cFormat, const unsigned short wDataToWrite) {
+int I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite) {
     return WriteToSMBus(bPicAddressI2cFormat, (wDataToWrite >> 8) & 0xff, 1, (wDataToWrite & 0xff));
 }
 
-int I2CWriteBytetoRegister(const unsigned char bPicAddressI2cFormat, const unsigned char bRegister, const unsigned char wDataToWrite) {
+int I2CWriteBytetoRegister(const uint8_t bPicAddressI2cFormat, const uint8_t bRegister, const uint8_t wDataToWrite) {
     return WriteToSMBus(bPicAddressI2cFormat, bRegister, 1, (wDataToWrite & 0xff));
 }
 
 // ----------------------------  PIC challenge/response -----------------------------------------------------------
 
-int I2cSetFrontpanelLed(const unsigned char b) {
+int I2cSetFrontpanelLed(const uint8_t b) {
     I2CTransmitWord(0x10, 0x800 | b); // sequencing thanks to Jarin the Penguin!
     I2CTransmitWord(0x10, 0x701);
 
@@ -210,7 +210,7 @@ int I2cSetFrontpanelLed(const unsigned char b) {
 
 // Returns false if it can't be read
 bool I2CGetBoardTemperature(int *temperature) {
-    unsigned int value;
+    uint32_t value;
 
     if (ReadfromSMBus(0x10, 0x0A, 1, &value) != ERR_SUCCESS) {
         return false;
@@ -224,7 +224,7 @@ bool I2CGetBoardTemperature(int *temperature) {
 
 // Returns false if it can't be read
 bool I2CGetCPUTemperature(int *temperature) {
-    unsigned int value, sum = 0;
+    uint32_t value, sum = 0;
 
     if (getMotherboardRevision() != XboxMotherboardRevision_1_6) {
         if (ReadfromSMBus(0x4c, 0x01, 1, &value) != ERR_SUCCESS) {
@@ -270,11 +270,11 @@ void I2CPowerOff(void) {
     }
 }
 
-unsigned char I2CGetFanSpeed(void) {
+uint8_t I2CGetFanSpeed(void) {
     return (I2CTransmitByteGetReturn(0x10, 0x10) << 1);
 }
 
-void I2CSetFanSpeed(const unsigned char speed) {
+void I2CSetFanSpeed(const uint8_t speed) {
     WriteToSMBus(0x10, 0x06, 1, speed >> 1); // Send new speed to PIC, divide incoming value by 2.
     wait_us_blocking(5);
 
@@ -287,10 +287,10 @@ void I2CSetFanSpeed(const unsigned char speed) {
 // Return coded Xbox revision. Check enum in boot.h
 // Thanks XBMC team for the code.
 // TODO: switch case for cleaner look?
-unsigned char I2CGetXboxMBRev(void) {
-    unsigned char result  = XboxMotherboardRevision_UNKNOWN;
-    unsigned int  temp[3] = {0};
-    char          ver[4];
+uint8_t I2CGetXboxMBRev(void) {
+    uint8_t  result  = XboxMotherboardRevision_UNKNOWN;
+    uint32_t temp[3] = {0};
+    char     ver[4];
     ver[3] = 0;                    // Terminator.
     I2CTransmitWord(0x10, 0x0100); // Reset ID counter.
     ReadfromSMBus(0x10, 0x01, 1, &temp[0]);

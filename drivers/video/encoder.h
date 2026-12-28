@@ -22,17 +22,17 @@
 #include <stdint.h>
 
 typedef struct {
-    double       m_dHzBurstFrequency;
-    double       m_dSecBurstStart;
-    double       m_dSecBurstEnd;
-    double       m_dSecHsyncWidth;
-    double       m_dSecHsyncPeriod;
-    double       m_dSecActiveBegin;
-    double       m_dSecImageCentre;
-    double       m_dSecBlankBeginToHsync;
-    unsigned int m_dwALO;
-    double       m_TotalLinesOut;
-    double       m_dSecHsyncToBlankEnd;
+    double   m_dHzBurstFrequency;
+    double   m_dSecBurstStart;
+    double   m_dSecBurstEnd;
+    double   m_dSecHsyncWidth;
+    double   m_dSecHsyncPeriod;
+    double   m_dSecActiveBegin;
+    double   m_dSecImageCentre;
+    double   m_dSecBlankBeginToHsync;
+    uint32_t m_dwALO;
+    double   m_TotalLinesOut;
+    double   m_dSecHsyncToBlankEnd;
 } conexant_video_parameter;
 
 typedef struct _xbox_video_mode {

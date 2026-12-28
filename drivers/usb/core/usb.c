@@ -115,7 +115,7 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id) {
 }
 
 /* Its first interrupt endpoint of that direction, NULL if there's none */
-struct usb_endpoint_descriptor *usb_find_int_endpoint(struct usb_host_interface *setting, unsigned char direction) {
+struct usb_endpoint_descriptor *usb_find_int_endpoint(struct usb_host_interface *setting, uint8_t direction) {
     for (int i = 0; i < setting->desc.bNumEndpoints; i++) {
         struct usb_endpoint_descriptor *endpoint = &setting->endpoint[i].desc;
 
@@ -462,7 +462,7 @@ int usb_new_device(struct usb_device *dev) {
     /* USB device state == addressed ... still not usable */
 
     err = usb_get_device_descriptor(dev);
-    if (err < (signed)sizeof(dev->descriptor)) {
+    if (err < (int32_t)sizeof(dev->descriptor)) {
         if (err < 0)
             usbprintk("unable to get device descriptor (error=%d)\n", err);
         else

@@ -3,6 +3,7 @@
 
 #include "xblast/modchip/Xenium.h"
 #include <stdbool.h>
+#include <stdint.h>
 
 /***************************************************************************
  *                                                                         *
@@ -28,9 +29,9 @@
 struct ICON;
 
 typedef struct ICON {
-    int           iconSlot;
-    unsigned char bankID;
-    char         *szCaption;
+    int     iconSlot;
+    uint8_t bankID;
+    char   *szCaption;
     void (*functionPtr)(void *);
     void        *functionDataPtr;
     bool         dataPtrAlloc;

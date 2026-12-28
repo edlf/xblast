@@ -17,14 +17,14 @@
 #define KB 1024
 
 // The original. The other tests only check what gets flashed.
-void                 __real_FlashFileFromBuffer(unsigned char *buffer, unsigned int size, bool askConfirm);
+void           __real_FlashFileFromBuffer(uint8_t *buffer, uint32_t size, bool askConfirm);
 
-static unsigned char image[1024 * KB];
-static unsigned char before[1024 * KB];
-static unsigned char expected[256 * KB];
+static uint8_t image[1024 * KB];
+static uint8_t before[1024 * KB];
+static uint8_t expected[256 * KB];
 
 // Same as pc_tools/imagebld makes
-static void          makeOSImage(unsigned int biosSize) {
+static void    makeOSImage(uint32_t biosSize) {
     struct BiosIdentifier *id = (struct BiosIdentifier *)&image[256 * KB - sizeof(struct BiosIdentifier)];
     MD5_CTX                md5;
 
@@ -41,7 +41,7 @@ static void          makeOSImage(unsigned int biosSize) {
     MD5Final(id->MD5Hash, &md5);
 }
 
-static void resetWithFlash(unsigned short modchip) {
+static void resetWithFlash(uint16_t modchip) {
     resetXbox(modchip, false);
     resetFlash();
     Flash_Init();
@@ -65,14 +65,14 @@ static FlashErrorcodes flashOS(void) {
     return finish();
 }
 
-static FlashErrorcodes flashBank(FlashBank bank, unsigned int size) {
+static FlashErrorcodes flashBank(FlashBank bank, uint32_t size) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(bank);
     Flash_XBlastUserBankFlash(image, size, 0, bank);
     return finish();
 }
 
-static bool isUnchanged(unsigned int start, unsigned int size) {
+static bool isUnchanged(uint32_t start, uint32_t size) {
     return memcmp(&flashMemory[start], &before[start], size) == 0;
 }
 
@@ -137,7 +137,7 @@ static void testEraseBank(void) {
     eraseBank(&bank);
     CHECK(contains(screen, "Erasing failed") && isUnchanged(0, FLASH_SIZE));
 
-    static const unsigned short modchips[] = {SYSCON_ID_V1, SYSCON_ID_V1_TSOP, SYSCON_ID_X3, NO_MODCHIP};
+    static const uint16_t modchips[] = {SYSCON_ID_V1, SYSCON_ID_V1_TSOP, SYSCON_ID_X3, NO_MODCHIP};
     for (int i = 0; i < sizeof(modchips) / sizeof(modchips[0]); i++) {
         resetWithFlash(modchips[i]);
         CHECK(Flash_canEraseBank(FlashBank_256Bank) == (i == 0) && Flash_canEraseBank(FlashBank_512Bank) == (i == 0));
@@ -328,8 +328,8 @@ static void testSaveSettings(void) {
     startTest("Flash: saving settings keeps XBlast OS and the other banks");
     for (int i = 0; i < 5; i++) {
         // After the BIOS, or at 192KB for a small one
-        const unsigned int biosSize = i == 0 ? 150 * KB : 203 * KB + 7;
-        const unsigned int offset   = i == 0 ? 192 * KB : 204 * KB;
+        const uint32_t biosSize = i == 0 ? 150 * KB : 203 * KB + 7;
+        const uint32_t offset   = i == 0 ? 192 * KB : 204 * KB;
 
         resetWithFlash(SYSCON_ID_V1);
         flash.sectorErase = i != 2;
@@ -387,7 +387,7 @@ static void testSaveSettings(void) {
     CHECK(isUnchanged(0, FLASH_SIZE));
 }
 
-static bool isDumped(char *name, const unsigned char *content, unsigned int size) {
+static bool isDumped(char *name, const uint8_t *content, uint32_t size) {
     FATXPartition *partition = FATXOpenDrive(0, 'E');
     FATXFILEINFO   file;
     bool           same = false;

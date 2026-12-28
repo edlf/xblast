@@ -12,16 +12,17 @@
 
 #include "lpcmod_v1.h"
 #include <stdbool.h>
+#include <stdint.h>
 
 // Xenium and OpenXenium modchips. The registers are described in the VHDL of OpenXenium.
 // The 2MB of flash are always seen through one of the banks. The 256KB, 512KB and 1MB user banks share the same first MB.
 
 typedef struct {
-    FlashBank    bank;
-    unsigned int start; // In the flash chip
-    unsigned int size;
-    const char  *name;    // 20 characters max to properly display on LCD.
-    const char  *cfgName; // In xblast.cfg
+    FlashBank   bank;
+    uint32_t    start; // In the flash chip
+    uint32_t    size;
+    const char *name;    // 20 characters max to properly display on LCD.
+    const char *cfgName; // In xblast.cfg
 } XeniumBank;
 
 #define XENIUM_BANK_COUNT 7
@@ -37,7 +38,7 @@ bool                    Xenium_isDetected(void);
 void                    Xenium_init(void);
 
 // Size of a user bank or of the bank we were started from. 0 for the others.
-unsigned int            Xenium_getBankSize(FlashBank bank);
+uint32_t                Xenium_getBankSize(FlashBank bank);
 
 // Make a user bank, or the one we were started from, readable.
 void                    Xenium_selectBank(FlashBank bank);
@@ -64,6 +65,6 @@ bool                    Xenium_canWrite(FlashBank bank);
 bool                    Xenium_canSaveSettings(void);
 
 // Same colors as the front LED
-void                    Xenium_setLED(unsigned char ledColor);
+void                    Xenium_setLED(uint8_t ledColor);
 
 #endif // _Xenium_H_

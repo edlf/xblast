@@ -46,8 +46,8 @@ static volatile bool usb_busy    = true;
 static bool          usb_started = false;
 
 /* USB events happening in the meantime are kept pending by the PIC */
-static unsigned char usb_enter(void) {
-    unsigned char mask;
+static uint8_t       usb_enter(void) {
+    uint8_t mask;
 
     usb_busy = true;
     mask     = IoInputByte(PIC1_MASK_PORT);
@@ -55,7 +55,7 @@ static unsigned char usb_enter(void) {
     return mask;
 }
 
-static void usb_leave(unsigned char mask) {
+static void usb_leave(uint8_t mask) {
     usb_busy = false;
     IoOutputByte(PIC1_MASK_PORT, mask);
 }
@@ -64,7 +64,7 @@ static void usb_leave(unsigned char mask) {
  * For drivers used by the main loop. Transfers can be done while it is locked,
  * but plugging and unplugging is only handled afterwards.
  */
-bool USBLock(unsigned char *mask) {
+bool USBLock(uint8_t *mask) {
     if (usb_busy) {
         return false;
     }
@@ -73,7 +73,7 @@ bool USBLock(unsigned char *mask) {
     return true;
 }
 
-void USBUnlock(unsigned char mask) {
+void USBUnlock(uint8_t mask) {
     usb_leave(mask);
 }
 
@@ -92,8 +92,8 @@ static void usb_process_transfers(void) {
  * the meantime. To the code on this stack that's only a longer wait, and
  * nothing is unplugged before the main loop switches to it again.
  */
-static unsigned char                         usb_stack[USB_STACK_SIZE] __attribute__((aligned(16)));
-static unsigned int                         *usb_other_stack __attribute__((used)); /* The one that isn't in use */
+static uint8_t                               usb_stack[USB_STACK_SIZE] __attribute__((aligned(16)));
+static uint32_t                             *usb_other_stack __attribute__((used)); /* The one that isn't in use */
 static bool                                  usb_on_stack;                          /* usb_stack is in use */
 static bool                                  usb_has_events;                        /* It isn't done yet */
 static int                                   usb_slice;                             /* Milliseconds left until it has to switch back */
@@ -123,8 +123,8 @@ static void usb_events_loop(void) {
 }
 
 static void usb_init_stack(void) {
-    usb_other_stack    = (unsigned int *)&usb_stack[USB_STACK_SIZE] - 6;
-    usb_other_stack[4] = (unsigned int)usb_events_loop; /* After the registers. It never returns. */
+    usb_other_stack    = (uint32_t *)&usb_stack[USB_STACK_SIZE] - 6;
+    usb_other_stack[4] = (uint32_t)usb_events_loop; /* After the registers. It never returns. */
     usb_other_stack[5] = 0;
     usb_has_events     = false;
 }
@@ -141,7 +141,7 @@ static void usb_process_events(int slice) {
 /* Only the code on usb_stack can let the main loop go on. A short pause isn't
  * worth it as long as there is time left. */
 int usb_pause(bool is_long) {
-    unsigned int start;
+    uint32_t start;
 
     if (!usb_on_stack || (usb_slice > 0 && (!is_long || usb_slice > USB_SLICE_MS))) {
         /* Never wait_ms(), that one runs the main loop from here */
@@ -156,7 +156,7 @@ int usb_pause(bool is_long) {
 }
 
 void BootStartUSB(void) {
-    const unsigned char mask = usb_enter();
+    const uint8_t mask = usb_enter();
 
     usb_init();
     usb_hcd_start();
@@ -179,7 +179,7 @@ void BootStartUSB(void) {
 
 /* Called from the USB interrupt */
 void USBGetEvents(void) {
-    unsigned char mask;
+    uint8_t mask;
 
     if (usb_busy) {
         return;
@@ -194,8 +194,8 @@ void USBGetEvents(void) {
  * transfer completes, so a device plugged in while nothing else is active
  * would never be noticed by relying on interrupts alone. */
 void USBPoll(void) {
-    static unsigned int last_poll = 0;
-    unsigned char       mask;
+    static uint32_t last_poll = 0;
+    uint8_t         mask;
 
     if (usb_busy || (!usb_has_events && getElapsedTimeSince(last_poll) < USB_POLL_INTERVAL_MS)) {
         return;
@@ -208,7 +208,7 @@ void USBPoll(void) {
 }
 
 void BootStopUSB(void) {
-    unsigned char mask;
+    uint8_t mask;
 
     if (!usb_started) {
         return;

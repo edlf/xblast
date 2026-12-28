@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 // The one of the script engine. runScript() only remembers the script, for the other tests.
-void        __real_runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *param);
+void        __real_runScript(uint8_t *file, uint32_t fileSize, int paramCount, int *param);
 
 static char waits[500]; // Value of each WAIT that was run, and text of each LCDW
 static int  linesLeft;
@@ -20,7 +20,7 @@ bool        waitFunction(int ms) {
     return true;
 }
 
-bool lcdPrintFunction(unsigned char line, char *text, unsigned char stringLength) {
+bool lcdPrintFunction(uint8_t line, char *text, uint8_t stringLength) {
     if (strlen(waits) + strlen(text) + 3 < sizeof(waits)) {
         sprintf(&waits[strlen(waits)], "[%s] ", text);
     }
@@ -33,9 +33,9 @@ bool emergencyEscape(void) {
 }
 
 static bool isResult(const char *script, const char *expected) {
-    unsigned int   size   = strlen(script);
-    unsigned char *buffer = malloc(size);
-    bool           same;
+    uint32_t size   = strlen(script);
+    uint8_t *buffer = malloc(size);
+    bool     same;
 
     memcpy(buffer, script, size);
     waits[0]  = '\0';

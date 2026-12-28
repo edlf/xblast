@@ -8,15 +8,15 @@
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/Xenium.h"
 
-FakeFlash           flash;
-unsigned char       flashMemory[XENIUM_FLASH_SIZE];
-unsigned char       xeniumBank;
-unsigned char       xeniumLED;
-unsigned int        flashEraseCount;
+FakeFlash       flash;
+uint8_t         flashMemory[XENIUM_FLASH_SIZE];
+uint8_t         xeniumBank;
+uint8_t         xeniumLED;
+uint32_t        flashEraseCount;
 
-static unsigned int bankStart;
-static unsigned int busyReads;
-static bool         isLeavingRecovery;
+static uint32_t bankStart;
+static uint32_t busyReads;
+static bool     isLeavingRecovery;
 
 // What the chip returns when it's read
 static enum {
@@ -25,12 +25,12 @@ static enum {
     ReadMode_Status // 28xxx only
 } readMode;
 
-static unsigned char command;    // Waits for the write that completes it
-static unsigned int  unlockStep; // 29xxx: 0xAA and 0x55 come before each command
-static bool          isErasing;  // 29xxx: 0x80 was received, the next command says what to erase
-static unsigned char status;     // 28xxx: status register. 29xxx: toggles while busy
+static uint8_t  command;    // Waits for the write that completes it
+static uint32_t unlockStep; // 29xxx: 0xAA and 0x55 come before each command
+static bool     isErasing;  // 29xxx: 0x80 was received, the next command says what to erase
+static uint8_t  status;     // 28xxx: status register. 29xxx: toggles while busy
 
-void                 resetFlash(void) {
+void            resetFlash(void) {
     memset(&flash, 0, sizeof(flash));
     flash.size        = FLASH_SIZE;
     flash.sectorErase = true;
@@ -55,7 +55,7 @@ void                 resetFlash(void) {
     FlashLowLevel_Init();
 }
 
-void resetXeniumFlash(unsigned char bootBank) {
+void resetXeniumFlash(uint8_t bootBank) {
     resetFlash();
     flash.isXenium   = true;
     flash.size       = XENIUM_FLASH_SIZE;
@@ -69,9 +69,9 @@ void resetXeniumFlash(unsigned char bootBank) {
 }
 
 // A20 to A18 depend on the bank, as in the VHDL of OpenXenium
-static unsigned int getXeniumAddress(unsigned int address) {
+static uint32_t getXeniumAddress(uint32_t address) {
     static const struct {
-        unsigned int start, size;
+        uint32_t start, size;
     } banks[] = {
         {       0,           0},
         {0x180000,  256 * 1024},
@@ -96,7 +96,7 @@ static unsigned int getXeniumAddress(unsigned int address) {
     return banks[xeniumBank].start + address;
 }
 
-unsigned char ReadFromIO(unsigned short port) {
+uint8_t ReadFromIO(uint16_t port) {
     if (flash.isXenium && port == 0xEE) {
         return 0x55;
     }
@@ -106,7 +106,7 @@ unsigned char ReadFromIO(unsigned short port) {
     return 0xFF;
 }
 
-void WriteToIO(unsigned short port, unsigned char value) {
+void WriteToIO(uint16_t port, uint8_t value) {
     CHECK(flash.isXenium && (port == 0xEE || port == 0xEF));
     if (port == 0xEE) {
         xeniumLED = value;
@@ -122,7 +122,7 @@ void WriteToIO(unsigned short port, unsigned char value) {
 }
 
 // Address in the whole chip
-static unsigned int getAddress(unsigned int address) {
+static uint32_t getAddress(uint32_t address) {
     if (flash.isXenium) {
         return getXeniumAddress(address);
     }
@@ -132,19 +132,19 @@ static unsigned int getAddress(unsigned int address) {
     return (bankStart + address) % flash.size;
 }
 
-static void erase(unsigned int address, unsigned int size) {
+static void erase(uint32_t address, uint32_t size) {
     memset(&flashMemory[address & ~(size - 1)], 0xFF, size);
     flashEraseCount++;
     busyReads = 10;
 }
 
-static void program(unsigned int address, unsigned char byte) {
+static void program(uint32_t address, uint8_t byte) {
     flashMemory[address] &= byte; // Only an erase can set bits
     busyReads = 1;
 }
 
 // Chips from flashtypes.h
-static unsigned char readID(unsigned int address) {
+static uint8_t readID(uint32_t address) {
     if (flash.isXenium) {
         return address == 0 ? 0x01 : address == 2 ? 0xC4
                                                   : 0;
@@ -162,10 +162,10 @@ static unsigned char readID(unsigned int address) {
     return flash.is28xxx && flash.isLocked && (address == 3 || address % (64 * 1024) == 2);
 }
 
-static void write29xxx(unsigned int address, unsigned char byte) {
-    const unsigned int commandAddress = address & (flash.isXenium ? 0xFFF : 0x7FFF);
-    const unsigned int unlock1        = flash.isXenium ? 0xAAA : 0x5555;
-    const unsigned int unlock2        = flash.isXenium ? 0x555 : 0x2AAA;
+static void write29xxx(uint32_t address, uint8_t byte) {
+    const uint32_t commandAddress = address & (flash.isXenium ? 0xFFF : 0x7FFF);
+    const uint32_t unlock1        = flash.isXenium ? 0xAAA : 0x5555;
+    const uint32_t unlock2        = flash.isXenium ? 0x555 : 0x2AAA;
 
     if (command == 0xA0) {
         command = 0;
@@ -205,12 +205,12 @@ static void write29xxx(unsigned int address, unsigned char byte) {
     }
 }
 
-static void write28xxx(unsigned int address, unsigned char byte) {
-    const unsigned char lastCommand = command;
-    const unsigned char problem     = flash.hasNoVpp ? 0x08 : flash.isLocked ? 0x02
-                                                                             : 0;
+static void write28xxx(uint32_t address, uint8_t byte) {
+    const uint8_t lastCommand = command;
+    const uint8_t problem     = flash.hasNoVpp ? 0x08 : flash.isLocked ? 0x02
+                                                                       : 0;
 
-    command                         = 0;
+    command                   = 0;
     if (lastCommand == 0x40) {
         readMode = ReadMode_Status;
         if (problem != 0 || address == flash.brokenByte) {
@@ -242,7 +242,7 @@ static void write28xxx(unsigned int address, unsigned char byte) {
     }
 }
 
-void FlashLowLevel_BusWrite(unsigned int address, unsigned char byte) {
+void FlashLowLevel_BusWrite(uint32_t address, uint8_t byte) {
     if (flash.isWriteProtected) {
         return;
     }
@@ -259,7 +259,7 @@ void FlashLowLevel_BusWrite(unsigned int address, unsigned char byte) {
     }
 }
 
-unsigned char FlashLowLevel_ReadByte(unsigned int address) {
+uint8_t FlashLowLevel_ReadByte(uint32_t address) {
     if (busyReads != 0) {
         busyReads--;
         if (flash.is28xxx) {

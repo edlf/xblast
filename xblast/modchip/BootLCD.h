@@ -12,29 +12,30 @@
 #define _BootLCD_H_
 
 #include "stdbool.h"
+#include <stdint.h>
 
 typedef struct _xLCD {
-    int           DisplayType;
-    int           enable;
-    int           LineSize;
-    int           nbLines;
-    int           TimingCMD;
-    int           TimingData;
+    int     DisplayType;
+    int     enable;
+    int     LineSize;
+    int     nbLines;
+    int     TimingCMD;
+    int     TimingData;
 
-    unsigned char LineStart[4];
+    uint8_t LineStart[4];
 
-    unsigned char LineOwner[4];
+    uint8_t LineOwner[4];
 
     void (*Init)(void);
-    void (*Command)(unsigned char value);
-    void (*Data)(unsigned char value);
+    void (*Command)(uint8_t value);
+    void (*Data)(uint8_t value);
 
-    void (*WriteIO)(unsigned char data, unsigned char RS, unsigned short wait);
+    void (*WriteIO)(uint8_t data, uint8_t RS, uint16_t wait);
 
     // Lines that the display doesn't have are ignored. Text that is too long is cut.
-    void (*PrintLine)(unsigned char line, bool centered, const char *lineText);
+    void (*PrintLine)(uint8_t line, bool centered, const char *lineText);
 
-    void (*ClearLine)(unsigned char line);
+    void (*ClearLine)(uint8_t line);
 } __attribute__((packed)) _xLCD; // Will be know as xLCD from now on.
 
 extern _xLCD              xLCD;
@@ -90,17 +91,17 @@ extern _xLCD              xLCD;
 
 void  BootLCDInit(void);
 void  BootLCDSwitchType(void);
-void  BootLCDUpdateLinesOwnership(unsigned char line, unsigned char fromScript);
+void  BootLCDUpdateLinesOwnership(uint8_t line, uint8_t fromScript);
 
-void  setLCDContrast(unsigned char value);
-void  setLCDBacklight(unsigned char value);
+void  setLCDContrast(uint8_t value);
+void  setLCDBacklight(uint8_t value);
 
-char *getLCDCustomString(unsigned char line);
+char *getLCDCustomString(uint8_t line);
 
 void  assertInitLCD(void);
 void  initialLCDPrint(void);
 
-void  WriteLCDCommand(unsigned char value);
-void  WriteLCDClearLine(unsigned char line);
+void  WriteLCDCommand(uint8_t value);
+void  WriteLCDClearLine(uint8_t line);
 
 #endif // _BootLCD_H_

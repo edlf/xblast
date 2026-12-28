@@ -20,7 +20,7 @@
 
 void assertBankScriptExecBankBoot(void *data) {
     FATXFILEINFO fileinfo;
-    int          bank = *(unsigned char *)data;
+    int          bank = *(uint8_t *)data;
 
     if (LPCmodSettings.OSsettings.runBankScript) {
         if (loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &fileinfo)) {
@@ -34,7 +34,7 @@ void assertBankScriptExecBankBoot(void *data) {
 
 void assertBankScriptExecTSOPBoot(void *data) {
     FATXFILEINFO fileinfo;
-    int          bank = *(unsigned char *)data;
+    int          bank = *(uint8_t *)data;
 
     if (LPCmodSettings.OSsettings.runBankScript) {
         if (loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &fileinfo)) {

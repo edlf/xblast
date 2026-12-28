@@ -9,21 +9,22 @@
  *                                                                         *
  ***************************************************************************/
 #include <stdbool.h>
+#include <stdint.h>
 
 #define F_GEQUAL 0x10
 #define F137_G   0x20
 #define F_NOG    0x40
 
 typedef struct {
-    unsigned char driveIndex;
-    char         *string1;
-    char         *string2;
+    uint8_t driveIndex;
+    char   *string1;
+    char   *string2;
 } LockUnlockCommonParams;
 
 void AssertLockUnlock(void *customStructPtr);
 void AssertLockUnlockFromNetwork(void *customStructPtr);
-bool LockHDD(int nIndexDrive, bool verbos, unsigned char *eepromPtr);
-int  UnlockHDD(int nIndexDrive, bool verbose, unsigned char *eepromPtr, bool internalEEPROM);
+bool LockHDD(int nIndexDrive, bool verbos, uint8_t *eepromPtr);
+int  UnlockHDD(int nIndexDrive, bool verbose, uint8_t *eepromPtr, bool internalEEPROM);
 
 void DisplayHDDPassword(void *customString);
 

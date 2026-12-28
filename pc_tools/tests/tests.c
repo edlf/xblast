@@ -5,7 +5,7 @@
 
 int             vsprintf(char *buf, const char *fmt, va_list args);
 
-static unsigned testCount, checkCount, failureCount;
+static uint32_t testCount, checkCount, failureCount;
 
 void            print(const char *format, ...) {
     static char text[8192];
@@ -23,7 +23,7 @@ void startTest(const char *name) {
 }
 
 static void printEnd(const char *title, const char *text) {
-    const unsigned int length = strlen(text);
+    const uint32_t length = strlen(text);
 
     if (length != 0) {
         print("    %s: %s\n", title, &text[length > 400 ? length - 400 : 0]);

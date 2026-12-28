@@ -10,18 +10,18 @@
 #define E_START ((uint64_t)SECTOR_STORE * 512)
 #define E_SIZE  ((uint64_t)SECTORS_STORE * 512)
 
-static unsigned char data[200000];
-static unsigned char loaded[200000];
+static uint8_t  data[200000];
+static uint8_t  loaded[200000];
 
 // The checks below read the drive on their own. Reading back with the tested code could hide a mistake made both ways.
 
-static uint32_t      clusterSize, clusterCount;
-static uint64_t      firstCluster;
-static unsigned char used[0x200000 / 8];
-static unsigned int  usedCount;
-static bool          isDamaged;
+static uint32_t clusterSize, clusterCount;
+static uint64_t firstCluster;
+static uint8_t  used[0x200000 / 8];
+static uint32_t usedCount;
+static bool     isDamaged;
 
-static uint32_t      nextCluster(uint32_t cluster) {
+static uint32_t nextCluster(uint32_t cluster) {
     uint32_t next = 0;
 
     hostReadDisk(E_START + FATX_PARTITION_HEADERSIZE + (uint64_t)cluster * 4, &next, 4);
@@ -29,8 +29,8 @@ static uint32_t      nextCluster(uint32_t cluster) {
 }
 
 // Returns how many clusters are in the chain
-static unsigned int checkChain(uint32_t cluster) {
-    unsigned int count = 0;
+static uint32_t checkChain(uint32_t cluster) {
+    uint32_t count = 0;
 
     while (cluster < 0xFFFFFFF8) {
         if (cluster == 0 || cluster >= clusterCount || (used[cluster / 8] & (1 << (cluster % 8)))) {
@@ -73,7 +73,7 @@ static void checkFolder(uint32_t cluster) {
 static bool isDriveValid(bool allowLostSpace) {
     static uint32_t chainMap[1024];
     PARTITIONHEADER header;
-    unsigned int    marked = 0;
+    uint32_t        marked = 0;
 
     hostReadDisk(E_START, &header, sizeof(header));
     clusterSize  = header.clusterSize * 512;
@@ -116,7 +116,7 @@ static bool isSameE(char *name, uint32_t size) {
     return same;
 }
 
-static void fillData(unsigned char seed) {
+static void fillData(uint8_t seed) {
     for (int i = 0; i < sizeof(data); i++) {
         data[i] = seed + i * 7 + (i >> 8);
     }
@@ -181,7 +181,7 @@ static void testFormatExtended(void) {
     startTest("FATX: formatted F: and G:, and the partition table");
     for (int i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
         const uint64_t     startG = SECTOR_EXTEND + sizes[i];
-        unsigned char      sector[512];
+        uint8_t            sector[512];
         XboxPartitionTable table;
 
         resetXbox(NO_MODCHIP, false);
@@ -223,7 +223,7 @@ static void testChainMapSizes(void) {
     startTest("FATX: size of the cluster chain map");
     for (int i = 0; i < sizeof(drives) / sizeof(drives[0]); i++) {
         FATXPartition *partition;
-        unsigned char  root;
+        uint8_t        root;
 
         resetXbox(NO_MODCHIP, false);
         fillData(i);
@@ -257,17 +257,17 @@ static bool isSameButVersion(const XboxPartitionTable *a, const XboxPartitionTab
 // BIOSes with the Titan patch only use the copy at the end of the drive
 static void testTableCopies(void) {
     static const struct {
-        uint32_t     extraSectors; // After SECTOR_EXTEND
-        unsigned int physicalSize;
-        uint32_t     tableSector; // Also after SECTOR_EXTEND
+        uint32_t extraSectors; // After SECTOR_EXTEND
+        uint32_t physicalSize;
+        uint32_t tableSector; // Also after SECTOR_EXTEND
     } drives[] = {
         {4000000,  512, 3999999},
         {4000003,  512, 4000002},
         {4000000, 4096, 3999992}, // The first sector of the last 4KB block
         {4000003, 4096, 3999992},
     };
-    static const unsigned char zeros[512];
-    XboxPartitionTable         start, end;
+    static const uint8_t zeros[512];
+    XboxPartitionTable   start, end;
 
     startTest("FATX: both copies of the partition table");
     for (int i = 0; i < sizeof(drives) / sizeof(drives[0]); i++) {
@@ -335,13 +335,13 @@ static void testTableCopies(void) {
 
 // Everything in "Large HDD format"
 static void testFormatMenu(void) {
-    static const unsigned char options[]       = {F_NOG, F_GEQUAL, F137_G};
-    static const uint64_t      totals[]        = {490234752, 976773168, 0x180000003ULL};
-    static const unsigned int  physicalSizes[] = {512, 4096};
+    static const uint8_t  options[]       = {F_NOG, F_GEQUAL, F137_G};
+    static const uint64_t totals[]        = {490234752, 976773168, 0x180000003ULL};
+    static const uint32_t physicalSizes[] = {512, 4096};
 
     startTest("FATX: F: and G: from the menu leave room for the partition table");
     for (int i = 0; i < 3 * 3 * 2; i++) {
-        unsigned char                  option = options[i % 3]; // For drive 0
+        uint8_t                        option = options[i % 3]; // For drive 0
         const uint64_t                 total  = totals[i / 3 % 3];
         XboxPartitionTable             start, end;
         const XboxPartitionTableEntry *f = &start.TableEntries[5], *g = &start.TableEntries[6];

@@ -1,6 +1,7 @@
 #ifndef _NETWORKMENUACTIONS_H_
 #define _NETWORKMENUACTIONS_H_
 #include <stdbool.h>
+#include <stdint.h>
 /***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
@@ -10,15 +11,15 @@
  *                                                                         *
  ***************************************************************************/
 
-void           toggleUseDHCP(void *itemStr);
-void           editStaticIP(void *itemStr);
-void           editStaticMask(void *itemStr);
-void           editStaticGateway(void *itemStr);
-void           editStaticDNS1(void *itemStr);
-void           editStaticDNS2(void *itemStr);
+void     toggleUseDHCP(void *itemStr);
+void     editStaticIP(void *itemStr);
+void     editStaticMask(void *itemStr);
+void     editStaticGateway(void *itemStr);
+void     editStaticDNS1(void *itemStr);
+void     editStaticDNS2(void *itemStr);
 
 
-unsigned short myAtoi(char *str);
-bool           assertCorrectIPString(unsigned char *out, char *in);
+uint16_t myAtoi(char *str);
+bool     assertCorrectIPString(uint8_t *out, char *in);
 
 #endif

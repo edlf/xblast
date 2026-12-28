@@ -1,6 +1,8 @@
 #ifndef _Boot_H_
 #define _Boot_H_
 
+#include <stdint.h>
+
 /***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
@@ -11,17 +13,17 @@
  ***************************************************************************/
 
 // What the loader that started us is, and has read. From the header of the image.
-extern unsigned int cromwell_config;
-extern unsigned int cromwell_retryload;
-extern unsigned int cromwell_2blversion;
-extern unsigned int cromwell_2blsize;
+extern uint32_t cromwell_config;
+extern uint32_t cromwell_retryload;
+extern uint32_t cromwell_2blversion;
+extern uint32_t cromwell_2blsize;
 
 // Values of cromwell_config
 #define XROMWELL 0
 #define CROMWELL 1
 
-extern unsigned int xbox_ram; // In MB
+extern uint32_t xbox_ram; // In MB
 
-void                BootResetAction(void);
+void            BootResetAction(void);
 
 #endif // _Boot_H_

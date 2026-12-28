@@ -37,16 +37,16 @@ static inline double max(double a, double b) {
 #define ADR(x) (x / 2 - 0x17)
 
 typedef struct {
-    long   v_activeo;
-    long   v_linesi;
-    long   h_clki;
-    long   h_clko;
-    long   h_blanki;
-    long   h_blanko;
-    long   v_blanki;
-    long   v_blanko;
-    long   vscale;
-    double clk_ratio;
+    int32_t v_activeo;
+    int32_t v_linesi;
+    int32_t h_clki;
+    int32_t h_clko;
+    int32_t h_blanki;
+    int32_t h_blanko;
+    int32_t v_blanki;
+    int32_t v_blanko;
+    int32_t vscale;
+    double  clk_ratio;
 } xbox_tv_mode_parameter;
 
 // and here is all the video timing for every standard
@@ -60,7 +60,7 @@ static const conexant_video_parameter vidstda[] = {
     {4433619.49, 0.0000053, 0.00000755, 0.0000047, 0.000063555, 0.0000105, 0.000036407, 0.0000015, 243, 262.5, 0.0000092}
 };
 
-static const unsigned char default_mode[] = {
+static const uint8_t default_mode[] = {
     0x00,
     0x00, 0x28, 0x80, 0xE4, 0x00, 0x00, 0x80, 0x80,
     0x80, 0x13, 0xDA, 0x4B, 0x28, 0xA3, 0x9F, 0x25,
@@ -94,10 +94,10 @@ static double fabs(double d) {
 }
 
 int conexant_calc_vga_mode(
-    xbox_av_type  av_type,
-    unsigned char pll_int,
-    void        **reg_ptr) {
-    unsigned char *regs;
+    xbox_av_type av_type,
+    uint8_t      pll_int,
+    void       **reg_ptr) {
+    uint8_t *regs;
     *reg_ptr = malloc(sizeof(char) * NUM_CONEXANT_REGS);
     regs     = *reg_ptr;
     memset(regs, 0, NUM_CONEXANT_REGS);
@@ -133,9 +133,9 @@ int conexant_calc_vga_mode(
 
 int conexant_calc_hdtv_mode(
     xbox_hdtv_mode hdtv_mode,
-    unsigned char  pll_int,
+    uint8_t        pll_int,
     void         **reg_ptr) {
-    unsigned char *regs;
+    uint8_t *regs;
     *reg_ptr = malloc(sizeof(char) * NUM_CONEXANT_REGS);
     regs     = *reg_ptr;
     memset(regs, 0, NUM_CONEXANT_REGS);
@@ -210,8 +210,8 @@ int conexant_calc_hdtv_mode(
 }
 
 int conexant_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
-    unsigned char          b;
-    unsigned int           m = 0;
+    uint8_t                b;
+    uint32_t               m = 0;
     double                 dPllOutputFrequency;
     xbox_tv_mode_parameter param;
     char                  *regs;
@@ -288,7 +288,7 @@ int conexant_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
         // V_BLANKI
         regs[ADR(0x92)] = ((param.v_blanki) & 0xff);
         {
-            unsigned int dwPllRatio, dwFract, dwInt;
+            uint32_t dwPllRatio, dwFract, dwInt;
             // adjust PLL
             dwPllRatio          = (int)(6.0 * ((double)param.h_clko / vidstda[mode->tv_encoding].m_dSecHsyncPeriod) *
                                    param.clk_ratio * 0x10000 / pll_base +
@@ -331,28 +331,28 @@ int conexant_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
         }
         // adjust Subcarrier generation increment
         {
-            unsigned int dwSubcarrierIncrement = (unsigned int)((65536.0 * 65536.0) * (vidstda[mode->tv_encoding].m_dHzBurstFrequency * vidstda[mode->tv_encoding].m_dSecHsyncPeriod / (double)param.h_clko) + 0.5);
+            uint32_t dwSubcarrierIncrement = (uint32_t)((65536.0 * 65536.0) * (vidstda[mode->tv_encoding].m_dHzBurstFrequency * vidstda[mode->tv_encoding].m_dSecHsyncPeriod / (double)param.h_clko) + 0.5);
 
-            regs[ADR(0xae)]                    = (dwSubcarrierIncrement & 0xff);
-            regs[ADR(0xb0)]                    = ((dwSubcarrierIncrement >> 8) & 0xff);
-            regs[ADR(0xb2)]                    = ((dwSubcarrierIncrement >> 16) & 0xff);
-            regs[ADR(0xb4)]                    = ((dwSubcarrierIncrement >> 24) & 0xff);
+            regs[ADR(0xae)]                = (dwSubcarrierIncrement & 0xff);
+            regs[ADR(0xb0)]                = ((dwSubcarrierIncrement >> 8) & 0xff);
+            regs[ADR(0xb2)]                = ((dwSubcarrierIncrement >> 16) & 0xff);
+            regs[ADR(0xb4)]                = ((dwSubcarrierIncrement >> 24) & 0xff);
         }
         // adjust WSS increment
         {
-            unsigned int dwWssIncrement = 0;
+            uint32_t dwWssIncrement = 0;
 
             switch (mode->tv_encoding) {
             case TV_ENC_NTSC:
             case TV_ENC_NTSC60:
-                dwWssIncrement = (unsigned int)((1048576.0 / (0.000002234 * dPllOutputFrequency)) + 0.5);
+                dwWssIncrement = (uint32_t)((1048576.0 / (0.000002234 * dPllOutputFrequency)) + 0.5);
                 break;
             case TV_ENC_PALBDGHI:
             case TV_ENC_PALN:
             case TV_ENC_PALNC:
             case TV_ENC_PALM:
             case TV_ENC_PAL60:
-                dwWssIncrement = (unsigned int)((1048576.0 / (0.0000002 * dPllOutputFrequency)) + 0.5);
+                dwWssIncrement = (uint32_t)((1048576.0 / (0.0000002 * dPllOutputFrequency)) + 0.5);
                 break;
             default:
                 break;
@@ -440,17 +440,17 @@ static int conexant_calc_mode_params(
     double       dBestMetric   = invalidMetric;
     double       dTempCLKRATIO = 1;
     double       dBestCLKRATIO = 1;
-    unsigned int minTLI        = 0;
-    unsigned int maxTLI        = 0;
-    unsigned int tempTLI       = 0;
-    unsigned int bestTLI       = 0;
-    unsigned int minHCLKO      = 0;
-    unsigned int maxHCLKO      = 0;
-    unsigned int minHCLKI      = 0;
-    unsigned int tempHCLKI     = 0;
-    unsigned int bestHCLKI     = 0;
+    uint32_t     minTLI        = 0;
+    uint32_t     maxTLI        = 0;
+    uint32_t     tempTLI       = 0;
+    uint32_t     bestTLI       = 0;
+    uint32_t     minHCLKO      = 0;
+    uint32_t     maxHCLKO      = 0;
+    uint32_t     minHCLKI      = 0;
+    uint32_t     tempHCLKI     = 0;
+    uint32_t     bestHCLKI     = 0;
     int          actCLKRATIO;
-    unsigned int dTempHCLKO    = 0;
+    uint32_t     dTempHCLKO    = 0;
     double       dTempVACTIVEO = 0;
     double       dDelta        = 0;
     double       dMetric       = 0;
@@ -470,12 +470,12 @@ static int conexant_calc_mode_params(
     if (dMinVOC < 0)
         dMinVOC = 0;
 
-    minTLI   = (unsigned int)(mode->yres / ((1 - dMinVOC) * alo) * tlo);
-    maxTLI   = min((unsigned int)(mode->yres / ((1 - dMaxVOC) * alo) * tlo), (unsigned int)1023);
-    minHCLKO = (unsigned int)((mode->xres * 2) /
-                              ((1 - dMinHOC) * (ato / tto)));
-    maxHCLKO = (unsigned int)((mode->xres * 2) /
-                              ((1 - dMaxHOC) * (ato / tto)));
+    minTLI   = (uint32_t)(mode->yres / ((1 - dMinVOC) * alo) * tlo);
+    maxTLI   = min((uint32_t)(mode->yres / ((1 - dMaxVOC) * alo) * tlo), (uint32_t)1023);
+    minHCLKO = (uint32_t)((mode->xres * 2) /
+                          ((1 - dMinHOC) * (ato / tto)));
+    maxHCLKO = (uint32_t)((mode->xres * 2) /
+                          ((1 - dMaxHOC) * (ato / tto)));
     for (actCLKRATIO = 0; actCLKRATIO <= 1; actCLKRATIO++) {
         dTempCLKRATIO = 1.0;
         if (actCLKRATIO)
@@ -487,7 +487,7 @@ static int conexant_calc_mode_params(
             dTempVOC      = 1 - dTempVACTIVEO / alo;
 
             for (dTempHCLKO = minHCLKO; dTempHCLKO <= maxHCLKO; dTempHCLKO++) {
-                tempHCLKI = (unsigned int)((dTempHCLKO * dTempCLKRATIO) * (tlo / tempTLI) + 0.5);
+                tempHCLKI = (uint32_t)((dTempHCLKO * dTempCLKRATIO) * (tlo / tempTLI) + 0.5);
                 minHCLKI  = ((dMinHBT / tto) * tempHCLKI) + mode->xres;
                 // check if solution is valid
                 if ((fabs((double)(tempTLI * tempHCLKI) - (tlo * dTempHCLKO * dTempCLKRATIO)) < 1e-3) &&
@@ -513,13 +513,13 @@ static int conexant_calc_mode_params(
         param->v_linesi  = bestTLI;
         param->h_clki    = bestHCLKI;
         param->clk_ratio = dBestCLKRATIO;
-        param->v_activeo = (unsigned int)((
-                                              (mode->yres * vidstda[mode->tv_encoding].m_TotalLinesOut) + param->v_linesi - 1) /
-                                          param->v_linesi);
-        param->h_clko    = (unsigned int)((
-                                           (param->v_linesi * param->h_clki) /
-                                           (vidstda[mode->tv_encoding].m_TotalLinesOut * param->clk_ratio)) +
-                                       0.5);
+        param->v_activeo = (uint32_t)((
+                                          (mode->yres * vidstda[mode->tv_encoding].m_TotalLinesOut) + param->v_linesi - 1) /
+                                      param->v_linesi);
+        param->h_clko    = (uint32_t)((
+                                       (param->v_linesi * param->h_clki) /
+                                       (vidstda[mode->tv_encoding].m_TotalLinesOut * param->clk_ratio)) +
+                                   0.5);
         conexant_calc_blankings(mode, param);
         return 1;
     } else {

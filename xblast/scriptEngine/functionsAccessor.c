@@ -17,21 +17,21 @@
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/Xenium.h"
 
-bool gpiFunction(unsigned char port) {
+bool gpiFunction(uint8_t port) {
     LPCMod_ReadIO(NULL);
     if (port)
         return GenPurposeIOs.GPI1;
     return GenPurposeIOs.GPI0;
 }
 
-bool gpoFunction(unsigned char port, unsigned char value) {
+bool gpoFunction(uint8_t port, uint8_t value) {
     LPCMod_WriteIO(port, value);
     return true;
 }
 
 bool waitFunction(int ms) {
 
-    unsigned int startTime = getMS();
+    uint32_t startTime = getMS();
 
     while (cromwellLoop()) {
         if (getMS() >= (startTime + ms)) {
@@ -51,7 +51,7 @@ bool bootFunction(FlashBank bank) {
         return false;
     return true;
 }
-bool fanFunction(unsigned char value) {
+bool fanFunction(uint8_t value) {
     if (value >= 10 && value <= 100)
         I2CSetFanSpeed(value);
     return true;
@@ -60,9 +60,9 @@ bool ledFunction(char *value) {
     setLED(value);
     return true;
 }
-bool lcdPrintFunction(unsigned char line, char *text, unsigned char stringLength) {
-    char          tempString[xLCD.LineSize + 1];
-    unsigned char inputStringLength;
+bool lcdPrintFunction(uint8_t line, char *text, uint8_t stringLength) {
+    char    tempString[xLCD.LineSize + 1];
+    uint8_t inputStringLength;
     if (line > (xLCD.nbLines - 1))
         return false;
 
@@ -82,7 +82,7 @@ bool lcdPrintFunction(unsigned char line, char *text, unsigned char stringLength
 
     return true;
 }
-bool lcdClearLineFunction(unsigned char line) {
+bool lcdClearLineFunction(uint8_t line) {
     if (line > (xLCD.nbLines - 1))
         return false;
 
@@ -93,18 +93,18 @@ bool lcdResetFunction(void) {
     WriteLCDCommand(0x01); // CLEAR command
     return true;
 }
-bool lcdBacklightFunction(unsigned char value) {
+bool lcdBacklightFunction(uint8_t value) {
     setLCDBacklight(value);
     return true;
 }
-bool lcdPowerFunction(unsigned char value) {
+bool lcdPowerFunction(uint8_t value) {
     LPCmodSettings.LCDsettings.enable5V = (value ? 1 : 0);
     assertInitLCD();
     return true;
 }
 
-unsigned char SPIRead(void) {
-    unsigned char i, result = 0;
+uint8_t SPIRead(void) {
+    uint8_t i, result = 0;
     for (i = 0; i < 8; i++) {
         result = result << 1;
         LPCMod_FastWriteIO(0x2, 0); // Reset CLK to 0
@@ -115,7 +115,7 @@ unsigned char SPIRead(void) {
     return result;
 }
 
-bool SPIWrite(unsigned char data) {
+bool SPIWrite(uint8_t data) {
     char i;
     for (i = 7; i >= 0; i--) {
         LPCMod_FastWriteIO(0x3, (data >> i) & 0x01);
@@ -125,7 +125,7 @@ bool SPIWrite(unsigned char data) {
     return true;
 }
 
-unsigned char XPADRead(int xpadVariable) {
+uint8_t XPADRead(int xpadVariable) {
     xpadVariable--;
     if (xpadVariable >= TRIGGER_XPAD_KEY_A && xpadVariable <= TRIGGER_XPAD_KEY_WHITE) {
         if (risefall_xpad_BUTTON(xpadVariable) == 1) {

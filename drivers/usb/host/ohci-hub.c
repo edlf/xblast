@@ -13,15 +13,15 @@
  */
 
 #define read_roothub(register) ({ \
-    unsigned int temp = readl (&OHCI_REGS->roothub.register); \
+    uint32_t temp = readl (&OHCI_REGS->roothub.register); \
     if (temp == -1) \
         ohci_disable (); \
     temp; })
 
-static unsigned int        roothub_a(void) { return read_roothub(a); }
-static inline unsigned int roothub_b(void) { return readl(&OHCI_REGS->roothub.b); }
-static inline unsigned int roothub_status(void) { return readl(&OHCI_REGS->roothub.status); }
-static unsigned int        roothub_portstatus(int i) { return read_roothub(portstatus[i]); }
+static uint32_t        roothub_a(void) { return read_roothub(a); }
+static inline uint32_t roothub_b(void) { return readl(&OHCI_REGS->roothub.b); }
+static inline uint32_t roothub_status(void) { return readl(&OHCI_REGS->roothub.status); }
+static uint32_t        roothub_portstatus(int i) { return read_roothub(portstatus[i]); }
 
 
 #define dbg_port(label, num, value)           \
@@ -72,7 +72,7 @@ int ohci_hub_status_data(char *buf) {
 
     /* look at each port */
     for (i = 0; i < ports; i++) {
-        unsigned int status = roothub_portstatus(i);
+        uint32_t status = roothub_portstatus(i);
 
         status &= RH_PS_CSC | RH_PS_PESC | RH_PS_PSSC | RH_PS_OCIC | RH_PS_PRSC;
         if (status) {
@@ -90,9 +90,9 @@ int ohci_hub_status_data(char *buf) {
 static void
 ohci_hub_descriptor(
     struct usb_hub_descriptor *desc) {
-    unsigned int   rh    = roothub_a();
-    int            ports = rh & RH_A_NDP;
-    unsigned short temp;
+    uint32_t rh    = roothub_a();
+    int      ports = rh & RH_A_NDP;
+    uint16_t temp;
 
     desc->bDescriptorType  = 0x29;
     desc->bPwrOn2PwrGood   = (rh & RH_A_POTPGT) >> 24;
@@ -123,14 +123,14 @@ ohci_hub_descriptor(
 
 
 int ohci_hub_control(
-    unsigned short typeReq,
-    unsigned short wValue,
-    unsigned short wIndex,
-    unsigned char *buf,
-    unsigned short wLength) {
-    int          ports = usb_hcd.root_hub->maxchild;
-    unsigned int temp;
-    int          retval = 0;
+    uint16_t typeReq,
+    uint16_t wValue,
+    uint16_t wIndex,
+    uint8_t *buf,
+    uint16_t wLength) {
+    int      ports = usb_hcd.root_hub->maxchild;
+    uint32_t temp;
+    int      retval = 0;
 
     switch (typeReq) {
     case ClearHubFeature:
@@ -177,17 +177,17 @@ int ohci_hub_control(
         ohci_hub_descriptor((struct usb_hub_descriptor *)buf);
         break;
     case GetHubStatus:
-        temp                 = roothub_status() & ~(RH_HS_CRWE | RH_HS_DRWE);
-        *(unsigned int *)buf = temp;
+        temp             = roothub_status() & ~(RH_HS_CRWE | RH_HS_DRWE);
+        *(uint32_t *)buf = temp;
         break;
     case GetPortStatus:
         if (!wIndex || wIndex > ports)
             goto error;
         wIndex--;
-        temp                 = roothub_portstatus(wIndex);
-        *(unsigned int *)buf = temp;
+        temp             = roothub_portstatus(wIndex);
+        *(uint32_t *)buf = temp;
 
-        if (*(unsigned short *)(buf + 2)) /* only if wPortChange is interesting */
+        if (*(uint16_t *)(buf + 2)) /* only if wPortChange is interesting */
             dbg_port("GetStatus", wIndex + 1, temp);
         break;
     case SetPortFeature:

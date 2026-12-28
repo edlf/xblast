@@ -5,9 +5,9 @@ Etherboot -  Network Bootstrap Program
 #include "etherboot.h"
 
 
-static unsigned char node_addr[ETH_ALEN];
+static uint8_t node_addr[ETH_ALEN];
 
-static int           dummy(void *unused __unused) {
+static int     dummy(void *unused __unused) {
     return (0);
 }
 
@@ -17,14 +17,14 @@ static int           dummy(void *unused __unused) {
  * leaving the ethernet data 16 byte aligned.  Beyond this
  * we use memmove but this makes the common cast simple and fast.
  */
-static unsigned char packet[ETH_FRAME_LEN + ETH_DATA_ALIGN] __aligned;
+static uint8_t packet[ETH_FRAME_LEN + ETH_DATA_ALIGN] __aligned;
 
-struct nic           nic =
+struct nic     nic =
     {
         0,                            /* disable */
         (int (*)(struct nic *))dummy, /* poll */
         (void (*)(struct nic *, const char *,
-                  unsigned int, unsigned int,
+                  uint32_t, uint32_t,
                   const char *))dummy, /* transmit */
         node_addr,                     /* node_addr */
         packet + ETH_DATA_ALIGN,       /* packet */
@@ -71,7 +71,7 @@ int eth_poll_into(char *buf, int *len) {
     return 0;
 }
 
-void eth_transmit(const char *d, unsigned int t, unsigned int s, const void *p) {
+void eth_transmit(const char *d, uint32_t t, uint32_t s, const void *p) {
     if (running) {
         (*nic.transmit)(&nic, d, t, s, p);
     }

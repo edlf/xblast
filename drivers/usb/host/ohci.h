@@ -7,6 +7,9 @@
  * This file is licenced under the GPL.
  */
 
+#include <stdint.h>
+
+
 /*
  * OHCI Endpoint Descriptor (ED) ... holds TD queue
  * See OHCI spec, section 4.2
@@ -43,20 +46,20 @@ struct ed {
      * usually:  OPER --> UNLINK --> (IDLE | OPER) --> ...
      * some special cases :  OPER --> IDLE ...
      */
-    unsigned char    state; /* ED_{IDLE,UNLINK,OPER} */
+    uint8_t          state; /* ED_{IDLE,UNLINK,OPER} */
 #define ED_IDLE   0x00      /* NOT linked to HC */
 #define ED_UNLINK 0x01      /* being unlinked from hc */
 #define ED_OPER   0x02      /* IS linked to hc */
 
-    unsigned char  type; /* PIPE_{BULK,...} */
+    uint8_t  type; /* PIPE_{BULK,...} */
 
     /* periodic scheduling params (for intr) */
-    unsigned char  branch;
-    unsigned short interval;
-    unsigned short load;
+    uint8_t  branch;
+    uint16_t interval;
+    uint16_t load;
 
     /* HC may see EDs on rm_list until next frame (frame_no == tick) */
-    unsigned short tick;
+    uint16_t tick;
 } __attribute__((aligned(16)));
 
 
@@ -101,7 +104,7 @@ struct td {
     struct list_head td_list;   /* "shadow list", TDs on same ED */
 } __attribute__((aligned(32))); /* c/b/i need 16; only iso needs 32 */
 
-#define TD_MASK ((unsigned int)~0x1f) /* strip hw status in low addr bits */
+#define TD_MASK ((uint32_t)~0x1f) /* strip hw status in low addr bits */
 
 /*
  * Hardware transfer status codes -- CC from td->hwINFO or td->hwPSW
@@ -138,12 +141,12 @@ static const int cc_to_error[16] = {
  */
 struct ohci_hcca {
 #define NUM_INTS 32
-    uint32_t      int_table[NUM_INTS]; /* periodic schedule */
-    uint16_t      frame_no;            /* current frame number */
-    uint16_t      pad1;                /* set to 0 on each frame_no change */
-    uint32_t      done_head;           /* info returned for an interrupt */
-    unsigned char reserved_for_hc[116];
-    unsigned char what[4]; /* spec only identifies 252 bytes :) */
+    uint32_t int_table[NUM_INTS]; /* periodic schedule */
+    uint16_t frame_no;            /* current frame number */
+    uint16_t pad1;                /* set to 0 on each frame_no change */
+    uint32_t done_head;           /* info returned for an interrupt */
+    uint8_t  reserved_for_hc[116];
+    uint8_t  what[4]; /* spec only identifies 252 bytes :) */
 } __attribute__((aligned(256)));
 
 
@@ -322,7 +325,7 @@ static struct {
      */
     int               disabled; /* e.g. got a UE, we're hung */
     int               load[NUM_INTS];
-    unsigned int      hc_control; /* copy of hc control reg */
+    uint32_t          hc_control; /* copy of hc control reg */
 
 } ohci;
 

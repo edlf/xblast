@@ -12,7 +12,7 @@
 #include "string.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static void addAddress(TEXTMENU *menu, const char *caption, const unsigned char address[4], void (*edit)(void *)) {
+static void addAddress(TEXTMENU *menu, const char *caption, const uint8_t address[4], void (*edit)(void *)) {
     char value[20];
 
     sprintf(value, "%u.%u.%u.%u", address[0], address[1], address[2], address[3]);

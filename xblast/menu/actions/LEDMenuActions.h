@@ -1,5 +1,7 @@
 #ifndef _LEDMENUACTIONS_H_
 #define _LEDMENUACTIONS_H_
+
+#include <stdint.h>
 /***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
@@ -24,6 +26,6 @@ void LEDCycle(void *);
 void LEDOff(void *);
 void LEDFirstBoot(void *);
 
-void initialSetLED(unsigned char ledChoice);
+void initialSetLED(uint8_t ledChoice);
 
 #endif

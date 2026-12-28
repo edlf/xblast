@@ -7,8 +7,8 @@
 #include "tests.h"
 
 static void changeHDDKey(void) {
-    unsigned char               decrypted[0x30];
-    const EEPROM_EncryptVersion version = decryptEEPROMData((unsigned char *)&eeprom, decrypted);
+    uint8_t                     decrypted[0x30];
+    const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t *)&eeprom, decrypted);
 
     decrypted[offsetof(EEPROMDATA, HDDKkey) + 9] ^= 0x5A;
     encryptEEPROMData(decrypted, &eeprom, version);
@@ -148,7 +148,7 @@ static void testAllTexts(void) {
 
 static void testTexts(void) {
     static const char hexDigits[] = "0123456789ABCDEF";
-    unsigned char     decrypted[0x30];
+    uint8_t           decrypted[0x30];
     char              expected[80] = "";
 
     startTest("EEPROM: text of the changes");
@@ -156,12 +156,12 @@ static void testTexts(void) {
     changeHDDKey();
     for (int i = 0; i < 2; i++) {
         char *text = &expected[i ? 38 : 0];
-        decryptEEPROMData((unsigned char *)(i ? &eeprom : &origEeprom), decrypted);
+        decryptEEPROMData((uint8_t *)(i ? &eeprom : &origEeprom), decrypted);
         text[0] = '"';
         for (int j = 0; j < 16; j++) {
-            const unsigned char value = decrypted[offsetof(EEPROMDATA, HDDKkey) + j];
-            text[1 + j * 2]           = hexDigits[value >> 4];
-            text[2 + j * 2]           = hexDigits[value & 15];
+            const uint8_t value = decrypted[offsetof(EEPROMDATA, HDDKkey) + j];
+            text[1 + j * 2]     = hexDigits[value >> 4];
+            text[2 + j * 2]     = hexDigits[value & 15];
         }
         strcpy(&text[33], i ? "\"" : "\" -> ");
     }
@@ -180,7 +180,7 @@ static void testTexts(void) {
 }
 
 static bool hasValidChecksums(EEPROMDATA *data) {
-    unsigned char checksum[4];
+    uint8_t checksum[4];
 
     EepromCRC(checksum, data->SerialNumber, 0x28);
     if (memcmp(checksum, data->Checksum2, sizeof(checksum)) != 0) {
@@ -191,18 +191,18 @@ static bool hasValidChecksums(EEPROMDATA *data) {
 }
 
 // Compares everything but one field, and what protects it
-static bool isOnlyChange(const EEPROMDATA *edited, unsigned int offset, unsigned int size) {
+static bool isOnlyChange(const EEPROMDATA *edited, uint32_t offset, uint32_t size) {
     EEPROMDATA copy;
 
     memcpy(&copy, edited, sizeof(copy));
-    memcpy((unsigned char *)&copy + offset, (unsigned char *)&eeprom + offset, size);
+    memcpy((uint8_t *)&copy + offset, (uint8_t *)&eeprom + offset, size);
     memcpy(copy.Checksum2, eeprom.Checksum2, sizeof(copy.Checksum2));
     return memcmp(&copy, &eeprom, sizeof(copy)) == 0;
 }
 
 static void testEditors(void) {
-    static const unsigned char newBytes[] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10};
-    EEPROMDATA                 edited;
+    static const uint8_t newBytes[] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10};
+    EEPROMDATA           edited;
 
     startTest("EEPROM editor: serial number, MAC address and online key");
     resetXbox(NO_MODCHIP, false);
@@ -238,7 +238,7 @@ static void testEditors(void) {
     editeeprom = NULL;
 }
 
-static void bytesToHex(char *text, const unsigned char *bytes) {
+static void bytesToHex(char *text, const uint8_t *bytes) {
     for (int i = 0; i < 16; i++) {
         sprintf(&text[i * 2], "%02X", bytes[i]);
     }
@@ -247,7 +247,7 @@ static void bytesToHex(char *text, const unsigned char *bytes) {
 static void testHDDKeyEditor(void) {
     static const XboxMotherboardRevision revisions[] = {XboxMotherboardRevision_1_0, XboxMotherboardRevision_1_4, XboxMotherboardRevision_1_6};
     EEPROMDATA                           edited;
-    unsigned char                        before[0x30], after[0x30];
+    uint8_t                              before[0x30], after[0x30];
     char                                 oldKey[33];
 
     startTest("EEPROM editor: HDD key of each console version");
@@ -256,7 +256,7 @@ static void testHDDKeyEditor(void) {
         resetXbox(NO_MODCHIP, false);
         xbox.revision = revisions[i];
         memcpy(&edited, getRecoveryImage(), sizeof(edited));
-        const EEPROM_EncryptVersion version = decryptEEPROMData((unsigned char *)&edited, before);
+        const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t *)&edited, before);
         bytesToHex(oldKey, &before[offsetof(EEPROMDATA, HDDKkey)]);
 
         typedText = "0123456789ABCDEFFEDCBA9876543210";
@@ -264,7 +264,7 @@ static void testHDDKeyEditor(void) {
         CHECK(strcmp(editedText, oldKey) == 0);
         CHECK(contains(screen, "old key"));
         CHECK(EepromSanityCheck(&edited) == version);
-        CHECK(decryptEEPROMData((unsigned char *)&edited, after) == version);
+        CHECK(decryptEEPROMData((uint8_t *)&edited, after) == version);
         CHECK(memcmp(&after[offsetof(EEPROMDATA, HDDKkey)], "\x01\x23\x45\x67\x89\xAB\xCD\xEF\xFE\xDC\xBA\x98\x76\x54\x32\x10", 16) == 0);
         CHECK(memcmp(&after[offsetof(EEPROMDATA, Confounder)], &before[offsetof(EEPROMDATA, Confounder)], 8) == 0);
         CHECK(memcmp(&after[offsetof(EEPROMDATA, XBERegion)], &before[offsetof(EEPROMDATA, XBERegion)], 4) == 0);

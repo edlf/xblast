@@ -9,6 +9,7 @@
  *                                                                         *
  ***************************************************************************/
 #include <stdbool.h>
+#include <stdint.h>
 
 void displayEditEEPROMBuffer(void *ignored);
 
@@ -24,6 +25,6 @@ void editOnlineKey(void *ignored);
 
 void restoreEEPROMFromFile(void *unused);
 
-int  updateEEPROMEditBufferFromInputBuffer(unsigned char *buffer, unsigned int size, bool verbose);
+int  updateEEPROMEditBufferFromInputBuffer(uint8_t *buffer, uint32_t size, bool verbose);
 
 #endif

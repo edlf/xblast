@@ -7,20 +7,21 @@
  *                                                                         *
  ***************************************************************************/
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-extern unsigned int crc32buf(unsigned char *buf, int len);
-void                showUsage(const char *progname);
+extern uint32_t crc32buf(uint8_t *buf, int len);
+void            showUsage(const char *progname);
 
 
-int                 main(int argc, const char *argv[]) {
-    FILE         *pFile;
-    unsigned char inBuffer[0x3F000];  // Length of data we wish to calculate CRC on.
-    unsigned char outBuffer[0x40000]; // Total size of output (262144 bytes)
+int             main(int argc, const char *argv[]) {
+    FILE    *pFile;
+    uint8_t  inBuffer[0x3F000];  // Length of data we wish to calculate CRC on.
+    uint8_t  outBuffer[0x40000]; // Total size of output (262144 bytes)
 
-    unsigned int  crcValue = 0xFFFFFFFF, nbytes;
+    uint32_t crcValue = 0xFFFFFFFF, nbytes;
 
 
     printf("CRC32 calculator. Embed the result in bin file at offset 0x3FDFC.\n");

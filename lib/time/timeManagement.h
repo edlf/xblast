@@ -27,17 +27,19 @@
 #ifndef LIB_TIME_TIMEMANAGEMENT_H_
 #define LIB_TIME_TIMEMANAGEMENT_H_
 
-void         wait_ms_blocking(unsigned int ticks);
-void         wait_us_blocking(unsigned int ticks);
+#include <stdint.h>
 
-void         wait_ms(unsigned int waitTime_ms);
+void     wait_ms_blocking(uint32_t ticks);
+void     wait_us_blocking(uint32_t ticks);
 
-void         updateTime(void);
+void     wait_ms(uint32_t waitTime_ms);
 
-unsigned int getMS(void);
-unsigned int getUS(void);
-unsigned int getElapsedTimeSince(unsigned int startValue_ms);
-unsigned int getElapseMicroSecondsSince(unsigned startValue_us);
+void     updateTime(void);
+
+uint32_t getMS(void);
+uint32_t getUS(void);
+uint32_t getElapsedTimeSince(uint32_t startValue_ms);
+uint32_t getElapseMicroSecondsSince(uint32_t startValue_us);
 
 
 #endif /* LIB_TIME_TIMEMANAGEMENT_H_ */

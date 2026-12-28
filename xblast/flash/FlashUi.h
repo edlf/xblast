@@ -10,8 +10,9 @@
 
 #include "lpcmod_v1.h"
 #include <stdbool.h>
+#include <stdint.h>
 
-void FlashFileFromBuffer(unsigned char *fileBuf, unsigned int fileSize, bool askConfirm);
+void FlashFileFromBuffer(uint8_t *fileBuf, uint32_t fileSize, bool askConfirm);
 void EraseUserBank(FlashBank bank);
 void BootShowFlashDevice(void);
 bool SaveXBlastOSSettings(void);

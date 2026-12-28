@@ -43,24 +43,24 @@ typedef struct _riva_hw_inst {
     /*
      * Non-FIFO registers.
      */
-    volatile unsigned char *PCRTC;
-    volatile unsigned char *PRAMDAC;
-    volatile unsigned char *PMC;
+    volatile uint8_t *PCRTC;
+    volatile uint8_t *PRAMDAC;
+    volatile uint8_t *PMC;
 
-    volatile unsigned char *PCIO;
-    volatile unsigned char *PVIO;
+    volatile uint8_t *PCIO;
+    volatile uint8_t *PVIO;
 } RIVA_HW_INST;
 
 // function prototypes, not to be called from outside BootVgaInitialization
-static void        mapNvMem(RIVA_HW_INST *riva, unsigned char *IOAddress);
+static void        mapNvMem(RIVA_HW_INST *riva, uint8_t *IOAddress);
 static void        NVDisablePalette(RIVA_HW_INST *riva, int head);
 static void        NVWriteSeq(RIVA_HW_INST *riva, uint8_t index, uint8_t value);
 static void        NVWriteGr(RIVA_HW_INST *riva, uint8_t index, uint8_t value);
 static void        NVInitGrSeq(RIVA_HW_INST *riva);
 static void        NVInitAttr(RIVA_HW_INST *riva, int head);
 static inline void unlockCrtNv(RIVA_HW_INST *riva, int head);
-static void        writeCrtNv(RIVA_HW_INST *riva, int head, int reg, unsigned char val);
+static void        writeCrtNv(RIVA_HW_INST *riva, int head, int reg, uint8_t val);
 static void        NVVertIntrEnabled(RIVA_HW_INST *riva, int head);
-static void        NVSetFBStart(RIVA_HW_INST *riva, int head, unsigned int dwFBStart);
+static void        NVSetFBStart(RIVA_HW_INST *riva, int head, uint32_t dwFBStart);
 
 #endif

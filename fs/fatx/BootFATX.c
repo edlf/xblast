@@ -10,8 +10,8 @@
 #include "stdlib.h"
 #include "string.h"
 
-static int      FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf);
-static bool     LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData);
+static int      FATXRawRead(const uint8_t driveId, uint64_t sector, uint64_t byte_offset, int byte_len, uint8_t *buf);
+static bool     LoadFATXCluster(const FATXPartition *partition, const int clusterId, uint8_t *clusterData);
 static int      _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo);
 static uint32_t getNextClusterInChain(FATXPartition *partition, const int clusterId);
 
@@ -51,7 +51,7 @@ static XboxPartitionTable BackupPartTbl =
          }
 };
 
-unsigned int CalculateClusterSize(const uint64_t lba_size) {
+uint32_t CalculateClusterSize(const uint64_t lba_size) {
     uint32_t clusterSize = 16;
     uint64_t compare     = 0x20000000;
     while (lba_size > compare) {
@@ -75,7 +75,7 @@ static uint32_t chainMapTableSize(const uint32_t clusterCount) {
 
 static bool readChainMapEntry(FATXPartition *partition, const uint32_t clusterId, int *next);
 
-static bool checkForLastDirectoryEntry(const unsigned char *entry) {
+static bool checkForLastDirectoryEntry(const uint8_t *entry) {
     // if the filename length byte is 0 or 0xff, this is the last entry
     if ((entry[0] == 0xff) || (entry[0] == 0)) {
         return true;
@@ -87,10 +87,10 @@ static bool checkForLastDirectoryEntry(const unsigned char *entry) {
 
 // List the files and folders of a folder, in the order they are on disk. Returns how many, or -1 if it can't be read.
 int FATXReadDir(FATXPartition *partition, uint32_t clusterId, DirEntry *entries, int maxEntries) {
-    const int      entriesPerCluster = partition->clusterSize / FATX_DIRECTORYENTRY_SIZE;
-    unsigned char *clusterData       = malloc(partition->clusterSize);
-    int            count             = 0;
-    int            nextClusterId     = clusterId;
+    const int entriesPerCluster = partition->clusterSize / FATX_DIRECTORYENTRY_SIZE;
+    uint8_t  *clusterData       = malloc(partition->clusterSize);
+    int       count             = 0;
+    int       nextClusterId     = clusterId;
 
     if (clusterData == NULL) {
         return -1;
@@ -106,7 +106,7 @@ int FATXReadDir(FATXPartition *partition, uint32_t clusterId, DirEntry *entries,
         for (int i = 0; i < entriesPerCluster; i++) {
             const FATXDIRINFO *info = (const FATXDIRINFO *)(clusterData + i * FATX_DIRECTORYENTRY_SIZE);
 
-            if (checkForLastDirectoryEntry((const unsigned char *)info) || count >= maxEntries) {
+            if (checkForLastDirectoryEntry((const uint8_t *)info) || count >= maxEntries) {
                 free(clusterData);
                 return count;
             }
@@ -135,13 +135,13 @@ int FATXReadDir(FATXPartition *partition, uint32_t clusterId, DirEntry *entries,
 }
 
 int FATXFindDir(FATXPartition *partition, int clusterId, char *dir) {
-    unsigned char *curEntry;
-    unsigned char  clusterData[partition->clusterSize];
-    int            i = 0;
-    uint32_t       filenameSize;
-    uint32_t       flags;
-    uint32_t       entryClusterId;
-    char           foundFilename[50];
+    uint8_t *curEntry;
+    uint8_t  clusterData[partition->clusterSize];
+    int      i = 0;
+    uint32_t filenameSize;
+    uint32_t flags;
+    uint32_t entryClusterId;
+    char     foundFilename[50];
 
     while (clusterId != -1) {
         // load cluster data
@@ -234,8 +234,8 @@ bool LoadFATXFile(FATXPartition *partition, char *filename, FATXFILEINFO *filein
     return false;
 }
 
-static bool hasFATXSignature(const unsigned char driveId, const uint64_t block) {
-    unsigned char ba[512];
+static bool hasFATXSignature(const uint8_t driveId, const uint64_t block) {
+    uint8_t ba[512];
 
     if (BootIdeReadSector(driveId, &ba[0], block, 0, 512)) {
         VIDEO_ATTR = 0xffe8e8e8;
@@ -253,21 +253,21 @@ static bool hasFATXSignature(const unsigned char driveId, const uint64_t block) 
 }
 
 // The cluster size in the header is in sectors of the drive, everything else here uses 512-byte sectors.
-static FATXPartition *openPartition(const unsigned char driveId, uint64_t partitionOffset, uint64_t partitionSize, uint32_t sectorSize) {
-    unsigned char  partitionInfo[FATX_PARTITION_HEADERSIZE];
+static FATXPartition *openPartition(const uint8_t driveId, uint64_t partitionOffset, uint64_t partitionSize, uint32_t sectorSize) {
+    uint8_t        partitionInfo[FATX_PARTITION_HEADERSIZE];
     FATXPartition *partition;
     int            readSize;
-    unsigned int   chainTableSize;
+    uint32_t       chainTableSize;
     uint32_t       sectorsPerCluster;
     uint32_t       clusterSize;
-    unsigned int   clusterShift = 0;
+    uint32_t       clusterShift = 0;
     bool           isGuess      = false;
 
 #ifdef FATX_DEBUG
     printk("OpenFATXPartition : Read partition header\n");
 #endif
     // load the partition header
-    readSize = FATXRawRead(driveId, partitionOffset, 0, FATX_PARTITION_HEADERSIZE, (unsigned char *)&partitionInfo);
+    readSize = FATXRawRead(driveId, partitionOffset, 0, FATX_PARTITION_HEADERSIZE, (uint8_t *)&partitionInfo);
 
     if (readSize != FATX_PARTITION_HEADERSIZE) {
         VIDEO_ATTR = 0xffe8e8e8;
@@ -353,18 +353,18 @@ static FATXPartition *openPartition(const unsigned char driveId, uint64_t partit
     return partition;
 }
 
-FATXPartition *OpenFATXPartition(const unsigned char driveId, uint64_t partitionOffset, uint64_t partitionSize) {
+FATXPartition *OpenFATXPartition(const uint8_t driveId, uint64_t partitionOffset, uint64_t partitionSize) {
     return openPartition(driveId, partitionOffset, partitionSize, 512);
 }
 
 // Memory units don't have a partition table, FATX starts with the first sector.
-FATXPartition *FATXOpenUSBDrive(const unsigned int usbDrive, const USB_STORAGE_INFO *info) {
+FATXPartition *FATXOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO *info) {
     return openPartition(FATX_FIRST_USB_DRIVE + usbDrive, 0, info->sectorCount * info->sectorSize, info->sectorSize);
 }
 
 // Does the root folder start with something that looks like a file or a folder?
 static bool hasFileInRoot(FATXPartition *partition) {
-    unsigned char      sector[512];
+    uint8_t            sector[512];
     const FATXDIRINFO *entry = (const FATXDIRINFO *)sector;
 
     if (FATXRawRead(partition->nDriveIndex, partition->partitionStart, partition->cluster1Address, 512, sector) != 512 ||
@@ -380,7 +380,7 @@ static bool hasFileInRoot(FATXPartition *partition) {
 }
 
 // Open drive C, E, F or G. Returns NULL if it doesn't exist or if it isn't a valid FATX partition.
-FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter) {
+FATXPartition *FATXOpenDrive(const uint8_t driveId, const char letter) {
     const uint64_t                 totalSectors = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
     const uint64_t                 lba28End     = SECTOR_EXTEND + LBASIZE_137GB;
     XboxPartitionTable             table;
@@ -432,11 +432,11 @@ FATXPartition *FATXOpenDrive(const unsigned char driveId, const char letter) {
 }
 
 bool FATXLoadFromDisk(FATXPartition *partition, FATXFILEINFO *fileinfo) {
-    unsigned char  clusterData[partition->clusterSize];
-    int            fileSize = fileinfo->fileSize;
-    int            written;
-    int            clusterId = fileinfo->clusterId;
-    unsigned char *ptr;
+    uint8_t  clusterData[partition->clusterSize];
+    int      fileSize = fileinfo->fileSize;
+    int      written;
+    int      clusterId = fileinfo->clusterId;
+    uint8_t *ptr;
 
     fileinfo->fileRead = 0;
     ptr                = fileinfo->buffer;
@@ -494,22 +494,22 @@ int FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFI
 }
 
 static int _FATXFindFile(FATXPartition *partition, char *filename, int clusterId, FATXFILEINFO *fileinfo) {
-    unsigned char *curEntry;
-    unsigned char  clusterData[partition->clusterSize];
-    int            i = 0;
-    int            endOfDirectory;
-    uint32_t       filenameSize;
-    uint32_t       flags;
-    uint32_t       entryClusterId;
-    uint32_t       fileSize;
-    char           seekFilename[50];
-    char           foundFilename[50];
-    char          *slashPos;
-    int            lookForDirectory = 0;
-    int            lookForFile      = 0;
+    uint8_t *curEntry;
+    uint8_t  clusterData[partition->clusterSize];
+    int      i = 0;
+    int      endOfDirectory;
+    uint32_t filenameSize;
+    uint32_t flags;
+    uint32_t entryClusterId;
+    uint32_t fileSize;
+    char     seekFilename[50];
+    char     foundFilename[50];
+    char    *slashPos;
+    int      lookForDirectory = 0;
+    int      lookForFile      = 0;
 
     // work out the filename we're looking for
-    slashPos                        = strrchr0(filename, '/');
+    slashPos                  = strrchr0(filename, '/');
     if (slashPos == NULL) {
         // looking for file
         lookForFile = 1;
@@ -691,7 +691,7 @@ static uint32_t getNextClusterInChain(FATXPartition *partition, const int cluste
     return nextClusterId;
 }
 
-static bool LoadFATXCluster(const FATXPartition *partition, const int clusterId, unsigned char *clusterData) {
+static bool LoadFATXCluster(const FATXPartition *partition, const int clusterId, uint8_t *clusterData) {
     uint64_t clusterAddress;
 
     if (clusterId >= 1 && clusterId <= partition->clusterCount) {
@@ -710,7 +710,7 @@ static bool LoadFATXCluster(const FATXPartition *partition, const int clusterId,
 }
 
 
-static int FATXRawRead(const unsigned char driveId, uint64_t sector, uint64_t byte_offset, int byte_len, unsigned char *buf) {
+static int FATXRawRead(const uint8_t driveId, uint64_t sector, uint64_t byte_offset, int byte_len, uint8_t *buf) {
     int byte_read = 0;
 
     if (driveId >= FATX_FIRST_USB_DRIVE) {
@@ -759,8 +759,8 @@ void CloseFATXPartition(FATXPartition *partition) {
     }
 }
 
-static void FATXCreateDirectoryEntry(unsigned char *buffer, char *entryName, unsigned int entryNumber, unsigned int cluster) {
-    unsigned int offset   = entryNumber * 0x40;
+static void FATXCreateDirectoryEntry(uint8_t *buffer, char *entryName, uint32_t entryNumber, uint32_t cluster) {
+    uint32_t     offset   = entryNumber * 0x40;
 
     FATXDIRINFO *dirEntry = (FATXDIRINFO *)&buffer[offset];
     memset(&buffer[offset], 0xff, 0x40);
@@ -803,7 +803,7 @@ static uint64_t clusterOffset(const FATXPartition *partition, const uint32_t clu
 }
 
 // offset is in bytes from the start of the partition. It's a multiple of 512, and length too.
-static bool writePartition(const FATXPartition *partition, const uint64_t offset, const unsigned char *data, const uint32_t length) {
+static bool writePartition(const FATXPartition *partition, const uint64_t offset, const uint8_t *data, const uint32_t length) {
     if (offset + length > partition->partitionSize) {
         return false;
     }
@@ -875,7 +875,7 @@ static void freeClusterChain(FATXPartition *partition, const uint32_t firstClust
 
 // Write one folder entry. It never crosses a sector, so it's written whole or not at all.
 static bool writeFolderEntry(const FATXPartition *partition, const uint64_t offset, const void *entry) {
-    unsigned char sector[512];
+    uint8_t sector[512];
 
     if (FATXRawRead(partition->nDriveIndex, partition->partitionStart, offset - offset % 512, 512, sector) != 512) {
         return false;
@@ -895,9 +895,9 @@ typedef struct {
 
 // Look for a name in a folder, and for room for a new entry.
 static bool searchFolder(FATXPartition *partition, const int folderCluster, const char *name, FolderSearch *search) {
-    unsigned char sector[512];
-    uint32_t      mapEntry;
-    int           clusterId = folderCluster;
+    uint8_t  sector[512];
+    uint32_t mapEntry;
+    int      clusterId = folderCluster;
 
     memset(search, 0, sizeof(FolderSearch));
 
@@ -920,7 +920,7 @@ static bool searchFolder(FATXPartition *partition, const int folderCluster, cons
                 return false;
             }
 
-            if (checkForLastDirectoryEntry((const unsigned char *)info)) {
+            if (checkForLastDirectoryEntry((const uint8_t *)info)) {
                 if (search->freeOffset == 0) {
                     search->freeOffset = offset;
                     search->freeIsEnd  = true;
@@ -950,7 +950,7 @@ static bool searchFolder(FATXPartition *partition, const int folderCluster, cons
 // Get a cluster for a folder, without entries in it. Returns 0 if it fails.
 static uint32_t makeFolderCluster(FATXPartition *partition) {
     const uint32_t clusterId = findFreeCluster(partition, 0);
-    unsigned char *cluster;
+    uint8_t       *cluster;
     bool           written;
 
     if (clusterId == 0) {
@@ -972,9 +972,9 @@ static uint32_t makeFolderCluster(FATXPartition *partition) {
 }
 
 static bool addFolderEntry(FATXPartition *partition, const FolderSearch *search, const void *entry) {
-    unsigned char endEntry[FATX_DIRECTORYENTRY_SIZE];
-    uint64_t      offset     = search->freeOffset;
-    uint32_t      newCluster = 0;
+    uint8_t  endEntry[FATX_DIRECTORYENTRY_SIZE];
+    uint64_t offset     = search->freeOffset;
+    uint32_t newCluster = 0;
 
     if (offset == 0) {
         // The folder is full, give it one more cluster.
@@ -1012,9 +1012,9 @@ static bool canWriteName(const FATXPartition *partition, const char *name) {
 
 // Create a folder. Returns its first cluster, also if it already exists, or -1 if it fails.
 int FATXMakeDir(FATXPartition *partition, int parentCluster, char *name) {
-    unsigned char entry[FATX_DIRECTORYENTRY_SIZE];
-    FolderSearch  search;
-    uint32_t      clusterId;
+    uint8_t      entry[FATX_DIRECTORYENTRY_SIZE];
+    FolderSearch search;
+    uint32_t     clusterId;
 
     if (partition == NULL || canWriteName(partition, name) == false || searchFolder(partition, parentCluster, name, &search) == false) {
         return -1;
@@ -1033,9 +1033,9 @@ int FATXMakeDir(FATXPartition *partition, int parentCluster, char *name) {
 }
 
 // Write a file's data in free clusters, and chain them. Returns the first cluster, or 0 if it fails.
-static uint32_t writeFileData(FATXPartition *partition, const unsigned char *data, const uint32_t size) {
+static uint32_t writeFileData(FATXPartition *partition, const uint8_t *data, const uint32_t size) {
     const uint32_t clusterCount = (size - 1) / partition->clusterSize + 1;
-    unsigned char *cluster      = malloc(partition->clusterSize);
+    uint8_t       *cluster      = malloc(partition->clusterSize);
     uint32_t       firstCluster = 0;
     uint32_t       clusterId    = 0;
 
@@ -1083,12 +1083,12 @@ static uint32_t writeFileData(FATXPartition *partition, const unsigned char *dat
 }
 
 // Create a file, or replace its content. The old content stays until the new one is entirely on the disk.
-bool FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, const unsigned char *data, uint32_t size) {
-    unsigned char entry[FATX_DIRECTORYENTRY_SIZE];
-    FATXDIRINFO  *info = (FATXDIRINFO *)entry;
-    FolderSearch  search;
-    uint32_t      firstCluster;
-    bool          result;
+bool FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, const uint8_t *data, uint32_t size) {
+    uint8_t      entry[FATX_DIRECTORYENTRY_SIZE];
+    FATXDIRINFO *info = (FATXDIRINFO *)entry;
+    FolderSearch search;
+    uint32_t     firstCluster;
+    bool         result;
 
     if (partition == NULL || size == 0 || canWriteName(partition, name) == false || searchFolder(partition, folderCluster, name, &search) == false) {
         return false;
@@ -1122,9 +1122,9 @@ bool FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, cons
     return result;
 }
 
-bool FATXSetBRFR(const unsigned char driveId) {
-    unsigned char buffer[512];
-    unsigned int  counter;
+bool FATXSetBRFR(const uint8_t driveId) {
+    uint8_t  buffer[512];
+    uint32_t counter;
 
     memset(buffer, 0, 512);
     for (counter = 1; counter < 1024; counter++) {                               // Set first 512KB of HDD to 0x00.
@@ -1153,12 +1153,12 @@ bool FATXSetBRFR(const unsigned char driveId) {
 // - The end of the drive, the only one BIOSes with the Titan patch use. It's the last sector or, on drives with 4KB
 //   physical sectors, the first sector of the last 4KB block. XBpartitioner and FATXplorer keep their backup there.
 
-static bool isDriveWith4KSectors(const unsigned char driveId) {
+static bool isDriveWith4KSectors(const uint8_t driveId) {
     return tsaHarddiskInfo[driveId].m_dwPhysicalSectorSize >= 4096;
 }
 
 // Returns 0 if the drive only has room for the standard partitions
-static uint64_t endTableSector(const unsigned char driveId) {
+static uint64_t endTableSector(const uint8_t driveId) {
     const uint64_t totalSectors = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
 
     if (totalSectors < SECTOR_EXTEND + SECTORS_PER_4KB) {
@@ -1167,7 +1167,7 @@ static uint64_t endTableSector(const unsigned char driveId) {
     return isDriveWith4KSectors(driveId) ? (totalSectors & ~(uint64_t)(SECTORS_PER_4KB - 1)) - SECTORS_PER_4KB : totalSectors - 1;
 }
 
-uint64_t FATXGetUsableEnd(const unsigned char driveId) {
+uint64_t FATXGetUsableEnd(const uint8_t driveId) {
     const uint64_t tableSector = endTableSector(driveId);
 
     return (tableSector != 0 ? tableSector : tsaHarddiskInfo[driveId].m_dwCountSectorsTotal) & ~(uint64_t)(SECTORS_PER_4KB - 1);
@@ -1201,7 +1201,7 @@ static bool isSectorInPartition(const XboxPartitionTable *table, const uint64_t 
 }
 
 // The end of the drive could hold anything: every partition has to make sense
-static bool isTableUsable(const unsigned char driveId, const XboxPartitionTable *table) {
+static bool isTableUsable(const uint8_t driveId, const XboxPartitionTable *table) {
     int count = 0;
 
     if (hasTableMagic(table) == false) {
@@ -1230,7 +1230,7 @@ static bool isTableUsable(const unsigned char driveId, const XboxPartitionTable 
 }
 
 // Returns false if the drive doesn't have a table, or if it can't be read.
-bool FATXReadPartitionTable(const unsigned char driveId, XboxPartitionTable *table) {
+bool FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable *table) {
     const uint64_t endSector = endTableSector(driveId);
 
     if (BootIdeReadSector(driveId, table, 0, 0, sizeof(*table))) {
@@ -1243,14 +1243,14 @@ bool FATXReadPartitionTable(const unsigned char driveId, XboxPartitionTable *tab
     return endSector != 0 && BootIdeReadSector(driveId, table, endSector, 0, sizeof(*table)) == 0 && isTableUsable(driveId, table);
 }
 
-bool FATXCheckMBR(const unsigned char driveId) {
+bool FATXCheckMBR(const uint8_t driveId) {
     XboxPartitionTable table;
 
     return FATXReadPartitionTable(driveId, &table);
 }
 
-bool FATXCheckFATXMagic(const unsigned char driveId) {
-    unsigned char ba[512];
+bool FATXCheckFATXMagic(const uint8_t driveId) {
+    uint8_t ba[512];
     if (BootIdeReadSector(driveId, &ba[0], 0x03, 0, 512)) {
         printk("\n\n\n           FATXCheckFATXMagic : Unable to read MBR sector\n");
         return false;
@@ -1263,7 +1263,7 @@ bool FATXCheckFATXMagic(const unsigned char driveId) {
     return true;
 }
 
-static bool writeTable(const unsigned char driveId, const uint64_t sector, const XboxPartitionTable *table) {
+static bool writeTable(const uint8_t driveId, const uint64_t sector, const XboxPartitionTable *table) {
     if (BootIdeWriteSector(driveId, table, sector, DEFAULT_WRITE_RETRY)) {
         printk("\n           FATXSetMBR: Write error, sector %u   ", (uint32_t)sector);
         cromwellWarning();
@@ -1273,7 +1273,7 @@ static bool writeTable(const unsigned char driveId, const uint64_t sector, const
 }
 
 // Writes both copies. The one at the end of the drive is left out if a partition goes that far, it would damage a file.
-bool FATXSetMBR(const unsigned char driveId, const XboxPartitionTable *p_table) {
+bool FATXSetMBR(const uint8_t driveId, const XboxPartitionTable *p_table) {
     const uint64_t     endSector = endTableSector(driveId);
     XboxPartitionTable table     = *p_table;
 
@@ -1301,7 +1301,7 @@ bool FATXSetMBR(const unsigned char driveId, const XboxPartitionTable *p_table) 
     return true;
 }
 
-void FATXSetInitMBR(const unsigned char driveId) {
+void FATXSetInitMBR(const uint8_t driveId) {
     FATXSetMBR(driveId, &BackupPartTbl);
 }
 
@@ -1312,16 +1312,16 @@ void FATXSetInitMBR(const unsigned char driveId) {
 
 // Everything here is in 512-byte sectors, unless noted otherwise.
 typedef struct {
-    unsigned char driveId;
-    char          volumeID;
-    const char   *label; // Shown at the start of each line, if not NULL
-    bool          verbose;
-    uint64_t      start;
-    uint64_t      size;
-    uint32_t      clusterSize;
-    unsigned char usedClusters; // From the start: the root folder, then the ones in it
-    uint32_t      clearSize;    // Cleared from the first cluster on
-    unsigned char clearValue;   // 0x00 or 0xff, both are the end of a folder
+    uint8_t     driveId;
+    char        volumeID;
+    const char *label; // Shown at the start of each line, if not NULL
+    bool        verbose;
+    uint64_t    start;
+    uint64_t    size;
+    uint32_t    clusterSize;
+    uint8_t     usedClusters; // From the start: the root folder, then the ones in it
+    uint32_t    clearSize;    // Cleared from the first cluster on
+    uint8_t     clearValue;   // 0x00 or 0xff, both are the end of a folder
 } FormatParams;
 
 static bool failedWrite(const uint64_t sector) {
@@ -1330,13 +1330,13 @@ static bool failedWrite(const uint64_t sector) {
     return false;
 }
 
-static bool writeSectors(const unsigned char driveId, const uint64_t sector, const void *data, const uint32_t count) {
+static bool writeSectors(const uint8_t driveId, const uint64_t sector, const void *data, const uint32_t count) {
     return BootIdeWriteMultiple(driveId, data, sector, count, DEFAULT_WRITE_RETRY) == 0 || failedWrite(sector);
 }
 
-static bool fillSectors(const unsigned char driveId, uint64_t sector, uint32_t count, const unsigned char value) {
-    unsigned char *buffer = malloc(MAX_WRITE_SECTORS * 512);
-    bool           result = true;
+static bool fillSectors(const uint8_t driveId, uint64_t sector, uint32_t count, const uint8_t value) {
+    uint8_t *buffer = malloc(MAX_WRITE_SECTORS * 512);
+    bool     result = true;
 
     if (buffer == NULL) {
         printk("\n           Out of memory   ");
@@ -1391,7 +1391,7 @@ static uint32_t chainMapSectors(const FormatParams *params) {
 
 static bool writeEmptyChainMap(const FormatParams *params) {
     const uint64_t start = params->start + FATX_PARTITION_HEADERSIZE / 512;
-    unsigned char  sector[512];
+    uint8_t        sector[512];
 
     if (fillSectors(params->driveId, start, chainMapSectors(params), 0x00) == false) {
         return false;
@@ -1425,11 +1425,11 @@ static bool formatPartition(const FormatParams *params, const char *lastStep) {
     return fillSectors(params->driveId, firstClusterSector(params), params->clearSize, params->clearValue);
 }
 
-static bool prepareDrive(const unsigned char driveId) {
+static bool prepareDrive(const uint8_t driveId) {
     return tsaHarddiskInfo[driveId].m_enumDriveType == EDT_XBOXFS || FATXSetBRFR(driveId);
 }
 
-void FATXFormatCacheDrives(const unsigned char driveId, const bool verbose) {
+void FATXFormatCacheDrives(const uint8_t driveId, const bool verbose) {
     static const struct {
         uint32_t    start;
         const char *label;
@@ -1469,7 +1469,7 @@ void FATXFormatCacheDrives(const unsigned char driveId, const bool verbose) {
     }
 }
 
-void FATXFormatDriveC(const unsigned char driveId, const bool verbose) {
+void FATXFormatDriveC(const uint8_t driveId, const bool verbose) {
     const FormatParams params = {
         .driveId      = driveId,
         .volumeID     = 'C',
@@ -1496,12 +1496,12 @@ enum {
     CLUSTER_CACHE,
 };
 
-static bool writeFolder(const FormatParams *params, const uint32_t cluster, const unsigned char *data) {
+static bool writeFolder(const FormatParams *params, const uint32_t cluster, const uint8_t *data) {
     return writeSectors(params->driveId, firstClusterSector(params) + (cluster - FATX_ROOT_FAT_CLUSTER) * params->clusterSize, data, 1);
 }
 
 static bool writeDefaultFolders(const FormatParams *params) {
-    unsigned char sector[512];
+    uint8_t sector[512];
 
     memset(sector, 0xff, sizeof(sector));
     FATXCreateDirectoryEntry(sector, "TDATA", 0, CLUSTER_TDATA);
@@ -1522,7 +1522,7 @@ static bool writeDefaultFolders(const FormatParams *params) {
     return writeFolder(params, CLUSTER_UDATA, sector);
 }
 
-void FATXFormatDriveE(const unsigned char driveId, const bool verbose) {
+void FATXFormatDriveE(const uint8_t driveId, const bool verbose) {
     const FormatParams params = {
         .driveId      = driveId,
         .volumeID     = 'E',
@@ -1541,7 +1541,7 @@ void FATXFormatDriveE(const unsigned char driveId, const bool verbose) {
 }
 
 // Add or change a partition in the table of the drive. The default table is used if there's none yet.
-static bool setPartitionTableEntry(const unsigned char driveId, const unsigned char partition, const uint64_t lbaStart, const uint64_t lbaSize) {
+static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partition, const uint64_t lbaStart, const uint64_t lbaSize) {
     XboxPartitionTable       table;
     XboxPartitionTableEntry *entry = &table.TableEntries[partition];
 
@@ -1567,7 +1567,7 @@ static bool setPartitionTableEntry(const unsigned char driveId, const unsigned c
     return true;
 }
 
-void FATXFormatExtendedDrive(const unsigned char driveId, const unsigned char partition, const uint64_t lbaStart, const uint64_t lbaSize) {
+void FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t partition, const uint64_t lbaStart, const uint64_t lbaSize) {
     const uint32_t     clusterSize = CalculateClusterSize(lbaSize) * 2; // From KB to sectors
     const FormatParams params      = {
              .driveId      = driveId,

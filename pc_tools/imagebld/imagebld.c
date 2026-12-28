@@ -231,7 +231,7 @@ int romcopy(uint8_t *blbinname, uint8_t *cromimage, uint8_t *binname256) {
     uint32_t              temp;
     struct stat           fileinfo;
     int                   unused;
-    const unsigned int    compressed_image_start = BL_END_ADDR + 0x18;
+    const uint32_t        compressed_image_start = BL_END_ADDR + 0x18;
 
     loaderimage                                  = malloc(256 * 1024);
     flash256                                     = malloc(256 * 1024);

@@ -5,14 +5,14 @@
 #include "xremote.h"
 
 // This is for the Xpad
-extern unsigned char xpad_button_history[7];
-extern unsigned char xpad_state_history;
+extern uint8_t xpad_button_history[7];
+extern uint8_t xpad_state_history;
 
 // This is for the Keyboard. A key can be listed for more than one button, the
 // first button to be polled gets it.
 struct keyboard_mapping {
-    unsigned char key; // HID usage
-    unsigned char button;
+    uint8_t key; // HID usage
+    uint8_t button;
 };
 
 static const struct keyboard_mapping keyboard_buttons[] = {
@@ -43,8 +43,8 @@ static const struct keyboard_mapping keyboard_states[] = {
     {0x29,  XPAD_STATE_BACK}, // Escape
 };
 
-static int keyboard_pressed(const struct keyboard_mapping *map, int count, unsigned char button) {
-    const unsigned char key = UsbKeyBoardPeekKey();
+static int keyboard_pressed(const struct keyboard_mapping *map, int count, uint8_t button) {
+    const uint8_t key = UsbKeyBoardPeekKey();
 
     if (key == 0) {
         return 0;
@@ -60,7 +60,7 @@ static int keyboard_pressed(const struct keyboard_mapping *map, int count, unsig
     return 0;
 }
 
-int risefall_xpad_BUTTON(unsigned char selected_Button) {
+int risefall_xpad_BUTTON(uint8_t selected_Button) {
     // USB keyboard section
     if (keyboard_pressed(keyboard_buttons, sizeof(keyboard_buttons) / sizeof(keyboard_buttons[0]), selected_Button)) {
         return 1;
@@ -106,7 +106,7 @@ int risefall_xpad_BUTTON(unsigned char selected_Button) {
     // Xbox controller section
     // A, B, X, Y, Black and White buttons sub section
     if (selected_Button < 6) {
-        unsigned char Button;
+        uint8_t Button;
         Button = XPAD_current.keys[selected_Button];
 
         if ((Button > 0x30) && (xpad_button_history[selected_Button] == 0)) {
@@ -124,7 +124,7 @@ int risefall_xpad_BUTTON(unsigned char selected_Button) {
 
     // Directional pad sub section
     if ((selected_Button > 5) & (selected_Button < 10)) {
-        unsigned char Buttonmask;
+        uint8_t Buttonmask;
 
         switch (selected_Button) {
         case TRIGGER_XPAD_PAD_UP:
@@ -168,7 +168,7 @@ int risefall_xpad_BUTTON(unsigned char selected_Button) {
 }
 
 // Directional pad or a keyboard key mapped to the same button
-static bool direction_held(unsigned char button) {
+static bool direction_held(uint8_t button) {
     for (int n = 0; n < sizeof(keyboard_buttons) / sizeof(keyboard_buttons[0]); n++) {
         if (keyboard_buttons[n].button == button && UsbKeyBoardIsKeyHeld(keyboard_buttons[n].key)) {
             return true;
@@ -192,12 +192,12 @@ static bool direction_held(unsigned char button) {
 #define REPEAT_INTERVAL_MS 80  // Between the next ones
 #define REPEAT_NO_BUTTON   0xff
 
-static unsigned char repeat_button = REPEAT_NO_BUTTON;
-static unsigned int  repeat_time;
-static unsigned int  repeat_wait;
+static uint8_t  repeat_button = REPEAT_NO_BUTTON;
+static uint32_t repeat_time;
+static uint32_t repeat_wait;
 
 // Same as risefall_xpad_BUTTON, but keeps returning 1 at regular intervals while a direction is held
-int                  repeat_xpad_BUTTON(unsigned char selected_Button) {
+int             repeat_xpad_BUTTON(uint8_t selected_Button) {
     if (risefall_xpad_BUTTON(selected_Button) == 1) {
         repeat_button = selected_Button;
         repeat_time   = getMS();
@@ -227,7 +227,7 @@ void repeat_xpad_stop(void) {
 }
 
 // Useful for Start and Back button
-int risefall_xpad_STATE(unsigned char selected_Button) {
+int risefall_xpad_STATE(uint8_t selected_Button) {
     if (keyboard_pressed(keyboard_states, sizeof(keyboard_states) / sizeof(keyboard_states[0]), selected_Button)) {
         return 1;
     }

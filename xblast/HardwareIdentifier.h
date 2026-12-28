@@ -12,8 +12,8 @@
 #include <stdint.h>
 
 // TODO: remove once set static in c file
-extern unsigned short fHasHardware;
-extern unsigned char  fSpecialEdition;
+extern uint16_t fHasHardware;
+extern uint8_t  fSpecialEdition;
 
 // Xbox motherboard revision enum.
 typedef enum {
@@ -45,7 +45,7 @@ bool                    isLCDContrastSupport(void);
 bool                    isFrostySupport(void);
 const char             *getModchipName(void);
 
-unsigned short          getCPUSPeedInMHz(void);
+uint16_t                getCPUSPeedInMHz(void);
 XboxMotherboardRevision getMotherboardRevision(void);
 const char             *getMotherboardRevisionString(void);
 uint8_t                 getMCPXRevision(void);

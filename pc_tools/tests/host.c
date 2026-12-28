@@ -40,11 +40,11 @@ void hostNewDisk(void) {
     }
 }
 
-bool hostReadDisk(uint64_t offset, void *buffer, unsigned int size) {
+bool hostReadDisk(uint64_t offset, void *buffer, uint32_t size) {
     memset(buffer, 0, size); // What was never written
     return pread(fileno(disk), buffer, size, offset) >= 0;
 }
 
-bool hostWriteDisk(uint64_t offset, const void *buffer, unsigned int size) {
+bool hostWriteDisk(uint64_t offset, const void *buffer, uint32_t size) {
     return pwrite(fileno(disk), buffer, size, offset) == size;
 }

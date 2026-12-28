@@ -14,7 +14,7 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stddef.h>
 
-static void setLEDColor(char *pattern, unsigned char color) {
+static void setLEDColor(char *pattern, uint8_t color) {
     setLED(pattern);
     if (isXenium()) {
         Xenium_setLED(color);
@@ -47,7 +47,7 @@ void LEDFirstBoot(void *whatever) {
     LPCmodSettings.OSsettings.LEDColor = LED_GREEN; // Just in case
 }
 
-void initialSetLED(unsigned char ledChoice) {
+void initialSetLED(uint8_t ledChoice) {
     if (ledChoice == LED_RED)
         LEDRed(NULL);
     else if (ledChoice == LED_ORANGE)

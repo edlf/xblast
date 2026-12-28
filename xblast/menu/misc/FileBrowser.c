@@ -76,7 +76,7 @@ static bool isDiscStillThere(void) {
 
 static void openFile(void *data) {
     const DirEntry *file = data;
-    unsigned char  *buffer;
+    uint8_t        *buffer;
     bool            loaded;
 
     if (isDiscStillThere() == false) {
@@ -182,8 +182,8 @@ static void browseFolder(const DirEntry *folder) {
 }
 
 static void openFolder(void *data) {
-    const DirEntry    *folder = data;
-    const unsigned int length = strlen(browsedPath);
+    const DirEntry *folder = data;
+    const uint32_t  length = strlen(browsedPath);
 
     if (length + 1 + strlen(folder->name) >= sizeof(browsedPath)) {
         showMessage("Too many nested folders.");
@@ -212,7 +212,7 @@ static void openDrive(void *letter) {
     browsedPartition = NULL;
 }
 
-static void browseFATDrive(const unsigned int drive, const USB_STORAGE_INFO *info) {
+static void browseFATDrive(const uint32_t drive, const USB_STORAGE_INFO *info) {
     browsedVolume = malloc(sizeof(FATVolume));
     if (browsedVolume == NULL) {
         showMessage("Not enough memory.");
@@ -230,9 +230,9 @@ static void browseFATDrive(const unsigned int drive, const USB_STORAGE_INFO *inf
 }
 
 static void browseUSBDrive(void *data) {
-    const unsigned int drive = *(const int *)data;
-    const DirEntry     root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
-    USB_STORAGE_INFO   info;
+    const uint32_t   drive = *(const int *)data;
+    const DirEntry   root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
+    USB_STORAGE_INFO info;
 
     if (openUSBDrive(drive, browsedType->title, &info) == false) {
         return;

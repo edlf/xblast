@@ -15,10 +15,10 @@
 #include "xblast/modchip/LCDRingBuffer.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static void WriteLCDData(unsigned char value);
-static void WriteLCDIO(unsigned char data, unsigned char RS, unsigned short wait);
+static void WriteLCDData(uint8_t value);
+static void WriteLCDIO(uint8_t data, uint8_t RS, uint16_t wait);
 static void WriteLCDInit(void);
-static void WriteLCDLine(unsigned char line, bool centered, const char *lineText);
+static void WriteLCDLine(uint8_t line, bool centered, const char *lineText);
 
 _xLCD       xLCD;
 
@@ -74,34 +74,34 @@ void BootLCDSwitchType(void) {
     }
 }
 
-static void toggleEN5V(unsigned char value) {
+static void toggleEN5V(uint8_t value) {
     GenPurposeIOs.EN_5V = value;
     LPCMod_WriteGenPurposeIOs(); // Write to LPC register
 }
 
-void setLCDContrast(unsigned char value) {
+void setLCDContrast(uint8_t value) {
     float fContrast = ((float)value) / 100.0f;
     fContrast *= 127.0f;
-    unsigned char newValue = (unsigned char)fContrast;
+    uint8_t newValue = (uint8_t)fContrast;
     if (newValue == 63) {
         newValue = 64;
     }
     WriteToIO(LCD_CT, newValue);
 }
 
-void setLCDBacklight(unsigned char value) {
+void setLCDBacklight(uint8_t value) {
     if (isXecuter3() == false) // Everything but Xecuter 3
     {
         float fBackLight = ((float)value) / 100.0f;
         fBackLight *= 127.0f;
-        unsigned char newValue = (unsigned char)fBackLight;
+        uint8_t newValue = (uint8_t)fBackLight;
         if (newValue == 63) {
             newValue = 64;
         }
         WriteToIO(LCD_BL, newValue);
     } else // Xecuter 3
     {
-        WriteToIO(X3_DISP_O_LIGHT, (unsigned char)(2.55 * (double)value));
+        WriteToIO(X3_DISP_O_LIGHT, (uint8_t)(2.55 * (double)value));
     }
 }
 
@@ -166,23 +166,23 @@ static void WriteLCDInit(void) {
     xLCD.Command(DISP_HOME);
 }
 
-void WriteLCDCommand(unsigned char value) {
+void WriteLCDCommand(uint8_t value) {
     if (xLCD.enable != 1)
         return;
     xLCD.WriteIO(value, 0, xLCD.TimingCMD); // RS=0 for commands.
 }
 
-static void WriteLCDData(unsigned char value) {
+static void WriteLCDData(uint8_t value) {
     if (xLCD.enable != 1)
         return;
     xLCD.WriteIO(value, isXecuter3() ? X3_DISPLAY_RS : DISPLAY_RS, xLCD.TimingData);
 }
 
-static void WriteLCDIO(unsigned char data, unsigned char RS, unsigned short wait) {
+static void WriteLCDIO(uint8_t data, uint8_t RS, uint16_t wait) {
     putInLCDRingBuffer(data, RS, wait);
 }
 
-static void WriteLCDLine(unsigned char line, bool centered, const char *lineText) {
+static void WriteLCDLine(uint8_t line, bool centered, const char *lineText) {
     int length = 0;
     int indent = 0;
 
@@ -207,11 +207,11 @@ static void WriteLCDLine(unsigned char line, bool centered, const char *lineText
     }
 }
 
-void WriteLCDClearLine(unsigned char line) {
+void WriteLCDClearLine(uint8_t line) {
     WriteLCDLine(line, JUSTIFYLEFT, "");
 }
 
-char *getLCDCustomString(unsigned char line) {
+char *getLCDCustomString(uint8_t line) {
     char *const customStrings[4] = {LPCmodSettings.LCDsettings.customString0, LPCmodSettings.LCDsettings.customString1,
                                     LPCmodSettings.LCDsettings.customString2, LPCmodSettings.LCDsettings.customString3};
 
@@ -229,7 +229,7 @@ void initialLCDPrint(void) {
     }
 }
 
-void BootLCDUpdateLinesOwnership(unsigned char line, unsigned char fromScript) {
+void BootLCDUpdateLinesOwnership(uint8_t line, uint8_t fromScript) {
     if (fromScript == SCRIPT_OWNER) {
         xLCD.LineOwner[line] = SCRIPT_OWNER;
         return;

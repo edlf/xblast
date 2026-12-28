@@ -9,19 +9,20 @@
 #define XBLASTSETTINGSCHANGETRACKER_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 typedef struct OSSettingsChangeEntry {
     const char                   *label;
     char                          changeString[20 + 20 + 9]; // "old" -> "new"
     void                         *newSetting;
     void                         *origSettings;
-    unsigned char                 settingSize;
+    uint8_t                       settingSize;
     struct OSSettingsChangeEntry *nextChange;
 } OSSettingsChangeEntry_t;
 
 typedef struct
 {
-    unsigned char            changeCount;
+    uint8_t                  changeCount;
     OSSettingsChangeEntry_t *firstChangeEntry;
 } OSSettingsChangeList;
 
@@ -29,7 +30,7 @@ extern OSSettingsChangeList osSettingsChangeList;
 
 void                        settingsTrackerInit(void);
 
-unsigned char               LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList *output);
+uint8_t                     LPCMod_CountNumberOfChangesInSettings(bool generateChangeStruct, OSSettingsChangeList *output);
 bool                        LPCMod_checkForBootScriptChanges(void);
 bool                        LPCMod_checkForBackupEEPROMChange(void);
 void                        cleanOSSettingsChangeListStruct(OSSettingsChangeList *input);

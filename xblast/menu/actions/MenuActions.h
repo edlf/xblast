@@ -10,6 +10,7 @@
  ***************************************************************************/
 
 #include "TextMenu.h"
+#include <stdint.h>
 
 // For the icon->text menu jump
 void AdvancedMenu(void *menu);
@@ -17,7 +18,7 @@ void AdvancedMenu(void *menu);
 // Used to display child menus
 void DrawChildTextMenu(void *menu);
 void ResetDrawChildTextMenu(TEXTMENU *menu);
-void DrawLargeHDDTextMenu(unsigned char drive);
+void DrawLargeHDDTextMenu(uint8_t drive);
 
 // Also frees the menus added with addChildMenu()
 void freeTextMenuAllocMem(TEXTMENU *menu);

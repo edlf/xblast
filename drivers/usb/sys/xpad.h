@@ -1,24 +1,26 @@
 #ifndef _XPAD_H_
 #define _XPAD_H_
+
+#include <stdint.h>
 /* XPAD data */
 
 struct xpad_data {
-    short         stick_left_x;
-    short         stick_left_y;
-    short         stick_right_x;
-    short         stick_right_y;
-    short         trig_left;
-    short         trig_right;
-    char          pad;     /* 1 up 2 down 4 left 8 right */
-    char          state;   /* 1 start 2 back 4 stick_left 8 stick_right */
-    unsigned char keys[6]; /* A B X Y Black White */
+    int16_t stick_left_x;
+    int16_t stick_left_y;
+    int16_t stick_right_x;
+    int16_t stick_right_y;
+    int16_t trig_left;
+    int16_t trig_right;
+    char    pad;     /* 1 up 2 down 4 left 8 right */
+    char    state;   /* 1 start 2 back 4 stick_left 8 stick_right */
+    uint8_t keys[6]; /* A B X Y Black White */
 };
 
 extern struct xpad_data XPAD_current;
 
-int                     risefall_xpad_BUTTON(unsigned char selected_Button);
-int                     risefall_xpad_STATE(unsigned char selected_Button);
-int                     repeat_xpad_BUTTON(unsigned char selected_Button);
+int                     risefall_xpad_BUTTON(uint8_t selected_Button);
+int                     risefall_xpad_STATE(uint8_t selected_Button);
+int                     repeat_xpad_BUTTON(uint8_t selected_Button);
 void                    repeat_xpad_stop(void);
 
 #define XPAD_PAD_UP    1

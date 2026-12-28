@@ -25,15 +25,15 @@
 #include <stdbool.h>
 
 /* Registers of the controller */
-#define readl(addr)     (*(volatile unsigned int *)(addr))
-#define writel(b, addr) (*(volatile unsigned int *)(addr) = (b))
+#define readl(addr)     (*(volatile uint32_t *)(addr))
+#define writel(b, addr) (*(volatile uint32_t *)(addr) = (b))
 
 /* Everything the controller has to see is written to memory before going on */
 #define wmb() __asm__ __volatile__("" : : : "memory")
 
 /* The controller uses physical addresses: the CPU's without the top bits. */
 static inline uint32_t dma_address(void *ptr) {
-    return (unsigned int)ptr & 0xfffffff;
+    return (uint32_t)ptr & 0xfffffff;
 }
 
 /* The only controller: what isn't specific to its hardware */
@@ -46,8 +46,8 @@ struct usb_hcd {
         USB_HCD_DEAD,     /* Failed. usb_poll() still has to give everything back and to stop it. */
     } state;
 
-    int                devnum_next;                               /* Next open device number in round-robin allocation */
-    unsigned long      devmap[128 / (8 * sizeof(unsigned long))]; /* Device numbers in use */
+    int                devnum_next;                          /* Next open device number in round-robin allocation */
+    uint32_t           devmap[128 / (8 * sizeof(uint32_t))]; /* Device numbers in use */
 
     struct list_head   dev_list; /* Every device, the root hub included */
     struct usb_device *root_hub;
@@ -91,8 +91,8 @@ extern int  ohci_urb_enqueue(struct urb *urb);
 extern void ohci_urb_dequeue(struct urb *urb);
 extern void ohci_endpoint_disable(struct usb_device *dev, int ep);
 extern int  ohci_hub_status_data(char *buf);
-extern int  ohci_hub_control(unsigned short typeReq, unsigned short wValue, unsigned short wIndex,
-                             unsigned char *buf, unsigned short wLength);
+extern int  ohci_hub_control(uint16_t typeReq, uint16_t wValue, uint16_t wIndex,
+                             uint8_t *buf, uint16_t wLength);
 
 /* -------------------------------------------------------------------------- */
 
@@ -150,7 +150,7 @@ extern int  usb_set_address(struct usb_device *dev);
                               /* 4 full-speed bit times (est.) */
 
 
-extern long usb_calc_bus_time(int speed, int is_input, int bytecount);
+extern int32_t usb_calc_bus_time(int speed, int is_input, int bytecount);
 
 
 #define usb_endpoint_halt(dev, ep, out) ((dev)->halted[out] |= (1 << (ep)))

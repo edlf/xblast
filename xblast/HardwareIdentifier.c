@@ -22,9 +22,9 @@
 
 // Global to hide code when running in XBE without modchip detected.
 // TODO: make static to hide
-unsigned short                 fHasHardware;
-unsigned char                  fSpecialEdition;
-static unsigned short          cpuSpeed;
+uint16_t                       fHasHardware;
+uint8_t                        fSpecialEdition;
+static uint16_t                cpuSpeed;
 static XboxMotherboardRevision mbVersion;
 static uint8_t                 mcpxRevision;
 static uint8_t                 gpuRevision;
@@ -125,7 +125,7 @@ void identifyModchipHardware(void) {
 
     default:
         debugSPIPrint(DEBUG_HW_ID, "No XBlast OS compatible hardware found.\n");
-        unsigned int x3probe = I2CTransmitByteGetReturn(0x51, 0x0); // Xecuter 3 will send out 0xff
+        uint32_t x3probe = I2CTransmitByteGetReturn(0x51, 0x0); // Xecuter 3 will send out 0xff
         debugSPIPrint(DEBUG_HW_ID, "Probing for X3 EEprom. Result: 0x%08X\n", x3probe);
         if (x3probe != 0xff && x3probe != ERR_I2C_ERROR_BUS && x3probe != ERR_I2C_ERROR_TIMEOUT) // Another (hacky) way to detect is to probe SMBus at addresses
         {
@@ -245,7 +245,7 @@ const char *getModchipName(void) {
     return "Unsupported modchip";
 }
 
-unsigned short getCPUSPeedInMHz(void) {
+uint16_t getCPUSPeedInMHz(void) {
     return cpuSpeed;
 }
 

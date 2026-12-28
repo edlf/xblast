@@ -33,7 +33,7 @@ static bool isBiosSize(const uint32_t size) {
     return size == 256 * 1024 || size == 512 * 1024 || size == 1024 * 1024;
 }
 
-static void flashLoadedFile(unsigned char *buffer, const uint32_t size) {
+static void flashLoadedFile(uint8_t *buffer, const uint32_t size) {
 #ifdef FLASH
     FlashFileFromBuffer(buffer, size, 1); // 1 to display confirmDialog
 #endif
@@ -77,10 +77,10 @@ static bool switchToBank(const FlashBank bank) {
 }
 
 // Returns the size of the bank, or 0 if it fails.
-static unsigned int readBank(const FlashBank bank, const unsigned char **data) {
+static uint32_t readBank(const FlashBank bank, const uint8_t **data) {
     FlashProgress progress;
-    unsigned int  size        = 0;
-    unsigned char lastPercent = 0;
+    uint32_t      size        = 0;
+    uint8_t       lastPercent = 0;
 
     if (Flash_getProgress().currentFlashOp != FlashOp_Idle || switchToBank(bank) == false) {
         return 0;
@@ -140,9 +140,9 @@ static const char *getDumpName(const FlashBank bank) {
 }
 
 void dumpBank(void *bank) {
-    const FlashBank      source = *(FlashBank *)bank;
-    const unsigned char *data;
-    unsigned int         size;
+    const FlashBank source = *(FlashBank *)bank;
+    const uint8_t  *data;
+    uint32_t        size;
 
     busyLED();
     UiHeader("Dump BIOS");

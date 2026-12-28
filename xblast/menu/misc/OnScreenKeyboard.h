@@ -9,6 +9,7 @@
 #define LIB_MISC_ONSCREENKEYBOARD_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 // Values of kbType
 #define FULL_KEYBOARD 0
@@ -20,6 +21,6 @@
 #define KEYBOARD_MAX_LENGTH 32
 
 // Returns false if it was cancelled. The text is unchanged then.
-bool OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line, unsigned char kbType);
+bool OnScreenKeyboard(char *string, uint8_t maxLength, uint8_t line, uint8_t kbType);
 
 #endif /* LIB_MISC_ONSCREENKEYBOARD_H_ */

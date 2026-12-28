@@ -8,6 +8,8 @@
 #ifndef MENU_MISC_PROGRESSBAR_H_
 #define MENU_MISC_PROGRESSBAR_H_
 
-void DisplayProgressBar(int currentVal, int maxVal, unsigned long color);
+#include <stdint.h>
+
+void DisplayProgressBar(int currentVal, int maxVal, uint32_t color);
 
 #endif /* MENU_MISC_PROGRESSBAR_H_ */

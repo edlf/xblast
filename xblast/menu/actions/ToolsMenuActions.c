@@ -33,7 +33,7 @@ TEXTMENUITEM *eraseEEPROMPtr;
 void saveEEPromToFlash(void *ignored) {
     int version;
 
-    version = decryptEEPROMData((unsigned char *)&(LPCmodSettings.bakeeprom), NULL);
+    version = decryptEEPROMData((uint8_t *)&(LPCmodSettings.bakeeprom), NULL);
     if (version >= EEPROM_EncryptV1_0 && version <= EEPROM_EncryptV1_6) // Current content in eeprom is valid.
     {
         if (ConfirmDialog("Overwrite back up EEProm content?", 1)) {
@@ -58,7 +58,7 @@ void restoreEEPromFromFlash(void *ignored) {
 
     editeeprom = (EEPROMDATA *)malloc(sizeof(EEPROMDATA));
 
-    if (updateEEPROMEditBufferFromInputBuffer((unsigned char *)&(LPCmodSettings.bakeeprom), sizeof(EEPROMDATA), false) == false) {
+    if (updateEEPROMEditBufferFromInputBuffer((uint8_t *)&(LPCmodSettings.bakeeprom), sizeof(EEPROMDATA), false) == false) {
         if (replaceEEPROMContentFromBuffer(editeeprom)) {
             UiHeader("No valid EEPROM backup on modchip.");
             printk("\n           Nothing to restore. Xbox EEPROM is unchanged.");
@@ -84,7 +84,7 @@ void eraseEEPromFromFlash(void *ignored) {
 
 // What is in the chip, without the changes that aren't saved yet.
 void dumpEEPROM(void *ignored) {
-    saveDump("eeproms", "eeprom", (const unsigned char *)&origEeprom, sizeof(EEPROMDATA));
+    saveDump("eeproms", "eeprom", (const uint8_t *)&origEeprom, sizeof(EEPROMDATA));
 }
 
 void warningDisplayEepromEditMenu(void *ignored) {
@@ -227,8 +227,8 @@ void prevA19controlModBootValue(void *itemPtr) {
 }
 
 bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {
-    unsigned char i, unlockConfirm[2];
-    bool          cancelChanges = false;
+    uint8_t i, unlockConfirm[2];
+    bool    cancelChanges = false;
 
     for (i = 0; i < 2; i++) // Probe 2 possible drives
     {
@@ -236,7 +236,7 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {
         {
             if ((tsaHarddiskInfo[i].m_securitySettings & 0x0002) == 0x0002) // If drive is locked
             {
-                if (UnlockHDD(i, 0, (unsigned char *)&eeprom, true)) // 0 is for silent
+                if (UnlockHDD(i, 0, (uint8_t *)&eeprom, true)) // 0 is for silent
                 {
                     unlockConfirm[i] = 255; // error
                 } else {
@@ -272,7 +272,7 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {
         {
             if (unlockConfirm[i] == 1) {
                 debugSPIPrint(DEBUG_GENERAL_UI, "Relocking drive %u with new HDDKey\n", i);
-                LockHDD(i, 0, (unsigned char *)&eeprom); // 0 is for silent mode.
+                LockHDD(i, 0, (uint8_t *)&eeprom); // 0 is for silent mode.
             }
         }
         SlowReboot(NULL);

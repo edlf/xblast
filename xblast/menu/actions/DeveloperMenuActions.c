@@ -23,10 +23,10 @@
 #include "xblast/modchip/XeniumBanks.h"
 
 void LPCIOWrite(void *ignored) {
-    unsigned short address = 0x00FF;
-    unsigned char  data    = 0x00;
-    unsigned char  line    = 0;
-    bool           refresh = true;
+    uint16_t address = 0x00FF;
+    uint8_t  data    = 0x00;
+    uint8_t  line    = 0;
+    bool     refresh = true;
 
     while (cromwellLoop()) {
         if (refresh) {
@@ -107,10 +107,10 @@ void LPCIOWrite(void *ignored) {
 }
 
 void LPCIORead(void *ignored) {
-    unsigned short address = 0x00FF;
-    unsigned char  data    = 0x00;
-    unsigned char  line    = 0;
-    bool           refresh = true;
+    uint16_t address = 0x00FF;
+    uint8_t  data    = 0x00;
+    uint8_t  line    = 0;
+    bool     refresh = true;
     while (cromwellLoop()) {
         if (refresh) {
             BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
@@ -178,14 +178,14 @@ void LPCIORead(void *ignored) {
 }
 
 void SMBusRead(void *ignored) {
-    unsigned char address      = 0x00;
-    unsigned char registerAddr = 0x00;
-    unsigned char byteCount    = 1;
-    unsigned int  data[16];
-    unsigned char line  = 0;
-    unsigned int  error = ERR_SUCCESS;
-    unsigned char i;
-    bool          refresh = true;
+    uint8_t  address      = 0x00;
+    uint8_t  registerAddr = 0x00;
+    uint8_t  byteCount    = 1;
+    uint32_t data[16];
+    uint8_t  line  = 0;
+    uint32_t error = ERR_SUCCESS;
+    uint8_t  i;
+    bool     refresh = true;
 
     memset(data, 0xff, 16);
 
@@ -225,8 +225,8 @@ void SMBusRead(void *ignored) {
 
             if (error == ERR_SUCCESS) {
                 VIDEO_ATTR = 0xffffffff;
-                char          temp[100];
-                unsigned char wroteCount = 0;
+                char    temp[100];
+                uint8_t wroteCount = 0;
                 for (i = 0; i < byteCount; i++) {
                     wroteCount += sprintf(temp + wroteCount, "%02X ", data[i]);
                     data[i] = '\0';
@@ -325,8 +325,8 @@ void GPIORead(void *ignored) {
 }
 
 void settingsPrintData(void *ignored) {
-    unsigned char i;
-    char          specialCasesBuf[15];
+    uint8_t i;
+    char    specialCasesBuf[15];
     VIDEO_ATTR = 0xffffef37;
     printk("\n           Persistent settings\n");
     VIDEO_ATTR = 0xffc8c8c8;
@@ -417,7 +417,7 @@ void settingsPrintData(void *ignored) {
 }
 
 void printBiosIdentifier(void *ignored) {
-    unsigned char i;
+    uint8_t i;
     UiHeader("Print BIOS Identifier");
 
     struct BiosIdentifier biosID = getBiosIdentifierFromFlash();

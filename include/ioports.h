@@ -10,35 +10,37 @@
 #ifndef INCLUDE_IOPORTS_H_
 #define INCLUDE_IOPORTS_H_
 
-static __inline void IoOutputByte(unsigned short wAds, unsigned char bValue) {
+#include <stdint.h>
+
+static __inline void IoOutputByte(uint16_t wAds, uint8_t bValue) {
     __asm__ __volatile__("outb %b0,%w1" : : "a"(bValue), "Nd"(wAds));
 }
 
-static __inline void IoOutputWord(unsigned short wAds, unsigned short wValue) {
+static __inline void IoOutputWord(uint16_t wAds, uint16_t wValue) {
     __asm__ __volatile__("outw %0,%w1" : : "a"(wValue), "Nd"(wAds));
 }
 
-static __inline void IoOutputDword(unsigned short wAds, unsigned int dwValue) {
+static __inline void IoOutputDword(uint16_t wAds, uint32_t dwValue) {
     __asm__ __volatile__("outl %0,%w1" : : "a"(dwValue), "Nd"(wAds));
 }
 
 
-static __inline unsigned char IoInputByte(unsigned short wAds) {
-    unsigned char _v;
+static __inline uint8_t IoInputByte(uint16_t wAds) {
+    uint8_t _v;
 
     __asm__ __volatile__("inb %w1,%0" : "=a"(_v) : "Nd"(wAds));
     return _v;
 }
 
-static __inline unsigned short IoInputWord(unsigned short wAds) {
-    unsigned short _v;
+static __inline uint16_t IoInputWord(uint16_t wAds) {
+    uint16_t _v;
 
     __asm__ __volatile__("inw %w1,%0" : "=a"(_v) : "Nd"(wAds));
     return _v;
 }
 
-static __inline unsigned int IoInputDword(unsigned short wAds) {
-    unsigned int _v;
+static __inline uint32_t IoInputDword(uint16_t wAds) {
+    uint32_t _v;
 
     __asm__ __volatile__("inl %w1,%0" : "=a"(_v) : "Nd"(wAds));
     return _v;

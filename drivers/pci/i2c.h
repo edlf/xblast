@@ -9,6 +9,7 @@
 #define INCLUDE_I2C_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 // Error codes, all have b31 set
 
@@ -19,21 +20,21 @@ enum {
     ERR_I2C_ERROR_BUS     = 0x80000002, // I2C action failed due to non retryable bus error
 };
 
-int           WriteToSMBus(const unsigned char Address, const unsigned char bRegister, const unsigned char Size, const unsigned int Data_to_smbus);
-int           ReadfromSMBus(const unsigned char Address, const unsigned char bRegister, const unsigned char Size, unsigned int *Data_to_smbus);
-int           I2CTransmitByteGetReturn(const unsigned char bPicAddressI2cFormat, const unsigned char bDataToWrite);
-int           I2CTransmitWord(const unsigned char bPicAddressI2cFormat, const unsigned short wDataToWrite);
-int           I2CWriteBytetoRegister(const unsigned char bPicAddressI2cFormat, const unsigned char bRegister, const unsigned char wDataToWrite);
+int     WriteToSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, const uint32_t Data_to_smbus);
+int     ReadfromSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, uint32_t *Data_to_smbus);
+int     I2CTransmitByteGetReturn(const uint8_t bPicAddressI2cFormat, const uint8_t bDataToWrite);
+int     I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
+int     I2CWriteBytetoRegister(const uint8_t bPicAddressI2cFormat, const uint8_t bRegister, const uint8_t wDataToWrite);
 
-int           I2cSetFrontpanelLed(unsigned char b);
-bool          I2CGetBoardTemperature(int *temperature);
-bool          I2CGetCPUTemperature(int *temperature);
-void          I2CRebootQuick(void);
-void          I2CRebootSlow(void);
-void          I2CPowerOff(void);
-unsigned char I2CGetFanSpeed(void);
-void          I2CSetFanSpeed(unsigned char speed);
-unsigned char I2CGetXboxMBRev(void);
+int     I2cSetFrontpanelLed(uint8_t b);
+bool    I2CGetBoardTemperature(int *temperature);
+bool    I2CGetCPUTemperature(int *temperature);
+void    I2CRebootQuick(void);
+void    I2CRebootSlow(void);
+void    I2CPowerOff(void);
+uint8_t I2CGetFanSpeed(void);
+void    I2CSetFanSpeed(uint8_t speed);
+uint8_t I2CGetXboxMBRev(void);
 
 
 #endif /* INCLUDE_I2C_H_ */

@@ -12,7 +12,7 @@ void hostMissing(const char *function); // Ends the program
 
 // A drive, kept in a temporary file that only uses the space of what has been written.
 void hostNewDisk(void);
-bool hostReadDisk(uint64_t offset, void *buffer, unsigned int size);
-bool hostWriteDisk(uint64_t offset, const void *buffer, unsigned int size);
+bool hostReadDisk(uint64_t offset, void *buffer, uint32_t size);
+bool hostWriteDisk(uint64_t offset, const void *buffer, uint32_t size);
 
 #endif /* TESTS_HOST_H_ */

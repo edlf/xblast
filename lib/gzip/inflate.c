@@ -139,7 +139,7 @@ struct huft {
 
 
 /* Function prototypes */
-STATIC int huft_build      OF((unsigned *, unsigned, unsigned,
+STATIC int huft_build      OF((uint32_t *, uint32_t, uint32_t,
                           const ush *, const ush *, struct huft **, int *));
 STATIC int huft_free       OF((struct huft *));
 STATIC int inflate_codes   OF((struct huft *, struct huft *, int, int));
@@ -163,7 +163,7 @@ STATIC int inflate         OF((void));
 #define flush_output(w) (wp = (w), flush_window())
 
 /* Tables for deflate from PKZIP's appnote.txt. */
-static const unsigned border[] = {/* Order of the bit length code lengths */
+static const uint32_t border[] = {/* Order of the bit length code lengths */
                                   16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
 static const ush      cplens[] = {/* Copy lengths for literal codes 257..285 */
                              3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
@@ -213,7 +213,7 @@ static const ush      cpdext[] = {/* Extra bits for distance codes */
  */
 
 STATIC ulg            bb; /* bit buffer */
-STATIC unsigned       bk; /* bits in bit buffer */
+STATIC uint32_t       bk; /* bits in bit buffer */
 
 STATIC const ush      mask_bits[] = {
     0x0000,
@@ -277,13 +277,13 @@ STATIC const int dbits = 6; /* bits in base distance lookup table */
 #define N_MAX 288 /* maximum number of codes in any set */
 
 
-STATIC unsigned hufts; /* track memory usage */
+STATIC uint32_t hufts; /* track memory usage */
 
 
 STATIC int      huft_build(
-         unsigned     *b, /* code lengths in bits (all assumed <= BMAX) */
-         unsigned      n, /* number of codes (assumed <= N_MAX) */
-         unsigned      s, /* number of simple-valued codes (0..s-1) */
+         uint32_t     *b, /* code lengths in bits (all assumed <= BMAX) */
+         uint32_t      n, /* number of codes (assumed <= N_MAX) */
+         uint32_t      s, /* number of simple-valued codes (0..s-1) */
          const ush    *d, /* list of base values for non-simple codes */
          const ush    *e, /* list of extra bits for non-simple codes */
          struct huft **t, /* result: starting table */
@@ -294,25 +294,25 @@ STATIC int      huft_build(
    case), two if the input is invalid (all zero length codes or an
    oversubscribed set of lengths), and three if not enough memory. */
 {
-    unsigned              a;           /* counter for codes of length k */
-    unsigned              c[BMAX + 1]; /* bit length count table */
-    unsigned              f;           /* i repeats in table every f entries */
+    uint32_t              a;           /* counter for codes of length k */
+    uint32_t              c[BMAX + 1]; /* bit length count table */
+    uint32_t              f;           /* i repeats in table every f entries */
     int                   g;           /* maximum code length */
     int                   h;           /* table level */
-    register unsigned     i;           /* counter, current code */
-    register unsigned     j;           /* counter */
+    register uint32_t     i;           /* counter, current code */
+    register uint32_t     j;           /* counter */
     register int          k;           /* number of bits in current code */
     int                   l;           /* bits per table (returned in m) */
-    register unsigned    *p;           /* pointer into c[], b[], or v[] */
+    register uint32_t    *p;           /* pointer into c[], b[], or v[] */
     register struct huft *q;           /* points to current table */
     struct huft           r;           /* table entry for structure assignment */
     struct huft          *u[BMAX];     /* table stack */
-    unsigned              v[N_MAX];    /* values in order of bit length */
+    uint32_t              v[N_MAX];    /* values in order of bit length */
     register int          w;           /* bits before this table == (l * h) */
-    unsigned              x[BMAX + 1]; /* bit offsets, then code stack */
-    unsigned             *xp;          /* pointer into x */
+    uint32_t              x[BMAX + 1]; /* bit offsets, then code stack */
+    uint32_t             *xp;          /* pointer into x */
     int                   y;           /* number of dummy codes added */
-    unsigned              z;           /* number of entries in current table */
+    uint32_t              z;           /* number of entries in current table */
 
     DEBG("huft1 ");
 
@@ -341,13 +341,13 @@ STATIC int      huft_build(
         if (c[j])
             break;
     k = j; /* minimum code length */
-    if ((unsigned)l < j)
+    if ((uint32_t)l < j)
         l = j;
     for (i = BMAX; i; i--)
         if (c[i])
             break;
     g = i; /* maximum code length */
-    if ((unsigned)l > i)
+    if ((uint32_t)l > i)
         l = i;
     *m = l;
 
@@ -407,7 +407,7 @@ STATIC int      huft_build(
                 w += l; /* previous table always l bits */
 
                 /* compute minimum size table less than or equal to l bits */
-                z = (z = g - w) > (unsigned)l ? l : z; /* upper limit on table size */
+                z = (z = g - w) > (uint32_t)l ? l : z; /* upper limit on table size */
                 if ((f = 1 << (j = k - w)) > a + 1)    /* try a k-w bit table */
                 {                                      /* too few codes for k-w bit table */
                     DEBG1("2 ");
@@ -516,13 +516,13 @@ STATIC int inflate_codes(
 /* inflate (decompress) the codes in a deflated (compressed) block.
    Return an error code or zero if it all goes ok. */
 {
-    register unsigned e;      /* table entry flag/number of extra bits */
-    unsigned          n, d;   /* length and index for copy */
-    unsigned          w;      /* current window position */
+    register uint32_t e;      /* table entry flag/number of extra bits */
+    uint32_t          n, d;   /* length and index for copy */
+    uint32_t          w;      /* current window position */
     struct huft      *t;      /* pointer to table entry */
-    unsigned          ml, md; /* masks for bl and bd bits */
+    uint32_t          ml, md; /* masks for bl and bd bits */
     register ulg      b;      /* bit buffer */
-    register unsigned k;      /* number of bits in bit buffer */
+    register uint32_t k;      /* number of bits in bit buffer */
 
 
     /* make local copies of globals */
@@ -535,15 +535,15 @@ STATIC int inflate_codes(
     md = mask_bits[bd];
     for (;;) /* do until end of block */
     {
-        NEEDBITS((unsigned)bl)
-        if ((e = (t = tl + ((unsigned)b & ml))->e) > 16)
+        NEEDBITS((uint32_t)bl)
+        if ((e = (t = tl + ((uint32_t)b & ml))->e) > 16)
             do {
                 if (e == 99)
                     return 1;
                 DUMPBITS(t->b)
                 e -= 16;
                 NEEDBITS(e)
-            } while ((e = (t = t->v.t + ((unsigned)b & mask_bits[e]))->e) > 16);
+            } while ((e = (t = t->v.t + ((uint32_t)b & mask_bits[e]))->e) > 16);
         DUMPBITS(t->b)
         if (e == 16) /* then it's a literal */
         {
@@ -561,22 +561,22 @@ STATIC int inflate_codes(
 
             /* get length of block to copy */
             NEEDBITS(e)
-            n = t->v.n + ((unsigned)b & mask_bits[e]);
+            n = t->v.n + ((uint32_t)b & mask_bits[e]);
             DUMPBITS(e);
 
             /* decode distance of block to copy */
-            NEEDBITS((unsigned)bd)
-            if ((e = (t = td + ((unsigned)b & md))->e) > 16)
+            NEEDBITS((uint32_t)bd)
+            if ((e = (t = td + ((uint32_t)b & md))->e) > 16)
                 do {
                     if (e == 99)
                         return 1;
                     DUMPBITS(t->b)
                     e -= 16;
                     NEEDBITS(e)
-                } while ((e = (t = t->v.t + ((unsigned)b & mask_bits[e]))->e) > 16);
+                } while ((e = (t = t->v.t + ((uint32_t)b & mask_bits[e]))->e) > 16);
             DUMPBITS(t->b)
             NEEDBITS(e)
-            d = w - t->v.n - ((unsigned)b & mask_bits[e]);
+            d = w - t->v.n - ((uint32_t)b & mask_bits[e]);
             DUMPBITS(e)
             Tracevv((stderr, "\\[%d,%d]", w - d, n));
 
@@ -617,10 +617,10 @@ STATIC int inflate_codes(
 STATIC int inflate_stored()
 /* "decompress" an inflated type 0 (stored) block. */
 {
-    unsigned          n; /* number of bytes in block */
-    unsigned          w; /* current window position */
+    uint32_t          n; /* number of bytes in block */
+    uint32_t          w; /* current window position */
     register ulg      b; /* bit buffer */
-    register unsigned k; /* number of bits in bit buffer */
+    register uint32_t k; /* number of bits in bit buffer */
 
     DEBG("<stor");
 
@@ -637,10 +637,10 @@ STATIC int inflate_stored()
 
     /* get the length and its complement */
     NEEDBITS(16)
-    n = ((unsigned)b & 0xffff);
+    n = ((uint32_t)b & 0xffff);
     DUMPBITS(16)
     NEEDBITS(16)
-    if (n != (unsigned)((~b) & 0xffff))
+    if (n != (uint32_t)((~b) & 0xffff))
         return 1; /* error in compressed data */
     DUMPBITS(16)
 
@@ -677,7 +677,7 @@ STATIC int inflate_fixed()
     struct huft *td;     /* distance code table */
     int          bl;     /* lookup bits for tl */
     int          bd;     /* lookup bits for td */
-    unsigned     l[288]; /* length list for huft_build */
+    uint32_t     l[288]; /* length list for huft_build */
 
     DEBG("<fix");
 
@@ -723,24 +723,24 @@ STATIC int inflate_dynamic()
 /* decompress an inflated type 2 (dynamic Huffman codes) block. */
 {
     int          i; /* temporary variables */
-    unsigned     j;
-    unsigned     l;  /* last length */
-    unsigned     m;  /* mask for bit lengths table */
-    unsigned     n;  /* number of lengths to get */
+    uint32_t     j;
+    uint32_t     l;  /* last length */
+    uint32_t     m;  /* mask for bit lengths table */
+    uint32_t     n;  /* number of lengths to get */
     struct huft *tl; /* literal/length code table */
     struct huft *td; /* distance code table */
     int          bl; /* lookup bits for tl */
     int          bd; /* lookup bits for td */
-    unsigned     nb; /* number of bit length codes */
-    unsigned     nl; /* number of literal/length codes */
-    unsigned     nd; /* number of distance codes */
+    uint32_t     nb; /* number of bit length codes */
+    uint32_t     nl; /* number of literal/length codes */
+    uint32_t     nd; /* number of distance codes */
 #ifdef PKZIP_BUG_WORKAROUND
-    unsigned ll[288 + 32]; /* literal/length and distance code lengths */
+    uint32_t ll[288 + 32]; /* literal/length and distance code lengths */
 #else
-    unsigned ll[286 + 30]; /* literal/length and distance code lengths */
+    uint32_t ll[286 + 30]; /* literal/length and distance code lengths */
 #endif
     register ulg      b; /* bit buffer */
-    register unsigned k; /* number of bits in bit buffer */
+    register uint32_t k; /* number of bits in bit buffer */
 
     DEBG("<dyn");
 
@@ -751,13 +751,13 @@ STATIC int inflate_dynamic()
 
     /* read in table lengths */
     NEEDBITS(5)
-    nl = 257 + ((unsigned)b & 0x1f); /* number of literal/length codes */
+    nl = 257 + ((uint32_t)b & 0x1f); /* number of literal/length codes */
     DUMPBITS(5)
     NEEDBITS(5)
-    nd = 1 + ((unsigned)b & 0x1f); /* number of distance codes */
+    nd = 1 + ((uint32_t)b & 0x1f); /* number of distance codes */
     DUMPBITS(5)
     NEEDBITS(4)
-    nb = 4 + ((unsigned)b & 0xf); /* number of bit length codes */
+    nb = 4 + ((uint32_t)b & 0xf); /* number of bit length codes */
     DUMPBITS(4)
 #ifdef PKZIP_BUG_WORKAROUND
     if (nl > 288 || nd > 32)
@@ -771,7 +771,7 @@ STATIC int inflate_dynamic()
     /* read in bit-length-code lengths */
     for (j = 0; j < nb; j++) {
         NEEDBITS(3)
-        ll[border[j]] = (unsigned)b & 7;
+        ll[border[j]] = (uint32_t)b & 7;
         DUMPBITS(3)
     }
     for (; j < 19; j++)
@@ -793,9 +793,9 @@ STATIC int inflate_dynamic()
     n = nl + nd;
     m = mask_bits[bl];
     i = l = 0;
-    while ((unsigned)i < n) {
-        NEEDBITS((unsigned)bl)
-        j = (td = tl + ((unsigned)b & m))->b;
+    while ((uint32_t)i < n) {
+        NEEDBITS((uint32_t)bl)
+        j = (td = tl + ((uint32_t)b & m))->b;
         DUMPBITS(j)
         j = td->v.n;
         if (j < 16)          /* length of code in bits (0..15) */
@@ -803,18 +803,18 @@ STATIC int inflate_dynamic()
         else if (j == 16)    /* repeat last length 3 to 6 times */
         {
             NEEDBITS(2)
-            j = 3 + ((unsigned)b & 3);
+            j = 3 + ((uint32_t)b & 3);
             DUMPBITS(2)
-            if ((unsigned)i + j > n)
+            if ((uint32_t)i + j > n)
                 return 1;
             while (j--)
                 ll[i++] = l;
         } else if (j == 17) /* 3 to 10 zero length codes */
         {
             NEEDBITS(3)
-            j = 3 + ((unsigned)b & 7);
+            j = 3 + ((uint32_t)b & 7);
             DUMPBITS(3)
-            if ((unsigned)i + j > n)
+            if ((uint32_t)i + j > n)
                 return 1;
             while (j--)
                 ll[i++] = 0;
@@ -822,9 +822,9 @@ STATIC int inflate_dynamic()
         } else /* j == 18: 11 to 138 zero length codes */
         {
             NEEDBITS(7)
-            j = 11 + ((unsigned)b & 0x7f);
+            j = 11 + ((uint32_t)b & 0x7f);
             DUMPBITS(7)
-            if ((unsigned)i + j > n)
+            if ((uint32_t)i + j > n)
                 return 1;
             while (j--)
                 ll[i++] = 0;
@@ -896,9 +896,9 @@ STATIC int inflate_block(
     int *e) /* last block flag */
 /* decompress an inflated block */
 {
-    unsigned          t; /* block type */
+    uint32_t          t; /* block type */
     register ulg      b; /* bit buffer */
-    register unsigned k; /* number of bits in bit buffer */
+    register uint32_t k; /* number of bits in bit buffer */
 
     DEBG("<blk");
 
@@ -915,7 +915,7 @@ STATIC int inflate_block(
 
     /* read in block type */
     NEEDBITS(2)
-    t = (unsigned)b & 3;
+    t = (uint32_t)b & 3;
     DUMPBITS(2)
 
 
@@ -943,7 +943,7 @@ STATIC int inflate()
 {
     int      e; /* last block flag */
     int      r; /* result code */
-    unsigned h; /* maximum struct huft's malloc'ed */
+    uint32_t h; /* maximum struct huft's malloc'ed */
     void    *ptr;
 
     /* initialize window, bit buffer */
@@ -1001,8 +1001,8 @@ static void
 makecrc(void) {
     /* Not copyrighted 1990 Mark Adler    */
 
-    unsigned long    c; /* crc shift register */
-    unsigned long    e; /* polynomial exclusive-or pattern */
+    uint32_t         c; /* crc shift register */
+    uint32_t         e; /* polynomial exclusive-or pattern */
     int              i; /* counter for all possible eight bit values */
     int              k; /* byte being shifted into crc apparatus */
 
@@ -1043,16 +1043,16 @@ makecrc(void) {
  * Do the uncompression!
  */
 static int gunzip(void) {
-    uch           flags;
-    unsigned char magic[2]; /* magic header */
-    char          method;
-    ulg           orig_crc = 0; /* original crc */
-    ulg           orig_len = 0; /* original uncompressed length */
-    int           res;
+    uch     flags;
+    uint8_t magic[2]; /* magic header */
+    char    method;
+    ulg     orig_crc = 0; /* original crc */
+    ulg     orig_len = 0; /* original uncompressed length */
+    int     res;
 
-    magic[0] = (unsigned char)get_byte();
-    magic[1] = (unsigned char)get_byte();
-    method   = (unsigned char)get_byte();
+    magic[0] = (uint8_t)get_byte();
+    magic[1] = (uint8_t)get_byte();
+    method   = (uint8_t)get_byte();
 
     if (magic[0] != 037 ||
         ((magic[1] != 0213) && (magic[1] != 0236))) {
@@ -1098,8 +1098,8 @@ static int gunzip(void) {
 #endif
 
     if ((flags & EXTRA_FIELD) != 0) {
-        unsigned len = (unsigned)get_byte();
-        len |= ((unsigned)get_byte()) << 8;
+        uint32_t len = (uint32_t)get_byte();
+        len |= ((uint32_t)get_byte()) << 8;
         while (len--)
             (void)get_byte();
         // XXX: optimize

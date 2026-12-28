@@ -25,16 +25,16 @@
 
 #define KB 1024
 
-void                 __real_FlashFileFromBuffer(unsigned char *buffer, unsigned int size, bool askConfirm);
+void           __real_FlashFileFromBuffer(uint8_t *buffer, uint32_t size, bool askConfirm);
 
-static unsigned char image[1024 * KB];
-static unsigned char before[XENIUM_FLASH_SIZE];
+static uint8_t image[1024 * KB];
+static uint8_t before[XENIUM_FLASH_SIZE];
 
 // Register value of each user bank, and what it covers
 static const struct {
-    FlashBank     bank;
-    unsigned char value;
-    unsigned int  start, size;
+    FlashBank bank;
+    uint8_t   value;
+    uint32_t  start, size;
 } banks[] = {
     {FlashBank_Xenium256Bank1, 3, 0x000000,  256 * KB},
     {FlashBank_Xenium256Bank2, 4, 0x040000,  256 * KB},
@@ -67,7 +67,7 @@ static void makeOSImage(void) {
 }
 
 // Goes through the real detection
-static void startXenium(unsigned char bootBank, bool isXBE) {
+static void startXenium(uint8_t bootBank, bool isXBE) {
     resetXbox(NO_MODCHIP, isXBE);
     resetXeniumFlash(bootBank);
     Flash_Init();
@@ -89,7 +89,7 @@ static FlashErrorcodes finish(void) {
     return progress.currentFlashOp == FlashOp_Completed ? FlashErrorcodes_NoError : progress.flashErrorCode;
 }
 
-static FlashErrorcodes flashBank(FlashBank bank, unsigned int size) {
+static FlashErrorcodes flashBank(FlashBank bank, uint32_t size) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(bank);
     Flash_XBlastUserBankFlash(image, size, 0, bank);
@@ -97,7 +97,7 @@ static FlashErrorcodes flashBank(FlashBank bank, unsigned int size) {
 }
 
 // Nothing changed out of this range
-static bool isOnlyChange(unsigned int start, unsigned int size) {
+static bool isOnlyChange(uint32_t start, uint32_t size) {
     return memcmp(flashMemory, before, start) == 0 &&
            memcmp(&flashMemory[start + size], &before[start + size], XENIUM_FLASH_SIZE - start - size) == 0;
 }
@@ -125,7 +125,7 @@ static void testFlashBanks(void) {
         startXenium(1, false);
         flashEraseCount = 0;
         CHECK(flashBank(banks[i].bank, 256 * KB) == FlashErrorcodes_NoError);
-        for (unsigned int done = 0; done < banks[i].size; done += 256 * KB) {
+        for (uint32_t done = 0; done < banks[i].size; done += 256 * KB) {
             CHECK(memcmp(&flashMemory[banks[i].start + done], image, 256 * KB) == 0);
         }
         CHECK(isOnlyChange(banks[i].start, banks[i].size));
@@ -143,7 +143,7 @@ static void testProtection(void) {
 
     startTest("Xenium: XeniumOS, recovery and XBlast OS are never overwritten");
     makeOSImage();
-    for (unsigned char bootBank = 1; bootBank <= 10; bootBank++) {
+    for (uint8_t bootBank = 1; bootBank <= 10; bootBank++) {
         startXenium(bootBank, false);
         for (int i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
             CHECK(flashBank(others[i], 256 * KB) == FlashErrorcodes_WriteProtect);
@@ -188,15 +188,15 @@ static void testProtection(void) {
 }
 
 static void testOSBank(void) {
-    static const unsigned char bootBanks[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
-    static const unsigned int  starts[]    = {0x180000, 0x100000, 0, 0x040000, 0x080000, 0x0C0000, 0, 0x080000, 0};
-    _LPCmodSettings            defaults;
+    static const uint8_t  bootBanks[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+    static const uint32_t starts[]    = {0x180000, 0x100000, 0, 0x040000, 0x080000, 0x0C0000, 0, 0x080000, 0};
+    _LPCmodSettings       defaults;
 
     startTest("Xenium: updates, and settings that are never saved in the user banks");
     for (int i = 0; i < sizeof(bootBanks); i++) {
-        const unsigned int size       = bootBanks[i] == 9 ? 1024 * KB : bootBanks[i] >= 7 ? 512 * KB
-                                                                                          : 256 * KB;
-        const bool         isUserBank = bootBanks[i] >= 3;
+        const uint32_t size       = bootBanks[i] == 9 ? 1024 * KB : bootBanks[i] >= 7 ? 512 * KB
+                                                                                      : 256 * KB;
+        const bool     isUserBank = bootBanks[i] >= 3;
 
         makeOSImage();
         startXenium(bootBanks[i], false);
@@ -207,7 +207,7 @@ static void testOSBank(void) {
         Flash_XBlastOSBankFlash(image, 256 * KB, 0, false);
         CHECK(finish() == FlashErrorcodes_NoError);
         // All the copies are updated, the console starts from the last one
-        for (unsigned int done = 0; done < size; done += 256 * KB) {
+        for (uint32_t done = 0; done < size; done += 256 * KB) {
             CHECK(memcmp(&flashMemory[starts[i] + done], image, isUserBank ? 256 * KB : 150 * KB) == 0);
         }
         CHECK(isOnlyChange(starts[i], size));
@@ -366,7 +366,7 @@ static void testScreen(void) {
 // The same letter gives the same content.
 static void fillBlocks(const char *content) {
     for (int block = 0; block < 4; block++) {
-        unsigned char *data = &flashMemory[block * 256 * KB];
+        uint8_t *data = &flashMemory[block * 256 * KB];
 
         if (content[block] == '.') {
             memset(data, 0xFF, 256 * KB);
@@ -405,7 +405,7 @@ static bool isKnown(const char *expected) {
 
 // After checking the flash again
 static bool isReported(const char *expected) {
-    const unsigned char bank = xeniumBank;
+    const uint8_t bank = xeniumBank;
 
     memcpy(before, flashMemory, sizeof(before));
     XeniumBanks_scan();
@@ -420,10 +420,10 @@ static bool isNamed(FlashBank bank, const char *expected) {
 }
 
 // A digit for each block: how many of them the BIOS uses. The size is the one of the whole settings.
-static void savePrometheOS(unsigned char minor, unsigned int size, const char *slots) {
-    unsigned char     *data      = &flashMemory[0x1F8000];
-    const unsigned int entrySize = minor >= 4 ? 68 : 44;
-    unsigned int       state     = 0xFFFFFFFF;
+static void savePrometheOS(uint8_t minor, uint32_t size, const char *slots) {
+    uint8_t       *data      = &flashMemory[0x1F8000];
+    const uint32_t entrySize = minor >= 4 ? 68 : 44;
+    uint32_t       state     = 0xFFFFFFFF;
 
     memset(data, 0xFF, 8 * KB);
     memset(data, 0x00, size);
@@ -442,11 +442,11 @@ static void savePrometheOS(unsigned char minor, unsigned int size, const char *s
 }
 
 static void saveXeniumOS(const char *items) {
-    char         *data = (char *)&flashMemory[0x1FC000];
-    char         *text = &data[37];
-    unsigned char hash[16];
-    unsigned int  size;
-    MD5_CTX       md5;
+    char    *data = (char *)&flashMemory[0x1FC000];
+    char    *text = &data[37];
+    uint8_t  hash[16];
+    uint32_t size;
+    MD5_CTX  md5;
 
     memset(data, 0xFF, 16 * KB);
     sprintf(text, "DefaultBank=0\nConfigVersion=200\nFlashBank1Used=1\n%sFTPEnabled=1\nEepromValid=0\nEeprom=", items);
@@ -455,7 +455,7 @@ static void saveXeniumOS(const char *items) {
     text[size + 512] = '\n';
     size += 513;
     MD5Init(&md5);
-    MD5Update(&md5, (unsigned char *)text, size);
+    MD5Update(&md5, (uint8_t *)text, size);
     MD5Final(hash, &md5);
     for (int i = 0; i < 16; i++) {
         sprintf(&data[4 + i * 2], "%02x", hash[i]);
@@ -565,8 +565,8 @@ static void eraseFromMenu(FlashBank bank) {
     CHECK(xeniumBank == 1 || xeniumBank == 3);
 }
 
-static bool isErased(unsigned int start, unsigned int size) {
-    for (unsigned int i = 0; i < size; i++) {
+static bool isErased(uint32_t start, uint32_t size) {
+    for (uint32_t i = 0; i < size; i++) {
         if (flashMemory[start + i] != 0xFF) {
             return false;
         }
@@ -698,7 +698,7 @@ static void testErase(void) {
     startXenium(3, false);
 
     // Two steps, without writing
-    unsigned int steps = 0;
+    uint32_t steps = 0;
     fillBlocks("ABCD");
     switchOSBank(FlashBank_Xenium256Bank2);
     Flash_eraseUserBank(FlashBank_Xenium256Bank2);
@@ -718,8 +718,8 @@ static void testErase(void) {
 
 static void testPrometheOS(void) {
     static const struct {
-        unsigned char minor;
-        unsigned int  size;
+        uint8_t  minor;
+        uint32_t size;
     } versions[] = {
         {3,  322},
         {4, 1273},

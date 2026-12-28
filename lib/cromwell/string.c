@@ -6,6 +6,7 @@
  */
 
 #include "string.h"
+#include <stdint.h>
 
 void *memset(void *__s, int __c, size_t __n) {
     int d0, d1;
@@ -20,8 +21,8 @@ void *memset(void *__s, int __c, size_t __n) {
 
 
 int memcmp(const void *cs, const void *ct, size_t count) {
-    const unsigned char *su1, *su2;
-    int                  res = 0;
+    const uint8_t *su1, *su2;
+    int            res = 0;
 
     for (su1 = cs, su2 = ct; 0 < count; ++su1, ++su2, count--)
         if ((res = *su1 - *su2) != 0)
@@ -110,7 +111,7 @@ int strcmp(const char *s1, const char *s2) {
     while (*s1 == *s2++)
         if (*s1++ == 0)
             return (0);
-    return (*(const unsigned char *)s1 - *(const unsigned char *)(s2 - 1));
+    return (*(const uint8_t *)s1 - *(const uint8_t *)(s2 - 1));
 }
 
 
@@ -159,7 +160,7 @@ void *memcpy(void *__restrict __dest, const void *__restrict __src, size_t __n) 
         "movsb\n"
         "2:"
         : "=&c"(d0), "=&D"(d1), "=&S"(d2)
-        : "0"(__n / 4), "q"(__n), "1"((long)__dest), "2"((long)__src)
+        : "0"(__n / 4), "q"(__n), "1"((int32_t)__dest), "2"((int32_t)__src)
         : "memory");
     return (__dest);
 }
