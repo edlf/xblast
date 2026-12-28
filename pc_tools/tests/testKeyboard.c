@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "BootVideo.h"
 #include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"

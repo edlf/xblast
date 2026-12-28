@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
 #include "ToolsMenuActions.h"

@@ -1,16 +1,17 @@
-/* rc4.h */
-#ifndef RC4_HEADER_INCLUDED
-#define RC4_HEADER_INCLUDED
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#ifndef LIB_CRYPT_RC4_H_
+#define LIB_CRYPT_RC4_H_
 
 #include <stdint.h>
 
-typedef struct rc4_key {
-    uint8_t state[256];
-    uint8_t x;
-    uint8_t y;
-} rc4_key;
+typedef struct {
+    uint8_t table[256];
+    uint8_t position;
+    uint8_t swapPosition;
+} RC4Context;
 
-void rc4_prepare_key(uint8_t* key_data_ptr, int key_data_len, rc4_key* key);
-void rc4_crypt(uint8_t* buffer_ptr, int buffer_len, rc4_key* key);
+void RC4Init(RC4Context* context, const uint8_t* key, int keyLength);
+void RC4Crypt(RC4Context* context, uint8_t* data, int length); // Encrypts and decrypts, it's the same operation
 
-#endif /* RC4_HEADER_INCLUDED */
+#endif /* LIB_CRYPT_RC4_H_ */

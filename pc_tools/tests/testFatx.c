@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "HDDMenuActions.h"

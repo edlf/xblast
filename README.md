@@ -10,7 +10,7 @@ This has been modified to build on newer gcc versions and some fixes from cromwe
 * Enabled keyboard support. Arrows: move, Enter/A: A, Esc/Backspace/B: B, X/Space: X, Y/Tab: Y, K: Black, W: White, PgUp/PgDn: triggers, F1/S: Start, F2/Esc: Back. Text can be typed where the on-screen keyboard is shown (US layout): Enter confirms, Esc cancels
 * Enabled DVD playback remote support. Arrows: move, Select: A, Back: B and Back, Info: X, Play: Start
 * Sends YUV over the GPU bus to match stock behavior. This fixes the funky colors with digital hdmi mods
-* Uses [arith64](https://github.com/glitchub/arith64/) and some iPXE code to circumvent gcc shenaningans
+* Uses [arith64](https://github.com/glitchub/arith64/) to circumvent gcc shenaningans
 
 
 ## Original Readme
@@ -66,7 +66,7 @@ It keeps running until stopped, which helps with RAM that only fails now and the
 * LED green = at least one pass completed, no errors
 * LED red = errors found
 
-Errors are counted for each chip and each 64MB. The picture is garbled for a moment at the end of each pass, while the video memory is being tested.
+Errors are counted for each chip and each 64MB.
 
 If the RAM is too bad for Xblast OS to boot, use the RAMTESTER version instead.
 

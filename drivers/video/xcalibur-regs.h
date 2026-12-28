@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
 #ifndef _XCALIBUR_REGS_H_
 #define _XCALIBUR_REGS_H_
 

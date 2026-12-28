@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef ETHERBOOT_BYTESWAP_H
 #define ETHERBOOT_BYTESWAP_H
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef BOOTVGAINITIALIZATION_H
 #define BOOTVGAINITIALIZATION_H
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 /*
  * The System Management Controller: a PIC that handles the power, the fan, the front LED and the DVD tray.
  * See https://xboxdevwiki.net/PIC

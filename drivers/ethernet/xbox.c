@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "etherboot.h"
 #include "include/consts.h"
 #include "lib/time/timeManagement.h"

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "lib/misc/sortHelpers.h"
 #include "stdlib.h"
 #include "tests.h"
@@ -50,11 +52,15 @@ static void testReading(void) {
 
 static void testSorting(void) {
     startTest("Numbers: sorted by value in file names");
-    CHECK(strcmpbynum("game2", "game10") < 0);
-    CHECK(strcmpbynum("game10", "Game2") > 0);
-    CHECK(strcmpbynum("disc 1 part 9", "disc 1 part 12") < 0);
-    CHECK(strcmpbynum("file007b", "file7c") < 0);
-    CHECK(strcmpbynum("same1", "same1") == 0);
+    CHECK(compareFileNames("game2", "game10") < 0);
+    CHECK(compareFileNames("game10", "Game2") > 0);
+    CHECK(compareFileNames("disc 1 part 9", "disc 1 part 12") < 0);
+    CHECK(compareFileNames("file007b", "file7c") < 0);
+    CHECK(compareFileNames("same1", "same1") == 0);
+    CHECK(compareFileNames("a_b", "a.b") != 0);
+    CHECK(compareFileNames("_z", "1") < 0);
+    CHECK(compareFileNames("1", "a") < 0);
+    CHECK(compareFileNames("20261228120000", "20261228120001") < 0); // Doesn't fit in 32 bits
 }
 
 void testNumbers(void) {

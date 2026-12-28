@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef ETHERBOOT_OSDEP_H
 #define ETHERBOOT_OSDEP_H
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef __CPU_CPU_H__
 #define __CPU_CPU_H__
 

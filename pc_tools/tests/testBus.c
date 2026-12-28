@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "BootIde.h"
 #include "BootVideo.h"
 #include "boot.h"

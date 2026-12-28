@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "etherboot.h"
 #include "nic.h"
 #include "string.h"

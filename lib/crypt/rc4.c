@@ -1,56 +1,37 @@
-/*rc4.c */
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "rc4.h"
-static void swap_byte(uint8_t* a, uint8_t* b) {
-    uint8_t swapByte;
 
-    swapByte = *a;
-    *a       = *b;
-    *b       = swapByte;
+static void swapEntries(uint8_t* table, uint8_t first, uint8_t second) {
+    const uint8_t entry = table[first];
+
+    table[first]        = table[second];
+    table[second]       = entry;
 }
 
-void rc4_prepare_key(uint8_t* key_data_ptr, int key_data_len, rc4_key* key) {
+// The key decides how the table is shuffled. Positions are 8 bits, they start again at 0 after 255.
+void RC4Init(RC4Context* context, const uint8_t* key, int keyLength) {
+    uint8_t other = 0;
 
-    uint8_t  index1;
-    uint8_t  index2;
-    uint8_t* state;
-    int16_t  counter;
-
-    state = &key->state[0];
-    for (counter = 0; counter < 256; counter++) {
-        state[counter] = counter;
+    for (int i = 0; i < 256; i++) {
+        context->table[i] = i;
     }
-    key->x = 0;
-    key->y = 0;
-    index1 = 0;
-    index2 = 0;
-    for (counter = 0; counter < 256; counter++) {
-        index2 = (key_data_ptr[index1] + state[counter] + index2) % 256;
-        swap_byte(&state[counter], &state[index2]);
-
-        index1 = (index1 + 1) % key_data_len;
+    for (int i = 0; i < 256; i++) {
+        other += context->table[i] + key[i % keyLength];
+        swapEntries(context->table, i, other);
     }
+    context->position     = 0;
+    context->swapPosition = 0;
 }
 
-void rc4_crypt(uint8_t* buffer_ptr, int buffer_len, rc4_key* key) {
-    uint8_t  x;
-    uint8_t  y;
-    uint8_t* state;
-    uint8_t  xorIndex;
-    int      counter;
+void RC4Crypt(RC4Context* context, uint8_t* data, int length) {
+    uint8_t* table = context->table;
 
-    x     = key->x;
-    y     = key->y;
+    for (int i = 0; i < length; i++) {
+        context->position++;
+        context->swapPosition += table[context->position];
+        swapEntries(table, context->position, context->swapPosition);
 
-    state = &key->state[0];
-    for (counter = 0; counter < buffer_len; counter++) {
-        x = (x + 1) % 256;
-        y = (state[x] + y) % 256;
-        swap_byte(&state[x], &state[y]);
-
-        xorIndex = (state[x] + state[y]) % 256;
-
-        buffer_ptr[counter] ^= state[xorIndex];
+        data[i] ^= table[(uint8_t)(table[context->position] + table[context->swapPosition])];
     }
-    key->x = x;
-    key->y = y;
 }

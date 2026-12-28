@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // IBM VGA 8x16 font, printable ASCII characters only (0x21 to 0x7e).
 // Same glyphs as boot_xbe/font.S but proportional: each one is shifted to the left edge and its width
 // is what it covers plus one blank column. Digits all keep the full 8 pixels so numbers line up.

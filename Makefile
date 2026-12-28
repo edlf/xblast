@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 PREFIX = #i686-linux-gnu-
 CC	= ${PREFIX}gcc
 
@@ -304,7 +306,7 @@ output/obj/2blimage.bin: $(OBJECTS-ROMBOOT) $(OBJECT-UNPACK) boot_rom/bootrom.ld
 # These run on this computer, so don't use a cross compiler...
 vpath %.c pc_tools/imagebld pc_tools/crcbin lib/crypt lib/misc
 output/obj/host_%.o: %.c $(TOPDIR)/output/obj/flags Makefile
-	gcc $(INCLUDE_ALL) -Ilib/crypt -MMD -MP -o $@ -c $<
+	gcc $(INCLUDE_ALL) -Ilib/crypt -Ilib/misc -MMD -MP -o $@ -c $<
 
 bin/imagebld: output/obj/host_imagebld.o output/obj/host_sha1.o output/obj/host_md5.o
 	gcc -o $@ $^

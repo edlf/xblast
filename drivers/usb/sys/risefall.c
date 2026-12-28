@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "config.h"
 #include "drivers/usb/core/usb.h"
 #include "drivers/usb/sys/xpad.h"

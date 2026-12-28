@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef __DRIVERS_USB_SYS_USBKEY_H__
 #define __DRIVERS_USB_SYS_USBKEY_H__
 

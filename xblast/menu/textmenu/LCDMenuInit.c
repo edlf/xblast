@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "LCDMenuActions.h"
 #include "MenuInits.h"
 #include "config.h"

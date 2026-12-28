@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "lib/cromwell/cromString.h"
 #include "osdep.h"
 #include "xblast/modchip/xblastDebug.h"

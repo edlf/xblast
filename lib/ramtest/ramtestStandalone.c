@@ -23,7 +23,9 @@
 #define SMC_INT_EJECT      0x20
 #define ACPI_TIMER_IO      0x8008
 #define ACPI_TICKS_PER_MS  3375
-#define TSC_TICKS_PER_MS   2000000 // Faster than any CPU found in an Xbox, only a fallback for the timer above
+#define TSC_TICKS_PER_MS   2000000                             // Faster than any CPU found in an Xbox, only a fallback for the timer above
+#define NV_PCRTC_START     (*(volatile uint32_t*)(0xFD600800)) // RAM address of the picture
+#define SCREEN_MOVE_MS     100                                 // The video chip can show the old picture until the next frame
 
 #define LED_TESTING 0xAA // Blinking orange
 #define LED_GOOD    0x0F // Green
@@ -64,7 +66,6 @@ static struct {
     uint32_t      untestedBlock; // Set if there was no way to get out of a block to test it
     uint32_t      pass;
     TestArea      area;
-    bool          screenLost; // The framebuffer is being tested
     uint32_t      shownErrors;
     uint32_t      shownStep;
     uint32_t      shownBar;
@@ -268,7 +269,7 @@ static void drawStatus(void) {
     if (state.area == Area_Block) {
         drawText(x, ROW_STATUS, COLOR_TEXT, "where this test was running");
     } else if (state.area == Area_Framebuffer) {
-        drawText(x, ROW_STATUS, COLOR_TEXT, "video memory, the picture will be garbled");
+        drawText(x, ROW_STATUS, COLOR_TEXT, "video memory");
     } else {
         x = drawNumber(x, ROW_STATUS, COLOR_TEXT, state.params.ramSize / (1024 * 1024));
         drawText(x, ROW_STATUS, COLOR_TEXT, "MB");
@@ -365,16 +366,14 @@ bool ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const RamTest
         setLed(LED_BAD);
     }
 
-    if (!state.screenLost) {
-        if (step != state.shownStep) {
-            state.shownStep = step;
-            drawStep(step);
-        }
-        if (result->errors != state.shownErrors) {
-            drawResults();
-        }
-        drawBar(done, total);
+    if (step != state.shownStep) {
+        state.shownStep = step;
+        drawStep(step);
     }
+    if (result->errors != state.shownErrors) {
+        drawResults();
+    }
+    drawBar(done, total);
 
     if (++state.pollCount % 32 == 0) {
         pollButtons();
@@ -398,9 +397,7 @@ static void testRange(TestArea area, uint32_t start, uint32_t end, uint32_t hold
     range.start = start;
     range.end   = end;
     state.area  = area;
-    if (!state.screenLost) {
-        drawStatus();
-    }
+    drawStatus();
     ramtestRun(&range, 1, RAMTEST_ALL_CHIPS, holdMs, &state.result);
 }
 
@@ -436,14 +433,30 @@ static void testMain(void) {
     ramtestRun(ranges, count, RAMTEST_ALL_CHIPS, HOLD_MS, &state.result);
 }
 
-static void testFramebuffer(void) {
-    state.area = Area_Framebuffer;
-    drawStatus();
-    state.screenLost = true;
+// Shows the screen from the other place, which testMain already tested. Testing RAM that is on screen makes it flicker.
+static void moveScreen(void) {
+    uint32_t from             = state.params.fbStart;
+    uint32_t to               = state.params.otherFbStart;
+
+    state.params.fbPixels     = state.params.fbPixels - from + to;
+    state.params.fbEnd        = state.params.fbEnd - from + to;
+    state.params.fbStart      = to;
+    state.params.otherFbStart = from;
+
     // The screen is drawn through another address than the one being tested, neither can stay in the cache
     asm volatile("wbinvd" : : : "memory");
-    testRange(Area_Framebuffer, state.params.fbStart, state.params.fbEnd, HOLD_MS);
-    state.screenLost = false;
+    drawScreen();
+    NV_PCRTC_START = to;
+    ramtestHold(SCREEN_MOVE_MS);
+}
+
+static void testFramebuffer(void) {
+    uint32_t start = state.params.fbStart;
+    uint32_t end   = state.params.fbEnd;
+
+    state.area     = Area_Framebuffer;
+    moveScreen();
+    testRange(Area_Framebuffer, start, end, HOLD_MS);
 }
 
 // Continues in ramtestMain, running from the other block
@@ -469,7 +482,6 @@ static void finishPass(void) {
     testFramebuffer();
     state.pass++;
     setLed(state.result.errors ? LED_BAD : LED_GOOD);
-    drawScreen();
 }
 
 __attribute__((noreturn, used)) void ramtestMain(const RamTestParams* params, uint32_t block) {

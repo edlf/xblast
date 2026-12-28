@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef _XREMOTE_H_
 #define _XREMOTE_H_
 

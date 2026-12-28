@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef _IF_ETHER_H
 #define _IF_ETHER_H
 

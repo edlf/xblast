@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 # Runs parts of the firmware on the PC, against a fake Xbox. Use "make test" from the main folder.
 # DEBUG=1 and the other options of the main Makefile are used here too.
 

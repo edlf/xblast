@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef TESTS_TESTS_H_
 #define TESTS_TESTS_H_
 

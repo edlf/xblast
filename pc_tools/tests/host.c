@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #define _FILE_OFFSET_BITS 64
 #include "host.h"
 #include <stdio.h>

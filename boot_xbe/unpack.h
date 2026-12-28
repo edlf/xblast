@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef BOOT_XBE_UNPACK_H_
 #define BOOT_XBE_UNPACK_H_
 

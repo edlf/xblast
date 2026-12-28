@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 ////////////////////// compile-time options ////////////////////////////////
 
 #define PROG_NAME "XBlast OS"

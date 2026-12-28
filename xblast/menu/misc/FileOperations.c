@@ -42,7 +42,7 @@ static bool isAfter(const DirEntry* a, const DirEntry* b) {
     if (a->isDirectory != b->isDirectory) {
         return b->isDirectory;
     }
-    return strcmpbynum(a->name, b->name) > 0;
+    return compareFileNames(a->name, b->name) > 0;
 }
 
 void sortEntries(DirEntry* entries, int count) {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef _DIRENTRY_H_
 #define _DIRENTRY_H_
 

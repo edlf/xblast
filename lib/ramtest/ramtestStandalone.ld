@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+
 /*
  * Standalone RAM tester. It is position independent and moves itself around, LOAD_BASE only exists
  * so the Makefile can link it at two addresses and check that both images are identical.

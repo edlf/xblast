@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "crc32.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-extern uint32_t crc32buf(uint8_t* buf, int len);
-void            showUsage(const char* progname);
+void showUsage(const char* progname);
 
 
-int             main(int argc, const char* argv[]) {
+int  main(int argc, const char* argv[]) {
     FILE*    pFile;
     uint8_t  inBuffer[0x3F000];  // Length of data we wish to calculate CRC on.
     uint8_t  outBuffer[0x40000]; // Total size of output (262144 bytes)
@@ -40,7 +40,7 @@ int             main(int argc, const char* argv[]) {
     fread(outBuffer, 1, 0x40000, pFile); // Copy input data for output file generation.
     fclose(pFile);
 
-    crcValue           = crc32buf(inBuffer, 0x3F000); // from crc32.o
+    crcValue           = crc32buf(inBuffer, 0x3F000);
 
     // print CRC32 result value in output buffer.
     outBuffer[0x3FDFC] = crcValue & 0xFF;

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "string.h"
 #include "tests.h"
 #include "xblast/scriptEngine/functionsAccessor.h"

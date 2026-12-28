@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
 /*
  * USB support for XBOX, based on Linux kernel source
  *

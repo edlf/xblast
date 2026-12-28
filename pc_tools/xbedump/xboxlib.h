@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 /*
 typedef struct _RSA_PUBLIC_KEY
 {

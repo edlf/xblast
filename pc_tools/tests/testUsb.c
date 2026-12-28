@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "drivers/usb/core/hcd.h"
 #include "drivers/usb/core/usb.h"
 #include "drivers/usb/sys/BootUSB.h"

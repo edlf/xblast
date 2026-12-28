@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 CXX       = g++
 OPT       = -O2
 FLAGS     = $(OPT) -ansi -Wall -Wextra -pedantic -I../../lib/crypt

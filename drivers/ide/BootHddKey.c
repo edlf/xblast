@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "BootHddKey.h"
 #include "BootEEPROM.h"
 #include "lib/cromwell/cromString.h"
@@ -24,78 +26,74 @@ int copy_swap_trim(uint8_t* dst, uint8_t* src, int len) {
     return i;
 }
 
-static int HMAC1hddReset(int version, SHA1Context* context) {
+static void HMAC1hddReset(int version, SHA1Context* context) {
     SHA1Reset(context);
     switch (version) {
     case 9:
-        context->Intermediate_Hash[0] = 0x85F9E51A;
-        context->Intermediate_Hash[1] = 0xE04613D2;
-        context->Intermediate_Hash[2] = 0x6D86A50C;
-        context->Intermediate_Hash[3] = 0x77C32E3C;
-        context->Intermediate_Hash[4] = 0x4BD717A4;
+        context->hash[0] = 0x85F9E51A;
+        context->hash[1] = 0xE04613D2;
+        context->hash[2] = 0x6D86A50C;
+        context->hash[3] = 0x77C32E3C;
+        context->hash[4] = 0x4BD717A4;
         break;
     case 10:
-        context->Intermediate_Hash[0] = 0x72127625;
-        context->Intermediate_Hash[1] = 0x336472B9;
-        context->Intermediate_Hash[2] = 0xBE609BEA;
-        context->Intermediate_Hash[3] = 0xF55E226B;
-        context->Intermediate_Hash[4] = 0x99958DAC;
+        context->hash[0] = 0x72127625;
+        context->hash[1] = 0x336472B9;
+        context->hash[2] = 0xBE609BEA;
+        context->hash[3] = 0xF55E226B;
+        context->hash[4] = 0x99958DAC;
         break;
     case 11:
-        context->Intermediate_Hash[0] = 0x39B06E79;
-        context->Intermediate_Hash[1] = 0xC9BD25E8;
-        context->Intermediate_Hash[2] = 0xDBC6B498;
-        context->Intermediate_Hash[3] = 0x40B4389D;
-        context->Intermediate_Hash[4] = 0x86BBD7ED;
+        context->hash[0] = 0x39B06E79;
+        context->hash[1] = 0xC9BD25E8;
+        context->hash[2] = 0xDBC6B498;
+        context->hash[3] = 0x40B4389D;
+        context->hash[4] = 0x86BBD7ED;
         break;
     case 12:
-        context->Intermediate_Hash[0] = 0x8058763a;
-        context->Intermediate_Hash[1] = 0xf97d4e0e;
-        context->Intermediate_Hash[2] = 0x865a9762;
-        context->Intermediate_Hash[3] = 0x8a3d920d;
-        context->Intermediate_Hash[4] = 0x08995b2c;
+        context->hash[0] = 0x8058763a;
+        context->hash[1] = 0xf97d4e0e;
+        context->hash[2] = 0x865a9762;
+        context->hash[3] = 0x8a3d920d;
+        context->hash[4] = 0x08995b2c;
         break;
     }
-    context->Length_Low = 512;
-
-    return shaSuccess;
+    context->size = SHA1BlockSize; // The block with the key is already part of these values
 }
 
-static int HMAC2hddReset(int version, SHA1Context* context) {
+static void HMAC2hddReset(int version, SHA1Context* context) {
     SHA1Reset(context);
     switch (version) {
     case 9:
-        context->Intermediate_Hash[0] = 0x5D7A9C6B;
-        context->Intermediate_Hash[1] = 0xE1922BEB;
-        context->Intermediate_Hash[2] = 0xB82CCDBC;
-        context->Intermediate_Hash[3] = 0x3137AB34;
-        context->Intermediate_Hash[4] = 0x486B52B3;
+        context->hash[0] = 0x5D7A9C6B;
+        context->hash[1] = 0xE1922BEB;
+        context->hash[2] = 0xB82CCDBC;
+        context->hash[3] = 0x3137AB34;
+        context->hash[4] = 0x486B52B3;
         break;
     case 10:
-        context->Intermediate_Hash[0] = 0x76441D41;
-        context->Intermediate_Hash[1] = 0x4DE82659;
-        context->Intermediate_Hash[2] = 0x2E8EF85E;
-        context->Intermediate_Hash[3] = 0xB256FACA;
-        context->Intermediate_Hash[4] = 0xC4FE2DE8;
+        context->hash[0] = 0x76441D41;
+        context->hash[1] = 0x4DE82659;
+        context->hash[2] = 0x2E8EF85E;
+        context->hash[3] = 0xB256FACA;
+        context->hash[4] = 0xC4FE2DE8;
         break;
     case 11:
-        context->Intermediate_Hash[0] = 0x9B49BED3;
-        context->Intermediate_Hash[1] = 0x84B430FC;
-        context->Intermediate_Hash[2] = 0x6B8749CD;
-        context->Intermediate_Hash[3] = 0xEBFE5FE5;
-        context->Intermediate_Hash[4] = 0xD96E7393;
+        context->hash[0] = 0x9B49BED3;
+        context->hash[1] = 0x84B430FC;
+        context->hash[2] = 0x6B8749CD;
+        context->hash[3] = 0xEBFE5FE5;
+        context->hash[4] = 0xD96E7393;
         break;
     case 12:
-        context->Intermediate_Hash[0] = 0x01075307;
-        context->Intermediate_Hash[1] = 0xa2f1e037;
-        context->Intermediate_Hash[2] = 0x1186eeea;
-        context->Intermediate_Hash[3] = 0x88da9992;
-        context->Intermediate_Hash[4] = 0x168a5609;
+        context->hash[0] = 0x01075307;
+        context->hash[1] = 0xa2f1e037;
+        context->hash[2] = 0x1186eeea;
+        context->hash[3] = 0x88da9992;
+        context->hash[4] = 0x168a5609;
         break;
     }
-    context->Length_Low = 512;
-
-    return shaSuccess;
+    context->size = SHA1BlockSize; // The block with the key is already part of these values
 }
 
 void HMAC_SHA1(uint8_t* result,
@@ -136,6 +134,7 @@ void HMAC_SHA1(uint8_t* result,
 void HMAC_hdd_calculation(int version, uint8_t* HMAC_result, ...) {
     va_list            args;
     struct SHA1Context context;
+    uint8_t            firstHash[SHA1HashSize];
 
     va_start(args, HMAC_result);
 
@@ -152,9 +151,9 @@ void HMAC_hdd_calculation(int version, uint8_t* HMAC_result, ...) {
     }
     va_end(args);
 
-    SHA1Result(&context, &context.Message_Block[0]);
+    SHA1Result(&context, firstHash);
     HMAC2hddReset(version, &context);
-    SHA1Input(&context, &context.Message_Block[0], 0x14);
+    SHA1Input(&context, firstHash, sizeof(firstHash));
     SHA1Result(&context, HMAC_result);
 }
 

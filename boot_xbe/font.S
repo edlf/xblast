@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // This 256 character 8x16 VGA font (IBM codepage 437) was taken from
 // /usr/lib/kbd/consolefonts/default8x16.psf.gz in Linux Mandrake 8.2
 font:

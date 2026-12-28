@@ -24,6 +24,7 @@ typedef struct {
     uint32_t fbMarginY;
     uint32_t fbStart; // RAM it takes up, tested last
     uint32_t fbEnd;
+    uint32_t otherFbStart; // Where the screen can move to, may not overlap the framebuffer or the blocks
 } RamTestParams;
 
 // Copy to the start of a zeroed block and jump there with interrupts off and eax pointing to a RamTestParams

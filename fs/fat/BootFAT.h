@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #ifndef _BootFAT_H_
 #define _BootFAT_H_
 

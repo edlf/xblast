@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "ProgressBar.h"
 #include "BootVideo.h"
 #include "memory_layout.h"

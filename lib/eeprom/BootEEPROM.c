@@ -195,7 +195,7 @@ EEPROM_EncryptVersion EepromSanityCheck(EEPROMDATA* eepromPtr) {
 }
 
 EEPROM_EncryptVersion decryptEEPROMData(uint8_t* eepromPtr, uint8_t* decryptedBuf) {
-    struct rc4_key        RC4_key;
+    RC4Context            rc4;
     EEPROM_EncryptVersion version = EEPROM_EncryptInvalid;
     EEPROM_EncryptVersion counter;
     uint8_t               baEepromDataLocalCopy[0x30];
@@ -205,17 +205,16 @@ EEPROM_EncryptVersion decryptEEPROMData(uint8_t* eepromPtr, uint8_t* decryptedBu
     // Static Version change not included yet
 
     for (counter = EEPROM_EncryptV1_0; counter <= EEPROM_EncryptV1_6; counter++) {
-        memset(&RC4_key, 0, sizeof(rc4_key));
         memcpy(&baEepromDataLocalCopy[0], eepromPtr, 0x30);
 
         // Calculate the Key-Hash
         HMAC_hdd_calculation(counter, baKeyHash, &baEepromDataLocalCopy[0], 20, NULL);
 
         // initialize RC4 key
-        rc4_prepare_key(baKeyHash, 20, &RC4_key);
+        RC4Init(&rc4, baKeyHash, sizeof(baKeyHash));
 
         // decrypt data (from eeprom) with generated key
-        rc4_crypt(&baEepromDataLocalCopy[20], 28, &RC4_key); // confounder, HDDkey and game region decryption in single block
+        RC4Crypt(&rc4, &baEepromDataLocalCopy[20], 28); // confounder, HDDkey and game region decryption in single block
 
         // Calculate the Confirm-Hash
         HMAC_hdd_calculation(counter, baDataHashConfirm, &baEepromDataLocalCopy[20], 8, &baEepromDataLocalCopy[28], 20, NULL);
@@ -240,11 +239,10 @@ EEPROM_EncryptVersion decryptEEPROMData(uint8_t* eepromPtr, uint8_t* decryptedBu
 }
 
 void encryptEEPROMData(uint8_t decryptedInput[0x30], EEPROMDATA* targetEEPROMPtr, EEPROM_EncryptVersion targetVersion) {
-    uint8_t        baKeyHash[20];
-    uint8_t        baDataHashConfirm[20];
-    struct rc4_key RC4_key;
+    uint8_t    baKeyHash[20];
+    uint8_t    baDataHashConfirm[20];
+    RC4Context rc4;
 
-    memset(&RC4_key, 0, sizeof(rc4_key));
     memset(baKeyHash, 0, 20);
     memset(baDataHashConfirm, 0, 20);
 
@@ -257,10 +255,10 @@ void encryptEEPROMData(uint8_t decryptedInput[0x30], EEPROMDATA* targetEEPROMPtr
     HMAC_hdd_calculation(targetVersion, baKeyHash, &decryptedInput[0], 20, NULL);
 
     // initialize RC4 key
-    rc4_prepare_key(baKeyHash, 20, &RC4_key);
+    RC4Init(&rc4, baKeyHash, sizeof(baKeyHash));
 
     // decrypt data (from eeprom) with generated key
-    rc4_crypt(&decryptedInput[20], 28, &RC4_key);
+    RC4Crypt(&rc4, &decryptedInput[20], 28);
 
     // Save back to EEprom
     memcpy(targetEEPROMPtr, &decryptedInput[0], 0x30);

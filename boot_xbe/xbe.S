@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #define BASE_ADDRESS 0x10000
 #define FILE_SIZE    (0x4000+0x40000)
 header_start:

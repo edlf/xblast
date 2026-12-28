@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // XBE stuff
 // Not used in any exported kernel calls, but still useful.
 

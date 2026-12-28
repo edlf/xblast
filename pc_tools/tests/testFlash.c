@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "BiosIdentifier.h"
 #include "BootFATX.h"
 #include "FlashDriver.h"

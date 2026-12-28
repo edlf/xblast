@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // The icons are only listed here, not drawn.
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"

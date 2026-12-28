@@ -1,72 +1,23 @@
-/*
- *  sha1.h
- *
- *  Description:
- *      This is the header file for code which implements the Secure
- *      Hashing Algorithm 1 as defined in FIPS PUB 180-1 published
- *      April 17, 1995.
- *
- *      Many of the variable names in this code, especially the
- *      single character names, were used because those were the names
- *      used in the publication.
- *
- *      Please read the file sha1.c for more information.
- *
- */
+// SPDX-License-Identifier: GPL-2.0-or-later
 
-#ifndef _SHA1_H_
-#define _SHA1_H_
+// SHA-1, as described in FIPS 180-4. Also used by the boot loader and the PC tools.
+
+#ifndef LIB_CRYPT_SHA1_H_
+#define LIB_CRYPT_SHA1_H_
 
 #include <stdint.h>
-/*
- * If you do not have the ISO standard stdint.h header file, then you
- * must typdef the following:
- *    name              meaning
- *  uint32_t         unsigned 32 bit integer
- *  uint8_t          unsigned 8 bit integer (i.e., unsigned char)
- *  int_least16_t    integer of >= 16 bits
- *
- */
 
-#ifndef _SHA_enum_
-#define _SHA_enum_
-enum {
-    shaSuccess = 0,
-    shaNull,         /* Null pointer parameter */
-    shaInputTooLong, /* input data too long */
-    shaStateError    /* called Input after Result */
-};
-#endif
-#define SHA1HashSize 20
+#define SHA1HashSize  20
+#define SHA1BlockSize 64
 
-/*
- *  This structure will hold context information for the SHA-1
- *  hashing operation
- */
 typedef struct SHA1Context {
-    uint32_t      Intermediate_Hash[SHA1HashSize / 4]; /* Message Digest  */
+    uint64_t size; // Bytes added so far
+    uint32_t hash[SHA1HashSize / 4];
+    uint8_t  block[SHA1BlockSize]; // The last bytes, until there are enough for a whole block
+} SHA1Context;
 
-    uint32_t      Length_Low;  /* Message length in bits      */
-    uint32_t      Length_High; /* Message length in bits      */
+void SHA1Reset(SHA1Context* context);
+void SHA1Input(SHA1Context* context, const uint8_t* data, uint32_t length);
+void SHA1Result(SHA1Context* context, uint8_t result[SHA1HashSize]); // Needs a reset before it can be used again
 
-    /* Index into message block array   */
-    int_least16_t Message_Block_Index;
-    uint8_t       Message_Block[64]; /* 512-bit message blocks      */
-
-    int32_t       Computed;  /* Is the digest computed?         */
-    int32_t       Corrupted; /* Is the message digest corrupted? */
-} __attribute__((packed)) SHA1Context;
-
-/*
- *  Function Prototypes
- */
-
-int                       SHA1Reset(SHA1Context*);
-int                       SHA1Input(SHA1Context*,
-                                    const uint8_t*,
-                                    uint32_t);
-int                       SHA1Result(SHA1Context*,
-                                     uint8_t Message_Digest[SHA1HashSize]);
-
-
-#endif /* _SHA1_H_ */
+#endif /* LIB_CRYPT_SHA1_H_ */
