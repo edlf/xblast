@@ -10,6 +10,7 @@
 #ifndef DRIVERS_PCI_BOOTINTERRUPTS_H_
 #define DRIVERS_PCI_BOOTINTERRUPTS_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
 void                     BootInterruptsWriteIdt(void);
@@ -30,5 +31,6 @@ typedef enum {
 } TRAY_STATE;
 
 extern volatile TRAY_STATE traystate;
+extern volatile bool       isPowerButtonPressed; // Never false again, the power is about to go off
 
 #endif /* DRIVERS_PCI_BOOTINTERRUPTS_H_ */

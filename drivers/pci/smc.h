@@ -20,9 +20,9 @@
 #define SMC_REG_LED_MODE         0x07
 #define SMC_REG_LED_SEQUENCE     0x08 // 4 steps, red in the upper half and green in the lower half
 #define SMC_REG_BOARD_TEMP       0x0A
-#define SMC_REG_AUDIO            0x0B // Undocumented. 0 allows audio, according to Cromwell.
+#define SMC_REG_AUDIO            0x0B // 0 allows audio, according to Cromwell. The Xbox kernel writes 1 before the power goes off.
 #define SMC_REG_TRAY             0x0C
-#define SMC_REG_TRAY_EVENT       0x0D // Undocumented. Written when the tray opens or its button is pressed.
+#define SMC_REG_RESPONSE         0x0D // Our answer to an event
 #define SMC_REG_FAN_READBACK     0x10
 #define SMC_REG_INTERRUPT_REASON 0x11 // One bit per event, see IntHandlerCSmc()
 #define SMC_REG_RESET_ON_EJECT   0x19
@@ -40,6 +40,12 @@
 // SMC_REG_TRAY
 #define SMC_TRAY_EJECT 0
 #define SMC_TRAY_CLOSE 1
+
+// SMC_REG_RESPONSE. After the power button, the SMC cuts the power after about 1 s without an answer, 5 s after
+// "seen", or at once after "ready". Measured by OXOS on a 1.4: https://github.com/kooscode/oxos
+#define SMC_RESPONSE_POWER_OFF_READY   1
+#define SMC_RESPONSE_POWER_BUTTON_SEEN 2
+#define SMC_RESPONSE_TRAY_SEEN         4
 
 // SMC_REG_RESET_ON_EJECT
 #define SMC_RESET_ON_EJECT_DISABLED 1

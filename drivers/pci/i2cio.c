@@ -8,6 +8,7 @@
  ***************************************************************************/
 
 #include "BootIde.h"
+#include "BootInterrupts.h"
 #include "consts.h"
 #include "i2c.h"
 #include "ioports.h"
@@ -287,6 +288,17 @@ void I2CPowerOff(void) {
     if (canPowerDown()) {
         BootIdeStandby();
         smcWrite(SMC_REG_POWER, SMC_POWER_OFF);
+        while (1)
+            ;
+    }
+}
+
+// The second half of the power button, see IntHandlerCSmc(). While flashing, it has to wait: the SMC gives us 5 s.
+void smcPowerOffIfRequested(void) {
+    if (isPowerButtonPressed && canPowerDown()) {
+        BootIdeStandby();
+        while (smcWrite(SMC_REG_RESPONSE, SMC_RESPONSE_POWER_OFF_READY) != ERR_SUCCESS)
+            ;
         while (1)
             ;
     }

@@ -22,7 +22,7 @@
 // Error codes, all have b31 set
 
 enum {
-    ERR_SUCCESS           = 0, // completed without error
+    ERR_SUCCESS           = 0,          // completed without error
     ERR_I2C_ERROR_TIMEOUT = 0x80000001, // I2C action failed because it did not complete in a reasonable time
     ERR_I2C_ERROR_BUS     = 0x80000002, // I2C action failed due to non retryable bus error
 };
@@ -39,6 +39,7 @@ bool    I2CGetCPUTemperature(int* temperature);
 void    I2CRebootQuick(void);
 void    I2CRebootSlow(void);
 void    I2CPowerOff(void);
+void    smcPowerOffIfRequested(void);
 uint8_t I2CGetFanSpeed(void);
 void    I2CSetFanSpeed(uint8_t speed);
 uint8_t I2CGetXboxMBRev(void);

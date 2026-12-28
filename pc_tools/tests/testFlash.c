@@ -183,6 +183,80 @@ static void testEraseMethods(void) {
     CHECK(memcmp(flashMemory, image, 256 * KB) == 0 && memcmp(&flashMemory[768 * KB], image, 256 * KB) == 0);
 }
 
+// The Xbox starts with the first 256KB of a 1MB chip, and loads the rest of the BIOS from the last 256KB
+static bool canBoot(const uint8_t* bios) {
+    return memcmp(flashMemory, bios, 256 * KB) == 0 && memcmp(&flashMemory[768 * KB], bios, 256 * KB) == 0;
+}
+
+static void testPowerCut(void) {
+    static uint8_t oldBios[256 * KB];
+    uint32_t       steps       = 0;
+    uint8_t        lastPercent = 0;
+    bool           isOldGone = false, isMiddleFirst = false, isForward = true, isOnePart = true;
+    FlashProgress  progress;
+
+    startTest("Flash: a power cut while flashing a 1MB chip");
+    resetWithFlash(NO_MODCHIP);
+    flash.sectorSize = 64 * KB;
+    for (int i = 0; i < FLASH_SIZE; i++) {
+        flashMemory[i] = (i % (256 * KB)) * 7 + 3;
+    }
+    memcpy(oldBios, flashMemory, sizeof(oldBios));
+    makeOSImage(150 * KB);
+
+    progress = Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    for (; progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error; steps++) {
+        Flash_executeFlashFSM();
+        progress = Flash_getProgress();
+        if (steps % 4096 == 0) {
+            int unfinished = 0;
+
+            for (int part = 0; part < 4; part++) {
+                const uint8_t* data = &flashMemory[part * 256 * KB];
+
+                unfinished += memcmp(data, oldBios, 256 * KB) != 0 && memcmp(data, image, 256 * KB) != 0;
+            }
+            isOnePart = isOnePart && unfinished <= 1;
+            if (isOldGone == false && canBoot(oldBios) == false) {
+                isOldGone     = true;
+                isMiddleFirst = memcmp(&flashMemory[256 * KB], image, 256 * KB) == 0 && memcmp(&flashMemory[512 * KB], image, 256 * KB) == 0;
+            }
+            if (progress.currentFlashOp == FlashOp_EraseInProgress) {
+                isForward   = isForward && progress.progressInPercent >= lastPercent;
+                lastPercent = progress.progressInPercent;
+            }
+        }
+    }
+    CHECK(finish() == FlashErrorcodes_NoError);
+    for (int part = 0; part < 4; part++) {
+        CHECK(memcmp(&flashMemory[part * 256 * KB], image, 256 * KB) == 0);
+    }
+    CHECK(isOnePart);
+    CHECK(isForward && lastPercent > 75 && lastPercent <= 100);
+    CHECK(isMiddleFirst); // The old BIOS worked until then
+
+    // A failure in the middle ends it before the BIOS that boots is touched
+    for (int i = 0; i < FLASH_SIZE; i++) {
+        flashMemory[i] = oldBios[i % (256 * KB)];
+    }
+    flash.brokenByte = 300 * KB;
+    Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    CHECK(finish() == FlashErrorcodes_FailedVerify);
+    CHECK(canBoot(oldBios));
+
+    // The middle is already empty, so it's written before finding out that only the whole chip can be erased
+    resetWithFlash(NO_MODCHIP);
+    flash.sectorErase = false;
+    flash.blockErase  = false;
+    memset(&flashMemory[256 * KB], 0xFF, 512 * KB);
+    Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    CHECK(finish() == FlashErrorcodes_NoError);
+    CHECK(flashEraseCount == 1);
+    for (int part = 0; part < 4; part++) {
+        CHECK(memcmp(&flashMemory[part * 256 * KB], image, 256 * KB) == 0);
+    }
+}
+
 static void testFlashFailures(void) {
     startTest("Flash: failures are reported");
     resetWithFlash(SYSCON_ID_V1);
@@ -431,6 +505,7 @@ void testFlash(void) {
     testUserBanks();
     testEraseBank();
     testEraseMethods();
+    testPowerCut();
     testFlashFailures();
     testErrorScreen();
     test28xxx();

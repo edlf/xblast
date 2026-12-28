@@ -1,3 +1,5 @@
+#include "BootIde.h"
+#include "BootVideo.h"
 #include "boot.h"
 #include "consts.h"
 #include "i2c.h"
@@ -5,6 +7,7 @@
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/PowerManagement.h"
 
 static uint8_t  inputByte(uint16_t port);
 static uint16_t inputWord(uint16_t port);
@@ -22,7 +25,11 @@ static void     outputDword(uint16_t port, uint32_t value);
 #define IoOutputWord             outputWord
 #define IoOutputDword            outputDword
 #define getMotherboardRevision() revision
+#define canPowerDown()           (isFlashing == false)
+#define BootIdeStandby()         (isDriveStopped = true)
 static XboxMotherboardRevision revision;
+static bool                    isFlashing, isDriveStopped;
+#include "drivers/pci/BootInterrupts.c"
 #include "drivers/pci/i2cio.c"
 #include "drivers/pci/pci.c"
 
@@ -50,6 +57,7 @@ static struct {
     uint8_t  missingAddress; // No device answers there
     char     smcVersion[4];
     int      versionPosition; // In smcVersion
+    void*    powerOff[5];     // Where to continue when the SMC cuts the power, because the firmware waits for that forever
 
     uint32_t pciAddress;
     uint8_t  pciConfig[256];
@@ -88,6 +96,9 @@ static void transfer(uint8_t command) {
         bus.count = 4;
     } else {
         memcpy(bus.lastWrite, bus.data, 4);
+    }
+    if (bus.address == SMC_ADDRESS << 1 && bus.reg == SMC_REG_RESPONSE && bus.data[0] == SMC_RESPONSE_POWER_OFF_READY) {
+        __builtin_longjmp(bus.powerOff, 1);
     }
     if (bus.smcVersion[0] != '\0' && bus.address >> 1 == SMC_ADDRESS && bus.reg == SMC_REG_VERSION) {
         if (isRead) {
@@ -303,6 +314,52 @@ static void testSMC(void) {
     CHECK(writtenToSMC(0x1B) == 0x0B);
 }
 
+// Returns true if the power goes off
+static bool runMainLoop(void) {
+    if (__builtin_setjmp(bus.powerOff)) {
+        return true;
+    }
+    smcPowerOffIfRequested();
+    return false;
+}
+
+static void testPowerButton(void) {
+    startTest("I2C: power button");
+    start();
+    isPowerButtonPressed = false;
+    isDriveStopped       = false;
+    isFlashing           = true;
+    CHECK(runMainLoop() == false);
+
+    bus.registers[SMC_REG_INTERRUPT_REASON] = 0x01;
+    IntHandlerCSmc();
+    CHECK(writtenToSMC(0x0D) == 2);
+    CHECK(bus.transferCount == 2);  // Nothing else is written
+    CHECK(isDriveStopped == false); // Not from the interrupt
+
+    CHECK(runMainLoop() == false);
+    CHECK(isDriveStopped == false);
+    isFlashing     = false;
+    bus.errorsLeft = 60; // More than the retries of a single write
+    CHECK(runMainLoop());
+    CHECK(isDriveStopped);
+}
+
+static void testTrayEvents(void) {
+    startTest("I2C: tray events");
+    start();
+    isPowerButtonPressed                    = false;
+    bus.registers[SMC_REG_INTERRUPT_REASON] = 0x04; // It opens
+    IntHandlerCSmc();
+    CHECK(writtenToSMC(0x0D) == 4);
+    CHECK(traystate == ETS_OPEN_OR_OPENING);
+
+    bus.registers[SMC_REG_INTERRUPT_REASON] = 0x20; // Its button
+    IntHandlerCSmc();
+    CHECK(writtenToSMC(0x0C) == 0);
+    CHECK(isPowerButtonPressed == false);
+}
+
 static void testPci(void) {
     startTest("PCI: 16 bit registers");
     start();
@@ -322,5 +379,7 @@ void testBus(void) {
     testTemperatures();
     testMotherboardRevision();
     testSMC();
+    testPowerButton();
+    testTrayEvents();
     testPci();
 }

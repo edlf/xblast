@@ -46,6 +46,9 @@ static FlashOp               currentFlashOp;
 static FlashErrorcodes       flashErrorCode;
 static uint32_t              startingOffset;
 static uint32_t              currentAddr;
+static uint32_t              partSize; // One part is erased, written and verified before the next one
+static uint32_t              currentPart;
+static uint32_t              partStart, partEnd;
 static FlashTask             currentFlashTask;
 static EraseSequenceMethod   eraseSequenceMethod;
 static uint32_t              eraseBusyCount;
@@ -55,6 +58,7 @@ static bool                  readSizeIsGuess; // Unknown flash device. Mirrored 
 
 
 static FlashErrorcodes       Flash_WriteBios(const uint8_t* buf, uint32_t size, uint32_t offset, FlashBank flashBank);
+static bool                  startPart(uint32_t part);
 static uint32_t              getBankSize(FlashBank flashBank);
 static FlashErrorcodes       checkImageSize(uint32_t size, FlashBank flashBank);
 static void                  mirrorimage(FlashBank flashBank);
@@ -75,6 +79,37 @@ void                         Flash_Init(void) {
     Flash_freeFlashFSM();
 }
 
+// The Xbox boots from the start and the end of the flash. When a 256KB BIOS is repeated to fill 1MB, the copies in the
+// middle aren't used. They go first, so the old BIOS still works if the power is cut or the chip fails by then.
+// Returns false if there is no such part.
+static bool startPart(uint32_t part) {
+    const uint32_t count    = (biosBufferSize + partSize - 1) / partSize;
+    uint32_t       position = part;
+
+    if (part >= count) {
+        return false;
+    }
+    if (part + 2 < count) {
+        position = part + 1;
+    } else if (part + 2 == count) {
+        position = 0;
+    }
+
+    currentPart = part;
+    partStart   = position * partSize;
+    partEnd     = partStart + partSize < biosBufferSize ? partStart + partSize : biosBufferSize;
+    currentAddr = partStart;
+    return true;
+}
+
+// This also erases the parts that are already written, so start again with everything as a single part
+static void switchToChipErase(void) {
+    debugSPIPrint(DEBUG_FLASH_DRIVER, "Switching to chip erase.\n");
+    eraseSequenceMethod = EraseSequenceMethod_Chip;
+    partSize            = sizeof(biosBuffer);
+    startPart(0);
+}
+
 void Flash_executeFlashFSM(void) {
     switch (currentFlashOp) {
 
@@ -82,8 +117,10 @@ void Flash_executeFlashFSM(void) {
 
         break;
     case FlashOp_PendingOp:
+        partSize = ImageSize256KB;
         if (currentFlashTask == FlashTask_WriteBios) {
             debugSPIPrint(DEBUG_FLASH_DRIVER, "Starting WriteBIOS sequence\n");
+            startPart(0);
             currentFlashOp = FlashOp_EraseInProgress;
         } else if (currentFlashTask == FlashTask_ReadBios) {
             debugSPIPrint(DEBUG_FLASH_DRIVER, "Starting ReadBIOS sequence\n");
@@ -109,12 +146,12 @@ void Flash_executeFlashFSM(void) {
                 firstEraseTry  = true;
                 eraseBusyCount = 0;
 
-                if (currentAddr >= biosBufferSize) // Erase is actually over
+                if (currentAddr >= partEnd) // Erase is actually over
                 {
-                    debugSPIPrint(DEBUG_FLASH_DRIVER, "Desired range erased!   biosBufferSize=%u\n", biosBufferSize);
+                    debugSPIPrint(DEBUG_FLASH_DRIVER, "Desired range erased!   partStart=%u   partEnd=%u\n", partStart, partEnd);
                     // Nothing to write after a bank erase
                     currentFlashOp = (currentFlashTask == FlashTask_WriteBios && isErasing) ? FlashOp_VerifyInProgress : FlashOp_WriteInProgress;
-                    currentAddr    = 0;
+                    currentAddr    = partStart;
                     return;
                 }
             } else {
@@ -133,8 +170,7 @@ void Flash_executeFlashFSM(void) {
                                 eraseSequenceMethod = EraseSequenceMethod_Block;
                                 debugSPIPrint(DEBUG_FLASH_DRIVER, "Switching to 64KB block erase.\n");
                             } else {
-                                eraseSequenceMethod = EraseSequenceMethod_Chip;
-                                debugSPIPrint(DEBUG_FLASH_DRIVER, "Switching to chip erase.\n");
+                                switchToChipErase();
                             }
 
                             if (currentFlashTask == FlashTask_WriteSettings) {
@@ -143,8 +179,7 @@ void Flash_executeFlashFSM(void) {
                             }
                             break;
                         case EraseSequenceMethod_Block:
-                            eraseSequenceMethod = EraseSequenceMethod_Chip;
-                            debugSPIPrint(DEBUG_FLASH_DRIVER, "Switching to chip erase.\n");
+                            switchToChipErase();
                             if (currentFlashTask == FlashTask_WriteSettings) {
                                 evaluateReadBackRange();
                                 return;
@@ -186,10 +221,10 @@ void Flash_executeFlashFSM(void) {
 
     case FlashOp_WriteInProgress:
         if (FlashLowLevel_DeviceIsBusy() == false) {
-            if (currentAddr >= biosBufferSize) {
+            if (currentAddr >= partEnd) {
                 debugSPIPrint(DEBUG_FLASH_DRIVER, "Desired range wrote! Moving to Verify.\n");
                 currentFlashOp = FlashOp_VerifyInProgress;
-                currentAddr    = 0;
+                currentAddr    = partStart;
             } else {
                 uint8_t byteFromFlash = FlashLowLevel_ReadByte(startingOffset + currentAddr);
                 if (byteFromFlash != biosBuffer[currentAddr]) {
@@ -202,7 +237,17 @@ void Flash_executeFlashFSM(void) {
 
     case FlashOp_VerifyInProgress:
         if (FlashLowLevel_DeviceIsBusy() == false) {
-            if (currentAddr >= biosBufferSize) {
+            if (currentAddr >= partEnd) {
+                if (startPart(currentPart + 1)) {
+                    currentFlashOp = FlashOp_EraseInProgress;
+                    return;
+                }
+                if (partEnd - partStart < biosBufferSize) {
+                    // Everything once more, in case a part has changed another one
+                    partSize = biosBufferSize;
+                    startPart(0);
+                    return;
+                }
                 debugSPIPrint(DEBUG_FLASH_DRIVER, "Verify completed.\n");
                 if (isXenium() && currentFlashTask == FlashTask_WriteBios) {
                     XeniumBanks_setContent(writtenBank, isErasing == false);
@@ -240,6 +285,7 @@ void Flash_executeFlashFSM(void) {
                 } else if (currentFlashTask == FlashTask_WriteSettings) {
                     debugSPIPrint(DEBUG_FLASH_DRIVER, "Readback flash for context save.\n");
                     injectSettingsInBuf(getXBlastOSSettingStartingOffset(getBiosIdentifierFromFlash()));
+                    startPart(0);
                     currentFlashOp = FlashOp_EraseInProgress;
                 }
             }
@@ -261,6 +307,8 @@ void Flash_freeFlashFSM(void) {
     currentFlashOp   = FlashOp_Idle;
     flashErrorCode   = FlashErrorcodes_NoError;
     currentAddr      = 0;
+    currentPart      = 0;
+    partStart        = 0;
     currentFlashTask = FlashTask_NoTask;
     switchOSBank(FlashBank_OSBank);
 }
@@ -284,7 +332,8 @@ FlashProgress Flash_getProgress(void) {
     if (biosBufferSize == 0) {
         result.progressInPercent = 0;
     } else {
-        float temp               = (float)(currentAddr + 1) / (float)biosBufferSize;
+        const uint32_t done      = currentPart * partSize + currentAddr - partStart; // The parts aren't done in order
+        float          temp      = (float)(done + 1) / (float)biosBufferSize;
         result.progressInPercent = (uint8_t)(temp * 100);
     }
 

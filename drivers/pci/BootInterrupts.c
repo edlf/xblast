@@ -28,6 +28,7 @@ typedef struct { // inside an 8-byte protected mode interrupt vector
 } ts_pm_interrupt;
 
 volatile TRAY_STATE traystate;
+volatile bool       isPowerButtonPressed;
 
 volatile int        nInteruptable = 0;
 
@@ -201,29 +202,12 @@ void IntHandlerCSmc(void) {
 
     while (nBit < 7) {
         if (bStatus & 1) {
-            const uint8_t b = 0x04;
             switch (nBit) {
             case 0: // POWERDOWN EVENT
                 debugSPIPrintInt("SMC Interrupt %d: Powerdown\n", nCountInterruptsSmc);
-                // Inherited from Cromwell, nobody documented why.
-                smcWrite(SMC_REG_POWER, 0);
-                smcWrite(SMC_REG_VERSION, b);
-                smcWrite(0x05, b);
-                smcWrite(0x06, b);
-                smcWrite(0x09, b);
-                smcWrite(0x0A, b);
-                smcWrite(0x0B, b);
-                smcWrite(0x0D, b);
-                smcWrite(0x0E, b);
-                smcWrite(0x0F, b);
-                smcWrite(0x10, b);
-                smcWrite(0x12, b);
-                smcWrite(0x13, b);
-                smcWrite(0x14, b);
-                smcWrite(0x15, b);
-                smcWrite(0x16, b);
-                smcWrite(0x17, b);
-                smcWrite(0x18, b);
+                // The main loop does the rest, the drive could be in the middle of a command now
+                smcWrite(SMC_REG_RESPONSE, SMC_RESPONSE_POWER_BUTTON_SEEN);
+                isPowerButtonPressed = true;
                 break;
 
             case 1: // CDROM TRAY IS NOW CLOSED
@@ -235,7 +219,7 @@ void IntHandlerCSmc(void) {
             case 2: // CDROM TRAY IS STARTING OPENING
                 traystate      = ETS_OPEN_OR_OPENING;
                 DVD_TRAY_STATE = DVD_OPENING;
-                smcWrite(SMC_REG_TRAY_EVENT, 0x02);
+                smcWrite(SMC_REG_RESPONSE, SMC_RESPONSE_TRAY_SEEN);
                 debugSPIPrintInt("SMC Interrupt %d: CDROM starting opening\n", nCountInterruptsSmc);
                 break;
 
@@ -260,7 +244,7 @@ void IntHandlerCSmc(void) {
 
             case 5: // BUTTON PRESSED REQUESTING TRAY OPEN
                 traystate = ETS_OPEN_OR_OPENING;
-                smcWrite(SMC_REG_TRAY_EVENT, 0x04);
+                smcWrite(SMC_REG_RESPONSE, SMC_RESPONSE_TRAY_SEEN);
                 smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
                 debugSPIPrintInt("SMC Interrupt %d: CDROM tray opening by Button press\n", nCountInterruptsSmc);
                 bStatus &= ~0x02; // kill possibility of conflicting closing report
