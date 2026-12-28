@@ -28,6 +28,7 @@ INCLUDE = \
 	-I$(TOPDIR)/drivers/cpu \
 	-I$(TOPDIR)/drivers/flash \
 	-I$(TOPDIR)/drivers/ide \
+	-I$(TOPDIR)/drivers/pci \
 	-I$(TOPDIR)/drivers/video \
 	-I$(TOPDIR)/fs/cdrom \
 	-I$(TOPDIR)/fs/fat \

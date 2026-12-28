@@ -213,7 +213,7 @@ void                  USBPoll(void);
 bool                  USBLock(unsigned char *mask);
 void                  USBUnlock(unsigned char mask);
 
-#include "xpad.h"
+#include "drivers/usb/sys/xpad.h"
 
 extern struct xpad_data XPAD_current;
 
