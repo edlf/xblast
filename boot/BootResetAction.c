@@ -41,13 +41,13 @@
 #include "xblast/settings/xblastSettingsImportExport.h"
 #include <stdlib.h>
 
-int                                 nTempCursorMbrX, nTempCursorMbrY; // Where the text of the icon menu continues
+int                 nTempCursorMbrX, nTempCursorMbrY; // Where the text of the icon menu continues
 
-extern volatile int                 nInteruptable;
+extern volatile int nInteruptable;
 
-volatile CURRENT_VIDEO_MODE_DETAILS vmode;
+volatile VideoMode  vmode;
 
-void                                ClearScreen(void) {
+void                ClearScreen(void) {
     BootVideoClearScreen(0, 0xffff);
 }
 
@@ -425,7 +425,7 @@ void BootResetAction(void) {
     setCFGFileTransferPtr(&LPCmodSettings, &settingsPtrStruct);
 
     memset((void*)FB_START, 0x00, FB_SIZE);
-    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
+    initVideo();
 
     if (isTSOPSplitCapable() == false) {
         // Make sure to not show split TSOP options. Useful if modchip was moved from 1 console to another.

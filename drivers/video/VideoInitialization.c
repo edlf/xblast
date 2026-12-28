@@ -8,18 +8,11 @@
 
 #include "VideoInitialization.h"
 #include "BootVideo.h"
+#include "gpu.h"
 #include "i2c.h"
 #include <boot.h>
 
-static uint8_t NvGetCrtc(volatile uint8_t* pbRegs, int nIndex) {
-    pbRegs[0x6013d4] = nIndex;
-    return pbRegs[0x6013d5];
-}
-
-static void NvSetCrtc(volatile uint8_t* pbRegs, int nIndex, uint8_t b) {
-    pbRegs[0x6013d4] = nIndex;
-    pbRegs[0x6013d5] = b;
-}
+#define BYTES_PER_PIXEL 4
 
 xbox_tv_encoding DetectVideoStd(void) {
     xbox_tv_encoding videoStd;
@@ -63,108 +56,102 @@ xbox_av_type DetectAvType(void) {
     return avType;
 }
 
-void SetGPURegister(const GPU_PARAMETER* gpu, volatile uint8_t* pbRegs) {
+void setGPUMode(const GPUMode* mode) {
     uint8_t  b;
-    uint32_t m                               = 0;
+    uint32_t m;
     // NVHDISPEND
-    *((volatile uint32_t*)&pbRegs[0x680820]) = gpu->crtchdispend - 1;
+    gpuWrite(GPU_PRAMDAC + 0x820, mode->width - 1);
     // NVHTOTAL
-    *((volatile uint32_t*)&pbRegs[0x680824]) = gpu->nvhtotal;
+    gpuWrite(GPU_PRAMDAC + 0x824, mode->horizontalTotal);
     // NVHCRTC
-    *((volatile uint32_t*)&pbRegs[0x680828]) = gpu->xres - 1;
+    gpuWrite(GPU_PRAMDAC + 0x828, mode->width - 1);
     // NVHVALIDSTART
-    *((volatile uint32_t*)&pbRegs[0x680834]) = 0;
+    gpuWrite(GPU_PRAMDAC + 0x834, 0);
     // NVHSYNCSTART
-    *((volatile uint32_t*)&pbRegs[0x68082c]) = gpu->nvhstart;
+    gpuWrite(GPU_PRAMDAC + 0x82c, mode->hsyncStart);
     // NVHSYNCEND
-    *((volatile uint32_t*)&pbRegs[0x680830]) = gpu->nvhstart + gpu->nvhsyncwidth;
+    gpuWrite(GPU_PRAMDAC + 0x830, mode->hsyncStart + mode->hsyncWidth);
     // NVHVALIDEND
-    *((volatile uint32_t*)&pbRegs[0x680838]) = gpu->xres - 1;
+    gpuWrite(GPU_PRAMDAC + 0x838, mode->width - 1);
     // CRTC_HSYNCSTART = h_total - 32 (heuristic)
-    m                                        = gpu->nvhtotal - 32;
-    NvSetCrtc(pbRegs, 4, m / 8);
+    m = mode->horizontalTotal - 32;
+    crtcWrite(4, m / 8);
     // CRTC_HSYNCEND = CRTC_HSYNCSTART + 16
-    NvSetCrtc(pbRegs, 5, (NvGetCrtc(pbRegs, 5) & 0xe0) | ((((m + 16) / 8) - 1) & 0x1f));
+    crtcWrite(5, (crtcRead(5) & 0xe0) | ((((m + 16) / 8) - 1) & 0x1f));
     // CRTC_HTOTAL = nvh_total (heuristic)
-    NvSetCrtc(pbRegs, 0, (gpu->nvhtotal / 8) - 5);
-    // CRTC_HBLANKSTART = crtchdispend
-    NvSetCrtc(pbRegs, 2, ((gpu->crtchdispend) / 8) - 1);
+    crtcWrite(0, (mode->horizontalTotal / 8) - 5);
+    // CRTC_HBLANKSTART = width
+    crtcWrite(2, (mode->width / 8) - 1);
     // CRTC_HBLANKEND = CRTC_HTOTAL = nvh_total
-    NvSetCrtc(pbRegs, 3, (NvGetCrtc(pbRegs, 3) & 0xe0) | (((gpu->nvhtotal / 8) - 1) & 0x1f));
-    NvSetCrtc(pbRegs, 5, (NvGetCrtc(pbRegs, 5) & (~0x80)) | ((((gpu->nvhtotal / 8) - 1) & 0x20) << 2));
+    crtcWrite(3, (crtcRead(3) & 0xe0) | (((mode->horizontalTotal / 8) - 1) & 0x1f));
+    crtcWrite(5, (crtcRead(5) & (~0x80)) | ((((mode->horizontalTotal / 8) - 1) & 0x20) << 2));
     // CRTC_HDISPEND
-    NvSetCrtc(pbRegs, 0x17, (NvGetCrtc(pbRegs, 0x17) & 0x7f));
-    NvSetCrtc(pbRegs, 1, ((gpu->crtchdispend) / 8) - 1);
-    NvSetCrtc(pbRegs, 2, ((gpu->crtchdispend) / 8) - 1);
-    NvSetCrtc(pbRegs, 0x17, (NvGetCrtc(pbRegs, 0x17) & 0x7f) | 0x80);
-    // CRTC_LINESTRIDE = (xres / 8) * pixelDepth
-    m = (gpu->xres / 8) * gpu->pixelDepth;
-    NvSetCrtc(pbRegs, 0x19, (NvGetCrtc(pbRegs, 0x19) & 0x1f) | ((m >> 3) & 0xe0));
-    NvSetCrtc(pbRegs, 0x13, (m & 0xff));
+    crtcWrite(0x17, (crtcRead(0x17) & 0x7f));
+    crtcWrite(1, (mode->width / 8) - 1);
+    crtcWrite(2, (mode->width / 8) - 1);
+    crtcWrite(0x17, (crtcRead(0x17) & 0x7f) | 0x80);
+    // CRTC_LINESTRIDE = (xres / 8) * BYTES_PER_PIXEL
+    m = (mode->width / 8) * BYTES_PER_PIXEL;
+    crtcWrite(0x19, (crtcRead(0x19) & 0x1f) | ((m >> 3) & 0xe0));
+    crtcWrite(0x13, (m & 0xff));
     // NVVDISPEND
-    *((volatile uint32_t*)&pbRegs[0x680800]) = gpu->yres - 1;
+    gpuWrite(GPU_PRAMDAC + 0x800, mode->height - 1);
     // NVVTOTAL
-    *((volatile uint32_t*)&pbRegs[0x680804]) = gpu->nvvtotal;
+    gpuWrite(GPU_PRAMDAC + 0x804, mode->verticalTotal);
     // NVVCRTC
-    *((volatile uint32_t*)&pbRegs[0x680808]) = gpu->yres - 1;
+    gpuWrite(GPU_PRAMDAC + 0x808, mode->height - 1);
     // NVVVALIDSTART
-    *((volatile uint32_t*)&pbRegs[0x680814]) = 0;
+    gpuWrite(GPU_PRAMDAC + 0x814, 0);
     // NVVSYNCSTART
-    *((volatile uint32_t*)&pbRegs[0x68080c]) = gpu->nvvstart;
+    gpuWrite(GPU_PRAMDAC + 0x80c, mode->vsyncStart);
     // NVVSYNCEND
-    *((volatile uint32_t*)&pbRegs[0x680810]) = gpu->nvvstart + gpu->nvvsyncwidth;
+    gpuWrite(GPU_PRAMDAC + 0x810, mode->vsyncStart + mode->vsyncWidth);
     // NVVVALIDEND
-    *((volatile uint32_t*)&pbRegs[0x680818]) = gpu->yres - 1;
+    gpuWrite(GPU_PRAMDAC + 0x818, mode->height - 1);
     // CRTC_VSYNCSTART
-    b                                        = NvGetCrtc(pbRegs, 7) & 0x7b;
-    NvSetCrtc(pbRegs, 7, b | ((gpu->crtcvstart >> 2) & 0x80) | ((gpu->crtcvstart >> 6) & 0x04));
-    NvSetCrtc(pbRegs, 0x10, (gpu->crtcvstart & 0xff));
+    b = crtcRead(7) & 0x7b;
+    crtcWrite(7, b | ((mode->vsyncStart >> 2) & 0x80) | ((mode->vsyncStart >> 6) & 0x04));
+    crtcWrite(0x10, (mode->vsyncStart & 0xff));
     // CRTC_VTOTAL
-    b = NvGetCrtc(pbRegs, 7) & 0xde;
-    NvSetCrtc(pbRegs, 7, b | ((gpu->crtcvtotal >> 4) & 0x20) | ((gpu->crtcvtotal >> 8) & 0x01));
-    NvSetCrtc(pbRegs, 6, (gpu->crtcvtotal & 0xff));
+    b = crtcRead(7) & 0xde;
+    crtcWrite(7, b | ((mode->verticalTotal >> 4) & 0x20) | ((mode->verticalTotal >> 8) & 0x01));
+    crtcWrite(6, (mode->verticalTotal & 0xff));
     // CRTC_VBLANKEND = CRTC_VTOTAL
-    b = NvGetCrtc(pbRegs, 0x16) & 0x80;
-    NvSetCrtc(pbRegs, 0x16, b | (gpu->crtcvtotal & 0x7f));
+    b = crtcRead(0x16) & 0x80;
+    crtcWrite(0x16, b | (mode->verticalTotal & 0x7f));
     // CRTC_VDISPEND = yres
-    b = NvGetCrtc(pbRegs, 7) & 0xbd;
-    NvSetCrtc(pbRegs, 7, b | (((gpu->yres - 1) >> 3) & 0x40) | (((gpu->yres - 1) >> 7) & 0x02));
-    NvSetCrtc(pbRegs, 0x12, ((gpu->yres - 1) & 0xff));
+    b = crtcRead(7) & 0xbd;
+    crtcWrite(7, b | (((mode->height - 1) >> 3) & 0x40) | (((mode->height - 1) >> 7) & 0x02));
+    crtcWrite(0x12, ((mode->height - 1) & 0xff));
     // CRTC_VBLANKSTART
-    b = NvGetCrtc(pbRegs, 9) & 0xdf;
-    NvSetCrtc(pbRegs, 9, b | (((gpu->yres - 1) >> 4) & 0x20));
-    b = NvGetCrtc(pbRegs, 7) & 0xf7;
-    NvSetCrtc(pbRegs, 7, b | (((gpu->yres - 1) >> 5) & 0x08));
-    NvSetCrtc(pbRegs, 0x15, ((gpu->yres - 1) & 0xff));
+    b = crtcRead(9) & 0xdf;
+    crtcWrite(9, b | (((mode->height - 1) >> 4) & 0x20));
+    b = crtcRead(7) & 0xf7;
+    crtcWrite(7, b | (((mode->height - 1) >> 5) & 0x08));
+    crtcWrite(0x15, ((mode->height - 1) & 0xff));
     // CRTC_LINECOMP
     m = 0x3ff; // 0x3ff = disable
-    b = NvGetCrtc(pbRegs, 7) & 0xef;
-    NvSetCrtc(pbRegs, 7, b | ((m >> 4) & 0x10));
-    b = NvGetCrtc(pbRegs, 9) & 0xbf;
-    NvSetCrtc(pbRegs, 9, b | ((m >> 3) & 0x40));
-    NvSetCrtc(pbRegs, 0x18, (m & 0xff));
+    b = crtcRead(7) & 0xef;
+    crtcWrite(7, b | ((m >> 4) & 0x10));
+    b = crtcRead(9) & 0xbf;
+    crtcWrite(9, b | ((m >> 3) & 0x40));
+    crtcWrite(0x18, (m & 0xff));
     // CRTC_REPAINT1
-    if (gpu->xres < 1280) {
+    if (mode->width < 1280) {
         b = 0x04;
     } else {
         b = 0x00;
     }
-    NvSetCrtc(pbRegs, 0x1a, b);
+    crtcWrite(0x1a, b);
     // Overflow bits
-    b = (((gpu->nvhtotal / 8 - 5) & 0x040) >> 2) | (((gpu->yres - 1) & 0x400) >> 7) | ((gpu->crtcvstart & 0x400) >> 8) | (((gpu->yres - 1) & 0x400) >> 9) | ((gpu->crtcvtotal & 0x400) >> 10);
-    NvSetCrtc(pbRegs, 0x25, b);
+    b = (((mode->horizontalTotal / 8 - 5) & 0x040) >> 2) | (((mode->height - 1) & 0x400) >> 7) | ((mode->vsyncStart & 0x400) >> 8) | (((mode->height - 1) & 0x400) >> 9) | ((mode->verticalTotal & 0x400) >> 10);
+    crtcWrite(0x25, b);
 
-    b = gpu->pixelDepth;
-    if (b >= 3) {
-        b = 3;
-    }
-    /* switch pixel mode to TV */
-    b |= 0x80;
-    NvSetCrtc(pbRegs, 0x28, b);
+    crtcWrite(0x28, 0x80 | 3); // Output to the TV, 32 bits per pixel
 
-    b = NvGetCrtc(pbRegs, 0x2d) & 0xe0;
-    if ((gpu->nvhtotal / 8 - 1) >= 260) {
+    b = crtcRead(0x2d) & 0xe0;
+    if ((mode->horizontalTotal / 8 - 1) >= 260) {
         b |= 0x01;
     }
-    NvSetCrtc(pbRegs, 0x2d, b);
+    crtcWrite(0x2d, b);
 }

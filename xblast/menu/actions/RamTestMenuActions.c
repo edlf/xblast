@@ -204,10 +204,10 @@ static void startFullRamTest(void) {
     }
     assertWriteEEPROM();
 
-    // Use the framebuffer that is active now, its size depends on the video mode
-    fbStart             = vmode.m_dwFrameBufferStart & 0x0FFFFFFF;
+    // The size of the framebuffer depends on the video mode
+    fbStart             = FB_START & 0x0FFFFFFF;
     params.ramSize      = xbox_ram * MB;
-    params.fbPixels     = vmode.m_dwFrameBufferStart;
+    params.fbPixels     = FB_START;
     params.fbWidth      = vmode.width;
     params.fbHeight     = vmode.height;
     params.fbStride     = vmode.width * 4;

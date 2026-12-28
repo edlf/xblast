@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 
+// What a TV can show, one of these is VIDEO_PREFERRED_MODE. The encoder scales them.
 enum {
     VIDEO_MODE_640x480 = 0,
     VIDEO_MODE_640x576,
@@ -13,29 +14,22 @@ enum {
     VIDEO_MODE_1024x576
 };
 
+// In pixels. The TV may not show what's in the margins.
 typedef struct {
-    // fill on entry
-    int      m_nVideoModeIndex;             // fill on entry to BootVgaInitializationKernel(), eg, VIDEO_MODE_800x600
-    uint32_t m_dwFrameBufferStart;          // frame buffer start address, set to zero to use default
-    uint8_t* volatile m_pbBaseAddressVideo; // base address of video, usually 0xfd000000
-    // filled on exit
-    uint32_t width; // everything else filled by BootVgaInitializationKernel() on return
+    uint32_t width;
     uint32_t height;
     uint32_t xmargin;
     uint32_t ymargin;
-    uint8_t  m_bAvPack;
-    double   hoc;
-    double   voc;
-} CURRENT_VIDEO_MODE_DETAILS;
+} VideoMode;
 
-extern volatile CURRENT_VIDEO_MODE_DETAILS vmode;
-extern uint32_t                            video_encoder;
-extern uint8_t                             VIDEO_AV_MODE;
+extern volatile VideoMode vmode; // The current one, initVideo() sets it
+extern uint32_t           video_encoder;
+extern uint8_t            VIDEO_AV_MODE;
 
 // Where and how text is printed
-extern volatile uint32_t                   VIDEO_CURSOR_POSX;
-extern volatile uint32_t                   VIDEO_CURSOR_POSY;
-extern volatile uint32_t                   VIDEO_ATTR; // One of the colors below
+extern volatile uint32_t  VIDEO_CURSOR_POSX;
+extern volatile uint32_t  VIDEO_CURSOR_POSY;
+extern volatile uint32_t  VIDEO_ATTR; // One of the colors below
 
 // For text and progress bars: 0xff, then red, green and blue
 #define COLOR_WHITE         0xffffffff
@@ -64,6 +58,7 @@ extern volatile uint32_t VIDEO_LEFT_MARGIN;
 // Global for convenience.
 extern uint8_t*          videosavepage;
 
-void                     BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode);
+// Sets up the GPU and the video encoder for the cable that is plugged in
+void                     initVideo(void);
 
 #endif // _BootVideo_H_

@@ -404,7 +404,7 @@ void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings) {
 
     if (isFrostySupport()) {
         if ((vgaAlreadyset > 0) != (LPCmodSettings.OSsettings.enableVGA > 0)) {
-            BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
+            initVideo();
         }
     } else {
         LPCmodSettings.OSsettings.enableVGA = 0;

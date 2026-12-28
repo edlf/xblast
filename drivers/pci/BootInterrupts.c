@@ -219,9 +219,9 @@ void IntHandlerCSmc(void) {
                     VIDEO_AV_MODE = 0xff;
                     wait_ms_blocking(30);
                     VIDEO_AV_MODE = temp_AV_mode;
-                    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
+                    initVideo();
                     wait_ms_blocking(200);
-                    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
+                    initVideo();
                 }
                 break;
 

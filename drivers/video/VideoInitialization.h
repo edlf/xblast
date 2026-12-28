@@ -32,27 +32,23 @@ typedef enum enumHdtvModes {
     HDTV_1080i
 } xbox_hdtv_mode;
 
-/* Used to configure the GPU */
+// In pixels and lines, without scaling
 typedef struct {
-    int32_t      xres;
-    int32_t      crtchdispend;
-    int32_t      nvhstart;
-    int32_t      nvhsyncwidth;
-    int32_t      nvhtotal;
-    int32_t      yres;
-    int32_t      nvvstart;
-    int32_t      nvvsyncwidth;
-    int32_t      crtcvstart;
-    int32_t      crtcvtotal;
-    int32_t      nvvtotal;
-    int32_t      pixelDepth;
-    xbox_av_type av_type;
-} GPU_PARAMETER;
+    int32_t width;
+    int32_t height;
+    int32_t horizontalTotal;
+    int32_t hsyncStart;
+    int32_t hsyncWidth;
+    int32_t verticalTotal;
+    int32_t vsyncStart;
+    int32_t vsyncWidth;
+} GPUMode;
 
 ///////// VideoInitialization.c
 
 xbox_tv_encoding DetectVideoStd(void);
 xbox_av_type     DetectAvType(void);
 
-void             SetGPURegister(const GPU_PARAMETER* gpu, volatile uint8_t* pbRegs);
+void             setGPUMode(const GPUMode* mode);
+
 #endif

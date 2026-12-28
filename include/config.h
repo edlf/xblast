@@ -7,7 +7,7 @@
 // XBlast OS version number
 #define VERSION "0.65"
 
-// selects between the supported video modes, see boot.h for enum listing those available
+// selects between the supported video modes, see BootVideo.h for those available
 // #define VIDEO_PREFERRED_MODE VIDEO_MODE_800x600
 #define VIDEO_PREFERRED_MODE VIDEO_MODE_640x480
 

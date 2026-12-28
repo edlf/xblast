@@ -107,7 +107,7 @@ void toggleVGA(void* itemStr) {
         LPCmodSettings.OSsettings.enableVGA = 1;
     }
 
-    BootVgaInitializationKernelNG((CURRENT_VIDEO_MODE_DETAILS*)&vmode);
+    initVideo();
 
     setMenuToggleText(itemStr, LPCmodSettings.OSsettings.enableVGA);
 }

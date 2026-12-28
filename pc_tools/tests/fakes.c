@@ -159,11 +159,11 @@ void __wrap_TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
 
 // Screen and controller
 
-volatile uint32_t                   VIDEO_ATTR;
-volatile uint32_t                   VIDEO_CURSOR_POSX, VIDEO_CURSOR_POSY, VIDEO_LEFT_MARGIN;
-volatile CURRENT_VIDEO_MODE_DETAILS vmode = {.width = 640, .height = 480};
+volatile uint32_t  VIDEO_ATTR;
+volatile uint32_t  VIDEO_CURSOR_POSX, VIDEO_CURSOR_POSY, VIDEO_LEFT_MARGIN;
+volatile VideoMode vmode = {.width = 640, .height = 480};
 
-int                                 __wrap_printk(const char* format, ...) {
+int                __wrap_printk(const char* format, ...) {
     char    text[1024];
     va_list args;
 

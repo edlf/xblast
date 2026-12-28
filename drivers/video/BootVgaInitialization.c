@@ -9,7 +9,6 @@
  * 2002-12-04  andy@warmcat.com  Video now working :-)
  */
 
-#include "BootVgaInitialization.h"
 #include "BootEEPROM.h"
 #include "BootVideo.h"
 #include "VideoInitialization.h"
@@ -17,17 +16,38 @@
 #include "config.h"
 #include "encoder.h"
 #include "focus.h"
+#include "gpu.h"
 #include "i2c.h"
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
 #include "memory_layout.h"
+#include "smc.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xcalibur.h"
+#include <stdbool.h>
 #include <stdlib.h>
+
+// The encoder turns the picture of the GPU into the signal for the TV. Which one is used depends on the motherboard.
+
+#define CONEXANT_FIRST_REGISTER 0x2E // Only the even ones exist
+#define CONEXANT_RESET          0x6C
+#define CONEXANT_AUTOCONFIG     0xB8
+#define CONEXANT_OUTPUT         0xC4
+#define CONEXANT_LEVELS         0xA8 // Of the output, also 0xAA and 0xAC. The picture is black when they are 0.
+
+#define FOCUS_REGISTER_COUNT 0xC4
+
+#define XCALIBUR_OUTPUT         0x00
+#define XCALIBUR_DACS           0x04
+#define XCALIBUR_REGISTER_COUNT 0x90
+
+#define PORT_VIDEO_OUTPUT     0x80D3
+#define VIDEO_OUTPUT_ENABLED  4 // Composite needs this
+#define VIDEO_OUTPUT_DISABLED 5
 
 static void DetectVideoEncoder(void) {
     if (I2CTransmitByteGetReturn(CONEXANT_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
@@ -40,563 +60,393 @@ static void DetectVideoEncoder(void) {
 }
 
 const char* VideoEncoderName(void) {
-    const char* focus_name    = "Focus";
-    const char* conexant_name = "Conexant";
-    const char* xcalibur_name = "Xcalibur";
-    const char* unknown_name  = "Unknown";
-
     switch (video_encoder) {
     case ENCODER_CONEXANT:
-        return conexant_name;
+        return "Conexant";
     case ENCODER_FOCUS:
-        return focus_name;
+        return "Focus";
     case ENCODER_XCALIBUR:
-        return xcalibur_name;
+        return "Xcalibur";
     default:
-        return unknown_name;
+        return "Unknown";
     }
 }
 
 const char* AvCableName(void) {
-    const char*  composite_name = "Composite";
-    const char*  svideo_name    = "SVideo";
-    const char*  rgb_name       = "RGB SCART";
-    const char*  hdtv_name      = "HDTV";
-    const char*  vga_name       = "VGA";
-    const char*  vgasog_name    = "VGA SoG";
-    const char*  unknown_name   = "Unknown";
-
-    xbox_av_type av_type        = DetectAvType();
-    switch (av_type) {
+    switch (DetectAvType()) {
     case AV_SCART_RGB:
-        return rgb_name;
+        return "RGB SCART";
     case AV_SVIDEO:
-        return svideo_name;
+        return "SVideo";
     case AV_VGA_SOG:
-        return vgasog_name;
+        return "VGA SoG";
     case AV_HDTV:
-        return hdtv_name;
+        return "HDTV";
     case AV_COMPOSITE:
-        return composite_name;
+        return "Composite";
     case AV_VGA:
-        return vga_name;
+        return "VGA";
     default:
-        return unknown_name;
+        return "Unknown";
     }
 }
 
-void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS* pvmode) {
-    xbox_tv_encoding tv_encoding;
-    xbox_av_type     av_type;
-    uint8_t          b;
-    RIVA_HW_INST     riva;
-    struct riva_regs newmode;
-    int              encoder_ok = 0;
-    bool             rgb_output;
-    uint32_t         i = 0;
-    GPU_PARAMETER    gpu;
-    xbox_video_mode  encoder_mode;
-    xbox_hdtv_mode   hdtv_mode = HDTV_480p;
-    uint32_t         xcal_dac  = 0; // Xcalibur DAC setup, written once the picture is stable
+// ----------------------------------------------------------------------------
+// Picking the video mode. These calculate the registers of the encoder too, and return if it supports the mode.
 
-    // Every mode but the ones that say otherwise below
-    gpu.nvhsyncwidth           = 32;
-    gpu.nvvsyncwidth           = 3;
+// Frosty's VGA mod plugs in as an HDTV cable
+static bool isVGAModEnabled(void) {
+    return LPCmodSettings.OSsettings.enableVGA;
+}
 
-    newmode.encoder_regs       = NULL; // Freed at the end, even when the encoder doesn't support the mode
+static void setVideoMode(uint32_t width, uint32_t height, uint32_t margin) {
+    vmode.width   = width;
+    vmode.height  = height;
+    vmode.xmargin = margin;
+    vmode.ymargin = margin;
+}
 
-    tv_encoding                = DetectVideoStd();
-    debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Standard:%s\n", tv_encoding == TV_ENC_NTSC ? "NTSC" : "PAL");
-    DetectVideoEncoder();
-    debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Encoder: %s\n", VideoEncoderName());
+// PLL value of the encoder for a pixel clock: 6 is 13.5 MHz
+static uint8_t getPLL(uint32_t kHz) {
+    return (kHz * 6 + 13500 / 2) / 13500;
+}
 
-    if (isFrostySupport() == false) {
-        LPCmodSettings.OSsettings.enableVGA = 0;
+/* 60 Hz. The GPU registers take total - 1. The sync positions depend on the encoder. Unless noted, they are the ones of
+ * the retail BIOS, as documented by the OXOS project (https://github.com/kooscode/oxos, GPLv2) */
+// Width, height, then for the horizontal and vertical direction: total, start of the sync, width of the sync
+static const GPUMode modes720p[] = {
+    [ENCODER_CONEXANT] = {1280, 720, 1650 - 1, 1349, 80, 750 - 1, 724, 5},
+    [ENCODER_FOCUS]    = {1280, 720, 1650 - 1, 1349, 80, 750 - 1, 722, 5},
+    [ENCODER_XCALIBUR] = {1280, 720, 1650 - 1, 1389, 40, 750 - 1, 724, 5},
+};
+static const GPUMode modes480p[] = {
+    [ENCODER_CONEXANT] = {720, 480, 858 - 1, 738, 32, 525 - 1, 489, 3}, // Not the retail values, but known to work
+    [ENCODER_FOCUS]    = {720, 480, 858 - 1, 738, 32, 525 - 1, 489, 3}, // Same here
+    [ENCODER_XCALIBUR] = {720, 480, 858 - 1, 761,  6, 525 - 1, 488, 5},
+};
+
+static bool prepareHDTV(xbox_hdtv_mode hdtvMode, GPUMode* gpuMode, struct riva_regs* registers) {
+    const bool    is720p = hdtvMode == HDTV_720p;
+    const uint8_t pll    = getPLL(is720p ? 74250 : 27027);
+
+    *gpuMode             = is720p ? modes720p[video_encoder] : modes480p[video_encoder];
+    setVideoMode(gpuMode->width, gpuMode->height, 0);
+
+    // Make sure the GPU scans out progressive, whatever ran before us may have left interlace on
+    crtcWrite(0x39, 0xff);
+
+    if (is720p) {
+        gpuWrite(GPU_PRAMDAC + 0x630, 0x3); // YUV output, HD variant
+
+        // Display FIFO setup, 720p reads almost three times as much memory per second as 480p
+        crtcWrite(0x1b, video_encoder == ENCODER_XCALIBUR ? 0x85 : 0x05);
+        crtcWrite(0x20, 0x80);
     }
 
-    // Dump to global variable
-    VIDEO_AV_MODE = smcRead(SMC_REG_AV_PACK);
-    av_type       = DetectAvType();
-    gpu.av_type   = av_type;
-
-    debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Cable: %s\n", AvCableName());
-
-    memset((void*)pvmode, 0, sizeof(CURRENT_VIDEO_MODE_DETAILS));
-
-    // Focus driver (presumably XLB also) doesnt do widescreen yet - only blackscreens otherwise.
-    if ((((uint8_t*)&eeprom)[0x96] & 0x01) && video_encoder == ENCODER_CONEXANT) // 16:9 widescreen TV
-    {
-        debugSPIPrint(DEBUG_VIDEO_DRIVER, "Screen format set to 16:9\n");
-        pvmode->m_nVideoModeIndex = VIDEO_MODE_1024x576;
-    } else // 4:3 TV
-    {
-        debugSPIPrint(DEBUG_VIDEO_DRIVER, "Screen format set to 4:3\n");
-        pvmode->m_nVideoModeIndex = VIDEO_PREFERRED_MODE;
-    }
-
-    // If the client hasn't set the frame buffer start address, assume
-    // it should be at 4M from the end of RAM.
-
-    pvmode->m_dwFrameBufferStart = FB_START;
-
-    (*(uint32_t*)0xFD600800)     = (FB_START & 0x0fffffff);
-
-    pvmode->m_bAvPack            = smcRead(SMC_REG_AV_PACK);
-    pvmode->m_pbBaseAddressVideo = (uint8_t*)0xfd000000;
-
-    // The values for hoc and voc are stolen from nvtv small mode
-    switch (tv_encoding) {
-    case TV_ENC_PALBDGHI:
-        pvmode->hoc = 13.44;
-        pvmode->voc = 14.24;
-        break;
-    case TV_ENC_NTSC:
-    default:
-        pvmode->hoc = 15.11;
-        pvmode->voc = 14.81;
-        break;
-    }
-
-    pvmode->hoc /= 100.0;
-    pvmode->voc /= 100.0;
-
-    mapNvMem(&riva, pvmode->m_pbBaseAddressVideo);
-    unlockCrtNv(&riva, 0);
-
-    MMIO_H_OUT32(riva.PCRTC, 0, 0x800, pvmode->m_dwFrameBufferStart);
-
-    IoOutputByte(0x80d3, 5); // Kill all video out using an ACPI control pin
-
-    MMIO_H_OUT32(riva.PRAMDAC, 0, 0x884, 0x0);
-    MMIO_H_OUT32(riva.PRAMDAC, 0, 0x888, 0x0);
-    MMIO_H_OUT32(riva.PRAMDAC, 0, 0x88c, 0x10001000);
-    MMIO_H_OUT32(riva.PRAMDAC, 0, 0x890, 0x10000000);
-    MMIO_H_OUT32(riva.PRAMDAC, 0, 0x894, 0x10000000);
-    MMIO_H_OUT32(riva.PRAMDAC, 0, 0x898, 0x10000000);
-    MMIO_H_OUT32(riva.PRAMDAC, 0, 0x89c, 0x10000000);
-
-    if (video_encoder == ENCODER_XCALIBUR) {
-        MMIO_H_OUT32(riva.PRAMDAC, 0, 0x880, 0x21101100);
-    } else {
-        MMIO_H_OUT32(riva.PRAMDAC, 0, 0x880, 0);
-    }
-
-    // RGB is used for SCART, VGA and for Frosty's VGA mod, which plugs in as an HDTV cable
-    rgb_output = (av_type == AV_SCART_RGB) || (av_type == AV_VGA_SOG) || (av_type == AV_VGA) ||
-                 ((av_type == AV_HDTV) && LPCmodSettings.OSsettings.enableVGA);
-
-    // Set GPU to YUV for non RGB modes or if the encoder is Xcalibur
-    if (!rgb_output || video_encoder == ENCODER_XCALIBUR) {
-        MMIO_H_OUT32(riva.PRAMDAC, 0, 0x630, 0x2);
-        MMIO_H_OUT32(riva.PRAMDAC, 0, 0x84c, 0x00801080);
-        MMIO_H_OUT32(riva.PRAMDAC, 0, 0x8c4, 0x40801080);
-    } else {
-        // Set GPU to RGB for VGA and SCART
-        MMIO_H_OUT32(riva.PRAMDAC, 0, 0x630, 0x0);
-        MMIO_H_OUT32(riva.PRAMDAC, 0, 0x84c, 0x0);
-        MMIO_H_OUT32(riva.PRAMDAC, 0, 0x8c4, 0x0);
-    }
-
-    writeCrtNv(&riva, 0, 0x14, 0x00);
-    writeCrtNv(&riva, 0, 0x17, 0xe3); // Set CRTC mode register
-    writeCrtNv(&riva, 0, 0x19, 0x10); // ?
-    writeCrtNv(&riva, 0, 0x1b, 0x05); // arbitration0
-    writeCrtNv(&riva, 0, 0x22, 0xff); // ?
-    writeCrtNv(&riva, 0, 0x33, 0x11); // ?
-
-    if (av_type == AV_HDTV) {
-        uint8_t pll_int;
-
-        // 720p when it is enabled in the EEPROM. Frosty's VGA mod is 480p only
-        if ((eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) && !LPCmodSettings.OSsettings.enableVGA) {
-            hdtv_mode = HDTV_720p;
-        }
-
-        // Make sure the GPU scans out progressive, whatever ran before us may have left interlace on
-        writeCrtNv(&riva, 0, 0x39, 0xff);
-
-        pvmode->xmargin = 0;
-        pvmode->ymargin = 0;
-
-        /* The sync positions depend on the encoder. Unless noted, they are the ones of the
-         * retail BIOS, as documented by the OXOS project (https://github.com/kooscode/oxos, GPLv2) */
-        if (hdtv_mode == HDTV_720p) {
-            // Settings for 1280x720@60Hz (720p), 1650x750 total. The GPU registers take total - 1
-            pvmode->width    = 1280;
-            pvmode->height   = 720;
-            gpu.nvhtotal     = 1650 - 1;
-            gpu.nvvtotal     = 750 - 1;
-            gpu.nvhstart     = 1349;
-            gpu.nvhsyncwidth = 80;
-            gpu.nvvstart     = 724;
-            gpu.nvvsyncwidth = 5;
-
-            if (video_encoder == ENCODER_XCALIBUR) {
-                gpu.nvhstart     = 1389;
-                gpu.nvhsyncwidth = 40;
-            } else if (video_encoder == ENCODER_FOCUS) {
-                gpu.nvvstart = 722;
-            }
-
-            MMIO_H_OUT32(riva.PRAMDAC, 0, 0x630, 0x3); // YUV output, HD variant
-
-            // Display FIFO setup, 720p reads almost three times as much memory per second as 480p
-            writeCrtNv(&riva, 0, 0x1b, video_encoder == ENCODER_XCALIBUR ? 0x85 : 0x05);
-            writeCrtNv(&riva, 0, 0x20, 0x80);
-        } else {
-            // Settings for 720x480@60Hz (480p), 858x525 total. The GPU registers take total - 1
-            pvmode->width  = 720;
-            pvmode->height = 480;
-            gpu.nvhtotal   = 858 - 1;
-            gpu.nvvtotal   = 525 - 1;
-
-            if (video_encoder == ENCODER_XCALIBUR) {
-                gpu.nvhstart     = 761;
-                gpu.nvhsyncwidth = 6;
-                gpu.nvvstart     = 488;
-                gpu.nvvsyncwidth = 5;
-            } else {
-                // Not the retail values, but known to work
-                gpu.nvhstart = 738;
-                gpu.nvvstart = 489;
-            }
-        }
-
-        gpu.xres         = pvmode->width;
-        gpu.yres         = pvmode->height;
-        gpu.pixelDepth   = (32 + 1) / 8;
-        gpu.crtchdispend = pvmode->width;
-        gpu.crtcvstart   = gpu.nvvstart;
-        gpu.crtcvtotal   = gpu.nvvtotal;
-
-        pll_int          = (uint8_t)((double)(hdtv_mode == HDTV_720p ? 74250 : 27027) * 6.0 / 13.5e3 + 0.5);
-
-        switch (video_encoder) {
-        case ENCODER_CONEXANT:
-            encoder_ok = conexant_calc_hdtv_mode(hdtv_mode, pll_int, &(newmode.encoder_regs));
-            break;
-        case ENCODER_FOCUS:
-            encoder_ok = focus_calc_hdtv_mode(hdtv_mode, pll_int, &(newmode.encoder_regs));
-            break;
-        case ENCODER_XCALIBUR:
-            encoder_ok = xcalibur_calc_hdtv_mode(hdtv_mode, pll_int, &(newmode.encoder_regs));
-            break;
-        }
-    } else if ((av_type == AV_VGA_SOG) || (av_type == AV_VGA)) {
-        uint8_t pll_int;
-        // Settings for 800x600@56Hz, 35 kHz HSync
-        pvmode->width    = 800;
-        pvmode->height   = 600;
-        pvmode->xmargin  = 20;
-        pvmode->ymargin  = 20;
-
-        gpu.xres         = pvmode->width;
-        gpu.nvhstart     = 900;
-        gpu.nvhtotal     = 1028;
-        gpu.yres         = pvmode->height;
-        gpu.nvvstart     = 614;
-        gpu.nvvtotal     = 630;
-        gpu.pixelDepth   = (32 + 1) / 8;
-        gpu.crtchdispend = pvmode->width;
-        gpu.crtcvstart   = gpu.nvvstart;
-        gpu.crtcvtotal   = gpu.nvvtotal;
-        pll_int          = (uint8_t)((double)36000 * 6.0 / 13.5e3 + 0.5);
-
-        switch (video_encoder) {
-        case ENCODER_CONEXANT:
-            encoder_ok = conexant_calc_vga_mode(av_type, pll_int, &(newmode.encoder_regs));
-            break;
-        case ENCODER_FOCUS:
-        case ENCODER_XCALIBUR:
-            // No support for these yet
-            break;
-        }
-    } else {
-        /* All other cable types - normal SDTV */
-        switch (pvmode->m_nVideoModeIndex) {
-        case VIDEO_MODE_640x480:
-            pvmode->width   = 640;
-            pvmode->height  = 480;
-            pvmode->xmargin = 0;
-            pvmode->ymargin = 0;
-            break;
-        case VIDEO_MODE_640x576:
-            pvmode->width   = 640;
-            pvmode->height  = 576;
-            pvmode->xmargin = 40; // pixels
-            pvmode->ymargin = 40; // lines
-            break;
-        case VIDEO_MODE_720x576:
-            pvmode->width   = 720;
-            pvmode->height  = 576;
-            pvmode->xmargin = 40; // pixels
-            pvmode->ymargin = 40; // lines
-            break;
-        case VIDEO_MODE_800x600: // 800x600
-            pvmode->width   = 800;
-            pvmode->height  = 600;
-            pvmode->xmargin = 20;
-            pvmode->ymargin = 20; // lines
-            break;
-        case VIDEO_MODE_1024x576: // 1024x576
-            pvmode->width   = 1024;
-            pvmode->height  = 576;
-            pvmode->xmargin = 20;
-            pvmode->ymargin = 20; // lines
-            break;
-        }
-        encoder_mode.xres        = pvmode->width;
-        encoder_mode.yres        = pvmode->height;
-        encoder_mode.hoc         = pvmode->hoc;
-        encoder_mode.voc         = pvmode->voc;
-        encoder_mode.av_type     = av_type;
-        encoder_mode.tv_encoding = tv_encoding;
-
-        switch (video_encoder) {
-        case ENCODER_CONEXANT:
-            encoder_ok = conexant_calc_mode(&encoder_mode, &newmode);
-            break;
-        case ENCODER_FOCUS:
-            encoder_ok = focus_calc_mode(&encoder_mode, &newmode);
-            break;
-        case ENCODER_XCALIBUR:
-            encoder_ok = xcalibur_calc_mode(&encoder_mode, &newmode);
-            break;
-        }
-
-        gpu.xres         = pvmode->width;
-        gpu.nvhstart     = newmode.ext.hsyncstart;
-        gpu.nvhtotal     = newmode.ext.htotal;
-        gpu.yres         = pvmode->height;
-        gpu.nvvstart     = newmode.ext.vsyncstart;
-        gpu.nvvtotal     = newmode.ext.vtotal;
-        gpu.pixelDepth   = (32 + 1) / 8;
-        gpu.crtchdispend = pvmode->width;
-        gpu.crtcvstart   = newmode.ext.vsyncstart;
-        gpu.crtcvtotal   = newmode.ext.vtotal;
-    }
-
-    if (encoder_ok) {
-        // Load registers into chip
-        uint8_t*  regs;
-        uint32_t* XCal_Reg;
-        int       n1 = 0;
-
-        // Set up the GPU
-        SetGPURegister(&gpu, pvmode->m_pbBaseAddressVideo);
-
-        switch (video_encoder) {
-        case ENCODER_CONEXANT:
-            // Conexant init (starts at register 0x2e)
-            regs = (uint8_t*)newmode.encoder_regs;
-            for (i = 0x2e, n1 = 0; i < 0x100; i += 2, n1++) {
-                switch (i) {
-                case 0x6c: // reset
-                    I2CWriteBytetoRegister(CONEXANT_ADDRESS, i, regs[n1] & 0x7f);
-                    break;
-                case 0xc4: // EN_OUT
-                    I2CWriteBytetoRegister(CONEXANT_ADDRESS, i, regs[n1] & 0xfe);
-                    break;
-                case 0xb8: // autoconfig
-                    break;
-                default:
-                    I2CWriteBytetoRegister(CONEXANT_ADDRESS, i, regs[n1]);
-                    break;
-                }
-                wait_us_blocking(500);
-            }
-
-            // Let the encoder clock settle before the timing reset (75 ms per datasheet table E-2)
-            if (av_type == AV_HDTV) {
-                wait_ms_blocking(75);
-            }
-
-            // Timing Reset
-            b = I2CTransmitByteGetReturn(CONEXANT_ADDRESS, 0x6c) & (0x7f);
-            I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0x6c, 0x80 | b);
-            b = I2CTransmitByteGetReturn(CONEXANT_ADDRESS, 0xc4) & (0xfe);
-            I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0xc4, 0x01 | b); // EN_OUT = 1
-            break;
-
-        case ENCODER_FOCUS:
-            regs = (uint8_t*)newmode.encoder_regs;
-            for (i = 0; i < 0xc4; ++i) {
-                I2CWriteBytetoRegister(FOCUS_ADDRESS, i, regs[i]);
-                wait_us_blocking(500);
-            }
-            break;
-
-        case ENCODER_XCALIBUR:
-            // Xlb init
-            XCal_Reg = (uint32_t*)newmode.encoder_regs;
-
-            // All DACs off, then the encoder output
-            ReadfromSMBus(XCALIBUR_ADDRESS, 4, 4, &i);
-            WriteToSMBus(XCALIBUR_ADDRESS, 4, 4, 0x0000000F);
-            ReadfromSMBus(XCALIBUR_ADDRESS, 0, 4, &i);
-            WriteToSMBus(XCALIBUR_ADDRESS, 0, 4, 0x00000000);
-
-            // The tables are stored byte swapped
-            for (i = 1; i < 0x90; i++) {
-                // The DACs stay off until the end of this function
-                if (i == 4) {
-                    continue;
-                }
-                // The retail BIOS never writes these two and the only values we have are from other modes
-                if (av_type == AV_HDTV && (i == 5 || i == 6)) {
-                    continue;
-                }
-                WriteToSMBus(XCALIBUR_ADDRESS, i, 4, __builtin_bswap32(XCal_Reg[i]));
-                wait_us_blocking(500);
-            }
-
-            // Mode is loaded, turn the encoder output back on
-            WriteToSMBus(XCALIBUR_ADDRESS, 0, 4, __builtin_bswap32(XCal_Reg[0]));
-            xcal_dac = __builtin_bswap32(XCal_Reg[4]);
-            break;
-        }
-    }
-    // Free the malloc'd registers
-    free((char*)newmode.encoder_regs);
-
-    NVDisablePalette(&riva, 0);
-    writeCrtNv(&riva, 0, 0x44, 0x03);
-    NVInitGrSeq(&riva);
-    writeCrtNv(&riva, 0, 0x44, 0x00);
-    NVInitAttr(&riva, 0);
-    IoOutputByte(0x80d8, 4); // ACPI IO thing seen in kernel, set to 4
-    IoOutputByte(0x80d6, 5); // ACPI IO thing seen in kernel, set to 4 or 5
-    NVVertIntrEnabled(&riva, 0);
-    NVSetFBStart(&riva, 0, pvmode->m_dwFrameBufferStart);
-    IoOutputByte(0x80d3, 4); // ACPI IO video enable REQUIRED <-- particularly crucial to get composite out
-
-    // Dim Conexant video out.
-    if (video_encoder == ENCODER_CONEXANT) {
-        I2CTransmitWord(CONEXANT_ADDRESS, 0xa8 << 8);
-        I2CTransmitWord(CONEXANT_ADDRESS, 0xaa << 8);
-        I2CTransmitWord(CONEXANT_ADDRESS, 0xac << 8);
-    }
-
-    NVWriteSeq(&riva, 0x01, 0x01); /* reenable display */
-
-    // Turn on the output
     switch (video_encoder) {
     case ENCODER_CONEXANT:
-        I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0xA8, 0x81);
-        I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0xAA, 0x49);
-        I2CWriteBytetoRegister(CONEXANT_ADDRESS, 0xAC, 0x8C);
+        return conexant_calc_hdtv_mode(hdtvMode, pll, &registers->encoder_regs);
+    case ENCODER_FOCUS:
+        return focus_calc_hdtv_mode(hdtvMode, pll, &registers->encoder_regs);
+    default:
+        return xcalibur_calc_hdtv_mode(hdtvMode, pll, &registers->encoder_regs);
+    }
+}
+
+static bool prepareVGA(xbox_av_type avType, GPUMode* gpuMode, struct riva_regs* registers) {
+    static const GPUMode mode800x600 = {800, 600, 1028, 900, 32, 630, 614, 3}; // 56 Hz, 35 kHz HSync
+
+    *gpuMode                         = mode800x600;
+    setVideoMode(gpuMode->width, gpuMode->height, 20);
+
+    // No support for the other encoders yet
+    return video_encoder == ENCODER_CONEXANT && conexant_calc_vga_mode(avType, getPLL(36000), &registers->encoder_regs);
+}
+
+static bool calculateSDTVMode(xbox_video_mode* mode, struct riva_regs* registers) {
+    switch (video_encoder) {
+    case ENCODER_CONEXANT:
+        return conexant_calc_mode(mode, registers);
+    case ENCODER_FOCUS:
+        return focus_calc_mode(mode, registers);
+    default:
+        return xcalibur_calc_mode(mode, registers);
+    }
+}
+
+// Composite, S-Video and SCART
+static bool prepareSDTV(xbox_av_type avType, xbox_tv_encoding tvEncoding, GPUMode* gpuMode, struct riva_regs* registers) {
+    static const struct {
+        uint32_t width;
+        uint32_t height;
+        uint32_t margin;
+    } modes[] = {
+        [VIDEO_MODE_640x480]  = { 640, 480,  0},
+        [VIDEO_MODE_640x576]  = { 640, 576, 40},
+        [VIDEO_MODE_720x576]  = { 720, 576, 40},
+        [VIDEO_MODE_800x600]  = { 800, 600, 20},
+        [VIDEO_MODE_1024x576] = {1024, 576, 20},
+    };
+    // The Focus only shows a black screen in widescreen, and probably the Xcalibur too
+    const bool      isWidescreen = (eeprom.VideoFlags[2] & EEPROM_VidScreenWidescreen) && video_encoder == ENCODER_CONEXANT;
+    const int       index        = isWidescreen ? VIDEO_MODE_1024x576 : VIDEO_PREFERRED_MODE;
+    // How much of the picture is outside of the screen. The values are from the small mode of nvtv.
+    const bool      isPAL        = tvEncoding == TV_ENC_PALBDGHI;
+    xbox_video_mode mode         = {
+                .xres        = modes[index].width,
+                .yres        = modes[index].height,
+                .hoc         = isPAL ? 13.44 / 100 : 15.11 / 100,
+                .voc         = isPAL ? 14.24 / 100 : 14.81 / 100,
+                .av_type     = avType,
+                .tv_encoding = tvEncoding,
+    };
+
+    debugSPIPrint(DEBUG_VIDEO_DRIVER, "Screen format set to %s\n", isWidescreen ? "16:9" : "4:3");
+    setVideoMode(modes[index].width, modes[index].height, modes[index].margin);
+
+    if (calculateSDTVMode(&mode, registers) == false) {
+        return false;
+    }
+    gpuMode->width           = modes[index].width;
+    gpuMode->height          = modes[index].height;
+    gpuMode->horizontalTotal = registers->ext.htotal;
+    gpuMode->hsyncStart      = registers->ext.hsyncstart;
+    gpuMode->hsyncWidth      = 32;
+    gpuMode->verticalTotal   = registers->ext.vtotal;
+    gpuMode->vsyncStart      = registers->ext.vsyncstart;
+    gpuMode->vsyncWidth      = 3;
+    return true;
+}
+
+// ----------------------------------------------------------------------------
+// Loading the registers into the encoder
+
+static void loadConexant(const uint8_t* registers, bool isHDTV) {
+    uint8_t value;
+
+    for (int i = CONEXANT_FIRST_REGISTER; i < 0x100; i += 2) {
+        value = registers[(i - CONEXANT_FIRST_REGISTER) / 2];
+        if (i == CONEXANT_RESET) {
+            value &= ~0x80;
+        } else if (i == CONEXANT_OUTPUT) {
+            value &= ~0x01;
+        }
+        if (i != CONEXANT_AUTOCONFIG) {
+            I2CWriteBytetoRegister(CONEXANT_ADDRESS, i, value);
+        }
+        wait_us_blocking(500);
+    }
+
+    // Let the encoder clock settle before the timing reset (75 ms per datasheet table E-2)
+    if (isHDTV) {
+        wait_ms_blocking(75);
+    }
+
+    value = I2CTransmitByteGetReturn(CONEXANT_ADDRESS, CONEXANT_RESET);
+    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_RESET, value | 0x80);
+    value = I2CTransmitByteGetReturn(CONEXANT_ADDRESS, CONEXANT_OUTPUT);
+    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_OUTPUT, value | 0x01);
+}
+
+static void loadFocus(const uint8_t* registers) {
+    for (int i = 0; i < FOCUS_REGISTER_COUNT; i++) {
+        I2CWriteBytetoRegister(FOCUS_ADDRESS, i, registers[i]);
+        wait_us_blocking(500);
+    }
+}
+
+// The tables with these registers are stored byte swapped
+static void writeXcalibur(const uint32_t* registers, uint8_t index) {
+    WriteToSMBus(XCALIBUR_ADDRESS, index, 4, __builtin_bswap32(registers[index]));
+}
+
+// Leaves the DACs off, enableOutput() turns them on
+static void loadXcalibur(const uint32_t* registers, bool isHDTV) {
+    uint32_t unused;
+
+    ReadfromSMBus(XCALIBUR_ADDRESS, XCALIBUR_DACS, 4, &unused);
+    WriteToSMBus(XCALIBUR_ADDRESS, XCALIBUR_DACS, 4, 0x0000000F); // All off
+    ReadfromSMBus(XCALIBUR_ADDRESS, XCALIBUR_OUTPUT, 4, &unused);
+    WriteToSMBus(XCALIBUR_ADDRESS, XCALIBUR_OUTPUT, 4, 0x00000000);
+
+    for (int i = 1; i < XCALIBUR_REGISTER_COUNT; i++) {
+        // The retail BIOS never writes 5 and 6 for HDTV, and the only values we have are from other modes
+        if (i == XCALIBUR_DACS || (isHDTV && (i == 5 || i == 6))) {
+            continue;
+        }
+        writeXcalibur(registers, i);
+        wait_us_blocking(500);
+    }
+    writeXcalibur(registers, XCALIBUR_OUTPUT);
+}
+
+static void loadEncoder(const void* registers, bool isHDTV) {
+    switch (video_encoder) {
+    case ENCODER_CONEXANT:
+        loadConexant(registers, isHDTV);
         break;
     case ENCODER_FOCUS:
-        b = I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x0c);
-        b &= ~0x01;
-        if (hdtv_mode == HDTV_720p) {
-            b &= ~0x02; // The PLL runs straight from the 27 MHz clock, without the NCO
+        loadFocus(registers);
+        break;
+    case ENCODER_XCALIBUR:
+        loadXcalibur(registers, isHDTV);
+        break;
+    }
+}
+
+// ----------------------------------------------------------------------------
+// GPU. It isn't documented: what the registers without a comment do is unknown.
+
+static void setupGPUOutput(bool isRGB) {
+    gpuWrite(GPU_PRAMDAC + 0x884, 0x0);
+    gpuWrite(GPU_PRAMDAC + 0x888, 0x0);
+    gpuWrite(GPU_PRAMDAC + 0x88c, 0x10001000);
+    gpuWrite(GPU_PRAMDAC + 0x890, 0x10000000);
+    gpuWrite(GPU_PRAMDAC + 0x894, 0x10000000);
+    gpuWrite(GPU_PRAMDAC + 0x898, 0x10000000);
+    gpuWrite(GPU_PRAMDAC + 0x89c, 0x10000000);
+    gpuWrite(GPU_PRAMDAC + 0x880, video_encoder == ENCODER_XCALIBUR ? 0x21101100 : 0);
+
+    // RGB or YUV
+    gpuWrite(GPU_PRAMDAC + 0x630, isRGB ? 0x0 : 0x2);
+    gpuWrite(GPU_PRAMDAC + 0x84c, isRGB ? 0x0 : 0x00801080);
+    gpuWrite(GPU_PRAMDAC + 0x8c4, isRGB ? 0x0 : 0x40801080);
+
+    crtcWrite(0x14, 0x00);
+    crtcWrite(0x17, 0xe3); // CRTC mode register
+    crtcWrite(0x19, 0x10);
+    crtcWrite(0x1b, 0x05); // arbitration0
+    crtcWrite(0x22, 0xff);
+    crtcWrite(0x33, 0x11);
+}
+
+static void writeSequencer(uint8_t index, uint8_t value) {
+    gpuWrite8(GPU_PVIO + 0x3C4, index);
+    gpuWrite8(GPU_PVIO + 0x3C5, value);
+}
+
+// The standard VGA registers, for 32 bits per pixel
+static void setupVGARegisters(void) {
+    static const uint8_t sequencer[] = {0x03, 0x21, 0x0f, 0x00, 0x06}; // The screen is off
+    static const uint8_t graphics[]  = {0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x05, 0x0f, 0xff};
+    static const uint8_t attribute[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a,
+                                        0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x01, 0x4a, 0x0f, 0x00, 0x00};
+
+    // No palette. After this read, the attribute controller expects an index first.
+    gpuRead8(GPU_PCIO + 0x3DA);
+    gpuWrite8(GPU_PCIO + 0x3C0, 0x20);
+
+    crtcWrite(0x44, 0x03);
+    for (int i = 0; i < sizeof(sequencer); i++) {
+        writeSequencer(i, sequencer[i]);
+    }
+    for (int i = 0; i < sizeof(graphics); i++) {
+        gpuWrite8(GPU_PVIO + 0x3CE, i);
+        gpuWrite8(GPU_PVIO + 0x3CF, graphics[i]);
+    }
+    crtcWrite(0x44, 0x00);
+    for (int i = 0; i < sizeof(attribute); i++) { // The index and the value have the same address
+        gpuWrite8(GPU_PCIO + 0x3C0, i);
+        gpuWrite8(GPU_PCIO + 0x3C0, attribute[i]);
+    }
+}
+
+static void enableVerticalInterrupt(uint32_t block) {
+    gpuWrite(block + 0x140, 1);
+    gpuWrite(block + 0x100, 1);
+    gpuWrite(block + 0x140, 1);
+}
+
+// ----------------------------------------------------------------------------
+
+static void setConexantLevels(uint8_t first, uint8_t second, uint8_t third) {
+    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_LEVELS, first);
+    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_LEVELS + 2, second);
+    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_LEVELS + 4, third);
+}
+
+static void enableOutput(const void* registers, bool isSupported, bool is720p) {
+    uint8_t value;
+
+    if (video_encoder == ENCODER_CONEXANT) {
+        setConexantLevels(0, 0, 0);
+    }
+
+    writeSequencer(0x01, 0x01); // The GPU turns the screen back on
+
+    switch (video_encoder) {
+    case ENCODER_CONEXANT:
+        setConexantLevels(0x81, 0x49, 0x8C);
+        break;
+    case ENCODER_FOCUS:
+        value = I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x0c) & ~0x01;
+        if (is720p) {
+            value &= ~0x02; // The PLL runs straight from the 27 MHz clock, without the NCO
         }
-        I2CWriteBytetoRegister(FOCUS_ADDRESS, 0x0c, b);
-        b = I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x0d);
-        I2CWriteBytetoRegister(FOCUS_ADDRESS, 0x0d, b);
+        I2CWriteBytetoRegister(FOCUS_ADDRESS, 0x0c, value);
+        value = I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x0d);
+        I2CWriteBytetoRegister(FOCUS_ADDRESS, 0x0d, value);
         break;
     case ENCODER_XCALIBUR:
         // Give the encoder three frames to settle before turning the DACs on
-        if (encoder_ok) {
+        if (isSupported) {
             wait_ms_blocking(60);
-            WriteToSMBus(XCALIBUR_ADDRESS, 4, 4, xcal_dac);
+            writeXcalibur(registers, XCALIBUR_DACS);
         }
         break;
     }
 }
 
+void initVideo(void) {
+    const xbox_tv_encoding tvEncoding = DetectVideoStd();
+    struct riva_regs       registers  = {.encoder_regs = NULL};
+    GPUMode                gpuMode;
+    bool                   isSupported;
 
-static void NVSetFBStart(RIVA_HW_INST* riva, int head, uint32_t dwFBStart) {
-    MMIO_H_OUT32(riva->PCRTC, head, 0x8000, dwFBStart);
-    MMIO_H_OUT32(riva->PMC, head, 0x8000, dwFBStart);
-}
+    DetectVideoEncoder();
+    if (isFrostySupport() == false) {
+        LPCmodSettings.OSsettings.enableVGA = 0;
+    }
+    VIDEO_AV_MODE             = smcRead(SMC_REG_AV_PACK);
 
-static void NVVertIntrEnabled(RIVA_HW_INST* riva, int head) {
-    MMIO_H_OUT32(riva->PCRTC, head, 0x140, 0x1);
-    MMIO_H_OUT32(riva->PCRTC, head, 0x100, 0x1);
-    MMIO_H_OUT32(riva->PCRTC, head, 0x140, 1);
-    MMIO_H_OUT32(riva->PMC, head, 0x140, 0x1);
-    MMIO_H_OUT32(riva->PMC, head, 0x100, 0x1);
-    MMIO_H_OUT32(riva->PMC, head, 0x140, 1);
-}
+    const xbox_av_type avType = DetectAvType();
+    const bool         isHDTV = avType == AV_HDTV;
+    const bool         isVGA  = avType == AV_VGA || avType == AV_VGA_SOG;
+    const bool         isRGB  = (avType == AV_SCART_RGB || isVGA || (isHDTV && isVGAModEnabled())) && video_encoder != ENCODER_XCALIBUR;
+    // When it is enabled in the EEPROM. Frosty's VGA mod is 480p only.
+    const bool         is720p = isHDTV && (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) && !isVGAModEnabled();
 
-static inline void unlockCrtNv(RIVA_HW_INST* riva, int head) {
-    writeCrtNv(riva, head, 0x1f, 0x57); /* unlock extended registers */
-}
+    debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Standard: %s\n", tvEncoding == TV_ENC_NTSC ? "NTSC" : "PAL");
+    debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Encoder: %s\n", VideoEncoderName());
+    debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Cable: %s\n", AvCableName());
 
+    gpuWrite(GPU_PCRTC + 0x800, FB_START & 0x0FFFFFFF);
+    crtcWrite(0x1f, 0x57); // Unlocks the registers that aren't standard VGA
+    gpuWrite(GPU_PCRTC + 0x800, FB_START);
+    IoOutputByte(PORT_VIDEO_OUTPUT, VIDEO_OUTPUT_DISABLED);
+    setupGPUOutput(isRGB);
 
-static void writeCrtNv(RIVA_HW_INST* riva, int head, int reg, uint8_t val) {
-    VGA_WR08(riva->PCIO, CRT_INDEX(head), reg);
-    VGA_WR08(riva->PCIO, CRT_DATA(head), val);
-}
+    if (isHDTV) {
+        isSupported = prepareHDTV(is720p ? HDTV_720p : HDTV_480p, &gpuMode, &registers);
+    } else if (isVGA) {
+        isSupported = prepareVGA(avType, &gpuMode, &registers);
+    } else {
+        isSupported = prepareSDTV(avType, tvEncoding, &gpuMode, &registers);
+    }
+    if (isSupported) {
+        setGPUMode(&gpuMode);
+        loadEncoder(registers.encoder_regs, isHDTV);
+    }
 
-static void mapNvMem(RIVA_HW_INST* riva, uint8_t* IOAddress) {
-    riva->PMC     = IOAddress + 0x000000;
-    riva->PCRTC   = IOAddress + 0x600000;
-    riva->PCIO    = riva->PCRTC + 0x1000;
-    riva->PVIO    = IOAddress + 0x0C0000;
-    riva->PRAMDAC = IOAddress + 0x680000;
-}
+    setupVGARegisters();
+    IoOutputByte(0x80D8, 4); // The Linux kernel writes these two as well, what they do is unknown
+    IoOutputByte(0x80D6, 5);
+    enableVerticalInterrupt(GPU_PCRTC);
+    enableVerticalInterrupt(GPU_PMC);
+    gpuWrite(GPU_PCRTC + 0x8000, FB_START);
+    gpuWrite(GPU_PMC + 0x8000, FB_START);
+    IoOutputByte(PORT_VIDEO_OUTPUT, VIDEO_OUTPUT_ENABLED);
 
-static void NVDisablePalette(RIVA_HW_INST* riva, int head) {
-    VGA_RD08(riva->PCIO + head * HEAD, VGA_IOBASE_COLOR + VGA_IN_STAT_1_OFFSET);
-    VGA_WR08(riva->PCIO + head * HEAD, VGA_ATTR_INDEX, 0x20);
-}
-
-
-static void NVWriteSeq(RIVA_HW_INST* riva, uint8_t index, uint8_t value) {
-
-    VGA_WR08(riva->PVIO, VGA_SEQ_INDEX, index);
-    VGA_WR08(riva->PVIO, VGA_SEQ_DATA, value);
-}
-
-static void NVWriteGr(RIVA_HW_INST* riva, uint8_t index, uint8_t value) {
-    VGA_WR08(riva->PVIO, VGA_GRAPH_INDEX, index);
-    VGA_WR08(riva->PVIO, VGA_GRAPH_DATA, value);
-}
-
-static void NVInitGrSeq(RIVA_HW_INST* riva) {
-    NVWriteSeq(riva, 0x00, 0x03);
-    NVWriteSeq(riva, 0x01, 0x21);
-    NVWriteSeq(riva, 0x02, 0x0f);
-    NVWriteSeq(riva, 0x03, 0x00);
-    NVWriteSeq(riva, 0x04, 0x06);
-    NVWriteGr(riva, 0x00, 0x00);
-    NVWriteGr(riva, 0x01, 0x00);
-    NVWriteGr(riva, 0x02, 0x00);
-    NVWriteGr(riva, 0x03, 0x00);
-    NVWriteGr(riva, 0x04, 0x00); /* depth != 1 */
-    NVWriteGr(riva, 0x05, 0x40); /* depth != 1 && depth != 4 */
-    NVWriteGr(riva, 0x06, 0x05);
-    NVWriteGr(riva, 0x07, 0x0f);
-    NVWriteGr(riva, 0x08, 0xff);
-}
-
-static void NVWriteAttr(RIVA_HW_INST* riva, int head, uint8_t index, uint8_t value) {
-    MMIO_H_OUT8(riva->PCIO, head, VGA_ATTR_INDEX, index);
-    MMIO_H_OUT8(riva->PCIO, head, VGA_ATTR_DATA_W, value);
-}
-
-static void NVInitAttr(RIVA_HW_INST* riva, int head) {
-    NVWriteAttr(riva, 0, 0, 0x01);
-    NVWriteAttr(riva, 0, 1, 0x02);
-    NVWriteAttr(riva, 0, 2, 0x03);
-    NVWriteAttr(riva, 0, 3, 0x04);
-    NVWriteAttr(riva, 0, 4, 0x05);
-    NVWriteAttr(riva, 0, 5, 0x06);
-    NVWriteAttr(riva, 0, 6, 0x07);
-    NVWriteAttr(riva, 0, 7, 0x08);
-    NVWriteAttr(riva, 0, 8, 0x09);
-    NVWriteAttr(riva, 0, 9, 0x0a);
-    NVWriteAttr(riva, 0, 10, 0x0b);
-    NVWriteAttr(riva, 0, 11, 0x0c);
-    NVWriteAttr(riva, 0, 12, 0x0d);
-    NVWriteAttr(riva, 0, 13, 0x0e);
-    NVWriteAttr(riva, 0, 14, 0x0f);
-    NVWriteAttr(riva, 0, 15, 0x01);
-    NVWriteAttr(riva, 0, 16, 0x4a);
-    NVWriteAttr(riva, 0, 17, 0x0f);
-    NVWriteAttr(riva, 0, 18, 0x00);
-    NVWriteAttr(riva, 0, 19, 0x00);
+    enableOutput(registers.encoder_regs, isSupported, is720p);
+    free(registers.encoder_regs);
 }
