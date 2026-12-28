@@ -408,7 +408,7 @@ static void testDump(void) {
     resetWithFlash(SYSCON_ID_V1);
     formatDisk();
     for (int i = 0; i < 3; i++) {
-        dumpBank((void *)&banks[i]);
+        SELECT("E:|Save in \\XBlast\\bios", dumpBank((void *)&banks[i]));
     }
     CHECK(isDumped("\\XBlast\\bios\\bank0_1.bin", &flashMemory[BANK512_START], 512 * KB));
     CHECK(isDumped("\\XBlast\\bios\\bank1_1.bin", &flashMemory[BANK256_START], 256 * KB));
@@ -421,7 +421,7 @@ static void testDump(void) {
     for (int i = 0; i < FLASH_SIZE; i++) {
         flashMemory[i] = (i % (256 * KB)) >> 10;
     }
-    dumpBank(&wholeChip);
+    SELECT("E:|Save in \\XBlast\\bios", dumpBank(&wholeChip));
     CHECK(isDumped("\\XBlast\\bios\\bios_1.bin", flashMemory, 256 * KB));
 }
 

@@ -12,8 +12,8 @@
 
 #include <stdint.h>
 
-// Save data as \XBlast\<folder>\<name>_<number>.bin and show the result. Existing files are never replaced.
-// It goes to E:, or to the drive that the user selects if there are USB drives. data must stay valid until it returns.
+// Ask for a drive and a folder, save data there as <name>_<number>.bin and show the result. Existing files are never
+// replaced. \XBlast\<folder> is suggested, and created if needed. data must stay valid until it returns.
 void saveDump(char *folder, const char *name, const uint8_t *data, const uint32_t size);
 
 #endif /* MENU_MISC_DUMPFILE_H_ */

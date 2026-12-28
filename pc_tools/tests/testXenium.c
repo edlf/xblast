@@ -346,7 +346,7 @@ static void testScreen(void) {
     formatDisk();
     for (int i = 0; i < BANK_COUNT; i++) {
         FlashBank bank = banks[i].bank;
-        dumpBank(&bank);
+        SELECT("E:|Save in \\XBlast\\bios", dumpBank(&bank));
     }
     FATXPartition *partition = FATXOpenDrive(0, 'E');
     FATXFILEINFO   file;

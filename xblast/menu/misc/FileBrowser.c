@@ -29,19 +29,33 @@
 #include "xblast/modchip/BootLPCMod.h"
 #include <stdlib.h>
 
-#define MAX_ENTRIES 4096
+#define MAX_ENTRIES        4096
+#define MAX_FOLDER_ACTIONS 2 // Entries above the folders when selecting one
 
 // Partition, volume or disc, and folder currently shown. Only one can be browsed at a time.
-static const FileBrowserType *browsedType;
-static FATXPartition         *browsedPartition;
-static FATVolume             *browsedVolume;
-static ISODisc               *browsedDisc;
-static char                   browsedPath[256];
+static const FileBrowserType   *browsedType; // NULL when selecting a folder
+static const FolderBrowserType *browsedFolderType;
+static bool                     isFolderUsed; // Close every menu of the browser
+static FATXPartition           *browsedPartition;
+static FATVolume               *browsedVolume;
+static ISODisc                 *browsedDisc;
+static char                     browsedPath[256];
 
-static void                   showMessage(const char *message) {
-    UiHeader(browsedType->title);
+static char                    *getTitle(void) {
+    return browsedType != NULL ? browsedType->title : browsedFolderType->title;
+}
+
+static void showMessage(const char *message) {
+    UiHeader(getTitle());
     printk("\n           %s\n", message);
     UIFooter();
+}
+
+// Each menu only closes itself. Called when going back to the one before it.
+static void closeIfUsed(void) {
+    if (isFolderUsed) {
+        breakOutOfMenu = 1;
+    }
 }
 
 // Folders first, then by name.
@@ -112,11 +126,26 @@ static void openFile(void *data) {
 
 static void openFolder(void *entry);
 
+static void useFolder(const DirEntry *folder, const bool isDefault) {
+    const BrowsedFolder selected = {.partition = browsedPartition, .volume = browsedVolume, .folder = folder, .path = browsedPath};
+
+    isFolderUsed                 = browsedFolderType->useFolder(&selected, isDefault);
+    closeIfUsed();
+}
+
+static void useThisFolder(void *folder) {
+    useFolder(folder, false);
+}
+
+static void useDefaultFolder(void *root) {
+    useFolder(root, true);
+}
+
 static void browseFolder(const DirEntry *folder) {
     TEXTMENU      menu;
     TEXTMENUITEM *items;
     DirEntry     *entries, *shown;
-    int           count, kept = 0;
+    int           count, kept = 0, first = 0;
     char          name[DIRENTRY_NAME_MAX + 3];
 
     if (isDiscStillThere() == false) {
@@ -144,20 +173,20 @@ static void browseFolder(const DirEntry *folder) {
 
     // Only keep folders and what can be used.
     for (int i = 0; i < count; i++) {
-        if (entries[i].isDirectory || browsedType->isMatchingSize(entries[i].size)) {
+        if (entries[i].isDirectory || (browsedType != NULL && browsedType->isMatchingSize(entries[i].size))) {
             entries[kept++] = entries[i];
         }
     }
     sortEntries(entries, kept);
 
     // A single block for the whole menu. Every malloc takes at least 16KB, big folders would use all the memory.
-    items = calloc(1, (kept + 1) * sizeof(TEXTMENUITEM) + kept * sizeof(DirEntry));
+    items = calloc(1, (MAX_FOLDER_ACTIONS + kept + 1) * sizeof(TEXTMENUITEM) + kept * sizeof(DirEntry));
     if (items == NULL) {
         free(entries);
         showMessage("Not enough memory.");
         return;
     }
-    shown = (DirEntry *)&items[kept + 1];
+    shown = (DirEntry *)&items[MAX_FOLDER_ACTIONS + kept + 1];
     memcpy(shown, entries, kept * sizeof(DirEntry));
     free(entries);
 
@@ -165,15 +194,33 @@ static void browseFolder(const DirEntry *folder) {
     menu.firstMenuItem = items;
     setFittingCaption(menu.szCaption, browsedPath, 100);
 
-    for (int i = 0; i < kept; i++) {
-        sprintf(name, shown[i].isDirectory ? "[%s]" : "%s", shown[i].name);
-        setFittingCaption(items[i].szCaption, name, 120);
-        items[i].functionPtr      = shown[i].isDirectory ? openFolder : openFile;
-        items[i].functionDataPtr  = &shown[i];
-        items[i].previousMenuItem = (i > 0) ? &items[i - 1] : NULL;
-        items[i].nextMenuItem     = (i < kept - 1) ? &items[i + 1] : NULL;
+    if (browsedType == NULL) {
+        if (browsedPath[strlen(browsedPath) - 1] == '\\') {
+            strncpy(items[first].szCaption, browsedFolderType->defaultText, MENUCAPTIONSIZE);
+            items[first].functionPtr = useDefaultFolder;
+            first++;
+        }
+        strcpy(items[first].szCaption, "Save here");
+        items[first].functionPtr = useThisFolder;
+        first++;
+        for (int i = 0; i < first; i++) {
+            items[i].functionDataPtr = (void *)folder;
+        }
     }
-    if (kept == 0) {
+
+    for (int i = 0; i < kept; i++) {
+        TEXTMENUITEM *item = &items[first + i];
+
+        sprintf(name, shown[i].isDirectory ? "[%s]" : "%s", shown[i].name);
+        setFittingCaption(item->szCaption, name, 120);
+        item->functionPtr     = shown[i].isDirectory ? openFolder : openFile;
+        item->functionDataPtr = &shown[i];
+    }
+    for (int i = 1; i < first + kept; i++) {
+        items[i].previousMenuItem = &items[i - 1];
+        items[i - 1].nextMenuItem = &items[i];
+    }
+    if (first + kept == 0) {
         strcpy(items[0].szCaption, browsedType->emptyText);
     }
 
@@ -193,6 +240,7 @@ static void openFolder(void *data) {
     sprintf(&browsedPath[length], (browsedPath[length - 1] == '\\') ? "%s" : "\\%s", folder->name);
     browseFolder(folder);
     browsedPath[length] = '\0'; // Back to the parent folder
+    closeIfUsed();
 }
 
 static void openDrive(void *letter) {
@@ -207,6 +255,7 @@ static void openDrive(void *letter) {
 
     sprintf(browsedPath, "%c:\\", drive);
     browseFolder(&root);
+    closeIfUsed();
 
     CloseFATXPartition(browsedPartition);
     browsedPartition = NULL;
@@ -221,6 +270,7 @@ static void browseFATDrive(const uint32_t drive, const USB_STORAGE_INFO *info) {
 
     if (FATOpenUSBDrive(drive, info, browsedVolume)) {
         browseFolder(&browsedVolume->root);
+        closeIfUsed();
     } else {
         showMessage("No readable FAT, exFAT or FATX file system on this drive.");
     }
@@ -234,7 +284,7 @@ static void browseUSBDrive(void *data) {
     const DirEntry   root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
     USB_STORAGE_INFO info;
 
-    if (openUSBDrive(drive, browsedType->title, &info) == false) {
+    if (openUSBDrive(drive, getTitle(), &info) == false) {
         return;
     }
 
@@ -248,6 +298,7 @@ static void browseUSBDrive(void *data) {
     }
 
     browseFolder(&root);
+    closeIfUsed();
 
     CloseFATXPartition(browsedPartition);
     browsedPartition = NULL;
@@ -276,10 +327,8 @@ static void addHDDDrives(TEXTMENU *menu) {
     }
 }
 
-void browseDriveFiles(const FileBrowserType *type) {
-    TEXTMENU *menuPtr = newTextMenu("Select drive");
-
-    browsedType       = type;
+static void browseDrives(const char *title) {
+    TEXTMENU *menuPtr = newTextMenu(title);
 
     if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
         addHDDDrives(menuPtr);
@@ -292,6 +341,18 @@ void browseDriveFiles(const FileBrowserType *type) {
     }
 
     ResetDrawChildTextMenu(menuPtr);
+    isFolderUsed = false; // All closed
+}
+
+void browseDriveFiles(const FileBrowserType *type) {
+    browsedType = type;
+    browseDrives("Select drive");
+}
+
+void browseDriveFolders(const FolderBrowserType *type) {
+    browsedType       = NULL;
+    browsedFolderType = type;
+    browseDrives(type->title);
 }
 
 static bool waitForDisc(const int cdromId, ISODisc *disc, int attempts) {

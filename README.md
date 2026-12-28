@@ -125,8 +125,8 @@ Notable feature available on both versions are:
 * Reset user settings in Xbox EEPROM
 * Edit the serial number, MAC address, HDD key and online key in the Xbox EEPROM. Connected drives that are locked get the new HDD key, any other drive stays locked with the old one
 * Flash LPC/TSOP with image from HDD/CD/HTTP (limited to current bank on modchips other than XBlast and Xenium). Images can be anywhere on C:, E:, F: or G:
-* Save the BIOS in LPC/TSOP flash to `E:\XBlast\bios` (limited to current bank on modchips other than XBlast and Xenium)
-* Save the EEPROM to `E:\XBlast\eeproms`, restore it from a file anywhere on C:, E:, F: or G:
+* Save the BIOS in LPC/TSOP flash to `\XBlast\bios` or any other folder of the hard drive or a USB drive (limited to current bank on modchips other than XBlast and Xenium)
+* Save the EEPROM to `\XBlast\eeproms` or any other folder, restore it from a file anywhere on C:, E:, F: or G:
 * Run a script, or save it to flash, from a file anywhere on C:, E:, F: or G:
 * These files can also be on Xbox memory units and USB drives (usb0:, usb1:...), and the BIOS and EEPROM can be saved there too. Drives can be formatted as FAT32, FAT16, FAT12 or exFAT (with an MBR or GPT partition table, or without one), or as FATX without a partition table
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)

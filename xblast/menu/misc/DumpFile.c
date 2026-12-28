@@ -10,11 +10,9 @@
 #include "DumpFile.h"
 #include "BootFAT.h"
 #include "BootFATX.h"
-#include "BootIde.h"
+#include "FileBrowser.h"
 #include "MenuActions.h"
-#include "USBDrives.h"
 #include "lib/cromwell/cromString.h"
-#include "stdlib.h"
 #include "string.h"
 
 #define DUMP_FOLDER     "XBlast"
@@ -34,15 +32,17 @@ static void setFilename(char *filename, const int number) {
 
 // These never replace an older dump, it can be the only copy of the original. filename receives the name that was used.
 
-static bool writeToFATX(FATXPartition *partition, char *filename) {
+static bool writeToFATX(FATXPartition *partition, int folderCluster, const bool isDefault, char *filename) {
     FATXFILEINFO fileinfo;
-    int          folderCluster = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, DUMP_FOLDER);
 
-    if (folderCluster != -1) {
-        folderCluster = FATXMakeDir(partition, folderCluster, dump.folder);
-    }
-    if (folderCluster == -1) {
-        return false;
+    if (isDefault) {
+        folderCluster = FATXMakeDir(partition, folderCluster, DUMP_FOLDER);
+        if (folderCluster != -1) {
+            folderCluster = FATXMakeDir(partition, folderCluster, dump.folder);
+        }
+        if (folderCluster == -1) {
+            return false;
+        }
     }
 
     for (int i = 1; i <= DUMP_MAX_NUMBER; i++) {
@@ -54,10 +54,10 @@ static bool writeToFATX(FATXPartition *partition, char *filename) {
     return false;
 }
 
-static bool writeToFAT(FATVolume *volume, char *filename) {
-    DirEntry parent, folder, file;
+static bool writeToFAT(FATVolume *volume, const DirEntry *selected, const bool isDefault, char *filename) {
+    DirEntry parent, folder = *selected, file;
 
-    if (FATMakeDir(volume, &volume->root, DUMP_FOLDER, &parent) == false || FATMakeDir(volume, &parent, dump.folder, &folder) == false) {
+    if (isDefault && (FATMakeDir(volume, selected, DUMP_FOLDER, &parent) == false || FATMakeDir(volume, &parent, dump.folder, &folder) == false)) {
         return false;
     }
 
@@ -73,93 +73,43 @@ static bool writeToFAT(FATVolume *volume, char *filename) {
     return false;
 }
 
-static void showResult(const bool isWritten, const char *drive, const char *filename) {
+static bool saveToFolder(const BrowsedFolder *selected, const bool isDefault) {
+    char       filename[FATX_FILENAME_MAX + 1], defaultFolder[40] = "";
+    const bool isRoot = selected->path[strlen(selected->path) - 1] == '\\';
+    bool       isWritten;
+
+    if (selected->partition != NULL) {
+        isWritten = writeToFATX(selected->partition, selected->folder->start, isDefault, filename);
+    } else {
+        isWritten = writeToFAT(selected->volume, selected->folder, isDefault, filename);
+    }
+
+    if (isDefault) {
+        sprintf(defaultFolder, DUMP_FOLDER "\\%s", dump.folder);
+    }
     if (isWritten) {
         UiHeader("Success.");
-        printk("\n           Saved to \"%s\\" DUMP_FOLDER "\\%s\\%s\" (%u bytes).", drive, dump.folder, filename, dump.size);
+        printk("\n           Saved to \"%s%s%s%s\" (%u bytes).", selected->path, defaultFolder, isRoot && isDefault == false ? "" : "\\", filename, dump.size);
     } else {
         UiHeader("Error!!!");
-        printk("\n           Unable to write to \"%s\\" DUMP_FOLDER "\\%s\".\n           Is drive full or write protected?", drive, dump.folder);
+        printk("\n           Unable to write to \"%s%s\".\n           Is drive full or write protected?", selected->path, defaultFolder);
     }
     UIFooter();
-}
-
-static void showOpenError(const char *drive) {
-    UiHeader("Error!!!");
-    printk("\n           Unable to open %s. Is drive formatted?", drive);
-    UIFooter();
-}
-
-static void saveToHDD(void *ignored) {
-    FATXPartition *partition = FATXOpenDrive(0, 'E');
-    char           filename[FATX_FILENAME_MAX + 1];
-    bool           isWritten;
-
-    if (partition == NULL) {
-        showOpenError("E:");
-        return;
-    }
-    isWritten = writeToFATX(partition, filename);
-    CloseFATXPartition(partition);
-    showResult(isWritten, "E:", filename);
-}
-
-static void saveToUSB(void *data) {
-    const uint32_t   drive = *(const int *)data;
-    FATXPartition   *partition;
-    FATVolume       *volume;
-    USB_STORAGE_INFO info;
-    char             filename[FATX_FILENAME_MAX + 1], driveName[8];
-    bool             isOpen, isWritten = false;
-
-    if (openUSBDrive(drive, "Save to USB drive", &info) == false) {
-        return;
-    }
-    sprintf(driveName, "usb%u:", drive);
-
-    partition = FATXOpenUSBDrive(drive, &info);
-    if (partition != NULL) {
-        isWritten = writeToFATX(partition, filename);
-        CloseFATXPartition(partition);
-        showResult(isWritten, driveName, filename);
-        return;
-    }
-
-    volume = malloc(sizeof(FATVolume));
-    isOpen = volume != NULL && FATOpenUSBDrive(drive, &info, volume);
-    if (isOpen) {
-        isWritten = writeToFAT(volume, filename);
-    }
-    free(volume);
-
-    if (isOpen) {
-        showResult(isWritten, driveName, filename);
-    } else {
-        showOpenError(driveName);
-    }
+    return isWritten; // Or select another folder
 }
 
 void saveDump(char *folder, const char *name, const uint8_t *data, const uint32_t size) {
-    const bool hasHDD  = tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0;
-    TEXTMENU  *menuPtr = newTextMenu("Save to");
+    char                    defaultText[MENUCAPTIONSIZE + 1];
+    const FolderBrowserType browser = {
+        .title       = "Save to",
+        .defaultText = defaultText,
+        .useFolder   = saveToFolder,
+    };
 
-    dump.folder        = folder;
-    dump.name          = name;
-    dump.data          = data;
-    dump.size          = size;
-
-    if (hasHDD) {
-        addMenuItem(menuPtr, "E:", saveToHDD, NULL);
-    }
-    addUSBDrives(menuPtr, saveToUSB);
-
-    if (hasHDD && menuPtr->firstMenuItem->nextMenuItem == NULL) {
-        freeTextMenuAllocMem(menuPtr);
-        saveToHDD(NULL); // Nothing to choose from
-        return;
-    }
-    if (menuPtr->firstMenuItem == NULL) {
-        addMenuItem(menuPtr, "No drive connected", NULL, NULL);
-    }
-    ResetDrawChildTextMenu(menuPtr);
+    sprintf(defaultText, "Save in \\" DUMP_FOLDER "\\%s", folder);
+    dump.folder = folder;
+    dump.name   = name;
+    dump.data   = data;
+    dump.size   = size;
+    browseDriveFolders(&browser);
 }

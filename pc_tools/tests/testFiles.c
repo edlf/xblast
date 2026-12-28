@@ -11,6 +11,7 @@
 #include "string.h"
 #include "tests.h"
 #include "xblast/settings/xblastSettingsDefs.h"
+#include <stdlib.h>
 
 static uint8_t big[1024 * 1024];
 
@@ -29,16 +30,14 @@ static void testEepromFiles(void) {
     startTest("EEPROM files: dump and restore");
     resetXbox(NO_MODCHIP, false);
     editeeprom = &edited;
-    dumpEEPROM(NULL);
-    CHECK(contains(screen, "Unable to open E:"));
+    SELECT("E:", dumpEEPROM(NULL));
+    CHECK(contains(screen, "No readable FATX partition"));
 
     formatDisk();
     eeprom.VideoFlags[2] ^= EEPROM_VidResolutionEnable480p; // The dump is what the chip holds
-    clearScreen();
-    dumpEEPROM(NULL);
+    SELECT("E:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
     CHECK(contains(screen, "Success.") && contains(screen, "E:\\XBlast\\eeproms\\eeprom_1.bin"));
-    clearScreen();
-    dumpEEPROM(NULL);
+    SELECT("E:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
     CHECK(contains(screen, "eeprom_2.bin"));
 
     memset(&edited, 0, sizeof(edited));
@@ -57,6 +56,36 @@ static void testEepromFiles(void) {
     SELECT("E:", restoreEEPROMFromFile(NULL));
     CHECK(contains(screen, "No readable FATX partition"));
     editeeprom = NULL;
+}
+
+static void testDumpFolder(void) {
+    startTest("EEPROM files: selecting where to save");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    writeFile('C', "mine", "other.bin", big, 256);
+
+    breakOutOfMenu = 0;
+    SELECT("C:|[XBlast]|[mine]|Save here", dumpEEPROM(NULL));
+    CHECK(contains(screen, "Saved to \"C:\\XBlast\\mine\\eeprom_1.bin\" (256 bytes)") && breakOutOfMenu == 1);
+    CHECK(strcmp(menusShown, "<Save to>C:;E:;<C:\\>Save in \\XBlast\\eeproms;Save here;[XBlast];<C:\\XBlast>Save here;[mine];<C:\\XBlast\\mine>Save here;") == 0);
+    SELECT("C:|[XBlast]|[mine]|Save here", dumpEEPROM(NULL));
+    CHECK(contains(screen, "\"C:\\XBlast\\mine\\eeprom_2.bin\""));
+    SELECT("E:|Save here", dumpEEPROM(NULL));
+    CHECK(contains(screen, "Saved to \"E:\\eeprom_1.bin\""));
+
+    // What was saved can be selected. Only saving closes all the menus.
+    breakOutOfMenu = 0;
+    editeeprom     = malloc(sizeof(EEPROMDATA));
+    SELECT("C:|[XBlast]|[mine]|eeprom_2.bin", restoreEEPROMFromFile(NULL));
+    CHECK(memcmp(editeeprom, &origEeprom, sizeof(EEPROMDATA)) == 0 && breakOutOfMenu == 0);
+    free(editeeprom);
+    editeeprom      = NULL;
+
+    // Another folder can be selected if it fails
+    breakOutOfMenu  = 0;
+    xbox.writesLeft = 0;
+    SELECT("E:|Save here", dumpEEPROM(NULL));
+    CHECK(contains(screen, "Unable to write to \"E:\\\"") && breakOutOfMenu == 0);
 }
 
 static void testBiosFiles(void) {
@@ -170,6 +199,7 @@ static void testScriptMenu(void) {
 
 void testFiles(void) {
     testEepromFiles();
+    testDumpFolder();
     testBiosFiles();
     testRunScript();
     testSaveScript();

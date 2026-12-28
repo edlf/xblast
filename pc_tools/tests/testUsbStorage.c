@@ -757,15 +757,15 @@ static void testBrowser(void) {
         CHECK(UsbStorageOpen(0, &info) == 0);
         partition = FATXOpenUSBDrive(0, &info);
         CHECK(partition != NULL && partition->isReadOnly == (i == 1));
-        SELECT(isMemoryUnit ? "usb0: Xbox Memory Unit" : "usb0:", dumpEEPROM(NULL));
-        CHECK(contains(menusShown, isMemoryUnit ? "<Save to>E:;usb0: Xbox Memory Unit;" : "<Save to>E:;usb0:;"));
+        SELECT(isMemoryUnit ? "usb0: Xbox Memory Unit|Save in \\XBlast\\eeproms" : "usb0:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
+        CHECK(contains(menusShown, isMemoryUnit ? "<Save to>C:;E:;usb0: Xbox Memory Unit;" : "<Save to>C:;E:;usb0:;"));
         if (i == 1) { // Its cluster size is a guess
             CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\"") && drive.writes == 0);
         } else {
             FATXFILEINFO file;
 
             CHECK(contains(screen, "Saved to \"usb0:\\XBlast\\eeproms\\eeprom_1.bin\" (256 bytes)"));
-            SELECT(isMemoryUnit ? "usb0: Xbox Memory Unit" : "usb0:", dumpEEPROM(NULL));
+            SELECT(isMemoryUnit ? "usb0: Xbox Memory Unit|Save in \\XBlast\\eeproms" : "usb0:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
             CHECK(contains(screen, "eeprom_2.bin"));
             CHECK(LoadFATXFile(partition, "\\XBlast\\eeproms\\eeprom_2.bin", &file) && file.fileSize == 256 && memcmp(file.buffer, &origEeprom, 256) == 0);
             free(file.buffer);
@@ -1456,13 +1456,13 @@ static void testWriting(void) {
         // exFAT folders don't grow
         count = fatLayouts[i].bits == EXFAT && fat.clusterSize / 32 / 3 < 40 ? fat.clusterSize / 32 / 3 : 40;
         for (int j = 1; j <= count; j++) {
-            SELECT("usb0:", dumpEEPROM(NULL));
+            SELECT("usb0:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
             sprintf(name, "\\eeprom_%d.bin\" (256", j);
-            CHECK(contains(menusShown, "<Save to>E:;usb0:;") && contains(screen, "Success.") && contains(screen, name));
+            CHECK(contains(menusShown, "<Save to>C:;E:;usb0:;") && contains(screen, "Success.") && contains(screen, name));
         }
         if (count < 40) {
             memcpy(snapshot, drive.disk, sizeof(snapshot));
-            SELECT("usb0:", dumpEEPROM(NULL));
+            SELECT("usb0:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
             CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\"") && memcmp(snapshot, drive.disk, sizeof(snapshot)) == 0);
         }
 
@@ -1538,16 +1538,34 @@ static void testWriting(void) {
     CHECK(FATFind(&volume, &volume.root, "XBlast", &file) == 1);
     unplug(0);
 
+    startTest("USB backups: selecting a folder");
+    for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
+        DirEntry folder;
+
+        formatFAT(&fatLayouts[i]);
+        fillFAT();
+        plug(0);
+        SELECT("usb0:|[A folder]|Save here", dumpEEPROM(NULL));
+        CHECK(contains(screen, "Saved to \"usb0:\\A folder\\eeprom_1.bin\""));
+        SELECT("usb0:|Save here", dumpEEPROM(NULL));
+        CHECK(contains(screen, "Saved to \"usb0:\\eeprom_1.bin\""));
+        CHECK(openFAT(&volume) && isOldFileFine(&volume) && areTablesFine());
+        CHECK(FATFind(&volume, &volume.root, "A folder", &folder) == 1 && FATFind(&volume, &folder, "eeprom_1.bin", &file) == 1 && file.size == 256);
+        CHECK(FATFind(&volume, &volume.root, "eeprom_1.bin", &file) == 1 && FATReadFile(&volume, &file, data) && memcmp(data, &origEeprom, 256) == 0);
+        CHECK(FATFind(&volume, &volume.root, "XBlast", &file) == 0);
+        unplug(0);
+    }
+
     startTest("USB backups: drives that can't be used");
     formatFAT(&fatLayouts[4]);
     fillFAT();
     plug(0);
     drive.writeProtected = true;
-    SELECT("usb0:", dumpEEPROM(NULL));
+    SELECT("usb0:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
     CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\""));
     memset(fat.start, 0, 512);
     SELECT("usb0:", dumpEEPROM(NULL));
-    CHECK(contains(screen, "Unable to open usb0:"));
+    CHECK(contains(screen, "No readable FAT, exFAT or FATX"));
     drive.noMedium = true;
     SELECT("usb0:", dumpEEPROM(NULL));
     CHECK(contains(screen, "no card"));
@@ -1582,7 +1600,9 @@ static void testUnpluggedWhileWriting(void) {
             drive.unplugAfter = steps;
             drive.phase       = PHASE_COMMAND;
             plug(0);
-            SELECT("usb0:", saveDump("eeproms", "eeprom", expected, 20000));
+            startSelect("usb0:|Save in \\XBlast\\eeproms");
+            saveDump("eeproms", "eeprom", expected, 20000);
+            endSelect(); // Can be unplugged before there's something to select
             isDone = drive.unplugged == false;
             unplug(0);
 
@@ -1598,7 +1618,7 @@ static void testUnpluggedWhileWriting(void) {
             found += isFound;
 
             // It works the second time
-            SELECT("usb0:", saveDump("eeproms", "eeprom", expected, 20000));
+            SELECT("usb0:|Save in \\XBlast\\eeproms", saveDump("eeproms", "eeprom", expected, 20000));
             CHECK(contains(screen, isFound ? "eeprom_2.bin" : "eeprom_1.bin"));
             CHECK(openFAT(&volume) && isOldFileFine(&volume) && findDump(&volume, isFound ? "eeprom_2.bin" : "eeprom_1.bin", &file));
             CHECK(FATReadFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0);
@@ -1665,7 +1685,7 @@ static void testGPT(void) {
         getGPTEntry(false, 5)[48 + 7] = 0x10;
         updateGPTChecksums(false);
         CHECK(openFAT(&volume) && isOldFileFine(&volume) && volume.isReadOnly);
-        SELECT("usb0:", dumpEEPROM(NULL));
+        SELECT("usb0:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
         CHECK(contains(screen, "write protected?") && drive.writes == 0);
 
         // Only an EFI system partition
