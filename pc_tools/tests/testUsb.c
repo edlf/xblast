@@ -379,13 +379,16 @@ static int transfer(struct ed *ed, struct td *td) {
     const unsigned char *reply;
     unsigned int         replyLength;
     unsigned int         eventPosition = 0;
-    unsigned int *const  position      = endpoint == 0 ? &device->replyPosition : &eventPosition;
+    unsigned int        *position      = &eventPosition;
 
     if (controller.isMute) {
         return -1;
     }
     if (device == NULL) {
         return CC_NOT_RESPONDING;
+    }
+    if (endpoint == 0) {
+        position = &device->replyPosition;
     }
 
     if (endpoint == 0 && controller.waited++ < controller.slowness) {

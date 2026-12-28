@@ -331,7 +331,7 @@ $(FSDATA): bin/makefsdata $(shell find $(WEBPAGES))
 # Finds mistakes in a script: bin/scriptChecker file.script
 SCRIPTCHECKER := pc_tools/scriptChecker/scriptChecker.c pc_tools/scriptChecker/functionsAccessor.c xblast/scriptEngine/xblastScriptEngine.c
 scriptchecker:
-	gcc -g -Wall -Werror -fsanitize=address -DSCRIPTCHECKER -Ipc_tools/scriptChecker -idirafter include -idirafter xblast/modchip -o bin/scriptChecker $(SCRIPTCHECKER)
+	gcc -g -Wall -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined -DSCRIPTCHECKER -Ipc_tools/scriptChecker -idirafter include -idirafter xblast/modchip -o bin/scriptChecker $(SCRIPTCHECKER)
 
 # -n: without the time, so the same code always gives the same file
 obj/c.gz: obj/image-crom.bin

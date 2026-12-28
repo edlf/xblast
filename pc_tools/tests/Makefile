@@ -27,7 +27,9 @@ vpath %.c $(sort $(dir $(shell find $(addprefix $(TOPDIR)/,drivers fs lib xblast
 WRAP := TextMenu printk runScript FlashFileFromBuffer getMotherboardRevision isTSOPSplitCapable
 
 # Finds buffer overruns, use after free and double free. The firmware doesn't free its main menus, so leaks are ignored.
-SANITIZE := -fsanitize=address
+# Also ends the test on undefined behavior, except for what the firmware does on purpose:
+# unaligned access (-fpack-struct) and shifting into the sign bit (1 << 31).
+SANITIZE := -fsanitize=address,undefined -fno-sanitize=alignment,shift-base -fno-sanitize-recover=undefined
 TEST_CFLAGS := $(CFLAGS) -DFAKE_FLASH $(SANITIZE) -g -fno-omit-frame-pointer
 
 OBJECTS := $(patsubst %,$(BUILD)/%.o,$(TESTS) $(FIRMWARE) host)
