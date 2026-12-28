@@ -8,7 +8,7 @@
 // The one of the script engine. runScript() only remembers the script, for the other tests.
 void        __real_runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *param);
 
-static char waits[500]; // Value of each WAIT that was run
+static char waits[500]; // Value of each WAIT that was run, and text of each LCDW
 static int  linesLeft;
 
 bool        waitFunction(int ms) {
@@ -17,6 +17,13 @@ bool        waitFunction(int ms) {
     sprintf(text, "%d ", ms);
     if (strlen(waits) + strlen(text) < sizeof(waits)) {
         strcpy(&waits[strlen(waits)], text);
+    }
+    return true;
+}
+
+bool lcdPrintFunction(unsigned char line, char *text, unsigned char stringLength) {
+    if (strlen(waits) + strlen(text) + 3 < sizeof(waits)) {
+        sprintf(&waits[strlen(waits)], "[%s] ", text);
     }
     return true;
 }
@@ -85,8 +92,41 @@ static void testConditions(void) {
     CHECK(isResult("WAIT(1)\n IF(1 == 1)\n ENDIF\n ELSE", ""));
 }
 
+static void testTexts(void) {
+    startTest("Scripts: texts");
+    // Nothing after the "
+    CHECK(isResult("WAIT(1)\n LCDW(0, \"\n WAIT(2)", "1 [] 2 "));
+    CHECK(isResult("WAIT(1)\n LCDW(0, \"\")\n LCDW(0, \"a b\")", "1 [] [a b] "));
+    // An IF without ENDIF that isn't true stops the script
+    CHECK(isResult("WAIT(1)\n IF(1 == 2)\n WAIT(2)", "1 "));
+}
+
+static void testUnknownNames(void) {
+    static const char *const lines[] = {
+        "VAR b = typo", "a = typo", "a = a + typo", "a = typo + 1", "typo = a", "typo(1)", "typo",
+        "WAIT(typo)", "GPO(typo, 1)", "GPO(1, typo)", "a = GPI(typo)", "a = XPAD(typo)", "LCDW(typo, \"text\")", "LCDW(0, \"text\", typo)",
+        "IF(typo == 5)\n ENDIF", "IF(5 == typo)\n ENDIF", "IF(5 !== 4)\n ENDIF",
+        // Not a value either
+        "VAR b = \"5\"", "a = \"5\"", "WAIT(\"5\")", "IF(\"5\" == 5)\n ENDIF", "\"5\""};
+    char script[200];
+
+    startTest("Scripts: stop at an unknown name");
+    for (int i = 0; i < sizeof(lines) / sizeof(lines[0]); i++) {
+        sprintf(script, "VAR a = 5\n WAIT(a)\n %s\n WAIT(9)", lines[i]);
+        CHECK(isResult(script, "5 "));
+    }
+
+    // Not reached, or a name that doesn't have to exist
+    CHECK(isResult("IF(1 == 2)\n WAIT(typo)\n ENDIF\n WAIT(1)", "1 "));
+    CHECK(isResult("VAR a = 1\n LCDW(0, text)\n GOTO there\n WAIT(2)\n $there\n WAIT(a)", "[text] 1 "));
+    // The line of this variable isn't run
+    CHECK(isResult("IF(1 == 2)\n VAR a = 1\n ENDIF\n WAIT(1)\n WAIT(a)\n WAIT(2)", "1 "));
+}
+
 void testScripts(void) {
     testMath();
     testNegativeNumbers();
     testConditions();
+    testTexts();
+    testUnknownNames();
 }

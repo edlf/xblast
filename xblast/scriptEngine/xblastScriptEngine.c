@@ -30,65 +30,61 @@
 #include "functionsAccessor.h"
 
 
-#define ARGTYPE_UNKNOWN  -1
-#define ARGTYPE_FUNCTION 0
-#define ARGTYPE_OPERATOR 1
-#define ARGTYPE_VARIABLE 2
-#define ARGTYPE_NUMERIC  3
-#define ARGTYPE_STRING   4
+#define MAXARGUMENTS         5
+#define MAXINSTRUCTIONLENGTH 100 // 100 character long seems acceptable
 
-#define ARGTYPE_UNKNOWN  -1
-#define ARGTYPE_FUNCTION 0
-#define ARGTYPE_OPERATOR 1
-#define ARGTYPE_VARIABLE 2
-#define ARGTYPE_NUMERIC  3
+typedef enum {
+    ARGTYPE_UNKNOWN, // No argument
+    ARGTYPE_FUNCTION,
+    ARGTYPE_OPERATOR,
+    ARGTYPE_VARIABLE,
+    ARGTYPE_NUMERIC,
+    ARGTYPE_STRING
+} ArgumentType;
 
-#define OPTYPE_EQ_EQ     0
-#define OPTYPE_NOT_EQ    1
-#define ARGTYPE_UNKNOWN  -1
-#define ARGTYPE_FUNCTION 0
-#define ARGTYPE_OPERATOR 1
-#define ARGTYPE_VARIABLE 2
-#define ARGTYPE_NUMERIC  3
+// Comparisons come first, and calculations last
+typedef enum {
+    OPTYPE_NONE = -1,
+    OPTYPE_EQ_EQ,
+    OPTYPE_NOT_EQ,
+    OPTYPE_GREATER,
+    OPTYPE_LOWER,
+    OPTYPE_GREATER_EQ,
+    OPTYPE_LOWER_EQ,
+    OPTYPE_EQ,
+    OPTYPE_PLUS,
+    OPTYPE_MINUS,
+    OPTYPE_MULT,
+    OPTYPE_DIVIDE,
+    OPTYPE_MOD,
+    OPTYPE_SHIFTUP,
+    OPTYPE_SHIFTDOWN
+} OperatorType;
 
-#define OPTYPE_EQ_EQ      0
-#define OPTYPE_NOT_EQ     1
-#define OPTYPE_GREATER    2
-#define OPTYPE_LOWER      3
-#define OPTYPE_GREATER_EQ 4
-#define OPTYPE_LOWER_EQ   5
-#define OPTYPE_EQ         6
-#define OPTYPE_PLUS       7
-#define OPTYPE_MINUS      8
-#define OPTYPE_MULT       9
-#define OPTYPE_DIVIDE     10
-#define OPTYPE_MOD        11
-#define OPTYPE_SHIFTUP    12
-#define OPTYPE_SHIFTDOWN  13
-
-#define FUNCTION_IF    0
-#define FUNCTION_ELSE  1
-#define FUNCTION_ENDIF 2
-#define FUNCTION_GOTO  3
-#define FUNCTION_GPI   4
-#define FUNCTION_GPO   5
-#define FUNCTION_WAIT  6
-#define FUNCTION_BOOT  7
-#define FUNCTION_FAN   8
-#define FUNCTION_LED   9
-#define FUNCTION_LCDW  10
-#define FUNCTION_LCDC  11
-#define FUNCTION_LCDR  12
-#define FUNCTION_LCDB  13
-#define FUNCTION_LCDP  14
-#define FUNCTION_VAR   15
-#define FUNCTION_SPIR  16
-#define FUNCTION_SPIW  17
-#define FUNCTION_XPAD  18
-#define FUNCTION_END   19
-
-#define NBFUNCTIONCALLS 20
-
+// Always match with functionCallList
+typedef enum {
+    FUNCTION_IF,
+    FUNCTION_ELSE,
+    FUNCTION_ENDIF,
+    FUNCTION_GOTO,
+    FUNCTION_GPI,
+    FUNCTION_GPO,
+    FUNCTION_WAIT,
+    FUNCTION_BOOT,
+    FUNCTION_FAN,
+    FUNCTION_LED,
+    FUNCTION_LCDW,
+    FUNCTION_LCDC,
+    FUNCTION_LCDR,
+    FUNCTION_LCDB,
+    FUNCTION_LCDP,
+    FUNCTION_VAR,
+    FUNCTION_SPIR,
+    FUNCTION_SPIW,
+    FUNCTION_XPAD,
+    FUNCTION_END,
+    NBFUNCTIONCALLS
+} ScriptFunction;
 
 typedef struct variableEntry {
     struct variableEntry *previous;
@@ -132,11 +128,33 @@ typedef struct _ifStatementList {
     ifStatementEntry *last;
 } _ifStatementList;
 
-bool        stringDeclaration;
+typedef struct {
+    bool         exist;
+    ArgumentType type;
+    int          value; // Function, operator, or value of the variable or number. A text has none.
+    char        *text;  // Allocated for ARGTYPE_STRING only
+} Argument;
+
+typedef struct {
+    unsigned char   *file;
+    unsigned int     fileSize;
+    unsigned int     position; // Start of the next line to run
+    _variableList    variables;
+    _labelList       labels;
+    _ifStatementList ifStatements;
+
+    // Line being run. It's calculated from right to left.
+    Argument         arguments[MAXARGUMENTS];
+    int              accumulator;
+    bool             accumulatorInUse;
+    OperatorType     pendingOperator; // To use with the next value on the left
+} ScriptState;
+
+static bool stringDeclaration;
 
 static bool ifFunction(int param1, unsigned char op, int param2);
-static bool variableFunction(char *name, int initValue, _variableList *variableList, bool readOnly);
-static bool checkEndOfArgument(char *compareBuf, int position);
+static bool variableFunction(const char *name, int initValue, _variableList *variableList, bool readOnly);
+static bool checkEndOfArgument(const char *compareBuf, int position);
 static bool updateVariable(char *name, int value, _variableList *variableList);
 
 
@@ -163,551 +181,517 @@ char       *functionCallList[NBFUNCTIONCALLS] = {
     "END"};
 
 
-void parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *labelList);
-void addNewLabel(struct _labelList *labelList, char *compareBuf, int position);
-bool parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifStatementList *ifStatementList);
-int  decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList);
+void         parseFileForLabels(unsigned char *file, unsigned int fileSize, _labelList *labelList);
+void         addNewLabel(struct _labelList *labelList, char *compareBuf, int position);
+bool         parseFileForIFStatements(unsigned char *file, unsigned int fileSize, _ifStatementList *ifStatementList);
+ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList);
+
+static void  addVariables(_variableList *variables, int paramCount, const int *param) {
+    static const struct {
+        const char *name;
+        int         value;
+    } constants[] = {
+        {       "BNK512",                     BNK512},
+        {       "BNK256",                     BNK256},
+        {        "BNKOS",                      BNKOS},
+        {  "BNKFULLTSOP",                BNKFULLTSOP},
+        {"BNKTSOPSPLIT0",              BNKTSOPSPLIT0},
+        {"BNKTSOPSPLIT1",              BNKTSOPSPLIT1},
+        {        "xpadA",     TRIGGER_XPAD_KEY_A + 1},
+        {        "xpadB",     TRIGGER_XPAD_KEY_B + 1},
+        {        "xpadX",     TRIGGER_XPAD_KEY_X + 1},
+        {        "xpadY",     TRIGGER_XPAD_KEY_Y + 1},
+        {       "xpadBl", TRIGGER_XPAD_KEY_BLACK + 1},
+        {        "xpadW", TRIGGER_XPAD_KEY_WHITE + 1},
+    };
+    char name[20];
+
+    for (int i = 0; i < paramCount; i++) {
+        sprintf(name, "_param%u", i);
+        variableFunction(name, param[i], variables, false);
+    }
+    for (int i = 0; i < sizeof(constants) / sizeof(constants[0]); i++) {
+        variableFunction(constants[i].name, constants[i].value, variables, true);
+    }
+}
+
+static void clearArguments(Argument *arguments) {
+    for (int i = 0; i < MAXARGUMENTS; i++) {
+        if (arguments[i].type == ARGTYPE_STRING) {
+            free(arguments[i].text);
+        }
+    }
+    memset(arguments, 0, MAXARGUMENTS * sizeof(Argument));
+}
+
+static void freeScriptState(ScriptState *state) {
+    clearArguments(state->arguments);
+
+    while (state->variables.first != NULL) {
+        variableEntry *entry   = state->variables.first;
+        state->variables.first = entry->next;
+        free(entry->name);
+        free(entry);
+    }
+    while (state->labels.first != NULL) {
+        labelEntry *entry   = state->labels.first;
+        state->labels.first = entry->next;
+        free(entry->name);
+        free(entry);
+    }
+    while (state->ifStatements.first != NULL) {
+        ifStatementEntry *entry   = state->ifStatements.first;
+        state->ifStatements.first = entry->next;
+        free(entry);
+    }
+}
+
+static bool isValue(const Argument *argument) {
+    return argument->type == ARGTYPE_VARIABLE || argument->type == ARGTYPE_NUMERIC;
+}
+
+// Anything that isn't known is a text too, such as a variable that doesn't exist
+static bool isTextAllowed(const Argument *arguments, int index) {
+    if (arguments[0].type != ARGTYPE_FUNCTION) {
+        return false;
+    }
+    switch (arguments[0].value) {
+    case FUNCTION_GOTO:
+    case FUNCTION_LED:
+    case FUNCTION_VAR:
+        return index == 1;
+    case FUNCTION_LCDW:
+        return index == 2;
+    default:
+        return false;
+    }
+}
+
+// Only for the script checker
+static void checkText(const Argument *arguments, int index, const char *text) {
+    const int  length  = strlen(text);
+    const bool allowed = isTextAllowed(arguments, index);
+
+    if (text[0] != '\"') {
+        // Labels, LED patterns and new variables aren't quoted. The text of LCDW should be.
+        if (!allowed || arguments[0].value == FUNCTION_LCDW) {
+            scriptError("Unknown %s \"%s\"", index == 0 ? "function or variable" : "variable or operator", text);
+        }
+    } else if (length < 2 || text[length - 1] != '\"') {
+        scriptError("Missing \" at the end of the text");
+    } else if (index == 0) {
+        scriptError("Line doesn't start with a function or a variable");
+    } else if (!allowed) {
+        scriptError("Expected a value instead of %s", text);
+    }
+}
+
+// Only for the script checker. variable = value, variable = value + value, or variable = function
+static void checkAssignment(const Argument *arguments) {
+    if (arguments[0].type == ARGTYPE_NUMERIC || arguments[0].type == ARGTYPE_OPERATOR) {
+        scriptError("Line doesn't start with a function or a variable");
+        return;
+    }
+    if (arguments[0].type != ARGTYPE_VARIABLE) {
+        return;
+    }
+
+    if (arguments[1].type != ARGTYPE_OPERATOR || arguments[1].value != OPTYPE_EQ) {
+        scriptError("Expected = after the variable");
+    } else if (!arguments[2].exist || arguments[2].type == ARGTYPE_OPERATOR) {
+        scriptError("Expected a value after =");
+    } else if (arguments[2].type != ARGTYPE_FUNCTION && arguments[3].exist) {
+        if (arguments[3].type != ARGTYPE_OPERATOR || arguments[3].value < OPTYPE_PLUS || !arguments[4].exist || arguments[4].type == ARGTYPE_OPERATOR) {
+            scriptError("Improper calculation");
+        } else if ((arguments[3].value == OPTYPE_DIVIDE || arguments[3].value == OPTYPE_MOD) && arguments[4].type == ARGTYPE_NUMERIC && arguments[4].value == 0) {
+            scriptError("Division by zero");
+        }
+    }
+}
+
+// Argument 0 is either a function or a variable.
+// Returns false to stop the script, if there is a text or an unknown name where a value is needed.
+static bool parseArguments(ScriptState *state, const char *line) {
+    Argument *arguments = state->arguments;
+    int       start[MAXARGUMENTS], length[MAXARGUMENTS];
+    int       count = 0, position = 0;
+
+    while (count < MAXARGUMENTS && line[position] != '\0') {
+        start[count] = position++;
+        while (checkEndOfArgument(line, position)) {
+            position++;
+        }
+        length[count] = position - start[count];
+        count++;
+        while (line[position] == '(' || line[position] == ',' || line[position] == ')') {
+            position++;
+        }
+    }
+    if (CHECK_ONLY && line[position] != '\0') {
+        scriptError("Too many values, the end of the line is ignored");
+    }
+
+    for (int i = 0; i < count; i++) {
+        char text[MAXINSTRUCTIONLENGTH]; // An argument can be as long as the line
+        strncpy(text, &line[start[i]], length[i]);
+        text[length[i]]    = '\0';
+        arguments[i].exist = true;
+        arguments[i].type  = decodeArgument(text, &arguments[i].value, &arguments[i].text, &state->variables);
+        if (arguments[i].type == ARGTYPE_STRING) {
+            if (CHECK_ONLY) {
+                checkText(arguments, i, text);
+            } else if (!isTextAllowed(arguments, i)) {
+                return false;
+            }
+        }
+    }
+    if (CHECK_ONLY) {
+        checkAssignment(arguments);
+    }
+    return true;
+}
+
+// position is the one after the line of the function: FUNCTION_IF, FUNCTION_ELSE or FUNCTION_ENDIF.
+// If there is none, it's the last one of the list.
+static ifStatementEntry *findIfStatement(const _ifStatementList *list, ScriptFunction function, int position) {
+    for (ifStatementEntry *entry = list->first; entry != NULL; entry = entry->next) {
+        if ((function == FUNCTION_IF && entry->ifPosition == position) ||
+            (function == FUNCTION_ELSE && entry->elsePosition == position) ||
+            (function == FUNCTION_ENDIF && entry->endifPosition == position)) {
+            return entry;
+        }
+    }
+    return list->last;
+}
+
+// The functions below return false to stop the script
+
+static bool runIf(ScriptState *state, int index) {
+    const Argument *arguments = &state->arguments[index];
+
+    if (index > 1 || !arguments[1].exist || !arguments[2].exist || !arguments[3].exist) {
+        scriptError("Improper IF, expected IF(value == value)");
+        return CHECK_ONLY;
+    }
+    if (CHECK_ONLY && (arguments[2].type != ARGTYPE_OPERATOR || arguments[2].value > OPTYPE_LOWER_EQ)) {
+        scriptError("Improper comparison in IF");
+    }
+
+    ifStatementEntry *entry = findIfStatement(&state->ifStatements, FUNCTION_IF, state->position);
+    if (entry == NULL) {
+        return false;
+    }
+    entry->validAssertion = ifFunction(arguments[1].value, arguments[2].value, arguments[3].value);
+    if (!CHECK_ONLY && !entry->validAssertion) {
+        // Without an ENDIF, -1 is after the end of the file
+        state->position = entry->elsePosition != -1 ? entry->elsePosition : entry->endifPosition;
+    }
+    return true;
+}
+
+// The IF was true, its ELSE is skipped
+static bool runElse(ScriptState *state) {
+    const ifStatementEntry *entry = findIfStatement(&state->ifStatements, FUNCTION_ELSE, state->position);
+
+    if (entry == NULL) {
+        return false;
+    }
+    if (entry->validAssertion) {
+        state->position = entry->endifPosition;
+    }
+    return true;
+}
+
+static bool runEndif(ScriptState *state) {
+    ifStatementEntry *entry = findIfStatement(&state->ifStatements, FUNCTION_ENDIF, state->position);
+
+    if (entry == NULL) {
+        return false;
+    }
+    entry->validAssertion = false;
+    return true;
+}
+
+static void runGoto(ScriptState *state, int index) {
+    const char *name = state->arguments[1].text;
+
+    if (index != 0 || name == NULL) {
+        scriptError("Improper GOTO, expected GOTO label");
+        return;
+    }
+    for (const labelEntry *label = state->labels.first; label != NULL; label = label->next) {
+        if (!strcmp(name, label->name)) {
+            if (!CHECK_ONLY) {
+                state->position = label->stringPos;
+            }
+            return;
+        }
+    }
+    scriptError("Label \"%s\" not found", name);
+}
+
+static bool runVar(ScriptState *state, int index) {
+    const Argument *arguments = state->arguments;
+
+    if (index != 0 || arguments[1].text == NULL) {
+        scriptError("Improper VAR, expected VAR name or VAR name = value");
+        return CHECK_ONLY;
+    }
+    variableFunction(arguments[1].text, arguments[3].exist ? arguments[3].value : 0, &state->variables, false);
+    if (CHECK_ONLY && arguments[2].exist &&
+        (arguments[2].type != ARGTYPE_OPERATOR || arguments[2].value != OPTYPE_EQ || !arguments[3].exist || arguments[3].type == ARGTYPE_OPERATOR || arguments[4].exist)) {
+        scriptError("Improper VAR, expected VAR name or VAR name = value");
+    }
+    return true;
+}
+
+static void setAccumulator(ScriptState *state, int value) {
+    state->accumulator      = value;
+    state->accumulatorInUse = true;
+}
+
+static void runXpad(ScriptState *state) {
+    const Argument *button = &state->arguments[3];
+    int             result = 0;
+
+    if (state->arguments[0].type != ARGTYPE_VARIABLE || !state->arguments[1].exist) {
+        scriptError("Improper XPAD, expected variable = XPAD() or variable = XPAD(button)");
+        return;
+    }
+
+    if (!button->exist) { // Any button
+        for (int i = TRIGGER_XPAD_KEY_A + 1; i <= TRIGGER_XPAD_KEY_WHITE + 1 && result == 0; i++) {
+            result = XPADRead(i);
+        }
+    } else if (button->type != ARGTYPE_VARIABLE) {
+        scriptError("Improper XPAD, expected a button such as xpadA");
+    } else if (button->value >= TRIGGER_XPAD_KEY_A + 1 && button->value <= TRIGGER_XPAD_KEY_WHITE + 1) {
+        result = XPADRead(button->value);
+    }
+    setAccumulator(state, result);
+}
+
+static bool runFunction(ScriptState *state, int index) {
+    const Argument *arguments = state->arguments;
+
+    switch (arguments[index].value) {
+    case FUNCTION_IF:
+        return runIf(state, index);
+    case FUNCTION_ELSE:
+        return CHECK_ONLY || runElse(state); // Already checked by parseFileForIFStatements
+    case FUNCTION_ENDIF:
+        return CHECK_ONLY || runEndif(state);
+    case FUNCTION_GOTO:
+        runGoto(state, index);
+        break;
+    case FUNCTION_VAR:
+        return runVar(state, index);
+    case FUNCTION_END:
+        return CHECK_ONLY;
+    case FUNCTION_GPI:
+        if (arguments[0].type == ARGTYPE_VARIABLE && arguments[3].exist) {
+            setAccumulator(state, gpiFunction(arguments[3].value));
+        } else {
+            scriptError("Improper GPI, expected variable = GPI(port)");
+        }
+        break;
+    case FUNCTION_GPO:
+        if (arguments[1].exist && arguments[2].exist) {
+            gpoFunction(arguments[1].value, arguments[2].value);
+        } else {
+            scriptError("Improper GPO, expected GPO(port, value)");
+        }
+        break;
+    case FUNCTION_WAIT:
+        if (isValue(&arguments[1])) {
+            waitFunction(arguments[1].value);
+        } else {
+            scriptError("Improper WAIT, expected WAIT(milliseconds)");
+        }
+        break;
+    case FUNCTION_BOOT:
+        if (isValue(&arguments[1])) {
+            bootFunction((FlashBank)arguments[1].value);
+        } else {
+            scriptError("Improper BOOT, expected BOOT(bank)");
+        }
+        break;
+    case FUNCTION_FAN:
+        if (isValue(&arguments[1])) {
+            fanFunction(arguments[1].value);
+        } else {
+            scriptError("Improper FAN, expected FAN(speed)");
+        }
+        break;
+    case FUNCTION_LED:
+        if (arguments[1].text != NULL) {
+            ledFunction(arguments[1].text);
+        } else {
+            scriptError("Improper LED, expected LED(\"pattern\")");
+        }
+        break;
+    case FUNCTION_LCDW:
+        if (arguments[1].exist && arguments[2].type == ARGTYPE_STRING) {
+            lcdPrintFunction(arguments[1].value, arguments[2].text, isValue(&arguments[3]) ? arguments[3].value : xLCD.LineSize);
+        } else {
+            scriptError("Improper LCDW, expected LCDW(line, \"text\") or LCDW(line, \"text\", length)");
+        }
+        break;
+    case FUNCTION_LCDC:
+        if (isValue(&arguments[1])) {
+            lcdClearLineFunction(arguments[1].value);
+        } else {
+            scriptError("Improper LCDC, expected LCDC(line)");
+        }
+        break;
+    case FUNCTION_LCDR:
+        lcdResetFunction();
+        break;
+    case FUNCTION_LCDB:
+        if (isValue(&arguments[1])) {
+            lcdBacklightFunction(arguments[1].value);
+        } else {
+            scriptError("Improper LCDB, expected LCDB(value)");
+        }
+        break;
+    case FUNCTION_LCDP:
+        if (isValue(&arguments[1])) {
+            lcdPowerFunction(arguments[1].value);
+        } else {
+            scriptError("Improper LCDP, expected LCDP(value)");
+        }
+        break;
+    case FUNCTION_SPIR:
+        if (arguments[0].type == ARGTYPE_VARIABLE && arguments[1].exist) {
+            setAccumulator(state, SPIRead());
+        } else {
+            scriptError("Improper SPIR, expected variable = SPIR()");
+        }
+        break;
+    case FUNCTION_SPIW:
+        if (isValue(&arguments[1])) {
+            SPIWrite(arguments[1].value);
+        } else {
+            scriptError("Improper SPIW, expected SPIW(value)");
+        }
+        break;
+    case FUNCTION_XPAD:
+        runXpad(state);
+        break;
+    default:
+        return false;
+    }
+    return true;
+}
+
+// The accumulator has what is on the right of value
+static bool calculate(ScriptState *state, int value) {
+    if (!state->accumulatorInUse) {
+        setAccumulator(state, value);
+        return true;
+    }
+
+    switch (state->pendingOperator) {
+    case OPTYPE_PLUS:
+        state->accumulator += value;
+        break;
+    case OPTYPE_MINUS:
+        state->accumulator = value - state->accumulator;
+        break;
+    case OPTYPE_MULT:
+        state->accumulator *= value;
+        break;
+    case OPTYPE_DIVIDE:
+    case OPTYPE_MOD:
+        if (state->accumulator == 0) { // The CPU exception would hang the console
+            return CHECK_ONLY;
+        }
+        state->accumulator = state->pendingOperator == OPTYPE_DIVIDE ? value / state->accumulator : value % state->accumulator;
+        break;
+    case OPTYPE_SHIFTUP:
+        state->accumulator = value << state->accumulator;
+        break;
+    case OPTYPE_SHIFTDOWN:
+        state->accumulator = value >> state->accumulator;
+        break;
+    default: // No calculation between both values
+        break;
+    }
+    return true;
+}
+
+static bool runArguments(ScriptState *state) {
+    const Argument *arguments = state->arguments;
+
+    state->accumulatorInUse   = false;
+    state->pendingOperator    = OPTYPE_NONE;
+
+    for (int i = MAXARGUMENTS - 1; i >= 0; i--) {
+        bool keepRunning = true;
+
+        if (arguments[i].type == ARGTYPE_FUNCTION) {
+            keepRunning = runFunction(state, i);
+        } else if (arguments[i].type == ARGTYPE_OPERATOR) {
+            state->pendingOperator = arguments[i].value;
+        } else if (i == 0 && arguments[i].type == ARGTYPE_VARIABLE) {
+            if (state->accumulatorInUse && arguments[1].type == ARGTYPE_OPERATOR && arguments[1].value == OPTYPE_EQ) {
+                keepRunning = updateVariable(arguments[0].text, state->accumulator, &state->variables);
+            }
+        } else if (isValue(&arguments[i])) {
+            keepRunning = calculate(state, arguments[i].value);
+        }
+
+        if (!keepRunning) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool runLine(ScriptState *state) {
+    char                 line[MAXINSTRUCTIONLENGTH];
+    const unsigned char *text   = &state->file[state->position];
+    int                  length = 0;
+
+    while (state->position + length < state->fileSize && text[length] != '\n' && length < MAXINSTRUCTIONLENGTH) {
+        length++;
+    }
+    checkedLine(state->position);
+    state->position += length + 1; // IF, ELSE and GOTO change it to run another line
+
+    if (text[0] == '$') { // Label
+        return true;
+    }
+    if (length >= MAXINSTRUCTIONLENGTH) {
+        scriptError("Line is too long, the limit is %d characters without the spaces", MAXINSTRUCTIONLENGTH - 1);
+        return CHECK_ONLY;
+    }
+    if (emergencyEscape()) {
+        return false;
+    }
+
+    strncpy(line, (const char *)text, length);
+    line[length] = '\0';
+    clearArguments(state->arguments);
+    return parseArguments(state, line) && runArguments(state);
+}
 
 void runScript(unsigned char *file, unsigned int fileSize, int paramCount, int *param) {
-    int               i, j;
-    int               arithAccumulator = 0;
-    bool              accumulatorInUse;
-    int               arithOpInLine;
-    _labelList        labelList;
-    labelEntry       *labelEntry = NULL;
+    ScriptState state;
 
-    _variableList     variableList;
-    variableEntry    *currentEntry = NULL;
+    memset(&state, 0, sizeof(state));
+    state.file        = file;
+    state.fileSize    = fileSize;
+    stringDeclaration = false;
 
-    _ifStatementList  ifStatementList;
-    ifStatementEntry *ifEntry        = NULL;
-
-
-    int               stringStartPtr = 0, stringStopPtr = 0, tempPtr, tempCounter;
-    int               argStartPtr[5], argEndPtr[5];
-    struct {
-        bool          exist;
-        unsigned char type;
-        int           value;
-        char         *text;
-    } argumentList[5];
-#define MAXINSTRUCTIONLENGTH 100
-    char compareBuf[MAXINSTRUCTIONLENGTH]; // 100 character long seems acceptable
-    char tempBuf[MAXINSTRUCTIONLENGTH];    // An argument can be as long as the line
-
-    for (i = 0; i < 5; i++) {
-        argumentList[i].exist = false;
-        argumentList[i].text  = NULL;
-        argumentList[i].type  = ARGTYPE_UNKNOWN;
-        argumentList[i].value = 0;
-    }
-    stringDeclaration  = false;
-
-    variableList.count = 0;
-    variableList.first = NULL;
-    variableList.last  = NULL;
-    // Add parameters passed in runScript function call as variables.
-    for (i = 0; i < paramCount; i++) {
-        sprintf(tempBuf, "_param%u", i);
-        variableFunction(tempBuf, param[i], &variableList, false);
-    }
-    variableFunction("BNK512", BNK512, &variableList, true);
-    variableFunction("BNK256", BNK256, &variableList, true);
-    variableFunction("BNKOS", BNKOS, &variableList, true);
-    variableFunction("BNKFULLTSOP", BNKFULLTSOP, &variableList, true);
-    variableFunction("BNKTSOPSPLIT0", BNKTSOPSPLIT0, &variableList, true);
-    variableFunction("BNKTSOPSPLIT1", BNKTSOPSPLIT1, &variableList, true);
-
-    variableFunction("xpadA", TRIGGER_XPAD_KEY_A + 1, &variableList, true);
-    variableFunction("xpadB", TRIGGER_XPAD_KEY_B + 1, &variableList, true);
-    variableFunction("xpadX", TRIGGER_XPAD_KEY_X + 1, &variableList, true);
-    variableFunction("xpadY", TRIGGER_XPAD_KEY_Y + 1, &variableList, true);
-    variableFunction("xpadBl", TRIGGER_XPAD_KEY_BLACK + 1, &variableList, true);
-    variableFunction("xpadW", TRIGGER_XPAD_KEY_WHITE + 1, &variableList, true);
-
-
-    labelList.count       = 0;
-    labelList.first       = NULL;
-    labelList.last        = NULL;
-    ifStatementList.count = 0;
-    ifStatementList.first = NULL;
-    ifStatementList.last  = NULL;
-
-    // Parse for labels first
-    // Put all found in labelList
-    parseFileForLabels(file, fileSize, &labelList);
-
-    if (!parseFileForIFStatements(file, fileSize, &ifStatementList)) {
-        goto endExecution;
+    addVariables(&state.variables, paramCount, param);
+    parseFileForLabels(file, fileSize, &state.labels);
+    if (parseFileForIFStatements(file, fileSize, &state.ifStatements)) {
+        while (state.position < fileSize && cromwellLoop() && runLine(&state))
+            ;
     }
 
-    while (stringStopPtr < fileSize && cromwellLoop()) { // We stay in file
-        tempCounter = 0;
-        while (stringStopPtr < fileSize && file[stringStopPtr] != '\n' && tempCounter < 100) { // While we don't hit a new line and still in file
-            stringStopPtr++;                                                                   // Move on to next character in file.
-            tempCounter += 1;                                                                  // Just a small precaution in case file is not well formatted.
-        }
-
-        checkedLine(stringStartPtr);
-        if (file[stringStartPtr] == '$') {    // This is a label line
-            stringStartPtr = ++stringStopPtr; // Prepare to move on to next line.
-            continue;
-        }
-        // Calculate actual length of line.
-        tempCounter = stringStopPtr - stringStartPtr;
-        if (tempCounter >= MAXINSTRUCTIONLENGTH) {
-            scriptError("Line is too long, the limit is %d characters without the spaces", MAXINSTRUCTIONLENGTH - 1);
-            if (CHECK_ONLY) {
-                stringStartPtr = ++stringStopPtr;
-                continue;
-            }
-            goto endExecution;
-        }
-        // Copy line in compareBuf.
-        strncpy(compareBuf, (char *)&file[stringStartPtr], tempCounter);
-        // Manually append terminating character at the end of the string
-        compareBuf[tempCounter] = '\0';
-
-        stringStartPtr          = ++stringStopPtr; // Prepare to move on to next line.
-
-
-        // Cleanup from last line
-        for (i = 0; i < 5; i++) {
-            argumentList[i].exist = false;
-            if (argumentList[i].type == ARGTYPE_STRING) { // ARGTYPE_STRING indicates there has been a malloc
-                free(argumentList[i].text);
-                argumentList[i].text = NULL;
-            }
-            argumentList[i].type = ARGTYPE_UNKNOWN;
-        }
-        tempPtr = 0;
-
-        // Emergency escape. Right after the last possible malloc have been freed.
-        if (emergencyEscape()) { // white button
-            goto endExecution;
-        }
-
-        // Parse arguments of current line. Up to a max of 5.
-        for (i = 0; i < 5; i++) {
-            if (compareBuf[tempPtr] != '\0' && tempPtr < 100) {
-                argStartPtr[i] = tempPtr;
-                tempPtr += 1;
-                while (checkEndOfArgument(compareBuf, tempPtr)) { // argument parse
-                    tempPtr += 1;
-                }
-                // Once out, were right after the argument.
-                argEndPtr[i]          = tempPtr - 1;
-                argumentList[i].exist = true;
-                // Move to start of next argument. Skip '(' too.
-                while ((compareBuf[tempPtr] == '(' || compareBuf[tempPtr] == ',' || compareBuf[tempPtr] == ')') && compareBuf[tempPtr] != '\0') {
-                    tempPtr += 1;
-                }
-            } else {
-                break;
-            }
-        }
-        if (CHECK_ONLY && i == 5 && compareBuf[tempPtr] != '\0') {
-            scriptError("Too many values, the end of the line is ignored");
-        }
-
-        // We parsed all 5 possible arguments of a line.
-        // Argument 0 contains either a functionCall, a variable declaration or variable itself.
-        // We'll start by checking if it's a functionCall.
-        for (i = 0; i < 5; i++) {
-            if (argumentList[i].exist) {
-                strncpy(tempBuf, &compareBuf[argStartPtr[i]], argEndPtr[i] + 1 - argStartPtr[i]);
-                tempBuf[argEndPtr[i] + 1 - argStartPtr[i]] = '\0';
-                argumentList[i].text                       = NULL;
-                argumentList[i].type                       = decodeArgument(tempBuf, &argumentList[i].value, &argumentList[i].text, &variableList);
-                if (CHECK_ONLY && argumentList[i].type == ARGTYPE_STRING) {
-                    const int  length    = strlen(tempBuf);
-                    // Labels, LED patterns and new variables aren't quoted
-                    const bool takesName = i == 1 && argumentList[0].type == ARGTYPE_FUNCTION &&
-                                           (argumentList[0].value == FUNCTION_GOTO || argumentList[0].value == FUNCTION_LED || argumentList[0].value == FUNCTION_VAR);
-                    if (tempBuf[0] == '\"') {
-                        if (length < 2 || tempBuf[length - 1] != '\"') {
-                            scriptError("Missing \" at the end of the text");
-                        }
-                    } else if (takesName == false) {
-                        scriptError("Unknown %s \"%s\"", i == 0 ? "function or variable" : "variable or operator", tempBuf);
-                    }
-                }
-            } else
-                break;
-        }
-
-        if (CHECK_ONLY && argumentList[0].exist) {
-            if (argumentList[0].type == ARGTYPE_NUMERIC || argumentList[0].type == ARGTYPE_OPERATOR) {
-                scriptError("Line doesn't start with a function or a variable");
-            } else if (argumentList[0].type == ARGTYPE_VARIABLE) {
-                // variable = value, variable = value + value, or variable = function
-                if (!argumentList[1].exist || argumentList[1].type != ARGTYPE_OPERATOR || argumentList[1].value != OPTYPE_EQ) {
-                    scriptError("Expected = after the variable");
-                } else if (!argumentList[2].exist || argumentList[2].type == ARGTYPE_OPERATOR) {
-                    scriptError("Expected a value after =");
-                } else if (argumentList[2].type != ARGTYPE_FUNCTION && argumentList[3].exist) {
-                    if (argumentList[3].type != ARGTYPE_OPERATOR || argumentList[3].value < OPTYPE_PLUS || !argumentList[4].exist || argumentList[4].type == ARGTYPE_OPERATOR) {
-                        scriptError("Improper calculation");
-                    } else if ((argumentList[3].value == OPTYPE_DIVIDE || argumentList[3].value == OPTYPE_MOD) && argumentList[4].type == ARGTYPE_NUMERIC && argumentList[4].value == 0) {
-                        scriptError("Division by zero");
-                    }
-                }
-            }
-        }
-
-        // Reset for new line execution
-        arithOpInLine    = -1;
-        accumulatorInUse = false;
-
-        for (i = 4; i >= 0; i--) {
-            if (argumentList[i].exist) {
-                if (argumentList[i].type == ARGTYPE_FUNCTION) { // positive match with a functionCall
-                    switch (argumentList[i].value) {
-                    case FUNCTION_IF:
-                        if (i > 1 || !argumentList[i + 1].exist || !argumentList[i + 2].exist || !argumentList[i + 3].exist) {
-                            scriptError("Improper IF, expected IF(value == value)");
-                            if (CHECK_ONLY) {
-                                break;
-                            }
-                            goto endExecution;
-                        }
-                        if (CHECK_ONLY && (argumentList[i + 2].type != ARGTYPE_OPERATOR || argumentList[i + 2].value > OPTYPE_LOWER_EQ)) {
-                            scriptError("Improper comparison in IF");
-                        }
-                        ifEntry = ifStatementList.first;
-                        for (j = 0; j < ifStatementList.count; j++) {
-                            if (ifEntry->ifPosition == stringStartPtr) {
-                                break;
-                            } else {
-                                if (ifEntry->next != NULL)
-                                    ifEntry = ifEntry->next;
-                            }
-                        }
-                        if (ifEntry == NULL) {
-                            goto endExecution;
-                        }
-                        ifEntry->validAssertion = ifFunction(argumentList[i + 1].value, argumentList[i + 2].value, argumentList[i + 3].value); // Will be 1 if IF condition is valid.
-                        if (!CHECK_ONLY && !ifEntry->validAssertion) {                                                                         // Condition in IF statement was not met
-                            if (ifEntry->elsePosition != -1) {                                                                                 // There is a ELSE associated with this IF
-                                stringStartPtr = ifEntry->elsePosition;                                                                        // Go there
-                            } else {                                                                                                           // If there's not ELSE associated with IF
-                                // Go to ENDIF
-                                stringStartPtr = ifEntry->endifPosition;
-                            }
-
-                            stringStopPtr = stringStartPtr;
-                        }
-
-
-                        break;
-                    case FUNCTION_ELSE:
-                        if (CHECK_ONLY) {
-                            break; // Already done by parseFileForIFStatements
-                        }
-                        ifEntry = ifStatementList.first;
-                        for (j = 0; j < ifStatementList.count; j++) {
-                            if (ifEntry->elsePosition == stringStartPtr) {
-                                break;
-                            } else {
-                                if (ifEntry->next != NULL)
-                                    ifEntry = ifEntry->next;
-                            }
-                        }
-                        if (ifEntry == NULL) {
-                            goto endExecution;
-                        }
-                        if (ifEntry->validAssertion) {
-                            stringStartPtr = ifEntry->endifPosition; // Go to ENDIF
-                            stringStopPtr  = stringStartPtr;
-                        }
-                        break;
-                    case FUNCTION_ENDIF:
-                        if (CHECK_ONLY) {
-                            break; // Already done by parseFileForIFStatements
-                        }
-                        ifEntry = ifStatementList.first;
-                        if (ifEntry == NULL) {
-                            goto endExecution;
-                        }
-                        for (j = 0; j < ifStatementList.count; j++) {
-                            if (ifEntry->endifPosition == stringStartPtr) {
-                                break;
-                            } else {
-                                if (ifEntry->next != NULL)
-                                    ifEntry = ifEntry->next;
-                            }
-                        }
-                        ifEntry->validAssertion = false;
-                        break;
-                    case FUNCTION_GOTO:
-                        if (i == 0 && argumentList[1].exist && argumentList[1].text != NULL) {
-                            labelEntry = labelList.first;
-                            for (j = 0; j < labelList.count; j++) {
-                                if (!strcmp(argumentList[1].text, labelEntry->name)) {
-                                    if (!CHECK_ONLY) {
-                                        stringStartPtr = labelEntry->stringPos;
-                                        stringStopPtr  = stringStartPtr;
-                                    }
-                                    break;
-                                } else {
-                                    if (labelEntry->next != NULL) {
-                                        labelEntry = labelEntry->next;
-                                    }
-                                }
-                            }
-                            if (j == labelList.count) {
-                                scriptError("Label \"%s\" not found", argumentList[1].text);
-                            }
-                        } else {
-                            scriptError("Improper GOTO, expected GOTO label");
-                        }
-                        break;
-                    case FUNCTION_GPI:
-                        if (argumentList[0].type == ARGTYPE_VARIABLE && argumentList[3].exist) {
-                            arithAccumulator = gpiFunction((unsigned char)argumentList[3].value);
-                            accumulatorInUse = true;
-                        } else {
-                            scriptError("Improper GPI, expected variable = GPI(port)");
-                        }
-                        break;
-                    case FUNCTION_GPO:
-                        if (argumentList[1].exist && argumentList[2].exist) {
-                            gpoFunction((unsigned char)argumentList[1].value, (unsigned char)argumentList[2].value);
-                        } else {
-                            scriptError("Improper GPO, expected GPO(port, value)");
-                        }
-                        break;
-                    case FUNCTION_WAIT:
-                        if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
-                            waitFunction(argumentList[1].value);
-                        } else {
-                            scriptError("Improper WAIT, expected WAIT(milliseconds)");
-                        }
-                        break;
-                    case FUNCTION_BOOT:
-                        if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
-                            bootFunction((FlashBank)argumentList[1].value);
-                        } else {
-                            scriptError("Improper BOOT, expected BOOT(bank)");
-                        }
-                        break;
-                    case FUNCTION_FAN:
-                        if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
-                            fanFunction((unsigned char)argumentList[1].value);
-                        } else {
-                            scriptError("Improper FAN, expected FAN(speed)");
-                        }
-                        break;
-                    case FUNCTION_LED:
-                        if (argumentList[1].exist && argumentList[1].text != NULL) {
-                            ledFunction(argumentList[1].text);
-                        } else {
-                            scriptError("Improper LED, expected LED(\"pattern\")");
-                        }
-                        break;
-                    case FUNCTION_LCDW:
-                        if (argumentList[1].exist && argumentList[2].exist && argumentList[2].text != NULL && argumentList[2].type == ARGTYPE_STRING) {
-                            if (argumentList[3].exist && (argumentList[3].type == ARGTYPE_VARIABLE || argumentList[3].type == ARGTYPE_NUMERIC))
-                                lcdPrintFunction((unsigned char)argumentList[1].value, argumentList[2].text, argumentList[3].value);
-                            else
-                                lcdPrintFunction((unsigned char)argumentList[1].value, argumentList[2].text, xLCD.LineSize);
-                        } else {
-                            scriptError("Improper LCDW, expected LCDW(line, \"text\") or LCDW(line, \"text\", length)");
-                        }
-                        break;
-                    case FUNCTION_LCDC:
-                        if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
-                            lcdClearLineFunction((unsigned char)argumentList[1].value);
-                        } else {
-                            scriptError("Improper LCDC, expected LCDC(line)");
-                        }
-                        break;
-                    case FUNCTION_LCDR:
-                        lcdResetFunction();
-                        break;
-                    case FUNCTION_LCDB:
-                        if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
-                            lcdBacklightFunction((unsigned char)argumentList[1].value);
-                        } else {
-                            scriptError("Improper LCDB, expected LCDB(value)");
-                        }
-                        break;
-                    case FUNCTION_LCDP:
-                        if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
-                            lcdPowerFunction((unsigned char)argumentList[1].value);
-                        } else {
-                            scriptError("Improper LCDP, expected LCDP(value)");
-                        }
-                        break;
-                    case FUNCTION_VAR:
-                        if (i == 0 && argumentList[1].exist && argumentList[1].text != NULL) {
-                            if (argumentList[3].exist) {
-                                variableFunction(argumentList[1].text, argumentList[3].value, &variableList, false);
-                            } else {
-                                variableFunction(argumentList[1].text, 0, &variableList, false);
-                            }
-                        } else {
-                            scriptError("Improper VAR, expected VAR name or VAR name = value");
-                            if (CHECK_ONLY) {
-                                break;
-                            }
-                            goto endExecution;
-                        }
-                        if (CHECK_ONLY && argumentList[2].exist &&
-                            (argumentList[2].type != ARGTYPE_OPERATOR || argumentList[2].value != OPTYPE_EQ || !argumentList[3].exist || argumentList[3].type == ARGTYPE_OPERATOR || argumentList[4].exist)) {
-                            scriptError("Improper VAR, expected VAR name or VAR name = value");
-                        }
-                        break;
-                    case FUNCTION_SPIR:
-                        if (argumentList[0].type == ARGTYPE_VARIABLE && argumentList[1].exist) {
-                            arithAccumulator = SPIRead();
-                            accumulatorInUse = true;
-                        } else {
-                            scriptError("Improper SPIR, expected variable = SPIR()");
-                        }
-                        break;
-                    case FUNCTION_SPIW:
-                        if (argumentList[1].exist && (argumentList[1].type == ARGTYPE_VARIABLE || argumentList[1].type == ARGTYPE_NUMERIC)) {
-                            SPIWrite((unsigned char)argumentList[1].value);
-                        } else {
-                            scriptError("Improper SPIW, expected SPIW(value)");
-                        }
-                        break;
-                    case FUNCTION_XPAD:
-                        if (argumentList[0].type == ARGTYPE_VARIABLE && argumentList[1].exist) {
-                            accumulatorInUse = true;
-
-                            if (argumentList[3].exist == false) {
-                                unsigned char cycleButtons;
-                                for (cycleButtons = TRIGGER_XPAD_KEY_A + 1; cycleButtons <= TRIGGER_XPAD_KEY_WHITE + 1; cycleButtons++) {
-                                    arithAccumulator = XPADRead(cycleButtons);
-                                    if (arithAccumulator != 0) {
-                                        break;
-                                    }
-                                }
-                            } else if (argumentList[3].type == ARGTYPE_VARIABLE && argumentList[3].value >= TRIGGER_XPAD_KEY_A + 1 && argumentList[3].value <= TRIGGER_XPAD_KEY_WHITE + 1) {
-                                arithAccumulator = XPADRead(argumentList[3].value);
-                            } else {
-                                arithAccumulator = 0;
-                                if (argumentList[3].type != ARGTYPE_VARIABLE) {
-                                    scriptError("Improper XPAD, expected a button such as xpadA");
-                                }
-                            }
-                        } else {
-                            scriptError("Improper XPAD, expected variable = XPAD() or variable = XPAD(button)");
-                        }
-                        break;
-                    case FUNCTION_END:
-                        if (CHECK_ONLY) {
-                            break;
-                        }
-                        goto endExecution;
-                        break;
-                    default:
-                        goto endExecution;
-                        break;
-                    }
-
-                } else { // Is not a function call
-                    if (i == 0 && argumentList[i].type == ARGTYPE_VARIABLE) {
-                        // Assignation to variable
-                        if (accumulatorInUse && argumentList[1].type == ARGTYPE_OPERATOR && argumentList[1].value == OPTYPE_EQ) { // There's something to put in it.
-                            argumentList[0].value = arithAccumulator;
-                            // Update variable content here.
-                            if (!updateVariable(argumentList[0].text, argumentList[0].value, &variableList)) {
-                                goto endExecution;
-                            }
-                        }
-                    } else if (argumentList[i].type == ARGTYPE_VARIABLE || argumentList[i].type == ARGTYPE_NUMERIC) { // From right to left, the accumulator has what is on the right
-                        if (accumulatorInUse) {
-                            switch (arithOpInLine) {
-                            case OPTYPE_PLUS:
-                                arithAccumulator += argumentList[i].value;
-                                break;
-                            case OPTYPE_MINUS:
-                                arithAccumulator = argumentList[i].value - arithAccumulator;
-                                break;
-                            case OPTYPE_MULT:
-                                arithAccumulator *= argumentList[i].value;
-                                break;
-                            case OPTYPE_DIVIDE:
-                                if (arithAccumulator == 0) { // The CPU exception would hang the console
-                                    if (CHECK_ONLY) {
-                                        break;
-                                    }
-                                    goto endExecution;
-                                }
-                                arithAccumulator = argumentList[i].value / arithAccumulator;
-                                break;
-                            case OPTYPE_MOD:
-                                if (arithAccumulator == 0) {
-                                    if (CHECK_ONLY) {
-                                        break;
-                                    }
-                                    goto endExecution;
-                                }
-                                arithAccumulator = argumentList[i].value % arithAccumulator;
-                                break;
-                            case OPTYPE_SHIFTUP:
-                                arithAccumulator = argumentList[i].value << arithAccumulator;
-                                break;
-                            case OPTYPE_SHIFTDOWN:
-                                arithAccumulator = argumentList[i].value >> arithAccumulator;
-                                break;
-                            default: // Accumulator was already used but no arithmetic operator was specified
-                                break;
-                            }
-                        } else {
-                            arithAccumulator = argumentList[i].value;
-                            accumulatorInUse = true;
-                        }
-                    } else if (argumentList[i].type == ARGTYPE_OPERATOR) {
-                        arithOpInLine = argumentList[i].value;
-                    }
-                }
-            }
-        }
-    } // while(stringStopPtr < fileSize)
-
-
-endExecution:
-    // Text of the last line that was executed
-    for (i = 0; i < 5; i++) {
-        if (argumentList[i].type == ARGTYPE_STRING) {
-            free(argumentList[i].text);
-        }
-    }
-
-    // Flush Variable list
-    for (i = 0; i < variableList.count; i++) {
-        if (variableList.first == NULL)
-            break;
-        currentEntry       = variableList.first;
-        variableList.first = currentEntry->next;
-        free(currentEntry->name);
-        free(currentEntry);
-    }
-
-    // Flush Label list
-    for (i = 0; i < labelList.count; i++) {
-        if (labelList.first == NULL)
-            break;
-        labelEntry      = labelList.first;
-        labelList.first = labelEntry->next;
-        free(labelEntry->name);
-        free(labelEntry);
-    }
-
-    // Flush ifStatement list
-    for (i = 0; i < ifStatementList.count; i++) {
-        if (ifStatementList.first == NULL)
-            break;
-        ifEntry               = ifStatementList.first;
-        ifStatementList.first = ifEntry->next;
-        free(ifEntry);
-    }
-
-    return;
+    freeScriptState(&state);
 }
 
 static bool ifFunction(int param1, unsigned char op, int param2) {
@@ -737,11 +721,9 @@ static bool ifFunction(int param1, unsigned char op, int param2) {
 }
 
 
-bool variableFunction(char *name, int initValue, _variableList *variableList, bool readOnly) {
+bool variableFunction(const char *name, int initValue, _variableList *variableList, bool readOnly) {
     variableEntry *newEntry;
     int            i;
-    char          *tempName = (char *)name;
-
 
     if (variableList->first == NULL) { // No entry in list yet
         newEntry            = (variableEntry *)malloc(sizeof(variableEntry));
@@ -751,7 +733,7 @@ bool variableFunction(char *name, int initValue, _variableList *variableList, bo
         // Check that requested variable declaration's name is not already used.
         newEntry = variableList->first;
         for (i = 0; i < variableList->count; i++) {
-            if (!strcmp(newEntry->name, tempName)) {
+            if (!strcmp(newEntry->name, name)) {
                 return false;
             }
             if (newEntry->next != NULL)
@@ -763,10 +745,10 @@ bool variableFunction(char *name, int initValue, _variableList *variableList, bo
     }
     newEntry->next  = NULL;
     newEntry->value = initValue;
-    newEntry->name  = (char *)malloc(strlen(tempName) + 1);
+    newEntry->name  = (char *)malloc(strlen(name) + 1);
     if (newEntry->name == NULL)
         return false;
-    sprintf(newEntry->name, "%s", tempName);
+    sprintf(newEntry->name, "%s", name);
     newEntry->readOnly = readOnly;
 
     variableList->last = newEntry;
@@ -917,11 +899,11 @@ void addNewLabel(struct _labelList *labelList, char *compareBuf, int position) {
     }
 }
 
-bool checkEndOfArgument(char *compareBuf, int position) {
+bool checkEndOfArgument(const char *compareBuf, int position) {
 
     // For string declaration, which must be in " "
     if (position >= 1) {
-        if (compareBuf[position - 1] == '\"' && !stringDeclaration) {
+        if (compareBuf[position - 1] == '\"' && compareBuf[position] != '\0' && !stringDeclaration) {
             stringDeclaration = true;
             return true;
         }
@@ -1002,13 +984,7 @@ bool checkEndOfArgument(char *compareBuf, int position) {
 }
 
 // Function return indicates what type of argument this is.
-//-1 is unknown/skip
-// 0 is for function call
-// 1 is for operator
-// 2 is for variable call
-// 3 is for numerical value
-// 4 for string or
-int decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList) {
+ArgumentType decodeArgument(char *inputArg, int *outNum, char **string, _variableList *variableList) {
     int            i;
     bool           operatorDetected = false;
     variableEntry *tempVariableEntry;
@@ -1103,8 +1079,8 @@ int decodeArgument(char *inputArg, int *outNum, char **string, _variableList *va
             return ARGTYPE_NUMERIC;
         }
         i = 0;
-    } else {   // Arg starts with "\""
-        i = 2; // Skip both leading and ending "\""
+    } else {                             // Arg starts with "\""
+        i = inputArg[1] != '\0' ? 2 : 1; // Skip both leading and ending "\""
     }
 
     // Must be string.

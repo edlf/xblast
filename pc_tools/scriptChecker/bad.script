@@ -40,3 +40,8 @@ count = -count
 LCDW(0, "This text is so long that the whole line has more characters than what the script engine can handle")
 IF(count == 1)
 WAIT(nothing)   # Lines are counted with the comments and empty ones
+LED("
+count = "text"
+"text"
+IF("text" == 3)
+ENDIF
