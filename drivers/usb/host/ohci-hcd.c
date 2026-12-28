@@ -112,7 +112,9 @@ static inline void disable (struct ohci_hcd *ohci)
     ohci->hcd.state = USB_STATE_HALT;
 }
 
+// Used by the next ones
 #include "ohci-hub.c"
+
 #include "ohci-dbg.c"
 #include "ohci-mem.c"
 #include "ohci-q.c"

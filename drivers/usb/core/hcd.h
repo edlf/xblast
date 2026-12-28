@@ -20,6 +20,8 @@
  * used or exposed by Host Controller Drivers.
  */
 
+#include "../usb_wrapper.h"
+
 /*
  * USB Packet IDs (PIDs)
  */

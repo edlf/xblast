@@ -4,7 +4,10 @@ FLAGS     = $(OPT) -ansi -Wall -Wextra -pedantic -I../lib/crypt
 
 THINGS =  giants.o sha1.o xboxlib.o xbedump.o  xbevalidate.o main.o 
 
-all: clean xbe
+# One after the other, also with make -j
+all:
+	$(MAKE) clean
+	$(MAKE) xbe
 
 %.o	: %.c
 	${CXX} ${FLAGS} -o $@ -c $<
