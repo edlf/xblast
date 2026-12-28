@@ -1,23 +1,6 @@
-#if 0
-#include <linux/config.h>
-#include <linux/module.h>
-#include <linux/string.h>
-#include <linux/bitops.h>
-#include <linux/slab.h>
-#include <linux/init.h>
-
-#ifdef CONFIG_USB_DEBUG
-    #define DEBUG
-#else
-    #undef DEBUG
-#endif
-#include <linux/usb.h>
-#include "hcd.h"
-#else
 #include "../usb_wrapper.h"
 #include "hcd.h"
 #include "string.h"
-#endif
 
 /**
  * usb_init_urb - initializes a urb so that it can be used by a USB driver
@@ -44,7 +27,6 @@ void usb_init_urb(struct urb *urb)
 
 /**
  * usb_alloc_urb - creates a new urb for a USB driver to use
- * @iso_packets: number of iso packets for this urb
  * @mem_flags: the type of memory to allocate, see kmalloc() for a list of
  *    valid options for this.
  *
@@ -53,18 +35,13 @@ void usb_init_urb(struct urb *urb)
  *
  * If no memory is available, NULL is returned.
  *
- * If the driver want to use this urb for interrupt, control, or bulk
- * endpoints, pass '0' as the number of iso packets.
- *
  * The driver must call usb_free_urb() when it is finished with the urb.
  */
-struct urb *usb_alloc_urb(int iso_packets, int mem_flags)
+struct urb *usb_alloc_urb(int mem_flags)
 {
     struct urb *urb;
 
-    urb = (struct urb *)kmalloc(sizeof(struct urb) + 
-        iso_packets * sizeof(struct usb_iso_packet_descriptor),
-        mem_flags);
+    urb = (struct urb *)kmalloc(sizeof(struct urb), mem_flags);
     if (!urb) {
         err("alloc_urb: kmalloc failed");
         return NULL;
@@ -232,7 +209,6 @@ int usb_submit_urb(struct urb *urb, int mem_flags)
 
     urb->status = -EINPROGRESS;
     urb->actual_length = 0;
-    urb->bandwidth = 0;
 
     /* Lots of sanity checks, so HCDs can rely on clean data
      * and don't need to duplicate tests
@@ -267,30 +243,9 @@ int usb_submit_urb(struct urb *urb, int mem_flags)
         return -EMSGSIZE;
     }
 
-    /* periodic transfers limit size per frame/uframe,
-     * but drivers only control those sizes for ISO.
-     * while we're checking, initialize return status.
-     */
-    if (temp == PIPE_ISOCHRONOUS) {
-        int    n, len;
-
-        /* "high bandwidth" mode, 1-3 packets/uframe? */
-        if (dev->speed == USB_SPEED_HIGH) {
-            int    mult = 1 + ((max >> 11) & 0x03);
-            max &= 0x03ff;
-            max *= mult;
-        }
-
-        if (urb->number_of_packets <= 0)            
-            return -EINVAL;
-        for (n = 0; n < urb->number_of_packets; n++) {
-            len = urb->iso_frame_desc [n].length;
-            if (len < 0 || len > max) 
-                return -EMSGSIZE;
-            urb->iso_frame_desc [n].status = -EXDEV;
-            urb->iso_frame_desc [n].actual_length = 0;
-        }
-    }
+    /* isochronous transfers aren't supported */
+    if (temp == PIPE_ISOCHRONOUS)
+        return -EINVAL;
 
     /* the I/O buffer must be mapped/unmapped, except when length=0 */
     if (urb->transfer_buffer_length < 0)
@@ -313,15 +268,9 @@ int usb_submit_urb(struct urb *urb, int mem_flags)
         if (is_out)
             allowed |= URB_ZERO_PACKET;
         /* FALLTHROUGH */
-    case PIPE_CONTROL:
-        allowed |= URB_NO_FSBR;    /* only affects UHCI */
-        /* FALLTHROUGH */
-    default:            /* all non-iso endpoints */
+    default:
         if (!is_out)
             allowed |= URB_SHORT_NOT_OK;
-        break;
-    case PIPE_ISOCHRONOUS:
-        allowed |= URB_ISO_ASAP;
         break;
     }
     urb->transfer_flags &= allowed;
@@ -337,42 +286,12 @@ int usb_submit_urb(struct urb *urb, int mem_flags)
     /*
      * Force periodic transfer intervals to be legal values that are
      * a power of two (so HCDs don't need to).
-     *
-     * FIXME want bus->{intr,iso}_sched_horizon values here.  Each HC
-     * supports different values... this uses EHCI/UHCI defaults (and
-     * EHCI can use smaller non-default values).
      */
-    switch (temp) {
-    case PIPE_ISOCHRONOUS:
-    case PIPE_INTERRUPT:
-        /* too small? */
-        if (urb->interval <= 0)
+    if (temp == PIPE_INTERRUPT) {
+        if (urb->interval <= 0 || urb->interval > 255)
             return -EINVAL;
-        /* too big? */
-        switch (dev->speed) {
-        case USB_SPEED_HIGH:    /* units are microframes */
-            // NOTE usb handles 2^15
-            if (urb->interval > (1024 * 8))
-                urb->interval = 1024 * 8;
-            temp = 1024 * 8;
-            break;
-        case USB_SPEED_FULL:    /* units are frames/msec */
-        case USB_SPEED_LOW:
-            if (temp == PIPE_INTERRUPT) {
-                if (urb->interval > 255)
-                    return -EINVAL;
-                // NOTE ohci only handles up to 32
-                temp = 128;
-            } else {
-                if (urb->interval > 1024)
-                    urb->interval = 1024;
-                // NOTE usb and ohci handle up to 2^15
-                temp = 1024;
-            }
-            break;
-        default:
-            return -EINVAL;
-        }
+        // NOTE ohci only handles up to 32
+        temp = 128;
         /* power of two? */
         while (temp > urb->interval)
             temp >>= 1;
@@ -414,11 +333,3 @@ int usb_unlink_urb(struct urb *urb)
     else
         return -ENODEV;
 }
-
-EXPORT_SYMBOL(usb_init_urb);
-EXPORT_SYMBOL(usb_alloc_urb);
-EXPORT_SYMBOL(usb_free_urb);
-EXPORT_SYMBOL(usb_get_urb);
-EXPORT_SYMBOL(usb_submit_urb);
-EXPORT_SYMBOL(usb_unlink_urb);
-

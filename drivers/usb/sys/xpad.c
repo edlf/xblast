@@ -95,7 +95,7 @@ static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id
         return -1;
     }
 
-    urb=usb_alloc_urb(0,0);
+    urb=usb_alloc_urb(0);
     if (!urb) {
         kfree(xpi);
         return -1;
@@ -113,20 +113,6 @@ static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id
 
     usb_set_intfdata(intf,xpi);
     usbprintk("XPAD #%i connected\n",xpad_num);
-    #ifdef XPAD_VIBRA_STARTUP
-    {
-        // Brum Brum
-        char data1[6]={0,6,0,120,0,120};
-        char data2[6]={0,6,0,0,0,0};
-        int dummy;
-
-        usb_bulk_msg(udev, usb_sndbulkpipe(udev,2),
-            data1, 6, &dummy, 500);
-        wait_ms_blocking(500);
-        usb_bulk_msg(udev, usb_sndbulkpipe(udev,2),
-            data2, 6, &dummy, 500);
-    }
-    #endif
     xpad_num++;
     return 0;
 }

@@ -72,47 +72,12 @@
  * This file is licenced under the GPL.
  */
 
-#if 0
-#include <linux/config.h>
-
-#ifdef CONFIG_USB_DEBUG
-#    define DEBUG
-#else
-#    undef DEBUG
-#endif
-
-
-
-#include <linux/module.h>
-#include <linux/pci.h>
-#include <linux/kernel.h>
-#include <linux/delay.h>
-#include <linux/ioport.h>
-#include <linux/sched.h>
-#include <linux/slab.h>
-#include <linux/smp_lock.h>
-#include <linux/errno.h>
-#include <linux/init.h>
-#include <linux/timer.h>
-#include <linux/list.h>
-#include <linux/interrupt.h>  /* for in_interrupt () */
-#include <linux/usb.h>
-#include "../core/hcd.h"
-
-#include <asm/io.h>
-#include <asm/irq.h>
-#include <asm/system.h>
-#include <asm/unaligned.h>
-#include <asm/byteorder.h>
-#else
-#include "ohci_config.h"
 
 #include "../usb_wrapper.h"
 #include "../core/hcd.h"
 #include "string.h"
 
 //#define OHCI_VERBOSE_DEBUG
-#endif
 
 /*
  * TO DO:
@@ -170,9 +135,6 @@ static int ohci_urb_enqueue (
     unsigned long    flags;
     int        retval = 0;
 
-#ifdef OHCI_VERBOSE_DEBUG
-    urb_print (urb, "SUB", usb_pipein (pipe));
-#endif
 
     /* every endpoint has a ed, locate and maybe (re)initialize it */
     if (! (ed = ed_get (ohci, urb->dev, pipe, urb->interval)))
@@ -204,9 +166,6 @@ static int ohci_urb_enqueue (
                     % usb_maxpacket (urb->dev, pipe,
                         usb_pipeout (pipe))) == 0)
                 size++;
-            break;
-        case PIPE_ISOCHRONOUS: /* number of packets from URB */
-            size = urb->number_of_packets;
             break;
     }
 
@@ -244,21 +203,7 @@ static int ohci_urb_enqueue (
         retval = ed_schedule (ohci, ed);
         if (retval < 0)
             goto fail;
-        if (ed->type == PIPE_ISOCHRONOUS) {
-            unsigned short    frame = le16_to_cpu (ohci->hcca->frame_no);
-
-            /* delay a few frames before the first TD */
-            frame += max_t (unsigned short, 8, ed->interval);
-            frame &= ~(ed->interval - 1);
-            frame |= ed->branch;
-            urb->start_frame = frame;
-
-            /* yes, only URB_ISO_ASAP is supported, and
-             * urb->start_frame is never used as input.
-             */
-        }
-    } else if (ed->type == PIPE_ISOCHRONOUS)
-        urb->start_frame = ed->last_iso + ed->interval;
+    }
 
     /* fill the TDs and link them to the ed; and
      * enable that part of the schedule, if needed
@@ -285,9 +230,6 @@ static int ohci_urb_dequeue (struct usb_hcd *hcd, struct urb *urb)
     struct ohci_hcd        *ohci = hcd_to_ohci (hcd);
     unsigned long        flags;
 
-#ifdef OHCI_VERBOSE_DEBUG
-    urb_print (urb, "UNLINK", 1);
-#endif
 
     spin_lock_irqsave (&ohci->lock, flags);
     if (!ohci->disabled) {
@@ -374,13 +316,6 @@ rescan:
 done:
     spin_unlock_irqrestore (&ohci->lock, flags);
     return;
-}
-
-static int ohci_get_frame (struct usb_hcd *hcd)
-{
-    struct ohci_hcd        *ohci = hcd_to_ohci (hcd);
-
-    return le16_to_cpu (ohci->hcca->frame_no);
 }
 
 /*-------------------------------------------------------------------------*
@@ -503,16 +438,8 @@ static int hc_start (struct ohci_hcd *ohci)
     /* handle root hub init quirks ... */
     tmp = roothub_a (ohci);
     tmp &= ~(RH_A_PSM | RH_A_OCPM);
-    if (ohci->flags & OHCI_QUIRK_SUPERIO) {
-        /* NSC 87560 and maybe others */
-        tmp |= RH_A_NOCP;
-        tmp &= ~(RH_A_POTPGT | RH_A_NPS);
-    } else {
-        /* hub power always on; required for AMD-756 and some
-         * Mac platforms, use this mode everywhere by default
-         */
-        tmp |= RH_A_NPS;
-    }
+    /* hub power always on */
+    tmp |= RH_A_NPS;
     writel (tmp, &ohci->regs->roothub.a);
     writel (RH_HS_LPSC, &ohci->regs->roothub.status);
     writel (0, &ohci->regs->roothub.b);
@@ -544,7 +471,6 @@ static int hc_start (struct ohci_hcd *ohci)
         writel (ohci->hc_control, &ohci->regs->control);
         return -ENODEV;
     }
-    create_debug_files (ohci);
     return 0;
 }
 
@@ -633,7 +559,6 @@ static void ohci_stop (struct usb_hcd *hcd)
     // flush register writes
     (void) readl (&ohci->regs->control);
 
-    remove_debug_files (ohci);
     ohci_mem_cleanup (ohci);
     if (ohci->hcca) {
         pci_free_consistent (ohci->hcd.pdev, sizeof *ohci->hcca,
@@ -658,14 +583,4 @@ MODULE_AUTHOR (DRIVER_AUTHOR);
 MODULE_DESCRIPTION (DRIVER_INFO);
 MODULE_LICENSE ("GPL");
 
-#ifdef CONFIG_PCI
 #include "ohci-pci.c"
-#endif
-
-#ifdef CONFIG_SA1111
-#include "ohci-sa1111.c"
-#endif
-
-#if !(defined(CONFIG_PCI) || defined(CONFIG_SA1111))
-#error "missing bus glue for ohci-hcd"
-#endif

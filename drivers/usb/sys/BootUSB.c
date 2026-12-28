@@ -25,7 +25,6 @@ void XRemoteRemove(void);
 extern int (*thread_handler)(void*);
 int (*hub_thread_handler)(void*);
 
-extern int nousb;
 extern int xpad_num;
 
 struct pci_dev xx_ohci_dev={
@@ -36,7 +35,6 @@ struct pci_dev xx_ohci_dev={
     .slot_name = "OHCI",
     .dev = {.name = "PCI",.dma_mask=1},
     .base = {0xfed00000},
-    .flags = {}
 };
 
 /*
@@ -85,8 +83,6 @@ static void usb_process_events(void) {
 
 void BootStartUSB(void) {
     const unsigned char mask = usb_enter();
-
-    nousb=0;
 
     init_wrapper();
     subsys_usb_init();

@@ -5,20 +5,7 @@
  * face, but so that you can still use them..
  */
 //#define CONFIG_USB_DEBUG
-#if 0
-#include <linux/config.h>
-#include <linux/kernel.h>
-#include <linux/mm.h>
-#include <linux/slab.h>
-#ifdef CONFIG_USB_DEBUG
-    #define DEBUG
-#else
-    #undef DEBUG
-#endif
-#include <linux/usb.h>
-#else
 #include "../usb_wrapper.h"
-#endif
 
 #include "lib/LPCMod/xblastDebug.h"
 
@@ -188,24 +175,5 @@ void usb_show_string(struct usb_device *dev, char *id, int index)
     if (usb_string(dev, index, buf, 256) > 0)
         dev_printk(KERN_INFO, &dev->dev, "%s: %s\n", id, buf);
     kfree(buf);
-}
-
-void usb_dump_urb (struct urb *urb)
-{
-    usbprintk ("urb                   :%p\n", urb);
-    usbprintk ("dev                   :%p\n", urb->dev);
-    usbprintk ("pipe                  :%08X\n", urb->pipe);
-    usbprintk ("status                :%d\n", urb->status);
-    usbprintk ("transfer_flags        :%08X\n", urb->transfer_flags);
-    usbprintk ("transfer_buffer       :%p\n", urb->transfer_buffer);
-    usbprintk ("transfer_buffer_length:%d\n", urb->transfer_buffer_length);
-    usbprintk ("actual_length         :%d\n", urb->actual_length);
-    usbprintk ("setup_packet          :%p\n", urb->setup_packet);
-    usbprintk ("start_frame           :%d\n", urb->start_frame);
-    usbprintk ("number_of_packets     :%d\n", urb->number_of_packets);
-    usbprintk ("interval              :%d\n", urb->interval);
-    usbprintk ("error_count           :%d\n", urb->error_count);
-    usbprintk ("context               :%p\n", urb->context);
-    usbprintk ("complete              :%p\n", urb->complete);
 }
 

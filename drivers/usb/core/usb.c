@@ -22,48 +22,13 @@
  * are evil.
  */
 
-#if 0
-#include <linux/config.h>
-
-#ifdef CONFIG_USB_DEBUG
-    #define DEBUG
-#else
-    #undef DEBUG
-#endif
-
-#include <linux/module.h>
-#include <linux/string.h>
-#include <linux/bitops.h>
-#include <linux/slab.h>
-#include <linux/interrupt.h>  /* for in_interrupt() */
-#include <linux/kmod.h>
-#include <linux/init.h>
-#include <linux/spinlock.h>
-#include <linux/errno.h>
-#include <linux/smp_lock.h>
-#include <linux/usb.h>
-
-#include <asm/io.h>
-#include <asm/scatterlist.h>
-#include <linux/mm.h>
-#include <linux/dma-mapping.h>
-#include "hcd.h"
-#include "usb.h"
-#else
 #include "../usb_wrapper.h"
 #include "hcd.h"
-#endif
 
 #include "lib/LPCMod/BootLPCMod.h"
 
 extern int  usb_hub_init(void);
 extern void usb_hub_cleanup(void);
-extern int usb_major_init(void);
-extern void usb_major_cleanup(void);
-
-
-int nousb;        /* Disable USB when built into kernel image */
-            /* Not honored on modular build */
 
 
 static int generic_probe (struct device *dev)
@@ -155,9 +120,6 @@ int usb_register(struct usb_driver *new_driver)
 {
     int retval = 0;
 
-    if (nousb)
-        return -ENODEV;
-
     new_driver->driver.name = (char *)new_driver->name;
     new_driver->driver.bus = &usb_bus_type;
     new_driver->driver.probe = usb_device_probe;
@@ -167,10 +129,7 @@ int usb_register(struct usb_driver *new_driver)
 
     retval = driver_register(&new_driver->driver);
 
-    if (!retval) {
-        //usbprintk("registered new driver %s\n", new_driver->name);
-        usbfs_update_special();
-    } else {
+    if (retval) {
     	usbprintk("problem %d when registering driver %s\n",
             retval, new_driver->name);
     }
@@ -194,8 +153,6 @@ void usb_deregister(struct usb_driver *driver)
     info("deregistering driver %s", driver->name);
 
     driver_unregister (&driver->driver);
-
-    usbfs_update_special();
 }
 
 /**
@@ -389,39 +346,6 @@ usb_match_id(struct usb_interface *interface, const struct usb_device_id *id)
     return NULL;
 }
 
-/**
- * usb_find_interface - find usb_interface pointer for driver and device
- * @drv: the driver whose current configuration is considered
- * @minor: the minor number of the desired device
- *
- * This walks the driver device list and returns a pointer to the interface
- * with the matching minor.  Note, this only works for devices that share the
- * USB major number.
- */
-struct usb_interface *usb_find_interface(struct usb_driver *drv, int minor)
-{
-    struct list_head *entry;
-    struct device *dev;
-    struct usb_interface *intf;
-
-    list_for_each(entry, &drv->driver.devices) {
-        dev = container_of(entry, struct device, driver_list);
-
-        /* can't look at usb devices, only interfaces */
-        if (dev->driver == &usb_generic_driver)
-            continue;
-
-        intf = to_usb_interface(dev);
-        if (intf->minor == -1)
-            continue;
-        if (intf->minor == minor)
-            return intf;
-    }
-
-    /* no device found that matches */
-    return NULL;
-}
-
 static int usb_device_match (struct device *dev, struct device_driver *drv)
 {
     struct usb_interface *intf;
@@ -448,127 +372,6 @@ static int usb_device_match (struct device *dev, struct device_driver *drv)
 }
 
 
-#ifdef    CONFIG_HOTPLUG
-
-/*
- * USB hotplugging invokes what /proc/sys/kernel/hotplug says
- * (normally /sbin/hotplug) when USB devices get added or removed.
- *
- * This invokes a user mode policy agent, typically helping to load driver
- * or other modules, configure the device, and more.  Drivers can provide
- * a MODULE_DEVICE_TABLE to help with module loading subtasks.
- *
- * We're called either from khubd (the typical case) or from root hub
- * (init, kapmd, modprobe, rmmod, etc), but the agents need to handle
- * delays in event delivery.  Use sysfs (and DEVPATH) to make sure the
- * device (and this configuration!) are still present.
- */
-static int usb_hotplug (struct device *dev, char **envp, int num_envp,
-            char *buffer, int buffer_size)
-{
-    struct usb_interface *intf;
-    struct usb_device *usb_dev;
-    char *scratch;
-    int i = 0;
-    int length = 0;
-
-    dbg ("%s", __FUNCTION__);
-
-    if (!dev)
-        return -ENODEV;
-
-    /* Must check driver_data here, as on remove driver is always NULL */
-    if ((dev->driver == &usb_generic_driver) ||
-        (dev->driver_data == &usb_generic_driver_data))
-        return 0;
-
-    intf = to_usb_interface(dev);
-    usb_dev = interface_to_usbdev (intf);
-
-    if (usb_dev->devnum < 0) {
-        dbg ("device already deleted ??");
-        return -ENODEV;
-    }
-    if (!usb_dev->bus) {
-        dbg ("bus already removed?");
-        return -ENODEV;
-    }
-
-    scratch = buffer;
-
-#ifdef    CONFIG_USB_DEVICEFS
-    /* If this is available, userspace programs can directly read
-     * all the device descriptors we don't tell them about.  Or
-     * even act as usermode drivers.
-     *
-     * FIXME reduce hardwired intelligence here
-     */
-    envp [i++] = scratch;
-    length += snprintf (scratch, buffer_size - length,
-                "DEVICE=/proc/bus/usb/%03d/%03d",
-                usb_dev->bus->busnum, usb_dev->devnum);
-    if ((buffer_size - length <= 0) || (i >= num_envp))
-        return -ENOMEM;
-    ++length;
-    scratch += length;
-#endif
-
-    /* per-device configurations are common */
-    envp [i++] = scratch;
-    length += snprintf (scratch, buffer_size - length, "PRODUCT=%x/%x/%x",
-                usb_dev->descriptor.idVendor,
-                usb_dev->descriptor.idProduct,
-                usb_dev->descriptor.bcdDevice);
-    if ((buffer_size - length <= 0) || (i >= num_envp))
-        return -ENOMEM;
-    ++length;
-    scratch += length;
-
-    /* class-based driver binding models */
-    envp [i++] = scratch;
-    length += snprintf (scratch, buffer_size - length, "TYPE=%d/%d/%d",
-                usb_dev->descriptor.bDeviceClass,
-                usb_dev->descriptor.bDeviceSubClass,
-                usb_dev->descriptor.bDeviceProtocol);
-    if ((buffer_size - length <= 0) || (i >= num_envp))
-        return -ENOMEM;
-    ++length;
-    scratch += length;
-
-    if (usb_dev->descriptor.bDeviceClass == 0) {
-        int alt = intf->act_altsetting;
-
-        /* 2.4 only exposed interface zero.  in 2.5, hotplug
-         * agents are called for all interfaces, and can use
-         * $DEVPATH/bInterfaceNumber if necessary.
-         */
-        envp [i++] = scratch;
-        length += snprintf (scratch, buffer_size - length,
-                "INTERFACE=%d/%d/%d",
-                intf->altsetting[alt].desc.bInterfaceClass,
-                intf->altsetting[alt].desc.bInterfaceSubClass,
-                intf->altsetting[alt].desc.bInterfaceProtocol);
-        if ((buffer_size - length <= 0) || (i >= num_envp))
-            return -ENOMEM;
-        ++length;
-        scratch += length;
-
-    }
-    envp [i++] = 0;
-
-    return 0;
-}
-
-#else
-
-static int usb_hotplug (struct device *dev, char **envp,
-            int num_envp, char *buffer, int buffer_size)
-{
-	usbprintk("USB hotplug event\n");
-    return -ENODEV;
-}
-
-#endif    /* CONFIG_HOTPLUG */
 
 static void usb_release_dev(struct device *dev);
 
@@ -603,9 +406,6 @@ struct usb_device *usb_alloc_dev(struct usb_device *parent, struct usb_bus *bus)
         dev->devpath [0] = '0';
     dev->bus = bus;
     dev->parent = parent;
-    INIT_LIST_HEAD(&dev->filelist);
-
-    init_MUTEX(&dev->serialize);
 
     if (dev->bus->op->allocate)
         dev->bus->op->allocate(dev);
@@ -747,7 +547,6 @@ void usb_disconnect(struct usb_device **pdev)
     /* Free the device number and remove the /proc/bus/usb entry */
     if (dev->devnum > 0) {
         clear_bit(dev->devnum, dev->bus->devmap.devicemap);
-        usbfs_remove_device(dev);
     }
     device_unregister(&dev->dev);
 
@@ -916,10 +715,6 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
      * it's fixed size except for full speed devices.
      */
     switch (dev->speed) {
-    case USB_SPEED_HIGH:        /* fixed at 64 */
-        i = 64;
-        usbprintk("USB_SPEED_HIGH device\n");
-        break;
     case USB_SPEED_FULL:        /* 8, 16, 32, or 64 */
         /* to determine the ep0 maxpacket size, read the first 8
          * bytes from the device descriptor to get bMaxPacketSize0;
@@ -1028,7 +823,6 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
         usbprintk("Error during device_add\n");
         return err;
     }
-    usb_create_driverfs_dev_files (dev);
 
     /* Register all of the interfaces for this device with the driver core.
      * Remember, interfaces get bound to drivers, not devices. */
@@ -1060,10 +854,7 @@ int usb_new_device(struct usb_device *dev, struct device *parent)
         }
         dev_dbg (&dev->dev, "%s - registering interface %s\n", __FUNCTION__, interface->dev.bus_id);
         device_add (&interface->dev);
-        usb_create_driverfs_intf_files (interface);
     }
-    /* add a /proc/bus/usb entry */
-    usbfs_add_device(dev);
 
     usb_show_device(dev);
 
@@ -1129,43 +920,18 @@ void usb_buffer_free (
 struct bus_type usb_bus_type = {
     .name =        "usb",
     .match =    usb_device_match,
-    .hotplug =    usb_hotplug,
 };
 
-#ifndef MODULE
-
-static int __init usb_setup_disable(char *str)
-{
-    nousb = 1;
-    return 1;
-}
 
 /* format to disable USB on kernel command line is: nousb */
-__setup("nousb", usb_setup_disable);
 
-#endif
-
-/*
- * for external read access to <nousb>
- */
-int usb_disabled(void)
-{
-    return nousb;
-}
 
 /*
  * Init
  */
 static int __init usb_init(void)
 {
-    if (nousb) {
-        info("USB support disabled\n");
-        return 0;
-    }
-
     bus_register(&usb_bus_type);
-    usb_major_init();
-    usbfs_init();
     usb_hub_init();
 
     driver_register(&usb_generic_driver);
@@ -1178,65 +944,12 @@ static int __init usb_init(void)
  */
 static void __exit usb_exit(void)
 {
-    /* This will matter if shutdown/reboot does exitcalls. */
-    if (nousb)
-        return;
-
     driver_unregister(&usb_generic_driver);
-    usb_major_cleanup();
-    usbfs_cleanup();
     usb_hub_cleanup();
     bus_unregister(&usb_bus_type);
 }
 
 subsys_initcall(usb_init);
 module_exit(usb_exit);
-
-/*
- * USB may be built into the kernel or be built as modules.
- * These symbols are exported for device (or host controller)
- * driver modules to use.
- */
-EXPORT_SYMBOL(usb_epnum_to_ep_desc);
-
-EXPORT_SYMBOL(usb_register);
-EXPORT_SYMBOL(usb_deregister);
-EXPORT_SYMBOL(usb_disabled);
-
-EXPORT_SYMBOL(usb_device_probe);
-EXPORT_SYMBOL(usb_device_remove);
-
-EXPORT_SYMBOL(usb_alloc_dev);
-EXPORT_SYMBOL(usb_put_dev);
-EXPORT_SYMBOL(usb_get_dev);
-EXPORT_SYMBOL(usb_hub_tt_clear_buffer);
-
-EXPORT_SYMBOL(usb_driver_claim_interface);
-EXPORT_SYMBOL(usb_interface_claimed);
-EXPORT_SYMBOL(usb_driver_release_interface);
-EXPORT_SYMBOL(usb_match_id);
-EXPORT_SYMBOL(usb_find_interface);
-EXPORT_SYMBOL(usb_ifnum_to_if);
-
-EXPORT_SYMBOL(usb_new_device);
-EXPORT_SYMBOL(usb_reset_device);
-EXPORT_SYMBOL(usb_connect);
-EXPORT_SYMBOL(usb_disconnect);
-
-EXPORT_SYMBOL(__usb_get_extra_descriptor);
-
-EXPORT_SYMBOL(usb_find_device);
-EXPORT_SYMBOL(usb_get_current_frame_number);
-
-EXPORT_SYMBOL (usb_buffer_alloc);
-EXPORT_SYMBOL (usb_buffer_free);
-
-EXPORT_SYMBOL (usb_buffer_map);
-EXPORT_SYMBOL (usb_buffer_dmasync);
-EXPORT_SYMBOL (usb_buffer_unmap);
-
-EXPORT_SYMBOL (usb_buffer_map_sg);
-EXPORT_SYMBOL (usb_buffer_dmasync_sg);
-EXPORT_SYMBOL (usb_buffer_unmap_sg);
 
 MODULE_LICENSE("GPL");

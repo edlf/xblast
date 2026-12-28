@@ -22,7 +22,6 @@
 
 /* internal state */
 
-static struct pci_dev *pci_probe_dev;
 extern int (*thread_handler)(void*);
 extern void* thread_parm;
 
@@ -58,7 +57,6 @@ void init_wrapper(void)
     my_jiffies=0;
     num_irqs=0;
     my_current=&act_cur;
-    pci_probe_dev=NULL;
 
     for(n=0;n<MAX_IRQS;n++) {
         reg_irqs[n].handler=NULL;
@@ -197,10 +195,8 @@ int my_schedule_timeout(int x) {
     while(x>0)
     {
         do_all_timers();
-#ifndef HAVE_IRQS
         handle_irqs(-1);
 
-#endif
         if (need_wakeup) {
             break;
         }
@@ -219,33 +215,12 @@ void my_wait_for_completion(struct completion *x) {
     while(!x->done && (n>0))
     {
         do_all_timers();
-#ifndef HAVE_IRQS
         handle_irqs(-1);
 
-#endif
         wait_ms_blocking(10);
         n--;
     }
 //    printk("wait for completion done %i\n",x->done);
-}
-
-/*------------------------------------------------------------------------*/
-// Helper for pci_module_init
-/*------------------------------------------------------------------------*/
-int my_pci_module_init(struct pci_driver *x) {
-    struct pci_dev *dev=pci_probe_dev;
-    const struct pci_device_id *id=NULL;
-    if (!pci_probe_dev)
-    {
-        usbprintk("PCI device not set!\n");
-        return 0;
-    }
-    x->probe(dev, id);
-    return 0;
-}
-
-struct pci_dev *my_pci_find_slot(int a,int b) {
-    return NULL;
 }
 
 int my_request_irq(unsigned int irq,

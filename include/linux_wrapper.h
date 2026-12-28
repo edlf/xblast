@@ -34,12 +34,8 @@ typedef unsigned int dma_addr_t;
 
 typedef  int spinlock_t;
 typedef int atomic_t;
-#ifndef STANDALONE
-typedef int mode_t;
 typedef int pid_t;
-typedef int ssize_t;
 
-#endif
 typedef int irqreturn_t;
 typedef unsigned long kernel_ulong_t;
 
@@ -50,44 +46,11 @@ typedef int wait_queue_head_t;
 
 #include "list.h"
 
-#ifndef STANDALONE
-#ifdef MODULE
-typedef int size_t;
-#define NULL ((void*)0)
-extern void * memset(void *,int,unsigned int);
-extern void * memcpy(void *,const void *,unsigned int);
-#if 0
-extern char * strcpy(char *,const char *);
-#else
-static inline char * strcpy(char * dest,const char *src)
-{
-int d0, d1, d2;
-__asm__ __volatile__(
-        "1:\tlodsb\n\t"
-        "stosb\n\t"
-        "testb %%al,%%al\n\t"
-        "jne 1b"
-        : "=&S" (d0), "=&D" (d1), "=&a" (d2)
-        :"0" (src),"1" (dest) : "memory");
-return dest;
-}
-#endif
-
-
-#else
 #include "boot.h"
 #include "../lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
 #include "config.h"
-#endif
-#else
-#include <stdarg.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include "consts.h"
-#include <string.h>
-#endif
 
 /*------------------------------------------------------------------------*/
 /* General structs */
@@ -111,11 +74,9 @@ struct device {
     struct device_driver* driver;
     void            *driver_data;
     struct device *parent;
-    struct list_head driver_list;
     void    (*release)(struct device * dev);
     int refcount;
 };
-struct class_device{int a;};
 struct semaphore{int a;};
 
 struct device_driver{
@@ -123,15 +84,11 @@ struct device_driver{
     struct bus_type *bus;
     int     (*probe)        (struct device * dev);
         int     (*remove)       (struct device * dev);
-    struct list_head        devices;
 };
 
 struct bus_type {
         char                    * name;
         int             (*match)(struct device * dev, struct device_driver * drv);
-        struct device * (*add)  (struct device * parent, char * bus_id);
-        int             (*hotplug) (struct device *dev, char **envp,
-                                    int num_envp, char *buffer, int buffer_size);
 };
 
 struct dummy_process
@@ -191,7 +148,6 @@ struct usb_device_id {
 /*------------------------------------------------------------------------*/
 
 void zxprintf(char* fmt, ...);
-void zxsprintf(char *buffer, char* fmt, ...);
 int zxsnprintf(char *buffer, size_t s, char* fmt, ...);
 
 /*------------------------------------------------------------------------*/
@@ -206,7 +162,6 @@ struct pci_dev {
     char *slot_name;
     struct device dev;
     int base[4];
-    int flags[4];
     void * data;
 };
 
@@ -219,31 +174,6 @@ struct pci_device_id {
         __u32 subvendor, subdevice;     /* Subsystem ID's or PCI_ANY_ID */
         __u32 class, class_mask;        /* (class,subclass,prog-if) triplet */
         kernel_ulong_t driver_data;     /* Data private to the driver */
-};
-
-struct pci_driver {
-        struct list_head node;
-        char *name;
-        const struct pci_device_id *id_table;   /* must be non-NULL for probe to be called */
-        int  (*probe)  (struct pci_dev *dev, const struct pci_device_id *id);   /* New device inserted */
-        void (*remove) (struct pci_dev *dev);   /* Device removed (NULL if not a hot-plug capable driver) */
-        int  (*save_state) (struct pci_dev *dev, unsigned int state);    /* Save Device Context */
-        int  (*suspend) (struct pci_dev *dev, unsigned int state);       /* Device suspended */
-        int  (*resume) (struct pci_dev *dev);                   /* Device woken up */
-        int  (*enable_wake) (struct pci_dev *dev, unsigned int state, int enable);   /* Enable wake event */
-};
-
-struct scatterlist
-{
-    int page;
-    int offset;
-    int length;
-};
-
-struct usbdevfs_hub_portinfo
-{
-    int nports;
-    int port[8];
 };
 
 /*------------------------------------------------------------------------*/
@@ -263,7 +193,6 @@ struct usbdevfs_hub_portinfo
 #define PCI_ANY_ID (~0)
 #define SIGKILL 9
 #define THIS_MODULE 0
-#define PAGE_SIZE 4096
 
 
 #define CLONE_FS 0
@@ -273,13 +202,8 @@ struct usbdevfs_hub_portinfo
 #define PF_IOTHREAD 0
 
 
-#define USBDEVFS_HUB_PORTINFO 1234
 #define SA_SHIRQ 0
 
-#undef PCI_COMMAND
-#define PCI_COMMAND 0
-#undef PCI_COMMAND_MASTER
-#define PCI_COMMAND_MASTER 0
 /*------------------------------------------------------------------------*/
 /* Module/export macros */
 /*------------------------------------------------------------------------*/
@@ -293,12 +217,8 @@ struct usbdevfs_hub_portinfo
 #define __exit
 #define __init
 #define __devinitdata
-#define module_init(x) static void module_init_##x(void){ x();}
 #define module_exit(x) void module_exit_##x(void){ x();}
-#define EXPORT_SYMBOL_GPL(x)
-#define EXPORT_SYMBOL(x)
 
-#define __setup(x,y) int setup_##y=(int)y
 #define subsys_initcall(x) void subsys_##x(void){x();}
 
 /*------------------------------------------------------------------------*/
@@ -313,7 +233,6 @@ struct usbdevfs_hub_portinfo
 #define writel(b,addr) (*(volatile unsigned int *) __io_virt(addr) = (b))
 #define likely(x) (x)
 #define unlikely(x) (x)
-#define prefetch(x) 1
 
 
 /*------------------------------------------------------------------------*/
@@ -339,16 +258,10 @@ struct usbdevfs_hub_portinfo
 #define spin_lock_irqsave(a,b) b=0
 #define spin_unlock_irqrestore(a,b) (void) b
 
-#if 0
-#define local_irq_save(x) __asm__ __volatile__("pushfl ; popl %0 ; cli":"=g" (x): /* no input */ :"memory")
-#define local_irq_restore(x) __asm__ __volatile__("pushl %0 ; popfl": /* no output */ :"g" (x):"memory", "cc")
-#else
 #define local_irq_save(x) do {} while(0)
 #define local_irq_restore(x) do {} while(0)
-#endif
 
 #define atomic_inc(x) *(x)+=1
-#define atomic_dec(x) *(x)-=1
 #define atomic_dec_and_test(x) (*(x)-=1,(*(x))==0)
 #define atomic_set(x,a) *(x)=a
 #define atomic_read(x) *(x)
@@ -380,11 +293,7 @@ static void  __inline__ *my_pci_pool_alloc(void* pool, size_t size,
 {
     void* a;
     a=kmalloc(size,0); //FIXME
-#ifdef MODULE
-    *dma_handle=((unsigned int)a)&0xfffffff;
-#else
     *dma_handle=(unsigned int)a;
-#endif
     return a;
 }
 
@@ -407,28 +316,13 @@ static void  __inline__ *my_pci_alloc_consistent(struct pci_dev *hwdev, size_t s
 #define pci_free_consistent(a,b,c,d)  kfree(c)
 #define pci_pool_destroy(a)           do {} while(0)
 
-#define pci_module_init(x) my_pci_module_init(x)
-int my_pci_module_init(struct pci_driver *x);
-
-#define pci_unregister_driver(a)      do {} while(0)
-
 #define bus_register(a) do {} while(0)
 #define bus_unregister(a) do {} while(0)
 
 #define dma_map_single(a,b,c,d) ((unsigned int)(b)&0xfffffff)
-#define dma_unmap_single(a,b,c,d)     do {} while(0)
 #define pci_unmap_single(a,b,c,d)     do {} while(0)
-#define dma_sync_single(a,b,c,d)      do {} while(0)
-#define dma_sync_sg(a,b,c,d)          do {} while(0)
-#define dma_map_sg(a,b,c,d)           0
-#define dma_unmap_sg(a,b,c,d)         do {} while(0)
 
-#define usb_create_driverfs_dev_files(a) do {} while(0)
-#define usb_create_driverfs_intf_files(a) do {} while(0)
-#define sg_dma_address(x) ((unsigned int)((x)->page*4096 + (x)->offset))
-#define sg_dma_len(x) ((x)->length)
 
-#define page_address(x) ((void*)(x/4096))
 
 #define DMA_TO_DEVICE 0
 #define DMA_FROM_DEVICE 0
@@ -436,8 +330,6 @@ int my_pci_module_init(struct pci_driver *x);
 #define PCI_DMA_FROMDEVICE
 #define PCI_DMA_TODEVICE
 
-#define PCI_ROM_RESOURCE 0
-#define IORESOURCE_IO 1
 
 #define DECLARE_WAITQUEUE(a,b) wait_queue_head_t a=0
 #define init_waitqueue_head(a) do {} while(0)
@@ -464,13 +356,10 @@ void my_wait_for_completion(struct completion*);
 #define daemonize(a)         do {} while(0)
 #define allow_signal(a)      do {} while(0)
 #define wait_event_interruptible(x,y) do {} while(0)
-#define flush_scheduled_work() do {} while(0)
 #define refrigerator(x)        do {} while(0)
 #define signal_pending(x)      1  // fall through threads
 #define complete_and_exit(a,b) return 0
 
-#define yield() do {} while(0)
-#define cpu_relax() do {} while(0)
 
 /*------------------------------------------------------------------------*/
 /* Kernel macros */
@@ -479,13 +368,6 @@ void my_wait_for_completion(struct completion*);
 #define LINUX_VERSION_CODE 0x020572
 #define UTS_SYSNAME "XBOX"
 #define UTS_RELEASE "----"
-
-/* from linux/kernel.h */
-#define max_t(type,x,y) \
-        ({ type __x = (x); type __y = (y); __x > __y ? __x: __y; })
-
-#define min_t(type,x,y) \
-        ({ type __x = (x); type __y = (y); __x < __y ? __x: __y; })
 
 #define container_of(ptr, type, member) ({                      \
         const typeof( ((type *)0)->member ) *__mptr = (ptr);    \
@@ -508,7 +390,6 @@ void my_wait_for_completion(struct completion*);
 #define le32_to_cpup(x) (*(__u32*)(x))
 #define le32_to_cpu(x) ((unsigned int)x)
 #define le16_to_cpus(x) do {} while (0)
-#define le16_to_cpup(x) (*(__u16*)(x))
 #define cpu_to_le16p(x) (*(__u16*)(x))
 
 /*------------------------------------------------------------------------*/
@@ -538,8 +419,6 @@ void my_wait_for_completion(struct completion*);
 
 
 
-#define PCI_DEVFN(a,b) 0
-#define PCI_SLOT(a) 0
 
 /*------------------------------------------------------------------------*/
 /* Stuff from kernel */
@@ -558,8 +437,6 @@ extern int my_jiffies;
 #define current my_current
 extern struct dummy_process *my_current;
 
-extern struct list_head interrupt_list;
-
 /*------------------------------------------------------------------------*/
 /* Function prototypes */
 /*------------------------------------------------------------------------*/
@@ -568,16 +445,12 @@ void usb_hcd_pci_remove (struct pci_dev *dev);
 /* Never use wait_ms() in the USB code. It runs in interrupt context, where
  * wait_ms() may wait forever for the timer interrupt and reenters whatever
  * cromwellLoop() was doing (LwIP for example). */
-#define my_wait_ms(x) wait_ms_blocking(x)
 
 #define my_udelay(x) wait_ms_blocking(x)
 #define udelay(x) my_udelay(x)
 
 #define my_mdelay(x) wait_ms_blocking(1 + (x/1000));
 #define mdelay(x) my_mdelay(x);
-
-#define pci_find_slot(a,b) my_pci_find_slot(a,b)
-struct pci_dev *my_pci_find_slot(int a,int b);
 
 /*------------------------------------------------------------------------*/
 /* Timer management */
@@ -636,8 +509,6 @@ static void __inline__ mod_timer(struct timer_list* t, int ex)
 /* Device driver and process related stuff */
 /*------------------------------------------------------------------------*/
 
-static int __inline__ usb_major_init(void){return 0;}
-static void __inline__ usb_major_cleanup(void){}
 static void __inline__ schedule_work(void* p){}
 
 #define device_initialize(x) my_device_initialize(x)
@@ -658,9 +529,6 @@ int my_driver_register(struct device_driver *driver);
 #define device_unregister(a)    my_device_unregister(a)
 int my_device_unregister(struct device *dev);
 
-#define DEVICE_ATTR(a,b,c,d) int xxx_##a
-#define device_create_file(a,b)  do {} while(0)
-#define device_remove_file(a,b)  do {} while(0)
 
 #define schedule_timeout(x) my_schedule_timeout(x)
 int my_schedule_timeout(int x);
@@ -689,29 +557,17 @@ static unsigned long __inline__ pci_resource_start (struct pci_dev *dev, int x)
     return dev->base[x];
 }
 
-static unsigned long __inline__ pci_resource_len (struct pci_dev *dev, int x){return 0;}
 
-static int __inline__ request_mem_region(unsigned long addr, unsigned long len, const char * d){return 1;}
 
 static void __inline__ *ioremap_nocache(unsigned long addr, unsigned long len)
 {
     return (void*)addr;
 }
 
-static int __inline__ release_mem_region(unsigned long addr, unsigned long len){return 0;}
-
-static int __inline__ pci_resource_flags(struct pci_dev *dev, int x)
-{
-    return dev->flags[x];
-}
-
-static int __inline__ request_region(unsigned long addr, unsigned long len, const char * d){return 0;}
 
 static int __inline__ pci_set_master(struct pci_dev *dev){return 0;}
 
-static int __inline__ iounmap(void* p){return 0;}
 
-static int __inline__ release_region(unsigned long addr, unsigned long len){return 0;}
 
 static int __inline__ pci_set_drvdata(struct pci_dev *dev, void* d)
 {

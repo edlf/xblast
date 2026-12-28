@@ -40,19 +40,6 @@ finish_urb(struct ohci_hcd *ohci, struct urb *urb, struct pt_regs *regs) {
         urb->status = 0;
     }
 
-    // what lock protects these?
-    switch (usb_pipetype (urb->pipe)) {
-    case PIPE_ISOCHRONOUS:
-        hcd_to_bus (&ohci->hcd)->bandwidth_isoc_reqs--;
-        break;
-    case PIPE_INTERRUPT:
-        hcd_to_bus (&ohci->hcd)->bandwidth_int_reqs--;
-        break;
-    }
-
-#ifdef OHCI_VERBOSE_DEBUG
-    urb_print (urb, "RET", usb_pipeout (urb->pipe));
-#endif
     usb_hcd_giveback_urb(&ohci->hcd, urb, regs);
     spin_unlock(&urb->lock);
 }
@@ -68,7 +55,6 @@ finish_urb(struct ohci_hcd *ohci, struct urb *urb, struct pt_regs *regs) {
 static int balance (struct ohci_hcd *ohci, int interval, int load) {
     int branch = -ENOSPC;
 
-    /* iso periods can be huge; iso tds specify frame numbers */
     if (interval > NUM_INTS) {
         interval = NUM_INTS;
     }
@@ -96,13 +82,11 @@ static int balance (struct ohci_hcd *ohci, int interval, int load) {
 
 
 
-/* both iso and interrupt requests have periods; this routine puts them
- * into the schedule tree in the apppropriate place.  most iso devices use
- * 1msec periods, but that's not required.
+/* interrupt requests have periods; this routine puts them into the schedule
+ * tree in the appropriate place.
  */
 static void periodic_link (struct ohci_hcd *ohci, struct ed *ed) {
-    ohci_vdbg (ohci, "link %sed %p branch %d [%dus.], interval %d\n",
-        (ed->hwINFO & ED_ISO) ? "iso " : "",
+    ohci_vdbg (ohci, "link ed %p branch %d [%dus.], interval %d\n",
         ed, ed->branch, ed->load, ed->interval);
 
     for (unsigned i = ed->branch; i < NUM_INTS; i += ed->interval) {
@@ -134,7 +118,6 @@ static void periodic_link (struct ohci_hcd *ohci, struct ed *ed) {
         }
         ohci->load [i] += ed->load;
     }
-    hcd_to_bus(&ohci->hcd)->bandwidth_allocated += ed->load / ed->interval;
 }
 
 /* link an ed into one of the HC chains */
@@ -195,7 +178,6 @@ static int ed_schedule (struct ohci_hcd *ohci, struct ed *ed)
         break;
 
     // case PIPE_INTERRUPT:
-    // case PIPE_ISOCHRONOUS:
     default:
         branch = balance (ohci, ed->interval, ed->load);
         if (branch < 0) {
@@ -236,10 +218,8 @@ static void periodic_unlink (struct ohci_hcd *ohci, struct ed *ed) {
         }
         ohci->load [i] -= ed->load;
     }
-    hcd_to_bus (&ohci->hcd)->bandwidth_allocated -= ed->load / ed->interval;
 
-    ohci_vdbg (ohci, "unlink %sed %p branch %d [%dus.], interval %d\n",
-        (ed->hwINFO & ED_ISO) ? "iso " : "",
+    ohci_vdbg (ohci, "unlink ed %p branch %d [%dus.], interval %d\n",
         ed, ed->branch, ed->load, ed->interval);
 }
 
@@ -309,7 +289,6 @@ static void ed_deschedule(struct ohci_hcd *ohci, struct ed *ed)
         break;
 
     // case PIPE_INTERRUPT:
-    // case PIPE_ISOCHRONOUS:
     default:
         periodic_unlink(ohci, ed);
         break;
@@ -399,16 +378,12 @@ static struct ed *ed_get(
             info |= is_out ? ED_OUT : ED_IN;
             if (type != PIPE_BULK) {
                 /* periodic transfers... */
-                if (type == PIPE_ISOCHRONOUS) {
-                    info |= ED_ISO;
-                }
-                else if (interval > 32) {    /* iso can be bigger */
+                if (interval > 32) {
                     interval = 32;
                 }
                 ed->interval = interval;
                 ed->load = usb_calc_bus_time (
                     udev->speed, !is_out,
-                    type == PIPE_ISOCHRONOUS,
                     usb_maxpacket (udev, pipe, is_out)) / 1000;
             }
         }
@@ -463,7 +438,6 @@ td_fill (struct ohci_hcd *ohci, unsigned int info,
          struct urb *urb, int index) {
     struct td        *td, *td_pt;
     struct urb_priv        *urb_priv = urb->hcpriv;
-    int            is_iso = info & TD_ISO;
     int            hash;
 
     // ASSERT (index < urb_priv->length);
@@ -499,13 +473,7 @@ td_fill (struct ohci_hcd *ohci, unsigned int info,
     }
 
     td->hwINFO = cpu_to_le32 (info);
-    if (is_iso) {
-        td->hwCBP = cpu_to_le32 (data & 0xFFFFF000);
-        td->hwPSW [0] = cpu_to_le16 ((data & 0x0FFF) | 0xE000);
-        td->ed->last_iso = info & 0xffff;
-    } else {
-        td->hwCBP = cpu_to_le32(data);
-    }
+    td->hwCBP = cpu_to_le32(data);
     if (data) {
         td->hwBE = cpu_to_le32 (data + len - 1);
     } else {
@@ -563,7 +531,7 @@ static void td_submit_urb (
 
     /* NOTE:  TD_CC is set so we can tell which TDs the HC processed by
      * using TD_CC_GET, as well as by seeing them on the done list.
-     * (CC = NotAccessed ... 0x0F, or 0x0E in PSWs for ISO.)
+     * (CC = NotAccessed ... 0x0F.)
      */
     switch (urb_priv->ed->type) {
 
@@ -571,9 +539,6 @@ static void td_submit_urb (
      * their EDs live.
      */
     case PIPE_INTERRUPT:
-        /* ... and periodic urbs have extra accounting */
-        hcd_to_bus(&ohci->hcd)->bandwidth_int_reqs++;
-        /* FALLTHROUGH */
     case PIPE_BULK:
         info = is_out
             ? TD_T_TOGGLE | TD_CC | TD_DP_OUT
@@ -623,26 +588,6 @@ static void td_submit_urb (
         wmb ();
         writel(OHCI_CLF, &ohci->regs->cmdstatus);
         break;
-
-    /* ISO has no retransmit, so no toggle; and it uses special TDs.
-     * Each TD could handle multiple consecutive frames (interval 1);
-     * we could often reduce the number of TDs here.
-     */
-    case PIPE_ISOCHRONOUS:
-        for (cnt = 0; cnt < urb->number_of_packets; cnt++) {
-            int frame = urb->start_frame;
-
-            // FIXME scheduling should handle frame counter
-            // roll-around ... exotic case (and OHCI has
-            // a 2^16 iso range, vs other HCs max of 2^10)
-            frame += cnt * urb->interval;
-            frame &= 0xffff;
-            td_fill (ohci, TD_CC | TD_ISO | frame,
-                data + urb->iso_frame_desc [cnt].offset,
-                urb->iso_frame_desc [cnt].length, urb, cnt);
-        }
-        hcd_to_bus(&ohci->hcd)->bandwidth_isoc_reqs++;
-        break;
     }
     // ASSERT (urb_priv->length == cnt);
 }
@@ -660,81 +605,49 @@ static void td_done (struct ohci_hcd *ohci, struct urb *urb, struct td *td) {
 
     list_del (&td->td_list);
 
-    /* ISO ... drivers see per-TD length/status */
-    if (tdINFO & TD_ISO) {
-        unsigned short    tdPSW = le16_to_cpu (td->hwPSW [0]);
-        int dlen = 0;
-
-        /* NOTE:  assumes FC in tdINFO == 0 (and MAXPSW == 1) */
-        cc = (tdPSW >> 12) & 0xF;
-        if (tdINFO & TD_CC)  {   /* hc didn't touch? */
-            return;
-        }
-
-        if (usb_pipeout (urb->pipe)) {
-            dlen = urb->iso_frame_desc [td->index].length;
-        } else {
-            /* short reads are always OK for ISO */
-            if (cc == TD_DATAUNDERRUN){
-                cc = TD_CC_NOERROR;
-            }
-            dlen = tdPSW & 0x3ff;
-        }
-        urb->actual_length += dlen;
-        urb->iso_frame_desc [td->index].actual_length = dlen;
-        urb->iso_frame_desc [td->index].status = cc_to_error [cc];
-
-        if (cc != TD_CC_NOERROR) {
-            ohci_vdbg (ohci,
-                "urb %p iso td %p (%d) len %d cc %d\n",
-                urb, td, 1 + td->index, dlen, cc);
-        }
-
     /* BULK, INT, CONTROL ... drivers see aggregate length/status,
      * except that "setup" bytes aren't counted and "short" transfers
      * might not be reported as errors.
      */
-    } else {
-        int    type = usb_pipetype (urb->pipe);
-        unsigned int    tdBE = le32_to_cpup (&td->hwBE);
+    int    type = usb_pipetype (urb->pipe);
+    unsigned int    tdBE = le32_to_cpup (&td->hwBE);
 
-        cc = TD_CC_GET (tdINFO);
+    cc = TD_CC_GET (tdINFO);
 
-        /* control endpoints only have soft stalls */
-        if (type != PIPE_CONTROL && cc == TD_CC_STALL) {
-            usb_endpoint_halt (urb->dev,
-                usb_pipeendpoint (urb->pipe),
-                usb_pipeout (urb->pipe));
-        }
-
-        /* update packet status if needed (short is normally ok) */
-        if (cc == TD_DATAUNDERRUN && !(urb->transfer_flags & URB_SHORT_NOT_OK)) {
-            cc = TD_CC_NOERROR;
-        }
-        if (cc != TD_CC_NOERROR && cc < 0x0E) {
-            spin_lock (&urb->lock);
-            if (urb->status == -EINPROGRESS) {
-                urb->status = cc_to_error [cc];
-            }
-            spin_unlock (&urb->lock);
-        }
-
-        /* count all non-empty packets except control SETUP packet */
-        if ((type != PIPE_CONTROL || td->index != 0) && tdBE != 0) {
-            if (td->hwCBP == 0) {
-                urb->actual_length += tdBE - td->data_dma + 1;
-            } else {
-                urb->actual_length += le32_to_cpup (&td->hwCBP) - td->data_dma;
-            }
-        }
-
-        if (cc != TD_CC_NOERROR && cc < 0x0E)
-            ohci_vdbg (ohci,
-                "urb %p td %p (%d) cc %d, len=%d/%d\n",
-                urb, td, 1 + td->index, cc,
-                urb->actual_length,
-                urb->transfer_buffer_length);
+    /* control endpoints only have soft stalls */
+    if (type != PIPE_CONTROL && cc == TD_CC_STALL) {
+        usb_endpoint_halt (urb->dev,
+            usb_pipeendpoint (urb->pipe),
+            usb_pipeout (urb->pipe));
     }
+
+    /* update packet status if needed (short is normally ok) */
+    if (cc == TD_DATAUNDERRUN && !(urb->transfer_flags & URB_SHORT_NOT_OK)) {
+        cc = TD_CC_NOERROR;
+    }
+    if (cc != TD_CC_NOERROR && cc < 0x0E) {
+        spin_lock (&urb->lock);
+        if (urb->status == -EINPROGRESS) {
+            urb->status = cc_to_error [cc];
+        }
+        spin_unlock (&urb->lock);
+    }
+
+    /* count all non-empty packets except control SETUP packet */
+    if ((type != PIPE_CONTROL || td->index != 0) && tdBE != 0) {
+        if (td->hwCBP == 0) {
+            urb->actual_length += tdBE - td->data_dma + 1;
+        } else {
+            urb->actual_length += le32_to_cpup (&td->hwCBP) - td->data_dma;
+        }
+    }
+
+    if (cc != TD_CC_NOERROR && cc < 0x0E)
+        ohci_vdbg (ohci,
+            "urb %p td %p (%d) cc %d, len=%d/%d\n",
+            urb, td, 1 + td->index, cc,
+            urb->actual_length,
+            urb->transfer_buffer_length);
 }
 
 static inline struct td *

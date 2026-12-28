@@ -4,23 +4,6 @@
 
 #include "usb_ch9.h"
 
-#define USB_MAJOR 180
-
-
-#ifdef __KERNEL__
-#if 0
-#include <linux/completion.h> /* for struct completion */
-#include <linux/config.h>
-#include <linux/delay.h>     /* for mdelay() */
-#include <linux/device.h>    /* for struct device */
-#include <linux/errno.h>     /* for -ENODEV */
-#include <linux/fs.h>        /* for struct file_operations */
-#include <linux/interrupt.h> /* for in_interrupt() */
-#include <linux/list.h>      /* for struct list_head */
-#include <linux/sched.h>     /* for current && schedule_timeout */
-
-
-#endif
 struct usb_device;
 
 
@@ -71,14 +54,7 @@ struct usb_host_interface {
  *    less than num_altsetting.  after the device is configured, each
  *    interface uses its default setting of zero.
  * @max_altsetting:
- * @minor: the minor number assigned to this interface, if this
- *    interface is bound to a driver that uses the USB major number.
- *    If this interface does not use the USB major, this field should
- *    be unused.  The driver should set this value in the probe()
- *    function of the driver, after it has been assigned a minor
- *    number from the USB core by calling usb_register_dev().
  * @dev: driver model's view of this device
- * @class_dev: driver model's class view of this device.
  *
  * USB device drivers attach to interfaces on a physical device.  Each
  * interface encapsulates a single high level function, such as feeding
@@ -96,8 +72,6 @@ struct usb_host_interface {
  * that setting using usb_set_interface().  Alternate settings are often
  * used to control the the use of periodic endpoints, such as by having
  * different endpoints use different amounts of reserved USB bandwidth.
- * All standards-conformant USB devices that use isochronous endpoints
- * will use them in non-default settings.
  */
 struct usb_interface {
     /* array of alternate settings for this interface.
@@ -110,12 +84,9 @@ struct usb_interface {
     unsigned                   max_altsetting; /* total memory allocated */
 
     struct usb_driver         *driver; /* driver */
-    int                        minor;  /* minor number this interface is bound to */
     struct device              dev;    /* interface specific device info */
-    struct class_device        class_dev;
 };
 #define to_usb_interface(d)           container_of(d, struct usb_interface, dev)
-#define class_dev_to_usb_interface(d) container_of(d, struct usb_interface, class_dev)
 #define interface_to_usbdev(intf) \
     container_of(intf->dev.parent, struct usb_device, dev)
 
@@ -146,17 +117,6 @@ struct usb_host_config {
     int                          extralen;
 };
 
-// FIXME remove; exported only for drivers/usb/misc/auserwald.c
-// prefer usb_device->epnum[0..31]
-extern struct usb_endpoint_descriptor *
-usb_epnum_to_ep_desc(struct usb_device *dev, unsigned epnum);
-
-int __usb_get_extra_descriptor(char *buffer, unsigned size,
-                               unsigned char type, void **ptr);
-#define usb_get_extra_descriptor(ifpoint, type, ptr)                  \
-    __usb_get_extra_descriptor((ifpoint)->extra, (ifpoint)->extralen, \
-                               type, (void **)ptr)
-
 /* -------------------------------------------------------------------------- */
 
 struct usb_operations;
@@ -182,19 +142,6 @@ struct usb_bus {
     struct list_head       bus_list; /* list of busses */
     void                  *hcpriv;   /* Host Controller private data */
 
-    int                    bandwidth_allocated; /* on this bus: how much of the time
-                                                 * reserved for periodic (intr/iso)
-                                                 * requests is used, on average?
-                                                 * Units: microseconds/frame.
-                                                 * Limits: Full/low speed reserve 90%,
-                                                 * while high speed reserves 80%.
-                                                 */
-    int                    bandwidth_int_reqs;  /* number of Interrupt requests */
-    int                    bandwidth_isoc_reqs; /* number of Isoc. requests */
-
-    struct dentry         *usbfs_dentry;    /* usbfs dentry entry for the bus */
-    struct dentry         *usbdevfs_dentry; /* usbdevfs dentry entry for the bus */
-
     atomic_t               refcnt;
 };
 
@@ -207,18 +154,11 @@ struct usb_bus {
  */
 #define USB_MAXCHILDREN (16)
 
-struct usb_tt;
-
 struct usb_device {
     int                          devnum;      /* Address on USB bus */
     char                         devpath[16]; /* Use in messages: /port/port/... */
     enum usb_device_state        state;       /* configured, not attached, etc */
     enum usb_device_speed        speed;       /* high/full/low (or error) */
-
-    struct usb_tt               *tt;     /* low/full speed dev, highspeed hub */
-    int                          ttport; /* device port on that tt hub */
-
-    struct semaphore             serialize;
 
     unsigned int                 toggle[2];          /* one bit for each endpoint ([0] = IN, [1] = OUT) */
     unsigned int                 halted[2];          /* endpoint halts; one bit per endpoint # & direction; */
@@ -242,10 +182,6 @@ struct usb_device {
 
     void                        *hcpriv; /* Host Controller private data */
 
-    struct list_head             filelist;
-    struct dentry               *usbfs_dentry;    /* usbfs dentry entry for the device */
-    struct dentry               *usbdevfs_dentry; /* usbdevfs dentry entry for the device */
-
     /*
      * Child devices - these can be either new devices
      * (if this is a hub device), or different instances
@@ -266,60 +202,15 @@ extern void                  usb_put_dev(struct usb_device *dev);
 /* mostly for devices emulating SCSI over USB */
 extern int                   usb_reset_device(struct usb_device *dev);
 
-extern struct usb_device    *usb_find_device(unsigned short vendor_id, unsigned short product_id);
-
-/* for drivers using iso endpoints */
-extern int                   usb_get_current_frame_number(struct usb_device *usb_dev);
-
-/* used these for multi-interface device registration */
-extern void                  usb_driver_claim_interface(struct usb_driver    *driver,
-                                                        struct usb_interface *iface, void *priv);
-extern int                   usb_interface_claimed(struct usb_interface *iface);
 extern void                  usb_driver_release_interface(struct usb_driver    *driver,
                                                           struct usb_interface *iface);
 const struct usb_device_id  *usb_match_id(struct usb_interface       *interface,
                                           const struct usb_device_id *id);
 
-extern struct usb_interface *usb_find_interface(struct usb_driver *drv, int minor);
 extern struct usb_interface *usb_ifnum_to_if(struct usb_device *dev, unsigned ifnum);
 
 
-/**
- * usb_make_path - returns stable device path in the usb tree
- * @dev: the device whose path is being constructed
- * @buf: where to put the string
- * @size: how big is "buf"?
- *
- * Returns length of the string (> 0) or negative if size was too small.
- *
- * This identifier is intended to be "stable", reflecting physical paths in
- * hardware such as physical bus addresses for host controllers or ports on
- * USB hubs.  That makes it stay the same until systems are physically
- * reconfigured, by re-cabling a tree of USB devices or by moving USB host
- * controllers.  Adding and removing devices, including virtual root hubs
- * in host controller driver modules, does not change these path identifers;
- * neither does rebooting or re-enumerating.  These are more useful identifiers
- * than changeable ("unstable") ones like bus numbers or device addresses.
- *
- * With a partial exception for devices connected to USB 2.0 root hubs, these
- * identifiers are also predictable.  So long as the device tree isn't changed,
- * plugging any USB device into a given hub port always gives it the same path.
- * Because of the use of "companion" controllers, devices connected to ports on
- * USB 2.0 root hubs (EHCI host controllers) will get one path ID if they are
- * high speed, and a different one if they are full or low speed.
- */
-static inline int            usb_make_path(struct usb_device *dev, char *buf, size_t size) {
-    int actual;
-    actual = snprintf(buf, size, "usb-%s-%s", dev->bus->bus_name, dev->devpath);
-    return (actual >= size) ? -1 : actual;
-}
-
-
 #define USB_DEVICE_ID_MATCH_DEVICE             (USB_DEVICE_ID_MATCH_VENDOR | USB_DEVICE_ID_MATCH_PRODUCT)
-#define USB_DEVICE_ID_MATCH_DEV_RANGE          (USB_DEVICE_ID_MATCH_DEV_LO | USB_DEVICE_ID_MATCH_DEV_HI)
-#define USB_DEVICE_ID_MATCH_DEVICE_AND_VERSION (USB_DEVICE_ID_MATCH_DEVICE | USB_DEVICE_ID_MATCH_DEV_RANGE)
-#define USB_DEVICE_ID_MATCH_DEV_INFO \
-    (USB_DEVICE_ID_MATCH_DEV_CLASS | USB_DEVICE_ID_MATCH_DEV_SUBCLASS | USB_DEVICE_ID_MATCH_DEV_PROTOCOL)
 #define USB_DEVICE_ID_MATCH_INT_INFO \
     (USB_DEVICE_ID_MATCH_INT_CLASS | USB_DEVICE_ID_MATCH_INT_SUBCLASS | USB_DEVICE_ID_MATCH_INT_PROTOCOL)
 
@@ -333,30 +224,6 @@ static inline int            usb_make_path(struct usb_device *dev, char *buf, si
  */
 #define USB_DEVICE(vend, prod) \
     .match_flags = USB_DEVICE_ID_MATCH_DEVICE, .idVendor = (vend), .idProduct = (prod)
-/**
- * USB_DEVICE_VER - macro used to describe a specific usb device with a version range
- * @vend: the 16 bit USB Vendor ID
- * @prod: the 16 bit USB Product ID
- * @lo: the bcdDevice_lo value
- * @hi: the bcdDevice_hi value
- *
- * This macro is used to create a struct usb_device_id that matches a
- * specific device, with a version range.
- */
-#define USB_DEVICE_VER(vend, prod, lo, hi) \
-    .match_flags = USB_DEVICE_ID_MATCH_DEVICE_AND_VERSION, .idVendor = (vend), .idProduct = (prod), .bcdDevice_lo = (lo), .bcdDevice_hi = (hi)
-
-/**
- * USB_DEVICE_INFO - macro used to describe a class of usb devices
- * @cl: bDeviceClass value
- * @sc: bDeviceSubClass value
- * @pr: bDeviceProtocol value
- *
- * This macro is used to create a struct usb_device_id that matches a
- * specific class of devices.
- */
-#define USB_DEVICE_INFO(cl, sc, pr) \
-    .match_flags = USB_DEVICE_ID_MATCH_DEV_INFO, .bDeviceClass = (cl), .bDeviceSubClass = (sc), .bDeviceProtocol = (pr)
 
 /**
  * USB_INTERFACE_INFO - macro used to describe a class of usb interfaces
@@ -387,10 +254,6 @@ static inline int            usb_make_path(struct usb_device *dev, char *buf, si
  * @disconnect: Called when the interface is no longer accessible, usually
  *    because its device has been (or is being) disconnected or the
  *    driver module is being unloaded.
- * @ioctl: Used for drivers that want to talk to userspace through
- *    the "usbfs" filesystem.  This lets devices provide ways to
- *    expose information to user space regardless of where they
- *    do (or don't) show up otherwise in the filesystem.
  * @id_table: USB drivers use ID table to support hotplugging.
  *    Export this with MODULE_DEVICE_TABLE(usb,...).  This must be set
  *    or your driver's probe function will never get called.
@@ -420,8 +283,6 @@ struct usb_driver {
 
     void (*disconnect)(struct usb_interface *intf);
 
-    int (*ioctl)(struct usb_interface *intf, unsigned int code, void *buf);
-
     const struct usb_device_id *id_table;
 
     struct device_driver        driver;
@@ -432,25 +293,6 @@ struct usb_driver {
 
 extern struct bus_type usb_bus_type;
 
-/**
- * struct usb_class_driver - identifies a USB driver that wants to use the USB major number
- * @name: devfs name for this driver.  Will also be used by the driver
- *    class code to create a usb class device.
- * @fops: pointer to the struct file_operations of this driver.
- * @mode: the mode for the devfs file to be created for this driver.
- * @minor_base: the start of the minor range for this driver.
- *
- * This structure is used for the usb_register_dev() and
- * usb_unregister_dev() functions, to consolodate a number of the
- * paramaters used for them.
- */
-struct usb_class_driver {
-    char                   *name;
-    struct file_operations *fops;
-    mode_t                  mode;
-    int                     minor_base;
-};
-
 /*
  * use these in module_init()/module_exit()
  * and don't forget MODULE_DEVICE_TABLE(usb, ...)
@@ -458,14 +300,8 @@ struct usb_class_driver {
 extern int  usb_register(struct usb_driver *);
 extern void usb_deregister(struct usb_driver *);
 
-extern int  usb_register_dev(struct usb_interface    *intf,
-                             struct usb_class_driver *class_driver);
-extern void usb_deregister_dev(struct usb_interface    *intf,
-                               struct usb_class_driver *class_driver);
-
 extern int  usb_device_probe(struct device *dev);
 extern int  usb_device_remove(struct device *dev);
-extern int  usb_disabled(void);
 
 /* -------------------------------------------------------------------------- */
 
@@ -477,19 +313,10 @@ extern int  usb_disabled(void);
  * urb->transfer_flags:
  */
 #define URB_SHORT_NOT_OK 0x0001 /* report short reads as errors */
-#define URB_ISO_ASAP     0x0002 /* iso-only, urb->start_frame ignored */
 #define URB_NO_DMA_MAP   0x0004 /* urb->*_dma are valid on submit */
 #define URB_ASYNC_UNLINK 0x0008 /* usb_unlink_urb() returns asap */
-#define URB_NO_FSBR      0x0020 /* UHCI-specific */
 #define URB_ZERO_PACKET  0x0040 /* Finish bulk OUTs with short packet */
 #define URB_NO_INTERRUPT 0x0080 /* HINT: no non-error interrupt needed */
-
-struct usb_iso_packet_descriptor {
-    unsigned int offset;
-    unsigned int length; /* expected length */
-    unsigned int actual_length;
-    unsigned int status;
-};
 
 struct urb;
 struct pt_regs;
@@ -500,19 +327,17 @@ typedef void (*usb_complete_t)(struct urb *, struct pt_regs *);
  * struct urb - USB Request Block
  * @urb_list: For use by current owner of the URB.
  * @pipe: Holds endpoint number, direction, type, and more.
- *    Create these values with the eight macros available;
+ *    Create these values with the six macros available;
  *    usb_{snd,rcv}TYPEpipe(dev,endpoint), where the type is "ctrl"
- *    (control), "bulk", "int" (interrupt), or "iso" (isochronous).
+ *    (control), "bulk", or "int" (interrupt).
  *    For example usb_sndbulkpipe() or usb_rcvintpipe().  Endpoint
  *    numbers range from zero to fifteen.  Note that "in" endpoint two
  *    is a different endpoint (and pipe) from "out" endpoint two.
  *    The current configuration controls the existence, type, and
  *    maximum packet size of any given endpoint.
  * @dev: Identifies the USB device to perform the request.
- * @status: This is read in non-iso completion functions to get the
- *    status of the particular request.  ISO requests only use it
- *    to tell whether the URB was unlinked; detailed status for
- *    each frame is in the fields of the iso_frame-desc.
+ * @status: This is read in completion functions to get the
+ *    status of the request.
  * @transfer_flags: A variety of flags may be used to affect how URB
  *    submission, unlinking, or operation are handled.  Different
  *    kinds of URB can use different flags.
@@ -530,7 +355,7 @@ typedef void (*usb_complete_t)(struct urb *, struct pt_regs *);
  *    size for the endpoint, which is a function of the configuration
  *    and is encoded in the pipe.  When the length is zero, neither
  *    transfer_buffer nor transfer_dma is used.
- * @actual_length: This is read in non-iso completion functions, and
+ * @actual_length: This is read in completion functions, and
  *    it tells how many bytes (out of transfer_buffer_length) were
  *    transferred.  It will normally be the same as requested, unless
  *    either an error was reported or a short read was performed.
@@ -544,20 +369,13 @@ typedef void (*usb_complete_t)(struct urb *, struct pt_regs *);
  *     driver has provided this DMA address for the setup packet.  The
  *     host controller driver should use this instead of setup_buffer.
  *     If there is a data phase, its buffer is identified by transfer_dma.
- * @start_frame: Returns the initial frame for interrupt or isochronous
- *    transfers.
- * @number_of_packets: Lists the number of ISO transfer buffers.
- * @interval: Specifies the polling interval for interrupt or isochronous
- *    transfers.  The units are frames (milliseconds) for for full and low
- *    speed devices, and microframes (1/8 millisecond) for highspeed ones.
- * @error_count: Returns the number of ISO transfers that reported errors.
+ * @interval: Specifies the polling interval for interrupt transfers.
+ *    The units are frames (milliseconds).
  * @context: For use in completion functions.  This normally points to
  *    request-specific driver context.
  * @complete: Completion handler. This URB is passed as the parameter to the
  *    completion function.  The completion function may then do what
  *    it likes with the URB, including resubmitting or freeing it.
- * @iso_frame_desc: Used to provide arrays of ISO transfer buffers and to
- *    collect the transfer status for each buffer.
  *
  * This structure identifies USB transfer requests.  URBs must be allocated by
  * calling usb_alloc_urb() and freed with a call to usb_free_urb().
@@ -578,7 +396,7 @@ typedef void (*usb_complete_t)(struct urb *, struct pt_regs *);
  * Alternatively, drivers may pass the URB_NO_DMA_MAP transfer flag, which
  * tells the host controller driver that no such mapping is needed since
  * the device driver is DMA-aware.  For example, they might allocate a DMA
- * buffer with usb_buffer_alloc(), or call usb_buffer_map().
+ * buffer with usb_buffer_alloc().
  * When this transfer flag is provided, host controller drivers will use the
  * dma addresses found in the transfer_dma and/or setup_dma fields rather than
  * determing a dma address themselves.
@@ -586,7 +404,7 @@ typedef void (*usb_complete_t)(struct urb *, struct pt_regs *);
  * Initialization:
  *
  * All URBs submitted must initialize dev, pipe,
- * transfer_flags (may be zero), complete, timeout (may be zero).
+ * transfer_flags (may be zero), complete.
  * The URB_ASYNC_UNLINK transfer flag affects later invocations of
  * the usb_unlink_urb() routine.
  *
@@ -602,55 +420,26 @@ typedef void (*usb_complete_t)(struct urb *, struct pt_regs *);
  *
  * Control URBs must provide a setup_packet.
  *
- * Interrupt UBS must provide an interval, saying how often (in milliseconds
- * or, for highspeed devices, 125 microsecond units)
+ * Interrupt UBS must provide an interval, saying how often (in milliseconds)
  * to poll for transfers.  After the URB has been submitted, the interval
- * and start_frame fields reflect how the transfer was actually scheduled.
+ * field reflects how the transfer was actually scheduled.
  * The polling interval may be more frequent than requested.
- * For example, some controllers have a maximum interval of 32 microseconds,
- * while others support intervals of up to 1024 microseconds.
- * Isochronous URBs also have transfer intervals.  (Note that for isochronous
- * endpoints, as well as high speed interrupt endpoints, the encoding of
- * the transfer interval in the endpoint descriptor is logarithmic.)
  *
- * Isochronous URBs normally use the URB_ISO_ASAP transfer flag, telling
- * the host controller to schedule the transfer as soon as bandwidth
- * utilization allows, and then set start_frame to reflect the actual frame
- * selected during submission.  Otherwise drivers must specify the start_frame
- * and handle the case where the transfer can't begin then.  However, drivers
- * won't know how bandwidth is currently allocated, and while they can
- * find the current frame using usb_get_current_frame_number () they can't
- * know the range for that frame number.  (Ranges for frame counter values
- * are HC-specific, and can go from 256 to 65536 frames from "now".)
- *
- * Isochronous URBs have a different data transfer model, in part because
- * the quality of service is only "best effort".  Callers provide specially
- * allocated URBs, with number_of_packets worth of iso_frame_desc structures
- * at the end.  Each such packet is an individual ISO transfer.  Isochronous
- * URBs are normally queued, submitted by drivers to arrange that
- * transfers are at least double buffered, and then explicitly resubmitted
- * in completion handlers, so
- * that data (such as audio or video) streams at as constant a rate as the
- * host controller scheduler can support.
+ * Isochronous transfers are not supported.
  *
  * Completion Callbacks:
  *
  * The completion callback is made in_interrupt(), and one of the first
  * things that a completion handler should do is check the status field.
  * The status field is provided for all URBs.  It is used to report
- * unlinked URBs, and status for all non-ISO transfers.  It should not
+ * unlinked URBs, and status for all transfers.  It should not
  * be examined before the URB is returned to the completion handler.
  *
  * The context field is normally used to link URBs back to the relevant
  * driver or request state.
  *
- * When completion callback is invoked for non-isochronous URBs, the
+ * When completion callback is invoked, the
  * actual_length field tells how many bytes were transferred.
- *
- * ISO transfer status is reported in the status and actual_length fields
- * of the iso_frame_desc array, and the number of errors is reported in
- * error_count.  Completion callbacks for ISO transfers will normally
- * (re)submit URBs to ensure a constant transfer rate.
  */
 struct urb {
     spinlock_t                       lock;                   /* lock for the URB */
@@ -665,17 +454,11 @@ struct urb {
     dma_addr_t                       transfer_dma;           /* (in) dma addr for transfer_buffer */
     int                              transfer_buffer_length; /* (in) data buffer length */
     int                              actual_length;          /* (return) actual transfer length */
-    int                              bandwidth;              /* bandwidth for INT/ISO request */
     unsigned char                   *setup_packet;           /* (in) setup packet (control only) */
     dma_addr_t                       setup_dma;              /* (in) dma addr for setup_packet */
-    int                              start_frame;            /* (modify) start frame (INT/ISO) */
-    int                              number_of_packets;      /* (in) number of ISO packets */
-    int                              interval;               /* (in) transfer interval (INT/ISO) */
-    int                              error_count;            /* (return) number of ISO errors */
-    int                              timeout;                /* (in) timeout, in jiffies */
+    int                              interval;               /* (in) transfer interval (INT) */
     void                            *context;                /* (in) context for completion */
     usb_complete_t                   complete;               /* (in) completion routine */
-    struct usb_iso_packet_descriptor iso_frame_desc[0];      /* (in) ISO ONLY */
 };
 
 /* -------------------------------------------------------------------------- */
@@ -755,9 +538,6 @@ static inline void usb_fill_bulk_urb(struct urb        *urb,
  *
  * Initializes a interrupt urb with the proper information needed to submit
  * it to a device.
- * Note that high speed interrupt endpoints use a logarithmic encoding of
- * the endpoint interval, and express polling intervals in microframes
- * (eight per millisecond) rather than in frames (one per millisecond).
  */
 static inline void usb_fill_int_urb(struct urb        *urb,
                                     struct usb_device *dev,
@@ -774,38 +554,21 @@ static inline void usb_fill_int_urb(struct urb        *urb,
     urb->transfer_buffer_length = buffer_length;
     urb->complete               = complete;
     urb->context                = context;
-    if (dev->speed == USB_SPEED_HIGH)
-        urb->interval = 1 << (interval - 1);
-    else
-        urb->interval = interval;
-    urb->start_frame = -1;
+    urb->interval               = interval;
 }
 
 extern void        usb_init_urb(struct urb *urb);
-extern struct urb *usb_alloc_urb(int iso_packets, int mem_flags);
+extern struct urb *usb_alloc_urb(int mem_flags);
 extern void        usb_free_urb(struct urb *urb);
 #define usb_put_urb usb_free_urb
 extern struct urb *usb_get_urb(struct urb *urb);
 extern int         usb_submit_urb(struct urb *urb, int mem_flags);
 extern int         usb_unlink_urb(struct urb *urb);
 
-#define HAVE_USB_BUFFERS
 void       *usb_buffer_alloc(struct usb_device *dev, size_t size,
                              int mem_flags, dma_addr_t *dma);
 void        usb_buffer_free(struct usb_device *dev, size_t size,
                             void *addr, dma_addr_t dma);
-
-struct urb *usb_buffer_map(struct urb *urb);
-void        usb_buffer_dmasync(struct urb *urb);
-void        usb_buffer_unmap(struct urb *urb);
-
-struct scatterlist;
-int        usb_buffer_map_sg(struct usb_device *dev, unsigned pipe,
-                             struct scatterlist *sg, int nents);
-void       usb_buffer_dmasync_sg(struct usb_device *dev, unsigned pipe,
-                                 struct scatterlist *sg, int n_hw_ents);
-void       usb_buffer_unmap_sg(struct usb_device *dev, unsigned pipe,
-                               struct scatterlist *sg, int n_hw_ents);
 
 /*-------------------------------------------------------------------*
  *                         SYNCHRONOUS CALL SUPPORT                  *
@@ -822,8 +585,6 @@ extern int usb_bulk_msg(struct usb_device *usb_dev, unsigned int pipe,
 extern int usb_get_descriptor(struct usb_device *dev, unsigned char desctype,
                               unsigned char descindex, void *buf, int size);
 extern int usb_get_device_descriptor(struct usb_device *dev);
-extern int usb_get_status(struct usb_device *dev,
-                          int type, int target, void *data);
 extern int usb_get_string(struct usb_device *dev,
                           unsigned short langid, unsigned char index, void *buf, int size);
 extern int usb_string(struct usb_device *dev, int index,
@@ -842,55 +603,6 @@ extern int usb_set_interface(struct usb_device *dev, int ifnum, int alternate);
  */
 #define USB_CTRL_GET_TIMEOUT 5
 #define USB_CTRL_SET_TIMEOUT 5
-
-
-/**
- * struct usb_sg_request - support for scatter/gather I/O
- * @status: zero indicates success, else negative errno
- * @bytes: counts bytes transferred.
- *
- * These requests are initialized using usb_sg_init(), and then are used
- * as request handles passed to usb_sg_wait() or usb_sg_cancel().  Most
- * members of the request object aren't for driver access.
- *
- * The status and bytecount values are valid only after usb_sg_wait()
- * returns.  If the status is zero, then the bytecount matches the total
- * from the request.
- *
- * After an error completion, drivers may need to clear a halt condition
- * on the endpoint.
- */
-struct usb_sg_request {
-    int                 status;
-    size_t              bytes;
-
-    // members not documented above are private to usbcore,
-    // and are not provided for driver access!
-    spinlock_t          lock;
-
-    struct usb_device  *dev;
-    int                 pipe;
-    struct scatterlist *sg;
-    int                 nents;
-
-    int                 entries;
-    struct urb        **urbs;
-
-    int                 count;
-    struct completion   complete;
-};
-
-int usb_sg_init(
-    struct usb_sg_request *io,
-    struct usb_device     *dev,
-    unsigned               pipe,
-    unsigned               period,
-    struct scatterlist    *sg,
-    int                    nents,
-    size_t                 length,
-    int                    mem_flags);
-void usb_sg_cancel(struct usb_sg_request *io);
-void usb_sg_wait(struct usb_sg_request *io);
 
 
 /* -------------------------------------------------------------------------- */
@@ -946,14 +658,12 @@ void usb_sg_wait(struct usb_sg_request *io);
 #define usb_pipedevice(pipe)   (((pipe) >> 8) & 0x7f)
 #define usb_pipeendpoint(pipe) (((pipe) >> 15) & 0xf)
 #define usb_pipetype(pipe)     (((pipe) >> 30) & 3)
-#define usb_pipeisoc(pipe)     (usb_pipetype((pipe)) == PIPE_ISOCHRONOUS)
 #define usb_pipeint(pipe)      (usb_pipetype((pipe)) == PIPE_INTERRUPT)
 #define usb_pipecontrol(pipe)  (usb_pipetype((pipe)) == PIPE_CONTROL)
 #define usb_pipebulk(pipe)     (usb_pipetype((pipe)) == PIPE_BULK)
 
 /* The D0/D1 toggle bits ... USE WITH CAUTION (they're almost hcd-internal) */
 #define usb_gettoggle(dev, ep, out)      (((dev)->toggle[out] >> (ep)) & 1)
-#define usb_dotoggle(dev, ep, out)       ((dev)->toggle[out] ^= (1 << (ep)))
 #define usb_settoggle(dev, ep, out, bit) ((dev)->toggle[out] = ((dev)->toggle[out] & ~(1 << (ep))) | ((bit) << (ep)))
 
 /* Endpoint halt control/status ... likewise USE WITH CAUTION */
@@ -968,8 +678,6 @@ static inline unsigned int __create_pipe(struct usb_device *dev, unsigned int en
 /* Create various pipes... */
 #define usb_sndctrlpipe(dev, endpoint) ((PIPE_CONTROL << 30) | __create_pipe(dev, endpoint))
 #define usb_rcvctrlpipe(dev, endpoint) ((PIPE_CONTROL << 30) | __create_pipe(dev, endpoint) | USB_DIR_IN)
-#define usb_sndisocpipe(dev, endpoint) ((PIPE_ISOCHRONOUS << 30) | __create_pipe(dev, endpoint))
-#define usb_rcvisocpipe(dev, endpoint) ((PIPE_ISOCHRONOUS << 30) | __create_pipe(dev, endpoint) | USB_DIR_IN)
 #define usb_sndbulkpipe(dev, endpoint) ((PIPE_BULK << 30) | __create_pipe(dev, endpoint))
 #define usb_rcvbulkpipe(dev, endpoint) ((PIPE_BULK << 30) | __create_pipe(dev, endpoint) | USB_DIR_IN)
 #define usb_sndintpipe(dev, endpoint)  ((PIPE_INTERRUPT << 30) | __create_pipe(dev, endpoint))
@@ -1014,6 +722,5 @@ void usb_show_string(struct usb_device *dev, char *id, int index);
     } while (0)
 #endif
 
-#endif /* __KERNEL__ */
 
 #endif

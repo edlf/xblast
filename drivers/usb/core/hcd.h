@@ -15,7 +15,6 @@
  * along with this program; if not, write to the Free Software Foundation,
  * Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
-#ifdef __KERNEL__
 
 /* This file contains declarations of usbcore internals that are mostly
  * used or exposed by Host Controller Drivers.
@@ -24,23 +23,6 @@
 /*
  * USB Packet IDs (PIDs)
  */
-#define USB_PID_UNDEF_0  0xf0
-#define USB_PID_OUT      0xe1
-#define USB_PID_ACK      0xd2
-#define USB_PID_DATA0    0xc3
-#define USB_PID_PING     0xb4    /* USB 2.0 */
-#define USB_PID_SOF      0xa5
-#define USB_PID_NYET     0x96    /* USB 2.0 */
-#define USB_PID_DATA2    0x87    /* USB 2.0 */
-#define USB_PID_SPLIT    0x78    /* USB 2.0 */
-#define USB_PID_IN       0x69
-#define USB_PID_NAK      0x5a
-#define USB_PID_DATA1    0x4b
-#define USB_PID_PREAMBLE 0x3c    /* Token mode */
-#define USB_PID_ERR      0x3c    /* USB 2.0: handshake mode */
-#define USB_PID_SETUP    0x2d
-#define USB_PID_STALL    0x1e
-#define USB_PID_MDATA    0x0f    /* USB 2.0 */
 
 
 
@@ -76,11 +58,6 @@ struct usb_hcd {    /* usb_bus.hcpriv points to this */
 
     /* a few non-PCI controllers exist, mostly for OHCI */
     struct pci_dev        *pdev;        /* pci is typical */
-#ifdef    CONFIG_PCI
-    int            region;        /* pci region for regs */
-    unsigned int            pci_state [16];    /* for PM state save */
-    atomic_t        resume_count;    /* multiple resumes issue */
-#endif
 
 #define HCD_BUFFER_POOLS    4
     struct pci_pool        *pool [HCD_BUFFER_POOLS];
@@ -125,13 +102,6 @@ struct hcd_dev {    /* usb_device.hcpriv points to this */
 
 // urb.hcpriv is really hardware-specific
 
-struct hcd_timeout {    /* timeouts we allocate */
-    struct list_head    timeout_list;
-    struct timer_list    timer;
-};
-
-
-
 /*
  * FIXME usb_operations should vanish or become hc_driver,
  * when usb_bus and usb_hcd become the same thing.
@@ -140,7 +110,6 @@ struct hcd_timeout {    /* timeouts we allocate */
 struct usb_operations {
     int (*allocate)(struct usb_device *);
     int (*deallocate)(struct usb_device *);
-    int (*get_frame_number) (struct usb_device *usb_dev);
     int (*submit_urb) (struct urb *urb, int mem_flags);
     int (*unlink_urb) (struct urb *urb);
 
@@ -164,25 +133,11 @@ struct hc_driver {
     /* irq handler */
     void    (*irq) (struct usb_hcd *hcd, struct pt_regs *regs);
 
-    int    flags;
-#define    HCD_MEMORY    0x0001        /* HC regs use memory (else I/O) */
-#define    HCD_USB11    0x0010        /* USB 1.1 */
-#define    HCD_USB2    0x0020        /* USB 2.0 */
-
     /* called to init HCD and root hub */
     int    (*start) (struct usb_hcd *hcd);
 
-    /* called after all devices were suspended */
-    int    (*suspend) (struct usb_hcd *hcd, unsigned int state);
-
-    /* called before any devices get resumed */
-    int    (*resume) (struct usb_hcd *hcd);
-
     /* cleanly make HCD stop writing memory and doing I/O */
     void    (*stop) (struct usb_hcd *hcd);
-
-    /* return current frame number */
-    int    (*get_frame_number) (struct usb_hcd *hcd);
 
     /* memory lifecycle */
     struct usb_hcd    *(*hcd_alloc) (void);
@@ -208,14 +163,12 @@ extern void usb_hcd_giveback_urb (struct usb_hcd *hcd, struct urb *urb, struct p
 extern void usb_bus_init (struct usb_bus *bus);
 extern void usb_rh_status_dequeue (struct usb_hcd *hcd, struct urb *urb);
 
-#ifdef CONFIG_PCI
 struct pci_dev;
 struct pci_device_id;
 extern int usb_hcd_pci_probe (struct pci_dev *dev,
                 const struct pci_device_id *id);
 extern void usb_hcd_pci_remove (struct pci_dev *dev);
 
-#endif /* CONFIG_PCI */
 
 /* pci-ish (pdev null is ok) buffer alloc/mapping support */
 int hcd_buffer_create (struct usb_hcd *hcd);
@@ -290,19 +243,10 @@ extern int usb_set_address(struct usb_device *dev);
 /*
  * Generic bandwidth allocation constants/support
  */
-#define FRAME_TIME_USECS    1000L
 #define BitTime(bytecount)  (7 * 8 * bytecount / 6)  /* with integer truncation */
         /* Trying not to use worst-case bit-stuffing
                    of (7/6 * 8 * bytecount) = 9.33 * bytecount */
         /* bytecount = data payload byte count */
-
-#define NS_TO_US(ns)    ((ns + 500L) / 1000L)
-            /* convert & round nanoseconds to microseconds */
-
-extern void usb_claim_bandwidth (struct usb_device *dev, struct urb *urb,
-        int bustime, int isoc);
-extern void usb_release_bandwidth (struct usb_device *dev, struct urb *urb,
-        int isoc);
 
 /*
  * Full/low speed bandwidth allocation constants/support.
@@ -311,32 +255,10 @@ extern void usb_release_bandwidth (struct usb_device *dev, struct urb *urb,
 #define BW_HUB_LS_SETUP    333L        /* nanoseconds */
                         /* 4 full-speed bit times (est.) */
 
-#define FRAME_TIME_BITS         12000L        /* frame = 1 millisecond */
-#define FRAME_TIME_MAX_BITS_ALLOC    (90L * FRAME_TIME_BITS / 100L)
-#define FRAME_TIME_MAX_USECS_ALLOC    (90L * FRAME_TIME_USECS / 100L)
 
-extern int usb_check_bandwidth (struct usb_device *dev, struct urb *urb);
-
-/*
- * Ceiling microseconds (typical) for that many bytes at high speed
- * ISO is a bit less, no ACK ... from USB 2.0 spec, 5.11.3 (and needed
- * to preallocate bandwidth)
- */
-#define USB2_HOST_DELAY    5    /* nsec, guess */
-#define HS_USECS(bytes) NS_TO_US ( ((55 * 8 * 2083)/1000) \
-    + ((2083UL * (3167 + BitTime (bytes)))/1000) \
-    + USB2_HOST_DELAY)
-#define HS_USECS_ISO(bytes) NS_TO_US ( ((long)(38 * 8 * 2.083)) \
-    + ((2083UL * (3167 + BitTime (bytes)))/1000) \
-    + USB2_HOST_DELAY)
-
-extern long usb_calc_bus_time (int speed, int is_input,
-            int isoc, int bytecount);
+extern long usb_calc_bus_time (int speed, int is_input, int bytecount);
 
 
-
-extern struct usb_bus *usb_alloc_bus (struct usb_operations *);
-extern void usb_free_bus (struct usb_bus *);
 
 extern void usb_register_bus (struct usb_bus *);
 extern void usb_deregister_bus (struct usb_bus *);
@@ -361,59 +283,10 @@ extern struct semaphore usb_bus_list_lock;
 extern void usb_bus_get (struct usb_bus *bus);
 extern void usb_bus_put (struct usb_bus *bus);
 
-extern int usb_find_interface_driver (struct usb_device *dev,
-    struct usb_interface *interface);
-
 #define usb_endpoint_halt(dev, ep, out) ((dev)->halted[out] |= (1 << (ep)))
 
 #define usb_endpoint_out(ep_dir)    (!((ep_dir) & USB_DIR_IN))
 
-/*
- * USB device fs stuff
- */
-
-#ifdef CONFIG_USB_DEVICEFS
-
-/*
- * these are expected to be called from the USB core/hub thread
- * with the kernel lock held
- */
-extern void usbfs_add_bus(struct usb_bus *bus);
-extern void usbfs_remove_bus(struct usb_bus *bus);
-extern void usbfs_add_device(struct usb_device *dev);
-extern void usbfs_remove_device(struct usb_device *dev);
-extern void usbfs_update_special (void);
-
-extern int usbfs_init(void);
-extern void usbfs_cleanup(void);
-
-#else /* CONFIG_USB_DEVICEFS */
-
-static inline void usbfs_add_bus(struct usb_bus *bus) {}
-static inline void usbfs_remove_bus(struct usb_bus *bus) {}
-static inline void usbfs_add_device(struct usb_device *dev) {}
-static inline void usbfs_remove_device(struct usb_device *dev) {}
-static inline void usbfs_update_special (void) {}
-
-static inline int usbfs_init(void) { return 0; }
-static inline void usbfs_cleanup(void) { }
-
-#endif /* CONFIG_USB_DEVICEFS */
-
-
-
 /* hub.h ... DeviceRemovable in 2.4.2-ac11, gone in 2.4.10 */
 // bleech -- resurfaced in 2.4.11 or 2.4.12
 #define bitmap     DeviceRemovable
-
-
-
-
-/* random stuff */
-
-#define    RUN_CONTEXT (in_irq () ? "in_irq" \
-        : (in_interrupt () ? "in_interrupt" : "can sleep"))
-
-
-#endif /* __KERNEL__ */
-

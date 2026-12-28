@@ -7,38 +7,10 @@
  * (C) Copyright 2001 Brad Hards (bhards@bigpond.net.au)
  *
  */
-#if 0
-#include <linux/config.h>
-#include <linux/kernel.h>
-#include <linux/errno.h>
-#include <linux/module.h>
-#include <linux/completion.h>
-#include <linux/sched.h>
-#include <linux/list.h>
-#include <linux/slab.h>
-#include <linux/smp_lock.h>
-#include <linux/ioctl.h>
-#ifdef CONFIG_USB_DEBUG
-    #define DEBUG
-#else
-    #undef DEBUG
-#endif
-#include <linux/usb.h>
-#include <linux/usbdevice_fs.h>
-#include <linux/suspend.h>
-
-#include <asm/semaphore.h>
-#include <asm/uaccess.h>
-#include <asm/byteorder.h>
-
-#include "hcd.h"
-#include "hub.h"
-#else
 #include "../usb_wrapper.h"
 #include "hcd.h"
 #include "hub.h"
 #include "string.h"
-#endif
 
 #include "lib/LPCMod/BootLPCMod.h"
 
@@ -57,9 +29,7 @@ static DECLARE_COMPLETION(khubd_exited);
 
 static inline char *portspeed (int portstatus)
 {
-    if (portstatus & (1 << USB_PORT_FEAT_HIGHSPEED))
-            return "480 Mb/s";
-    else if (portstatus & (1 << USB_PORT_FEAT_LOWSPEED))
+    if (portstatus & (1 << USB_PORT_FEAT_LOWSPEED))
         return "1.5 Mb/s";
     else
         return "12 Mb/s";
@@ -173,99 +143,6 @@ resubmit:
             /* ENODEV means we raced disconnect() */
             && status != -ENODEV)
         dev_err (&hub->intf->dev, "resubmit --> %d\n", urb->status);
-}
-
-/* USB 2.0 spec Section 11.24.2.3 */
-static inline int
-hub_clear_tt_buffer (struct usb_device *hub, unsigned short devinfo, unsigned short tt)
-{
-    return usb_control_msg (hub, usb_rcvctrlpipe (hub, 0),
-        HUB_CLEAR_TT_BUFFER, USB_DIR_IN | USB_RECIP_OTHER,
-        devinfo, tt, 0, 0, HZ);
-}
-
-/*
- * enumeration blocks khubd for a long time. we use keventd instead, since
- * long blocking there is the exception, not the rule.  accordingly, HCDs
- * talking to TTs must queue control transfers (not just bulk and iso), so
- * both can talk to the same hub concurrently.
- */
-static void hub_tt_kevent (void *arg)
-{
-    struct usb_hub        *hub = arg;
-    unsigned long        flags;
-
-    spin_lock_irqsave (&hub->tt.lock, flags);
-    while (!list_empty (&hub->tt.clear_list)) {
-        struct list_head    *temp;
-        struct usb_tt_clear    *clear;
-        struct usb_device    *dev;
-        int            status;
-
-        temp = hub->tt.clear_list.next;
-        clear = list_entry (temp, struct usb_tt_clear, clear_list);
-        list_del (&clear->clear_list);
-
-        /* drop lock so HCD can concurrently report other TT errors */
-        spin_unlock_irqrestore (&hub->tt.lock, flags);
-        dev = interface_to_usbdev (hub->intf);
-        status = hub_clear_tt_buffer (dev, clear->devinfo, clear->tt);
-        spin_lock_irqsave (&hub->tt.lock, flags);
-
-        if (status)
-            err ("usb-%s-%s clear tt %d (%04x) error %d",
-                dev->bus->bus_name, dev->devpath,
-                clear->tt, clear->devinfo, status);
-        kfree (clear);
-    }
-    spin_unlock_irqrestore (&hub->tt.lock, flags);
-}
-
-/**
- * usb_hub_tt_clear_buffer - clear control/bulk TT state in high speed hub
- * @dev: the device whose split transaction failed
- * @pipe: identifies the endpoint of the failed transaction
- *
- * High speed HCDs use this to tell the hub driver that some split control or
- * bulk transaction failed in a way that requires clearing internal state of
- * a transaction translator.  This is normally detected (and reported) from
- * interrupt context.
- *
- * It may not be possible for that hub to handle additional full (or low)
- * speed transactions until that state is fully cleared out.
- */
-void usb_hub_tt_clear_buffer (struct usb_device *dev, int pipe)
-{
-    struct usb_tt        *tt = dev->tt;
-    unsigned long        flags;
-    struct usb_tt_clear    *clear;
-
-    /* we've got to cope with an arbitrary number of pending TT clears,
-     * since each TT has "at least two" buffers that can need it (and
-     * there can be many TTs per hub).  even if they're uncommon.
-     */
-    if ((clear = kmalloc (sizeof *clear, SLAB_ATOMIC)) == 0) {
-        err ("can't save CLEAR_TT_BUFFER state for hub at usb-%s-%s",
-            dev->bus->bus_name, tt->hub->devpath);
-        /* FIXME recover somehow ... RESET_TT? */
-        return;
-    }
-
-    /* info that CLEAR_TT_BUFFER needs */
-    clear->tt = tt->multi ? dev->ttport : 1;
-    clear->devinfo = usb_pipeendpoint (pipe);
-    clear->devinfo |= dev->devnum << 4;
-    clear->devinfo |= usb_pipecontrol (pipe)
-            ? (USB_ENDPOINT_XFER_CONTROL << 11)
-            : (USB_ENDPOINT_XFER_BULK << 11);
-    if (usb_pipein (pipe))
-        clear->devinfo |= 1 << 15;
-
-    /* tell keventd to clear state for this TT */
-    spin_lock_irqsave (&tt->lock, flags);
-    list_add_tail (&clear->clear_list, &tt->clear_list);
-    schedule_work (&tt->kevent);
-    spin_unlock_irqrestore (&tt->lock, flags);
 }
 
 static void hub_power_on(struct usb_hub *hub)
@@ -395,43 +272,6 @@ static int hub_configure(struct usb_hub *hub, struct usb_endpoint_descriptor *en
     }
     #endif
 
-    spin_lock_init (&hub->tt.lock);
-    INIT_LIST_HEAD (&hub->tt.clear_list);
-    INIT_WORK (&hub->tt.kevent, hub_tt_kevent, hub);
-    switch (dev->descriptor.bDeviceProtocol) {
-        case 0:
-            break;
-        case 1:
-            dev_dbg(hub_dev, "Single TT\n");
-            hub->tt.hub = dev;
-            break;
-        case 2:
-            dev_dbg(hub_dev, "TT per port\n");
-            hub->tt.hub = dev;
-            hub->tt.multi = 1;
-            break;
-        default:
-            dev_dbg(hub_dev, "Unrecognized hub protocol %d\n",
-                dev->descriptor.bDeviceProtocol);
-            break;
-    }
-
-    switch (hub->descriptor->wHubCharacteristics & HUB_CHAR_TTTT) {
-        case 0x00:
-            if (dev->descriptor.bDeviceProtocol != 0)
-                dev_dbg(hub_dev, "TT requires at most 8 FS bit times\n");
-            break;
-        case 0x20:
-            dev_dbg(hub_dev, "TT requires at most 16 FS bit times\n");
-            break;
-        case 0x40:
-            dev_dbg(hub_dev, "TT requires at most 24 FS bit times\n");
-            break;
-        case 0x60:
-            dev_dbg(hub_dev, "TT requires at most 32 FS bit times\n");
-            break;
-    }
-
     dev_dbg(hub_dev, "Port indicators are %s supported\n",
         (hub->descriptor->wHubCharacteristics & HUB_CHAR_PORTIND)
             ? "" : "not");
@@ -459,7 +299,7 @@ static int hub_configure(struct usb_hub *hub, struct usb_endpoint_descriptor *en
     if (maxp > sizeof(*hub->buffer))
         maxp = sizeof(*hub->buffer);
 
-    hub->urb = usb_alloc_urb(0, GFP_KERNEL);
+    hub->urb = usb_alloc_urb(GFP_KERNEL);
     if (!hub->urb) {
         message = "couldn't allocate interrupt urb";
         ret = -ENOMEM;
@@ -512,11 +352,6 @@ static void hub_disconnect(struct usb_interface *intf)
 
     down(&hub->khubd_sem); /* Wait for khubd to leave this hub alone. */
     up(&hub->khubd_sem);
-
-    /* assuming we used keventd, it must quiesce too */
-    if (hub->tt.hub) {
-        flush_scheduled_work ();
-    }
 
     if (hub->urb) {
         usb_unlink_urb(hub->urb);
@@ -615,41 +450,6 @@ descriptor_error:
 
     hub_disconnect (intf);
     return -ENODEV;
-}
-
-static int
-hub_ioctl(struct usb_interface *intf, unsigned int code, void *user_data)
-{
-    struct usb_device *hub = interface_to_usbdev (intf);
-
-    /* assert ifno == 0 (part of hub spec) */
-    switch (code) {
-    case USBDEVFS_HUB_PORTINFO: {
-        struct usbdevfs_hub_portinfo *info = user_data;
-        unsigned long flags;
-        int i;
-
-        spin_lock_irqsave(&hub_event_lock, flags);
-        if (hub->devnum <= 0)
-            info->nports = 0;
-        else {
-            info->nports = hub->maxchild;
-            for (i = 0; i < info->nports; i++) {
-                if (hub->children[i] == NULL)
-                    info->port[i] = 0;
-                else
-                    info->port[i] =
-                        hub->children[i]->devnum;
-            }
-        }
-        spin_unlock_irqrestore(&hub_event_lock, flags);
-
-        return info->nports + 1;
-        }
-
-    default:
-        return -ENOSYS;
-    }
 }
 
 static int hub_reset(struct usb_hub *hub)
@@ -754,9 +554,7 @@ static int hub_port_wait_reset(struct usb_device *hub, int port,
         /* if we`ve finished resetting, then break out of the loop */
         if (!(portstatus & USB_PORT_STAT_RESET) &&
             (portstatus & USB_PORT_STAT_ENABLE)) {
-            if (portstatus & USB_PORT_STAT_HIGH_SPEED)
-                dev->speed = USB_SPEED_HIGH;
-            else if (portstatus & USB_PORT_STAT_LOW_SPEED)
+            if (portstatus & USB_PORT_STAT_LOW_SPEED)
                 dev->speed = USB_SPEED_LOW;
             else
                 dev->speed = USB_SPEED_FULL;
@@ -944,16 +742,6 @@ static void hub_port_connect_change(struct usb_hub *hubstate, int port,
 
         /* Find a new address for it */
         usb_connect(dev);
-
-        /* Set up TT records, if needed  */
-        if (hub->tt) {
-            dev->tt = hub->tt;
-            dev->ttport = hub->ttport;
-        } else if (dev->speed != USB_SPEED_HIGH
-                && hub->speed == USB_SPEED_HIGH) {
-            dev->tt = &hubstate->tt;
-            dev->ttport = port + 1;
-        }
 
         /* Save readable and stable topology id, distinguishing
          * devices by location for diagnostics, tools, etc.  The
@@ -1173,14 +961,12 @@ static struct usb_device_id hub_id_table [] = {
     { }                        /* Terminating entry */
 };
 
-MODULE_DEVICE_TABLE (usb, hub_id_table);
 
 static struct usb_driver hub_driver = {
     .owner =    THIS_MODULE,
     .name =        "hub",
     .probe =    hub_probe,
     .disconnect =    hub_disconnect,
-    .ioctl =    hub_ioctl,
     .id_table =    hub_id_table,
 };
 

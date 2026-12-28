@@ -157,7 +157,7 @@ static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id 
     }
     memset(usbk, 0, sizeof(struct usb_kbd_info));
 
-    usbk->urb = usb_alloc_urb(0, GFP_KERNEL);
+    usbk->urb = usb_alloc_urb(GFP_KERNEL);
     if (!usbk->urb) {
         kfree(usbk);
         return -ENOMEM;

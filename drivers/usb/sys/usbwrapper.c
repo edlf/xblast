@@ -58,12 +58,3 @@ int zxsnprintf(char *buffer, size_t s, char* fmt, ...) {
     }
     return x;
 }
-
-int zxsprintf(char *buffer, char* fmt, ...) {
-        va_list ap;
-        int x;
-        va_start(ap, fmt);
-        x=vsprintf(buffer,fmt,ap);
-        va_end(ap);
-        return x;
-}

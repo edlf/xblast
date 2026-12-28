@@ -93,7 +93,7 @@ static int xremote_probe(struct usb_interface *intf, const struct usb_device_id 
     xri=(struct xremote_info *)kmalloc(sizeof(struct xremote_info),0);
     if (!xri) return -1;
 
-    urb=usb_alloc_urb(0,0);
+    urb=usb_alloc_urb(0);
     if (!urb) {
         kfree(xri);
         return -1;

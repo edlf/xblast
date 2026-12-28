@@ -22,32 +22,10 @@
  * Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#if 0
-#include <linux/config.h>
-
-#ifdef CONFIG_USB_DEBUG
-#define DEBUG
-#endif
-
-#include <linux/module.h>
-#include <linux/version.h>
-#include <linux/kernel.h>
-#include <linux/slab.h>
-#include <linux/completion.h>
-#include <linux/uts.h>            /* for UTS_SYSNAME */
-#include <linux/pci.h>            /* for hcd->pdev and dma addressing */
-#include <linux/dma-mapping.h>
-#include <asm/byteorder.h>
-
-#include <linux/usb.h>
-#else
 #include "../usb_wrapper.h"
 #include "string.h"
-#endif
 
 #include "hcd.h"
-
-// #define USB_BANDWIDTH_MESSAGES
 
 
 
@@ -86,7 +64,6 @@
 
 /* host controllers we manage */
 LIST_HEAD (usb_bus_list);
-EXPORT_SYMBOL_GPL (usb_bus_list);
 
 /* used when allocating bus numbers */
 #define USB_MAXBUS        64
@@ -96,8 +73,7 @@ struct usb_busmap {
 static struct usb_busmap busmap;
 
 /* used when updating list of hcds */
-DECLARE_MUTEX (usb_bus_list_lock);    /* exported only for usbfs */
-EXPORT_SYMBOL_GPL (usb_bus_list_lock);
+DECLARE_MUTEX (usb_bus_list_lock);
 
 /* used when updating hcd data */
 static spinlock_t hcd_data_lock = SPIN_LOCK_UNLOCKED;
@@ -112,27 +88,6 @@ static spinlock_t hcd_data_lock = SPIN_LOCK_UNLOCKED;
 
 #define KERNEL_REL    ((LINUX_VERSION_CODE >> 16) & 0x0ff)
 #define KERNEL_VER    ((LINUX_VERSION_CODE >> 8) & 0x0ff)
-
-/* usb 2.0 root hub device descriptor */
-static const unsigned char usb2_rh_dev_descriptor [18] = {
-    0x12,       /*  __u8  bLength; */
-    0x01,       /*  __u8  bDescriptorType; Device */
-    0x00, 0x02, /*  __u16 bcdUSB; v2.0 */
-
-    0x09,        /*  __u8  bDeviceClass; HUB_CLASSCODE */
-    0x00,        /*  __u8  bDeviceSubClass; */
-    0x01,       /*  __u8  bDeviceProtocol; [ usb 2.0 single TT ]*/
-    0x08,       /*  __u8  bMaxPacketSize0; 8 Bytes */
-
-    0x00, 0x00, /*  __u16 idVendor; */
-     0x00, 0x00, /*  __u16 idProduct; */
-    KERNEL_VER, KERNEL_REL, /*  __u16 bcdDevice */
-
-    0x03,       /*  __u8  iManufacturer; */
-    0x02,       /*  __u8  iProduct; */
-    0x01,       /*  __u8  iSerialNumber; */
-    0x01        /*  __u8  bNumConfigurations; */
-};
 
 /* no usb 2.0 root hub "device qualifier" descriptor: one speed only */
 
@@ -208,55 +163,6 @@ static const unsigned char fs_rh_config_descriptor [] = {
      0x02, 0x00, /*  __u16 ep_wMaxPacketSize; 1 + (MAX_ROOT_PORTS / 8) */
     0xff        /*  __u8  ep_bInterval; (255ms -- usb 2.0 spec) */
 };
-
-static const unsigned char hs_rh_config_descriptor [] = {
-
-    /* one configuration */
-    0x09,       /*  __u8  bLength; */
-    0x02,       /*  __u8  bDescriptorType; Configuration */
-    0x19, 0x00, /*  __u16 wTotalLength; */
-    0x01,       /*  __u8  bNumInterfaces; (1) */
-    0x01,       /*  __u8  bConfigurationValue; */
-    0x00,       /*  __u8  iConfiguration; */
-    0x40,       /*  __u8  bmAttributes;
-                 Bit 7: Bus-powered,
-                     6: Self-powered,
-                     5 Remote-wakwup,
-                     4..0: resvd */
-    0x00,       /*  __u8  MaxPower; */
-
-    /* USB 1.1:
-     * USB 2.0, single TT organization (mandatory):
-     *    one interface, protocol 0
-     *
-     * USB 2.0, multiple TT organization (optional):
-     *    two interfaces, protocols 1 (like single TT)
-     *    and 2 (multiple TT mode) ... config is
-     *    sometimes settable
-     *    NOT IMPLEMENTED
-     */
-
-    /* one interface */
-    0x09,       /*  __u8  if_bLength; */
-    0x04,       /*  __u8  if_bDescriptorType; Interface */
-    0x00,       /*  __u8  if_bInterfaceNumber; */
-    0x00,       /*  __u8  if_bAlternateSetting; */
-    0x01,       /*  __u8  if_bNumEndpoints; */
-    0x09,       /*  __u8  if_bInterfaceClass; HUB_CLASSCODE */
-    0x00,       /*  __u8  if_bInterfaceSubClass; */
-    0x00,       /*  __u8  if_bInterfaceProtocol; [usb1.1 or single tt] */
-    0x00,       /*  __u8  if_iInterface; */
-
-    /* one endpoint (status change endpoint) */
-    0x07,       /*  __u8  ep_bLength; */
-    0x05,       /*  __u8  ep_bDescriptorType; Endpoint */
-    0x81,       /*  __u8  ep_bEndpointAddress; IN Endpoint 1 */
-     0x03,       /*  __u8  ep_bmAttributes; Interrupt */
-     0x02, 0x00, /*  __u16 ep_wMaxPacketSize; 1 + (MAX_ROOT_PORTS / 8) */
-    0x0c        /*  __u8  ep_bInterval; (256ms -- usb 2.0 spec) */
-};
-
-
 
 /*
  * helper routine for returning string descriptors in UTF-16LE
@@ -363,22 +269,12 @@ static int rh_call_control (struct usb_hcd *hcd, struct urb *urb)
     case DeviceRequest | USB_REQ_GET_DESCRIPTOR:
         switch (wValue & 0xff00) {
         case USB_DT_DEVICE << 8:
-            if (hcd->driver->flags & HCD_USB2)
-                bufp = usb2_rh_dev_descriptor;
-            else if (hcd->driver->flags & HCD_USB11)
-                bufp = usb11_rh_dev_descriptor;
-            else
-                goto error;
+            bufp = usb11_rh_dev_descriptor;
             len = 18;
             break;
         case USB_DT_CONFIG << 8:
-            if (hcd->driver->flags & HCD_USB2) {
-                bufp = hs_rh_config_descriptor;
-                len = sizeof hs_rh_config_descriptor;
-            } else {
-                bufp = fs_rh_config_descriptor;
-                len = sizeof fs_rh_config_descriptor;
-            }
+            bufp = fs_rh_config_descriptor;
+            len = sizeof fs_rh_config_descriptor;
             break;
         case USB_DT_STRING << 8:
             urb->actual_length = rh_string (
@@ -593,62 +489,11 @@ void usb_bus_init (struct usb_bus *bus)
     bus->root_hub = NULL;
     bus->hcpriv = NULL;
     bus->busnum = -1;
-    bus->bandwidth_allocated = 0;
-    bus->bandwidth_int_reqs  = 0;
-    bus->bandwidth_isoc_reqs = 0;
 
     INIT_LIST_HEAD (&bus->bus_list);
 
     atomic_set (&bus->refcnt, 1);
 }
-EXPORT_SYMBOL (usb_bus_init);
-
-/**
- * usb_alloc_bus - creates a new USB host controller structure
- * @op: pointer to a struct usb_operations that this bus structure should use
- * Context: !in_interrupt()
- *
- * Creates a USB host controller bus structure with the specified
- * usb_operations and initializes all the necessary internal objects.
- *
- * If no memory is available, NULL is returned.
- *
- * The caller should call usb_free_bus() when it is finished with the structure.
- */
-struct usb_bus *usb_alloc_bus (struct usb_operations *op)
-{
-    struct usb_bus *bus;
-
-    bus = kmalloc (sizeof *bus, GFP_KERNEL);
-    if (!bus)
-        return NULL;
-    usb_bus_init (bus);
-    bus->op = op;
-    return bus;
-}
-EXPORT_SYMBOL (usb_alloc_bus);
-
-/**
- * usb_free_bus - frees the memory used by a bus structure
- * @bus: pointer to the bus to free
- *
- * To be invoked by a HCD, only as the last step of decoupling from
- * hardware.  It is an error to call this if the reference count is
- * anything but one.  That would indicate that some system component
- * did not correctly shut down, and thought the hardware was still
- * accessible.
- */
-void usb_free_bus (struct usb_bus *bus)
-{
-    if (!bus)
-        return;
-    if (atomic_read (&bus->refcnt) != 1)
-        err ("usb_free_bus #%d, count != 1", bus->busnum);
-    usb_bus_put (bus);
-}
-EXPORT_SYMBOL (usb_free_bus);
-
-
 
 /**
  * usb_register_bus - registers the USB host controller with the usb core
@@ -676,11 +521,8 @@ void usb_register_bus(struct usb_bus *bus)
     list_add (&bus->bus_list, &usb_bus_list);
     up (&usb_bus_list_lock);
 
-    usbfs_add_bus (bus);
-
     dev_info (bus->controller, "new USB bus registered, assigned bus number %d\n", bus->busnum);
 }
-EXPORT_SYMBOL (usb_register_bus);
 
 /**
  * usb_deregister_bus - deregisters the USB host controller
@@ -703,13 +545,10 @@ void usb_deregister_bus (struct usb_bus *bus)
     list_del (&bus->bus_list);
     up (&usb_bus_list_lock);
 
-    usbfs_remove_bus (bus);
-
     clear_bit (bus->busnum, busmap.busmap);
 
     usb_bus_put (bus);
 }
-EXPORT_SYMBOL (usb_deregister_bus);
 
 /**
  * usb_register_root_hub - called by HCD to register its root hub
@@ -733,23 +572,21 @@ int usb_register_root_hub (struct usb_device *usb_dev, struct device *parent_dev
                 usb_dev->dev.bus_id, retval);
     return retval;
 }
-EXPORT_SYMBOL (usb_register_root_hub);
 
 
 
 
 /**
  * usb_calc_bus_time - approximate periodic transaction time in nanoseconds
- * @speed: from dev->speed; USB_SPEED_{LOW,FULL,HIGH}
+ * @speed: from dev->speed; USB_SPEED_{LOW,FULL}
  * @is_input: true iff the transaction sends data to the host
- * @isoc: true for isochronous transactions, false for interrupt ones
  * @bytecount: how many bytes in the transaction.
  *
  * Returns approximate bus time in nanoseconds for a periodic transaction.
  * See USB 2.0 spec section 5.11.3; only periodic transfers need to be
  * scheduled in software, this function is only used for such scheduling.
  */
-long usb_calc_bus_time (int speed, int is_input, int isoc, int bytecount)
+long usb_calc_bus_time (int speed, int is_input, int bytecount)
 {
     unsigned long    tmp;
 
@@ -762,160 +599,14 @@ long usb_calc_bus_time (int speed, int is_input, int isoc, int bytecount)
             tmp = (66700L * (31L + 10L * BitTime (bytecount))) / 1000L;
             return (64107L + (2 * BW_HUB_LS_SETUP) + BW_HOST_DELAY + tmp);
         }
-    case USB_SPEED_FULL:    /* ISOC or INTR */
-        if (isoc) {
-            tmp = (8354L * (31L + 10L * BitTime (bytecount))) / 1000L;
-            return (((is_input) ? 7268L : 6265L) + BW_HOST_DELAY + tmp);
-        } else {
-            tmp = (8354L * (31L + 10L * BitTime (bytecount))) / 1000L;
-            return (9107L + BW_HOST_DELAY + tmp);
-        }
-    case USB_SPEED_HIGH:    /* ISOC or INTR */
-        // FIXME adjust for input vs output
-        if (isoc)
-            tmp = HS_USECS (bytecount);
-        else
-            tmp = HS_USECS_ISO (bytecount);
-        return tmp;
+    case USB_SPEED_FULL:    /* INTR only */
+        tmp = (8354L * (31L + 10L * BitTime (bytecount))) / 1000L;
+        return (9107L + BW_HOST_DELAY + tmp);
     default:
         dbg ("bogus device speed!");
         return -1;
     }
 }
-EXPORT_SYMBOL (usb_calc_bus_time);
-
-/*
- * usb_check_bandwidth():
- *
- * old_alloc is from host_controller->bandwidth_allocated in microseconds;
- * bustime is from calc_bus_time(), but converted to microseconds.
- *
- * returns <bustime in us> if successful,
- * or -ENOSPC if bandwidth request fails.
- *
- * FIXME:
- * This initial implementation does not use Endpoint.bInterval
- * in managing bandwidth allocation.
- * It probably needs to be expanded to use Endpoint.bInterval.
- * This can be done as a later enhancement (correction).
- *
- * This will also probably require some kind of
- * frame allocation tracking...meaning, for example,
- * that if multiple drivers request interrupts every 10 USB frames,
- * they don't all have to be allocated at
- * frame numbers N, N+10, N+20, etc.  Some of them could be at
- * N+11, N+21, N+31, etc., and others at
- * N+12, N+22, N+32, etc.
- *
- * Similarly for isochronous transfers...
- *
- * Individual HCDs can schedule more directly ... this logic
- * is not correct for high speed transfers.
- */
-int usb_check_bandwidth (struct usb_device *dev, struct urb *urb)
-{
-    unsigned int    pipe = urb->pipe;
-    long        bustime;
-    int        is_in = usb_pipein (pipe);
-    int        is_iso = usb_pipeisoc (pipe);
-    int        old_alloc = dev->bus->bandwidth_allocated;
-    int        new_alloc;
-
-
-    bustime = NS_TO_US (usb_calc_bus_time (dev->speed, is_in, is_iso,
-            usb_maxpacket (dev, pipe, !is_in)));
-    if (is_iso)
-        bustime /= urb->number_of_packets;
-
-    new_alloc = old_alloc + (int) bustime;
-    if (new_alloc > FRAME_TIME_MAX_USECS_ALLOC) {
-#ifdef    DEBUG
-        char    *mode =
-#ifdef CONFIG_USB_BANDWIDTH
-            "";
-#else
-            "would have ";
-#endif
-        dev_dbg (&dev->dev, "usb_check_bandwidth %sFAILED: %d + %ld = %d usec\n",
-            mode, old_alloc, bustime, new_alloc);
-#endif
-#ifdef CONFIG_USB_BANDWIDTH
-        bustime = -ENOSPC;    /* report error */
-#endif
-    }
-
-    return bustime;
-}
-EXPORT_SYMBOL (usb_check_bandwidth);
-
-
-/**
- * usb_claim_bandwidth - records bandwidth for a periodic transfer
- * @dev: source/target of request
- * @urb: request (urb->dev == dev)
- * @bustime: bandwidth consumed, in (average) microseconds per frame
- * @isoc: true iff the request is isochronous
- *
- * Bus bandwidth reservations are recorded purely for diagnostic purposes.
- * HCDs are expected not to overcommit periodic bandwidth, and to record such
- * reservations whenever endpoints are added to the periodic schedule.
- *
- * FIXME averaging per-frame is suboptimal.  Better to sum over the HCD's
- * entire periodic schedule ... 32 frames for OHCI, 1024 for UHCI, settable
- * for EHCI (256/512/1024 frames, default 1024) and have the bus expose how
- * large its periodic schedule is.
- */
-void usb_claim_bandwidth (struct usb_device *dev, struct urb *urb, int bustime, int isoc)
-{
-    dev->bus->bandwidth_allocated += bustime;
-    if (isoc)
-        dev->bus->bandwidth_isoc_reqs++;
-    else
-        dev->bus->bandwidth_int_reqs++;
-    urb->bandwidth = bustime;
-
-#ifdef USB_BANDWIDTH_MESSAGES
-    dev_dbg (&dev->dev, "bandwidth alloc increased by %d (%s) to %d for %d requesters\n",
-        bustime,
-        isoc ? "ISOC" : "INTR",
-        dev->bus->bandwidth_allocated,
-        dev->bus->bandwidth_int_reqs + dev->bus->bandwidth_isoc_reqs);
-#endif
-}
-EXPORT_SYMBOL (usb_claim_bandwidth);
-
-
-/**
- * usb_release_bandwidth - reverses effect of usb_claim_bandwidth()
- * @dev: source/target of request
- * @urb: request (urb->dev == dev)
- * @isoc: true iff the request is isochronous
- *
- * This records that previously allocated bandwidth has been released.
- * Bandwidth is released when endpoints are removed from the host controller's
- * periodic schedule.
- */
-void usb_release_bandwidth (struct usb_device *dev, struct urb *urb, int isoc)
-{
-    dev->bus->bandwidth_allocated -= urb->bandwidth;
-    if (isoc)
-        dev->bus->bandwidth_isoc_reqs--;
-    else
-        dev->bus->bandwidth_int_reqs--;
-
-#ifdef USB_BANDWIDTH_MESSAGES
-    dev_dbg (&dev->dev, "bandwidth alloc reduced by %d (%s) to %d for %d requesters\n",
-        urb->bandwidth,
-        isoc ? "ISOC" : "INTR",
-        dev->bus->bandwidth_allocated,
-        dev->bus->bandwidth_int_reqs + dev->bus->bandwidth_isoc_reqs);
-#endif
-    urb->bandwidth = 0;
-}
-EXPORT_SYMBOL (usb_release_bandwidth);
-
-
-
 
 /*
  * Generic HC operations.
@@ -961,11 +652,6 @@ static void urb_unlink (struct urb *urb)
 {
     unsigned long        flags;
     struct usb_device    *dev;
-
-    /* Release any periodic transfer bandwidth */
-    if (urb->bandwidth)
-        usb_release_bandwidth (urb->dev, urb,
-            usb_pipeisoc (urb->pipe));
 
     /* clear all state linking urb to this dev (and hcd) */
 
@@ -1068,15 +754,6 @@ done:
         urb_unlink (urb);
     }
     return status;
-}
-
-
-
-/* called in any context */
-static int hcd_get_frame_number (struct usb_device *udev)
-{
-    struct usb_hcd    *hcd = (struct usb_hcd *)udev->bus->hcpriv;
-    return hcd->driver->get_frame_number (hcd);
 }
 
 
@@ -1384,7 +1061,6 @@ static int hcd_free_dev (struct usb_device *udev)
  */
 struct usb_operations usb_hcd_operations = {
     .allocate =        hcd_alloc_dev,
-    .get_frame_number =    hcd_get_frame_number,
     .submit_urb =        hcd_submit_urb,
     .unlink_urb =        hcd_unlink_urb,
     .deallocate =        hcd_free_dev,
@@ -1392,7 +1068,6 @@ struct usb_operations usb_hcd_operations = {
     .buffer_free =        hcd_buffer_free,
     .disable =        hcd_endpoint_disable,
 };
-EXPORT_SYMBOL (usb_hcd_operations);
 
 
 
@@ -1435,7 +1110,6 @@ void usb_hcd_giveback_urb (struct usb_hcd *hcd, struct urb *urb, struct pt_regs 
     urb->complete (urb, regs);
     usb_put_urb (urb);
 }
-EXPORT_SYMBOL (usb_hcd_giveback_urb);
 
 
 
@@ -1462,7 +1136,6 @@ irqreturn_t usb_hcd_irq (int irq, void *__hcd, struct pt_regs * r)
         usb_hc_died (hcd);
     return IRQ_HANDLED;
 }
-EXPORT_SYMBOL (usb_hcd_irq);
 
 
 
@@ -1508,5 +1181,4 @@ void usb_hc_died (struct usb_hcd *hcd)
     INIT_WORK (&hcd->work, hcd_panic, hcd);
     (void) schedule_work (&hcd->work);
 }
-EXPORT_SYMBOL (usb_hc_died);
 

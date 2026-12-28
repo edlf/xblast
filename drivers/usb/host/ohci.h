@@ -20,7 +20,6 @@ struct ed {
     /* info bits defined by hcd */
 #define ED_DEQUEUE    __constant_cpu_to_le32(1 << 27)
     /* info bits defined by the hardware */
-#define ED_ISO        __constant_cpu_to_le32(1 << 15)
 #define ED_SKIP        __constant_cpu_to_le32(1 << 14)
 #define ED_LOWSPEED    __constant_cpu_to_le32(1 << 13)
 #define ED_OUT        __constant_cpu_to_le32(0x01 << 11)
@@ -51,11 +50,10 @@ struct ed {
 
     unsigned char            type;         /* PIPE_{BULK,...} */
 
-    /* periodic scheduling params (for intr and iso) */
+    /* periodic scheduling params (for intr) */
     unsigned char            branch;
     unsigned short            interval;
     unsigned short            load;
-    unsigned short            last_iso;    /* iso only */
 
     /* HC may see EDs on rm_list until next frame (frame_no == tick) */
     unsigned short            tick;
@@ -66,26 +64,20 @@ struct ed {
 
 /*
  * OHCI Transfer Descriptor (TD) ... one per transfer segment
- * See OHCI spec, sections 4.3.1 (general = control/bulk/interrupt)
- * and 4.3.2 (iso)
+ * See OHCI spec, section 4.3.1 (general = control/bulk/interrupt)
  */
 struct td {
     /* first fields are hardware-specified, le32 */
     __u32        hwINFO;        /* transfer info bitmask */
 
-    /* hwINFO bits for both general and iso tds: */
 #define TD_CC       0xf0000000            /* condition code */
 #define TD_CC_GET(td_p) ((td_p >>28) & 0x0f)
 //#define TD_CC_SET(td_p, cc) (td_p) = ((td_p) & 0x0fffffff) | (((cc) & 0x0f) << 28)
 #define TD_DI       0x00E00000            /* frames before interrupt */
 #define TD_DI_SET(X) (((X) & 0x07)<< 21)
-    /* these two bits are available for definition/use by HCDs in both
-     * general and iso tds ... others are available for only one type
-     */
+    /* this bit is available for definition/use by HCDs */
 #define TD_DONE     0x00020000            /* retired to donelist */
-#define TD_ISO      0x00010000            /* copy of ED_ISO */
 
-    /* hwINFO bits for general tds: */
 #define TD_EC       0x0C000000            /* error count */
 #define TD_T        0x03000000            /* data toggle state */
 #define TD_T_DATA0  0x02000000                /* DATA0 */
@@ -98,15 +90,9 @@ struct td {
                             /* 0x00180000 rsvd */
 #define TD_R        0x00040000            /* round: short packets OK? */
 
-    /* (no hwINFO #defines yet for iso tds) */
-
       __u32        hwCBP;        /* Current Buffer Pointer (or 0) */
       __u32        hwNextTD;    /* Next TD Pointer */
       __u32        hwBE;        /* Memory Buffer End Pointer */
-
-    /* PSW is only for ISO */
-#define MAXPSW 1        /* hardware allows 8 */
-      __u16        hwPSW [MAXPSW];
 
     /* rest are purely for the driver's use */
       __u8        index;
@@ -369,9 +355,6 @@ struct ohci_hcd {
     int            load [NUM_INTS];
     unsigned int             hc_control;    /* copy of hc control reg */
 
-    unsigned long        flags;        /* for HC bugs */
-#define    OHCI_QUIRK_AMD756    0x01            /* erratum #4 */
-#define    OHCI_QUIRK_SUPERIO    0x02            /* natsemi */
     // there are also chip quirks/bugs in init logic
 
     /*
@@ -384,9 +367,6 @@ struct ohci_hcd {
 
 
 
-/* The debug files are for sysfs, which only exists in Linux */
-#define STUB_DEBUG_FILES
-
 #define ohci_dbg(ohci, fmt, args...) \
     dev_dbg ((ohci)->hcd.controller , fmt , ## args )
 #define ohci_err(ohci, fmt, args...) \
@@ -396,9 +376,5 @@ struct ohci_hcd {
 #define ohci_warn(ohci, fmt, args...) \
     dev_warn ((ohci)->hcd.controller , fmt , ## args )
 
-#ifdef OHCI_VERBOSE_DEBUG
-#    define ohci_vdbg ohci_dbg
-#else
 #    define ohci_vdbg(ohci, fmt, args...) do { } while (0)
-#endif
 

@@ -15,27 +15,20 @@
  * Registers don't need cpu_to_le32, that happens transparently
  */
 
-/* AMD-756 (D2 rev) reports corrupt register contents in some cases.
- * The erratum (#4) description is incorrect.  AMD's workaround waits
- * till some bits (mostly reserved) are clear; ok for all revs.
- */
-#define read_roothub(hc, register, mask) ({ \
+#define read_roothub(hc, register) ({ \
     unsigned int temp = readl (&hc->regs->roothub.register); \
     if (temp == -1) \
         disable (hc); \
-    else if (hc->flags & OHCI_QUIRK_AMD756) \
-        while (temp & mask) \
-            temp = readl (&hc->regs->roothub.register); \
     temp; })
 
 static unsigned int roothub_a (struct ohci_hcd *hc)
-    { return read_roothub (hc, a, 0xfc0fe000); }
+    { return read_roothub (hc, a); }
 static inline unsigned int roothub_b (struct ohci_hcd *hc)
     { return readl (&hc->regs->roothub.b); }
 static inline unsigned int roothub_status (struct ohci_hcd *hc)
     { return readl (&hc->regs->roothub.status); }
 static unsigned int roothub_portstatus (struct ohci_hcd *hc, int i)
-    { return read_roothub (hc, portstatus [i], 0xffe0fce0); }
+    { return read_roothub (hc, portstatus [i]); }
 
 
 
@@ -222,9 +215,7 @@ static int ohci_hub_control (
         temp = roothub_portstatus (ohci, wIndex);
         *(unsigned int *) buf = cpu_to_le32 (temp);
 
-#ifndef    OHCI_VERBOSE_DEBUG
     if (*(unsigned short*)(buf+2))    /* only if wPortChange is interesting */
-#endif
         dbg_port (ohci, "GetStatus", wIndex + 1, temp);
         break;
     case SetHubFeature:

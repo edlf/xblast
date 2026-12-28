@@ -26,14 +26,6 @@ ohci_pci_start (struct usb_hcd *hcd) {
         if (!ohci->hcca) {
             return -ENOMEM;
         }
-
-        /* AMD 756, for most chips (early revs), corrupts register
-         * values on read ... so enable the vendor workaround.
-         */
-        if (hcd->pdev->vendor == PCI_VENDOR_ID_AMD && hcd->pdev->device == 0x740c) {
-            ohci->flags = OHCI_QUIRK_AMD756;
-            ohci_info (ohci, "AMD756 erratum 4 workaround\n");
-        }
     }
 
     memset (ohci->hcca, 0, sizeof (struct ohci_hcca));
@@ -67,7 +59,6 @@ static const struct hc_driver ohci_pci_hc_driver = {
      * generic hardware linkage
      */
     .irq =            ohci_irq,
-    .flags =        HCD_MEMORY | HCD_USB11,
 
     /*
      * basic lifecycle operations
@@ -87,11 +78,6 @@ static const struct hc_driver ohci_pci_hc_driver = {
     .urb_enqueue =        ohci_urb_enqueue,
     .urb_dequeue =        ohci_urb_dequeue,
     .endpoint_disable =    ohci_endpoint_disable,
-
-    /*
-     * scheduling support
-     */
-    .get_frame_number =    ohci_get_frame,
 
     /*
      * root hub support
@@ -115,9 +101,3 @@ static const struct pci_device_id __devinitdata pci_ids [] = { {
     }, { /* end: all zeroes */ }
 };
 MODULE_DEVICE_TABLE (pci, pci_ids);
-
-static void __exit ohci_hcd_pci_cleanup (void) {
-    pci_unregister_driver (&ohci_pci_driver);
-}
-
-module_exit (ohci_hcd_pci_cleanup);
