@@ -64,7 +64,7 @@ void                                ClearScreen(void) {
 // For the icon menu. videosavepage must be allocated.
 static void checkXeniumBanks(void) {
     memcpy(videosavepage, (void*)FB_START, FB_SIZE);
-    VIDEO_ATTR = 0xffffffff;
+    VIDEO_ATTR = COLOR_WHITE;
     centerScreenPrintk(vmode.height - 180, "\2Checking banks...\2"); // Where the icon menu has its own text
     Flash_freeFlashFSM();                                            // Nothing is being flashed at this point, and the check is skipped if it looks like it
     XeniumBanks_scan();
@@ -81,28 +81,28 @@ static void printMainMenuHeader(void) {
 
     VIDEO_CURSOR_POSX = vmode.xmargin * 4;
     VIDEO_CURSOR_POSY = vmode.ymargin + 64;
-    VIDEO_ATTR        = 0xff00ff00;
+    VIDEO_ATTR        = COLOR_GREEN;
 #ifdef DEV_FEATURES
     printk("           Modchip: %s    fHasHardware: 0x%04x   fSpecialEdition: %02x\n", getModchipName(), fHasHardware, fSpecialEdition);
-    VIDEO_ATTR                    = 0xffc8c8c8;
+    VIDEO_ATTR                    = COLOR_GRAY;
     const OBJECT_FLASH* bootFlash = NULL;
     Flash_ReadDeviceInfo(&bootFlash);
     printk("           THIS IS A WIP BUILD, flash manID= %x  devID= %x\n", bootFlash->flashType.m_bManufacturerId, bootFlash->flashType.m_bDeviceId);
 #else
     printk("           Modchip: ");
     if (fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION) {
-        VIDEO_ATTR = 0xffef37;
+        VIDEO_ATTR = COLOR_YELLOW;
     }
     printk("%s\n", getModchipName());
 #endif
 
-    VIDEO_ATTR = 0xff00ff00;
+    VIDEO_ATTR = COLOR_GREEN;
     printk("           Xbox revision: %s ", getMotherboardRevisionString());
-    VIDEO_ATTR = xbox_ram > 64 ? 0xff00ff00 : 0xffffa20f;
+    VIDEO_ATTR = xbox_ram > 64 ? COLOR_GREEN : COLOR_ORANGE;
     printk("  CPU: %uMHz   RAM: %dMiB\n", getCPUSPeedInMHz(), xbox_ram);
 
     VIDEO_CURSOR_POSX = vmode.xmargin * 4;
-    VIDEO_ATTR        = 0xffffffff;
+    VIDEO_ATTR        = COLOR_WHITE;
 }
 
 // What the hardware registers contain. Most of them can't be read back.
@@ -395,7 +395,7 @@ void BootResetAction(void) {
     VIDEO_CURSOR_POSX = 40;
     VIDEO_CURSOR_POSY = 140;
     VIDEO_AV_MODE     = 0xff;
-    VIDEO_ATTR        = 0xffffffff;
+    VIDEO_ATTR        = COLOR_WHITE;
     nInteruptable     = 0;
 
     // init malloc() and free() structures

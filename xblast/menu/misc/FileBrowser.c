@@ -353,7 +353,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
     // See if we already have a CDROM in the drive
     // Try for 4 seconds - takes a while to 'spin up'.
     smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     printk("\n           Checking disc");
     dots();
     found = waitForDisc(cdromId, disc, 16);
@@ -363,7 +363,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
         // Need to send ATA eject command.
         smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
         cromwellWarning();
-        VIDEO_ATTR = 0xffeeeeff;
+        VIDEO_ATTR = COLOR_WHITE;
         printk("\n           Please insert a data disc, then press 'A' (keyboard: Enter).\n           Press 'B' to cancel (keyboard: Esc).\n");
         inputLED();
 
@@ -397,7 +397,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
         }
 
         busyLED();
-        VIDEO_ATTR = 0xffc8c8c8;
+        VIDEO_ATTR = COLOR_GRAY;
         printk("\n           Checking disc");
         dots();
         found = waitForDisc(cdromId, disc, 48);

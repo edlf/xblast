@@ -87,7 +87,7 @@ static bool lockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
         printk("           The normal password (user password) the drive is\n           being locked with is as follows:\n\n");
         printk("                              ");
 
-        VIDEO_ATTR = 0xffef37;
+        VIDEO_ATTR = COLOR_YELLOW;
         for (i = 0; i < 20; i++) {
             printk("\2%02x \2", password[i]);
             if ((i + 1) % 5 == 0) {
@@ -95,7 +95,7 @@ static bool lockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
             }
         }
 
-        VIDEO_ATTR = 0xffffff;
+        VIDEO_ATTR = COLOR_WHITE;
         printk("\n           Locking drive");
         dots();
     }
@@ -268,7 +268,7 @@ void DisplayHDDPassword(void* customString) {
     printk("           The normal password (user password) for this\n           Xbox/Drive combination is as follows:\n\n");
     printk("                              ");
 
-    VIDEO_ATTR = 0xffef37;
+    VIDEO_ATTR = COLOR_YELLOW;
     for (i = 0; i < 20; i++) {
         printk("\2%02x \2", password[i]);
         if ((i + 1) % 5 == 0) {
@@ -313,7 +313,7 @@ void DisplayHDDInfo(void* driveId) {
     const uint8_t nIndexDrive = *(uint8_t*)driveId;
 
     UiHeader(nIndexDrive ? "HDD info : Slave" : "HDD info : Master");
-    VIDEO_ATTR = 0xffffffff;
+    VIDEO_ATTR = COLOR_WHITE;
 
     printk("\n           Model : %s", tsaHarddiskInfo[nIndexDrive].m_szIdentityModelNumber);
     printk("\n           Serial : %s", tsaHarddiskInfo[nIndexDrive].m_szSerial);
@@ -337,7 +337,7 @@ void DisplayPartitionInfo(void* driveId) {
     XboxPartitionTable table;
 
     UiHeader(nIndexDrive ? "Partition info : Slave" : "Partition info : Master");
-    VIDEO_ATTR = 0xffffffff;
+    VIDEO_ATTR = COLOR_WHITE;
 
     printk("\n           FATX Formatted? : %s ", tsaHarddiskInfo[nIndexDrive].m_enumDriveType == EDT_XBOXFS ? "Yes" : "No");
     printk("\n           Xbox MBR on HDD? : %s", tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable ? "Yes" : "No");
@@ -422,7 +422,7 @@ void FormatDriveFG(void* driveId) {
             if (tsaHarddiskInfo[nDriveIndex].m_fHasPartitionTable == 1) // No need to do anything if no MBR is on disk.
             {
                 if (FATXReadPartitionTable(nDriveIndex, &table) == false) {
-                    VIDEO_ATTR = 0xffff0000;
+                    VIDEO_ATTR = COLOR_RED;
                     printk("\n\1                Unable to read the partition table...\n");
                     UIFooter();
                     return;
@@ -462,7 +462,7 @@ void CheckSMARTRETURNSTATUS(void* customString) {
 
     UiHeader("Read S.M.A.R.T. status");
 
-    VIDEO_ATTR = 0xffffffff;
+    VIDEO_ATTR = COLOR_WHITE;
 
     if (tsaHarddiskInfo[nIndexDrive].m_fSMARTEnabled) {
         pollReturn = driveSMARTRETURNSTATUS(nIndexDrive);
@@ -581,7 +581,7 @@ void ReadSMARTValues(void* customString) {
 
     if (tsaHarddiskInfo[nIndexDrive].m_fSMARTEnabled == false || driveSMARTReadData(nIndexDrive, 0xD0, values) == false) {
         UiHeader("Read S.M.A.R.T. values");
-        VIDEO_ATTR = 0xffffffff;
+        VIDEO_ATTR = COLOR_WHITE;
         if (tsaHarddiskInfo[nIndexDrive].m_fSMARTEnabled) {
             printk("\n           Unable to read S.M.A.R.T. values.");
         } else {

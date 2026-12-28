@@ -90,17 +90,16 @@ void EraseUserBank(FlashBank bank) {
 
 // What's verified stays purple while the next part is flashed. Then the final check fills it with blue.
 static void drawFlashProgress(FlashProgress progress) {
-    const uint32_t purple = 0xffff00ff;
-    uint32_t       color  = purple;
+    uint32_t color = COLOR_PURPLE;
 
     if (progress.currentFlashOp == FlashOp_EraseInProgress) {
-        color = 0xffffff00;
+        color = COLOR_BRIGHT_YELLOW;
     } else if (progress.currentFlashOp == FlashOp_WriteInProgress) {
-        color = 0xff00ff00;
+        color = COLOR_GREEN;
     } else if (progress.isFinalCheck) {
-        color = 0xff3080ff;
+        color = COLOR_BLUE;
     }
-    DisplayTwoColorProgressBar(progress.verifiedInPercent, progress.progressInPercent, 100, purple, color);
+    DisplayTwoColorProgressBar(progress.verifiedInPercent, progress.progressInPercent, 100, COLOR_PURPLE, color);
 }
 
 void BootShowFlashDevice(void) {
@@ -110,34 +109,34 @@ void BootShowFlashDevice(void) {
     progress = Flash_getProgress();
 
     if (progress.currentFlashOp != FlashOp_Idle) {
-        VIDEO_ATTR = 0xffc8c8c8;
+        VIDEO_ATTR = COLOR_GRAY;
         printk("\n           Flash is unavailable.");
     }
 
     progress = Flash_ReadDeviceInfo(&of);
 
     if (progress.currentFlashOp == FlashOp_Error) {
-        VIDEO_ATTR = 0xffc8c8c8;
+        VIDEO_ATTR = COLOR_GRAY;
         printk("\n           No valid Flash device Detected!!!");
         return;
     }
 
 
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     printk("\n           Manufacturer ID : ");
-    VIDEO_ATTR = 0xffc8c800;
+    VIDEO_ATTR = COLOR_DARK_YELLOW;
     printk("%02X", of->flashType.m_bManufacturerId);
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     printk("\n           Device ID : ");
-    VIDEO_ATTR = 0xffc8c800;
+    VIDEO_ATTR = COLOR_DARK_YELLOW;
     printk("%02X", of->flashType.m_bDeviceId);
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     printk("\n           Name : ");
-    VIDEO_ATTR = 0xffc8c800;
+    VIDEO_ATTR = COLOR_DARK_YELLOW;
     printk("%s", of->flashType.m_szFlashDescription);
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     printk("\n           Total size : ");
-    VIDEO_ATTR = 0xffc8c800;
+    VIDEO_ATTR = COLOR_DARK_YELLOW;
     printk("%u KB", of->flashType.m_dwLengthInBytes / 1024);
 
     return;
@@ -149,13 +148,13 @@ static bool FlashPrintResult(void) {
     char string[100];
 
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
-    VIDEO_ATTR          = 0xffef37;
+    VIDEO_ATTR          = COLOR_YELLOW;
 
     FlashErrorcodes res = Flash_getProgress().flashErrorCode;
 
     if (res == FlashErrorcodes_NoError) {
         printk("\n           \2%s success...\n\2\n\n\n", isErasing ? "Erasing" : "Flashing");
-        VIDEO_ATTR = 0xffffff;
+        VIDEO_ATTR = COLOR_WHITE;
         printk("           ");
         cromwellSuccess();
         printk("\n           %s successful!!!", isErasing ? "Erasing" : "Flashing");
@@ -174,7 +173,7 @@ static bool FlashPrintResult(void) {
 #endif
     } else {
         printk("\n           \2%s failed...\n\2\n\n\n", isErasing ? "Erasing" : "Flashing");
-        VIDEO_ATTR = 0xffffff;
+        VIDEO_ATTR = COLOR_WHITE;
         switch (res) {
         case FlashErrorcodes_UserAbort:
             strcpy(string, "Flashing aborted.");
@@ -454,11 +453,11 @@ static bool executeFlashDriverUI(void) {
     case FlashTask_WriteBios:
         if (flashProgress.currentFlashOp == FlashOp_PendingOp) {
             debugSPIPrint(DEBUG_FLASH_UI, "Flash update sequence pending op\n");
-            VIDEO_ATTR = 0xffef37;
+            VIDEO_ATTR = COLOR_YELLOW;
 
             if (mustRestart) {
                 printk("\n           \2%s\n\2\n", (isXBlastOnLPC() || isXenium()) ? "Updating XBlast OS..." : "Updating flash bank...");
-                VIDEO_ATTR = 0xffffff;
+                VIDEO_ATTR = COLOR_WHITE;
                 printk("\n\n\n           WARNING!\n");
                 printk("           Do not turn off your console during this process!\n");
                 printk("           Your console should automatically reboot when this\n");
@@ -467,7 +466,7 @@ static bool executeFlashDriverUI(void) {
                 printk("           turned flashing amber (oxox)\n");
             } else {
                 printk("\n           \2%s\n\2\n", isErasing ? "Erasing bank..." : "Updating BIOS bank...");
-                VIDEO_ATTR = 0xffffff;
+                VIDEO_ATTR = COLOR_WHITE;
                 printk("\n\n\n           WARNING!\n");
                 printk("           Do not turn off your console during this process!\n");
             }
@@ -542,7 +541,7 @@ static bool executeFlashDriverUI(void) {
             UIFooter();
 #endif
             printk("\n\n\n\n\n           \2Save Settings to flash failed...\n\2\n");
-            VIDEO_ATTR    = 0xffffff;
+            VIDEO_ATTR    = COLOR_WHITE;
             resultSuccess = FlashPrintResult() == false;
 
             if (resultSuccess) {

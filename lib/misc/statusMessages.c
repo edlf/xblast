@@ -45,30 +45,30 @@ void dots(void) {
 }
 
 void cromwellError(void) {
-    VIDEO_ATTR = 0xffd8d8d8;
+    VIDEO_ATTR = COLOR_LIGHT_GRAY;
     printk("\t[ ");
-    VIDEO_ATTR = 0xffff0000;
+    VIDEO_ATTR = COLOR_RED;
     printk("!!");
-    VIDEO_ATTR = 0xffd8d8d8;
+    VIDEO_ATTR = COLOR_LIGHT_GRAY;
     printk(" ]");
     errorLED();
 }
 
 void cromwellWarning(void) {
-    VIDEO_ATTR = 0xffd8d8d8;
+    VIDEO_ATTR = COLOR_LIGHT_GRAY;
     printk("\t[ ");
-    VIDEO_ATTR = 0xffffae01;
+    VIDEO_ATTR = COLOR_ORANGE;
     printk("!!");
-    VIDEO_ATTR = 0xffd8d8d8;
+    VIDEO_ATTR = COLOR_LIGHT_GRAY;
     printk(" ]\n");
     errorLED();
 }
 
 void cromwellSuccess(void) {
-    VIDEO_ATTR = 0xffd8d8d8;
+    VIDEO_ATTR = COLOR_LIGHT_GRAY;
     printk("\t[ ");
-    VIDEO_ATTR = 0xff00ff00;
+    VIDEO_ATTR = COLOR_GREEN;
     printk("ok");
-    VIDEO_ATTR = 0xffd8d8d8;
+    VIDEO_ATTR = COLOR_LIGHT_GRAY;
     printk(" ]\n");
 }

@@ -654,7 +654,7 @@ static int BootIdeDriveInit(uint32_t uIoBase, const int nIndexDrive) {
         return 1;
     }
 
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     readDriveInfo(info, drive_info);
     info->m_fDriveExists = 1;
     printDriveInfo(nIndexDrive);

@@ -38,11 +38,11 @@
 #define LINE_HEIGHT 16
 #define SIZE_COLUMN 70
 
-#define COLOR_SELECTED 0xffffef37
-#define COLOR_NORMAL   0xffffffff
-#define COLOR_INACTIVE 0xffa0a0a0
-#define COLOR_MARKED   0xffff9f00
-#define COLOR_HELP     0xffc8c8c8
+#define COLOR_SELECTED COLOR_YELLOW
+#define COLOR_NORMAL   COLOR_WHITE
+#define COLOR_INACTIVE COLOR_DARK_GRAY
+#define COLOR_MARKED   COLOR_ORANGE
+#define COLOR_HELP     COLOR_GRAY
 
 typedef struct {
     Drive*    drive;               // NULL when the drives are listed
@@ -404,7 +404,7 @@ static bool showProgress(const char* name, uint64_t done, uint64_t total) {
         BootVideoClearScreen(&jpegBackdrop, vmode.height - 100, vmode.height - 48);
     }
     if (total != 0 && (progress.isShown == false || percent != progress.percent)) {
-        DisplayProgressBar(percent, 100, 0xffff00ff);
+        DisplayProgressBar(percent, 100, COLOR_PURPLE);
     }
     progress.percent = percent;
     progress.isShown = true;

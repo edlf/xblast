@@ -210,7 +210,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
             // Selected icon has less transparency
             // and has a caption drawn underneath it
             opaqueness = SELECTED;
-            VIDEO_ATTR = 0xffffff;
+            VIDEO_ATTR = COLOR_WHITE;
             centerPrintK((tempX + ICON_WIDTH / 2), nYOffset + 20, "%s", iconPtr->szCaption);
         } else {
             opaqueness = TRANSPARENTNESS;
@@ -269,7 +269,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
         // There are settings that have changed.
         VIDEO_CURSOR_POSY = vmode.height - 30;
         VIDEO_CURSOR_POSX = vmode.width - 480;
-        VIDEO_ATTR        = 0x88c8c8c8;
+        VIDEO_ATTR        = COLOR_GRAY;
         printk("Uncommitted changes: %u", uncommittedChanges);
     }
 
@@ -311,7 +311,7 @@ bool IconMenu(void) {
         temp            = 0;
     }
 
-    VIDEO_ATTR = 0xffffffff;
+    VIDEO_ATTR = COLOR_WHITE;
     IconMenuDraw(nModeDependentOffset, nTempCursorY);
 
     // Initial LCD string print.

@@ -7,6 +7,7 @@
 #include "MenuActions.h"
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
+#include "NetworkMenuActions.h"
 #include "SystemMenuActions.h"
 #include "ToolsMenuActions.h"
 #include "VideoMenuActions.h"
@@ -281,18 +282,70 @@ static void testRevert(void) {
 }
 #endif
 
-// The number of bytes on screen after pressing these buttons
-static bool isSMBusCount(const char* pressed, const char* expected) {
-    const char* count = NULL;
+// What's on screen after this label, once these buttons are pressed
+static bool isSMBusValue(const char* pressed, const char* label, const char* expected) {
+    const char* value = NULL;
 
     clearScreen();
     buttons = pressed;
     SMBusRead(NULL);
     buttons = NULL;
-    for (const char* text = screen; (text = strstr(text, "Count     : ")) != NULL; text++) {
-        count = text + strlen("Count     : ");
+    for (const char* text = screen; (text = strstr(text, label)) != NULL; text++) {
+        value = text + strlen(label);
     }
-    return count != NULL && strncmp(count, expected, strlen(expected)) == 0;
+    return value != NULL && strncmp(value, expected, strlen(expected)) == 0;
+}
+
+static bool isSMBusCount(const char* pressed, const char* expected) {
+    return isSMBusValue(pressed, "Count     : ", expected);
+}
+
+static void testSMBusAddress(void) {
+    startTest("Menus: addresses to read from the SMBus stay valid");
+    resetXbox(NO_MODCHIP, false);
+
+    // 7 bits
+    CHECK(isSMBusValue("l", "Address  : ", "0x7F"));
+    CHECK(isSMBusValue("lr", "Address  : ", "0x00"));
+    CHECK(isSMBusValue("X", "Address  : ", "0x70"));
+    CHECK(isSMBusValue("rXY", "Address  : ", "0x01"));
+    // 8 bits
+    CHECK(isSMBusValue("dl", "Register  : ", "0xFF"));
+    CHECK(isSMBusValue("dlr", "Register  : ", "0x00"));
+    CHECK(isSMBusValue("dX", "Register  : ", "0xF0"));
+    CHECK(isSMBusValue("dYYYYYYYY", "Register  : ", "0x80"));
+    CHECK(isSMBusValue("", "Data      : \2", "00 "));
+}
+
+static void testStaticAddresses(void) {
+    static const struct {
+        void (*edit)(void*);
+        uint8_t* setting;
+    } addresses[] = {
+        {     editStaticIP,      LPCmodSettings.OSsettings.staticIP},
+        {   editStaticMask,    LPCmodSettings.OSsettings.staticMask},
+        {editStaticGateway, LPCmodSettings.OSsettings.staticGateway},
+        {   editStaticDNS1,    LPCmodSettings.OSsettings.staticDNS1},
+        {   editStaticDNS2,    LPCmodSettings.OSsettings.staticDNS2},
+    };
+
+    startTest("Menus: editing the network addresses");
+    for (int i = 0; i < sizeof(addresses) / sizeof(addresses[0]); i++) {
+        _LPCmodSettings expected;
+        char            text[50] = "old";
+
+        resetXbox(MODCHIP_ID_V1, false);
+        memcpy(&expected, &LPCmodSettings, sizeof(expected));
+        typedText = "10.20.30";
+        addresses[i].edit(text);
+        CHECK(strcmp(text, "old") == 0 && memcmp(&expected, &LPCmodSettings, sizeof(expected)) == 0);
+
+        typedText = "10.20.30.244";
+        addresses[i].edit(text);
+        memcpy((uint8_t*)&expected + (addresses[i].setting - (uint8_t*)&LPCmodSettings), "\x0A\x14\x1E\xF4", 4);
+        CHECK(strcmp(text, "10.20.30.244") == 0 && memcmp(&expected, &LPCmodSettings, sizeof(expected)) == 0);
+        typedText = NULL;
+    }
 }
 
 static void testSMBusCount(void) {
@@ -570,6 +623,8 @@ void testMenus(void) {
     testBanks();
     testToggles();
     testSMBusCount();
+    testSMBusAddress();
+    testStaticAddresses();
     testMenuButtons();
     testMenuScrolling();
     testConfirmDialog();

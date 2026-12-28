@@ -188,7 +188,7 @@ static void drawTableHeader(const TEXTMENU* menu) {
     uint32_t*      fb   = (uint32_t*)FB_START;
     const uint32_t left = (vmode.width - menu->tableWidth) / 2;
 
-    VIDEO_ATTR          = 0xffc8c8c8;
+    VIDEO_ATTR          = COLOR_GRAY;
     drawTableRow(menu, menu->columnTitles);
 
     // 2 lines thick so it doesn't flicker on interlaced TVs
@@ -214,7 +214,7 @@ static void drawUncommittedChanges(void) {
     if (count > 0) {
         VIDEO_CURSOR_POSY = vmode.height - 30;
         VIDEO_CURSOR_POSX = vmode.width - 480;
-        VIDEO_ATTR        = 0x88c8c8c8;
+        VIDEO_ATTR        = COLOR_GRAY;
         printk("Uncommitted changes: %u", count);
     }
 }
@@ -260,12 +260,12 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
 
 static uint32_t getItemColor(const TEXTMENUITEM* item, bool isSelected) {
     if (isSelected) {
-        return item->isWarning ? 0xff9f00 : 0xffef37; // Orange so that a warning still stands out, or yellow
+        return item->isWarning ? COLOR_ORANGE : COLOR_YELLOW; // Orange so that a warning still stands out, or yellow
     }
     if (item->isWarning || item->noSelect == NOSELECTERROR) {
-        return 0xffff1515; // Red
+        return COLOR_LIGHT_RED;
     }
-    return 0xffffff;
+    return COLOR_WHITE;
 }
 
 static int getVisibleCount(const TEXTMENU* menu) {
@@ -279,7 +279,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
     VIDEO_LEFT_MARGIN          = 0;
     VIDEO_CURSOR_POSX          = 19 << 2; // In bytes, must be a multiple of 4 or colours get shifted
     VIDEO_CURSOR_POSY          = 45;
-    VIDEO_ATTR                 = 0xff00ff;
+    VIDEO_ATTR                 = COLOR_PURPLE;
     printk("\2          %s\n\2", menu->szCaption);
     VIDEO_CURSOR_POSY += 20;
 
@@ -318,7 +318,7 @@ static TEXTMENUITEM* getLastVisible(const TEXTMENU* menu, TEXTMENUITEM* firstVis
 
 static void clearMenu(void) {
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
-    VIDEO_ATTR = 0xffffff;
+    VIDEO_ATTR = COLOR_WHITE;
 }
 
 // Did a function set the 'Quit the menu' flag?
@@ -334,7 +334,7 @@ static bool runSideAction(void (*function)(void*), void* data) {
     if (function == NULL) {
         return false;
     }
-    VIDEO_ATTR = 0xffffff;
+    VIDEO_ATTR = COLOR_WHITE;
     function(data);
     clearMenu();
     return mustClose();

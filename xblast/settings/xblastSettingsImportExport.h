@@ -18,6 +18,11 @@ int  LPCMod_SaveCFGToHDD(void);
 // Makes the pointers go to these settings, in the order of xblastcfgstrings
 void setCFGFileTransferPtr(_LPCmodSettings* tempLPCmodSettings, _settingsPtrStruct* settingsStruct);
 
+#define CFG_LINE_SIZE 48 // The longest one is 36 characters
+
+// Makes the line of a setting in the file, without the end of the line. Returns false if the value isn't a valid one.
+bool getCFGLine(const _settingsPtrStruct* settings, int setting, char line[CFG_LINE_SIZE]);
+
 void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings);
 
 #endif /* XBLASTSETTINGSIMPORTEXPORT_H_ */

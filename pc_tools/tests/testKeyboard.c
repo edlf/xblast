@@ -16,8 +16,6 @@
 #define ACCEPT     "\n"
 #define CANCEL     "\x1b"
 
-#define YELLOW 0xffffef37
-
 static const char* presses;
 static const char* typedKeys;    // On a USB keyboard, before the presses
 static int         pressed;      // Button of this poll, or -1
@@ -35,7 +33,7 @@ static int         printKeyboard(const char* format, ...) {
     va_start(args, format);
     vsprintf(text, format, args);
     va_end(args);
-    if (VIDEO_ATTR == YELLOW && text[0] == '\2') {
+    if (VIDEO_ATTR == COLOR_YELLOW && text[0] == '\2') {
         selectedKey = text[1];
     }
     return 0;

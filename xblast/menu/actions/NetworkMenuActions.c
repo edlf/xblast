@@ -12,7 +12,7 @@
 #include "xblast/menu/misc/OnScreenKeyboard.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static bool editIPfield(uint8_t* addr);
+static void editAddress(uint8_t address[4], char* itemStr);
 
 void        toggleUseDHCP(void* itemStr) {
     (LPCmodSettings.OSsettings.useDHCP) = (LPCmodSettings.OSsettings.useDHCP) ? 0 : 1;
@@ -20,64 +20,33 @@ void        toggleUseDHCP(void* itemStr) {
 }
 
 void editStaticIP(void* itemStr) {
-    if (editIPfield(LPCmodSettings.OSsettings.staticIP)) {
-        sprintf(itemStr, "%u.%u.%u.%u",
-                LPCmodSettings.OSsettings.staticIP[0],
-                LPCmodSettings.OSsettings.staticIP[1],
-                LPCmodSettings.OSsettings.staticIP[2],
-                LPCmodSettings.OSsettings.staticIP[3]);
-    }
+    editAddress(LPCmodSettings.OSsettings.staticIP, itemStr);
 }
 
 void editStaticMask(void* itemStr) {
-    if (editIPfield(LPCmodSettings.OSsettings.staticMask)) {
-        sprintf(itemStr, "%u.%u.%u.%u",
-                LPCmodSettings.OSsettings.staticMask[0],
-                LPCmodSettings.OSsettings.staticMask[1],
-                LPCmodSettings.OSsettings.staticMask[2],
-                LPCmodSettings.OSsettings.staticMask[3]);
-    }
+    editAddress(LPCmodSettings.OSsettings.staticMask, itemStr);
 }
 
 void editStaticGateway(void* itemStr) {
-    if (editIPfield(LPCmodSettings.OSsettings.staticGateway)) {
-        sprintf(itemStr, "%u.%u.%u.%u",
-                LPCmodSettings.OSsettings.staticGateway[0],
-                LPCmodSettings.OSsettings.staticGateway[1],
-                LPCmodSettings.OSsettings.staticGateway[2],
-                LPCmodSettings.OSsettings.staticGateway[3]);
-    }
+    editAddress(LPCmodSettings.OSsettings.staticGateway, itemStr);
 }
 
 void editStaticDNS1(void* itemStr) {
-    if (editIPfield(LPCmodSettings.OSsettings.staticDNS1)) {
-        sprintf(itemStr, "%u.%u.%u.%u",
-                LPCmodSettings.OSsettings.staticDNS1[0],
-                LPCmodSettings.OSsettings.staticDNS1[1],
-                LPCmodSettings.OSsettings.staticDNS1[2],
-                LPCmodSettings.OSsettings.staticDNS1[3]);
-    }
+    editAddress(LPCmodSettings.OSsettings.staticDNS1, itemStr);
 }
 
 void editStaticDNS2(void* itemStr) {
-    if (editIPfield(LPCmodSettings.OSsettings.staticDNS2)) {
-        sprintf(itemStr, "%u.%u.%u.%u",
-                LPCmodSettings.OSsettings.staticDNS2[0],
-                LPCmodSettings.OSsettings.staticDNS2[1],
-                LPCmodSettings.OSsettings.staticDNS2[2],
-                LPCmodSettings.OSsettings.staticDNS2[3]);
-    }
+    editAddress(LPCmodSettings.OSsettings.staticDNS2, itemStr);
 }
 
-static bool editIPfield(uint8_t* addr) {
-    char tempStringIP[16]; //+1 for terminating character
-    bool result = false;
+static void editAddress(uint8_t address[4], char* itemStr) {
+    char text[16];
 
-    sprintf(tempStringIP, "%u.%u.%u.%u", addr[0], addr[1], addr[2], addr[3]);
-    OnScreenKeyboard(tempStringIP, sizeof(tempStringIP) - 1, 3, IP_KEYPAD);
-    result = assertCorrectIPString(addr, tempStringIP);
-
-    return result;
+    sprintf(text, "%u.%u.%u.%u", address[0], address[1], address[2], address[3]);
+    OnScreenKeyboard(text, sizeof(text) - 1, 3, IP_KEYPAD);
+    if (assertCorrectIPString(address, text)) {
+        sprintf(itemStr, "%u.%u.%u.%u", address[0], address[1], address[2], address[3]);
+    }
 }
 
 uint16_t myAtoi(char* str) {

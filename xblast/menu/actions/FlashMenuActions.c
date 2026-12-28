@@ -95,7 +95,7 @@ static uint32_t readBank(const FlashBank bank, const uint8_t** data) {
         progress = Flash_getProgress();
         if (progress.currentFlashOp == FlashOp_ReadInProgress && progress.progressInPercent != lastPercent) {
             lastPercent = progress.progressInPercent;
-            DisplayProgressBar(lastPercent, 100, 0xffff00ff);
+            DisplayProgressBar(lastPercent, 100, COLOR_PURPLE);
         }
     }
     if (progress.currentFlashOp == FlashOp_Completed) {
@@ -146,7 +146,7 @@ void dumpBank(void* bank) {
 
     busyLED();
     UiHeader("Dump BIOS");
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     printk("\n           Reading flash...");
     size = readBank(source, &data);
     initialSetLED(LPCmodSettings.OSsettings.LEDColor);
@@ -170,7 +170,7 @@ void enableNetflash(void* flashType) {
 #ifdef FLASH
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
     printk("\n\n            Starting network interface.");
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
 
     if (eth_start()) {
         cromwellSuccess();

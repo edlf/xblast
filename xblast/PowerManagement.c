@@ -18,31 +18,27 @@
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 #include <stdlib.h>
 
-void assertBankScriptExecBankBoot(void* data) {
-    FATXFILEINFO fileinfo;
-    int          bank = *(uint8_t*)data;
+// The script gets the number of the bank that's about to boot
+static void runBankScript(int bank) {
+    FATXFILEINFO file;
 
-    if (LPCmodSettings.OSsettings.runBankScript) {
-        if (loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &fileinfo)) {
-            runScript(fileinfo.buffer, fileinfo.fileSize, 1, (int*)&bank);
-            free(fileinfo.buffer);
-        }
+    if (LPCmodSettings.OSsettings.runBankScript && loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &file)) {
+        runScript(file.buffer, file.fileSize, 1, &bank);
+        free(file.buffer);
     }
+}
 
+void assertBankScriptExecBankBoot(void* data) {
+    const uint8_t bank = *(uint8_t*)data;
+
+    runBankScript(bank);
     BootModBios(bank);
 }
 
 void assertBankScriptExecTSOPBoot(void* data) {
-    FATXFILEINFO fileinfo;
-    int          bank = *(uint8_t*)data;
+    const uint8_t bank = *(uint8_t*)data;
 
-    if (LPCmodSettings.OSsettings.runBankScript) {
-        if (loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &fileinfo)) {
-            runScript(fileinfo.buffer, fileinfo.fileSize, 1, (int*)&bank);
-            free(fileinfo.buffer);
-        }
-    }
-
+    runBankScript(bank);
     BootOriginalBios(bank);
 }
 

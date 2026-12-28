@@ -282,10 +282,29 @@ static const char* getSpecialCaseCFGText(const int setting, const uint8_t value)
     return NULL;
 }
 
+bool getCFGLine(const _settingsPtrStruct* settings, int setting, char line[CFG_LINE_SIZE]) {
+    const char* name = xblastcfgstrings[setting];
+
+    if (setting < IPTEXTPARAMGROUP) {
+        sprintf(line, "%s%u", name, *settings->settingsPtrArray[setting]);
+    } else if (setting < TEXTPARAMGROUP) {
+        const uint8_t* ip = settings->IPsettingsPtrArray[setting - IPTEXTPARAMGROUP];
+        sprintf(line, "%s%u.%u.%u.%u", name, ip[0], ip[1], ip[2], ip[3]);
+    } else if (setting < SPECIALPARAMGROUP) {
+        sprintf(line, "%s%.20s", name, settings->textSettingsPtrArray[setting - TEXTPARAMGROUP]);
+    } else {
+        const char* value = getSpecialCaseCFGText(setting - SPECIALPARAMGROUP, *settings->specialCasePtrArray[setting - SPECIALPARAMGROUP]);
+
+        sprintf(line, "%s%s", name, value != NULL ? value : "Error!");
+        return value != NULL;
+    }
+    return true;
+}
+
 int LPCMod_SaveCFGToHDD(void) {
     _settingsPtrStruct settings;
     FATXPartition*     partition;
-    char               text[NBTXTPARAMS * 48]; // The longest line is 36 characters
+    char               text[NBTXTPARAMS * CFG_LINE_SIZE];
     char*              cursor = text;
     int                folderCluster;
     bool               written;
@@ -293,18 +312,10 @@ int LPCMod_SaveCFGToHDD(void) {
     setCFGFileTransferPtr(&LPCmodSettings, &settings);
 
     for (int i = 0; i < NBTXTPARAMS; i++) {
-        if (i < IPTEXTPARAMGROUP) {
-            cursor += sprintf(cursor, "%s%u\n", xblastcfgstrings[i], *settings.settingsPtrArray[i]);
-        } else if (i < TEXTPARAMGROUP) {
-            const uint8_t* ip = settings.IPsettingsPtrArray[i - IPTEXTPARAMGROUP];
-            cursor += sprintf(cursor, "%s%u.%u.%u.%u\n", xblastcfgstrings[i], ip[0], ip[1], ip[2], ip[3]);
-        } else if (i < SPECIALPARAMGROUP) {
-            cursor += sprintf(cursor, "%s%.20s\n", xblastcfgstrings[i], settings.textSettingsPtrArray[i - TEXTPARAMGROUP]);
-        } else {
-            const char* value = getSpecialCaseCFGText(i - SPECIALPARAMGROUP, *settings.specialCasePtrArray[i - SPECIALPARAMGROUP]);
-            if (value != NULL) { // Loading keeps the current value of a setting that isn't in the file
-                cursor += sprintf(cursor, "%s%s\n", xblastcfgstrings[i], value);
-            }
+        char line[CFG_LINE_SIZE];
+
+        if (getCFGLine(&settings, i, line)) { // Loading keeps the current value of a setting that isn't in the file
+            cursor += sprintf(cursor, "%s\n", line);
         }
     }
 

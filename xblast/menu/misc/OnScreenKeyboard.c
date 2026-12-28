@@ -57,7 +57,7 @@ static const Keyboard keyboards[] = {
 static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int selectedX, int selectedY, const char* string, uint8_t maxLength) {
     BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
 
-    VIDEO_ATTR = 0xffffffff; // White
+    VIDEO_ATTR = COLOR_WHITE;
     if (keyboard == &keyboards[FULL_KEYBOARD]) {
         centerScreenPrintk(56, "Back=Cancel   Start=Confirm   B=Backspace   X=Space   Y=Shift");
     } else {
@@ -65,7 +65,7 @@ static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int 
     }
     centerScreenPrintk(72, "Keyboard: type the text   Esc=Cancel   Enter=Confirm");
 
-    VIDEO_ATTR        = 0xffff9f00; // Orangeish
+    VIDEO_ATTR        = COLOR_ORANGE;
     VIDEO_LEFT_MARGIN = 0;
     VIDEO_CURSOR_POSX = 75;
     VIDEO_CURSOR_POSY = 50;
@@ -81,7 +81,7 @@ static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int 
     for (int y = 0; y < ROWS; y++) {
         printk("\n\n\n%*s", keyboard->keyIndents[y], "");
         for (int x = 0; keys[y][x] != '\0'; x++) {
-            VIDEO_ATTR = (x == selectedX && y == selectedY) ? 0xffffef37 : 0xffffffff; // Yellow or white
+            VIDEO_ATTR = (x == selectedX && y == selectedY) ? COLOR_YELLOW : COLOR_WHITE;
             printk("\2%c    ", keys[y][x]);
         }
     }

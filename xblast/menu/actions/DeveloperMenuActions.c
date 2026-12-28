@@ -9,7 +9,6 @@
 #include "DeveloperMenuActions.h"
 #include "BootVideo.h"
 #include "FlashDriver.h"
-#include "LEDMenuActions.h"
 #include "MenuActions.h"
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
@@ -19,8 +18,8 @@
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/BootLPCMod.h"
-#include "xblast/modchip/Xenium.h"
 #include "xblast/modchip/XeniumBanks.h"
+#include "xblast/settings/xblastSettingsImportExport.h"
 
 void LPCIOWrite(void* ignored) {
     uint16_t address = 0x00FF;
@@ -31,25 +30,13 @@ void LPCIOWrite(void* ignored) {
     while (cromwellLoop()) {
         if (refresh) {
             BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
-            VIDEO_ATTR = 0xffffffff;
+            VIDEO_ATTR = COLOR_WHITE;
             UiHeader("Write LPC I/O");
-            if (line == 0) {
-                VIDEO_ATTR = 0xffffef37; // In yellow
-            } else {
-                VIDEO_ATTR = 0xffffffff;
-            }
+            VIDEO_ATTR = line == 0 ? COLOR_YELLOW : COLOR_WHITE;
             printk("\n\n\2           Address : 0x%04X", address);
-            if (line == 1) {
-                VIDEO_ATTR = 0xffffef37; // In yellow
-            } else {
-                VIDEO_ATTR = 0xffffffff;
-            }
+            VIDEO_ATTR = line == 1 ? COLOR_YELLOW : COLOR_WHITE;
             printk("\n\n\2           Data    : 0x%02X", data);
-            if (line == 2) {
-                VIDEO_ATTR = 0xffffef37; // In yellow
-            } else {
-                VIDEO_ATTR = 0xffffffff;
-            }
+            VIDEO_ATTR = line == 2 ? COLOR_YELLOW : COLOR_WHITE;
             printk("\n\n\2           Send");
 
             refresh = false;
@@ -115,22 +102,14 @@ void LPCIORead(void* ignored) {
     while (cromwellLoop()) {
         if (refresh) {
             BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
-            VIDEO_ATTR = 0xffffffff;
+            VIDEO_ATTR = COLOR_WHITE;
             UiHeader("Read LPC I/O");
-            if (line == 0) {
-                VIDEO_ATTR = 0xffffef37; // In yellow
-            } else {
-                VIDEO_ATTR = 0xffffffff;
-            }
+            VIDEO_ATTR = line == 0 ? COLOR_YELLOW : COLOR_WHITE;
             printk("\n\n\2           Address : 0x%04X", address);
-            if (line == 1) {
-                VIDEO_ATTR = 0xffffef37; // In yellow
-            } else {
-                VIDEO_ATTR = 0xffffffff;
-            }
+            VIDEO_ATTR = line == 1 ? COLOR_YELLOW : COLOR_WHITE;
             printk("\n\n\2           Send");
 
-            VIDEO_ATTR = 0xffffffff;
+            VIDEO_ATTR = COLOR_WHITE;
             printk("\n\n\n\n\n\2           Data    : 0x%02X", data);
             refresh = false;
         }
@@ -182,50 +161,32 @@ void SMBusRead(void* ignored) {
     uint8_t  address      = 0x00;
     uint8_t  registerAddr = 0x00;
     uint8_t  byteCount    = 1;
-    uint32_t data[16];
-    uint8_t  line  = 0;
-    uint32_t error = ERR_SUCCESS;
+    uint32_t data[16]     = {0};
+    uint8_t  line         = 0;
+    uint32_t error        = ERR_SUCCESS;
     uint8_t  i;
     bool     refresh = true;
-
-    memset(data, 0xff, 16);
 
     while (cromwellLoop()) {
         if (refresh) {
             BootVideoClearScreen(&jpegBackdrop, 0, 0xffff);
-            VIDEO_ATTR = 0xffffffff;
+            VIDEO_ATTR = COLOR_WHITE;
             UiHeader("Read SMBus");
 
-            if (line == 0) {
-                VIDEO_ATTR = 0xffffef37; // In yellow
-            } else {
-                VIDEO_ATTR = 0xffffffff;
-            }
+            VIDEO_ATTR = line == 0 ? COLOR_YELLOW : COLOR_WHITE;
             printk("\n\n\2           Address  : 0x%02X", address);
 
-            if (line == 1) {
-                VIDEO_ATTR = 0xffffef37; // In yellow
-            } else {
-                VIDEO_ATTR = 0xffffffff;
-            }
+            VIDEO_ATTR = line == 1 ? COLOR_YELLOW : COLOR_WHITE;
             printk("\n\n\2           Register  : 0x%02X", registerAddr);
 
-            if (line == 2) {
-                VIDEO_ATTR = 0xffffef37; // In yellow
-            } else {
-                VIDEO_ATTR = 0xffffffff;
-            }
+            VIDEO_ATTR = line == 2 ? COLOR_YELLOW : COLOR_WHITE;
             printk("\n\n\2           Count     : 0x%02X", byteCount);
 
-            if (line == 3) {
-                VIDEO_ATTR = 0xffffef37; // In yellow
-            } else {
-                VIDEO_ATTR = 0xffffffff;
-            }
+            VIDEO_ATTR = line == 3 ? COLOR_YELLOW : COLOR_WHITE;
             printk("\n\n\2           Press A or Enter to execute.");
 
             if (error == ERR_SUCCESS) {
-                VIDEO_ATTR = 0xffffffff;
+                VIDEO_ATTR = COLOR_WHITE;
                 char    temp[100];
                 uint8_t wroteCount = 0;
                 for (i = 0; i < byteCount; i++) {
@@ -234,7 +195,7 @@ void SMBusRead(void* ignored) {
                 }
                 printk("\n\n\n\n\n\2           Data      : \2%s", temp);
             } else {
-                VIDEO_ATTR = 0xffff0000;
+                VIDEO_ATTR = COLOR_RED;
                 if (error == ERR_I2C_ERROR_BUS) {
                     printk("\n\n\n\n\n\2           Data    : i2c bus error!");
                 } else {
@@ -255,9 +216,9 @@ void SMBusRead(void* ignored) {
             refresh = true;
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) == 1 || risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT) == 1) {
             if (line == 0) {
-                address = (address + 0x01) % 0x7f;
+                address = (address + 0x01) & 0x7f;
             } else if (line == 1) {
-                registerAddr = (registerAddr + 0x01);
+                registerAddr += 0x01;
             } else if (line == 2) {
                 if (byteCount < 16) {
                     byteCount += 1;
@@ -267,9 +228,9 @@ void SMBusRead(void* ignored) {
             refresh = true;
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) == 1 || risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) == 1) {
             if (line == 0) {
-                address = (address - 0x01) % 0x7f;
+                address = (address - 0x01) & 0x7f;
             } else if (line == 1) {
-                registerAddr = (registerAddr - 0x01);
+                registerAddr -= 0x01;
             } else if (line == 2) {
                 if (byteCount > 1) {
                     byteCount = byteCount - 0x01;
@@ -279,17 +240,17 @@ void SMBusRead(void* ignored) {
             refresh = true;
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_Y)) {
             if (line == 0) {
-                address = (address + 0x10) % 0x7f;
+                address = (address + 0x10) & 0x7f;
             } else if (line == 1) {
-                registerAddr = (registerAddr + 0x10) % 0x7f;
+                registerAddr += 0x10;
             }
 
             refresh = true;
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_X)) {
             if (line == 0) {
-                address = (address - 0x10) % 0x7f;
+                address = (address - 0x10) & 0x7f;
             } else if (line == 1) {
-                registerAddr = (registerAddr - 0x10) % 0x7f;
+                registerAddr -= 0x10;
             } else if (line == 2) {
                 byteCount = byteCount > 4 ? byteCount - 4 : 1;
             }
@@ -325,95 +286,21 @@ void GPIORead(void* ignored) {
     return;
 }
 
+// As in xblast.cfg
 void settingsPrintData(void* ignored) {
-    uint8_t i;
-    char    specialCasesBuf[15];
-    VIDEO_ATTR = 0xffffef37;
+    VIDEO_ATTR = COLOR_YELLOW;
     printk("\n           Persistent settings\n");
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
 
-    for (i = 0; i < NBTXTPARAMS; i++) {
-        if (i < IPTEXTPARAMGROUP) {
-            if ((i % 2) == 0) { // Pair increments
-                printk("\n");
-            }
-            printk("           %s%u", xblastcfgstrings[i], *settingsPtrStruct.settingsPtrArray[i]);
-        } else if (i < TEXTPARAMGROUP) {
-            if ((i % 2) == 0) {
-                printk("\n");
-            }
-            printk("           %s%u.%u.%u.%u", xblastcfgstrings[i], settingsPtrStruct.IPsettingsPtrArray[i - IPTEXTPARAMGROUP][0], settingsPtrStruct.IPsettingsPtrArray[i - IPTEXTPARAMGROUP][1], settingsPtrStruct.IPsettingsPtrArray[i - IPTEXTPARAMGROUP][2], settingsPtrStruct.IPsettingsPtrArray[i - IPTEXTPARAMGROUP][3]);
-        } else if (i < SPECIALPARAMGROUP) {
-            printk("\n           %s%s", xblastcfgstrings[i], settingsPtrStruct.textSettingsPtrArray[i - TEXTPARAMGROUP]);
-        } else {
-            switch (i) {
-            case (SPECIALPARAMGROUP):
-                printk("\n");
-            /* Fall through */
-            case (SPECIALPARAMGROUP + 1):
-                switch (*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP]) {
-                case BNK512:
-                    sprintf(specialCasesBuf, "BNK512");
-                    break;
-                case BNK256:
-                    sprintf(specialCasesBuf, "BNK256");
-                    break;
-                case BNKTSOPSPLIT0:
-                    sprintf(specialCasesBuf, "BNKTSOPSPLIT0");
-                    break;
-                case BNKTSOPSPLIT1:
-                    sprintf(specialCasesBuf, "BNKTSOPSPLIT1");
-                    break;
-                case BNKFULLTSOP:
-                    sprintf(specialCasesBuf, "BNKFULLTSOP");
-                    break;
-                case BNKOS:
-                    sprintf(specialCasesBuf, "BNKOS");
-                    break;
-                default:
-                    if (getXeniumBank(*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP]) != NULL) {
-                        sprintf(specialCasesBuf, "%s", getXeniumBank(*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP])->cfgName);
-                    } else {
-                        sprintf(specialCasesBuf, "Error!");
-                    }
-                    break;
-                }
-                printk("           %s%s", xblastcfgstrings[i], specialCasesBuf);
-                break;
-            case (SPECIALPARAMGROUP + 2):
-                switch (*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP]) {
-                case LED_OFF:
-                    sprintf(specialCasesBuf, "LED_OFF");
-                    break;
-                case LED_GREEN:
-                    sprintf(specialCasesBuf, "LED_GREEN");
-                    break;
-                case LED_RED:
-                    sprintf(specialCasesBuf, "LED_RED");
-                    break;
-                case LED_ORANGE:
-                    sprintf(specialCasesBuf, "LED_ORANGE");
-                    break;
-                case LED_CYCLE:
-                    sprintf(specialCasesBuf, "LED_CYCLE");
-                    break;
-                default:
-                    sprintf(specialCasesBuf, "LED_FIRSTBOOT?");
-                    break;
-                }
-                printk("\n           %s%s", xblastcfgstrings[i], specialCasesBuf);
-                break;
-            case (SPECIALPARAMGROUP + 3):
-                if (*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP] == LCDTYPE_HD44780) {
-                    printk("\n           %s%s", xblastcfgstrings[i], "HD44780");
-                } else if (*settingsPtrStruct.specialCasePtrArray[i - SPECIALPARAMGROUP] == LCDTYPE_KS0073) {
-                    printk("\n           %s%s", xblastcfgstrings[i], "KS0073");
-                } else {
-                    printk("\n           %s%s", xblastcfgstrings[i], "Error!");
-                }
-                break;
-            }
+    for (int i = 0; i < NBTXTPARAMS; i++) {
+        const bool isText = i >= TEXTPARAMGROUP && i < SPECIALPARAMGROUP;
+        char       line[CFG_LINE_SIZE];
+
+        if (isText || i % 2 == 0) { // The others are shown in pairs
+            printk("\n");
         }
+        getCFGLine(&settingsPtrStruct, i, line);
+        printk("           %s", line);
     }
     UIFooter();
 }
@@ -444,7 +331,7 @@ void printBiosIdentifier(void* ignored) {
 
 void printXeniumBanks(void* ignored) {
     UiHeader("Xenium banks");
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
 #ifdef DEV_FEATURES
     XeniumBanks_print();
 #endif

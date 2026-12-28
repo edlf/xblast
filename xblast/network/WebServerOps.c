@@ -29,16 +29,15 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdint.h>
 
-bool                   netFlashOver;
-WebServerOps           currentWebServerOp;
-uint8_t*               postProcessBuf;
-uint32_t               postProcessBufSize;
+bool                 netFlashOver;
+WebServerOps         currentWebServerOp;
+uint8_t*             postProcessBuf;
+uint32_t             postProcessBufSize;
 
-NetworkState           currentNetworkState = NetworkState_Idle;
-static struct ip4_addr ipaddr, netmask, gw;
-static struct netif*   netif   = NULL;
-static int             divisor = 0;
-static uint32_t        shutdownStartTime;
+NetworkState         currentNetworkState = NetworkState_Idle;
+static struct netif* netif               = NULL;
+static int           divisor             = 0;
+static uint32_t      shutdownStartTime;
 
 /* Time given to the browser to receive the end of the last page */
 #define SERVER_SHUTDOWN_TIMEOUT_MS 1000
@@ -80,6 +79,24 @@ static void startServerShutdown(void) {
     debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerShuttingDown\n");
 }
 
+static ip4_addr_t toAddress(const uint8_t bytes[4]) {
+    ip4_addr_t address;
+
+    IP4_ADDR(&address, bytes[0], bytes[1], bytes[2], bytes[3]);
+    return address;
+}
+
+// The one from the settings, without DHCP or when it doesn't answer
+static void useStaticAddress(void) {
+    const ip4_addr_t ip      = toAddress(LPCmodSettings.OSsettings.staticIP);
+    const ip4_addr_t mask    = toAddress(LPCmodSettings.OSsettings.staticMask);
+    const ip4_addr_t gateway = toAddress(LPCmodSettings.OSsettings.staticGateway);
+
+    dhcp_stop(netif); // Not necessary, but polite
+    netif_set_addr(netif, &ip, &mask, &gateway);
+    dhcp_inform(netif);
+}
+
 void run_lwip(void) {
 
     switch (currentNetworkState) {
@@ -98,12 +115,8 @@ void run_lwip(void) {
             netif = (struct netif*)malloc(sizeof(struct netif));
             // Will never be removed for entire duration of program execution so no free()...
 
-            // These will be overwritten by DHCP anyway if need be.
-            IP4_ADDR(&gw, 0, 0, 0, 0);
-            IP4_ADDR(&ipaddr, 0, 0, 0, 0);
-            IP4_ADDR(&netmask, 0, 0, 0, 0);
-
-            netif_add(netif, &ipaddr, &netmask, &gw, NULL, ethernetif_init, ethernet_input);
+            // The addresses are set later
+            netif_add(netif, IP4_ADDR_ANY4, IP4_ADDR_ANY4, IP4_ADDR_ANY4, NULL, ethernetif_init, ethernet_input);
         } else {
             debugSPIPrint(DEBUG_LWIP, "Found previously configured network interface.\n");
         }
@@ -120,23 +133,7 @@ void run_lwip(void) {
             currentNetworkState = NetworkState_DHCPStart;
             debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_DHCPStart\n");
         } else {
-            // Not necessary, but polite.
-            dhcp_stop(netif);
-            IP4_ADDR(&gw, LPCmodSettings.OSsettings.staticGateway[0],
-                     LPCmodSettings.OSsettings.staticGateway[1],
-                     LPCmodSettings.OSsettings.staticGateway[2],
-                     LPCmodSettings.OSsettings.staticGateway[3]);
-            IP4_ADDR(&ipaddr, LPCmodSettings.OSsettings.staticIP[0],
-                     LPCmodSettings.OSsettings.staticIP[1],
-                     LPCmodSettings.OSsettings.staticIP[2],
-                     LPCmodSettings.OSsettings.staticIP[3]);
-            IP4_ADDR(&netmask, LPCmodSettings.OSsettings.staticMask[0],
-                     LPCmodSettings.OSsettings.staticMask[1],
-                     LPCmodSettings.OSsettings.staticMask[2],
-                     LPCmodSettings.OSsettings.staticMask[3]);
-            netif_set_addr(netif, &ipaddr, &netmask, &gw);
-
-            dhcp_inform(netif);
+            useStaticAddress();
 
             currentNetworkState = NetworkState_ServerInit;
             debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerInit\n");
@@ -155,23 +152,7 @@ void run_lwip(void) {
             if (divisor++ == 60 * 4) // 1 minute timeout before forfeiting
             {
                 if (dhcp_supplied_address(netif) == false) {
-                    // Not necessary, but polite.
-                    dhcp_stop(netif);
-                    IP4_ADDR(&gw, LPCmodSettings.OSsettings.staticGateway[0],
-                             LPCmodSettings.OSsettings.staticGateway[1],
-                             LPCmodSettings.OSsettings.staticGateway[2],
-                             LPCmodSettings.OSsettings.staticGateway[3]);
-                    IP4_ADDR(&ipaddr, LPCmodSettings.OSsettings.staticIP[0],
-                             LPCmodSettings.OSsettings.staticIP[1],
-                             LPCmodSettings.OSsettings.staticIP[2],
-                             LPCmodSettings.OSsettings.staticIP[3]);
-                    IP4_ADDR(&netmask, LPCmodSettings.OSsettings.staticMask[0],
-                             LPCmodSettings.OSsettings.staticMask[1],
-                             LPCmodSettings.OSsettings.staticMask[2],
-                             LPCmodSettings.OSsettings.staticMask[3]);
-                    netif_set_addr(netif, &ipaddr, &netmask, &gw);
-
-                    dhcp_inform(netif);
+                    useStaticAddress();
                 }
                 divisor             = 0;
                 currentNetworkState = NetworkState_ServerInit;

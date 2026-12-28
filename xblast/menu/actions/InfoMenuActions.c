@@ -20,9 +20,9 @@
 #include <stddef.h>
 
 static void printInfoLabel(const char* label) {
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     printk("\n           %s: ", label);
-    VIDEO_ATTR = 0xffc8c800;
+    VIDEO_ATTR = COLOR_DARK_YELLOW;
 }
 
 static void printTemperature(const char* label, bool isRead, int temperature) {

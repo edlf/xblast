@@ -200,7 +200,7 @@ int FATXFindDir(FATXPartition* partition, int clusterId, char* dir) {
 
 bool LoadFATXFile(FATXPartition* partition, char* filename, FATXFILEINFO* fileinfo) {
     if (partition == NULL) {
-        VIDEO_ATTR = 0xffe8e8e8;
+        VIDEO_ATTR = COLOR_LIGHT_GRAY;
 #ifdef FATX_INFO
         printk("LoadFATXFile : no open FATX partition\n");
 #endif
@@ -238,7 +238,7 @@ static bool hasFATXSignature(const uint8_t driveId, const uint64_t block) {
     uint8_t ba[512];
 
     if (BootIdeReadSector(driveId, &ba[0], block, 0, 512)) {
-        VIDEO_ATTR = 0xffe8e8e8;
+        VIDEO_ATTR = COLOR_LIGHT_GRAY;
 #ifdef FATX_INFO
         printk("hasFATXSignature : Unable to read FATX sector\n");
 #endif
@@ -270,7 +270,7 @@ static FATXPartition* openPartition(const uint8_t driveId, uint64_t partitionOff
     readSize = FATXRawRead(driveId, partitionOffset, 0, FATX_PARTITION_HEADERSIZE, (uint8_t*)&partitionInfo);
 
     if (readSize != FATX_PARTITION_HEADERSIZE) {
-        VIDEO_ATTR = 0xffe8e8e8;
+        VIDEO_ATTR = COLOR_LIGHT_GRAY;
 #ifdef FATX_INFO
         printk("OpenFATXPartition : Out of data while reading partition header\n");
 #endif
@@ -279,7 +279,7 @@ static FATXPartition* openPartition(const uint8_t driveId, uint64_t partitionOff
 
     // check the magic
     if (*((uint32_t*)&partitionInfo) != FATX_PARTITION_MAGIC) {
-        VIDEO_ATTR = 0xffe8e8e8;
+        VIDEO_ATTR = COLOR_LIGHT_GRAY;
 #ifdef FATX_INFO
         printk("OpenFATXPartition : No FATX partition found at requested offset\n");
 #endif
@@ -472,7 +472,7 @@ bool FATXLoadFromDisk(FATXPartition* partition, FATXFILEINFO* fileinfo) {
 int FATXFindFile(FATXPartition* partition, char* filename, int clusterId, FATXFILEINFO* fileinfo) {
     int i = 0;
 #ifdef FATX_DEBUG
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     printk("FATXFindFile : %s\n", filename);
 #endif
 
@@ -542,7 +542,7 @@ static int _FATXFindFile(FATXPartition* partition, char* filename, int clusterId
     }
 
 #ifdef FATX_DEBUG
-    VIDEO_ATTR = 0xffc8c8c8;
+    VIDEO_ATTR = COLOR_GRAY;
     printk("_FATXFindFile : %s\n", filename);
 #endif
     // OK, search through directory entries
@@ -684,7 +684,7 @@ static uint32_t getNextClusterInChain(FATXPartition* partition, const int cluste
     int nextClusterId;
 
     if (readChainMapEntry(partition, clusterId, &nextClusterId) == false) {
-        VIDEO_ATTR = 0xffe8e8e8;
+        VIDEO_ATTR = COLOR_LIGHT_GRAY;
         printk("getNextClusterInChain : Unable to read chain map entry of cluster %i\n", clusterId);
     }
 
@@ -729,7 +729,7 @@ static int FATXRawRead(const uint8_t driveId, uint64_t sector, uint64_t byte_off
 
         if (byte_offset) {
             if (BootIdeReadSector(driveId, buf, sector, 0, 512)) {
-                VIDEO_ATTR = 0xffe8e8e8;
+                VIDEO_ATTR = COLOR_LIGHT_GRAY;
                 printk("Unable to get first sector\n");
                 return false;
             }
@@ -739,7 +739,7 @@ static int FATXRawRead(const uint8_t driveId, uint64_t sector, uint64_t byte_off
             byte_offset = 0;
         } else {
             if (BootIdeReadSector(driveId, buf, sector, 0, nThisTime)) {
-                VIDEO_ATTR = 0xffe8e8e8;
+                VIDEO_ATTR = COLOR_LIGHT_GRAY;
                 printk("Unable to get first sector\n");
                 return false;
             }
@@ -1529,7 +1529,7 @@ void FATXFormatCacheDrives(const uint8_t driveId, const bool verbose) {
         {SECTOR_CACHE3, "Z:"},
     };
 
-    VIDEO_ATTR = 0xffd8d8d8;
+    VIDEO_ATTR = COLOR_LIGHT_GRAY;
 
     if (prepareDrive(driveId) == false) {
         return;
@@ -1638,7 +1638,7 @@ static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partitio
     if (tsaHarddiskInfo[driveId].m_fHasPartitionTable != 1) {
         memcpy(&table, &BackupPartTbl, sizeof(table));
     } else if (FATXReadPartitionTable(driveId, &table) == false) {
-        VIDEO_ATTR = 0xffff0000;
+        VIDEO_ATTR = COLOR_RED;
         printk("\n\1                Unable to read Partition Table sector");
         cromwellWarning();
         return false;
@@ -1672,20 +1672,20 @@ void FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t partition, con
     };
 
     if (partition >= XboxPartitionTableEntryCount) {
-        VIDEO_ATTR = 0xffff0000;
+        VIDEO_ATTR = COLOR_RED;
         printk("\n\1                Partition index out of bounds");
         cromwellWarning();
         return;
     }
 
     if (firstClusterSector(&params) - lbaStart + params.clearSize > lbaSize) {
-        VIDEO_ATTR = 0xffff0000;
+        VIDEO_ATTR = COLOR_RED;
         printk("\n\1                Partition is too small");
         cromwellWarning();
         return;
     }
 
-    VIDEO_ATTR = 0xffd8d8d8;
+    VIDEO_ATTR = COLOR_LIGHT_GRAY;
 
     if (prepareDrive(driveId) && setPartitionTableEntry(driveId, partition, lbaStart, lbaSize) && formatPartition(&params, "Finalizing.")) {
         endStep(&params);

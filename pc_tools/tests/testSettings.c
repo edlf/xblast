@@ -1,4 +1,5 @@
 #include "BootFATX.h"
+#include "DeveloperMenuActions.h"
 #include "LEDMenuActions.h"
 #include "SystemMenuActions.h"
 #include "fakes.h"
@@ -55,6 +56,26 @@ static void testSaveAndLoad(void) {
     CHECK(loadCFG());
     CHECK(memcmp(&saved, &LPCmodSettings, sizeof(saved)) == 0);
     CHECK(xbox.fanSpeed == 46);
+}
+
+static void testShownSettings(void) {
+    startTest("Settings screen of the developer menu: same text as xblast.cfg");
+    resetXbox(MODCHIP_ID_V1, false);
+    LPCmodSettings.OSsettings.Quickboot   = 1;
+    LPCmodSettings.OSsettings.staticIP[3] = 77;
+    LPCmodSettings.OSsettings.activeBank  = BNK256;
+    LPCmodSettings.OSsettings.altBank     = FlashBank_Xenium256Bank3;
+    LPCmodSettings.OSsettings.LEDColor    = LED_ORANGE;
+    LPCmodSettings.LCDsettings.lcdType    = 0x55;
+    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "My BIOS");
+
+    clearScreen();
+    settingsPrintData(NULL);
+    CHECK(contains(screen, "\n           quickboot=1           tsopcontrol="));
+    CHECK(contains(screen, "           staticip=192.168.0.77\n           staticgateway="));
+    CHECK(contains(screen, "\n           512kbname=My BIOS\n           256kbname="));
+    CHECK(contains(screen, "\n           activebank=BNK256           altbank=BNKXENIUM256_3\n"));
+    CHECK(contains(screen, "\n           ledcolor=Orange           lcdtype=Error!"));
 }
 
 static void testLoadedFiles(void) {
@@ -214,6 +235,7 @@ static void testLongNames(void) {
 
 void testSettings(void) {
     testSaveAndLoad();
+    testShownSettings();
     testLoadedFiles();
     testLoadedValues();
     testLEDColors();
