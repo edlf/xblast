@@ -3,10 +3,10 @@
 
 #include "BootFATX.h"
 #include "BootIde.h"
-#include "Gentoox.h"
 #include "boot.h"
-#include "cromwell.h"
+#include "lib/cromwell/cromString.h"
 #include "sortHelpers.h"
+#include "statusMessages.h"
 #include "stdlib.h"
 #include "string.h"
 

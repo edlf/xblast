@@ -8,11 +8,8 @@
  ***************************************************************************/
 
 #include "ModchipMenuActions.h"
-#include "IconMenu.h"
-#include "LEDMenuActions.h"
 #include "ResetMenuActions.h"
 #include "TextMenu.h"
-#include "boot.h"
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/LPCMod/Xenium.h"
 #include "lpcmod_v1.h"

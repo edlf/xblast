@@ -1,4 +1,4 @@
 
-O_TARGET :=  usbwrapper.o BootUSB.o linuxwrapper.o xpad.o risefall.o xremote.o usbkey.o usbstorage.o
+O_TARGET := BootUSB.o xpad.o risefall.o xremote.o usbkey.o usbstorage.o
 
 include $(TOPDIR)/Rules.make

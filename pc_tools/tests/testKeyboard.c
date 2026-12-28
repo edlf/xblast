@@ -1,11 +1,8 @@
-#include "NetworkMenuActions.h"
 #include "boot.h"
-#include "fakes.h"
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/cromwell/cromString.h"
 #include "string.h"
 #include "tests.h"
-#include "video.h"
 
 // What to press. Any other character is searched on the keyboard, then selected.
 #define UP         "\1"

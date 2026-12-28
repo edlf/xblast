@@ -6,9 +6,9 @@
 #include "ToolsMenuActions.h"
 #include "XBlastScriptMenuActions.h"
 #include "drivers/usb/sys/usbstorage.h"
-#include "drivers/usb/usb_wrapper.h"
 #include "fakes.h"
 #include "host.h"
+#include "linux/usb.h"
 #include "lpcmod_v1.h"
 #include "menu/misc/DumpFile.h"
 #include "tests.h"
@@ -93,10 +93,6 @@ int                              usb_register(struct usb_driver *newDriver) {
     return 0;
 }
 
-void usb_deregister(struct usb_driver *oldDriver) {
-    driver = NULL;
-}
-
 bool USBLock(unsigned char *mask) {
     if (isLocked || isStopped) {
         return false;
@@ -119,9 +115,9 @@ unsigned int getElapsedTimeSince(unsigned int start) {
     return now - start;
 }
 
-int schedule_timeout(int time) {
-    now += time;
-    return 0;
+void usb_wait(int ms, const int *done) {
+    CHECK(done == NULL);
+    now += ms;
 }
 
 static bool hasFault(Fault fault) {
@@ -388,7 +384,7 @@ int usb_clear_halt(struct usb_device *dev, int pipe) {
     return 0;
 }
 
-int usb_control_msg(struct usb_device *dev, unsigned int pipe, __u8 request, __u8 type, __u16 value, __u16 index, void *buffer, __u16 size, int timeout) {
+int usb_control_msg(struct usb_device *dev, unsigned int pipe, uint8_t request, uint8_t type, uint16_t value, uint16_t index, void *buffer, uint16_t size, int timeout) {
     CHECK(request == 0xFF && type == 0x21 && value == 0 && index == 3 && size == 0);
     if (drive.unplugged) {
         return -ETIMEDOUT;
@@ -402,7 +398,7 @@ int usb_control_msg(struct usb_device *dev, unsigned int pipe, __u8 request, __u
 
 static int plug(int i) {
     interfaces[i].altsetting = &setting;
-    interfaces[i].dev.parent = &device.dev;
+    interfaces[i].usb_dev    = &device;
     return driver->probe(&interfaces[i], driver->id_table);
 }
 
@@ -743,32 +739,34 @@ static void testBrowser(void) {
 
     startTest("File browser: USB drives");
     for (int i = 0; i < sizeof(drives) / sizeof(drives[0]); i++) {
+        const bool isMemoryUnit = drives[i].subClass == 0x42;
+
         newDrive(drives[i].subClass);
         putFilesOnDrive(drives[i].clusterSize);
         drive.sectorSize = drives[i].sectorSize;
         drive.lastSector = sizeof(expected) / drive.sectorSize - 1;
         plug(0);
-        SELECT("usb0:|[XBlast]|[files]|usb.script", runScriptFromHDD(NULL));
+        SELECT(isMemoryUnit ? "usb0: Xbox Memory Unit|[XBlast]|[files]|usb.script" : "usb0:|[XBlast]|[files]|usb.script", runScriptFromHDD(NULL));
         CHECK(lastScriptSize == SCRIPT_LINES * 11 && memcmp(lastScript, script, SCRIPT_LINES * 11 - 1) == 0);
-        CHECK(contains(menusShown, "<Select drive>C:;E:;usb0:;<usb0:\\>[XBlast];<usb0:\\XBlast>[files];"));
+        CHECK(contains(menusShown, isMemoryUnit ? "<Select drive>C:;E:;usb0: Xbox Memory Unit;<usb0:\\>[XBlast];<usb0:\\XBlast>[files];" : "<Select drive>C:;E:;usb0:;<usb0:\\>[XBlast];<usb0:\\XBlast>[files];"));
         CHECK(drive.writes == 0);
 
         CHECK(UsbStorageOpen(0, &info) == 0);
         partition = FATXOpenUSBDrive(0, &info);
         CHECK(partition != NULL && partition->isReadOnly == (i == 1));
-        SELECT("usb0:", dumpEEPROM(NULL));
-        CHECK(contains(menusShown, "<Save to>E:;usb0:;"));
+        SELECT(isMemoryUnit ? "usb0: Xbox Memory Unit" : "usb0:", dumpEEPROM(NULL));
+        CHECK(contains(menusShown, isMemoryUnit ? "<Save to>E:;usb0: Xbox Memory Unit;" : "<Save to>E:;usb0:;"));
         if (i == 1) { // Its cluster size is a guess
             CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\"") && drive.writes == 0);
         } else {
             FATXFILEINFO file;
 
             CHECK(contains(screen, "Saved to \"usb0:\\XBlast\\eeproms\\eeprom_1.bin\" (256 bytes)"));
-            SELECT("usb0:", dumpEEPROM(NULL));
+            SELECT(isMemoryUnit ? "usb0: Xbox Memory Unit" : "usb0:", dumpEEPROM(NULL));
             CHECK(contains(screen, "eeprom_2.bin"));
             CHECK(LoadFATXFile(partition, "\\XBlast\\eeproms\\eeprom_2.bin", &file) && file.fileSize == 256 && memcmp(file.buffer, &origEeprom, 256) == 0);
             free(file.buffer);
-            SELECT("usb0:|[XBlast]|[files]|usb.script", runScriptFromHDD(NULL));
+            SELECT(isMemoryUnit ? "usb0: Xbox Memory Unit|[XBlast]|[files]|usb.script" : "usb0:|[XBlast]|[files]|usb.script", runScriptFromHDD(NULL));
             CHECK(memcmp(lastScript, script, SCRIPT_LINES * 11 - 1) == 0);
             CHECK(UsbStorageOpen(0, &info) == 0);
         }
@@ -781,6 +779,29 @@ static void testBrowser(void) {
         CHECK(FATXReadDir(partition, FATX_ROOT_FAT_CLUSTER, (DirEntry *)data, 1) == -1);
         CloseFATXPartition(partition);
     }
+
+    // The names tell which is which
+    newDrive(6);
+    strcpy(device.name, "Cruzer Blade (SanDisk)");
+    plug(0);
+    saveDump("eeproms", "eeprom", expected, 256);
+    CHECK(contains(menusShown, ";usb0: Cruzer Blade (SanDisk);"));
+    CHECK(strcmp(UsbStorageGetName(0), "Cruzer Blade (SanDisk)") == 0 && UsbStorageGetName(1)[0] == '\0');
+    memset(device.name, 'M', sizeof(device.name) - 1); // Too long for the screen
+    device.name[3] = '\2';
+    clearScreen();
+    saveDump("eeproms", "eeprom", expected, 256);
+    CHECK(contains(menusShown, ";usb0: MMM?M") && contains(menusShown, "M...M"));
+    unplug(0);
+    newDrive(0x42);
+    plug(0);
+    clearScreen();
+    saveDump("eeproms", "eeprom", expected, 256);
+    CHECK(contains(menusShown, ";usb0: Xbox Memory Unit;"));
+    unplug(0);
+    device.name[0] = '\0';
+    newDrive(6);
+    putFilesOnDrive(32);
 
     // Numbers don't change when another drive is removed
     plug(0);
@@ -1773,6 +1794,5 @@ void testUsbStorage(void) {
     testUnpluggedWhileWriting();
     testGPT();
     testDamagedFAT();
-    UsbStorageRemove();
     CHECK(!isLocked);
 }

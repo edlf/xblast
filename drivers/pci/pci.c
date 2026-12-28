@@ -1,7 +1,6 @@
 #include "boot.h"
 #include "i2c.h"
 #include "string.h"
-#include <stdio.h>
 // by ozpaulb@hotmail.com 2002-07-14
 
 /***************************************************************************
@@ -54,7 +53,6 @@ uint32_t PciWriteDword(uint32_t bus, uint32_t dev, uint32_t func, uint32_t reg_o
 #define RTC_REG_A       10
 #define RTC_REG_B       11
 #define RTC_REG_C       12
-#define RTC_REG_D       13
 #define RTC_FREQ_SELECT RTC_REG_A
 #define RTC_CONTROL     RTC_REG_B
 #define RTC_INTR_FLAGS  RTC_REG_C
@@ -147,10 +145,6 @@ void BootDetectMemorySize(void) {
     void    *membaselow        = (void *)((0));
     void    *membase_256MBtest = (void *)((128 * 1024 * 1024));
 
-    // Already set by xcodes
-    //  (*(uint32_t*)(0xFD000000 + 0x100200)) = 0x03070103;
-    //  (*(uint32_t*)(0xFD000000 + 0x100204)) = 0x11448000;
-
     PciWriteDword(BUS_0, DEV_0, FUNC_0, 0x84, 0xFFFFFFF); // 256 MB
 
     xbox_ram   = 64;
@@ -203,7 +197,6 @@ void BootDetectMemorySize(void) {
 void BootPciPeripheralInitialization(void) {
     __asm__ __volatile__("cli");
 
-    // PciWriteDword(BUS_0, DEV_1, 0, 0x80, 2);  // v1.1 2BL kill ROM area (pointless)
     if (PciReadByte(BUS_0, DEV_1, 0, 0x8) >= 0xd1) {  // check revision
         PciWriteDword(BUS_0, DEV_1, 0, 0xc8, 0x8f00); // v1.1 2BL <-- death
     }
@@ -288,7 +281,6 @@ void BootPciPeripheralInitialization(void) {
     IoOutputWord(0x8028, IoInputByte(0x8028) | 1); // KERN: setting readonly trap event???
 
     I2CTransmitWord(0x10, 0x0b00); // Allow audio
-    // I2CTransmitWord(0x10, 0x0b01); // GAH!!!  Audio Mute!
 
     // Bus 0, Device 1, Function 0 = nForce HUB Interface - ISA Bridge
     PciWriteDword(BUS_0, DEV_1, FUNC_0, 0x6c, 0x0e065491);

@@ -8,7 +8,6 @@
  ***************************************************************************/
 
 #include "BootFATX.h"
-#include "BootIde.h"
 #include "HDDMenuActions.h"
 #include "MenuInits.h"
 #include "boot.h"

@@ -12,7 +12,6 @@
 
 #pragma once
 
-#include "cromwell_types.h"
 #include <stddef.h>
 #include <stdint.h>
 

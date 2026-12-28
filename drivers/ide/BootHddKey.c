@@ -1,8 +1,6 @@
 #include "BootHddKey.h"
 #include "BootEEPROM.h"
-#include "cromwell_types.h"
 #include "lib/cromwell/cromString.h"
-#include "rc4.h"
 #include "sha1.h"
 #include "string.h"
 #include <stdarg.h>

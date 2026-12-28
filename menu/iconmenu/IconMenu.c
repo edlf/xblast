@@ -14,12 +14,8 @@
  */
 
 #include "IconMenu.h"
-#include "BootFATX.h"
-#include "BootIde.h"
-#include "MenuActions.h"
 #include "boot.h"
 #include "config.h"
-#include "cpu.h"
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/LPCMod/XeniumBanks.h"
@@ -27,8 +23,6 @@
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
 #include "memory_layout.h"
-#include "rc4.h"
-#include "sha1.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"

@@ -5,13 +5,11 @@
 #include <stddef.h>
 
 /* haha, don't need ctype.c */
-#define isdigit(c)  ((c) - '0' + 0U <= 9U)
-#define isalpha(c)  (((c) | 32) - 'a' + 0U <= 'z' - 'a' + 0U)
-#define is_digit    isdigit
-#define isxdigit(c) (((c) >= '0' && (c) <= '9') || ((c) >= 'a' && (c) <= 'f') || ((c) >= 'A' && (c) <= 'F'))
-#define islower(c)  ((c) >= 'a' && (c) <= 'z')
-#define isupper(c)  ((c - 'A') < 26u)
-#define isspace(c)  (c == ' ' || c == '\t' || c == '\r' || c == '\n')
+#define isdigit(c) ((c) - '0' + 0U <= 9U)
+#define isalpha(c) (((c) | 32) - 'a' + 0U <= 'z' - 'a' + 0U)
+#define is_digit   isdigit
+#define isupper(c) ((c - 'A') < 26u)
+#define isspace(c) (c == ' ' || c == '\t' || c == '\r' || c == '\n')
 
 int           tolower(int ch);
 

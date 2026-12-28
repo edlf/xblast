@@ -13,7 +13,7 @@
 #include "MenuActions.h"
 #include "boot.h"
 #include "cpu.h"
-#include "cromwell.h"
+#include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/ramtest/ramtestEngine.h"
 #include "lib/ramtest/ramtestStandalone.h"

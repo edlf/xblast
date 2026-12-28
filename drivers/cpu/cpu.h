@@ -5,11 +5,6 @@
     __asm__ __volatile__("rdtsc" : "=a"(low), "=d"(high))
 
 
-#define rdpmc(counter, low, high)                \
-    __asm__ __volatile__("rdpmc"                 \
-                         : "=a"(low), "=d"(high) \
-                         : "c"(counter))
-
 extern void          intel_interrupts_on(void);
 extern void          cache_disable(void);
 extern void          cache_enable(void);

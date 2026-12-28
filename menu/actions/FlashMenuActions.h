@@ -1,3 +1,5 @@
+#ifndef _FLASHMENUACTIONS_H_
+#define _FLASHMENUACTIONS_H_
 /***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
@@ -15,3 +17,5 @@ void eraseBank(void *bank);
 void enableNetflash(void *flashType);
 
 void FlashFooter(void);
+
+#endif

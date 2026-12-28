@@ -11,7 +11,6 @@
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
 #include "WebServerOps.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 
 TEXTMENU *eepromEditMenuDynamic(void) {

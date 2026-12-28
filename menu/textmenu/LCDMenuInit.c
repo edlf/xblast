@@ -1,6 +1,5 @@
 #include "LCDMenuActions.h"
 #include "MenuInits.h"
-#include "boot.h"
 #include "config.h"
 #include "lpcmod_v1.h"
 #include "string.h"

@@ -67,9 +67,6 @@ bool                  Flash_canEraseBank(FlashBank bank);
 // Same as a write call, but leaves the bank empty.
 FlashProgress         Flash_eraseUserBank(FlashBank bank);
 
-// To initiate read. Won't stall the system.
-// To call once getting data from flash is done.
-
 bool                  bootReadXBlastOSSettings(void);
 
 FlashProgress         Flash_SaveXBlastOSSettings(void);

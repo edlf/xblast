@@ -11,7 +11,6 @@
 // where possible. ASM shamelessly stolen from linux-2.6.8.1
 // include/asm-i386/string.h
 #include "boot.h"
-#include "sortHelpers.h"
 #include "stdlib.h"
 #include "string.h"
 

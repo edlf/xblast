@@ -22,7 +22,7 @@
  * Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#include "../usb_wrapper.h"
+#include "linux/usb.h"
 #include "string.h"
 
 #include "hcd.h"
@@ -40,10 +40,8 @@
  * and so on ... but as little else as possible.
  *
  * Shared code includes most of the "root hub" code (these are emulated,
- * though each HC's hardware works differently) and PCI glue, plus request
- * tracking overhead.  The HCD code should only block on spinlocks or on
- * hardware handshaking; blocking on software events (such as other kernel
- * threads releasing resources, or completing actions) is all generic.
+ * though each HC's hardware works differently), starting and stopping, plus
+ * request tracking overhead.
  *
  * Happens the USB 2.0 spec says this would be invisible inside the "USBD",
  * and includes mostly a "HCDI" (HCD Interface) along with some APIs used
@@ -52,53 +50,45 @@
  *
  * Contributors of ideas or unattributed patches include: David Brownell,
  * Roman Weissgaerber, Rory Bolt, Greg Kroah-Hartman, ...
- *
- * HISTORY:
- * 2002-02-21    Pull in most of the usb_bus support from usb.c; some
- *        associated cleanup.  "usb_hcd" still != "usb_bus".
- * 2001-12-12    Initial patch version for Linux 2.5.1 kernel.
  */
 
 
-/* host controllers we manage */
-LIST_HEAD(usb_bus_list);
+/* the one that usb_poll() looks after, NULL if there's none */
+static struct usb_hcd *running_hcd;
 
 /* used when allocating bus numbers */
 #define USB_MAXBUS 64
 struct usb_busmap {
     unsigned long busmap[USB_MAXBUS / (8 * sizeof(unsigned long))];
 };
-static struct usb_busmap busmap;
+static struct usb_busmap   busmap;
 
 /*
  * Sharable chunks of root hub code.
  */
 
 
-#define KERNEL_REL ((LINUX_VERSION_CODE >> 16) & 0x0ff)
-#define KERNEL_VER ((LINUX_VERSION_CODE >> 8) & 0x0ff)
-
 /* no usb 2.0 root hub "device qualifier" descriptor: one speed only */
 
 /* usb 1.1 root hub device descriptor */
 static const unsigned char usb11_rh_dev_descriptor[18] = {
-    0x12,       /*  __u8  bLength; */
-    0x01,       /*  __u8  bDescriptorType; Device */
-    0x10, 0x01, /*  __u16 bcdUSB; v1.1 */
+    0x12,       /*  uint8_t  bLength; */
+    0x01,       /*  uint8_t  bDescriptorType; Device */
+    0x10, 0x01, /*  uint16_t bcdUSB; v1.1 */
 
-    0x09, /*  __u8  bDeviceClass; HUB_CLASSCODE */
-    0x00, /*  __u8  bDeviceSubClass; */
-    0x00, /*  __u8  bDeviceProtocol; [ low/full speeds only ] */
-    0x08, /*  __u8  bMaxPacketSize0; 8 Bytes */
+    0x09, /*  uint8_t  bDeviceClass; HUB_CLASSCODE */
+    0x00, /*  uint8_t  bDeviceSubClass; */
+    0x00, /*  uint8_t  bDeviceProtocol; [ low/full speeds only ] */
+    0x08, /*  uint8_t  bMaxPacketSize0; 8 Bytes */
 
-    0x00, 0x00,             /*  __u16 idVendor; */
-    0x00, 0x00,             /*  __u16 idProduct; */
-    KERNEL_VER, KERNEL_REL, /*  __u16 bcdDevice */
+    0x00, 0x00, /*  uint16_t idVendor; */
+    0x00, 0x00, /*  uint16_t idProduct; */
+    0x05, 0x02, /*  uint16_t bcdDevice */
 
-    0x03, /*  __u8  iManufacturer; */
-    0x02, /*  __u8  iProduct; */
-    0x01, /*  __u8  iSerialNumber; */
-    0x01  /*  __u8  bNumConfigurations; */
+    0x03, /*  uint8_t  iManufacturer; */
+    0x02, /*  uint8_t  iProduct; */
+    0x01, /*  uint8_t  iSerialNumber; */
+    0x01  /*  uint8_t  bNumConfigurations; */
 };
 
 
@@ -107,18 +97,18 @@ static const unsigned char usb11_rh_dev_descriptor[18] = {
 static const unsigned char fs_rh_config_descriptor[] = {
 
     /* one configuration */
-    0x09,       /*  __u8  bLength; */
-    0x02,       /*  __u8  bDescriptorType; Configuration */
-    0x19, 0x00, /*  __u16 wTotalLength; */
-    0x01,       /*  __u8  bNumInterfaces; (1) */
-    0x01,       /*  __u8  bConfigurationValue; */
-    0x00,       /*  __u8  iConfiguration; */
-    0x40,       /*  __u8  bmAttributes;
+    0x09,       /*  uint8_t  bLength; */
+    0x02,       /*  uint8_t  bDescriptorType; Configuration */
+    0x19, 0x00, /*  uint16_t wTotalLength; */
+    0x01,       /*  uint8_t  bNumInterfaces; (1) */
+    0x01,       /*  uint8_t  bConfigurationValue; */
+    0x00,       /*  uint8_t  iConfiguration; */
+    0x40,       /*  uint8_t  bmAttributes;
                  Bit 7: Bus-powered,
                      6: Self-powered,
                      5 Remote-wakwup,
                      4..0: resvd */
-    0x00,       /*  __u8  MaxPower; */
+    0x00,       /*  uint8_t  MaxPower; */
 
     /* USB 1.1:
      * USB 2.0, single TT organization (mandatory):
@@ -132,23 +122,23 @@ static const unsigned char fs_rh_config_descriptor[] = {
      */
 
     /* one interface */
-    0x09, /*  __u8  if_bLength; */
-    0x04, /*  __u8  if_bDescriptorType; Interface */
-    0x00, /*  __u8  if_bInterfaceNumber; */
-    0x00, /*  __u8  if_bAlternateSetting; */
-    0x01, /*  __u8  if_bNumEndpoints; */
-    0x09, /*  __u8  if_bInterfaceClass; HUB_CLASSCODE */
-    0x00, /*  __u8  if_bInterfaceSubClass; */
-    0x00, /*  __u8  if_bInterfaceProtocol; [usb1.1 or single tt] */
-    0x00, /*  __u8  if_iInterface; */
+    0x09, /*  uint8_t  if_bLength; */
+    0x04, /*  uint8_t  if_bDescriptorType; Interface */
+    0x00, /*  uint8_t  if_bInterfaceNumber; */
+    0x00, /*  uint8_t  if_bAlternateSetting; */
+    0x01, /*  uint8_t  if_bNumEndpoints; */
+    0x09, /*  uint8_t  if_bInterfaceClass; HUB_CLASSCODE */
+    0x00, /*  uint8_t  if_bInterfaceSubClass; */
+    0x00, /*  uint8_t  if_bInterfaceProtocol; [usb1.1 or single tt] */
+    0x00, /*  uint8_t  if_iInterface; */
 
     /* one endpoint (status change endpoint) */
-    0x07,       /*  __u8  ep_bLength; */
-    0x05,       /*  __u8  ep_bDescriptorType; Endpoint */
-    0x81,       /*  __u8  ep_bEndpointAddress; IN Endpoint 1 */
-    0x03,       /*  __u8  ep_bmAttributes; Interrupt */
-    0x02, 0x00, /*  __u16 ep_wMaxPacketSize; 1 + (MAX_ROOT_PORTS / 8) */
-    0xff        /*  __u8  ep_bInterval; (255ms -- usb 2.0 spec) */
+    0x07,       /*  uint8_t  ep_bLength; */
+    0x05,       /*  uint8_t  ep_bDescriptorType; Endpoint */
+    0x81,       /*  uint8_t  ep_bEndpointAddress; IN Endpoint 1 */
+    0x03,       /*  uint8_t  ep_bmAttributes; Interrupt */
+    0x02, 0x00, /*  uint16_t ep_wMaxPacketSize; 1 + (MAX_ROOT_PORTS / 8) */
+    0xff        /*  uint8_t  ep_bInterval; (255ms -- usb 2.0 spec) */
 };
 
 /*
@@ -201,8 +191,7 @@ static int rh_string(
 
         // id 3 == vendor description
     } else if (id == 3) {
-        sprintf(buf, "%s %s %s", UTS_SYSNAME, UTS_RELEASE,
-                hcd->description);
+        sprintf(buf, "XBOX ---- %s", hcd->description);
 
         // unsupported IDs --> "protocol stall"
     } else
@@ -223,9 +212,9 @@ static int rh_call_control(struct usb_hcd *hcd, struct urb *urb) {
     int                     len  = 0;
 
     typeReq                      = (cmd->bRequestType << 8) | cmd->bRequest;
-    wValue                       = le16_to_cpu(cmd->wValue);
-    wIndex                       = le16_to_cpu(cmd->wIndex);
-    wLength                      = le16_to_cpu(cmd->wLength);
+    wValue                       = cmd->wValue;
+    wIndex                       = cmd->wIndex;
+    wLength                      = cmd->wLength;
 
     if (wLength > urb->transfer_buffer_length)
         goto error;
@@ -244,7 +233,7 @@ static int rh_call_control(struct usb_hcd *hcd, struct urb *urb) {
         /* FALLTHROUGH */
     case DeviceOutRequest | USB_REQ_CLEAR_FEATURE:
     case DeviceOutRequest | USB_REQ_SET_FEATURE:
-        dev_dbg(hcd->controller, "no device features yet yet\n");
+        usbprintk("no device features yet yet\n");
         break;
     case DeviceRequest | USB_REQ_GET_CONFIGURATION:
         ubuf[0] = 1;
@@ -277,8 +266,7 @@ static int rh_call_control(struct usb_hcd *hcd, struct urb *urb) {
         break;
     case DeviceOutRequest | USB_REQ_SET_ADDRESS:
         // wValue == urb->dev->devaddr
-        dev_dbg(hcd->controller, "root hub device address %d\n",
-                wValue);
+        usbprintk("root hub device address %d\n", wValue);
         break;
 
         /* INTERFACE REQUESTS (no defined feature/status flags) */
@@ -292,7 +280,7 @@ static int rh_call_control(struct usb_hcd *hcd, struct urb *urb) {
         /* FALLTHROUGH */
     case EndpointOutRequest | USB_REQ_CLEAR_FEATURE:
     case EndpointOutRequest | USB_REQ_SET_FEATURE:
-        dev_dbg(hcd->controller, "no endpoint features yet\n");
+        usbprintk("no endpoint features yet\n");
         break;
 
         /* CLASS REQUESTS (and errors) */
@@ -306,13 +294,11 @@ static int rh_call_control(struct usb_hcd *hcd, struct urb *urb) {
     error:
         /* "protocol stall" on error */
         urb->status = -EPIPE;
-        dev_dbg(hcd->controller, "unsupported hub control message (maxchild %d)\n",
-                urb->dev->maxchild);
+        usbprintk("unsupported hub control message (maxchild %d)\n", urb->dev->maxchild);
     }
     if (urb->status) {
         urb->actual_length = 0;
-        dev_dbg(hcd->controller, "CTRL: TypeReq=0x%x val=0x%x idx=0x%x len=%d ==> %d\n",
-                typeReq, wValue, wIndex, wLength, urb->status);
+        usbprintk("CTRL: TypeReq=0x%x val=0x%x idx=0x%x len=%d ==> %d\n", typeReq, wValue, wIndex, wLength, urb->status);
     }
     if (bufp) {
         if (urb->transfer_buffer_length < len)
@@ -323,66 +309,44 @@ static int rh_call_control(struct usb_hcd *hcd, struct urb *urb) {
     }
 
     /* any errors get returned through the urb completion */
-    usb_hcd_giveback_urb(hcd, urb, NULL);
+    usb_hcd_giveback_urb(hcd, urb);
     return 0;
 }
 
 
 /*
- * Root Hub interrupt transfers are synthesized with a timer.
- * Completions are called in_interrupt() but not in_irq().
+ * There is no interrupt for the root hub, so usb_poll() looks at it instead.
  */
 
-static void rh_report_status(unsigned long ptr);
-
-static int  rh_status_urb(struct usb_hcd *hcd, struct urb *urb) {
+static int rh_status_urb(struct usb_hcd *hcd, struct urb *urb) {
     int len = 1 + (urb->dev->maxchild / 8);
 
-    if (hcd->rh_timer.data || urb->status != -EINPROGRESS || urb->transfer_buffer_length < len) {
-        dev_dbg(hcd->controller,
-                 "not queuing rh status urb, stat %d\n",
-                 urb->status);
+    if (hcd->rh_urb || urb->status != -EINPROGRESS || urb->transfer_buffer_length < len) {
+        usbprintk("not queuing rh status urb, stat %d\n", urb->status);
         return -EINVAL;
     }
 
-    init_timer(&hcd->rh_timer);
-
-    hcd->rh_timer.function = rh_report_status;
-    hcd->rh_timer.data     = (unsigned long)urb;
-    /* USB 2.0 spec says 256msec; this is close enough */
-    hcd->rh_timer.expires  = jiffies + HZ / 4;
-    add_timer(&hcd->rh_timer);
+    hcd->rh_urb = urb;
     urb->hcpriv = hcd; /* nonzero to indicate it's queued */
     return 0;
 }
 
-/* timer callback */
-
-static void rh_report_status(unsigned long ptr) {
-    struct urb     *urb;
-    struct usb_hcd *hcd;
-    int             length;
-
-    urb = (struct urb *)ptr;
+static void rh_report_status(struct usb_hcd *hcd) {
+    struct urb *urb = hcd->rh_urb;
+    int         length;
 
     /* do nothing if the hc is gone or the urb's been unlinked */
-    if (!urb->dev || urb->status != -EINPROGRESS || (hcd = urb->dev->bus->hcpriv) == 0 || !HCD_IS_RUNNING(hcd->state)) {
+    if (!urb || urb->status != -EINPROGRESS || !HCD_IS_RUNNING(hcd->state))
         return;
-    }
 
     length = hcd->driver->hub_status_data(hcd, urb->transfer_buffer);
-
-    /* complete the status urb, or retrigger the timer */
     if (length > 0) {
-        hcd->rh_timer.data = 0;
+        hcd->rh_urb        = NULL;
         urb->actual_length = length;
         urb->status        = 0;
         urb->hcpriv        = 0;
-    } else
-        mod_timer(&hcd->rh_timer, jiffies + HZ / 4);
-
-    if (length > 0)
-        usb_hcd_giveback_urb(hcd, urb, NULL);
+        usb_hcd_giveback_urb(hcd, urb);
+    }
 }
 
 
@@ -402,23 +366,19 @@ static int rh_urb_enqueue(struct usb_hcd *hcd, struct urb *urb) {
 
 void usb_rh_status_dequeue(struct usb_hcd *hcd, struct urb *urb) {
     /* note:  always a synchronous unlink */
-    del_timer(&hcd->rh_timer);
-    hcd->rh_timer.data = 0;
-
-    urb->hcpriv        = 0;
-    usb_hcd_giveback_urb(hcd, urb, NULL);
+    hcd->rh_urb = NULL;
+    urb->hcpriv = 0;
+    usb_hcd_giveback_urb(hcd, urb);
 }
 
 
-/* exported only within usbcore */
 void usb_bus_get(struct usb_bus *bus) {
-    atomic_inc(&bus->refcnt);
+    bus->refcnt++;
 }
 
-/* exported only within usbcore */
 void usb_bus_put(struct usb_bus *bus) {
-    if (atomic_dec_and_test(&bus->refcnt))
-        kfree(bus);
+    if (--bus->refcnt == 0)
+        free(bus);
 }
 
 
@@ -438,18 +398,14 @@ void usb_bus_init(struct usb_bus *bus) {
     bus->hcpriv      = NULL;
     bus->busnum      = -1;
 
-    INIT_LIST_HEAD(&bus->bus_list);
-
-    atomic_set(&bus->refcnt, 1);
+    bus->refcnt      = 1;
 }
 
 /**
  * usb_register_bus - registers the USB host controller with the usb core
  * @bus: pointer to the bus to register
- * Context: !in_interrupt()
  *
- * Assigns a bus number, and links the controller into usbcore data
- * structures so that it can be seen by scanning the bus list.
+ * Assigns a bus number.
  */
 void usb_register_bus(struct usb_bus *bus) {
     int busnum;
@@ -463,30 +419,23 @@ void usb_register_bus(struct usb_bus *bus) {
 
     usb_bus_get(bus);
 
-    /* Add it to the list of buses */
-    list_add(&bus->bus_list, &usb_bus_list);
-
-    dev_info(bus->controller, "new USB bus registered, assigned bus number %d\n", bus->busnum);
+    usbprintk("new USB bus registered, assigned bus number %d\n", bus->busnum);
 }
 
 /**
  * usb_deregister_bus - deregisters the USB host controller
  * @bus: pointer to the bus to deregister
- * Context: !in_interrupt()
  *
- * Recycles the bus number, and unlinks the controller from usbcore data
- * structures so that it won't be seen by scanning the bus list.
+ * Recycles the bus number.
  */
 void usb_deregister_bus(struct usb_bus *bus) {
-    dev_info(bus->controller, "USB bus %d deregistered\n", bus->busnum);
+    usbprintk("USB bus %d deregistered\n", bus->busnum);
 
     /*
      * NOTE: make sure that all the devices are removed by the
      * controller code, as well as having it call this when cleaning
      * itself up
      */
-    list_del(&bus->bus_list);
-
     clear_bit(bus->busnum, busmap.busmap);
 
     usb_bus_put(bus);
@@ -495,22 +444,17 @@ void usb_deregister_bus(struct usb_bus *bus) {
 /**
  * usb_register_root_hub - called by HCD to register its root hub
  * @usb_dev: the usb root hub device to be registered.
- * @parent_dev: the parent device of this root hub.
  *
  * The USB host controller calls this function to register the root hub
- * properly with the USB subsystem.  It sets up the device properly in
- * the driverfs tree, and then calls usb_new_device() to register the
- * usb device.
+ * properly with the USB subsystem.
  */
-int usb_register_root_hub(struct usb_device *usb_dev, struct device *parent_dev) {
+int usb_register_root_hub(struct usb_device *usb_dev) {
     int retval;
 
-    sprintf(&usb_dev->dev.bus_id[0], "usb%d", usb_dev->bus->busnum);
     usb_dev->state = USB_STATE_DEFAULT;
-    retval         = usb_new_device(usb_dev, parent_dev);
+    retval         = usb_new_device(usb_dev);
     if (retval)
-        dev_err(parent_dev, "can't register root hub for %s, %d\n",
-                usb_dev->dev.bus_id, retval);
+        usbprintk("can't register root hub for %s, %d\n", usb_dev->bus->bus_name, retval);
     return retval;
 }
 
@@ -551,7 +495,7 @@ long usb_calc_bus_time(int speed, int is_input, int bytecount) {
  */
 
 
-/* called from khubd, or root hub init threads for hcd-private init */
+/* called for each new device, for hcd-private init */
 static int hcd_alloc_dev(struct usb_device *udev) {
     struct hcd_dev *dev;
     struct usb_hcd *hcd;
@@ -564,7 +508,7 @@ static int hcd_alloc_dev(struct usb_device *udev) {
     if (hcd->state == USB_STATE_QUIESCING)
         return -ENOLINK;
 
-    dev = (struct hcd_dev *)kmalloc(sizeof *dev, GFP_KERNEL);
+    dev = (struct hcd_dev *)malloc(sizeof *dev);
     if (dev == NULL)
         return -ENOMEM;
     memset(dev, 0, sizeof *dev);
@@ -596,7 +540,7 @@ static void urb_unlink(struct urb *urb) {
  * expects usb_submit_urb() to have sanity checked and conditioned all
  * inputs in the urb
  */
-static int hcd_submit_urb(struct urb *urb, int mem_flags) {
+static int hcd_submit_urb(struct urb *urb) {
     int             status;
     struct usb_hcd *hcd = urb->dev->bus->hcpriv;
     struct hcd_dev *dev = urb->dev->hcpriv;
@@ -604,16 +548,6 @@ static int hcd_submit_urb(struct urb *urb, int mem_flags) {
 
     if (!hcd || !dev)
         return -ENODEV;
-    // printk("submit_urb %p, # %i, t %i\n",urb,urb->dev->devnum,usb_pipetype(urb->pipe));
-    /*
-     * FIXME:  make urb timeouts be generic, keeping the HCD cores
-     * as simple as possible.
-     */
-
-    // NOTE:  a generic device/urb monitoring hook would go here.
-    // hcd_monitor_hook(MONITOR_URB_SUBMIT, urb)
-    // It would catch submission paths for all urbs.
-
     /*
      * Atomically queue the urb,  first to our records, then to the HCD.
      * urb->status changes on i/o completion (normal or fault) or unlinking.
@@ -639,10 +573,8 @@ static int hcd_submit_urb(struct urb *urb, int mem_flags) {
 
     urb = usb_get_urb(urb);
     if (urb->dev == hcd->self.root_hub) {
-        /* NOTE:  requirement on hub callers (usbfs and the hub
-         * driver, for now) that URBs' urb->transfer_buffer be
-         * valid and usb_buffer_{sync,unmap}() not be needed, since
-         * they could clobber root hub response data.
+        /* The root hub isn't real, its answers are written by the CPU
+         * to urb->transfer_buffer.
          */
         urb->transfer_flags |= URB_NO_DMA_MAP;
         status = rh_urb_enqueue(hcd, urb);
@@ -652,14 +584,14 @@ static int hcd_submit_urb(struct urb *urb, int mem_flags) {
     /* lower level hcd code should use *_dma exclusively,
      * unless it uses pio or talks to another transport.
      */
-    if (!(urb->transfer_flags & URB_NO_DMA_MAP) && hcd->controller->dma_mask) {
+    if (!(urb->transfer_flags & URB_NO_DMA_MAP)) {
         if (usb_pipecontrol(urb->pipe))
             urb->setup_dma = dma_address(urb->setup_packet);
         if (urb->transfer_buffer_length != 0)
             urb->transfer_dma = dma_address(urb->transfer_buffer);
     }
 
-    status = hcd->driver->urb_enqueue(hcd, urb, mem_flags);
+    status = hcd->driver->urb_enqueue(hcd, urb);
 done:
     if (status) {
         usb_put_urb(urb);
@@ -676,7 +608,7 @@ done:
  */
 static void
 unlink1(struct usb_hcd *hcd, struct urb *urb) {
-    if (urb == (struct urb *)hcd->rh_timer.data)
+    if (urb == hcd->rh_urb)
         usb_rh_status_dequeue(hcd, urb);
     else {
         int value;
@@ -684,22 +616,20 @@ unlink1(struct usb_hcd *hcd, struct urb *urb) {
         /* failures "should" be harmless */
         value = hcd->driver->urb_dequeue(hcd, urb);
         if (value != 0)
-            dev_dbg(hcd->controller,
-                    "dequeue %p --> %d\n",
-                    urb, value);
+            usbprintk("dequeue %p --> %d\n", urb, value);
     }
 }
 
 struct completion_splice { // modified urb context:
     /* did we complete? */
-    struct completion done;
+    int            done;
 
     /* original urb data */
-    usb_complete_t    complete;
-    void             *context;
+    usb_complete_t complete;
+    void          *context;
 };
 
-static void unlink_complete(struct urb *urb, struct pt_regs *regs) {
+static void unlink_complete(struct urb *urb) {
     struct completion_splice *splice;
 
     splice        = (struct completion_splice *)urb->context;
@@ -707,14 +637,14 @@ static void unlink_complete(struct urb *urb, struct pt_regs *regs) {
     /* issue original completion call */
     urb->complete = splice->complete;
     urb->context  = splice->context;
-    urb->complete(urb, regs);
+    urb->complete(urb);
 
     /* then let the synchronous unlink call complete */
-    complete(&splice->done);
+    splice->done = 1;
 }
 
 /*
- * called in any context; note ASYNC_UNLINK restrictions
+ * Waits until the urb is given back.
  *
  * caller guarantees urb won't be recycled till both unlink()
  * and the urb's completion function return
@@ -722,7 +652,6 @@ static void unlink_complete(struct urb *urb, struct pt_regs *regs) {
 static int hcd_unlink_urb(struct urb *urb) {
     struct hcd_dev          *dev;
     struct usb_hcd          *hcd = 0;
-    struct device           *sys = 0;
     struct completion_splice splice;
     int                      retval;
 
@@ -735,7 +664,6 @@ static int hcd_unlink_urb(struct urb *urb) {
     }
 
     dev = urb->dev->hcpriv;
-    sys = &urb->dev->dev;
     hcd = urb->dev->bus->hcpriv;
     if (!dev || !hcd) {
         retval = -ENODEV;
@@ -757,25 +685,18 @@ static int hcd_unlink_urb(struct urb *urb) {
         goto done;
     }
 
-    /* maybe set up to block until the urb's completion fires.  the
-     * lower level hcd code is always async; an intercepted completion
-     * unblocks us.
+    /* wait until the urb's completion fires.  the lower level hcd code is
+     * always async; an intercepted completion tells when it's done.
      */
-    if (!(urb->transfer_flags & URB_ASYNC_UNLINK)) {
-        /* synchronous unlink: block till we see the completion */
-        init_completion(&splice.done);
-        splice.complete = urb->complete;
-        splice.context  = urb->context;
-        urb->complete   = unlink_complete;
-        urb->context    = &splice;
-        urb->status     = -ENOENT;
-    } else {
-        /* asynchronous unlink */
-        urb->status = -ECONNRESET;
-    }
+    splice.done     = 0;
+    splice.complete = urb->complete;
+    splice.context  = urb->context;
+    urb->complete   = unlink_complete;
+    urb->context    = &splice;
+    urb->status     = -ENOENT;
 
     // FIXME remove splicing, so this becomes unlink1 (hcd, urb);
-    if (urb == (struct urb *)hcd->rh_timer.data) {
+    if (urb == hcd->rh_urb) {
         usb_rh_status_dequeue(hcd, urb);
         retval = 0;
     } else {
@@ -783,25 +704,20 @@ static int hcd_unlink_urb(struct urb *urb) {
 
         /* hcds shouldn't really fail these calls, but... */
         if (retval) {
-            dev_dbg(sys, "dequeue %p --> %d\n", urb, retval);
-            if (!(urb->transfer_flags & URB_ASYNC_UNLINK)) {
-                urb->complete = splice.complete;
-                urb->context  = splice.context;
-            }
+            usbprintk("dequeue %p --> %d\n", urb, retval);
+            urb->complete = splice.complete;
+            urb->context  = splice.context;
             goto done;
         }
     }
 
-    /* block till giveback, if needed */
-    if (urb->transfer_flags & URB_ASYNC_UNLINK)
-        return -EINPROGRESS;
-
-    wait_for_completion(&splice.done);
+    /* wait till giveback */
+    usb_wait(1000, &splice.done);
     return 0;
 
 done:
-    if (retval && sys && sys->driver)
-        dev_dbg(sys, "hcd_unlink_urb %p fail %d\n", urb, retval);
+    if (retval)
+        usbprintk("hcd_unlink_urb %p fail %d\n", urb, retval);
     return retval;
 }
 
@@ -854,11 +770,7 @@ rescan:
         if (tmp == -EINPROGRESS) {
             tmp = urb->pipe;
             unlink1(hcd, urb);
-            dev_dbg(hcd->controller,
-                    "shutdown urb %p pipe %08x ep%d%s%s\n",
-                    urb, tmp, usb_pipeendpoint(tmp),
-                    (tmp & USB_DIR_IN) ? "in" : "out",
-                    ({ char *s; \
+            usbprintk("shutdown urb %p pipe %08x ep%d%s%s\n", urb, tmp, usb_pipeendpoint(tmp), (tmp & USB_DIR_IN) ? "in" : "out", ({ char *s; \
                  switch (usb_pipetype (tmp)) { \
                  case PIPE_CONTROL:    s = ""; break; \
                  case PIPE_BULK:    s = "-bulk"; break; \
@@ -880,14 +792,13 @@ rescan:
 }
 
 
-/* called by khubd, rmmod, apmd, or other thread for hcd-private cleanup.
+/* called when a device is freed, for hcd-private cleanup.
  * we're guaranteed that the device is fully quiesced.  also, that each
  * endpoint has been hcd_endpoint_disabled.
  */
 
 static int hcd_free_dev(struct usb_device *udev) {
     struct hcd_dev *dev;
-    struct usb_hcd *hcd;
 
     if (!udev || !udev->hcpriv)
         return -EINVAL;
@@ -898,28 +809,22 @@ static int hcd_free_dev(struct usb_device *udev) {
     // should udev->devnum == -1 ??
 
     dev = udev->hcpriv;
-    hcd = udev->bus->hcpriv;
 
     /* device driver problem with refcounts? */
     if (!list_empty(&dev->urb_list)) {
-        dev_dbg(hcd->controller, "free busy dev, %s devnum %d (bug!)\n",
-                hcd->self.bus_name, udev->devnum);
+        usbprintk("free busy dev, %s devnum %d (bug!)\n", udev->bus->bus_name, udev->devnum);
         return -EINVAL;
     }
 
     list_del(&dev->dev_list);
     udev->hcpriv = NULL;
 
-    kfree(dev);
+    free(dev);
     return 0;
 }
 
 /*
  * usb_hcd_operations - adapts usb_bus framework to HCD framework (bus glue)
- *
- * When registering a USB bus through the HCD framework code, use this
- * usb_operations vector.  The PCI glue layer does so automatically; only
- * bus glue for non-PCI system busses will need to use this.
  */
 struct usb_operations usb_hcd_operations = {
     .allocate     = hcd_alloc_dev,
@@ -936,49 +841,18 @@ struct usb_operations usb_hcd_operations = {
  * usb_hcd_giveback_urb - return URB from HCD to device driver
  * @hcd: host controller returning the URB
  * @urb: urb being returned to the USB device driver.
- * @regs: pt_regs, passed down to the URB completion handler
- * Context: in_interrupt()
  *
  * This hands the URB from HCD to its USB device driver, using its
  * completion function.  The HCD has freed all per-urb resources
- * (and is done using urb->hcpriv).  It also released all HCD locks;
- * the device driver won't cause problems if it frees, modifies,
- * or resubmits this URB.
+ * (and is done using urb->hcpriv).  The device driver won't cause problems
+ * if it frees, modifies, or resubmits this URB.
  */
-void usb_hcd_giveback_urb(struct usb_hcd *hcd, struct urb *urb, struct pt_regs *regs) {
+void usb_hcd_giveback_urb(struct usb_hcd *hcd, struct urb *urb) {
     urb_unlink(urb);
 
-    // NOTE:  a generic device/urb monitoring hook would go here.
-    // hcd_monitor_hook(MONITOR_URB_FINISH, urb, dev)
-    // It would catch exit/unlink paths for all urbs.
-
     /* pass ownership to the completion handler */
-    urb->complete(urb, regs);
+    urb->complete(urb);
     usb_put_urb(urb);
-}
-
-
-/**
- * usb_hcd_irq - hook IRQs to HCD framework (bus glue)
- * @irq: the IRQ being raised
- * @__hcd: pointer to the HCD whose IRQ is beinng signaled
- * @r: saved hardware registers
- *
- * When registering a USB bus through the HCD framework code, use this
- * to handle interrupts.  The PCI glue layer does so automatically; only
- * bus glue for non-PCI system busses will need to use this.
- */
-irqreturn_t usb_hcd_irq(int irq, void *__hcd, struct pt_regs *r) {
-    struct usb_hcd *hcd   = __hcd;
-    int             start = hcd->state;
-
-    if (hcd->state == USB_STATE_HALT) /* irq sharing? */
-        return IRQ_NONE;
-
-    hcd->driver->irq(hcd, r);
-    if (hcd->state != start && hcd->state == USB_STATE_HALT)
-        usb_hc_died(hcd);
-    return IRQ_HANDLED;
 }
 
 
@@ -996,26 +870,123 @@ static struct urb *next_pending_urb(struct usb_hcd *hcd) {
     return NULL;
 }
 
-/**
- * usb_hc_died - report abnormal shutdown of a host controller (bus glue)
- * @hcd: pointer to the HCD representing the controller
- *
- * This is called by bus glue to report a USB host controller that died
- * while operations may still have been pending.  It's called automatically
- * by the PCI glue, so only glue for non-PCI busses should need to call it.
- */
-void usb_hc_died(struct usb_hcd *hcd) {
+/* The controller died while operations may still have been pending */
+static void usb_hc_died(struct usb_hcd *hcd) {
     struct urb *urb;
 
     /* The controller won't finish these anymore. Give them back, someone may
      * be waiting. That can change the lists, so always start from the beginning.
      */
     while ((urb = next_pending_urb(hcd)) != NULL) {
-        dev_dbg(hcd->controller, "shutdown %s urb %p pipe %x\n",
-                hcd->self.bus_name, urb, urb->pipe);
+        usbprintk("shutdown %s urb %p pipe %x\n", hcd->self.bus_name, urb, urb->pipe);
         urb->status = -ESHUTDOWN;
         unlink1(hcd, urb);
     }
 
     hcd->driver->stop(hcd);
+}
+
+
+/**
+ * usb_poll - handles everything the controller has done since the last time
+ *
+ * Calls the completion functions of the finished transfers. It never waits.
+ */
+void usb_poll(void) {
+    struct usb_hcd *hcd = running_hcd;
+    int             start;
+
+    if (!hcd)
+        return;
+
+    rh_report_status(hcd);
+
+    start = hcd->state;
+    if (start == USB_STATE_HALT)
+        return;
+
+    hcd->driver->irq(hcd);
+    if (hcd->state != start && hcd->state == USB_STATE_HALT)
+        usb_hc_died(hcd);
+}
+
+/**
+ * usb_wait - keeps the USB going for some time
+ * @ms: for how long
+ * @done: stops earlier once this isn't 0. NULL to always wait for that long.
+ *
+ * Never use wait_ms() in the USB code. It may run in interrupt context, where
+ * wait_ms() may wait forever for the timer interrupt and reenters whatever
+ * cromwellLoop() was doing (LwIP for example).
+ */
+void usb_wait(int ms, const int *done) {
+    for (;;) {
+        usb_poll();
+        if ((done && *done) || ms-- <= 0)
+            return;
+        wait_ms_blocking(1);
+    }
+}
+
+/**
+ * usb_hcd_start - starts the controller, and finds what's connected to it
+ * @driver: its driver
+ * @regs: its registers
+ */
+int usb_hcd_start(const struct hc_driver *driver, void *regs) {
+    struct usb_hcd *hcd = driver->hcd_alloc();
+    int             retval;
+
+    if (hcd == NULL) {
+        err("no memory for %s", driver->description);
+        return -ENOMEM;
+    }
+
+    hcd->driver       = driver;
+    hcd->description  = driver->description;
+    hcd->product_desc = "PCI";
+    hcd->regs         = regs;
+
+    usb_bus_init(&hcd->self);
+    hcd->self.bus_name = "OHCI";
+    hcd->self.op       = &usb_hcd_operations;
+    hcd->self.hcpriv   = hcd;
+    INIT_LIST_HEAD(&hcd->dev_list);
+    usb_register_bus(&hcd->self);
+
+    running_hcd = hcd;
+    retval      = driver->start(hcd);
+    if (retval < 0)
+        usb_hcd_stop();
+
+    return retval;
+}
+
+/**
+ * usb_hcd_stop - disconnects everything and stops the controller
+ */
+void usb_hcd_stop(void) {
+    struct usb_hcd    *hcd = running_hcd;
+    struct usb_device *hub;
+
+    if (!hcd)
+        return;
+    usbprintk("remove, state %x\n", hcd->state);
+
+    /* A dead controller was already stopped, its interrupts must stay ignored */
+    if (HCD_IS_RUNNING(hcd->state))
+        hcd->state = USB_STATE_QUIESCING;
+
+    hub = hcd->self.root_hub;
+    usb_disconnect(&hub);
+
+    hcd->driver->stop(hcd);
+    hcd->state  = USB_STATE_HALT;
+    running_hcd = NULL;
+
+    usb_deregister_bus(&hcd->self);
+    if (hcd->self.refcnt != 1) {
+        usbprintk("dangling refs (%d) to bus %d!\n", hcd->self.refcnt - 1, hcd->self.busnum);
+    }
+    hcd->driver->hcd_free(hcd);
 }

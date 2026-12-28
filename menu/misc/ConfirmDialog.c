@@ -9,8 +9,8 @@
 
 #include "ConfirmDialog.h"
 #include "boot.h"
-#include "cromwell.h"
 #include "lib/LPCMod/xblastDebug.h"
+#include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "string.h"
 #include "video.h"

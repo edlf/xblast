@@ -10,7 +10,6 @@
 #include "TextMenu.h"
 #include "boot.h"
 #include "lib/LPCMod/BootLCD.h"
-#include "lib/LPCMod/xblastDebug.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
@@ -114,6 +113,39 @@ void setMenuToggleText(void *itemStr, bool enabled) {
 
 TEXTMENUITEM *addMenuToggle(TEXTMENU *menu, const char *caption, bool enabled, void (*toggle)(void *)) {
     return addMenuSetting(menu, caption, getYesNoText(enabled), toggle, toggle, toggle);
+}
+
+#define FITTING_CAPTION_MAX 256
+
+static bool fitsScreen(const char *caption, unsigned int maxWidth) {
+    char wide[MENUCAPTIONSIZE + 2] = "\2"; // Menus are drawn with big characters
+
+    if (strlen(caption) > MENUCAPTIONSIZE) {
+        return false;
+    }
+    strcpy(&wide[1], caption);
+    return BootVideoGetStringTotalWidth(wide) <= maxWidth;
+}
+
+void setFittingCaption(char *caption, const char *text, unsigned int indent) {
+    const unsigned int maxWidth = vmode.width - 2 * vmode.xmargin - indent;
+    char               clean[FITTING_CAPTION_MAX], shortened[FITTING_CAPTION_MAX + 4];
+    unsigned int       length;
+
+    for (length = 0; text[length] != '\0' && length < sizeof(clean) - 1; length++) {
+        clean[length] = (text[length] < ' ' || text[length] > '~') ? '?' : text[length];
+    }
+    clean[length] = '\0';
+    strcpy(shortened, clean);
+
+    for (unsigned int kept = length; kept > 2 && fitsScreen(shortened, maxWidth) == false; kept--) {
+        const unsigned int tail = (kept - 1) / 2;
+        const unsigned int head = kept - 1 - tail;
+        memcpy(shortened, clean, head);
+        memcpy(&shortened[head], "...", 3);
+        strcpy(&shortened[head + 3], &clean[length - tail]);
+    }
+    strncpy(caption, shortened, MENUCAPTIONSIZE); // Already zeroed
 }
 
 // Draw one line of a table, text gets split at each tab

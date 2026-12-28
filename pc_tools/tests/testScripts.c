@@ -1,5 +1,4 @@
 #include "boot.h"
-#include "fakes.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/scriptEngine/functionsAccessor.h"

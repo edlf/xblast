@@ -1066,14 +1066,13 @@ static const unsigned int microcode_updates[] = {
 
 void display_cpuid_update_microcode(void) {
     unsigned int      eax, ebx, ecx, edx;
-    unsigned int      pf, rev, sig, val[2];
+    unsigned int      pf, sig, val[2];
     unsigned int      x86_model, x86_family, i;
     struct microcode *m;
     /* cpuid sets msr 0x8B iff a microcode update has been loaded. */
     wrmsr(0x8B, 0, 0);
     cpuid(1, &eax, &ebx, &ecx, &edx);
-    rdmsr(0x8B, val[0], rev);
-    rev        = eax & 0x0f;
+    rdmsr(0x8B, val[0], val[1]);
     x86_model  = (eax >> 4) & 0x0f;
     x86_family = (eax >> 8) & 0x0f;
     sig        = eax;

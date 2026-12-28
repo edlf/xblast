@@ -9,11 +9,10 @@
 #include "BootFATX.h"
 #include "BootHddKey.h"
 #include "boot.h"
-#include "cromwell.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
-#include "video.h"
 #include "xblast/HardwareIdentifier.h"
 
 ////////////////////////////////////
@@ -31,18 +30,14 @@
 #define IDE_REG_FEATURE(base)       ((base) + 1u) // Features register (write-only)
 #define IDE_REG_SECTOR_COUNT(base)  ((base) + 2u) // Sector Count register (read-write)
 #define IDE_REG_SECTOR_NUMBER(base) ((base) + 3u) // LBA Low register (read-write)
-#define IDE_REG_LBA_LOW(base)       ((base) + 3u) // Same as above but easier to remember
 #define IDE_REG_CYLINDER_LSB(base)  ((base) + 4u) // LBA Mid register (read-write)
 #define IDE_REG_LBA_MID(base)       ((base) + 4u) // Same as above but easier to remember
 #define IDE_REG_CYLINDER_MSB(base)  ((base) + 5u) // LBA High register (read-write)
 #define IDE_REG_LBA_HIGH(base)      ((base) + 5u) // Same as above but easier to remember
 #define IDE_REG_DRIVEHEAD(base)     ((base) + 6u) // Device control register (read-write)
-#define IDE_REG_DEVICE(base)        ((base) + 6u) // Same as above but easier to remember
 #define IDE_REG_STATUS(base)        ((base) + 7u) // Status register (read-only)
 #define IDE_REG_COMMAND(base)       ((base) + 7u) // Command Register(write-only)
-#define IDE_REG_ALTSTATUS(base)     ((base) + IDE_REG_EXTENDED_OFFSET + 6u)
 #define IDE_REG_CONTROL(base)       ((base) + IDE_REG_EXTENDED_OFFSET + 6u)
-#define IDE_REG_ADDRESS(base)       ((base) + IDE_REG_EXTENDED_OFFSET + 7u)
 
 /*
 Normal command input(sending to ATA device) must send the following registers:

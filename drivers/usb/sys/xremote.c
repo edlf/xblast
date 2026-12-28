@@ -32,7 +32,7 @@
  *
  */
 
-#include "../usb_wrapper.h"
+#include "linux/usb.h"
 
 #define BUFFER_LENGTH 8
 
@@ -51,10 +51,9 @@ struct xremote_info {
  *  Key position is byte[4] bit0 (7-0 format) 0=down, 1=up
  *  All other bits are unknown / now required.
  */
-static void xremote_irq(struct urb *urb, struct pt_regs *regs) {
+static void xremote_irq(struct urb *urb) {
     switch (urb->status) {
     case -ENOENT:
-    case -ECONNRESET:
     case -ESHUTDOWN:
         /* Unlinked, the receiver is going away */
         return;
@@ -62,16 +61,14 @@ static void xremote_irq(struct urb *urb, struct pt_regs *regs) {
 
     if (urb->status || (urb->actual_length < 6)) {
         /* Nothing usable, wait for the next one */
-        usb_submit_urb(urb, GFP_ATOMIC);
+        usb_submit_urb(urb);
         return;
     }
 
     struct xremote_info *xri = urb->context;
-    /* Messy/unnecessary, fix this */
-    memcpy(xri->irpkt, urb->transfer_buffer, 6);
 
     /* Set the key action based in the sent action */
-    current_remote_key = ((xri->irpkt[2] & 0xff) << 8) | (xri->irpkt[3] & 0xff);
+    current_remote_key       = ((xri->irpkt[2] & 0xff) << 8) | (xri->irpkt[3] & 0xff);
 
     if (((xri->irpkt[4] & 0xff) + ((xri->irpkt[5] & 0xff) << 8)) > 0x41) {
         remotekeyIsRepeat = 0;
@@ -79,7 +76,7 @@ static void xremote_irq(struct urb *urb, struct pt_regs *regs) {
         remotekeyIsRepeat = 1;
     }
 
-    usb_submit_urb(urb, GFP_ATOMIC);
+    usb_submit_urb(urb);
 }
 
 static int xremote_probe(struct usb_interface *intf, const struct usb_device_id *id) {
@@ -91,13 +88,13 @@ static int xremote_probe(struct usb_interface *intf, const struct usb_device_id 
     if (intf->altsetting[0].desc.bNumEndpoints < 1)
         return -ENODEV;
 
-    xri = (struct xremote_info *)kmalloc(sizeof(struct xremote_info), 0);
+    xri = (struct xremote_info *)malloc(sizeof(struct xremote_info));
     if (!xri)
         return -1;
 
-    urb = usb_alloc_urb(0);
+    urb = usb_alloc_urb();
     if (!urb) {
-        kfree(xri);
+        free(xri);
         return -1;
     }
 
@@ -109,7 +106,7 @@ static int xremote_probe(struct usb_interface *intf, const struct usb_device_id 
                      xri->irpkt, BUFFER_LENGTH, xremote_irq,
                      xri, 8);
 
-    usb_submit_urb(urb, GFP_ATOMIC);
+    usb_submit_urb(urb);
     usb_set_intfdata(intf, xri);
 
     usbprintk("DVD Remote connected\n");
@@ -121,7 +118,7 @@ static void xremote_disconnect(struct usb_interface *intf) {
     usbprintk("DVD Remote disconnected\n ");
     usb_unlink_urb(xri->urb);
     usb_free_urb(xri->urb);
-    kfree(xri);
+    free(xri);
 }
 
 static struct usb_device_id xremote_id_table[] = {
@@ -145,8 +142,4 @@ void XRemoteInit(void) {
         err("Unable to register XRemote driver\n");
         return;
     }
-}
-
-void XRemoteRemove(void) {
-    usb_deregister(&xremote_driver);
 }

@@ -8,20 +8,21 @@
  ***************************************************************************/
 
 #include "USBDrives.h"
-#include "Gentoox.h"
 #include "MenuActions.h"
 #include "asm/errno.h"
-#include "boot.h"
-#include "cromwell.h"
+#include "lib/cromwell/cromString.h"
+#include "statusMessages.h"
 #include "string.h"
 
 // Drives aren't opened yet, that can take a while.
 void addUSBDrives(TEXTMENU *menu, void (*open)(void *drive)) {
     for (int i = 0; i < USB_STORAGE_MAX_DRIVES; i++) {
         if (UsbStorageIsAttached(i)) {
-            char caption[8];
+            const char *name                         = UsbStorageGetName(i);
+            char        caption[MENUCAPTIONSIZE + 1] = "", text[160];
 
-            sprintf(caption, "usb%d:", i);
+            snprintf(text, sizeof(text), "usb%d:%s%s", i, name[0] != '\0' ? " " : "", name);
+            setFittingCaption(caption, text, 120);
             addMenuItemWithValue(menu, caption, open, i);
         }
     }

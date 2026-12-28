@@ -43,22 +43,24 @@
  */
 
 #include "usbstorage.h"
-#include "../usb_wrapper.h"
+#include "linux/usb.h"
 
 #define US_CLASS_MASS_STORAGE 0x08
 #define US_SC_SCSI            0x06 /* Transparent SCSI */
 #define US_SC_XBOX_MU         0x42 /* Xbox memory unit */
 #define US_PR_BULK            0x50 /* Bulk only */
 
+#define US_MU_NAME "Xbox Memory Unit"
+
 /* command block wrapper */
 struct bulk_cb_wrap {
-    __u32 Signature;          /* contains 'USBC' */
-    __u32 Tag;                /* unique per command id */
-    __u32 DataTransferLength; /* size of data */
-    __u8  Flags;              /* direction in bit 7 */
-    __u8  Lun;                /* LUN normally 0 */
-    __u8  Length;             /* of the CDB */
-    __u8  CDB[16];            /* max command */
+    uint32_t Signature;          /* contains 'USBC' */
+    uint32_t Tag;                /* unique per command id */
+    uint32_t DataTransferLength; /* size of data */
+    uint8_t  Flags;              /* direction in bit 7 */
+    uint8_t  Lun;                /* LUN normally 0 */
+    uint8_t  Length;             /* of the CDB */
+    uint8_t  CDB[16];            /* max command */
 };
 
 #define US_BULK_CB_WRAP_LEN 31
@@ -67,10 +69,10 @@ struct bulk_cb_wrap {
 
 /* command status wrapper */
 struct bulk_cs_wrap {
-    __u32 Signature; /* should = 'USBS' */
-    __u32 Tag;       /* same as original command */
-    __u32 Residue;   /* amount not transferred */
-    __u8  Status;    /* see below */
+    uint32_t Signature; /* should = 'USBS' */
+    uint32_t Tag;       /* same as original command */
+    uint32_t Residue;   /* amount not transferred */
+    uint8_t  Status;    /* see below */
 };
 
 #define US_BULK_CS_WRAP_LEN 13
@@ -115,13 +117,13 @@ struct bulk_cs_wrap {
 #define ASC_NO_MEDIUM      0x3a
 
 /* Drives can stop answering for a while when they reorganize their flash */
-#define US_TIMEOUT       (10 * HZ)
-#define US_RESET_TIMEOUT (5 * HZ)
-#define US_RESET_DELAY   (HZ / 2)
+#define US_TIMEOUT       10000 /* In milliseconds, like the next ones */
+#define US_RESET_TIMEOUT 5000
+#define US_RESET_DELAY   500
 
 /* How long a drive can take to get ready after it was plugged in */
 #define US_READY_TIMEOUT_MS 5000
-#define US_READY_DELAY      (HZ / 10)
+#define US_READY_DELAY      100
 
 /* A drive can report a couple of events before it gets to the command */
 #define US_MAX_TRIES            4
@@ -144,8 +146,8 @@ struct us_data {
     struct usb_device  *pusb_dev;
     unsigned int        send_bulk_pipe;
     unsigned int        recv_bulk_pipe;
-    __u8                ifnum;
-    __u32               tag;
+    uint8_t             ifnum;
+    uint32_t            tag;
 
     bool                opened;
     bool                dead; /* Doesn't answer anymore, it has to be plugged in again */
@@ -194,9 +196,9 @@ static int usb_stor_Bulk_transport(struct us_data *us, const unsigned char *cdb,
 
     /* set up the command wrapper */
     memset(bcb, 0, sizeof(*bcb));
-    bcb->Signature          = cpu_to_le32(US_BULK_CB_SIGN);
+    bcb->Signature          = US_BULK_CB_SIGN;
     bcb->Tag                = ++us->tag;
-    bcb->DataTransferLength = cpu_to_le32(length);
+    bcb->DataTransferLength = length;
     bcb->Flags              = (length && !is_write) ? US_BULK_FLAG_IN : 0;
     bcb->Length             = cdb_length;
     memcpy(bcb->CDB, cdb, cdb_length);
@@ -230,7 +232,7 @@ static int usb_stor_Bulk_transport(struct us_data *us, const unsigned char *cdb,
     }
 
     /* This includes phase errors, they need a reset too */
-    if (bcs->Signature != cpu_to_le32(US_BULK_CS_SIGN) || bcs->Tag != bcb->Tag ||
+    if (bcs->Signature != US_BULK_CS_SIGN || bcs->Tag != bcb->Tag ||
         bcs->Status > US_BULK_STAT_FAIL) {
         usbprintk("usb-storage: bad status, sig 0x%x tag 0x%x stat 0x%x\n",
                   bcs->Signature, bcs->Tag, bcs->Status);
@@ -238,7 +240,7 @@ static int usb_stor_Bulk_transport(struct us_data *us, const unsigned char *cdb,
     }
 
     /* A drive can take all the data and use only a part of it */
-    used     = le32_to_cpu(bcs->Residue) < length ? length - le32_to_cpu(bcs->Residue) : 0;
+    used     = bcs->Residue < length ? length - bcs->Residue : 0;
     *act_len = transferred < used ? transferred : used;
 
     return bcs->Status == US_BULK_STAT_OK ? US_TRANSPORT_GOOD : US_TRANSPORT_FAILED;
@@ -255,7 +257,7 @@ static int usb_stor_Bulk_reset(struct us_data *us) {
                              USB_TYPE_CLASS | USB_RECIP_INTERFACE, 0, us->ifnum, NULL, 0,
                              US_RESET_TIMEOUT);
     if (result >= 0) {
-        schedule_timeout(US_RESET_DELAY);
+        usb_wait(US_RESET_DELAY, NULL);
 
         result  = usb_clear_halt(us->pusb_dev, us->recv_bulk_pipe);
         result2 = usb_clear_halt(us->pusb_dev, us->send_bulk_pipe);
@@ -402,7 +404,7 @@ static int usb_stor_wait_ready(struct us_data *us) {
         if (result != -EBUSY && result != -ESTALE) {
             break;
         }
-        schedule_timeout(US_READY_DELAY);
+        usb_wait(US_READY_DELAY, NULL);
     } while (getElapsedTimeSince(start) < US_READY_TIMEOUT_MS);
 
     return result;
@@ -466,7 +468,7 @@ static int usb_stor_open(struct us_data *us) {
     us->info.name[0] = 0;
 
     if (us->info.isMemoryUnit) {
-        strcpy(us->info.name, "Xbox Memory Unit");
+        strcpy(us->info.name, US_MU_NAME);
         result = 0;
     } else {
         result = usb_stor_inquiry(us);
@@ -600,6 +602,13 @@ bool UsbStorageIsAttached(unsigned int drive) {
     return drive < USB_STORAGE_MAX_DRIVES && us_drives[drive];
 }
 
+const char *UsbStorageGetName(unsigned int drive) {
+    if (!UsbStorageIsAttached(drive)) {
+        return "";
+    }
+    return us_drives[drive]->info.isMemoryUnit ? US_MU_NAME : us_drives[drive]->pusb_dev->name;
+}
+
 int UsbStorageOpen(unsigned int drive, USB_STORAGE_INFO *info) {
     struct us_data *us;
     unsigned char   mask;
@@ -719,7 +728,7 @@ static int storage_probe(struct usb_interface *intf, const struct usb_device_id 
         return -ENOMEM;
     }
 
-    us = kmalloc(sizeof(struct us_data), GFP_KERNEL);
+    us = malloc(sizeof(struct us_data));
     if (!us) {
         return -ENOMEM;
     }
@@ -754,7 +763,7 @@ static void storage_disconnect(struct usb_interface *intf) {
             usbprintk("USB storage %d disconnected\n", i);
         }
     }
-    kfree(us);
+    free(us);
 }
 
 static struct usb_device_id storage_usb_ids[] = {
@@ -774,8 +783,4 @@ void UsbStorageInit(void) {
     if (usb_register(&usb_storage_driver) < 0) {
         err("Unable to register storage driver");
     }
-}
-
-void UsbStorageRemove(void) {
-    usb_deregister(&usb_storage_driver);
 }

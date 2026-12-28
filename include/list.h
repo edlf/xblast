@@ -115,14 +115,6 @@ static inline int list_empty(struct list_head *head) {
     ((type *)((char *)(ptr) - (unsigned long)(&((type *)0)->member)))
 
 /**
- * list_for_each    -    iterate over a list
- * @pos:    the &struct list_head to use as a loop counter.
- * @head:    the head for your list.
- */
-#define list_for_each(pos, head)            \
-    for (pos = (head)->next; pos != (head); \
-         pos = pos->next)
-/**
  * list_for_each_safe    -    iterate over a list safe against removal of list entry
  * @pos:    the &struct list_head to use as a loop counter.
  * @n:        another &struct list_head to use as temporary storage

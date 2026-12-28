@@ -99,44 +99,6 @@ struct iso_supplementary_descriptor {
 };
 
 
-struct hs_volume_descriptor {
-    char foo[ISODCL(1, 8)];  /* 733 */
-    char type[ISODCL(9, 9)]; /* 711 */
-    char id[ISODCL(10, 14)];
-    char version[ISODCL(15, 15)]; /* 711 */
-    char data[ISODCL(16, 2048)];
-};
-
-
-struct hs_primary_descriptor {
-    char foo[ISODCL(1, 8)];  /* 733 */
-    char type[ISODCL(9, 9)]; /* 711 */
-    char id[ISODCL(10, 14)];
-    char version[ISODCL(15, 15)];                  /* 711 */
-    char unused1[ISODCL(16, 16)];                  /* 711 */
-    char system_id[ISODCL(17, 48)];                /* achars */
-    char volume_id[ISODCL(49, 80)];                /* dchars */
-    char unused2[ISODCL(81, 88)];                  /* 733 */
-    char volume_space_size[ISODCL(89, 96)];        /* 733 */
-    char unused3[ISODCL(97, 128)];                 /* 733 */
-    char volume_set_size[ISODCL(129, 132)];        /* 723 */
-    char volume_sequence_number[ISODCL(133, 136)]; /* 723 */
-    char logical_block_size[ISODCL(137, 140)];     /* 723 */
-    char path_table_size[ISODCL(141, 148)];        /* 733 */
-    char type_l_path_table[ISODCL(149, 152)];      /* 731 */
-    char unused4[ISODCL(153, 180)];                /* 733 */
-    char root_directory_record[ISODCL(181, 214)];  /* 9.1 */
-};
-
-/* We use this to help us look up the parent inode numbers. */
-
-struct iso_path_table {
-    unsigned char name_len[2]; /* 721 */
-    char          extent[4];   /* 731 */
-    char          parent[2];   /* 721 */
-    char          name[0];
-} __attribute__((packed));
-
 /* high sierra is identical to iso, except that the date is only 6 bytes, and
    there is an extra reserved byte after the flags */
 
@@ -153,25 +115,6 @@ struct iso_directory_record {
     unsigned char name_len[ISODCL(33, 33)];               /* 711 */
     char          name[0];
 } __attribute__((packed));
-
-struct tag {
-    unsigned short id;      // Tag Identifier
-    unsigned short version; // Descriptor Version
-    unsigned char  tcrc;    // Tag Checksum
-    char           reserved;
-    unsigned short serial;      // Tag Serial Number
-    unsigned short dcrc;        // Deskriptor Checksum
-    unsigned short dcrc_length; // Descriptor Checksum Length
-    unsigned short location;    // Tag Location
-} __attribute__((packed));
-
-struct udf_anchor_volume_descriptor {
-    struct tag    dtag; // DescriptorTag
-    // struct extend_ad    mvdse;    // MainVolumeDescriptorExtent
-    // struct extend_ad    rvdse;    // ReservedVolumeDescriptorExtent
-    unsigned char reserved[480]; // Reserved
-} __attribute__((packed));
-
 
 typedef struct {
     int           driveId;

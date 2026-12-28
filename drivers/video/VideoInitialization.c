@@ -15,22 +15,8 @@
 
 
 #include "VideoInitialization.h"
-#include "lib/LPCMod/xblastDebug.h"
+#include "i2c.h"
 #include <boot.h>
-
-extern unsigned char VIDEO_AV_MODE;
-// functions defined elsewhere
-int                  I2CTransmitByteGetReturn(const unsigned char bPicAddressI2cFormat, const unsigned char bDataToWrite);
-
-// internally used structures
-
-typedef struct {
-    long h_blanki;
-    long h_blanko;
-    long v_blanki;
-    long v_blanko;
-    long vscale;
-} BLANKING_PARAMETER;
 
 static unsigned char NvGetCrtc(volatile unsigned char *pbRegs, int nIndex) {
     pbRegs[0x6013d4] = nIndex;

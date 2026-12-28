@@ -8,56 +8,42 @@
  *
  */
 
-#include "../usb_wrapper.h"
 #include "config.h"
-#include "lib/LPCMod/BootLPCMod.h"
+#include "linux/usb.h"
 #include "string.h"
 
 // history for the Rising - falling events
-unsigned char           xpad_button_history[7];
-unsigned char           xpad_state_history;
+unsigned char    xpad_button_history[7];
+unsigned char    xpad_state_history;
 
-/* Stores time and XPAD state */
-struct xpad_data        XPAD_current[4];
-static struct xpad_data XPAD_last[4];
+/* Stores XPAD state */
+struct xpad_data XPAD_current;
 
 struct xpad_info {
     struct urb   *urb;
-    int           num;
     unsigned char data[32];
 };
 
 int         xpad_num = 0;
 /*------------------------------------------------------------------------*/
-static void xpad_irq(struct urb *urb, struct pt_regs *regs) {
+static void xpad_irq(struct urb *urb) {
     unsigned char    *data = urb->transfer_buffer;
 
-    // struct xpad_info *xpi = urb->context;
-    // struct xpad_data *xp=&XPAD_current[xpi->num];
-    // struct xpad_data *xpo=&XPAD_last[xpi->num];
-
-    /* This hack means the xpad event always gets posted to the
-     * first xpad - avoids problems iterating over multiple xpads
-     * as the xpi->num entries are not reused when xpads are
-     * connected, then removed */
-    struct xpad_data *xp   = &XPAD_current[0];
-    struct xpad_data *xpo  = &XPAD_last[0];
+    /* All the controllers share this entry */
+    struct xpad_data *xp   = &XPAD_current;
 
     switch (urb->status) {
     case 0:
         break;
     case -ENOENT:
-    case -ECONNRESET:
     case -ESHUTDOWN:
         /* Unlinked, the controller is going away */
         return;
     default:
         /* Transfer error, there is no new data */
-        usb_submit_urb(urb, GFP_ATOMIC);
+        usb_submit_urb(urb);
         return;
     }
-
-    memcpy(xpo, xp, sizeof(struct xpad_data));
 
     xp->stick_left_x  = (short)(((short)data[13] << 8) | data[12]);
     xp->stick_left_y  = (short)(((short)data[15] << 8) | data[14]);
@@ -73,8 +59,7 @@ static void xpad_irq(struct urb *urb, struct pt_regs *regs) {
     xp->keys[3]       = data[7]; // y
     xp->keys[4]       = data[8]; // black
     xp->keys[5]       = data[9]; // white
-    xp->timestamp     = jiffies; // FIXME: A more uniform flowing time would be better...
-    usb_submit_urb(urb, GFP_ATOMIC);
+    usb_submit_urb(urb);
 }
 /*------------------------------------------------------------------------*/
 static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id) {
@@ -88,26 +73,25 @@ static int xpad_probe(struct usb_interface *intf, const struct usb_device_id *id
         return -ENODEV;
     }
 
-    xpi = kmalloc(sizeof(struct xpad_info), GFP_KERNEL);
+    xpi = malloc(sizeof(struct xpad_info));
     if (!xpi) {
         return -1;
     }
 
-    urb = usb_alloc_urb(0);
+    urb = usb_alloc_urb();
     if (!urb) {
-        kfree(xpi);
+        free(xpi);
         return -1;
     }
 
     xpi->urb  = urb;
-    xpi->num  = xpad_num;
     ep_irq_in = &intf->altsetting[0].endpoint[0].desc;
     usb_fill_int_urb(urb, udev,
                      usb_rcvintpipe(udev, ep_irq_in->bEndpointAddress),
                      xpi->data, 32, xpad_irq,
                      xpi, 32);
 
-    usb_submit_urb(urb, GFP_ATOMIC);
+    usb_submit_urb(urb);
 
     usb_set_intfdata(intf, xpi);
     usbprintk("XPAD #%i connected\n", xpad_num);
@@ -119,9 +103,9 @@ static void xpad_disconnect(struct usb_interface *intf) {
     struct xpad_info *xpi = usb_get_intfdata(intf);
     usb_unlink_urb(xpi->urb);
     usb_free_urb(xpi->urb);
-    kfree(xpi);
+    free(xpi);
     /* Release anything that was held, all the controllers share this entry */
-    memset(&XPAD_current[0], 0, sizeof(struct xpad_data));
+    memset(&XPAD_current, 0, sizeof(struct xpad_data));
     xpad_num--;
 }
 /*------------------------------------------------------------------------*/
@@ -177,11 +161,7 @@ static struct usb_driver xpad_driver = {
 };
 
 void XPADInit(void) {
-    int n;
-    for (n = 0; n < 4; n++) {
-        memset(&XPAD_current[n], 0, sizeof(struct xpad_data));
-        memset(&XPAD_last[n], 0, sizeof(struct xpad_data));
-    }
+    memset(&XPAD_current, 0, sizeof(struct xpad_data));
     memset(&xpad_button_history, 0, sizeof(xpad_button_history));
     xpad_state_history = 0;
 
@@ -190,8 +170,4 @@ void XPADInit(void) {
         usbprintk("Unable to register XPAD driver\n");
         return;
     }
-}
-
-void XPADRemove(void) {
-    usb_deregister(&xpad_driver);
 }

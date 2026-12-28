@@ -8,6 +8,7 @@
 #include "PowerManagement.h"
 #include "BootFATX.h"
 #include "FlashUi.h"
+#include "XBlastScriptMenuActions.h"
 #include "boot.h"
 #include "i2c.h"
 #include "lib/LPCMod/BootLPCMod.h"
@@ -20,7 +21,6 @@ void assertBankScriptExecBankBoot(void *data) {
     int          bank = *(unsigned char *)data;
 
     if (LPCmodSettings.OSsettings.runBankScript) {
-        extern bool loadScriptFromHDD(char *filename, FATXFILEINFO *fileinfo);
         if (loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &fileinfo)) {
             runScript(fileinfo.buffer, fileinfo.fileSize, 1, (int *)&bank);
             free(fileinfo.buffer);
@@ -35,7 +35,6 @@ void assertBankScriptExecTSOPBoot(void *data) {
     int          bank = *(unsigned char *)data;
 
     if (LPCmodSettings.OSsettings.runBankScript) {
-        extern bool loadScriptFromHDD(char *filename, FATXFILEINFO *fileinfo);
         if (loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &fileinfo)) {
             runScript(fileinfo.buffer, fileinfo.fileSize, 1, (int *)&bank);
             free(fileinfo.buffer);

@@ -1,5 +1,5 @@
-#include "../usb_wrapper.h"
 #include "hcd.h"
+#include "linux/usb.h"
 #include "string.h"
 
 /**
@@ -19,14 +19,12 @@
 void usb_init_urb(struct urb *urb) {
     if (urb) {
         memset(urb, 0, sizeof(*urb));
-        urb->count = (atomic_t)ATOMIC_INIT(1);
+        urb->count = 1;
     }
 }
 
 /**
  * usb_alloc_urb - creates a new urb for a USB driver to use
- * @mem_flags: the type of memory to allocate, see kmalloc() for a list of
- *    valid options for this.
  *
  * Creates an urb for the USB driver to use, initializes a few internal
  * structures, incrementes the usage counter, and returns a pointer to it.
@@ -35,12 +33,12 @@ void usb_init_urb(struct urb *urb) {
  *
  * The driver must call usb_free_urb() when it is finished with the urb.
  */
-struct urb *usb_alloc_urb(int mem_flags) {
+struct urb *usb_alloc_urb(void) {
     struct urb *urb;
 
-    urb = (struct urb *)kmalloc(sizeof(struct urb), mem_flags);
+    urb = (struct urb *)malloc(sizeof(struct urb));
     if (!urb) {
-        err("alloc_urb: kmalloc failed");
+        err("alloc_urb: malloc failed");
         return NULL;
     }
     usb_init_urb(urb);
@@ -59,8 +57,8 @@ struct urb *usb_alloc_urb(int mem_flags) {
  */
 void usb_free_urb(struct urb *urb) {
     if (urb)
-        if (atomic_dec_and_test(&urb->count)) {
-            kfree(urb);
+        if (--urb->count == 0) {
+            free(urb);
         }
 }
 
@@ -76,7 +74,7 @@ void usb_free_urb(struct urb *urb) {
  */
 struct urb *usb_get_urb(struct urb *urb) {
     if (urb) {
-        atomic_inc(&urb->count);
+        urb->count++;
         return urb;
     } else
         return NULL;
@@ -88,15 +86,13 @@ struct urb *usb_get_urb(struct urb *urb) {
 /**
  * usb_submit_urb - issue an asynchronous transfer request for an endpoint
  * @urb: pointer to the urb describing the request
- * @mem_flags: the type of memory to allocate, see kmalloc() for a list
- *    of valid options for this.
  *
  * This submits a transfer request, and transfers control of the URB
  * describing that request to the USB subsystem.  Request completion will
  * be indicated later, asynchronously, by calling the completion handler.
  * The three types of completion are success, error, and unlink
  * (also called "request cancellation").
- * URBs may be submitted in interrupt context.
+ * Completion functions may submit URBs.
  *
  * The caller must have correctly initialized the URB before submitting
  * it.  Functions such as usb_fill_bulk_urb() and usb_fill_control_urb() are
@@ -113,7 +109,7 @@ struct urb *usb_get_urb(struct urb *urb) {
  * immediately free or reuse that URB.
  *
  * For control endpoints, the synchronous usb_control_msg() call is
- * often used (in non-interrupt context) instead of this call.
+ * often used instead of this call.
  * That is often used through convenience wrappers, for the requests
  * that are standardized in the USB 2.0 specification.  For bulk
  * endpoints, a synchronous usb_bulk_msg() call is available.
@@ -122,19 +118,14 @@ struct urb *usb_get_urb(struct urb *urb) {
  *
  * URBs may be submitted to endpoints before previous ones complete, to
  * minimize the impact of interrupt latencies and system overhead on data
- * throughput.  This is required for continuous isochronous data streams,
- * and may also be required for some kinds of interrupt transfers. Such
+ * throughput.  This may be required for some kinds of interrupt transfers. Such
  * queueing also maximizes bandwidth utilization by letting USB controllers
  * start work on later requests before driver software has finished the
  * completion processing for earlier requests.
  *
- * Bulk and Isochronous URBs may always be queued.  At this writing, all
- * mainstream host controller drivers support queueing for control and
- * interrupt transfer requests.
- *
  * Reserved Bandwidth Transfers:
  *
- * Periodic transfers (interrupt or isochronous) are performed repeatedly,
+ * Periodic transfers (interrupt) are performed repeatedly,
  * using the interval specified in the urb.  Submitting the first urb to
  * the endpoint reserves the bandwidth necessary to make those transfers.
  * If the USB subsystem can't allocate sufficient bandwidth to perform
@@ -147,50 +138,12 @@ struct urb *usb_get_urb(struct urb *urb) {
  * drivers can use their completion handlers to ensure they keep bandwidth
  * they need, by reinitializing and resubmitting the just-completed urb
  * until the driver longer needs that periodic bandwidth.
- *
- * Memory Flags:
- *
- * The general rules for how to decide which mem_flags to use
- * are the same as for kmalloc.  There are four
- * different possible values; GFP_KERNEL, GFP_NOFS, GFP_NOIO and
- * GFP_ATOMIC.
- *
- * GFP_NOFS is not ever used, as it has not been implemented yet.
- *
- * GFP_ATOMIC is used when
- *   (a) you are inside a completion handler, an interrupt, bottom half,
- *       tasklet or timer, or
- *   (b) you are holding a spinlock or rwlock (does not apply to
- *       semaphores), or
- *   (c) current->state != TASK_RUNNING, this is the case only after
- *       you've changed it.
- *
- * GFP_NOIO is used in the block io path and error handling of storage
- * devices.
- *
- * All other situations use GFP_KERNEL.
- *
- * Some more specific rules for mem_flags can be inferred, such as
- *  (1) start_xmit, timeout, and receive methods of network drivers must
- *      use GFP_ATOMIC (they are called with a spinlock held);
- *  (2) queuecommand methods of scsi drivers must use GFP_ATOMIC (also
- *      called with a spinlock held);
- *  (3) If you use a kernel thread with a network driver you must use
- *      GFP_NOIO, unless (b) or (c) apply;
- *  (4) after you have done a down() you can use GFP_KERNEL, unless (b) or (c)
- *      apply or your are in a storage driver's block io path;
- *  (5) USB probe and disconnect can use GFP_KERNEL unless (b) or (c) apply; and
- *  (6) changing firmware on a running storage or net device uses
- *      GFP_NOIO, unless b) or c) apply
- *
  */
-int usb_submit_urb(struct urb *urb, int mem_flags) {
+int usb_submit_urb(struct urb *urb) {
     int                    pipe, temp, max;
     struct usb_device     *dev;
     struct usb_operations *op;
     int                    is_out;
-    // printk("sub dev %p bus %p num %i op %p sub %p\n",
-    //        urb->dev, urb->dev->bus,urb->dev->devnum,urb->dev->bus->op, urb->dev->bus->op->submit_urb);
     if (!urb || urb->hcpriv || !urb->complete)
         return -EINVAL;
     if (!(dev = urb->dev) ||
@@ -220,12 +173,6 @@ int usb_submit_urb(struct urb *urb, int mem_flags) {
     if (usb_endpoint_halted(dev, usb_pipeendpoint(pipe), is_out))
         return -EPIPE;
 
-    /* FIXME there should be a sharable lock protecting us against
-     * config/altsetting changes and disconnects, kicking in here.
-     * (here == before maxpacket, and eventually endpoint type,
-     * checks get made.)
-     */
-
     max = usb_maxpacket(dev, pipe, is_out);
     if (max <= 0) {
         dbg("%s: bogus endpoint %d-%s on usb-%s-%s (bad maxpacket %d)",
@@ -244,38 +191,6 @@ int usb_submit_urb(struct urb *urb, int mem_flags) {
     if (urb->transfer_buffer_length < 0)
         return -EMSGSIZE;
 
-#ifdef DEBUG
-    /* stuff that drivers shouldn't do, but which shouldn't
-     * cause problems in HCDs if they get it wrong.
-     */
-    {
-        unsigned int orig_flags = urb->transfer_flags;
-        unsigned int allowed;
-
-        /* enforce simple/standard policy */
-        allowed = URB_ASYNC_UNLINK; // affects later unlinks
-        allowed |= URB_NO_DMA_MAP;
-        allowed |= URB_NO_INTERRUPT;
-        switch (temp) {
-        case PIPE_BULK:
-            if (is_out)
-                allowed |= URB_ZERO_PACKET;
-            /* FALLTHROUGH */
-        default:
-            if (!is_out)
-                allowed |= URB_SHORT_NOT_OK;
-            break;
-        }
-        urb->transfer_flags &= allowed;
-
-        /* fail if submitter gave bogus flags */
-        if (urb->transfer_flags != orig_flags) {
-            err("BOGUS urb flags, %x --> %x",
-                orig_flags, urb->transfer_flags);
-            return -EINVAL;
-        }
-    }
-#endif
     /*
      * Force periodic transfer intervals to be legal values that are
      * a power of two (so HCDs don't need to).
@@ -291,7 +206,7 @@ int usb_submit_urb(struct urb *urb, int mem_flags) {
         urb->interval = temp;
     }
 
-    return op->submit_urb(urb, mem_flags);
+    return op->submit_urb(urb);
 }
 
 /*-------------------------------------------------------------------*/
@@ -305,19 +220,10 @@ int usb_submit_urb(struct urb *urb, int mem_flags) {
  * that the request has been canceled, and that control of the URB
  * has been returned to that device driver.
  *
- * When the URB_ASYNC_UNLINK transfer flag for the URB is clear, this
- * request is synchronous.  Success is indicated by returning zero,
- * at which time the urb will have been unlinked,
- * and the completion function will see status -ENOENT.  Failure is
- * indicated by any other return value.  This mode may not be used
- * when unlinking an urb from an interrupt context, such as a bottom
- * half or a completion handler,
- *
- * When the URB_ASYNC_UNLINK transfer flag for the URB is set, this
- * request is asynchronous.  Success is indicated by returning -EINPROGRESS,
- * at which time the urb will normally not have been unlinked,
- * and the completion function will see status -ECONNRESET.  Failure is
- * indicated by any other return value.
+ * This waits, so completion functions may not call it.  Success is indicated by
+ * returning zero, at which time the urb will have been unlinked, and the
+ * completion function will have seen status -ENOENT.  Failure is indicated by
+ * any other return value.
  */
 int usb_unlink_urb(struct urb *urb) {
     if (urb && urb->dev && urb->dev->bus && urb->dev->bus->op)

@@ -1,7 +1,8 @@
+#ifndef _XPAD_H_
+#define _XPAD_H_
 /* XPAD data */
 
 struct xpad_data {
-    int           timestamp;
     short         stick_left_x;
     short         stick_left_y;
     short         stick_right_x;
@@ -40,7 +41,7 @@ void repeat_xpad_stop(void);
 #define TRIGGER_XPAD_PAD_LEFT  8
 #define TRIGGER_XPAD_PAD_RIGHT 9
 
-#define TRIGGER_XPAD_PAD_KEYSTROKE 10
-
 #define TRIGGER_XPAD_TRIGGER_RIGHT 11
 #define TRIGGER_XPAD_TRIGGER_LEFT  12
+
+#endif

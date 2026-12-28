@@ -3,7 +3,7 @@
  */
 
 #include "usbkey.h"
-#include "../usb_wrapper.h"
+#include "linux/usb.h"
 
 /* HID class requests, see HID 1.11 section 7.2 */
 #define HID_REQ_SET_IDLE     0x0A
@@ -144,13 +144,12 @@ static void usb_kbd_process_report(struct usb_kbd_info *kbd, int length) {
     usb_kbd_set_held_keys(keys);
 }
 
-static void usb_kbd_irq(struct urb *urb, struct pt_regs *regs) {
+static void usb_kbd_irq(struct urb *urb) {
     switch (urb->status) {
     case 0:
         usb_kbd_process_report(urb->context, urb->actual_length);
         break;
     case -ENOENT:
-    case -ECONNRESET:
     case -ESHUTDOWN:
         /* Unlinked, the keyboard is going away */
         return;
@@ -160,12 +159,12 @@ static void usb_kbd_irq(struct urb *urb, struct pt_regs *regs) {
         break;
     }
 
-    usb_submit_urb(urb, GFP_ATOMIC);
+    usb_submit_urb(urb);
 }
 
 static int usb_kbd_set_request(struct usb_device *udev, unsigned char request, unsigned short value, int ifnum) {
     return usb_control_msg(udev, usb_sndctrlpipe(udev, 0), request,
-                           USB_TYPE_CLASS | USB_RECIP_INTERFACE, value, ifnum, NULL, 0, HZ);
+                           USB_TYPE_CLASS | USB_RECIP_INTERFACE, value, ifnum, NULL, 0, 1000);
 }
 
 static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id *id) {
@@ -189,15 +188,15 @@ static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id 
         return -ENODEV;
     }
 
-    usbk = kmalloc(sizeof(struct usb_kbd_info), GFP_KERNEL);
+    usbk = malloc(sizeof(struct usb_kbd_info));
     if (!usbk) {
         return -ENOMEM;
     }
     memset(usbk, 0, sizeof(struct usb_kbd_info));
 
-    usbk->urb = usb_alloc_urb(GFP_KERNEL);
+    usbk->urb = usb_alloc_urb();
     if (!usbk->urb) {
-        kfree(usbk);
+        free(usbk);
         return -ENOMEM;
     }
 
@@ -217,10 +216,10 @@ static int usb_kbd_probe(struct usb_interface *intf, const struct usb_device_id 
                      usbk, ep_irq_in->bInterval ? ep_irq_in->bInterval : 8);
 
     usb_set_intfdata(intf, usbk);
-    if (usb_submit_urb(usbk->urb, GFP_ATOMIC)) {
+    if (usb_submit_urb(usbk->urb)) {
         usb_set_intfdata(intf, NULL);
         usb_free_urb(usbk->urb);
-        kfree(usbk);
+        free(usbk);
         return -EIO;
     }
 
@@ -240,7 +239,7 @@ static void usb_kbd_disconnect(struct usb_interface *intf) {
     usb_set_intfdata(intf, NULL);
     usb_unlink_urb(usbk->urb);
     usb_free_urb(usbk->urb);
-    kfree(usbk);
+    free(usbk);
     pending_key = 0;
     usb_kbd_set_held_keys(NULL);
 }
@@ -265,8 +264,4 @@ void UsbKeyBoardInit(void) {
         err("Unable to register Keyboard driver");
         return;
     }
-}
-
-void UsbKeyBoardRemove(void) {
-    usb_deregister(&usb_kbd_driver);
 }

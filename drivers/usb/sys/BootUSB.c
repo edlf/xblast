@@ -5,40 +5,23 @@
  *
  */
 
-#include "../usb_wrapper.h"
+#include "../core/hcd.h"
+#include "linux/usb.h"
 #include "usbkey.h"
 #include "usbstorage.h"
 
-int                               usb_init(void);
-void                              usb_exit(void);
-void                              usb_hub_events(void);
-extern const struct pci_device_id ohci_pci_ids[];
+int  usb_init(void);
+void usb_hub_events(void);
 
-// straigth call...
-int                               usb_hcd_pci_probe(struct pci_dev *dev, const struct pci_device_id *id);
-void                              usb_hcd_pci_remove(struct pci_dev *dev);
-
-void                              XPADInit(void);
-void                              XPADRemove(void);
-void                              XRemoteInit(void);
-void                              XRemoteRemove(void);
-
-extern int                        xpad_num;
+void XPADInit(void);
+void XRemoteInit(void);
 
 #define USB_POLL_INTERVAL_MS 100
 
 #define PIC1_MASK_PORT 0x21
 #define PIC1_USB_IRQ   (1 << 1)
 
-struct pci_dev xx_ohci_dev = {
-    .vendor    = 0,
-    .device    = 0,
-    .bus       = NULL,
-    .irq       = 1, // currently not used...
-    .slot_name = "OHCI",
-    .dev       = {.name = "PCI", .dma_mask = 1},
-    .base      = {0xfed00000},
-};
+#define OHCI_REGISTERS ((void *)0xfed00000)
 
 /*
  * The stack is not reentrant: enumerating a device means waiting for transfers
@@ -85,9 +68,7 @@ void USBUnlock(unsigned char mask) {
 
 /* Completed transfers and root hub status only, this never waits */
 static void usb_process_transfers(void) {
-    inc_jiffies(1);
-    do_all_timers();
-    handle_irqs(-1);
+    usb_poll();
 }
 
 /* Also handles devices being plugged and unplugged, which can take a while */
@@ -99,9 +80,8 @@ static void usb_process_events(void) {
 void BootStartUSB(void) {
     const unsigned char mask = usb_enter();
 
-    init_wrapper();
     usb_init();
-    usb_hcd_pci_probe(&xx_ohci_dev, ohci_pci_ids);
+    usb_hcd_start(&ohci_hc_driver, OHCI_REGISTERS);
 
     XPADInit();
     XRemoteInit();
@@ -156,18 +136,12 @@ void BootStopUSB(void) {
     usb_started = false;
     mask        = usb_enter();
 
-    XPADRemove();
-    XRemoteRemove();
-    UsbKeyBoardRemove();
-    UsbStorageRemove();
-
     for (int n = 0; n < 100; n++) {
         usb_process_events();
         wait_ms_blocking(1);
     }
 
-    usb_exit();
-    usb_hcd_pci_remove(&xx_ohci_dev);
+    usb_hcd_stop();
 
     /* usb_busy stays set, there is nothing left to process events for */
     IoOutputByte(PIC1_MASK_PORT, mask);

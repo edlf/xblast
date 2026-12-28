@@ -15,10 +15,9 @@
 int sprintf(char *buf, const char *fmt, ...);
 
 #include "boot.h"
-#include "cromwell.h"
 #include "defaulticons.h"
 #include "fontvga.h" // brings in font struct
-#include "lib/LPCMod/BootLPCMod.h"
+#include "lib/cromwell/cromString.h"
 #include "lpcmod_v1.h"
 #include "memory_layout.h"
 #include "nanojpegHelper.h"

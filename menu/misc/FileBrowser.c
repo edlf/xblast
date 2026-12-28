@@ -10,18 +10,18 @@
 #include "FileBrowser.h"
 #include "BootFAT.h"
 #include "BootFATX.h"
-#include "Gentoox.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
 #include "USBDrives.h"
 #include "boot.h"
-#include "cromwell.h"
 #include "i2c.h"
 #include "iso_fs.h"
 #include "lib/LPCMod/BootLPCMod.h"
+#include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
 #include "sortHelpers.h"
+#include "statusMessages.h"
 #include "string.h"
 #include "video.h"
 
@@ -38,38 +38,6 @@ static void                   showMessage(const char *message) {
     UiHeader(browsedType->title);
     printk("\n           %s\n", message);
     UIFooter();
-}
-
-static bool fitsScreen(const char *caption, unsigned int maxWidth) {
-    char wide[MENUCAPTIONSIZE + 2] = "\2"; // Menus are drawn with big characters
-
-    if (strlen(caption) > MENUCAPTIONSIZE) {
-        return false;
-    }
-    strcpy(&wide[1], caption);
-    return BootVideoGetStringTotalWidth(wide) <= maxWidth;
-}
-
-// Fill a caption with something that fits on the screen. Names that are too long lose their middle part.
-static void setCaption(char *caption, const char *text, unsigned int indent) {
-    const unsigned int maxWidth = vmode.width - 2 * vmode.xmargin - indent;
-    char               clean[sizeof(browsedPath)], shortened[sizeof(browsedPath) + 4];
-    unsigned int       length;
-
-    for (length = 0; text[length] != '\0' && length < sizeof(clean) - 1; length++) {
-        clean[length] = (text[length] < ' ' || text[length] > '~') ? '?' : text[length];
-    }
-    clean[length] = '\0';
-    strcpy(shortened, clean);
-
-    for (unsigned int kept = length; kept > 2 && fitsScreen(shortened, maxWidth) == false; kept--) {
-        const unsigned int tail = (kept - 1) / 2;
-        const unsigned int head = kept - 1 - tail;
-        memcpy(shortened, clean, head);
-        memcpy(&shortened[head], "...", 3);
-        strcpy(&shortened[head + 3], &clean[length - tail]);
-    }
-    strncpy(caption, shortened, MENUCAPTIONSIZE); // Already zeroed
 }
 
 // Folders first, then by name.
@@ -191,11 +159,11 @@ static void browseFolder(const DirEntry *folder) {
 
     memset(&menu, 0, sizeof(menu));
     menu.firstMenuItem = items;
-    setCaption(menu.szCaption, browsedPath, 100);
+    setFittingCaption(menu.szCaption, browsedPath, 100);
 
     for (int i = 0; i < kept; i++) {
         sprintf(name, shown[i].isDirectory ? "[%s]" : "%s", shown[i].name);
-        setCaption(items[i].szCaption, name, 120);
+        setFittingCaption(items[i].szCaption, name, 120);
         items[i].functionPtr      = shown[i].isDirectory ? openFolder : openFile;
         items[i].functionDataPtr  = &shown[i];
         items[i].previousMenuItem = (i > 0) ? &items[i - 1] : NULL;

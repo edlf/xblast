@@ -15,9 +15,8 @@
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/time/timeManagement.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/PowerManagement.h"
 
-static volatile int nCountI2cinterrupts, nCountUnusedInterrupts, nCountUnusedInterruptsPic2, nCountInterruptsSmc, nCountInterruptsIde;
+static volatile int nCountInterruptsSmc;
 volatile TRAY_STATE traystate;
 
 volatile int        nInteruptable = 0;
@@ -118,13 +117,9 @@ void BootInterruptsWriteIdt(void) {
 
     // init storage used by ISRs
 
-    BIOS_TICK_COUNT            = 0;
-    nCountI2cinterrupts        = 0;
-    nCountUnusedInterrupts     = 0;
-    nCountUnusedInterruptsPic2 = 0;
-    nCountInterruptsSmc        = 0;
-    nCountInterruptsIde        = 0;
-    traystate                  = ETS_NOTHING;
+    BIOS_TICK_COUNT     = 0;
+    nCountInterruptsSmc = 0;
+    traystate           = ETS_NOTHING;
 
     // set up default exception, interrupt vectors to dummy stubs
     for (n = 0; n < 0x100; n++) // have to do 256
@@ -200,28 +195,25 @@ void IntHandlerCSmc(void) {
             unsigned char b = 0x04;
             switch (nBit) {
             case 0: // POWERDOWN EVENT
-                // if(canPowerDown())
-                {
-                    debugSPIPrintInt("SMC Interrupt %d: Powerdown\n", nCountInterruptsSmc);
-                    I2CTransmitWord(0x10, 0x0200);
-                    I2CTransmitWord(0x10, 0x0100 | b);
-                    I2CTransmitWord(0x10, 0x0500 | b);
-                    I2CTransmitWord(0x10, 0x0600 | b);
-                    I2CTransmitWord(0x10, 0x0900 | b);
-                    I2CTransmitWord(0x10, 0x0a00 | b);
-                    I2CTransmitWord(0x10, 0x0b00 | b);
-                    I2CTransmitWord(0x10, 0x0d00 | b);
-                    I2CTransmitWord(0x10, 0x0e00 | b);
-                    I2CTransmitWord(0x10, 0x0f00 | b);
-                    I2CTransmitWord(0x10, 0x1000 | b);
-                    I2CTransmitWord(0x10, 0x1200 | b);
-                    I2CTransmitWord(0x10, 0x1300 | b);
-                    I2CTransmitWord(0x10, 0x1400 | b);
-                    I2CTransmitWord(0x10, 0x1500 | b);
-                    I2CTransmitWord(0x10, 0x1600 | b);
-                    I2CTransmitWord(0x10, 0x1700 | b);
-                    I2CTransmitWord(0x10, 0x1800 | b);
-                }
+                debugSPIPrintInt("SMC Interrupt %d: Powerdown\n", nCountInterruptsSmc);
+                I2CTransmitWord(0x10, 0x0200);
+                I2CTransmitWord(0x10, 0x0100 | b);
+                I2CTransmitWord(0x10, 0x0500 | b);
+                I2CTransmitWord(0x10, 0x0600 | b);
+                I2CTransmitWord(0x10, 0x0900 | b);
+                I2CTransmitWord(0x10, 0x0a00 | b);
+                I2CTransmitWord(0x10, 0x0b00 | b);
+                I2CTransmitWord(0x10, 0x0d00 | b);
+                I2CTransmitWord(0x10, 0x0e00 | b);
+                I2CTransmitWord(0x10, 0x0f00 | b);
+                I2CTransmitWord(0x10, 0x1000 | b);
+                I2CTransmitWord(0x10, 0x1200 | b);
+                I2CTransmitWord(0x10, 0x1300 | b);
+                I2CTransmitWord(0x10, 0x1400 | b);
+                I2CTransmitWord(0x10, 0x1500 | b);
+                I2CTransmitWord(0x10, 0x1600 | b);
+                I2CTransmitWord(0x10, 0x1700 | b);
+                I2CTransmitWord(0x10, 0x1800 | b);
                 break;
 
             case 1: // CDROM TRAY IS NOW CLOSED
@@ -269,10 +261,6 @@ void IntHandlerCSmc(void) {
                 DVD_TRAY_STATE = DVD_CLOSING;
                 debugSPIPrintInt("SMC Interrupt %d: CDROM tray starting closing\n", nCountInterruptsSmc);
                 break;
-
-            case 7: // UNKNOWN
-                debugSPIPrintInt("SMC Interrupt %d: b7 Reason code\n", nCountInterruptsSmc);
-                break;
             }
         }
         nBit++;
@@ -287,21 +275,17 @@ void IntHandlerCIde(void) {
 
     IoInputByte(0x1f7);
     debugSPIPrintInt("IDE Interrupt\n");
-    nCountInterruptsIde++;
 }
 
 void IntHandlerCI2C(void) {
-    if (!nInteruptable) {
-        return;
-    }
-    nCountI2cinterrupts++;
+    // Nothing to do, transfers are polled
 }
+
 void IntHandlerUnusedC(void) {
     if (!nInteruptable) {
         return;
     }
     debugSPIPrintInt("Unhandled Interrupt\n");
-    nCountUnusedInterrupts++;
 }
 
 
@@ -311,7 +295,6 @@ void IntHandlerUnusedC2(void) {
     }
 
     debugSPIPrintInt("Unhandled Interrupt 2\n");
-    nCountUnusedInterruptsPic2++;
 }
 
 

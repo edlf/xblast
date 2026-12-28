@@ -10,8 +10,6 @@
 #include "MenuInits.h"
 #include "RamTestMenuActions.h"
 #include "ToolsMenuActions.h"
-#include "lib/LPCMod/BootLPCMod.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsDefs.h"

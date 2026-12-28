@@ -7,7 +7,6 @@
  *                                                                         *
  ***************************************************************************/
 #include "ToolsMenuActions.h"
-#include "BootHddKey.h"
 #include "EepromEditMenuActions.h"
 #include "HDDMenuActions.h"
 #include "MenuActions.h"
@@ -16,11 +15,9 @@
 #include "ResetMenuActions.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
 #include "menu/misc/ConfirmDialog.h"
 #include "menu/misc/DumpFile.h"
-#include "menu/misc/ProgressBar.h"
 #include "string.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 TEXTMENUITEM *saveEEPROMPtr;

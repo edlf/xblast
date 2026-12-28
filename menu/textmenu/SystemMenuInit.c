@@ -7,11 +7,9 @@
  *                                                                         *
  ***************************************************************************/
 
-#include "BootIde.h"
 #include "MenuInits.h"
 #include "SystemMenuActions.h"
 #include "boot.h"
-#include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"

@@ -8,14 +8,10 @@
  ***************************************************************************/
 
 #include "BootLCD.h"
-#include "VideoInitialization.h"
-#include "boot.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/LPCMod/LCDRingBuffer.h"
-#include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 #include "lpcmod_v1.h"
-#include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 

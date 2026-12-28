@@ -16,7 +16,6 @@
 #ifndef _BootEEPROM_H_
 #define _BootEEPROM_H_
 
-#include "VideoInitialization.h"
 #include <stdbool.h>
 
 // EEPROM Data struct value enum

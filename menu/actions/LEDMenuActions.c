@@ -8,10 +8,8 @@
  ***************************************************************************/
 
 #include "LEDMenuActions.h"
-#include "BootEEPROM.h"
 #include "boot.h"
 #include "lib/LPCMod/Xenium.h"
-#include "video.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stddef.h>

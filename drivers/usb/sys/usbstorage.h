@@ -15,11 +15,14 @@ typedef struct {
     char         name[26]; /* Vendor and model, can be empty */
 } USB_STORAGE_INFO;
 
-void UsbStorageInit(void);
-void UsbStorageRemove(void);
+void        UsbStorageInit(void);
 
 /* True as soon as something is plugged in, it may still turn out to be unusable. */
-bool UsbStorageIsAttached(unsigned int drive);
+bool        UsbStorageIsAttached(unsigned int drive);
+
+/* What the drive calls itself, to be shown to the user. Known as soon as it's
+ * plugged in. Empty if there's nothing, and only valid until it's unplugged. */
+const char *UsbStorageGetName(unsigned int drive);
 
 /*
  * The functions below wait for the drive and must be called from the main loop.
@@ -35,13 +38,13 @@ bool UsbStorageIsAttached(unsigned int drive);
  */
 
 /* Needed before reading or writing, and again after the drive was unplugged. */
-int  UsbStorageOpen(unsigned int drive, USB_STORAGE_INFO *info);
-int  UsbStorageRead(unsigned int drive, uint64_t sector, unsigned int count, void *buffer);
-int  UsbStorageWrite(unsigned int drive, uint64_t sector, unsigned int count, const void *buffer);
+int         UsbStorageOpen(unsigned int drive, USB_STORAGE_INFO *info);
+int         UsbStorageRead(unsigned int drive, uint64_t sector, unsigned int count, void *buffer);
+int         UsbStorageWrite(unsigned int drive, uint64_t sector, unsigned int count, const void *buffer);
 /* Any part of the drive, in bytes. For what doesn't care about the size of the sectors. */
-int  UsbStorageReadBytes(unsigned int drive, uint64_t offset, unsigned int length, void *buffer);
-int  UsbStorageWriteBytes(unsigned int drive, uint64_t offset, unsigned int length, const void *buffer);
+int         UsbStorageReadBytes(unsigned int drive, uint64_t offset, unsigned int length, void *buffer);
+int         UsbStorageWriteBytes(unsigned int drive, uint64_t offset, unsigned int length, const void *buffer);
 /* Call it after the last write. Drives are allowed to keep data in a cache. */
-int  UsbStorageFlush(unsigned int drive);
+int         UsbStorageFlush(unsigned int drive);
 
 #endif

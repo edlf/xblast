@@ -16,10 +16,7 @@
 #include "MenuActions.h"
 #include "MenuInits.h"
 #include "config.h"
-#include "lib/LPCMod/BootLPCMod.h"
-#include "string.h"
 #include "video.h"
-#include "xblast/HardwareIdentifier.h"
 #include "xblast/PowerManagement.h"
 #include <stddef.h>
 

@@ -1,4 +1,4 @@
-#include "drivers/usb/usb_wrapper.h"
+#include "linux/usb.h"
 #include "tests.h"
 
 static unsigned int now; // In milliseconds
@@ -11,7 +11,7 @@ static unsigned int getTimeSince(unsigned int start) {
     return now - start;
 }
 
-static int submit(struct urb *urb, int flags) {
+static int submit(struct urb *urb) {
     return 0;
 }
 
@@ -34,7 +34,7 @@ static void                sendReport(unsigned char modifiers, unsigned char key
     keyboard.buffer[2] = key;
     urb.context        = &keyboard;
     urb.actual_length  = KBD_REPORT_LENGTH;
-    usb_kbd_irq(&urb, NULL);
+    usb_kbd_irq(&urb);
 }
 
 static char type(unsigned char modifiers, unsigned char key) {

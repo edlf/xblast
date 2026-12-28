@@ -20,7 +20,6 @@
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/scriptEngine/xblastScriptEngine.h"
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 

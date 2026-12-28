@@ -138,7 +138,7 @@ bool emergencyEscape(void) {
     if (risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT) &&
         risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) &&
         risefall_xpad_STATE(XPAD_STATE_START) &&
-        XPAD_current[0].keys[5]) {
+        XPAD_current.keys[5]) {
         return true;
     }
 

@@ -11,6 +11,7 @@
 
 #include "stdio.h"
 #include "stdlib.h"
+#include "string.h"
 #include <stddef.h>
 
 static int skip_atoi(const char **s) {
@@ -314,5 +315,25 @@ int sprintf(char *buf, const char *fmt, ...) {
     va_start(args, fmt);
     i = vsprintf(buf, fmt, args);
     va_end(args);
+    return i;
+}
+
+// There is no vsnprintf: the whole string is made in a buffer of 512 characters first.
+// The longest one made so far has two USB string descriptors (126 characters each at
+// most) and a couple of numbers.
+int snprintf(char *buf, size_t size, const char *fmt, ...) {
+    va_list args;
+    int     i;
+    size_t  length;
+    char    temp[512];
+
+    va_start(args, fmt);
+    i = vsprintf(temp, fmt, args);
+    va_end(args);
+    if (size) {
+        length = (size_t)i < size ? (size_t)i : size - 1;
+        memcpy(buf, temp, length);
+        buf[length] = 0;
+    }
     return i;
 }

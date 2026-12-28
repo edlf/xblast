@@ -10,11 +10,10 @@
 #include "DumpFile.h"
 #include "BootFAT.h"
 #include "BootFATX.h"
-#include "BootIde.h"
 #include "MenuActions.h"
 #include "USBDrives.h"
 #include "boot.h"
-#include "cromwell.h"
+#include "lib/cromwell/cromString.h"
 #include "stdlib.h"
 #include "string.h"
 

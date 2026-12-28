@@ -9,7 +9,6 @@
 
 #include "MenuInits.h"
 #include "NetworkMenuActions.h"
-#include "boot.h"
 #include "string.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 

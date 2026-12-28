@@ -1,7 +1,6 @@
 #ifndef video_h
 #define video_h
 
-#include "stdlib.h"
 #include <stdbool.h>
 
 typedef unsigned long RGBA; // LSB=R -> MSB = A
@@ -40,8 +39,6 @@ bool BootVideoJpegUnpackAsRgb(
     unsigned char *pbaJpegFileImage,
     JPEG          *pJpeg,
     int            size);
-
-void        BootVideoChunkedPrint(const char *szBuffer);
 
 // Helpers
 const char *VideoEncoderName(void);

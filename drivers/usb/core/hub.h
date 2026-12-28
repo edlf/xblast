@@ -1,7 +1,7 @@
 #ifndef __LINUX_HUB_H
 #define __LINUX_HUB_H
 
-#include "../usb_wrapper.h"
+#include "linux/usb.h"
 
 /*
  * Hub protocol and driver data structures.
@@ -17,11 +17,6 @@
 #define USB_RT_PORT (USB_TYPE_CLASS | USB_RECIP_OTHER)
 
 /*
- * Hub class requests
- * See USB 2.0 spec Table 11-16
- */
-
-/*
  * Hub Class feature numbers
  * See USB 2.0 spec Table 11-17
  */
@@ -32,47 +27,34 @@
  * Port feature numbers
  * See USB 2.0 spec Table 11-17
  */
-#define USB_PORT_FEAT_CONNECTION     0
 #define USB_PORT_FEAT_ENABLE         1
 #define USB_PORT_FEAT_SUSPEND        2
-#define USB_PORT_FEAT_OVER_CURRENT   3
 #define USB_PORT_FEAT_RESET          4
 #define USB_PORT_FEAT_POWER          8
 #define USB_PORT_FEAT_LOWSPEED       9
-#define USB_PORT_FEAT_HIGHSPEED      10
 #define USB_PORT_FEAT_C_CONNECTION   16
 #define USB_PORT_FEAT_C_ENABLE       17
 #define USB_PORT_FEAT_C_SUSPEND      18
 #define USB_PORT_FEAT_C_OVER_CURRENT 19
 #define USB_PORT_FEAT_C_RESET        20
-#define USB_PORT_FEAT_TEST           21
-#define USB_PORT_FEAT_INDICATOR      22
 
 /*
  * Hub Status and Hub Change results
  * See USB 2.0 spec Table 11-19 and Table 11-20
  */
 struct usb_port_status {
-    __u16 wPortStatus;
-    __u16 wPortChange;
+    uint16_t wPortStatus;
+    uint16_t wPortChange;
 } __attribute__((packed));
 
 /*
  * wPortStatus bit field
  * See USB 2.0 spec Table 11-21
  */
-#define USB_PORT_STAT_CONNECTION  0x0001
-#define USB_PORT_STAT_ENABLE      0x0002
-#define USB_PORT_STAT_SUSPEND     0x0004
-#define USB_PORT_STAT_OVERCURRENT 0x0008
-#define USB_PORT_STAT_RESET       0x0010
-/* bits 5 to 7 are reserved */
-#define USB_PORT_STAT_POWER      0x0100
+#define USB_PORT_STAT_CONNECTION 0x0001
+#define USB_PORT_STAT_ENABLE     0x0002
+#define USB_PORT_STAT_RESET      0x0010
 #define USB_PORT_STAT_LOW_SPEED  0x0200
-#define USB_PORT_STAT_HIGH_SPEED 0x0400
-#define USB_PORT_STAT_TEST       0x0800
-#define USB_PORT_STAT_INDICATOR  0x1000
-/* bits 13 to 15 are reserved */
 
 /*
  * wPortChange bit field
@@ -95,8 +77,8 @@ struct usb_port_status {
 #define HUB_CHAR_PORTIND  0x0080 /* D7       */
 
 struct usb_hub_status {
-    __u16 wHubStatus;
-    __u16 wHubChange;
+    uint16_t wHubStatus;
+    uint16_t wHubChange;
 } __attribute__((packed));
 
 /*
@@ -116,19 +98,18 @@ struct usb_hub_status {
  * See USB 2.0 spec Table 11-13
  */
 
-#define USB_DT_HUB             (USB_TYPE_CLASS | 0x09)
-#define USB_DT_HUB_NONVAR_SIZE 7
+#define USB_DT_HUB (USB_TYPE_CLASS | 0x09)
 
 struct usb_hub_descriptor {
-    __u8  bDescLength;
-    __u8  bDescriptorType;
-    __u8  bNbrPorts;
-    __u16 wHubCharacteristics;
-    __u8  bPwrOn2PwrGood;
-    __u8  bHubContrCurrent;
+    uint8_t  bDescLength;
+    uint8_t  bDescriptorType;
+    uint8_t  bNbrPorts;
+    uint16_t wHubCharacteristics;
+    uint8_t  bPwrOn2PwrGood;
+    uint8_t  bHubContrCurrent;
     /* add 1 bit for hub status change; round to bytes */
-    __u8  DeviceRemovable[(USB_MAXCHILDREN + 1 + 7) / 8];
-    __u8  PortPwrCtrlMask[(USB_MAXCHILDREN + 1 + 7) / 8];
+    uint8_t  DeviceRemovable[(USB_MAXCHILDREN + 1 + 7) / 8];
+    uint8_t  PortPwrCtrlMask[(USB_MAXCHILDREN + 1 + 7) / 8];
 } __attribute__((packed));
 
 struct usb_device;
@@ -139,7 +120,7 @@ struct usb_hub {
 
     /* buffer for urb ... 1 bit each for hub and children, rounded up */
     char (*buffer)[(USB_MAXCHILDREN + 1 + 7) / 8];
-    dma_addr_t buffer_dma; /* DMA address for buffer */
+    uint32_t buffer_dma; /* DMA address for buffer */
     union {
         struct usb_hub_status  hub;
         struct usb_port_status port;
@@ -148,7 +129,6 @@ struct usb_hub {
     int                        error;   /* last reported error */
     int                        nerrors; /* track consecutive errors */
 
-    struct list_head           hub_list;   /* all hubs */
     struct list_head           event_list; /* hubs w/data or errs ready */
 
     struct usb_hub_descriptor *descriptor; /* class descriptor */

@@ -10,7 +10,6 @@
 #include "boot.h"
 #include "i2c.h"
 #include "lib/time/timeManagement.h"
-#include "memory_layout.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/PowerManagement.h"

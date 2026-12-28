@@ -1,9 +1,6 @@
 #include "etherboot.h"
 #include "nic.h"
-#include "string.h"
-#include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
-#include "../../../../include/memory_layout.h"
 
 #include <stdarg.h>
 

@@ -16,7 +16,7 @@
 #include "string.h"
 #ifdef DEV_FEATURES
 #include "BootLPCMod.h"
-#include "cromwell.h"
+#include "lib/cromwell/cromString.h"
 #include "xblast/HardwareIdentifier.h"
 #endif
 

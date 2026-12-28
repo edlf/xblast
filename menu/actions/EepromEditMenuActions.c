@@ -12,7 +12,6 @@
 #include "boot.h"
 #include "lib/LPCMod/xblastDebug.h"
 #include "lib/cromwell/cromString.h"
-#include "lpcmod_v1.h"
 #include "menu/misc/ConfirmDialog.h"
 #include "menu/misc/FileBrowser.h"
 #include "menu/misc/OnScreenKeyboard.h"

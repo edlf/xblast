@@ -1,5 +1,5 @@
-#ifndef _VIDEOMENUACTIONS_H_
-#define _VIDEOMENUACTIONS_H_
+#ifndef _RESETMENUACTIONS_H_
+#define _RESETMENUACTIONS_H_
 /***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *

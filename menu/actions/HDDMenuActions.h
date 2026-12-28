@@ -1,3 +1,5 @@
+#ifndef _HDDMENUACTIONS_H_
+#define _HDDMENUACTIONS_H_
 /***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *
@@ -37,3 +39,5 @@ void FormatDriveFG(void *driveId);
 void AssertSMARTEnableDisable(void *customString);
 void CheckSMARTRETURNSTATUS(void *customString);
 void ReadSMARTValues(void *customString);
+
+#endif

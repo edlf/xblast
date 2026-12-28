@@ -143,14 +143,12 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
     // If the client hasn't set the frame buffer start address, assume
     // it should be at 4M from the end of RAM.
 
-    pvmode->m_dwFrameBufferStart                        = FB_START;
+    pvmode->m_dwFrameBufferStart  = FB_START;
 
-    (*(unsigned int *)0xFD600800)                       = (FB_START & 0x0fffffff);
+    (*(unsigned int *)0xFD600800) = (FB_START & 0x0fffffff);
 
-    pvmode->m_bAvPack                                   = I2CTransmitByteGetReturn(0x10, 0x04);
-    pvmode->m_pbBaseAddressVideo                        = (unsigned char *)0xfd000000;
-    pvmode->m_fForceEncoderLumaAndChromaToZeroInitially = 1;
-    pvmode->m_bBPP                                      = 32;
+    pvmode->m_bAvPack             = I2CTransmitByteGetReturn(0x10, 0x04);
+    pvmode->m_pbBaseAddressVideo  = (unsigned char *)0xfd000000;
 
     // The values for hoc and voc are stolen from nvtv small mode
     switch (tv_encoding) {
@@ -355,8 +353,6 @@ void BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode) {
         }
         encoder_mode.xres        = pvmode->width;
         encoder_mode.yres        = pvmode->height;
-        encoder_mode.tv_encoding = tv_encoding;
-        encoder_mode.bpp         = 32;
         encoder_mode.hoc         = pvmode->hoc;
         encoder_mode.voc         = pvmode->voc;
         encoder_mode.av_type     = av_type;
@@ -543,15 +539,10 @@ static void writeCrtNv(RIVA_HW_INST *riva, int head, int reg, unsigned char val)
 
 static void mapNvMem(RIVA_HW_INST *riva, unsigned char *IOAddress) {
     riva->PMC     = IOAddress + 0x000000;
-    riva->PFB     = IOAddress + 0x100000;
-    riva->PEXTDEV = IOAddress + 0x101000;
     riva->PCRTC   = IOAddress + 0x600000;
     riva->PCIO    = riva->PCRTC + 0x1000;
     riva->PVIO    = IOAddress + 0x0C0000;
     riva->PRAMDAC = IOAddress + 0x680000;
-    riva->PDIO    = riva->PRAMDAC + 0x1000;
-    riva->PVIDEO  = IOAddress + 0x008000;
-    riva->PTIMER  = IOAddress + 0x009000;
 }
 
 static void NVDisablePalette(RIVA_HW_INST *riva, int head) {

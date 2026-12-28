@@ -16,22 +16,22 @@
  */
 struct ed {
     /* first fields are hardware-specified, le32 */
-    __u32 hwINFO; /* endpoint config bitmap */
+    uint32_t hwINFO; /* endpoint config bitmap */
     /* info bits defined by hcd */
-#define ED_DEQUEUE __constant_cpu_to_le32(1 << 27)
+#define ED_DEQUEUE (1 << 27)
     /* info bits defined by the hardware */
-#define ED_SKIP     __constant_cpu_to_le32(1 << 14)
-#define ED_LOWSPEED __constant_cpu_to_le32(1 << 13)
-#define ED_OUT      __constant_cpu_to_le32(0x01 << 11)
-#define ED_IN       __constant_cpu_to_le32(0x02 << 11)
-    __u32 hwTailP;                        /* tail of TD list */
-    __u32 hwHeadP;                        /* head of TD list (hc r/w) */
-#define ED_C __constant_cpu_to_le32(0x02) /* toggle carry */
-#define ED_H __constant_cpu_to_le32(0x01) /* halted */
-    __u32            hwNextED;            /* next ED in list */
+#define ED_SKIP     (1 << 14)
+#define ED_LOWSPEED (1 << 13)
+#define ED_OUT      (0x01 << 11)
+#define ED_IN       (0x02 << 11)
+    uint32_t hwTailP;          /* tail of TD list */
+    uint32_t hwHeadP;          /* head of TD list (hc r/w) */
+#define ED_C 0x02              /* toggle carry */
+#define ED_H 0x01              /* halted */
+    uint32_t         hwNextED; /* next ED in list */
 
     /* rest are purely for the driver's use */
-    dma_addr_t       dma;   /* addr of ED */
+    uint32_t         dma;   /* addr of ED */
     struct td       *dummy; /* next TD to activate */
 
     /* host's view of schedule */
@@ -59,8 +59,6 @@ struct ed {
     unsigned short tick;
 } __attribute__((aligned(16)));
 
-#define ED_MASK ((unsigned int)~0x0f) /* strip hw status in low addr bits */
-
 
 /*
  * OHCI Transfer Descriptor (TD) ... one per transfer segment
@@ -68,17 +66,15 @@ struct ed {
  */
 struct td {
     /* first fields are hardware-specified, le32 */
-    __u32 hwINFO; /* transfer info bitmask */
+    uint32_t hwINFO; /* transfer info bitmask */
 
 #define TD_CC           0xf0000000 /* condition code */
 #define TD_CC_GET(td_p) ((td_p >> 28) & 0x0f)
-// #define TD_CC_SET(td_p, cc) (td_p) = ((td_p) & 0x0fffffff) | (((cc) & 0x0f) << 28)
-#define TD_DI        0x00E00000 /* frames before interrupt */
-#define TD_DI_SET(X) (((X) & 0x07) << 21)
+#define TD_DI           0x00E00000 /* frames before interrupt */
+#define TD_DI_SET(X)    (((X) & 0x07) << 21)
     /* this bit is available for definition/use by HCDs */
 #define TD_DONE 0x00020000 /* retired to donelist */
 
-#define TD_EC       0x0C000000 /* error count */
 #define TD_T        0x03000000 /* data toggle state */
 #define TD_T_DATA0  0x02000000 /* DATA0 */
 #define TD_T_DATA1  0x03000000 /* DATA1 */
@@ -90,19 +86,19 @@ struct td {
                                /* 0x00180000 rsvd */
 #define TD_R 0x00040000        /* round: short packets OK? */
 
-    __u32            hwCBP;    /* Current Buffer Pointer (or 0) */
-    __u32            hwNextTD; /* Next TD Pointer */
-    __u32            hwBE;     /* Memory Buffer End Pointer */
+    uint32_t         hwCBP;    /* Current Buffer Pointer (or 0) */
+    uint32_t         hwNextTD; /* Next TD Pointer */
+    uint32_t         hwBE;     /* Memory Buffer End Pointer */
 
     /* rest are purely for the driver's use */
-    __u8             index;
+    uint8_t          index;
     struct ed       *ed;
     struct td       *td_hash; /* dma-->td hashtable */
     struct td       *next_dl_td;
     struct urb      *urb;
 
-    dma_addr_t       td_dma;   /* addr of this TD */
-    dma_addr_t       data_dma; /* addr of data it points to */
+    uint32_t         td_dma;   /* addr of this TD */
+    uint32_t         data_dma; /* addr of data it points to */
 
     struct list_head td_list;   /* "shadow list", TDs on same ED */
 } __attribute__((aligned(32))); /* c/b/i need 16; only iso needs 32 */
@@ -112,21 +108,9 @@ struct td {
 /*
  * Hardware transfer status codes -- CC from td->hwINFO or td->hwPSW
  */
-#define TD_CC_NOERROR     0x00
-#define TD_CC_CRC         0x01
-#define TD_CC_BITSTUFFING 0x02
-#define TD_CC_DATATOGGLEM 0x03
-#define TD_CC_STALL       0x04
-#define TD_DEVNOTRESP     0x05
-#define TD_PIDCHECKFAIL   0x06
-#define TD_UNEXPECTEDPID  0x07
-#define TD_DATAOVERRUN    0x08
-#define TD_DATAUNDERRUN   0x09
-/* 0x0A, 0x0B reserved for hardware */
-#define TD_BUFFEROVERRUN  0x0C
-#define TD_BUFFERUNDERRUN 0x0D
-/* 0x0E, 0x0F reserved for HCD */
-#define TD_NOTACCESSED 0x0F
+#define TD_CC_NOERROR   0x00
+#define TD_CC_STALL     0x04
+#define TD_DATAUNDERRUN 0x09
 
 
 /* map OHCI TD status codes (CC) to errno values */
@@ -156,10 +140,10 @@ static const int cc_to_error[16] = {
  */
 struct ohci_hcca {
 #define NUM_INTS 32
-    __u32         int_table[NUM_INTS]; /* periodic schedule */
-    __u16         frame_no;            /* current frame number */
-    __u16         pad1;                /* set to 0 on each frame_no change */
-    __u32         done_head;           /* info returned for an interrupt */
+    uint32_t      int_table[NUM_INTS]; /* periodic schedule */
+    uint16_t      frame_no;            /* current frame number */
+    uint16_t      pad1;                /* set to 0 on each frame_no change */
+    uint32_t      done_head;           /* info returned for an interrupt */
     unsigned char reserved_for_hc[116];
     unsigned char what[4]; /* spec only identifies 252 bytes :) */
 } __attribute__((aligned(256)));
@@ -167,41 +151,41 @@ struct ohci_hcca {
 
 /*
  * This is the structure of the OHCI controller's memory mapped I/O region.
- * You must use readl() and writel() (in <asm/io.h>) to access these fields!!
+ * You must use readl() and writel() (in hcd.h) to access these fields!!
  * Layout is in section 7 (and appendix B) of the spec.
  */
 struct ohci_regs {
     /* control and status registers (section 7.1) */
-    __u32 revision;
-    __u32 control;
-    __u32 cmdstatus;
-    __u32 intrstatus;
-    __u32 intrenable;
-    __u32 intrdisable;
+    uint32_t revision;
+    uint32_t control;
+    uint32_t cmdstatus;
+    uint32_t intrstatus;
+    uint32_t intrenable;
+    uint32_t intrdisable;
 
     /* memory pointers (section 7.2) */
-    __u32 hcca;
-    __u32 ed_periodcurrent;
-    __u32 ed_controlhead;
-    __u32 ed_controlcurrent;
-    __u32 ed_bulkhead;
-    __u32 ed_bulkcurrent;
-    __u32 donehead;
+    uint32_t hcca;
+    uint32_t ed_periodcurrent;
+    uint32_t ed_controlhead;
+    uint32_t ed_controlcurrent;
+    uint32_t ed_bulkhead;
+    uint32_t ed_bulkcurrent;
+    uint32_t donehead;
 
     /* frame counters (section 7.3) */
-    __u32 fminterval;
-    __u32 fmremaining;
-    __u32 fmnumber;
-    __u32 periodicstart;
-    __u32 lsthresh;
+    uint32_t fminterval;
+    uint32_t fmremaining;
+    uint32_t fmnumber;
+    uint32_t periodicstart;
+    uint32_t lsthresh;
 
     /* Root hub ports (section 7.4) */
     struct ohci_roothub_regs {
-        __u32 a;
-        __u32 b;
-        __u32 status;
+        uint32_t a;
+        uint32_t b;
+        uint32_t status;
 #define MAX_ROOT_PORTS 15 /* maximum OHCI root hub ports (RH_A_NDP) */
-        __u32 portstatus[MAX_ROOT_PORTS];
+        uint32_t portstatus[MAX_ROOT_PORTS];
     } roothub;
 
     /* and optional "legacy support" registers (appendix B) at 0x0100 */
@@ -297,8 +281,8 @@ struct ohci_regs {
 /* hcd-private per-urb state */
 typedef struct urb_priv {
     struct ed *ed;
-    __u16      length; // # tds in this request
-    __u16      td_cnt; // tds already serviced
+    uint16_t   length; // # tds in this request
+    uint16_t   td_cnt; // tds already serviced
     int        state;
     struct td *td[0]; // all TDs in this request
 
@@ -331,7 +315,7 @@ struct ohci_hcd {
      * only at the start of the next frame.
      */
     struct ohci_hcca *hcca;
-    dma_addr_t        hcca_dma;
+    uint32_t          hcca_dma;
 
     struct ed        *ed_rm_list; /* to be removed */
 
@@ -359,14 +343,12 @@ struct ohci_hcd {
     struct usb_hcd    hcd;
 };
 
-#define hcd_to_ohci(hcd_ptr) container_of(hcd_ptr, struct ohci_hcd, hcd)
+static inline struct ohci_hcd *hcd_to_ohci(struct usb_hcd *hcd) {
+    return (struct ohci_hcd *)((char *)hcd - offsetof(struct ohci_hcd, hcd));
+}
 
 
 #define ohci_dbg(ohci, fmt, args...) \
-    dev_dbg((ohci)->hcd.controller, fmt, ##args)
+    usbprintk(fmt, ##args)
 #define ohci_err(ohci, fmt, args...) \
-    dev_err((ohci)->hcd.controller, fmt, ##args)
-
-#define ohci_vdbg(ohci, fmt, args...) \
-    do {                              \
-    } while (0)
+    usbprintk(fmt, ##args)

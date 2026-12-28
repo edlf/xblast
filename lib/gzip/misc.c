@@ -10,7 +10,7 @@
  */
 
 
-#include "linux_wrapper.h"
+#include "string.h"
 
 #define STANDALONE
 

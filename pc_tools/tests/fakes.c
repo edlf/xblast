@@ -3,7 +3,6 @@
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "ToolsMenuActions.h"
-#include "VideoInitialization.h"
 #include "boot.h"
 #include "encoder.h"
 #include "host.h"
@@ -180,7 +179,7 @@ bool OnScreenKeyboard(char *string, unsigned char maxLength, unsigned char line,
     return true;
 }
 
-struct xpad_data XPAD_current[4];
+struct xpad_data XPAD_current;
 
 int              risefall_xpad_STATE(unsigned char state) {
     return 0;

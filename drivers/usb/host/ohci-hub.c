@@ -10,8 +10,6 @@
 
 /*
  * OHCI Root Hub ... the nonsharable stuff
- *
- * Registers don't need cpu_to_le32, that happens transparently
  */
 
 #define read_roothub(hc, register) ({ \
@@ -114,7 +112,7 @@ ohci_hub_descriptor(
         temp |= 0x0010;
     else if (rh & RH_A_OCPM) /* per-port overcurrent reporting? */
         temp |= 0x0008;
-    desc->wHubCharacteristics = cpu_to_le16(temp);
+    desc->wHubCharacteristics = temp;
 
     /* two bitmaps:  ports removable, and usb 1.0 legacy PortPwrCtrlMask */
     rh                        = roothub_b(ohci);
@@ -184,21 +182,20 @@ static int ohci_hub_control(
             goto error;
         }
         writel(temp, &ohci->regs->roothub.portstatus[wIndex]);
-        // readl (&ohci->regs->roothub.portstatus [wIndex]);
         break;
     case GetHubDescriptor:
         ohci_hub_descriptor(ohci, (struct usb_hub_descriptor *)buf);
         break;
     case GetHubStatus:
         temp                 = roothub_status(ohci) & ~(RH_HS_CRWE | RH_HS_DRWE);
-        *(unsigned int *)buf = cpu_to_le32(temp);
+        *(unsigned int *)buf = temp;
         break;
     case GetPortStatus:
         if (!wIndex || wIndex > ports)
             goto error;
         wIndex--;
         temp                 = roothub_portstatus(ohci, wIndex);
-        *(unsigned int *)buf = cpu_to_le32(temp);
+        *(unsigned int *)buf = temp;
 
         if (*(unsigned short *)(buf + 2)) /* only if wPortChange is interesting */
             dbg_port(ohci, "GetStatus", wIndex + 1, temp);

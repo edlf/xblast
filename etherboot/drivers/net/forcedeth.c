@@ -48,11 +48,7 @@
 /* to get the PCI support functions, if this is a PCI NIC */
 #include "pci.h"
 
-#define drv_version "v1.1"
-#define drv_date "02-03-2004"
-
 typedef unsigned char u8;
-typedef signed char s8;
 typedef unsigned short u16;
 typedef signed short s16;
 typedef unsigned int u32;
@@ -60,7 +56,6 @@ typedef signed int s32;
 
 /* Condensed operations for readability. */
 #define virt_to_le32desc(addr)  cpu_to_le32(virt_to_bus(addr))
-#define le32desc_to_virt(addr)  bus_to_virt(le32_to_cpu(addr))
 
 static unsigned long BASE;
 /* NIC specific static variables go here */
@@ -338,32 +333,22 @@ static unsigned char rxb[RX_RING * RX_NIC_BUFSIZE];
 static struct forcedeth_private {
 	/* General data:
 	 * Locking: spin_lock(&np->lock); */
-	int in_shutdown;
 	u32 linkspeed;
 	int duplex;
 	int phyaddr;
 	unsigned int phy_oui;
 
 	/* General data: RO fields */
-	u8 *ring_addr;
 	u32 orig_mac[2];
-	u32 irqmask;
 	/* rx specific fields.
 	 * Locking: Within irq hander or disable_irq+spin_lock(&np->lock);
 	 */
-	struct ring_desc *rx_ring;
 	unsigned int cur_rx, refill_rx;
-	struct sk_buff *rx_skbuff[RX_RING];
-	u32 rx_dma[RX_RING];
-	unsigned int rx_buf_sz;
 
 	/*
 	 * tx specific fields.
 	 */
-	struct ring_desc *tx_ring;
-	unsigned int next_tx, nic_tx;
-	struct sk_buff *tx_skbuff[TX_RING];
-	u32 tx_dma[TX_RING];
+	unsigned int next_tx;
 	u16 tx_flags;
 } npx;
 
@@ -586,9 +571,6 @@ static int phy_init(struct nic *nic)
 	/* get phy interface type */
 	phyinterface = readl(base + NvRegPhyInterface);
 
-	/* see if gigabit phy */
-	// mii_rw(nic, np->phyaddr, MII_BMSR, MII_READ);
-
 	/* reset the phy */
 	if (phy_reset(nic)) {
 		dprintf(("phy reset failed\n"));
@@ -718,7 +700,6 @@ static int alloc_rx(struct nic *nic __unused)
 {
 	unsigned int refill_rx = np->refill_rx;
 	int i;
-	//while (np->cur_rx != refill_rx) {
 	for (i = 0; i < RX_RING; i++) {
 		refill_rx_desc(i);
 		      dprintf(("alloc_rx: Packet  %d marked as Available\n",
@@ -826,7 +807,7 @@ static int init_ring(struct nic *nic)
 {
 	int i;
 
-	np->next_tx = np->nic_tx = 0;
+	np->next_tx = 0;
 	for (i = 0; i < TX_RING; i++) {
 		tx_ring[i].Flags = 0;
 	}
@@ -903,8 +884,6 @@ static int forcedeth_reset(struct nic *nic)
 	txrx_reset(nic);
 	writel(0, base + NvRegUnknownSetupReg6);
 
-	np->in_shutdown = 0;
-
 	/* 3) set mac address */
 	{
 		u32 mac[2];
@@ -943,13 +922,7 @@ static int forcedeth_reset(struct nic *nic)
 		  NV_SETUP5_DELAYMAX,
 		  "\n");
 	writel(0, base + NvRegUnknownSetupReg4);
-//       writel(NVREG_IRQSTAT_MASK, base + NvRegIrqStatus);
 	writel(NVREG_MIISTAT_MASK2, base + NvRegMIIStatus);
-#if 0
-	printf("%d-Mbs Link, %s-Duplex\n",
-	       np->linkspeed & NVREG_LINKSPEED_10 ? 10 : 100,
-	       np->duplex ? "Full" : "Half");
-#endif
 
 	/* 6) continue setup */
 	writel(NVREG_MISC1_FORCE | (np->duplex ? 0 : NVREG_MISC1_HD),
@@ -993,9 +966,6 @@ static int forcedeth_reset(struct nic *nic)
 	writel(NVREG_MIISTAT_MASK2, base + NvRegMIIStatus);
 	writel(NVREG_IRQSTAT_MASK, base + NvRegIrqStatus);
 	pci_push(base);
-/*
-	writel(np->irqmask, base + NvRegIrqMask);
-*/
 	writel(NVREG_MCASTADDRA_FORCE, base + NvRegMulticastAddrA);
 	writel(0, base + NvRegMulticastAddrB);
 	writel(0, base + NvRegMulticastMaskA);
@@ -1025,12 +995,9 @@ static int forcedeth_reset(struct nic *nic)
 		udelay(100000);
 	}
 
-	//start_rx(nic);
 	start_tx(nic);
 
-	if (ret) {
-		//Start Connection netif_carrier_on(dev);
-	} else {
+	if (!ret) {
 		printf("no link yet, is the cable connected?\n");
 	}
 
@@ -1076,7 +1043,6 @@ static int forcedeth_poll(struct nic *nic)
 		if (len > ETH_FRAME_LEN)
 			len = ETH_FRAME_LEN;
 		nic->packetlen = len;
-		//hex_dump(rxb + (i * RX_NIC_BUFSIZE), len);
 		memcpy(nic->packet, rxb +
 		       (i * RX_NIC_BUFSIZE), nic->packetlen);
 
@@ -1099,7 +1065,6 @@ static void forcedeth_transmit(struct nic *nic, const char *d,	/* Destination */
 	/* send the packet to destination */
 	u8 *ptxb;
 	u16 nstype;
-	//u16 status;
 	u8 *base = (u8 *) BASE;
 	int nr, i;
 
@@ -1114,7 +1079,6 @@ static void forcedeth_transmit(struct nic *nic, const char *d,	/* Destination */
 
 	/* point to the current txb incase multiple tx_rings are used */
 	ptxb = txb + (nr * RX_NIC_BUFSIZE);
-	//np->tx_skbuff[nr] = ptxb;
 
 	/* copy the packet to ring buffer */
 	memcpy(ptxb, d, ETH_ALEN);	/* dst */
@@ -1171,8 +1135,6 @@ static void forcedeth_disable(struct dev *dev __unused)
 	u8 *base = (u8 *) BASE;
 	int i;
 
-	np->in_shutdown = 1;
-
 	/* The last packets may still be waiting. Without a link they never leave. */
 	for (i = 0; i < 1000 && tx_pending(); i++)
 		udelay(10);
@@ -1213,9 +1175,6 @@ char forcedeth_hw_addr[6];
 /**************************************************************************
 PROBE - Look for an adapter, this routine's visible to the outside
 ***************************************************************************/
-#define IORESOURCE_MEM 0x00000200
-#define board_found 1
-#define valid_link 0
 static int forcedeth_probe(struct dev *dev, struct pci_device *pci)
 {
 	struct nic *nic = (struct nic *) dev;
@@ -1242,8 +1201,6 @@ static int forcedeth_probe(struct dev *dev, struct pci_device *pci)
 	BASE = (unsigned long) ioremap(addr, sz);
 	if (!BASE)
 		return 0;
-	//rx_ring[0] = rx_ring;
-	//tx_ring[0] = tx_ring; 
 
 	/* read the mac address */
 	base = (u8 *) BASE;
@@ -1273,23 +1230,6 @@ static int forcedeth_probe(struct dev *dev, struct pci_device *pci)
 	np->tx_flags =
 	    cpu_to_le16(NV_TX_LASTPACKET | NV_TX_LASTPACKET1 |
 			NV_TX_VALID);
-	switch (pci->dev_id) {
-	case 0x01C3:		// nforce
-	case 0x054C:
-		np->irqmask = NVREG_IRQMASK_WANTED_2;
-		np->irqmask |= NVREG_IRQ_TIMER;
-		break;
-	case 0x0066:		// nforce2
-		np->tx_flags |= cpu_to_le16(NV_TX_LASTPACKET1);
-		np->irqmask = NVREG_IRQMASK_WANTED_2;
-		np->irqmask |= NVREG_IRQ_TIMER;
-		break;
-	case 0x00D6:		// nforce3
-		np->tx_flags |= cpu_to_le16(NV_TX_LASTPACKET1);
-		np->irqmask = NVREG_IRQMASK_WANTED_2;
-		np->irqmask |= NVREG_IRQ_TIMER;
-
-	}
 
 	/* find a suitable phy */
 	for (i = 1; i < 32; i++) {
@@ -1327,15 +1267,12 @@ static int forcedeth_probe(struct dev *dev, struct pci_device *pci)
 		 pci->name, pci->vendor, pci->dev_id, pci->name));
 
 	forcedeth_reset(nic);
-//      if (board_found && valid_link)
 	/* point to NIC specific routines */
 	dev->disable = forcedeth_disable;
 	nic->poll = forcedeth_poll;
 	nic->transmit = forcedeth_transmit;
 	nic->restart = forcedeth_reset;
 	return 1;
-//      }
-	/* else */
 }
 
 static struct pci_id forcedeth_nics[] = {

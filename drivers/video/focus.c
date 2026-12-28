@@ -12,7 +12,6 @@
  * VGA SoG/internal sync not yet implemented
  */
 #include "focus.h"
-#include "boot.h"
 #include "encoder.h"
 #include "string.h"
 
@@ -341,27 +340,11 @@ int focus_calc_mode(xbox_video_mode *mode, struct riva_regs *riva_out) {
     }
 
     /* Guesswork */
-    riva_out->ext.vsyncstart   = vga_vtotal * 0.95;
-    riva_out->ext.hsyncstart   = vga_htotal * 0.95;
+    riva_out->ext.vsyncstart = vga_vtotal * 0.95;
+    riva_out->ext.hsyncstart = vga_htotal * 0.95;
 
-    riva_out->ext.width        = mode->xres;
-    riva_out->ext.height       = mode->yres;
-    riva_out->ext.htotal       = vga_htotal - 1;
-    riva_out->ext.vend         = mode->yres - 1;
-    riva_out->ext.vtotal       = vga_vtotal - 1;
-    riva_out->ext.vcrtc        = mode->yres - 1;
-    riva_out->ext.vsyncend     = riva_out->ext.vsyncstart + 3;
-    riva_out->ext.vvalidstart  = 0;
-    riva_out->ext.vvalidend    = mode->yres - 1;
-    riva_out->ext.hend         = mode->xres + 7;
-    riva_out->ext.hcrtc        = mode->xres - 1;
-    riva_out->ext.hsyncend     = riva_out->ext.hsyncstart + 32;
-    riva_out->ext.hvalidstart  = 0;
-    riva_out->ext.hvalidend    = mode->xres - 1;
-    riva_out->ext.crtchdispend = mode->xres;
-    riva_out->ext.crtcvstart   = mode->yres + 32;
-    // increased from 32
-    riva_out->ext.crtcvtotal   = mode->yres + 64;
+    riva_out->ext.htotal     = vga_htotal - 1;
+    riva_out->ext.vtotal     = vga_vtotal - 1;
 
     return 1;
 }

@@ -1,7 +1,5 @@
 #include "BootFATX.h"
-#include "MenuInits.h"
 #include "SystemMenuActions.h"
-#include "boot.h"
 #include "fakes.h"
 #include "lpcmod_v1.h"
 #include "string.h"

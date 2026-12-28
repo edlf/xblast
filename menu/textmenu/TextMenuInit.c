@@ -10,7 +10,6 @@
 #include "InfoMenuActions.h"
 #include "MenuInits.h"
 #include "ResetMenuActions.h"
-#include "VideoInitialization.h"
 #include "config.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"

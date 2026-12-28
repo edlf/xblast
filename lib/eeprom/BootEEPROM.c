@@ -12,7 +12,6 @@
 #include "EEPROMStrings.h"
 #include "RecoveryImages.h"
 #include "boot.h"
-#include "cromwell.h"
 #include "i2c.h"
 #include "lib/LPCMod/xblastDebug.h"
 #include "rc4.h"

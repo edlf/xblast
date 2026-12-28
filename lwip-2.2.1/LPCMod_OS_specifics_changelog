@@ -2,7 +2,7 @@ Differences with the official lwIP 2.2.1 sources.
 
 Files that are not part of lwIP:
 - Makefile in each folder that is built
-- arch/cc.h, arch/perf.h, arch/sys_arch.h
+- arch/cc.h. arch/perf.h and arch/sys_arch.h are not needed with NO_SYS=1 and LWIP_PERF=0.
 - ethernetif.c, WebServerOps.h
 - src/include/lwip/lwipopts.h: every option that differs from the lwIP defaults is set there.
   opt.h and httpd_opts.h are not modified.

@@ -1,22 +1,19 @@
 /*
  * message.c - synchronous message handling
  */
-#include "../usb_wrapper.h"
+#include "linux/usb.h"
 #include "string.h"
 
 #include "hcd.h" /* for usbcore internals */
-#include "lib/LPCMod/BootLPCMod.h"
 
 struct usb_api_data {
     int done;
 };
 
-static void usb_api_blocking_completion(struct urb *urb, struct pt_regs *regs) {
+static void usb_api_blocking_completion(struct urb *urb) {
     struct usb_api_data *awd = (struct usb_api_data *)urb->context;
 
     awd->done                = 1;
-    wmb();
-    wake_up();
 }
 
 // Starts urb and waits for completion or timeout
@@ -27,19 +24,16 @@ static int usb_start_wait_urb(struct urb *urb, int timeout, int *actual_length) 
     awd.done     = 0;
 
     urb->context = &awd;
-    status       = usb_submit_urb(urb, GFP_ATOMIC);
+    status       = usb_submit_urb(urb);
     if (status) {
         // something went wrong
         usb_free_urb(urb);
         return status;
     }
 
-    while (timeout && !awd.done) {
-        timeout = schedule_timeout(timeout);
-        rmb();
-    }
+    usb_wait(timeout, &awd.done);
 
-    if (!timeout && !awd.done) {
+    if (!awd.done) {
         if (urb->status != -EINPROGRESS) { /* No callback?!! */
             usbprintk("usb: raced timeout, pipe 0x%x status %d\n", urb->pipe, urb->status);
             status = urb->status;
@@ -66,7 +60,7 @@ int usb_internal_control_msg(struct usb_device *usb_dev, unsigned int pipe,
     int         retv;
     int         length;
 
-    urb = usb_alloc_urb(GFP_NOIO);
+    urb = usb_alloc_urb();
     if (!urb)
         return -ENOMEM;
 
@@ -91,25 +85,20 @@ int usb_internal_control_msg(struct usb_device *usb_dev, unsigned int pipe,
  *    @index: USB message index value
  *    @data: pointer to the data to send
  *    @size: length in bytes of the data to send
- *    @timeout: time in jiffies to wait for the message to complete before
- *        timing out (if 0 the wait is forever)
- *    Context: !in_interrupt ()
+ *    @timeout: time in milliseconds to wait for the message to complete before
+ *        timing out
  *
  *    This function sends a simple control message to a specified endpoint
  *    and waits for the message to complete, or timeout.
  *
  *    If successful, it returns the number of bytes transferred, otherwise a negative error number.
  *
- *    Don't use this function from within an interrupt context, like a
- *    bottom half handler.  If you need an asynchronous message, or need to send
- *    a message from within interrupt context, use usb_submit_urb()
- *      If a thread in your driver uses this call, make sure your disconnect()
- *      method can wait for it to complete.  Since you don't have a handle on
- *      the URB used, you can't cancel the request.
+ *    This waits, so completion functions may not call it. They can use
+ *    usb_submit_urb().
  */
-int usb_control_msg(struct usb_device *dev, unsigned int pipe, __u8 request, __u8 requesttype,
-                    __u16 value, __u16 index, void *data, __u16 size, int timeout) {
-    struct usb_ctrlrequest *dr = kmalloc(sizeof(struct usb_ctrlrequest), GFP_NOIO);
+int usb_control_msg(struct usb_device *dev, unsigned int pipe, uint8_t request, uint8_t requesttype,
+                    uint16_t value, uint16_t index, void *data, uint16_t size, int timeout) {
+    struct usb_ctrlrequest *dr = malloc(sizeof(struct usb_ctrlrequest));
     int                     ret;
 
     if (!dr)
@@ -117,15 +106,13 @@ int usb_control_msg(struct usb_device *dev, unsigned int pipe, __u8 request, __u
 
     dr->bRequestType = requesttype;
     dr->bRequest     = request;
-    dr->wValue       = cpu_to_le16p(&value);
-    dr->wIndex       = cpu_to_le16p(&index);
-    dr->wLength      = cpu_to_le16p(&size);
-
-    // dbg("usb_control_msg\n");
+    dr->wValue       = value;
+    dr->wIndex       = index;
+    dr->wLength      = size;
 
     ret              = usb_internal_control_msg(dev, pipe, dr, data, size, timeout);
 
-    kfree(dr);
+    free(dr);
 
     return ret;
 }
@@ -138,9 +125,8 @@ int usb_control_msg(struct usb_device *dev, unsigned int pipe, __u8 request, __u
  *    @data: pointer to the data to send
  *    @len: length in bytes of the data to send
  *    @actual_length: pointer to a location to put the actual length transferred in bytes
- *    @timeout: time in jiffies to wait for the message to complete before
- *        timing out (if 0 the wait is forever)
- *    Context: !in_interrupt ()
+ *    @timeout: time in milliseconds to wait for the message to complete before
+ *        timing out
  *
  *    This function sends a simple bulk message to a specified endpoint
  *    and waits for the message to complete, or timeout.
@@ -149,12 +135,8 @@ int usb_control_msg(struct usb_device *dev, unsigned int pipe, __u8 request, __u
  *    The number of actual bytes transferred will be stored in the
  *    actual_length paramater.
  *
- *    Don't use this function from within an interrupt context, like a
- *    bottom half handler.  If you need an asynchronous message, or need to
- *    send a message from within interrupt context, use usb_submit_urb()
- *      If a thread in your driver uses this call, make sure your disconnect()
- *      method can wait for it to complete.  Since you don't have a handle on
- *      the URB used, you can't cancel the request.
+ *    This waits, so completion functions may not call it. They can use
+ *    usb_submit_urb().
  */
 int usb_bulk_msg(struct usb_device *usb_dev, unsigned int pipe,
                  void *data, int len, int *actual_length, int timeout) {
@@ -163,7 +145,7 @@ int usb_bulk_msg(struct usb_device *usb_dev, unsigned int pipe,
     if (len < 0)
         return -EINVAL;
 
-    urb = usb_alloc_urb(GFP_KERNEL);
+    urb = usb_alloc_urb();
     if (!urb)
         return -ENOMEM;
 
@@ -174,8 +156,6 @@ int usb_bulk_msg(struct usb_device *usb_dev, unsigned int pipe,
 }
 
 /*-------------------------------------------------------------------*/
-// #warning "Scatter-gather stuff disabled"
-/*-------------------------------------------------------------------*/
 
 /**
  * usb_get_descriptor - issues a generic GET_DESCRIPTOR request
@@ -184,7 +164,6 @@ int usb_bulk_msg(struct usb_device *usb_dev, unsigned int pipe,
  * @index: the number of the descriptor
  * @buf: where to put the descriptor
  * @size: how big is "buf"?
- * Context: !in_interrupt ()
  *
  * Gets a USB descriptor.  Convenience functions exist to simplify
  * getting some types of descriptors.  Use
@@ -195,7 +174,7 @@ int usb_bulk_msg(struct usb_device *usb_dev, unsigned int pipe,
  * In addition to a number of USB-standard descriptors, some
  * devices also use class-specific or vendor-specific descriptors.
  *
- * This call is synchronous, and may not be used in an interrupt context.
+ * This waits, so completion functions may not call it.
  *
  * Returns the number of bytes received on success, or else the status code
  * returned by the underlying usb_control_msg() call.
@@ -211,7 +190,7 @@ int usb_get_descriptor(struct usb_device *dev, unsigned char type, unsigned char
         if ((result = usb_control_msg(dev, usb_rcvctrlpipe(dev, 0),
                                       USB_REQ_GET_DESCRIPTOR, USB_DIR_IN,
                                       (type << 8) + index, 0, buf, size,
-                                      HZ * USB_CTRL_GET_TIMEOUT)) > 0 ||
+                                      USB_CTRL_GET_TIMEOUT)) > 0 ||
             result == -EPIPE)
             break;
     }
@@ -225,17 +204,16 @@ int usb_get_descriptor(struct usb_device *dev, unsigned char type, unsigned char
  * @index: the number of the descriptor
  * @buf: where to put the string
  * @size: how big is "buf"?
- * Context: !in_interrupt ()
  *
  * Retrieves a string, encoded using UTF-16LE (Unicode, 16 bits per character,
  * in little-endian byte order).
  * The usb_string() function will often be a convenient way to turn
- * these strings into kernel-printable form.
+ * these strings into printable form.
  *
  * Strings may be referenced in device, configuration, interface, or other
  * descriptors, and could also be used in vendor-specific ways.
  *
- * This call is synchronous, and may not be used in an interrupt context.
+ * This waits, so completion functions may not call it.
  *
  * Returns the number of bytes received on success, or else the status code
  * returned by the underlying usb_control_msg() call.
@@ -244,13 +222,12 @@ int usb_get_string(struct usb_device *dev, unsigned short langid, unsigned char 
     return usb_control_msg(dev, usb_rcvctrlpipe(dev, 0),
                            USB_REQ_GET_DESCRIPTOR, USB_DIR_IN,
                            (USB_DT_STRING << 8) + index, langid, buf, size,
-                           HZ * USB_CTRL_GET_TIMEOUT);
+                           USB_CTRL_GET_TIMEOUT);
 }
 
 /**
  * usb_get_device_descriptor - (re)reads the device descriptor
  * @dev: the device whose device descriptor is being updated
- * Context: !in_interrupt ()
  *
  * Updates the copy of the device descriptor stored in the device structure,
  * which dedicates space for this purpose.  Note that several fields are
@@ -261,21 +238,14 @@ int usb_get_string(struct usb_device *dev, unsigned short langid, unsigned char 
  * There's normally no need to use this call, although some devices
  * will change their descriptors after events like updating firmware.
  *
- * This call is synchronous, and may not be used in an interrupt context.
+ * This waits, so completion functions may not call it.
  *
  * Returns the number of bytes received on success, or else the status code
  * returned by the underlying usb_control_msg() call.
  */
 int usb_get_device_descriptor(struct usb_device *dev) {
-    int ret = usb_get_descriptor(dev, USB_DT_DEVICE, 0, &dev->descriptor,
-                                 sizeof(dev->descriptor));
-    if (ret >= 0) {
-        le16_to_cpus(&dev->descriptor.bcdUSB);
-        le16_to_cpus(&dev->descriptor.idVendor);
-        le16_to_cpus(&dev->descriptor.idProduct);
-        le16_to_cpus(&dev->descriptor.bcdDevice);
-    }
-    return ret;
+    return usb_get_descriptor(dev, USB_DT_DEVICE, 0, &dev->descriptor,
+                              sizeof(dev->descriptor));
 }
 
 // hub-only!! ... and only exported for reset/reinit path.
@@ -313,7 +283,6 @@ void usb_set_maxpacket(struct usb_device *dev) {
  * usb_clear_halt - tells device to clear endpoint halt/stall condition
  * @dev: device whose endpoint is halted
  * @pipe: endpoint "pipe" being cleared
- * Context: !in_interrupt ()
  *
  * This is used to clear halt conditions for bulk and interrupt endpoints,
  * as reported by URB completion status.  Endpoints that are halted are
@@ -327,7 +296,7 @@ void usb_set_maxpacket(struct usb_device *dev) {
  * endpoints report "protocol stall" (for unsupported requests) using the
  * same status code used to report a true stall.
  *
- * This call is synchronous, and may not be used in an interrupt context.
+ * This waits, so completion functions may not call it.
  *
  * Returns zero on success, or else the status code returned by the
  * underlying usb_control_msg() call.
@@ -345,7 +314,7 @@ int usb_clear_halt(struct usb_device *dev, int pipe) {
      */
     result = usb_control_msg(dev, usb_sndctrlpipe(dev, 0),
                              USB_REQ_CLEAR_FEATURE, USB_RECIP_ENDPOINT, 0, endp, NULL, 0,
-                             HZ * USB_CTRL_SET_TIMEOUT);
+                             USB_CTRL_SET_TIMEOUT);
 
     /* don't un-halt or force to DATA0 except on success */
     if (result < 0)
@@ -354,9 +323,6 @@ int usb_clear_halt(struct usb_device *dev, int pipe) {
     /* NOTE:  seems like Microsoft and Apple don't bother verifying
      * the clear "took", so some devices could lock up if you check...
      * such as the Hagiwara FlashGate DUAL.  So we won't bother.
-     *
-     * NOTE:  make sure the logic here doesn't diverge much from
-     * the copy in usb-storage, for as long as we need two copies.
      */
 
     /* toggle was reset by the clear, then ep was reactivated */
@@ -371,7 +337,6 @@ int usb_clear_halt(struct usb_device *dev, int pipe) {
  * @dev: the device whose interface is being updated
  * @interface: the interface being updated
  * @alternate: the setting being chosen.
- * Context: !in_interrupt ()
  *
  * This is used to enable data transfers on interfaces that may not
  * be enabled by default.  Not all devices support such configurability.
@@ -386,12 +351,12 @@ int usb_clear_halt(struct usb_device *dev, int pipe) {
  * interface's default setting.  To access such bandwidth, alternate
  * interface settings must be made current.
  *
- * Note that in the Linux USB subsystem, bandwidth associated with
+ * Note that the bandwidth associated with
  * an endpoint in a given alternate setting is not reserved until an URB
  * is submitted that needs that bandwidth.  Some other operating systems
  * allocate bandwidth early, when a configuration is chosen.
  *
- * This call is synchronous, and may not be used in an interrupt context.
+ * This waits, so completion functions may not call it.
  * Also, drivers must not change altsettings while urbs are scheduled for
  * endpoints in that interface; all such urbs must first be completed
  * (perhaps forced by unlinking).
@@ -426,14 +391,8 @@ int usb_set_interface(struct usb_device *dev, int interface, int alternate) {
                                USB_REQ_SET_INTERFACE, USB_RECIP_INTERFACE,
                                iface->altsetting[alternate]
                                    .desc.bAlternateSetting,
-                               interface, NULL, 0, HZ * 5)) < 0)
+                               interface, NULL, 0, 5000)) < 0)
         return ret;
-
-    /* FIXME drivers shouldn't need to replicate/bugfix the logic here
-     * when they implement async or easily-killable versions of this or
-     * other "should-be-internal" functions (like clear_halt).
-     * should hcd+usbcore postprocess control requests?
-     */
 
     /* prevent submissions using previous endpoint settings */
     iface_as = iface->altsetting + iface->act_altsetting;
@@ -479,7 +438,6 @@ int usb_set_interface(struct usb_device *dev, int interface, int alternate) {
  * usb_set_configuration - Makes a particular device setting be current
  * @dev: the device whose configuration is being updated
  * @configuration: the configuration being chosen.
- * Context: !in_interrupt ()
  *
  * This is used to enable non-default device modes.  Not all devices
  * support this kind of configurability.  By default, configuration
@@ -500,7 +458,7 @@ int usb_set_interface(struct usb_device *dev, int interface, int alternate) {
  * associated with interfaces.  That configurability is accessed using
  * usb_set_interface().
  *
- * This call is synchronous, and may not be used in an interrupt context.
+ * This waits, so completion functions may not call it.
  *
  * Returns zero on success, or else the status code returned by the
  * underlying usb_control_msg() call.
@@ -534,7 +492,7 @@ int usb_set_configuration(struct usb_device *dev, int configuration) {
 
     if ((ret = usb_control_msg(dev, usb_sndctrlpipe(dev, 0),
                                USB_REQ_SET_CONFIGURATION, 0, configuration, 0,
-                               NULL, 0, HZ * USB_CTRL_SET_TIMEOUT)) < 0)
+                               NULL, 0, USB_CTRL_SET_TIMEOUT)) < 0)
         return ret;
     if (configuration)
         dev->state = USB_STATE_CONFIGURED;
@@ -553,11 +511,10 @@ int usb_set_configuration(struct usb_device *dev, int configuration) {
  * @index: the number of the descriptor
  * @buf: where to put the string
  * @size: how big is "buf"?
- * Context: !in_interrupt ()
  *
  * This converts the UTF-16LE encoded strings returned by devices, from
  * usb_get_string_descriptor(), to null-terminated ISO-8859-1 encoded ones
- * that are more usable in most kernel contexts.  Note that all characters
+ * that are easier to use.  Note that all characters
  * in the chosen descriptor that can't be encoded using ISO-8859-1
  * are converted to the question mark ("?") character, and this function
  * chooses strings in the first language supported by the device.
@@ -567,7 +524,7 @@ int usb_set_configuration(struct usb_device *dev, int configuration) {
  * and is appropriate for use many uses of English and several other
  * Western European languages.  (But it doesn't include the "Euro" symbol.)
  *
- * This call is synchronous, and may not be used in an interrupt context.
+ * This waits, so completion functions may not call it.
  *
  * Returns length of the string (>= 0) or usb_control_msg status (< 0).
  */
@@ -579,7 +536,7 @@ int usb_string(struct usb_device *dev, int index, char *buf, size_t size) {
     if (size <= 0 || !buf || !index)
         return -EINVAL;
     buf[0] = 0;
-    tbuf   = kmalloc(256, GFP_KERNEL);
+    tbuf   = malloc(256);
     if (!tbuf)
         return -ENOMEM;
 
@@ -628,6 +585,6 @@ int usb_string(struct usb_device *dev, int index, char *buf, size_t size) {
     err      = idx;
 
 errout:
-    kfree(tbuf);
+    free(tbuf);
     return err;
 }

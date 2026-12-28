@@ -9,10 +9,8 @@
 #define XBLASTSETTINGSCHANGETRACKER_C_
 
 #include "xblastSettingsChangeTracker.h"
-#include "lib/LPCMod/xblastDebug.h"
 #include "stdlib.h"
 #include "string.h"
-#include "xblast/scriptEngine/xblastScriptEngine.h"
 #include "xblastSettings.h"
 #include "xblastSettingsImportExport.h"
 #include <stddef.h>

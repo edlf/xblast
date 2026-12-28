@@ -10,23 +10,21 @@
 
 /*
  * There's basically three types of memory:
- *    - data used only by the HCD ... kmalloc is fine
- *    - async and periodic schedules, shared by HC and HCD ... these
- *      need to use pci_pool or pci_alloc_consistent
+ *    - data used only by the HCD ... malloc is fine
+ *    - async and periodic schedules, shared by HC and HCD ... they have
+ *      to be aligned, malloc aligns everything to 256 bytes
  *    - driver buffers, read/written by HC ... the hcd glue or the
  *      device driver provides us with dma addresses
  *
- * There's also PCI "register" data, which is memory mapped.
+ * There's also "register" data, which is memory mapped.
  * No memory seen by this driver is pagable.
  */
 
 
-#include "string.h"
-
 static struct usb_hcd *ohci_hcd_alloc(void) {
     struct ohci_hcd *ohci;
 
-    ohci = (struct ohci_hcd *)kmalloc(sizeof *ohci, GFP_KERNEL);
+    ohci = (struct ohci_hcd *)malloc(sizeof *ohci);
     if (ohci != 0) {
         memset(ohci, 0, sizeof(struct ohci_hcd));
         return &ohci->hcd;
@@ -35,13 +33,13 @@ static struct usb_hcd *ohci_hcd_alloc(void) {
 }
 
 static void ohci_hcd_free(struct usb_hcd *hcd) {
-    kfree(hcd_to_ohci(hcd));
+    free(hcd_to_ohci(hcd));
 }
 
 
 /* ohci "done list" processing needs this mapping */
 static inline struct td *
-dma_to_td(struct ohci_hcd *hc, dma_addr_t td_dma) {
+dma_to_td(struct ohci_hcd *hc, uint32_t td_dma) {
     struct td *td;
 
     td_dma &= TD_MASK;
@@ -53,16 +51,16 @@ dma_to_td(struct ohci_hcd *hc, dma_addr_t td_dma) {
 
 /* TDs ... */
 static struct td *
-td_alloc(struct ohci_hcd *hc, int mem_flags) {
-    dma_addr_t dma;
+td_alloc(struct ohci_hcd *hc) {
+    uint32_t   dma;
     struct td *td;
 
-    td = kmalloc(sizeof *td, mem_flags);
+    td = malloc(sizeof *td);
     if (td) {
         dma = dma_address(td);
         /* in case hc fetches it, make it look dead */
         memset(td, 0, sizeof *td);
-        td->hwNextTD = cpu_to_le32(dma);
+        td->hwNextTD = dma;
         td->td_dma   = dma;
         /* hashed in td_fill */
     }
@@ -79,17 +77,17 @@ td_free(struct ohci_hcd *hc, struct td *td) {
         *prev = td->td_hash;
     else if ((td->hwINFO & TD_DONE) != 0)
         ohci_dbg(hc, "no hash for td %p\n", td);
-    kfree(td);
+    free(td);
 }
 
 
 /* EDs ... */
 static struct ed *
-ed_alloc(struct ohci_hcd *hc, int mem_flags) {
-    dma_addr_t dma;
+ed_alloc(struct ohci_hcd *hc) {
+    uint32_t   dma;
     struct ed *ed;
 
-    ed = kmalloc(sizeof *ed, mem_flags);
+    ed = malloc(sizeof *ed);
     if (ed) {
         dma = dma_address(ed);
         memset(ed, 0, sizeof(*ed));
@@ -101,5 +99,5 @@ ed_alloc(struct ohci_hcd *hc, int mem_flags) {
 
 static void
 ed_free(struct ohci_hcd *hc, struct ed *ed) {
-    kfree(ed);
+    free(ed);
 }

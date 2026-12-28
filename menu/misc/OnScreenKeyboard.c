@@ -10,11 +10,10 @@
 #include "OnScreenKeyboard.h"
 #include "NetworkMenuActions.h"
 #include "boot.h"
-#include "cromwell.h"
 #include "drivers/usb/sys/usbkey.h"
 #include "lib/LPCMod/BootLCD.h"
+#include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
-#include "lib/time/timeManagement.h"
 #include "string.h"
 #include "video.h"
 

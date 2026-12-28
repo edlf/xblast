@@ -8,7 +8,6 @@
  ***************************************************************************/
 #include "NetworkMenuActions.h"
 #include "TextMenu.h"
-#include "boot.h"
 #include "menu/misc/OnScreenKeyboard.h"
 #include "string.h"
 #include "xblast/settings/xblastSettingsDefs.h"

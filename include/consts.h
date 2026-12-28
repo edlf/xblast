@@ -36,10 +36,5 @@
 #define DEV_1e 0x1e
 
 #define FUNC_0 0
-/*
-#define boot_post_macro(value)                     \
-        movb    $(value), %al                           ;\
-        outb    %al, $0x80
-*/
 
 #endif // _Consts_H_

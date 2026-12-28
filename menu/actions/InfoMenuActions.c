@@ -13,15 +13,10 @@
 #include "MenuActions.h"
 #include "boot.h"
 #include "i2c.h"
-#include "lib/LPCMod/BootLPCMod.h"
-#include "lib/LPCMod/xblastDebug.h"
 #include "lib/cromwell/cromString.h"
-#include "lib/time/timeManagement.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/settings/xblastSettingsChangeTracker.h"
-#include "xblast/settings/xblastSettingsImportExport.h"
 #include <stddef.h>
 
 static void printInfoLabel(const char *label) {

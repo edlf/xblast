@@ -1,5 +1,5 @@
 /**
- * Gentoox loader functions.
+ * Status messages and LED patterns, from the Gentoox loader.
  * Copyright (C) Thomas "ShALLaX" Pedley (gentoox@shallax.com)
  *
  * This program is free software; you can redistribute it and/or modify
@@ -18,7 +18,7 @@
  */
 
 #include "boot.h"
-#include "cromwell.h"
+#include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 
 static void errorLED(void) {

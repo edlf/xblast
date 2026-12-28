@@ -4,10 +4,8 @@
  * I just want these out of the way where they aren't in your
  * face, but so that you can still use them..
  */
-// #define CONFIG_USB_DEBUG
-#include "../usb_wrapper.h"
+#include "linux/usb.h"
 
-#include "lib/LPCMod/xblastDebug.h"
 
 static void usb_show_endpoint(struct usb_host_endpoint *endpoint) {
     usb_show_endpoint_descriptor(&endpoint->desc);
@@ -166,9 +164,9 @@ void usb_show_string(struct usb_device *dev, char *id, int index) {
 
     if (!index)
         return;
-    if (!(buf = kmalloc(256, GFP_KERNEL)))
+    if (!(buf = malloc(256)))
         return;
     if (usb_string(dev, index, buf, 256) > 0)
-        dev_printk(KERN_INFO, &dev->dev, "%s: %s\n", id, buf);
-    kfree(buf);
+        usbprintk("%s: %s\n", id, buf);
+    free(buf);
 }

@@ -1,4 +1,3 @@
-#include "BootFATX.h"
 #include "BootIde.h"
 #include "boot.h"
 #include "fakeDrive.h"

@@ -8,23 +8,20 @@
 #include "FlashUi.h"
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
-#include "Gentoox.h"
 #include "boot.h"
-#include "cromwell.h"
 #include "i2c.h"
 #include "include/lpcmod_v1.h"
 #include "lib/LPCMod/BootLPCMod.h"
 #include "lib/LPCMod/Xenium.h"
 #include "lib/LPCMod/XeniumBanks.h"
+#include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
-#include "md5.h"
-#include "memory_layout.h"
 #include "menu/misc/ConfirmDialog.h"
 #include "menu/misc/ProgressBar.h"
+#include "statusMessages.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/settings/xblastSettingsChangeTracker.h"
 #ifdef DEV_FEATURES
 #include "MenuActions.h"
 #endif
@@ -321,7 +318,7 @@ static void setBiosJob(const unsigned char *data, unsigned int size, bool askCon
         printk("\n               Press X, Y, and A to ignore and continue (NOT RECOMMENDED).");
         printk("\n               Press B to quit (keyboard: Esc).");
         while (cromwellLoop()) {
-            if (XPAD_current[0].keys[0] /*A key*/ && XPAD_current[0].keys[2] /*X key*/ && XPAD_current[0].keys[3] /*Y key*/) {
+            if (XPAD_current.keys[0] /*A key*/ && XPAD_current.keys[2] /*X key*/ && XPAD_current.keys[3] /*Y key*/) {
                 break; // Continue with flashing
             }
             if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {

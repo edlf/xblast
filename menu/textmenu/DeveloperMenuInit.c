@@ -9,7 +9,6 @@
 
 #include "DeveloperMenuActions.h"
 #include "MenuInits.h"
-#include "XBlastScriptMenuActions.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"

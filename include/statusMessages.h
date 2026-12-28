@@ -1,7 +1,7 @@
-#ifndef _GENTOOX_H_
-#define _GENTOOX_H_
+#ifndef _STATUSMESSAGES_H_
+#define _STATUSMESSAGES_H_
 /**
- * Gentoox loader includes.
+ * Status messages and LED patterns, from the Gentoox loader.
  * Copyright (C) Thomas "ShALLaX" Pedley (gentoox@shallax.com)
  *
  * This program is free software; you can redistribute it and/or modify

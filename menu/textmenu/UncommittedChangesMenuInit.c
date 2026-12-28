@@ -7,13 +7,8 @@
  *                                                                         *
  ***************************************************************************/
 
-#include "BootIde.h"
 #include "MenuInits.h"
 #include "UncommittedChangesMenuActions.h"
-#include "include/boot.h"
-#include "lib/LPCMod/xblastDebug.h"
-#include "string.h"
-#include "xblast/settings/xblastSettingsChangeTracker.h"
 
 void UncommittedChangesMenuDynamic(void *nothing) {
     do {

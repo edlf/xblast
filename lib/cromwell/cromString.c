@@ -7,7 +7,6 @@
 
 #include "cromString.h"
 #include "boot.h"
-#include "lib/LPCMod/xblastDebug.h"
 #include "stdio.h"
 #include "string.h"
 #include "video.h"

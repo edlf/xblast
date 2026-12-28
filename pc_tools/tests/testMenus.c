@@ -5,16 +5,13 @@
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
 #include "ToolsMenuActions.h"
-#include "UncommittedChangesMenuActions.h"
 #include "VideoMenuActions.h"
 #include "boot.h"
 #include "fakes.h"
-#include "lib/LPCMod/BootLPCMod.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/settings/xblastSettings.h"
-#include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
 void HDDOperationsMenuDynamic(void *drive);

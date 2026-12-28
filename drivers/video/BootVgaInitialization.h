@@ -2,30 +2,16 @@
 #define BOOTVGAINITIALIZATION_H
 
 /* Standard VGA registers */
-#define VGA_ATTR_INDEX     0x3C0
-#define VGA_ATTR_DATA_W    0x3C0
-#define VGA_ATTR_DATA_R    0x3C1
-#define VGA_IN_STAT_0      0x3C2 /* read */
-#define VGA_MISC_OUT_W     0x3C2 /* write */
-#define VGA_ENABLE         0x3C3
-#define VGA_SEQ_INDEX      0x3C4
-#define VGA_SEQ_DATA       0x3C5
-#define VGA_DAC_MASK       0x3C6
-#define VGA_DAC_READ_ADDR  0x3C7
-#define VGA_DAC_WRITE_ADDR 0x3C8
-#define VGA_DAC_DATA       0x3C9
-#define VGA_FEATURE_R      0x3CA /* read */
-#define VGA_MISC_OUT_R     0x3CC /* read */
-#define VGA_GRAPH_INDEX    0x3CE
-#define VGA_GRAPH_DATA     0x3CF
+#define VGA_ATTR_INDEX  0x3C0
+#define VGA_ATTR_DATA_W 0x3C0
+#define VGA_SEQ_INDEX   0x3C4
+#define VGA_SEQ_DATA    0x3C5
+#define VGA_GRAPH_INDEX 0x3CE
+#define VGA_GRAPH_DATA  0x3CF
 
-#define VGA_IOBASE_MONO  0x3B0
 #define VGA_IOBASE_COLOR 0x3D0
 
-#define VGA_CRTC_INDEX_OFFSET 0x04
-#define VGA_CRTC_DATA_OFFSET  0x05
-#define VGA_IN_STAT_1_OFFSET  0x0A /* read */
-#define VGA_FEATURE_W_OFFSET  0x0A /* write */
+#define VGA_IN_STAT_1_OFFSET 0x0A /* read */
 
 #define HEAD 0x2000
 
@@ -60,23 +46,10 @@ typedef struct _riva_hw_inst {
      */
     volatile unsigned char *PCRTC;
     volatile unsigned char *PRAMDAC;
-    volatile unsigned char *PFB;
-    volatile unsigned char *PFIFO;
-    volatile unsigned char *PGRAPH;
-    volatile unsigned char *PEXTDEV;
-    volatile unsigned char *PTIMER;
     volatile unsigned char *PMC;
-    volatile unsigned char *PRAMIN;
-    volatile unsigned char *FIFO;
-    volatile unsigned char *CURSOR;
-    volatile unsigned char *CURSORPOS;
-    volatile unsigned char *VBLANKENABLE;
-    volatile unsigned char *VBLANK;
 
     volatile unsigned char *PCIO;
     volatile unsigned char *PVIO;
-    volatile unsigned char *PDIO;
-    volatile unsigned char *PVIDEO;
 } RIVA_HW_INST;
 
 // function prototypes, not to be called from outside BootVgaInitialization

@@ -115,7 +115,7 @@ OBJECTS-CROM += $(TOPDIR)/obj/sortHelpers.o
 OBJECTS-CROM += $(TOPDIR)/obj/rand.o
 OBJECTS-CROM += $(TOPDIR)/obj/vsprintf.o
 OBJECTS-CROM += $(TOPDIR)/obj/timeManagement.o
-OBJECTS-CROM += $(TOPDIR)/obj/Gentoox.o
+OBJECTS-CROM += $(TOPDIR)/obj/statusMessages.o
 OBJECTS-CROM += $(TOPDIR)/obj/LED.o
 OBJECTS-CROM += $(TOPDIR)/obj/IconMenu.o
 OBJECTS-CROM += $(TOPDIR)/obj/IconMenuInit.o
@@ -199,7 +199,6 @@ OBJECTS-CROM += $(TOPDIR)/obj/arith64.o
 
 #USB
 OBJECTS-CROM += $(TOPDIR)/obj/config.o
-OBJECTS-CROM += $(TOPDIR)/obj/hcd-pci.o
 OBJECTS-CROM += $(TOPDIR)/obj/hcd.o
 OBJECTS-CROM += $(TOPDIR)/obj/hub.o
 OBJECTS-CROM += $(TOPDIR)/obj/message.o
@@ -209,8 +208,6 @@ OBJECTS-CROM += $(TOPDIR)/obj/urb.o
 OBJECTS-CROM += $(TOPDIR)/obj/usb-debug.o
 OBJECTS-CROM += $(TOPDIR)/obj/usb.o
 OBJECTS-CROM += $(TOPDIR)/obj/BootUSB.o
-OBJECTS-CROM += $(TOPDIR)/obj/usbwrapper.o
-OBJECTS-CROM += $(TOPDIR)/obj/linuxwrapper.o
 OBJECTS-CROM += $(TOPDIR)/obj/xpad.o
 OBJECTS-CROM += $(TOPDIR)/obj/xremote.o
 OBJECTS-CROM += $(TOPDIR)/obj/usbkey.o

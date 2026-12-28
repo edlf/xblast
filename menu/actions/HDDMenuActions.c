@@ -10,17 +10,15 @@
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "FlashMenuActions.h"
-#include "Gentoox.h"
 #include "MenuActions.h"
 #include "TextMenu.h"
 #include "WebServerOps.h"
 #include "boot.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
-#include "lpcmod_v1.h"
 #include "menu/misc/ConfirmDialog.h"
+#include "statusMessages.h"
 #include "string.h"
-#include "video.h"
 
 static bool masterPasswordUnlockSequence(int nIndexDrive);
 

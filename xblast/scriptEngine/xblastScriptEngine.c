@@ -5,21 +5,18 @@
  */
 
 #ifdef SCRIPTCHECKER
-#include "functionsAccessor.h"
 #include "wrapper.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #else
-#include "MenuActions.h"
 #include "boot.h"
 #include "lib/LPCMod/BootLCD.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lpcmod_v1.h"
 #include "stdlib.h"
 #include "string.h"
-#include "xblast/settings/xblastSettingsDefs.h"
 #include "xblastScriptEngine.h"
 
 // Only the PC script checker reports errors. It goes through all the lines once, without following IF, GOTO and END.

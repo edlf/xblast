@@ -15,85 +15,17 @@
  * smarter hardware than UHCI.  A download link for the spec available
  * through the http://www.usb.org website.
  *
- * History:
- *
- * 2003/02/24 show registers in sysfs (Kevin Brosius)
- *
- * 2002/09/03 get rid of ed hashtables, rework periodic scheduling and
- *     bandwidth accounting; if debugging, show schedules in driverfs
- * 2002/07/19 fixes to management of ED and schedule state.
- * 2002/06/09 SA-1111 support (Christopher Hoover)
- * 2002/06/01 remember frame when HC won't see EDs any more; use that info
- *    to fix urb unlink races caused by interrupt latency assumptions;
- *    minor ED field and function naming updates
- * 2002/01/18 package as a patch for 2.5.3; this should match the
- *    2.4.17 kernel modulo some bugs being fixed.
- *
- * 2001/10/18 merge pmac cleanup (Benjamin Herrenschmidt) and bugfixes
- *    from post-2.4.5 patches.
- * 2001/09/20 URB_ZERO_PACKET support; hcca_dma portability, OPTi warning
- * 2001/09/07 match PCI PM changes, errnos from Linus' tree
- * 2001/05/05 fork 2.4.5 version into "hcd" framework, cleanup, simplify;
- *    pbook pci quirks gone (please fix pbook pci sw!) (db)
- *
- * 2001/04/08 Identify version on module load (gb)
- * 2001/03/24 td/ed hashing to remove bus_to_virt (Steve Longerbeam);
-     pci_map_single (db)
- * 2001/03/21 td and dev/ed allocation uses new pci_pool API (db)
- * 2001/03/07 hcca allocation uses pci_alloc_consistent (Steve Longerbeam)
- *
- * 2000/09/26 fixed races in removing the private portion of the urb
- * 2000/09/07 disable bulk and control lists when unlinking the last
- *    endpoint descriptor in order to avoid unrecoverable errors on
- *    the Lucent chips. (rwc@sgi)
- * 2000/08/29 use bandwidth claiming hooks (thanks Randy!), fix some
- *    urb unlink probs, indentation fixes
- * 2000/08/11 various oops fixes mostly affecting iso and cleanup from
- *    device unplugs.
- * 2000/06/28 use PCI hotplug framework, for better power management
- *    and for Cardbus support (David Brownell)
- * 2000/earlier:  fixes for NEC/Lucent chips; suspend/resume handling
- *    when the controller loses power; handle UE; cleanup; ...
- *
- * v5.2 1999/12/07 URB 3rd preview,
- * v5.1 1999/11/30 URB 2nd preview, cpia, (usb-scsi)
- * v5.0 1999/11/22 URB Technical preview, Paul Mackerras powerbook susp/resume
- *     i386: HUB, Keyboard, Mouse, Printer
- *
- * v4.3 1999/10/27 multiple HCs, bulk_request
- * v4.2 1999/09/05 ISO API alpha, new dev alloc, neg Error-codes
- * v4.1 1999/08/27 Randy Dunlap's - ISO API first impl.
- * v4.0 1999/08/18
- * v3.0 1999/06/25
- * v2.1 1999/05/09  code clean up
- * v2.0 1999/05/04
- * v1.0 1999/04/27 initial release
- *
  * This file is licenced under the GPL.
  */
 
 
 #include "../core/hcd.h"
-#include "../usb_wrapper.h"
+#include "linux/usb.h"
 #include "string.h"
-
-// #define OHCI_VERBOSE_DEBUG
-
-/*
- * TO DO:
- *
- *    - "disabled" and "sleeping" should be in hcd->state
- *    - lots more testing!!
- */
-
-// #define OHCI_VERBOSE_DEBUG    /* not always helpful */
 
 /* For initializing controller (mask in an HCFS mode too) */
 #define OHCI_CONTROL_INIT \
     (OHCI_CTRL_CBSR & 0x3) | OHCI_CTRL_IE | OHCI_CTRL_PLE
-
-#define OHCI_UNLINK_TIMEOUT (HZ / 10)
-
 
 static const char hcd_name[] = "ohci-hcd";
 
@@ -117,8 +49,7 @@ static inline void disable(struct ohci_hcd *ohci) {
  */
 static int ohci_urb_enqueue(
     struct usb_hcd *hcd,
-    struct urb     *urb,
-    int             mem_flags) {
+    struct urb     *urb) {
     struct ohci_hcd *ohci = hcd_to_ohci(hcd);
     struct ed       *ed;
     urb_priv_t      *urb_priv;
@@ -149,18 +80,14 @@ static int ohci_urb_enqueue(
         /* ... and for any remaining bytes ... */
         if ((urb->transfer_buffer_length % 4096) != 0)
             size++;
-        /* ... and maybe a zero length packet to wrap it up */
+        /* ... and an empty transfer needs one too */
         if (size == 0)
-            size++;
-        else if ((urb->transfer_flags & URB_ZERO_PACKET) != 0 && (urb->transfer_buffer_length % usb_maxpacket(urb->dev, pipe,
-                                                                                                              usb_pipeout(pipe))) == 0)
             size++;
         break;
     }
 
     /* allocate the private part of the URB */
-    urb_priv = kmalloc(sizeof(urb_priv_t) + size * sizeof(struct td *),
-                       mem_flags);
+    urb_priv = malloc(sizeof(urb_priv_t) + size * sizeof(struct td *));
     if (!urb_priv)
         return -ENOMEM;
     memset(urb_priv, 0, sizeof(urb_priv_t) + size * sizeof(struct td *));
@@ -171,7 +98,7 @@ static int ohci_urb_enqueue(
 
     /* allocate the TDs (deferring hash chain updates) */
     for (i = 0; i < size; i++) {
-        urb_priv->td[i] = td_alloc(ohci, mem_flags);
+        urb_priv->td[i] = td_alloc(ohci);
         if (!urb_priv->td[i]) {
             urb_priv->length = i;
             urb_free_priv(ohci, urb_priv);
@@ -234,7 +161,7 @@ static int ohci_urb_dequeue(struct usb_hcd *hcd, struct urb *urb) {
          * any more ... just clean up every urb's memory.
          */
         if (urb->hcpriv) {
-            finish_urb(ohci, urb, NULL);
+            finish_urb(ohci, urb);
         }
     }
     return 0;
@@ -270,7 +197,7 @@ rescan:
     }
     switch (ed->state) {
     case ED_UNLINK: /* wait for hw to finish? */
-        schedule_timeout(1);
+        usb_wait(1, NULL);
         goto rescan;
     case ED_IDLE: /* fully unlinked */
         if (list_empty(&ed->td_list)) {
@@ -327,7 +254,7 @@ static int hc_reset(struct ohci_hcd *ohci) {
     ohci->hc_control = readl(&ohci->regs->control);
     ohci->hc_control &= OHCI_CTRL_RWC; /* hcfs 0 = RESET */
     writel(ohci->hc_control, &ohci->regs->control);
-    // flush those pci writes
+    // flush those writes
     (void)readl(&ohci->regs->control);
     wait_ms_blocking(50);
 
@@ -351,7 +278,7 @@ static int hc_reset(struct ohci_hcd *ohci) {
      * this if we write fmInterval after we're OPERATIONAL.
      */
     writel(ohci->hc_control, &ohci->regs->control);
-    // flush those pci writes
+    // flush those writes
     (void)readl(&ohci->regs->control);
 
     return 0;
@@ -379,7 +306,6 @@ static int hc_start(struct ohci_hcd *ohci) {
 
     /* a reset clears this */
     writel((unsigned int)ohci->hcca_dma, &ohci->regs->hcca);
-    // usbprintk("HCCA: %p \n",ohci->regs->hcca);
 
     /* force default fmInterval (we won't adjust it); init thresholds
      * for last FS and LS packets, reserve 90% for periodic.
@@ -415,7 +341,7 @@ static int hc_start(struct ohci_hcd *ohci) {
     writel(tmp, &ohci->regs->roothub.a);
     writel(RH_HS_LPSC, &ohci->regs->roothub.status);
     writel(0, &ohci->regs->roothub.b);
-    // flush those pci writes
+    // flush those writes
     (void)readl(&ohci->regs->control);
 
     // POTPGT delay is bits 24-31, in 2 ms units.
@@ -435,7 +361,7 @@ static int hc_start(struct ohci_hcd *ohci) {
 
     usb_connect(udev);
     udev->speed = USB_SPEED_FULL;
-    if (hcd_register_root(&ohci->hcd) != 0) {
+    if (usb_register_root_hub(udev) != 0) {
         usb_put_dev(udev);
         bus->root_hub = NULL;
         disable(ohci);
@@ -449,16 +375,16 @@ static int hc_start(struct ohci_hcd *ohci) {
 
 /* an interrupt happens */
 
-static void ohci_irq(struct usb_hcd *hcd, struct pt_regs *ptregs) {
+static void ohci_irq(struct usb_hcd *hcd) {
     struct ohci_hcd  *ohci = hcd_to_ohci(hcd);
     struct ohci_regs *regs = ohci->regs;
     int               ints;
 
     /* we can eliminate a (slow) readl() if _only_ WDH caused this irq */
-    if ((ohci->hcca->done_head != 0) && !(le32_to_cpup(&ohci->hcca->done_head) & 0x01)) {
+    if ((ohci->hcca->done_head != 0) && !(ohci->hcca->done_head & 0x01)) {
         ints = OHCI_INTR_WDH;
 
-        /* cardbus/... hardware gone before remove() */
+        /* the controller doesn't answer */
     } else if ((ints = readl(&regs->intrstatus)) == ~(unsigned int)0) {
         disable(ohci);
         ohci_dbg(ohci, "device removed!\n");
@@ -472,32 +398,27 @@ static void ohci_irq(struct usb_hcd *hcd, struct pt_regs *ptregs) {
     if (ints & OHCI_INTR_UE) {
         disable(ohci);
         ohci_err(ohci, "OHCI Unrecoverable Error, disabled\n");
-        // e.g. due to PCI Master/Target Abort
-
         ohci_dump(ohci, 1);
         hc_reset(ohci);
     }
 
     if (ints & OHCI_INTR_WDH) {
         writel(OHCI_INTR_WDH, &regs->intrdisable);
-        dl_done_list(ohci, dl_reverse_done_list(ohci), ptregs);
+        dl_done_list(ohci, dl_reverse_done_list(ohci));
         writel(OHCI_INTR_WDH, &regs->intrenable);
     }
-
-    /* could track INTR_SO to reduce available PCI/... bandwidth */
 
     /* handle any pending URB/ED unlinks, leaving INTR_SF enabled
      * when there's still unlinking to be done (next frame).
      */
     if (ohci->ed_rm_list)
-        finish_unlinks(ohci, le16_to_cpu(ohci->hcca->frame_no),
-                       ptregs);
+        finish_unlinks(ohci, ohci->hcca->frame_no);
     if ((ints & OHCI_INTR_SF) != 0 && !ohci->ed_rm_list)
         writel(OHCI_INTR_SF, &regs->intrdisable);
 
     writel(ints, &regs->intrstatus);
     writel(OHCI_INTR_MIE, &regs->intrenable);
-    // flush those pci writes
+    // flush those writes
     (void)readl(&ohci->regs->control);
 }
 
@@ -524,19 +445,74 @@ static void ohci_stop(struct usb_hcd *hcd) {
     (void)readl(&ohci->regs->control);
 
     if (ohci->hcca) {
-        pci_free_consistent(ohci->hcd.pdev, sizeof *ohci->hcca,
-                            ohci->hcca, ohci->hcca_dma);
+        free(ohci->hcca);
         ohci->hcca     = NULL;
         ohci->hcca_dma = 0;
     }
 }
 
 
-// FIXME:  this restart logic should be generic,
-// and handle full hcd state cleanup
+static int ohci_start(struct usb_hcd *hcd) {
+    struct ohci_hcd *ohci = hcd_to_ohci(hcd);
 
-/* controller died; cleanup debris, then restart */
-/* must not be called from interrupt context */
+    ohci->regs            = hcd->regs; /* ohci_stop() needs it */
 
+    /* It has to be aligned to 256 bytes, malloc() does that */
+    ohci->hcca            = malloc(sizeof *ohci->hcca);
+    if (!ohci->hcca) {
+        return -ENOMEM;
+    }
 
-#include "ohci-pci.c"
+    memset(ohci->hcca, 0, sizeof(struct ohci_hcca));
+    ohci->hcca_dma = dma_address(ohci->hcca);
+
+    if (hc_reset(ohci) < 0) {
+        ohci_stop(hcd);
+        return -ENODEV;
+    }
+
+    if (hc_start(ohci) < 0) {
+        ohci_err(ohci, "can't start\n");
+        ohci_stop(hcd);
+        return -EBUSY;
+    }
+
+#ifdef DEBUG
+    ohci_dump(ohci, 1);
+#endif
+    return 0;
+}
+
+const struct hc_driver ohci_hc_driver = {
+    .description      = hcd_name,
+
+    /*
+     * generic hardware linkage
+     */
+    .irq              = ohci_irq,
+
+    /*
+     * basic lifecycle operations
+     */
+    .start            = ohci_start,
+    .stop             = ohci_stop,
+
+    /*
+     * memory lifecycle (except per-request)
+     */
+    .hcd_alloc        = ohci_hcd_alloc,
+    .hcd_free         = ohci_hcd_free,
+
+    /*
+     * managing i/o requests and associated device resources
+     */
+    .urb_enqueue      = ohci_urb_enqueue,
+    .urb_dequeue      = ohci_urb_dequeue,
+    .endpoint_disable = ohci_endpoint_disable,
+
+    /*
+     * root hub support
+     */
+    .hub_status_data  = ohci_hub_status_data,
+    .hub_control      = ohci_hub_control,
+};

@@ -1,5 +1,5 @@
-#include "../usb_wrapper.h"
 #include "config.h"
+#include "linux/usb.h"
 #include "usbkey.h"
 #include "xremote.h"
 
@@ -92,9 +92,6 @@ int risefall_xpad_BUTTON(unsigned char selected_Button) {
             if (current_remote_key == RC_KEY_RIGHT)
                 match = 1;
             break;
-            // case TRIGGER_XPAD_KEY_BACK:
-            //     if (current_remote_key == RC_KEY_BACK) match=1;
-            //     break;
         }
         if (match) {
             // A match occurred, so the event has now been processed
@@ -109,7 +106,7 @@ int risefall_xpad_BUTTON(unsigned char selected_Button) {
     // A, B, X, Y, Black and White buttons sub section
     if (selected_Button < 6) {
         unsigned char Button;
-        Button = XPAD_current[0].keys[selected_Button];
+        Button = XPAD_current.keys[selected_Button];
 
         if ((Button > 0x30) && (xpad_button_history[selected_Button] == 0)) {
             // Button Rising Edge
@@ -144,12 +141,12 @@ int risefall_xpad_BUTTON(unsigned char selected_Button) {
         }
 
         // Rising Edge
-        if (((XPAD_current[0].pad & Buttonmask) != 0) & ((xpad_button_history[6] & Buttonmask) == 0)) {
+        if (((XPAD_current.pad & Buttonmask) != 0) & ((xpad_button_history[6] & Buttonmask) == 0)) {
             xpad_button_history[6] ^= Buttonmask; // Flip the Bit
             return 1;
         }
         // Falling Edge
-        if (((XPAD_current[0].pad & Buttonmask) == 0) & ((xpad_button_history[6] & Buttonmask) != 0)) {
+        if (((XPAD_current.pad & Buttonmask) == 0) & ((xpad_button_history[6] & Buttonmask) != 0)) {
             xpad_button_history[6] ^= Buttonmask; // Flip the Bit
             return -1;
         }
@@ -157,12 +154,12 @@ int risefall_xpad_BUTTON(unsigned char selected_Button) {
 
     // Analog triggers sub section
     if (selected_Button == TRIGGER_XPAD_TRIGGER_RIGHT) {
-        if (XPAD_current[0].trig_right > 200) {
+        if (XPAD_current.trig_right > 200) {
             return 1;
         }
     }
     if (selected_Button == TRIGGER_XPAD_TRIGGER_LEFT) {
-        if (XPAD_current[0].trig_left > 200) {
+        if (XPAD_current.trig_left > 200) {
             return 1;
         }
     }
@@ -179,13 +176,13 @@ static bool direction_held(unsigned char button) {
 
     switch (button) {
     case TRIGGER_XPAD_PAD_UP:
-        return (XPAD_current[0].pad & XPAD_PAD_UP) != 0;
+        return (XPAD_current.pad & XPAD_PAD_UP) != 0;
     case TRIGGER_XPAD_PAD_DOWN:
-        return (XPAD_current[0].pad & XPAD_PAD_DOWN) != 0;
+        return (XPAD_current.pad & XPAD_PAD_DOWN) != 0;
     case TRIGGER_XPAD_PAD_LEFT:
-        return (XPAD_current[0].pad & XPAD_PAD_LEFT) != 0;
+        return (XPAD_current.pad & XPAD_PAD_LEFT) != 0;
     case TRIGGER_XPAD_PAD_RIGHT:
-        return (XPAD_current[0].pad & XPAD_PAD_RIGHT) != 0;
+        return (XPAD_current.pad & XPAD_PAD_RIGHT) != 0;
     }
     return false;
 }
@@ -234,11 +231,11 @@ int risefall_xpad_STATE(unsigned char selected_Button) {
         return 1;
     }
 
-    if ((XPAD_current[0].state == selected_Button) && (xpad_state_history != selected_Button)) {
+    if ((XPAD_current.state == selected_Button) && (xpad_state_history != selected_Button)) {
         xpad_state_history = selected_Button;
         return 1;
     }
-    if (XPAD_current[0].state == 0) {
+    if (XPAD_current.state == 0) {
         xpad_state_history = 0;
     }
     return 0;

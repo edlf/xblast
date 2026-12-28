@@ -10,11 +10,8 @@
 #include "VideoMenuActions.h"
 #include "BootEEPROM.h"
 #include "TextMenu.h"
-#include "VideoInitialization.h"
 #include "boot.h"
-#include "lib/LPCMod/xblastDebug.h"
 #include "string.h"
-#include "video.h"
 
 void incrementVideoStandard(void *itemStr) {
     EEPROM_VideoStandard newValue = *((EEPROM_VideoStandard *)&eeprom.VideoStandard);

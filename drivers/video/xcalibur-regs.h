@@ -1,6 +1,5 @@
 #ifndef _XCALIBUR_REGS_H_
 #define _XCALIBUR_REGS_H_
-#include "xcalibur.h"
 
 static const unsigned int Composite_XCal_Vals_PAL[] = {
     0x02000000,

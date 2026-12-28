@@ -1,16 +1,7 @@
 /*
  * This file holds USB constants and structures that are needed for USB
  * device APIs.  These are used by the USB device model, which is defined
- * in chapter 9 of the USB 2.0 specification.  Linux has several APIs in C
- * that need these:
- *
- * - the master/host side Linux-USB kernel driver API;
- * - the "usbfs" user space API; and
- * - (eventually) a Linux "gadget" slave/device side driver API.
- *
- * USB 2.0 adds an additional "On The Go" (OTG) mode, which lets systems
- * act either as a USB master/host or as a USB slave/device.  That means
- * the master and slave side APIs will benefit from working well together.
+ * in chapter 9 of the USB 2.0 specification.
  */
 
 #ifndef __LINUX_USB_CH9_H
@@ -30,16 +21,12 @@
 /*
  * USB types, the second of three bRequestType fields
  */
-#define USB_TYPE_MASK     (0x03 << 5)
 #define USB_TYPE_STANDARD (0x00 << 5)
 #define USB_TYPE_CLASS    (0x01 << 5)
-#define USB_TYPE_VENDOR   (0x02 << 5)
-#define USB_TYPE_RESERVED (0x03 << 5)
 
 /*
  * USB recipients, the third of three bRequestType fields
  */
-#define USB_RECIP_MASK      0x1f
 #define USB_RECIP_DEVICE    0x00
 #define USB_RECIP_INTERFACE 0x01
 #define USB_RECIP_ENDPOINT  0x02
@@ -57,12 +44,10 @@
 #define USB_REQ_SET_FEATURE       0x03
 #define USB_REQ_SET_ADDRESS       0x05
 #define USB_REQ_GET_DESCRIPTOR    0x06
-#define USB_REQ_SET_DESCRIPTOR    0x07
 #define USB_REQ_GET_CONFIGURATION 0x08
 #define USB_REQ_SET_CONFIGURATION 0x09
 #define USB_REQ_GET_INTERFACE     0x0A
 #define USB_REQ_SET_INTERFACE     0x0B
-#define USB_REQ_SYNCH_FRAME       0x0C
 
 
 /**
@@ -83,11 +68,11 @@
  * such requests may be made at any time.
  */
 struct usb_ctrlrequest {
-    __u8  bRequestType;
-    __u8  bRequest;
-    __u16 wValue;
-    __u16 wIndex;
-    __u16 wLength;
+    uint8_t  bRequestType;
+    uint8_t  bRequest;
+    uint16_t wValue;
+    uint16_t wIndex;
+    uint16_t wLength;
 } __attribute__((packed));
 
 
@@ -96,8 +81,7 @@ struct usb_ctrlrequest {
  * (rarely) accepted by SET_DESCRIPTOR.
  *
  * Note that all multi-byte values here are encoded in little endian
- * byte order "on the wire".  But when exposed through Linux-USB APIs,
- * they've been converted to cpu byte order.
+ * byte order "on the wire", which is also the one of the CPU.
  */
 
 /*
@@ -110,32 +94,31 @@ struct usb_ctrlrequest {
 #define USB_DT_ENDPOINT           0x05
 #define USB_DT_DEVICE_QUALIFIER   0x06
 #define USB_DT_OTHER_SPEED_CONFIG 0x07
-#define USB_DT_INTERFACE_POWER    0x08
 
 /* All standard descriptors have these 2 fields at the beginning */
 struct usb_descriptor_header {
-    __u8 bLength;
-    __u8 bDescriptorType;
+    uint8_t bLength;
+    uint8_t bDescriptorType;
 } __attribute__((packed));
 
 
 /* USB_DT_DEVICE: Device descriptor */
 struct usb_device_descriptor {
-    __u8  bLength;
-    __u8  bDescriptorType;
+    uint8_t  bLength;
+    uint8_t  bDescriptorType;
 
-    __u16 bcdUSB;
-    __u8  bDeviceClass;
-    __u8  bDeviceSubClass;
-    __u8  bDeviceProtocol;
-    __u8  bMaxPacketSize0;
-    __u16 idVendor;
-    __u16 idProduct;
-    __u16 bcdDevice;
-    __u8  iManufacturer;
-    __u8  iProduct;
-    __u8  iSerialNumber;
-    __u8  bNumConfigurations;
+    uint16_t bcdUSB;
+    uint8_t  bDeviceClass;
+    uint8_t  bDeviceSubClass;
+    uint8_t  bDeviceProtocol;
+    uint8_t  bMaxPacketSize0;
+    uint16_t idVendor;
+    uint16_t idProduct;
+    uint16_t bcdDevice;
+    uint8_t  iManufacturer;
+    uint8_t  iProduct;
+    uint8_t  iSerialNumber;
+    uint8_t  bNumConfigurations;
 } __attribute__((packed));
 
 #define USB_DT_DEVICE_SIZE 18
@@ -146,75 +129,43 @@ struct usb_device_descriptor {
  * as found in bDeviceClass or bInterfaceClass
  * and defined by www.usb.org documents
  */
-#define USB_CLASS_PER_INTERFACE 0 /* for DeviceClass */
 #define USB_CLASS_AUDIO         1
 #define USB_CLASS_COMM          2
 #define USB_CLASS_HID           3
-#define USB_CLASS_PHYSICAL      5
-#define USB_CLASS_STILL_IMAGE   6
 #define USB_CLASS_PRINTER       7
 #define USB_CLASS_MASS_STORAGE  8
 #define USB_CLASS_HUB           9
-#define USB_CLASS_CDC_DATA      0x0a
-#define USB_CLASS_CSCID         0x0b /* chip+ smart card */
-#define USB_CLASS_CONTENT_SEC   0x0d /* content security */
-#define USB_CLASS_APP_SPEC      0xfe
 #define USB_CLASS_VENDOR_SPEC   0xff
 
 
 /* USB_DT_CONFIG: Configuration descriptor information.
- *
- * USB_DT_OTHER_SPEED_CONFIG is the same descriptor, except that the
- * descriptor type is different.  Highspeed-capable devices can look
- * different depending on what speed they're currently running.  Only
- * devices with a USB_DT_DEVICE_QUALIFIER have any OTHER_SPEED_CONFIG
- * descriptors.
  */
 struct usb_config_descriptor {
-    __u8  bLength;
-    __u8  bDescriptorType;
+    uint8_t  bLength;
+    uint8_t  bDescriptorType;
 
-    __u16 wTotalLength;
-    __u8  bNumInterfaces;
-    __u8  bConfigurationValue;
-    __u8  iConfiguration;
-    __u8  bmAttributes;
-    __u8  bMaxPower;
+    uint16_t wTotalLength;
+    uint8_t  bNumInterfaces;
+    uint8_t  bConfigurationValue;
+    uint8_t  iConfiguration;
+    uint8_t  bmAttributes;
+    uint8_t  bMaxPower;
 } __attribute__((packed));
 
 #define USB_DT_CONFIG_SIZE 9
 
-/* from config descriptor bmAttributes */
-#define USB_CONFIG_ATT_ONE       (1 << 7) /* must be set */
-#define USB_CONFIG_ATT_SELFPOWER (1 << 6) /* self powered */
-#define USB_CONFIG_ATT_WAKEUP    (1 << 5) /* can wakeup */
-
-
-/* USB_DT_STRING: String descriptor */
-struct usb_string_descriptor {
-    __u8  bLength;
-    __u8  bDescriptorType;
-
-    __u16 wData[1]; /* UTF-16LE encoded */
-} __attribute__((packed));
-
-/* note that "string" zero is special, it holds language codes that
- * the device supports, not Unicode characters.
- */
-
-
 /* USB_DT_INTERFACE: Interface descriptor */
 struct usb_interface_descriptor {
-    __u8 bLength;
-    __u8 bDescriptorType;
+    uint8_t bLength;
+    uint8_t bDescriptorType;
 
-    __u8 bInterfaceNumber;
-    __u8 bAlternateSetting;
-    __u8 bNumEndpoints;
-    __u8 bInterfaceClass;
-    __u8 bInterfaceSubClass;
-    __u8 bInterfaceProtocol;
-    __u8 iInterface;
+    uint8_t bInterfaceNumber;
+    uint8_t bAlternateSetting;
+    uint8_t bNumEndpoints;
+    uint8_t bInterfaceClass;
+    uint8_t bInterfaceSubClass;
+    uint8_t bInterfaceProtocol;
+    uint8_t iInterface;
 } __attribute__((packed));
 
 #define USB_DT_INTERFACE_SIZE 9
@@ -222,18 +173,18 @@ struct usb_interface_descriptor {
 
 /* USB_DT_ENDPOINT: Endpoint descriptor */
 struct usb_endpoint_descriptor {
-    __u8  bLength;
-    __u8  bDescriptorType;
+    uint8_t  bLength;
+    uint8_t  bDescriptorType;
 
-    __u8  bEndpointAddress;
-    __u8  bmAttributes;
-    __u16 wMaxPacketSize;
-    __u8  bInterval;
+    uint8_t  bEndpointAddress;
+    uint8_t  bmAttributes;
+    uint16_t wMaxPacketSize;
+    uint8_t  bInterval;
 
     // NOTE:  these two are _only_ in audio endpoints.
     // use USB_DT_ENDPOINT*_SIZE in bLength, not sizeof.
-    __u8  bRefresh;
-    __u8  bSynchAddress;
+    uint8_t  bRefresh;
+    uint8_t  bSynchAddress;
 } __attribute__((packed));
 
 #define USB_DT_ENDPOINT_SIZE       7
@@ -248,27 +199,11 @@ struct usb_endpoint_descriptor {
 
 #define USB_ENDPOINT_XFERTYPE_MASK 0x03 /* in bmAttributes */
 #define USB_ENDPOINT_XFER_CONTROL  0
-#define USB_ENDPOINT_XFER_ISOC     1
 #define USB_ENDPOINT_XFER_BULK     2
 #define USB_ENDPOINT_XFER_INT      3
 
 
-/* USB_DT_DEVICE_QUALIFIER: Device Qualifier descriptor */
-struct usb_qualifier_descriptor {
-    __u8  bLength;
-    __u8  bDescriptorType;
-
-    __u16 bcdUSB;
-    __u8  bDeviceClass;
-    __u8  bDeviceSubClass;
-    __u8  bDeviceProtocol;
-    __u8  bMaxPacketSize0;
-    __u8  bNumConfigurations;
-    __u8  bRESERVED;
-} __attribute__((packed));
-
-
-/* USB 2.0 defines three speeds, here's how Linux identifies them */
+/* USB 2.0 defines three speeds */
 enum usb_device_speed {
     USB_SPEED_UNKNOWN = 0, /* enumerating */
     USB_SPEED_LOW,

@@ -8,10 +8,7 @@
  ***************************************************************************/
 
 #include "MenuInits.h"
-#include "VideoInitialization.h"
 #include "VideoMenuActions.h"
-#include "boot.h"
-#include "string.h"
 #include "xblast/HardwareIdentifier.h"
 
 TEXTMENU *VideoMenuInit(void) {

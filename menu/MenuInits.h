@@ -9,7 +9,6 @@
 #define MENU_MENUINITS_H_
 
 #include "MenuActions.h"
-#include "stdlib.h"
 
 void      IconMenuInit(void);
 

@@ -19,7 +19,6 @@
 #include "md5.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/scriptEngine/xblastScriptEngine.h"
 #include "xblast/settings/xblastSettings.h"
 
 // Constants
