@@ -22,6 +22,7 @@ Not released yet
 -The DVD and game regions are in "Video/Region settings"
 -Titles, menus and the other pages are in the center of the screen, in all video modes
 -Added 720p, fixed a crash with 480p and fixed colors, including with digital HDMI mods
+-Fixed the colors of composite and S-Video, and the NTSC signal, on consoles with a Focus video encoder (1.4 and 1.5)
 -New font and icons
 -Show the CPUID, the platform and the microcode revision of the CPU in the info menu
 -Added microcode updates for Tualatin CPUs
