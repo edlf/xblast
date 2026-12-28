@@ -26,7 +26,7 @@ extern volatile VideoMode vmode; // The current one, initVideo() sets it
 extern uint32_t           video_encoder;
 extern uint8_t            VIDEO_AV_MODE;
 
-// Where and how text is printed
+// Where and how text is printed. The position is in pixels.
 extern volatile uint32_t  VIDEO_CURSOR_POSX;
 extern volatile uint32_t  VIDEO_CURSOR_POSY;
 extern volatile uint32_t  VIDEO_ATTR; // One of the colors below
@@ -51,9 +51,10 @@ extern volatile uint32_t  VIDEO_ATTR; // One of the colors below
 #define COLOR_BACKGROUND_BLUE   0xff012f53
 #define COLOR_BACKGROUND_PURPLE 0xff330155 // Only on the Pre-Edition
 
-// In pixels, where new lines start after the margin of the video mode. Clearing the screen sets the one of the pages, so
-// that they line up with the titles of the menus. What positions its own text sets it to 0 after that.
-#define PAGE_MARGIN 44
+// In pixels, where new lines start after the margin of the video mode. Text must not be moved with spaces: they are wider
+// in big letters. Clearing the screen sets the one of the pages.
+#define PAGE_MARGIN      120
+#define MAIN_MENU_MARGIN 55
 extern volatile uint32_t VIDEO_LEFT_MARGIN;
 
 // Global for convenience.

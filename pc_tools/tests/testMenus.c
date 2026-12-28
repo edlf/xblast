@@ -301,7 +301,7 @@ static bool isSMBusValue(const char* pressed, const char* label, const char* exp
 }
 
 static bool isSMBusCount(const char* pressed, const char* expected) {
-    return isSMBusValue(pressed, "Count     : ", expected);
+    return isSMBusValue(pressed, "Count: ", expected);
 }
 
 static void testSMBusAddress(void) {
@@ -309,16 +309,16 @@ static void testSMBusAddress(void) {
     resetXbox(NO_MODCHIP, false);
 
     // 7 bits
-    CHECK(isSMBusValue("l", "Address  : ", "0x7F"));
-    CHECK(isSMBusValue("lr", "Address  : ", "0x00"));
-    CHECK(isSMBusValue("X", "Address  : ", "0x70"));
-    CHECK(isSMBusValue("rXY", "Address  : ", "0x01"));
+    CHECK(isSMBusValue("l", "Address: ", "0x7F"));
+    CHECK(isSMBusValue("lr", "Address: ", "0x00"));
+    CHECK(isSMBusValue("X", "Address: ", "0x70"));
+    CHECK(isSMBusValue("rXY", "Address: ", "0x01"));
     // 8 bits
-    CHECK(isSMBusValue("dl", "Register  : ", "0xFF"));
-    CHECK(isSMBusValue("dlr", "Register  : ", "0x00"));
-    CHECK(isSMBusValue("dX", "Register  : ", "0xF0"));
-    CHECK(isSMBusValue("dYYYYYYYY", "Register  : ", "0x80"));
-    CHECK(isSMBusValue("", "Data      : \2", "00 "));
+    CHECK(isSMBusValue("dl", "Register: ", "0xFF"));
+    CHECK(isSMBusValue("dlr", "Register: ", "0x00"));
+    CHECK(isSMBusValue("dX", "Register: ", "0xF0"));
+    CHECK(isSMBusValue("dYYYYYYYY", "Register: ", "0x80"));
+    CHECK(isSMBusValue("", "Data: \2", "00 "));
 }
 
 static void testStaticAddresses(void) {

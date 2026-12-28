@@ -11,6 +11,7 @@
 #include "BootVideo.h"
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
+#include "MenuActions.h"
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
 #include "lib/cromwell/cromString.h"
@@ -25,9 +26,6 @@
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/Xenium.h"
 #include "xblast/modchip/XeniumBanks.h"
-#ifdef DEV_FEATURES
-#include "MenuActions.h"
-#endif
 
 static void    setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm);
 static void    setTSOPJob(const uint8_t* data, uint32_t size);
@@ -116,31 +114,31 @@ void BootShowFlashDevice(void) {
 
     if (progress.currentFlashOp != FlashOp_Idle) {
         VIDEO_ATTR = COLOR_GRAY;
-        printk("\n           Flash is unavailable.");
+        printk("\nFlash is unavailable.");
     }
 
     progress = Flash_ReadDeviceInfo(&of);
 
     if (progress.currentFlashOp == FlashOp_Error) {
         VIDEO_ATTR = COLOR_GRAY;
-        printk("\n           No valid Flash device Detected!!!");
+        printk("\nNo valid Flash device Detected!!!");
         return;
     }
 
     VIDEO_ATTR = COLOR_GRAY;
-    printk("\n           Manufacturer ID : ");
+    printk("\nManufacturer ID : ");
     VIDEO_ATTR = COLOR_DARK_YELLOW;
     printk("%02X", of->flashType.m_bManufacturerId);
     VIDEO_ATTR = COLOR_GRAY;
-    printk("\n           Device ID : ");
+    printk("\nDevice ID : ");
     VIDEO_ATTR = COLOR_DARK_YELLOW;
     printk("%02X", of->flashType.m_bDeviceId);
     VIDEO_ATTR = COLOR_GRAY;
-    printk("\n           Name : ");
+    printk("\nName : ");
     VIDEO_ATTR = COLOR_DARK_YELLOW;
     printk("%s", of->flashType.m_szFlashDescription);
     VIDEO_ATTR = COLOR_GRAY;
-    printk("\n           Total size : ");
+    printk("\nTotal size : ");
     VIDEO_ATTR = COLOR_DARK_YELLOW;
     printk("%u KB", of->flashType.m_dwLengthInBytes / 1024);
 
@@ -148,21 +146,18 @@ void BootShowFlashDevice(void) {
 }
 
 static bool FlashPrintResult(void) {
-    bool isError    = false;
-    bool isCritical = false;
-    char string[100];
-
-    BootVideoClearScreen(0, 0xffff);
-    VIDEO_ATTR          = COLOR_YELLOW;
+    bool            isError    = false;
+    bool            isCritical = false;
+    char            string[100];
 
     FlashErrorcodes res = Flash_getProgress().flashErrorCode;
 
     if (res == FlashErrorcodes_NoError) {
-        printk("\n           \2%s success...\n\2\n\n\n", isErasing ? "Erasing" : "Flashing");
+        UiHeader(isErasing ? "Erasing success..." : "Flashing success...");
         VIDEO_ATTR = COLOR_WHITE;
-        printk("           ");
+        printk("\n");
         cromwellSuccess();
-        printk("\n           %s successful!!!", isErasing ? "Erasing" : "Flashing");
+        printk("\n%s successful!!!", isErasing ? "Erasing" : "Flashing");
 
 #ifndef DEV_FEATURES
         if (mustRestart == true) // Only restart if there were no errors
@@ -177,8 +172,9 @@ static bool FlashPrintResult(void) {
         }
 #endif
     } else {
-        printk("\n           \2%s failed...\n\2\n\n\n", isErasing ? "Erasing" : "Flashing");
+        UiHeader(isErasing ? "Erasing failed..." : "Flashing failed...");
         VIDEO_ATTR = COLOR_WHITE;
+        printk("\n");
         switch (res) {
         case FlashErrorcodes_UserAbort:
             strcpy(string, "Flashing aborted.");
@@ -190,7 +186,7 @@ static bool FlashPrintResult(void) {
             strcpy(string, "Invalid XBlast OS update file.");
             break;
         case FlashErrorcodes_UnknownFlash:
-            strcpy(string, "Unknown flash device.\n           Write-Protect is enabled?");
+            strcpy(string, "Unknown flash device.\nWrite-Protect is enabled?");
             break;
         case FlashErrorcodes_WriteProtect:
             strcpy(string, "Cannot write to device.");
@@ -214,7 +210,7 @@ static bool FlashPrintResult(void) {
             isCritical = true;
             break;
         case FlashErrorcodes_FlashContentError:
-            strcpy(string, "Active flash bank does not contain XBlast OS image.\n           Not saving.");
+            strcpy(string, "Active flash bank does not contain XBlast OS image.\nNot saving.");
             isError = true;
             break;
         case FlashErrorcodes_BankSwitchFailed:
@@ -227,15 +223,14 @@ static bool FlashPrintResult(void) {
             break;
         }
 
-        printk("           ");
         if (isError == true) {
             cromwellError();
         } else {
             cromwellWarning();
         }
-        printk("\n           %s", string);
+        printk("\n%s", string);
         if (isCritical && flashDevice.m_szAdditionalErrorInfo[0] != '\0') { // What the chip reported
-            printk("\n           %s", flashDevice.m_szAdditionalErrorInfo);
+            printk("\n%s", flashDevice.m_szAdditionalErrorInfo);
         }
     }
 
@@ -297,30 +292,30 @@ static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
     bool pass   = true;
     printk("\n\n\n\n");
     if ((data[0] & 1) == 0) {
-        printk("\n               ERROR: This BIOS will not work on a TSOP chip!");
+        printk("\nERROR: This BIOS will not work on a TSOP chip!");
         pass = false;
     }
     if ((data[0] & 0xFE) == 0) {
-        printk("\n               ERROR: This BIOS has an invalid MCPX init table pointer!");
+        printk("\nERROR: This BIOS has an invalid MCPX init table pointer!");
         pass = false;
     }
     if (data[3] != 0xFF) {
-        printk("\n               ERROR: This BIOS has an invalid MCPX init table pointer (2)!");
+        printk("\nERROR: This BIOS has an invalid MCPX init table pointer (2)!");
         pass = false;
     }
     if (pass == false) {
         printk("\n");
-        printk("\n               First 16 bytes of the BIOS image:");
+        printk("\nFirst 16 bytes of the BIOS image:");
         for (int i = 0; i < 16; i++) {
             if ((i % 8) == 0) {
-                printk("\n               ");
+                printk("\n");
             }
             printk("%02X ", data[i]);
         }
 
         printk("\n");
-        printk("\n               Press X, Y, and A to ignore and continue (NOT RECOMMENDED).");
-        printk("\n               Press B to quit (keyboard: Esc).");
+        printk("\nPress X, Y, and A to ignore and continue (NOT RECOMMENDED).");
+        printk("\nPress B to quit (keyboard: Esc).");
         while (cromwellLoop()) {
             if (XPAD_current.keys[0] /*A key*/ && XPAD_current.keys[2] /*X key*/ && XPAD_current.keys[3] /*Y key*/) {
                 break; // Continue with flashing
@@ -404,7 +399,7 @@ static void setTSOPJob(const uint8_t* data, uint32_t size) {
     if (LPCmodSettings.OSsettings.TSOPcontrol) {
         target = currentFlashBank;
 
-        printk("\n               Checking TSOP banks...");
+        printk("\nChecking TSOP banks...");
         FlashErrorcodes result = Flash_checkTSOPBanks(target, &verified);
         if (result != FlashErrorcodes_NoError) {
             Flash_forceError(result);
@@ -458,25 +453,24 @@ static bool executeFlashDriverUI(void) {
     case FlashTask_WriteBios:
         if (flashProgress.currentFlashOp == FlashOp_PendingOp) {
             debugSPIPrint(DEBUG_FLASH_UI, "Flash update sequence pending op\n");
-            VIDEO_ATTR = COLOR_YELLOW;
 
             if (mustRestart) {
-                printk("\n           \2%s\n\2\n", (isXBlastOnLPC() || isXenium()) ? "Updating XBlast OS..." : "Updating flash bank...");
+                UiHeader((isXBlastOnLPC() || isXenium()) ? "Updating XBlast OS..." : "Updating flash bank...");
                 VIDEO_ATTR = COLOR_WHITE;
-                printk("\n\n\n           WARNING!\n");
-                printk("           Do not turn off your console during this process!\n");
-                printk("           Your console should automatically reboot when this\n");
-                printk("           is done.  However, if it does not, please manually\n");
-                printk("           do so by pressing the power button once the LED has\n");
-                printk("           turned flashing amber (oxox)\n");
+                printk("\nWARNING!\n");
+                printk("Do not turn off your console during this process!\n");
+                printk("Your console should automatically reboot when this\n");
+                printk("is done.  However, if it does not, please manually\n");
+                printk("do so by pressing the power button once the LED has\n");
+                printk("turned flashing amber (oxox)\n");
             } else {
-                printk("\n           \2%s\n\2\n", isErasing ? "Erasing bank..." : "Updating BIOS bank...");
+                UiHeader(isErasing ? "Erasing bank..." : "Updating BIOS bank...");
                 VIDEO_ATTR = COLOR_WHITE;
-                printk("\n\n\n           WARNING!\n");
-                printk("           Do not turn off your console during this process!\n");
+                printk("\nWARNING!\n");
+                printk("Do not turn off your console during this process!\n");
             }
             if (Flash_getPartCount() > 1) {
-                printk("\n           This bank is %s in %u parts of 256KB.\n", isErasing ? "erased" : "flashed", Flash_getPartCount());
+                printk("\nThis bank is %s in %u parts of 256KB.\n", isErasing ? "erased" : "flashed", Flash_getPartCount());
             }
         } else if (flashProgress.currentFlashOp == FlashOp_Completed) {
             debugSPIPrint(DEBUG_FLASH_UI, "Flash update sequence completed\n");
@@ -499,9 +493,9 @@ static bool executeFlashDriverUI(void) {
 
         if (previousPercent == -1) {
             BootVideoClearScreen(0, 0xffff);
-            printk("\n\n           Saving Settings to flash.");
-            printk("\n           Do not manually power off your Xbox.");
-            printk("\n\n           ");
+            printk("\n\nSaving Settings to flash.");
+            printk("\nDo not manually power off your Xbox.");
+            printk("\n\n");
             previousPercent = 0;
         }
         if (previousPercent != flashProgress.progressInPercent) {
@@ -513,13 +507,13 @@ static bool executeFlashDriverUI(void) {
             previousFlashOp = flashProgress.currentFlashOp;
             switch (flashProgress.currentFlashOp) {
             case FlashOp_EraseInProgress:
-                printk("\n\n           Erasing\n           ");
+                printk("\n\nErasing\n");
                 break;
             case FlashOp_WriteInProgress:
-                printk("\n\n           Writing\n           ");
+                printk("\n\nWriting\n");
                 break;
             case FlashOp_VerifyInProgress:
-                printk("\n\n           Verifying\n           ");
+                printk("\n\nVerifying\n");
                 break;
             default:
                 break;
@@ -528,24 +522,24 @@ static bool executeFlashDriverUI(void) {
 
         if (flashProgress.currentFlashOp == FlashOp_Completed) {
 #ifdef DEV_FEATURES
-            printk("\n\n\n          BiosBufferSize : %u", getBiosBufferSize());
-            printk("\n          StartingOffset : %u", getStartingOffset());
-            printk("\n          CurrentAddr : %u", getCurrentAddr());
-            printk("\n          EraseSequenceMethod : %u", getEraseSequenceMethod());
-            printk("\n          FirstEraseTry : %u", getFirstEraseTry());
+            printk("\n\n\nBiosBufferSize : %u", getBiosBufferSize());
+            printk("\nStartingOffset : %u", getStartingOffset());
+            printk("\nCurrentAddr : %u", getCurrentAddr());
+            printk("\nEraseSequenceMethod : %u", getEraseSequenceMethod());
+            printk("\nFirstEraseTry : %u", getFirstEraseTry());
             UIFooter();
 #endif
             Flash_freeFlashFSM();
         } else if (flashProgress.currentFlashOp == FlashOp_Error) {
 #ifdef DEV_FEATURES
-            printk("\n\n          BiosBufferSize : %u", getBiosBufferSize());
-            printk("\n          StartingOffset : %u", getStartingOffset());
-            printk("\n          CurrentAddr : %u", getCurrentAddr());
-            printk("\n          EraseSequenceMethod : %u", getEraseSequenceMethod());
-            printk("\n          FirstEraseTry : %u", getFirstEraseTry());
+            printk("\n\nBiosBufferSize : %u", getBiosBufferSize());
+            printk("\nStartingOffset : %u", getStartingOffset());
+            printk("\nCurrentAddr : %u", getCurrentAddr());
+            printk("\nEraseSequenceMethod : %u", getEraseSequenceMethod());
+            printk("\nFirstEraseTry : %u", getFirstEraseTry());
             UIFooter();
 #endif
-            printk("\n\n\n\n\n           \2Save Settings to flash failed...\n\2\n");
+            printk("\n\n\n\n\n\2Save Settings to flash failed...\n\2\n");
             VIDEO_ATTR    = COLOR_WHITE;
             resultSuccess = FlashPrintResult() == false;
 

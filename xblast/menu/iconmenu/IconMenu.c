@@ -218,7 +218,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
 
     tempX             = VIDEO_CURSOR_POSX;
     tempY             = VIDEO_CURSOR_POSY;
-    VIDEO_CURSOR_POSX = ((172 + ((vmode.width - 640) / 2)) << 2);
+    VIDEO_CURSOR_POSX = 172 + (vmode.width - 640) / 2;
     VIDEO_CURSOR_POSY = vmode.height - 250;
 
     if (temp != 0) {
@@ -230,7 +230,7 @@ static void IconMenuDraw(int nXOffset, int nYOffset) {
     if (uncommittedChanges > 0) {
         // There are settings that have changed.
         VIDEO_CURSOR_POSY = vmode.height - 30;
-        VIDEO_CURSOR_POSX = vmode.width - 480;
+        VIDEO_CURSOR_POSX = vmode.xmargin + MAIN_MENU_MARGIN;
         VIDEO_ATTR        = COLOR_GRAY;
         printk("Uncommitted changes: %u", uncommittedChanges);
     }
@@ -259,7 +259,7 @@ bool IconMenu(void) {
     // We save the complete framebuffer to memory (we restore at exit)
     memcpy(videosavepage, (void*)FB_START, FB_SIZE);
 
-    VIDEO_CURSOR_POSX = ((252 + nModeDependentOffset) << 2);
+    VIDEO_CURSOR_POSX = 252 + nModeDependentOffset;
     VIDEO_CURSOR_POSY = nTempCursorY - 100;
 
     if (LPCmodSettings.OSsettings.bootTimeout == 0 || isXBE() || LPCmodSettings.OSsettings.activeBank == BNKOS ||
@@ -317,6 +317,7 @@ bool IconMenu(void) {
         if ((risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) || risefall_xpad_STATE(XPAD_STATE_START) == 1 ||
             (temp > varBootTimeWait && varBootTimeWait > 0)) {
             memcpy((void*)FB_START, videosavepage, FB_SIZE);
+            VIDEO_LEFT_MARGIN = MAIN_MENU_MARGIN;
             VIDEO_CURSOR_POSX = nTempCursorResumeX;
             VIDEO_CURSOR_POSY = nTempCursorResumeY;
 

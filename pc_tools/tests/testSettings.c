@@ -74,11 +74,11 @@ static void testShownSettings(void) {
 
     clearScreen();
     settingsPrintData(NULL);
-    CHECK(contains(screen, "\n           quickboot=1           tsopcontrol="));
-    CHECK(contains(screen, "           staticip=192.168.0.77\n           staticgateway="));
-    CHECK(contains(screen, "\n           512kbname=My BIOS\n           256kbname="));
-    CHECK(contains(screen, "\n           activebank=BNK256           altbank=BNKXENIUM256_3\n"));
-    CHECK(contains(screen, "\n           ledcolor=Orange           lcdtype=Error!"));
+    CHECK(contains(screen, "\nquickboot=1tsopcontrol="));
+    CHECK(contains(screen, "staticip=192.168.0.77\nstaticgateway="));
+    CHECK(contains(screen, "\n512kbname=My BIOS256kbname="));
+    CHECK(contains(screen, "\nactivebank=BNK256altbank=BNKXENIUM256_3\n"));
+    CHECK(contains(screen, "\nledcolor=Orangelcdtype=Error!"));
 }
 
 static void testLoadedFiles(void) {

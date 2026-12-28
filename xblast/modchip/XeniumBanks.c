@@ -476,11 +476,11 @@ void XeniumBanks_print(void) {
         return;
     }
 
-    printk("\n           Checked:%u  Power button:%02X  XBE:%u", isScanned, LPCmodSettings.OSsettings.activeBank, isXBE());
-    printk("\n           Bytes that aren't FF, with the 1MB bank and the 256KB one:");
+    printk("\nChecked:%u  Power button:%02X  XBE:%u", isScanned, LPCmodSettings.OSsettings.activeBank, isXBE());
+    printk("\nBytes that aren't FF, with the 1MB bank and the 256KB one:");
     for (int i = 0; i < BLOCK_COUNT; i++) {
-        printk("\n           %u %s", i + 1, blocks[i].isEmpty ? "empty" : blocks[i].isStart ? "start"
-                                                                                            : "data ");
+        printk("\n%u %s", i + 1, blocks[i].isEmpty ? "empty" : blocks[i].isStart ? "start"
+                                                                                 : "data ");
         Xenium_selectBank(FlashBank_Xenium1MBBank);
         printContent("1MB", i * BLOCK_SIZE);
         Xenium_selectBank(xeniumBanks[findBank(i * BLOCK_SIZE, BLOCK_SIZE)].bank);
@@ -488,13 +488,13 @@ void XeniumBanks_print(void) {
     }
     Xenium_selectBank(FlashBank_OSBank);
 
-    printk("\n           At startup: %02X ", scanRegister);
+    printk("\nAt startup: %02X ", scanRegister);
     for (int i = 0; i < BLOCK_COUNT * 4; i++) {
         printk("%s%02X", i % 4 == 0 ? " " : "", scanStart[i]);
     }
 
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        printk("\n           %s: menu:%u BIOS:%u list:%u in use:%u", xeniumBanks[i].name, XeniumBanks_isInMenu(xeniumBanks[i].bank),
+        printk("\n%s: menu:%u BIOS:%u list:%u in use:%u", xeniumBanks[i].name, XeniumBanks_isInMenu(xeniumBanks[i].bank),
                XeniumBanks_hasBIOS(xeniumBanks[i].bank), banks[i].isListed, Xenium_isUsedByOS(xeniumBanks[i].bank));
     }
 }

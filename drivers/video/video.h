@@ -6,8 +6,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef uint32_t RGBA; // LSB=R -> MSB = A
-
 #define ICON_WIDTH  64
 #define ICON_HEIGHT 64
 
@@ -23,9 +21,10 @@ typedef enum {
     ICON_COUNT
 } IconPicture;
 
-// video helpers
-void        BootVideoChunkedPrint(const char* szBuffer);
-uint32_t    BootVideoGetStringTotalWidth(const char* szc);
+// Prints at the cursor, with the color of VIDEO_ATTR. A \2 in the text switches between small and big letters.
+void        BootVideoChunkedPrint(const char* text);
+// In pixels
+uint32_t    BootVideoGetStringTotalWidth(const char* text);
 // Up to the line before nEndLine, or the end of the screen
 void        BootVideoClearScreen(int nStartLine, int nEndLine);
 

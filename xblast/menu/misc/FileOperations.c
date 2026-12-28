@@ -30,7 +30,7 @@ const char* getFileError(void) {
 }
 
 static bool fail(const char* error, const char* name) {
-    sprintf(operation.error, "%s\n           \"%s\"", error, name);
+    sprintf(operation.error, "%s\n\"%s\"", error, name);
     return false;
 }
 
@@ -180,7 +180,7 @@ static bool copyOneFile(const DirEntry* file, const Drive* to, const DirEntry* t
     if (reader.hasFailed) {
         return fail("Unable to read this file:", file->name);
     }
-    return fail("Unable to write this file. The drive may be full or write\n           protected, or it can't have a file of that name:", file->name);
+    return fail("Unable to write this file. The drive may be full or write\nprotected, or it can't have a file of that name:", file->name);
 }
 
 static bool copyTree(const DirEntry* file, const Drive* to, const DirEntry* toFolder) {
@@ -196,7 +196,7 @@ static bool copyTree(const DirEntry* file, const Drive* to, const DirEntry* toFo
         return fail("Cancelled. This one wasn't copied:", file->name);
     }
     if (makeFolder(to, toFolder, file->name, &newFolder) == false) {
-        return fail("Unable to create this folder. The drive may be full or write\n           protected, or it can't have a folder of that name:", file->name);
+        return fail("Unable to create this folder. The drive may be full or write\nprotected, or it can't have a folder of that name:", file->name);
     }
 
     entries = readWholeFolder(file, &count);
@@ -225,7 +225,7 @@ bool createFolder(const Drive* drive, const DirEntry* parent, const char* name) 
 
     return isNewName(drive, parent, name) &&
            (makeFolder(drive, parent, name, &folder) ||
-            fail("Unable to create this folder. The drive may be full or write\n           protected, or it can't have a folder of that name:", name));
+            fail("Unable to create this folder. The drive may be full or write\nprotected, or it can't have a folder of that name:", name));
 }
 
 // Nothing is copied if one of them can't be.

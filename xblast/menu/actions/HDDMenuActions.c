@@ -70,40 +70,39 @@ static bool lockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
     }
 
     if (CalculateDrivePassword(nIndexDrive, password, eepromPtr)) {
-        printk("           Unable to calculate drive password - eeprom corrupt?");
+        printk("Unable to calculate drive password - eeprom corrupt?");
         UIFooter();
         return false;
     }
 
     if (verbose) {
-        printk("\n\n\n           XBlast OS locks drives with a master password of\n\n           \"\2TEAMASSEMBLY\2\"\n\n\n           Please remember this ");
+        printk("\n\n\nXBlast OS locks drives with a master password of\n\n\"\2TEAMASSEMBLY\2\"\n\n\nPlease remember this ");
         printk("as it could save your drive!\n\n");
-        printk("           The normal password (user password) the drive is\n           being locked with is as follows:\n\n");
-        printk("                              ");
+        printk("The normal password (user password) the drive is\nbeing locked with is as follows:\n\n");
 
         VIDEO_ATTR = COLOR_YELLOW;
         for (i = 0; i < 20; i++) {
             printk("\2%02x \2", password[i]);
             if ((i + 1) % 5 == 0) {
-                printk("\n\n                              ");
+                printk("\n\n");
             }
         }
 
         VIDEO_ATTR = COLOR_WHITE;
-        printk("\n           Locking drive");
+        printk("\nLocking drive");
         dots();
     }
 
     if (DriveSecurityChange(uIoBase, nIndexDrive, IDE_CMD_SECURITY_SET_PASSWORD, password)) {
     endExec:
-        printk("\n           Locking drive failed");
+        printk("\nLocking drive failed");
         cromwellError();
         UIFooter();
         return false;
     }
 
     if (verbose) {
-        printk("           Make a note of the password above.\n");
+        printk("Make a note of the password above.\n");
         UIFooter();
     }
 
@@ -123,13 +122,13 @@ static int unlockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool i
     int     i;
 
     if (eepromPtr == NULL) {
-        printk("\n\n\n\n\n           Security disable failed. No EEPROM data supplied!");
+        printk("\n\n\n\n\nSecurity disable failed. No EEPROM data supplied!");
         goto endExec;
     }
 
     memset(userPassword, 0, sizeof(userPassword));
     if (CalculateDrivePassword(nIndexDrive, userPassword, eepromPtr)) {
-        printk("\n\n\n\n\n           Unable to calculate drive password - eeprom corrupt?");
+        printk("\n\n\n\n\nUnable to calculate drive password - eeprom corrupt?");
         // The master password sequence below doesn't depend on it.
         if (!internalEEPROM || (tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0004) == 0) {
             goto endExec;
@@ -141,7 +140,7 @@ static int unlockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool i
     if ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0004) == 0x0004) {
         // Do not try Master password unlock if eeprom pointer isn't pointing to internal eeprom image.
         if (internalEEPROM) {
-            printk("\n\n           Something's wrong with the drive!\n           Jumping to Master Password Unlock sequence.");
+            printk("\n\nSomething's wrong with the drive!\nJumping to Master Password Unlock sequence.");
 
             if (masterPasswordUnlockSequence(nIndexDrive)) {
                 result  = 0; // Sucess
@@ -153,7 +152,7 @@ static int unlockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool i
             goto endExec;
         } else {
             if (HDD_SECURITY_SendATACommand(nIndexDrive, IDE_CMD_SECURITY_UNLOCK, (char*)userPassword, false)) {
-                printk("\n\n           Unlock drive failed. Supplied EEPROM is not good!");
+                printk("\n\nUnlock drive failed. Supplied EEPROM is not good!");
                 result = -1;
 
                 goto endExec;
@@ -163,8 +162,8 @@ static int unlockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool i
 
 
     if (HDD_SECURITY_SendATACommand(nIndexDrive, IDE_CMD_SECURITY_DISABLE, (char*)userPassword, false)) {
-        printk("\n\n           Unlock drive failed.");
-        printk("\n           Password used was:");
+        printk("\n\nUnlock drive failed.");
+        printk("\nPassword used was:");
 
         for (i = 0; i < 20; i++) {
             printk(" %02X", userPassword[i]);
@@ -183,7 +182,7 @@ static int unlockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool i
             tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable = FATXCheckMBR(nIndexDrive);
         }
         if (verbose) {
-            printk("\n\n\n           This drive is now unlocked.\n\n");
+            printk("\n\n\nThis drive is now unlocked.\n\n");
         }
     }
 
@@ -199,7 +198,7 @@ endExec:
 int UnlockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool internalEEPROM) {
     if (tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0010) // Unlock attempt counter expired
     {
-        printk("\n\n\n\n\n           \2Drive is now locked out.\n           \2Reboot system to reset\n           \2HDD unlock capabilities.\n\n");
+        printk("\n\n\n\n\n\2Drive is now locked out.\n\2Reboot system to reset\n\2HDD unlock capabilities.\n\n");
         UIFooter();
         return -1;
     }
@@ -219,26 +218,26 @@ static bool masterPasswordUnlockSequence(int nIndexDrive) {
             "Seagate                         ",
             "WDCWDCWDCWDCWDCWDCWDCWDCWDCWDCW" // WDCWDCWDCWDCWDCWDCWDCWDCWDCWDCWD might also be valid. From personal experience WDCWDCWDCWDCWDCWDCWDCWDCWDCWDCW is more common.
         };
-    printk("\n           Trying Master Password unlock.");
+    printk("\nTrying Master Password unlock.");
 
     for (i = 0; i < 4; i++) {
         if ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0010) == false) // Drive is not locked out.
         {
             if (HDD_SECURITY_SendATACommand(nIndexDrive, IDE_CMD_SECURITY_UNLOCK, (char*)MasterPasswordList[i], true)) {
-                printk("\n           Master Password(%s) Unlock failed...", MasterPasswordList[i]);
+                printk("\nMaster Password(%s) Unlock failed...", MasterPasswordList[i]);
             } else {
                 HDD_SECURITY_SendATACommand(nIndexDrive, IDE_CMD_SECURITY_DISABLE, (char*)MasterPasswordList[i], true);
-                printk("\n           Unlock Using Master Password %s successful.\n", MasterPasswordList[i]);
+                printk("\nUnlock Using Master Password %s successful.\n", MasterPasswordList[i]);
 
                 return true;
             }
         } else {
-            printk("\n           Drive is locked out. No further unlock attempts possible.\n           Power cycle console to reset HDD state.\n");
+            printk("\nDrive is locked out. No further unlock attempts possible.\nPower cycle console to reset HDD state.\n");
             break;
         }
     }
 
-    printk("\n          Master Password Unlock failed.\n          No suitable password found.\n");
+    printk("\nMaster Password Unlock failed.\nNo suitable password found.\n");
     return false;
 }
 
@@ -248,7 +247,7 @@ void DisplayHDDPassword(void* customString) {
     uint8_t password[20];
     int     i;
 
-    printk("\n\n\n           Calculating password");
+    printk("\n\n\nCalculating password");
     dots();
 
     if (CalculateDrivePassword(nIndexDrive, password, (uint8_t*)&eeprom)) {
@@ -259,14 +258,13 @@ void DisplayHDDPassword(void* customString) {
 
     cromwellSuccess();
 
-    printk("           The normal password (user password) for this\n           Xbox/Drive combination is as follows:\n\n");
-    printk("                              ");
+    printk("The normal password (user password) for this\nXbox/Drive combination is as follows:\n\n");
 
     VIDEO_ATTR = COLOR_YELLOW;
     for (i = 0; i < 20; i++) {
         printk("\2%02x \2", password[i]);
         if ((i + 1) % 5 == 0) {
-            printk("\n\n                              ");
+            printk("\n\n");
         }
     }
 
@@ -309,19 +307,19 @@ void DisplayHDDInfo(void* driveId) {
     UiHeader(nIndexDrive ? "HDD info : Slave" : "HDD info : Master");
     VIDEO_ATTR = COLOR_WHITE;
 
-    printk("\n           Model : %s", tsaHarddiskInfo[nIndexDrive].m_szIdentityModelNumber);
-    printk("\n           Serial : %s", tsaHarddiskInfo[nIndexDrive].m_szSerial);
-    printk("\n           Firmware : %s", tsaHarddiskInfo[nIndexDrive].m_szFirmware);
-    printk("\n           Capacity : %uGB", (uint32_t)(tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal / (2 * 1024 * 1024))); // In GB
-    printk("\n           Sectors : %u ", (uint32_t)tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal);
-    printk("\n           Sector size : %u logical, %u physical", tsaHarddiskInfo[nIndexDrive].m_dwLogicalSectorSize, tsaHarddiskInfo[nIndexDrive].m_dwPhysicalSectorSize);
+    printk("\nModel : %s", tsaHarddiskInfo[nIndexDrive].m_szIdentityModelNumber);
+    printk("\nSerial : %s", tsaHarddiskInfo[nIndexDrive].m_szSerial);
+    printk("\nFirmware : %s", tsaHarddiskInfo[nIndexDrive].m_szFirmware);
+    printk("\nCapacity : %uGB", (uint32_t)(tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal / (2 * 1024 * 1024))); // In GB
+    printk("\nSectors : %u ", (uint32_t)tsaHarddiskInfo[nIndexDrive].m_dwCountSectorsTotal);
+    printk("\nSector size : %u logical, %u physical", tsaHarddiskInfo[nIndexDrive].m_dwLogicalSectorSize, tsaHarddiskInfo[nIndexDrive].m_dwPhysicalSectorSize);
     if (tsaHarddiskInfo[nIndexDrive].m_bCableConductors != 0) {
-        printk("\n           # conductors : %u ", tsaHarddiskInfo[nIndexDrive].m_bCableConductors);
+        printk("\n# conductors : %u ", tsaHarddiskInfo[nIndexDrive].m_bCableConductors);
     } else {
-        printk("\n           # conductors : Unknown");
+        printk("\n# conductors : Unknown");
     }
-    printk("\n           Type : %s", tsaHarddiskInfo[nIndexDrive].m_fSATA ? "SATA" : "IDE");
-    printk("\n           Lock Status : %s ", ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0002) == 0x0002) ? "Locked" : "Unlocked");
+    printk("\nType : %s", tsaHarddiskInfo[nIndexDrive].m_fSATA ? "SATA" : "IDE");
+    printk("\nLock Status : %s ", ((tsaHarddiskInfo[nIndexDrive].m_securitySettings & 0x0002) == 0x0002) ? "Locked" : "Unlocked");
 
     UIFooter();
 }
@@ -333,14 +331,14 @@ void DisplayPartitionInfo(void* driveId) {
     UiHeader(nIndexDrive ? "Partition info : Slave" : "Partition info : Master");
     VIDEO_ATTR = COLOR_WHITE;
 
-    printk("\n           FATX Formatted? : %s ", tsaHarddiskInfo[nIndexDrive].m_enumDriveType == EDT_XBOXFS ? "Yes" : "No");
-    printk("\n           Xbox MBR on HDD? : %s", tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable ? "Yes" : "No");
+    printk("\nFATX Formatted? : %s ", tsaHarddiskInfo[nIndexDrive].m_enumDriveType == EDT_XBOXFS ? "Yes" : "No");
+    printk("\nXbox MBR on HDD? : %s", tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable ? "Yes" : "No");
     printk("\n");
 
     if (tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable == 0) {
-        printk("\n           No partition table to display.");
+        printk("\nNo partition table to display.");
     } else if (FATXReadPartitionTable(nIndexDrive, &table) == false) {
-        printk("\n           Unable to read the partition table...");
+        printk("\nUnable to read the partition table...");
     } else {
         for (int i = 0; i < XboxPartitionTableEntryCount; i++) {
             const XboxPartitionTableEntry* entry = &table.TableEntries[i];
@@ -352,8 +350,10 @@ void DisplayPartitionInfo(void* driveId) {
                 memcpy(name, entry->Name, sizeof(entry->Name)); // Not always terminated
                 name[sizeof(entry->Name)] = '\0';
 
-                printk("\n           %02d: %s", i, name);
-                printk("\n                   Active: %s", entry->Flags == PE_PARTFLAGS_IN_USE ? "Yes" : "No");
+                printk("\n%02d: %s", i, name);
+                printk("\n");
+                VIDEO_CURSOR_POSX += 20;
+                printk("Active: %s", entry->Flags == PE_PARTFLAGS_IN_USE ? "Yes" : "No");
                 printk("    Size: %uMB   Cluster: %uKB", (uint32_t)(size / 2048), CalculateClusterSize(size));
             }
         }
@@ -577,9 +577,9 @@ void ReadSMARTValues(void* customString) {
         UiHeader("Read S.M.A.R.T. values");
         VIDEO_ATTR = COLOR_WHITE;
         if (tsaHarddiskInfo[nIndexDrive].m_fSMARTEnabled) {
-            printk("\n           Unable to read S.M.A.R.T. values.");
+            printk("\nUnable to read S.M.A.R.T. values.");
         } else {
-            printk("\n           S.M.A.R.T. not enabled.\n           Please enable S.M.A.R.T. to use this feature.");
+            printk("\nS.M.A.R.T. not enabled.\nPlease enable S.M.A.R.T. to use this feature.");
         }
         UIFooter();
         return;

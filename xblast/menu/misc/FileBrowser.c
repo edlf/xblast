@@ -40,7 +40,7 @@ static char*                    getTitle(void) {
 
 static void showMessage(const char* message) {
     UiHeader(getTitle());
-    printk("\n           %s\n", message);
+    printk("\n%s\n", message);
     UIFooter();
 }
 
@@ -118,7 +118,7 @@ static void browseFolder(const DirEntry* folder) {
     TEXTMENUITEM* items;
     DirEntry *    entries, *shown;
     int           count, kept = 0, first = 0;
-    uint32_t      indent = 120;
+    uint32_t      indent = PAGE_MARGIN;
     char          name[DIRENTRY_NAME_MAX + 3];
 
     if (isDiscStillThere() == false) {
@@ -166,7 +166,7 @@ static void browseFolder(const DirEntry* folder) {
     memset(&menu, 0, sizeof(menu));
     menu.firstMenuItem = items;
     menu.visibleCount  = getFittingItemCount();
-    setFittingCaption(menu.szCaption, browsedPath, 100);
+    setFittingCaption(menu.szCaption, browsedPath, TITLE_LEFT);
 
     if (browsedType == NULL) {
         if (browsedPath[strlen(browsedPath) - 1] == '\\') {
@@ -353,7 +353,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
     // Try for 4 seconds - takes a while to 'spin up'.
     smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
     VIDEO_ATTR = COLOR_GRAY;
-    printk("\n           Checking disc");
+    printk("\nChecking disc");
     dots();
     found = waitForDisc(cdromId, disc, 16);
 
@@ -363,7 +363,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
         smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
         cromwellWarning();
         VIDEO_ATTR = COLOR_WHITE;
-        printk("\n           Please insert a data disc, then press 'A' (keyboard: Enter).\n           Press 'B' to cancel (keyboard: Esc).\n");
+        printk("\nPlease insert a data disc, then press 'A' (keyboard: Enter).\nPress 'B' to cancel (keyboard: Esc).\n");
         inputLED();
 
         wait_ms(1000); // Wait for DVD to become responsive to inject command
@@ -397,13 +397,13 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
 
         busyLED();
         VIDEO_ATTR = COLOR_GRAY;
-        printk("\n           Checking disc");
+        printk("\nChecking disc");
         dots();
         found = waitForDisc(cdromId, disc, 48);
 
         if (!found) {
             cromwellError();
-            printk("\n\n           No readable data disc found.\n");
+            printk("\n\nNo readable data disc found.\n");
             UIFooter();
             initialSetLED(LPCmodSettings.OSsettings.LEDColor);
             return false;

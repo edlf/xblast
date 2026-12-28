@@ -82,10 +82,10 @@ static bool saveToFolder(const BrowsedFolder* selected, const bool isDefault) {
     }
     if (isWritten) {
         UiHeader("Success.");
-        printk("\n           Saved to \"%s%s%s%s\" (%u bytes).", selected->path, defaultFolder, isRoot && isDefault == false ? "" : "\\", filename, dump.size);
+        printk("\nSaved to \"%s%s%s%s\" (%u bytes).", selected->path, defaultFolder, isRoot && isDefault == false ? "" : "\\", filename, dump.size);
     } else {
         UiHeader("Error!!!");
-        printk("\n           Unable to write to \"%s%s\".\n           Is drive full or write protected?", selected->path, defaultFolder);
+        printk("\nUnable to write to \"%s%s\".\nIs drive full or write protected?", selected->path, defaultFolder);
     }
     UIFooter();
     return isWritten; // Or select another folder

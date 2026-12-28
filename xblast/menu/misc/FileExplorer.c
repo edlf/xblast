@@ -78,7 +78,7 @@ static struct {
 
 static void showError(const char* message) {
     UiHeader(TITLE);
-    printk("\n           %s\n", message);
+    printk("\n%s\n", message);
     UIFooter();
 }
 
@@ -248,7 +248,7 @@ static bool leaveFolder(void) {
 // Drawing
 
 static void drawAt(const uint32_t x, const uint32_t y, const uint32_t color, const char* text) {
-    VIDEO_CURSOR_POSX = x << 2;
+    VIDEO_CURSOR_POSX = x;
     VIDEO_CURSOR_POSY = y;
     VIDEO_ATTR        = color;
     printk("%s", text);
@@ -389,16 +389,16 @@ static bool showProgress(const char* name, uint64_t done, uint64_t total) {
     fitText(text, name, vmode.width - 200);
 
     if (progress.isShown == false) {
-        UiHeader((char*)progress.title);
+        UiHeader(progress.title);
         printk("\n");
         progress.nameTop = VIDEO_CURSOR_POSY;
-        printk("\n\n           Press Button 'B' to cancel.");
+        printk("\n\nPress Button 'B' to cancel.");
     }
     if (progress.isShown == false || strcmp(text, progress.name) != 0) {
         BootVideoClearScreen(progress.nameTop, progress.nameTop + LINE_HEIGHT);
         VIDEO_CURSOR_POSY = progress.nameTop;
         VIDEO_ATTR        = COLOR_SELECTED;
-        printk("           %s", text);
+        printk("%s", text);
         strcpy(progress.name, text);
     }
     if (percent < progress.percent) { // Moving: copied, now it's deleting
@@ -525,7 +525,7 @@ static void showActions(void) {
         if (active->markedCount > 0) {
             sprintf(menuPtr->szCaption, "%d selected", count);
         } else {
-            setFittingCaption(menuPtr->szCaption, files[0].name, 100);
+            setFittingCaption(menuPtr->szCaption, files[0].name, TITLE_LEFT);
         }
         if (other->drive != NULL) {
             addMenuItemWithValue(menuPtr, "Copy to the other panel", chooseAction, ACTION_COPY);

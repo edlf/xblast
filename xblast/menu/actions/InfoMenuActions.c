@@ -15,7 +15,7 @@
 
 static void printInfoLabel(const char* label) {
     VIDEO_ATTR = COLOR_GRAY;
-    printk("\n           %s: ", label);
+    printk("\n%s: ", label);
     VIDEO_ATTR = COLOR_DARK_YELLOW;
 }
 

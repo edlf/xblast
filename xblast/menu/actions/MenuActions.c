@@ -53,15 +53,25 @@ void freeTextMenuAllocMem(TEXTMENU* menu) {
     free(menu);
 }
 
-void UiHeader(char* title) {
+void drawTitle(const char* title, uint32_t color) {
+    VIDEO_LEFT_MARGIN = PAGE_MARGIN;
+    VIDEO_CURSOR_POSX = vmode.xmargin + TITLE_LEFT;
+    VIDEO_CURSOR_POSY = TITLE_TOP;
+    VIDEO_ATTR        = color;
+    printk("\2%s", title);
+
+    VIDEO_CURSOR_POSX = vmode.xmargin + PAGE_MARGIN;
+    VIDEO_CURSOR_POSY = TITLE_TOP + TITLE_HEIGHT;
+}
+
+void UiHeader(const char* title) {
     BootVideoClearScreen(0, 0xffff);
-    VIDEO_ATTR = COLOR_YELLOW;
-    printk("\n\n\2       %s\2\n\n\n", title);
+    drawTitle(title, COLOR_YELLOW);
 }
 
 void UIFooter(void) {
     VIDEO_ATTR = COLOR_GRAY;
-    printk("\n\n           Press Button 'B' or 'Back' to return (keyboard: Esc).");
+    printk("\n\nPress Button 'B' or 'Back' to return (keyboard: Esc).");
     while (cromwellLoop()) {
         if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
             break;

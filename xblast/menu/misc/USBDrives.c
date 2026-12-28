@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "USBDrives.h"
+#include "BootVideo.h"
 #include "MenuActions.h"
 #include "drivers/usb/core/errno.h"
 #include "lib/cromwell/cromString.h"
@@ -15,7 +16,7 @@ void addUSBDrives(TEXTMENU* menu, void (*open)(void* drive)) {
             char        caption[MENUCAPTIONSIZE + 1] = "", text[160];
 
             snprintf(text, sizeof(text), "usb%d:%s%s", i, name[0] != '\0' ? " " : "", name);
-            setFittingCaption(caption, text, 120);
+            setFittingCaption(caption, text, PAGE_MARGIN);
             addMenuItemWithValue(menu, caption, open, i);
         }
     }
@@ -38,13 +39,13 @@ bool openUSBDrive(const uint32_t drive, char* title, USB_STORAGE_INFO* info) {
     int result;
 
     UiHeader(title);
-    printk("\n           Checking usb%u", drive); // Some take a while to get ready
+    printk("\nChecking usb%u", drive); // Some take a while to get ready
     dots();
 
     result = UsbStorageOpen(drive, info);
     if (result != 0) {
         UiHeader(title);
-        printk("\n           %s\n", getErrorText(result));
+        printk("\n%s\n", getErrorText(result));
         UIFooter();
     }
     return result == 0;

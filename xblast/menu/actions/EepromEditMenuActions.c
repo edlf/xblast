@@ -25,36 +25,36 @@ void        displayEditEEPROMBuffer(void* ignored) {
     version = decryptEEPROMData((uint8_t*)editeeprom, decryptedWholeBuffer);
     UiHeader("Modified EEPROM buffer content");
 
-    printk("\n\n           EEPROM version: %u", version);
+    printk("\n\nEEPROM version: %u", version);
     if (version < EEPROM_EncryptV1_0 || version > EEPROM_EncryptV1_6) {
         printk(" (corrupted!)");
     }
 
-    printk("\n           Decrypted Confounder:");
+    printk("\nDecrypted Confounder:");
     for (i = 0; i < 8; i++) {
         printk(" %02X", decryptedWholeBuffer[20 + i]);
     }
-    printk("\n           Decrypted HDDKey:");
+    printk("\nDecrypted HDDKey:");
     for (i = 0; i < 16; i++) {
         printk(" %02X", decryptedWholeBuffer[28 + i]);
     }
 
-    printk("\n           Decrypted GameRegion:");
+    printk("\nDecrypted GameRegion:");
     for (i = 0; i < 4; i++) {
         printk(" %02X", decryptedWholeBuffer[44 + i]);
     }
 
     printk(" (%s)", getGameRegionText((decryptedWholeBuffer[44] <= 4) ? decryptedWholeBuffer[44] : EEPROM_XBERegionInvalid)); // Hopefully, everything we need is in first byte.
 
-    printk("\n           MAC address: %02X:%02X:%02X:%02X:%02X:%02X",
+    printk("\nMAC address: %02X:%02X:%02X:%02X:%02X:%02X",
                   editeeprom->MACAddress[0], editeeprom->MACAddress[1], editeeprom->MACAddress[2],
                   editeeprom->MACAddress[3], editeeprom->MACAddress[4], editeeprom->MACAddress[5]);
 
     memcpy(serialString, editeeprom->SerialNumber, 12);
     serialString[12] = '\0';
-    printk("\n           Serial Number: %s", serialString);
+    printk("\nSerial Number: %s", serialString);
 
-    printk("\n           Online Key:");
+    printk("\nOnline Key:");
     for (i = 0; i < 16; i++) {
         printk(" %02X", editeeprom->OnlineKey[i]);
     }
@@ -80,12 +80,12 @@ void bruteForceFixDisplayresult(void* ignored) {
     if (eepromVersion < EEPROM_EncryptV1_0 || eepromVersion > EEPROM_EncryptV1_6) {
         if (bruteForceFixEEprom()) {
             // success
-            printk("\n\n           Successfully fixed!\n\n\n");
+            printk("\n\nSuccessfully fixed!\n\n\n");
         } else {
-            printk("\n\n           EEPROM could not be fixed...\n           Use \"Last resort recovery\" feature or try something else.\n\n\n");
+            printk("\n\nEEPROM could not be fixed...\nUse \"Last resort recovery\" feature or try something else.\n\n\n");
         }
     } else {
-        printk("\n\n           Brute force fix not useful here.\n           Aborting.\n\n\n");
+        printk("\n\nBrute force fix not useful here.\nAborting.\n\n\n");
     }
     UIFooter();
 }
@@ -122,15 +122,15 @@ static bool bruteForceFixEEprom(void) {
 void confirmSaveToEEPROMChip(void* ignored) {
     if (replaceEEPROMContentFromBuffer(editeeprom)) {
         UiHeader("Operation aborted");
-        printk("\n           Invalid EEPROM image data.");
-        printk("\n           Data not saved!");
+        printk("\nInvalid EEPROM image data.");
+        printk("\nData not saved!");
         UIFooter();
     }
 }
 
 static void showNotChanged(const char* reason) {
     UiHeader("EEPROM buffer not changed");
-    printk("\n           %s", reason);
+    printk("\n%s", reason);
     UIFooter();
 }
 
@@ -310,17 +310,17 @@ int updateEEPROMEditBufferFromInputBuffer(uint8_t* buffer, uint32_t size, bool v
 endExec:
     if (verbose) {
         if (res == 0) {
-            printk("\n\n           Success!.\n           EEPROM image successfully loaded to modified EEPROM buffer.");
+            printk("\n\nSuccess!.\nEEPROM image successfully loaded to modified EEPROM buffer.");
         } else {
-            printk("\n\n           Error!");
+            printk("\n\nError!");
             if (res == -1) {
-                printk("\n           Invalid EEPROM image file.");
+                printk("\nInvalid EEPROM image file.");
             } else if (res == -2) {
-                printk("\n           Aborted operation.");
+                printk("\nAborted operation.");
             } else if (res == -3) {
-                printk("\n          EEPROM image file size wrong.");
+                printk("\nEEPROM image file size wrong.");
             } else {
-                printk("\n          Unknown EEPROM error.");
+                printk("\nUnknown EEPROM error.");
             }
         }
     }

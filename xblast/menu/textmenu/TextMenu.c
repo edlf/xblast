@@ -19,8 +19,6 @@
 #define DEFAULT_VISIBLE_COUNT 10
 
 // In pixels
-#define TITLE_TOP     45
-#define TITLE_HEIGHT  52 // With the space under it
 #define BOTTOM_MARGIN 63 // Has the number of uncommitted changes
 #define LINE_HEIGHT   32 // Of big characters
 
@@ -167,7 +165,7 @@ static void drawTableRow(const TEXTMENU* menu, const char* text) {
         }
         cell[length]      = '\0';
 
-        VIDEO_CURSOR_POSX = (left - (menu->columns[i].rightAligned ? BootVideoGetStringTotalWidth(cell) : 0)) << 2;
+        VIDEO_CURSOR_POSX = left - (menu->columns[i].rightAligned ? BootVideoGetStringTotalWidth(cell) : 0);
         VIDEO_CURSOR_POSY = posY;
         printk("%s", cell);
 
@@ -177,7 +175,7 @@ static void drawTableRow(const TEXTMENU* menu, const char* text) {
         text++; // Skip the tab
     }
 
-    VIDEO_CURSOR_POSX = vmode.xmargin << 2;
+    VIDEO_CURSOR_POSX = vmode.xmargin + PAGE_MARGIN;
     VIDEO_CURSOR_POSY = posY + 16;
 }
 
@@ -198,7 +196,7 @@ static void drawUncommittedChanges(void) {
 
     if (count > 0) {
         VIDEO_CURSOR_POSY = vmode.height - 30;
-        VIDEO_CURSOR_POSX = vmode.width - 480;
+        VIDEO_CURSOR_POSX = vmode.xmargin + PAGE_MARGIN;
         VIDEO_ATTR        = COLOR_GRAY;
         printk("Uncommitted changes: %u", count);
     }
@@ -282,12 +280,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
     const int     visibleCount = getVisibleCount(menu);
     TEXTMENUITEM* item         = firstVisibleMenuItem;
 
-    VIDEO_LEFT_MARGIN          = 0;
-    VIDEO_CURSOR_POSX          = 19 << 2; // In bytes, must be a multiple of 4 or colours get shifted
-    VIDEO_CURSOR_POSY          = TITLE_TOP;
-    VIDEO_ATTR                 = COLOR_PURPLE;
-    printk("\2          %s\n\2", menu->szCaption);
-    VIDEO_CURSOR_POSY += 20;
+    drawTitle(menu->szCaption, COLOR_PURPLE);
 
     if (menu->columns != NULL) {
         drawTableHeader(menu);
@@ -301,9 +294,9 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
             sprintf(row, "%s%s", item->szCaption, item->szParameter);
             drawTableRow(menu, row);
         } else if (menu->smallChars) {
-            printk("               %s%s\n", item->szCaption, item->szParameter);
+            printk("%s%s\n", item->szCaption, item->szParameter);
         } else {
-            printk("\2               %s%s\n", item->szCaption, item->szParameter);
+            printk("\2%s%s\n", item->szCaption, item->szParameter);
         }
         item = item->nextMenuItem;
     }

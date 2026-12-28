@@ -1219,7 +1219,7 @@ bool FATXSetBRFR(const uint8_t driveId) {
     memset(buffer, 0, 512);
     for (counter = 1; counter < 1024; counter++) {                               // Set first 512KB of HDD to 0x00.
         if (BootIdeWriteSector(driveId, buffer, counter, DEFAULT_WRITE_RETRY)) { // 512KB = 1024 sectors.
-            printk("\n           FATXSetBRFR: Write error, sector %u   ", counter);
+            printk("\nFATXSetBRFR: Write error, sector %u   ", counter);
             cromwellWarning();
             return false;
         }
@@ -1229,7 +1229,7 @@ bool FATXSetBRFR(const uint8_t driveId) {
 
     // Write "BRFR" string and number of boots(0) at absolute offset 0x600
     if (BootIdeWriteSector(driveId, buffer, 3, DEFAULT_WRITE_RETRY)) {
-        printk("\n           FATXSetBRFR: Write error, sector %u   ", 3);
+        printk("\nFATXSetBRFR: Write error, sector %u   ", 3);
         cromwellWarning();
         return false;
     }
@@ -1324,7 +1324,7 @@ bool FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable* table) {
     const uint64_t endSector = endTableSector(driveId);
 
     if (BootIdeReadSector(driveId, table, 0, 0, sizeof(*table))) {
-        printk("\n\n\n           FATXReadPartitionTable : Unable to read MBR sector\n");
+        printk("\n\n\nFATXReadPartitionTable : Unable to read MBR sector\n");
         return false;
     }
     if (hasTableMagic(table)) {
@@ -1342,7 +1342,7 @@ bool FATXCheckMBR(const uint8_t driveId) {
 bool FATXCheckFATXMagic(const uint8_t driveId) {
     uint8_t ba[512];
     if (BootIdeReadSector(driveId, &ba[0], 0x03, 0, 512)) {
-        printk("\n\n\n           FATXCheckFATXMagic : Unable to read MBR sector\n");
+        printk("\n\n\nFATXCheckFATXMagic : Unable to read MBR sector\n");
         return false;
     }
 
@@ -1355,7 +1355,7 @@ bool FATXCheckFATXMagic(const uint8_t driveId) {
 
 static bool writeTable(const uint8_t driveId, const uint64_t sector, const XboxPartitionTable* table) {
     if (BootIdeWriteSector(driveId, table, sector, DEFAULT_WRITE_RETRY)) {
-        printk("\n           FATXSetMBR: Write error, sector %u   ", (uint32_t)sector);
+        printk("\nFATXSetMBR: Write error, sector %u   ", (uint32_t)sector);
         cromwellWarning();
         return false;
     }
@@ -1415,7 +1415,7 @@ typedef struct {
 } FormatParams;
 
 static bool failedWrite(const uint64_t sector) {
-    printk("\n           Write error, sector %u   ", (uint32_t)sector);
+    printk("\nWrite error, sector %u   ", (uint32_t)sector);
     cromwellWarning();
     return false;
 }
@@ -1429,7 +1429,7 @@ static bool fillSectors(const uint8_t driveId, uint64_t sector, uint32_t count, 
     bool     result = true;
 
     if (buffer == NULL) {
-        printk("\n           Out of memory   ");
+        printk("\nOut of memory   ");
         cromwellWarning();
         return false;
     }
@@ -1451,9 +1451,9 @@ static void startStep(const FormatParams* params, const char* step) {
         return;
     }
     if (params->label != NULL) {
-        printk("           %s  %s   ", params->label, step);
+        printk("%s  %s   ", params->label, step);
     } else {
-        printk("\n\n           %s   ", step);
+        printk("\n\n%s   ", step);
     }
 }
 
@@ -1644,7 +1644,7 @@ static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partitio
         return false;
     }
 
-    printk("\n\n\n           Writing partition table in MBR.   ");
+    printk("\n\n\nWriting partition table in MBR.   ");
     entry->Flags         = PE_PARTFLAGS_IN_USE;
     entry->LBAStart      = (uint32_t)(lbaStart & LBA_LOWER_BITS);
     entry->LBAStart_high = (uint16_t)((lbaStart >> 32) & LBA_HIGHER_BITS);

@@ -73,7 +73,7 @@ TEXTMENU* generateMenuEntries(void) {
         if (change->eepromModItem == EEPROMModItem_HDDKkey) {
             // Both keys on the same line are wider than a 640 pixels screen.
             const char* newKey = strstr(change->changeString, "-> ") + 3;
-            sprintf(itemPtr->szCaption, "%s%.*s\n               ", change->label, newKey - change->changeString, change->changeString);
+            sprintf(itemPtr->szCaption, "%s%.*s\n", change->label, newKey - change->changeString, change->changeString);
             strcpy(itemPtr->szParameter, newKey);
         } else {
             strcpy(itemPtr->szParameter, change->changeString);

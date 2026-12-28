@@ -737,7 +737,7 @@ static void testExplorer(void) {
     SELECT("Move to the other panel", pressButtons("rAldAdS"));
     loopTime = 0;
     CHECK(countOf(screen, "Moving") == 1 && countOf(screen, "to cancel") == 1);
-    CHECK(contains(screen, "           big.bin") && contains(screen, "           small.bin") && countOf(screen, "           big.bin") <= 4); // Checked and copied, checked and deleted
+    CHECK(contains(screen, "big.bin") && contains(screen, "small.bin") && countOf(screen, "big.bin") <= 4); // Checked and copied, checked and deleted
     CHECK(hasSource('C') && findRoot('E', "src", &file) == 0 && isDriveValid(false));
 
     startTest("File explorer: cancelled, and drives that fail");

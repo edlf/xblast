@@ -296,7 +296,7 @@ static void testErrorScreen(void) {
     flash.is28xxx  = true;
     flash.hasNoVpp = true;
     flashOnScreen();
-    CHECK(contains(screen, "Erasing failed, please reflash.\n           This chip requires +5V on pin 11 (Vpp)."));
+    CHECK(contains(screen, "Erasing failed, please reflash.\nThis chip requires +5V on pin 11 (Vpp)."));
 
     // Also when saving settings, over older ones
     flash.hasNoVpp = false;
@@ -313,7 +313,7 @@ static void testErrorScreen(void) {
     flash.hasNoVpp   = false;
     flash.brokenByte = BANK256_START + 1000;
     flashOnScreen();
-    CHECK(contains(screen, "Verification failed, please reflash.\n           Chip status: 0x90") && contains(screen, "+5V") == false);
+    CHECK(contains(screen, "Verification failed, please reflash.\nChip status: 0x90") && contains(screen, "+5V") == false);
 
     flash.hasNoVpp   = true;
     flash.brokenByte = -1;
@@ -444,7 +444,7 @@ static void test28xxx(void) {
     memcpy(before, flashMemory, sizeof(before));
     for (int i = 0; i < 2; i++) {
         flashOnScreen();
-        CHECK(contains(screen, "Erasing failed, please reflash.\n           Master Lock SET  Block(64KB) Locks: 1111111111111111\n"));
+        CHECK(contains(screen, "Erasing failed, please reflash.\nMaster Lock SET  Block(64KB) Locks: 1111111111111111\n"));
     }
     CHECK(isUnchanged(0, FLASH_SIZE));
     flash.isLocked = false;
@@ -454,17 +454,17 @@ static void test28xxx(void) {
     reset28xxx();
     flash.blockErase = false;
     flashOnScreen();
-    CHECK(contains(screen, "Erasing failed, please reflash.\n           Chip status: 0xA0"));
+    CHECK(contains(screen, "Erasing failed, please reflash.\nChip status: 0xA0"));
     flash.isLocked = true; // But that's not why it fails
     flashOnScreen();
-    CHECK(contains(screen, "Erasing failed, please reflash.\n           Chip status: 0xA0"));
+    CHECK(contains(screen, "Erasing failed, please reflash.\nChip status: 0xA0"));
 
     // Nothing to erase, it only fails to write
     reset28xxx();
     flash.hasNoVpp = true;
     memset(&flashMemory[BANK256_START], 0xFF, 256 * KB);
     flashOnScreen();
-    CHECK(contains(screen, "Verification failed, please reflash.\n           This chip requires +5V"));
+    CHECK(contains(screen, "Verification failed, please reflash.\nThis chip requires +5V"));
 }
 
 static void testOSUpdate(void) {

@@ -538,7 +538,7 @@ static int BootIdeSetTransferMode(const int nIndexDrive, const int nMode) {
     IoOutputByte(IDE_REG_FEATURE(uIoBase), 0x01); // enable DMA
 
     if (BootIdeWaitNotBusy(uIoBase)) {
-        printk("\n       BootIdeSetTransferMode:Drive %d: Not Ready\n", nIndexDrive);
+        printk("\nBootIdeSetTransferMode:Drive %d: Not Ready\n", nIndexDrive);
         return 1;
     }
 
@@ -562,7 +562,7 @@ static void setPIOMode(const int nIndexDrive, uint32_t minPIOcycle) {
 
     if (result) {
         debugSPIPrint(DEBUG_IDE_DRIVER, "BootIdeSetPIOMode:Drive %d: Cannot set PIO mode.\n", nIndexDrive);
-        printk("\n       BootIdeSetPIOMode:Drive %d: Cannot set PIO mode.\n", nIndexDrive);
+        printk("\nBootIdeSetPIOMode:Drive %d: Cannot set PIO mode.\n", nIndexDrive);
     }
 }
 
@@ -609,7 +609,7 @@ static int initHardDrive(const int nIndexDrive, const uint16_t* drive_info) {
     if ((info->m_maxBlockTransfer + 0x0100) != (drive_info[59] & 0x01FF)) {
         debugSPIPrint(DEBUG_IDE_DRIVER, "Setting HDD Mutimode sectors to maximum sector per transfer.\n");
         if (BootIdeSetMultimodeSectors(nIndexDrive, info->m_maxBlockTransfer)) {
-            printk("\n\n\n\n\n\n\n\n              Unable to change Multimode's sectors per block.");
+            printk("\n\n\n\n\n\n\n\nUnable to change Multimode's sectors per block.");
             debugSPIPrint(DEBUG_IDE_DRIVER, "Unable to change Multimode's sectors per block.\n");
             wait_ms(3000);
             return 1;
@@ -719,7 +719,7 @@ int DriveSecurityChange(uint32_t uIoBase, const int driveId, ide_command_t ide_c
             return 1;
         }
         if (sendSecurityData(uIoBase, ide_cmd_data)) {
-            printk("\n           Setting Master Password failed.");
+            printk("\nSetting Master Password failed.");
             return 1;
         }
     }
@@ -979,7 +979,7 @@ int BootIdeWriteSector(const int nDriveIndex, const void* pbBuffer, const uint64
     }
 
     if (status && retry) { // Status set to 1 or 2 means error. retry count must not be 0.
-        printk("\n                 BootIdeWriteSector: write sector failed. %u retry left.", retry);
+        printk("\nBootIdeWriteSector: write sector failed. %u retry left.", retry);
         status = BootIdeWriteSector(nDriveIndex, pbBuffer, block, retry); // Retry one more time.
     }
     return status;
@@ -1009,7 +1009,7 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void* pbBuffer, const uint
     int            status       = 0;
 
     if (nDriveIndex < 0 || nDriveIndex >= 2) {
-        printk("\n               unknown drive\n");
+        printk("\nunknown drive\n");
         return 1;
     }
     if (!tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
@@ -1034,7 +1034,7 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void* pbBuffer, const uint
     }
 
     if (BootIdeIssueAtaCommand(uIoBase, use48bits ? IDE_CMD_WRITE_MULTIPLE_EXT : IDE_CMD_WRITE_MULTIPLE, &tsicp)) {
-        printk("\n                      ide error %02X...\n", IoInputByte(IDE_REG_ERROR(uIoBase)));
+        printk("\nide error %02X...\n", IoInputByte(IDE_REG_ERROR(uIoBase)));
         return 1;
     }
 
@@ -1051,7 +1051,7 @@ int BootIdeWriteMultiple(const int nDriveIndex, const void* pbBuffer, const uint
         retry -= 1;
     }
     if (status && retry) { // Status set to 1 or 2 means error. retry count must not be 0.
-        printk("\n                 BootIdeWriteMultiple: write sector failed. %u retry left.", retry);
+        printk("\nBootIdeWriteMultiple: write sector failed. %u retry left.", retry);
 
         // Retry (partial) block from the sector where it failed.
         status = BootIdeWriteMultiple(nDriveIndex, pbBuffer, startLBA, len, retry); // Retry one more time.
@@ -1175,7 +1175,7 @@ int driveSMARTRETURNSTATUS(int nDriveIndex) {
     if (w == SMART_FAILURE_PREDICTED) { // Threshold exceeded condition.
         return 1;
     }
-    printk("\n       Weird SMART status : %04X", w);
+    printk("\nWeird SMART status : %04X", w);
     return -1;
 }
 

@@ -106,7 +106,7 @@ void run_lwip(void) {
 
         break;
     case NetworkState_Init:
-        printk("\n            TCP/IP initialization. ");
+        printk("\nTCP/IP initialization. ");
         lwip_init();
         cromwellSuccess();
 
@@ -127,11 +127,11 @@ void run_lwip(void) {
 
         if (LPCmodSettings.OSsettings.useDHCP) {
             // Re-run DHCP discover anyways just in case lease was revoked.
-            printk("\n            Starting DHCP. ");
+            printk("\nStarting DHCP. ");
             dhcp_start(netif);
             cromwellSuccess();
-            printk("\n            Press B or Back to cancel (keyboard: Esc).");
-            printk("\n            Acquiring IP address. ");
+            printk("\nPress B or Back to cancel (keyboard: Esc).");
+            printk("\nAcquiring IP address. ");
             currentNetworkState = NetworkState_DHCPStart;
             debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_DHCPStart\n");
         } else {
@@ -170,7 +170,7 @@ void run_lwip(void) {
         }
         break;
     case NetworkState_ServerInit:
-        printk("\n\n            Go to 'http://%u.%u.%u.%u' to flash your BIOS.\n",
+        printk("\n\nGo to 'http://%u.%u.%u.%u' to flash your BIOS.\n",
                ((netif->ip_addr.addr) & 0xff),
                ((netif->ip_addr.addr) >> 8 & 0xff),
                ((netif->ip_addr.addr) >> 16 & 0xff),
@@ -178,7 +178,7 @@ void run_lwip(void) {
 
         httpd_init();
 
-        printk("\n\n            Press B or Back to quit net flash (keyboard: Esc).");
+        printk("\n\nPress B or Back to quit net flash (keyboard: Esc).");
 
         currentNetworkState = NetworkState_ServerRunning;
         debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerRunning\n");

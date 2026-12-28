@@ -91,14 +91,14 @@ static void testUpperRam(uint32_t startMB, uint32_t endMB) {
         // or old data would be written back for it. That makes the test a lot slower.
         uint32_t cachedMask = setCachedRamMask(mirrored ? MTRR_MASK_64MB : MTRR_MASK_256MB);
 
-        printk("\n           Hold 'B' or 'Back' to stop (keyboard: Esc).\n");
+        printk("\nHold 'B' or 'Back' to stop (keyboard: Esc).\n");
         drawProgress = true;
         stopped      = ramtestRun(&range, 1, RAMTEST_ALL_CHIPS & ~mirrored, HOLD_MS, &result);
         setCachedRamMask(cachedMask); // Also writes back what is still cached, has to come before lowering the RAM limit
     }
 
     if (stopped) {
-        printk("\n           Stopped, the results are incomplete.");
+        printk("\nStopped, the results are incomplete.");
     }
     for (uint32_t chip = 0; chip < RAMTEST_CHIPS; chip++) {
         uint32_t errors = 0;
@@ -106,15 +106,15 @@ static void testUpperRam(uint32_t startMB, uint32_t endMB) {
             errors += result.chipErrors[segment][chip];
         }
         if (mirrored & (1 << chip)) {
-            printk("\n           RAM chip %u : Failed (no answer, got the lower RAM)", chip + 1);
+            printk("\nRAM chip %u : Failed (no answer, got the lower RAM)", chip + 1);
         } else if (errors) {
-            printk("\n           RAM chip %u : Failed (%u errors)", chip + 1, errors);
+            printk("\nRAM chip %u : Failed (%u errors)", chip + 1, errors);
         } else {
-            printk("\n           RAM chip %u : %s", chip + 1, stopped ? "No errors so far" : "Success");
+            printk("\nRAM chip %u : %s", chip + 1, stopped ? "No errors so far" : "Success");
         }
     }
     for (uint32_t i = 0; i < result.faultCount && i < SHOWN_FAULTS; i++) {
-        printk("\n               Fail at 0x%08X. Expected 0x%08X. Actual 0x%08X", result.faults[i].address, result.faults[i].expected, result.faults[i].actual);
+        printk("\nFail at 0x%08X. Expected 0x%08X. Actual 0x%08X", result.faults[i].address, result.faults[i].expected, result.faults[i].actual);
     }
 }
 
@@ -194,7 +194,7 @@ static void startFullRamTest(void) {
     params.otherBlock = block ? findGoodBlock(block + RAMTEST_BLOCK_SIZE, FREE_RAM_END, true) : 0;
     if (params.otherBlock == 0) {
         UiHeader("Full RAM test");
-        printk("\n           Too many errors, no good RAM to run the test from.");
+        printk("\nToo many errors, no good RAM to run the test from.");
         UIFooter();
         return;
     }

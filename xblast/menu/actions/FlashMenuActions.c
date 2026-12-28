@@ -144,7 +144,7 @@ void dumpBank(void* bank) {
     busyLED();
     UiHeader("Dump BIOS");
     VIDEO_ATTR = COLOR_GRAY;
-    printk("\n           Reading flash...");
+    printk("\nReading flash...");
     size = readBank(source, &data);
     initialSetLED(LPCmodSettings.OSsettings.LEDColor);
 
@@ -152,7 +152,7 @@ void dumpBank(void* bank) {
         saveDump("bios", getDumpName(source), data, size);
     } else {
         UiHeader("Error!!!");
-        printk("\n           Unable to read this bank.");
+        printk("\nUnable to read this bank.");
         UIFooter();
     }
 }
@@ -166,7 +166,7 @@ void eraseBank(void* bank) {
 void enableNetflash(void* flashType) {
 #ifdef FLASH
     BootVideoClearScreen(0, 0xffff);
-    printk("\n\n            Starting network interface.");
+    printk("\n\nStarting network interface.");
     VIDEO_ATTR = COLOR_GRAY;
 
     if (eth_start()) {
@@ -181,7 +181,7 @@ void enableNetflash(void* flashType) {
         }
 
     } else {
-        printk("\n\n            Starting network interface failed.\n            Press B or Back to return (keyboard: Esc).");
+        printk("\n\nStarting network interface failed.\nPress B or Back to return (keyboard: Esc).");
         while (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) != 1 && risefall_xpad_STATE(XPAD_STATE_BACK) != 1) {
             cromwellLoop();
         }

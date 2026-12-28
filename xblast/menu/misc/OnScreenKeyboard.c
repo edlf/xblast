@@ -60,7 +60,6 @@ static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int 
 
     VIDEO_ATTR        = COLOR_ORANGE;
     VIDEO_LEFT_MARGIN = 0;
-    VIDEO_CURSOR_POSX = 75;
     VIDEO_CURSOR_POSY = 50;
     if (maxLength <= BIG_TEXT_LENGTH) {
         printk("\n\n\n\n\2%*s%s", keyboard->textIndent, "", string);

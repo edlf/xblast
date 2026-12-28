@@ -63,7 +63,7 @@ uint32_t centerPrintK(int XPos, int YPos, const char* szFormat, ...) {
                 strncpy(singleLine, szBuffer + startPos, singleLineLength);
                 singleLine[singleLineLength] = '\0';
                 uint32_t offset              = (BootVideoGetStringTotalWidth(singleLine) / 2);
-                VIDEO_CURSOR_POSX            = (XPos - offset) * 4;
+                VIDEO_CURSOR_POSX            = XPos - offset;
                 BootVideoChunkedPrint(singleLine);
                 startPos = i + 1;
             }

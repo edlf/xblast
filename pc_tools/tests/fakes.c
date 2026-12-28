@@ -172,6 +172,7 @@ int                __wrap_printk(const char* format, ...) {
     va_end(args);
     append(screen, sizeof(screen), text);
     for (const char* line = text; (line = strchr(line, '\n')) != NULL; line++) {
+        VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
         VIDEO_CURSOR_POSY += text[0] == '\2' ? 32 : 16; // Big or small characters
     }
     return 0;

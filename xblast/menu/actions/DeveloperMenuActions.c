@@ -27,11 +27,11 @@ void LPCIOWrite(void* ignored) {
             VIDEO_ATTR = COLOR_WHITE;
             UiHeader("Write LPC I/O");
             VIDEO_ATTR = line == 0 ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\n\n\2           Address : 0x%04X", address);
+            printk("\n\n\2Address: 0x%04X", address);
             VIDEO_ATTR = line == 1 ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\n\n\2           Data    : 0x%02X", data);
+            printk("\n\n\2Data: 0x%02X", data);
             VIDEO_ATTR = line == 2 ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\n\n\2           Send");
+            printk("\n\n\2Send");
 
             refresh = false;
         }
@@ -99,12 +99,12 @@ void LPCIORead(void* ignored) {
             VIDEO_ATTR = COLOR_WHITE;
             UiHeader("Read LPC I/O");
             VIDEO_ATTR = line == 0 ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\n\n\2           Address : 0x%04X", address);
+            printk("\n\n\2Address: 0x%04X", address);
             VIDEO_ATTR = line == 1 ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\n\n\2           Send");
+            printk("\n\n\2Send");
 
             VIDEO_ATTR = COLOR_WHITE;
-            printk("\n\n\n\n\n\2           Data    : 0x%02X", data);
+            printk("\n\n\n\n\n\2Data: 0x%02X", data);
             refresh = false;
         }
 
@@ -168,16 +168,16 @@ void SMBusRead(void* ignored) {
             UiHeader("Read SMBus");
 
             VIDEO_ATTR = line == 0 ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\n\n\2           Address  : 0x%02X", address);
+            printk("\n\n\2Address: 0x%02X", address);
 
             VIDEO_ATTR = line == 1 ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\n\n\2           Register  : 0x%02X", registerAddr);
+            printk("\n\n\2Register: 0x%02X", registerAddr);
 
             VIDEO_ATTR = line == 2 ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\n\n\2           Count     : 0x%02X", byteCount);
+            printk("\n\n\2Count: 0x%02X", byteCount);
 
             VIDEO_ATTR = line == 3 ? COLOR_YELLOW : COLOR_WHITE;
-            printk("\n\n\2           Press A or Enter to execute.");
+            printk("\n\n\2Press A or Enter to execute.");
 
             if (error == ERR_SUCCESS) {
                 VIDEO_ATTR = COLOR_WHITE;
@@ -187,13 +187,13 @@ void SMBusRead(void* ignored) {
                     wroteCount += sprintf(temp + wroteCount, "%02X ", data[i]);
                     data[i] = '\0';
                 }
-                printk("\n\n\n\n\n\2           Data      : \2%s", temp);
+                printk("\n\n\n\n\n\2Data: \2%s", temp);
             } else {
                 VIDEO_ATTR = COLOR_RED;
                 if (error == ERR_I2C_ERROR_BUS) {
-                    printk("\n\n\n\n\n\2           Data    : i2c bus error!");
+                    printk("\n\n\n\n\n\2Data: i2c bus error!");
                 } else {
-                    printk("\n\n\n\n\n\2           Data    : i2c timeout error!");
+                    printk("\n\n\n\n\n\2Data: i2c timeout error!");
                 }
             }
 
@@ -272,29 +272,36 @@ void GPIORead(void* ignored) {
 
     UiHeader("Read GPI/O");
     LPCMod_ReadIO(NULL);
-    printk("\n\n\2           GPO : 0b%u%u%u%u", GenPurposeIOs.GPO3, GenPurposeIOs.GPO2, GenPurposeIOs.GPO1, GenPurposeIOs.GPO0);
-    printk("\n\n\2           GPI : 0b%u%u", GenPurposeIOs.GPI1, GenPurposeIOs.GPI0);
-    printk("\n\n\2           A19Ctrl : 0b%u", GenPurposeIOs.A19BufEn);
-    printk("\n\n\2           EN_5V : 0b%u", GenPurposeIOs.EN_5V);
+    printk("\n\n\2GPO : 0b%u%u%u%u", GenPurposeIOs.GPO3, GenPurposeIOs.GPO2, GenPurposeIOs.GPO1, GenPurposeIOs.GPO0);
+    printk("\n\n\2GPI : 0b%u%u", GenPurposeIOs.GPI1, GenPurposeIOs.GPI0);
+    printk("\n\n\2A19Ctrl : 0b%u", GenPurposeIOs.A19BufEn);
+    printk("\n\n\2EN_5V : 0b%u", GenPurposeIOs.EN_5V);
     UIFooter();
     return;
 }
 
-// As in xblast.cfg
+#define SETTINGS_COLUMN_WIDTH 240 // In pixels
+
+// As in xblast.cfg. In two columns where they fit, or the page is too long for 480 lines.
 void settingsPrintData(void* ignored) {
-    VIDEO_ATTR = COLOR_YELLOW;
-    printk("\n           Persistent settings\n");
+    const uint32_t secondColumn = vmode.xmargin + PAGE_MARGIN + SETTINGS_COLUMN_WIDTH;
+    bool           hasRoom      = false; // Next to the last one
+
+    UiHeader("Persistent settings");
     VIDEO_ATTR = COLOR_GRAY;
 
     for (int i = 0; i < NBTXTPARAMS; i++) {
-        const bool isText = i >= TEXTPARAMGROUP && i < SPECIALPARAMGROUP;
-        char       line[CFG_LINE_SIZE];
+        char line[CFG_LINE_SIZE];
 
-        if (isText || i % 2 == 0) { // The others are shown in pairs
-            printk("\n");
-        }
         getCFGLine(&settingsPtrStruct, i, line);
-        printk("           %s", line);
+        if (hasRoom && VIDEO_CURSOR_POSX < secondColumn && secondColumn + BootVideoGetStringTotalWidth(line) <= vmode.width - vmode.xmargin) {
+            VIDEO_CURSOR_POSX = secondColumn;
+            hasRoom           = false;
+        } else {
+            printk("\n");
+            hasRoom = true;
+        }
+        printk("%s", line);
     }
     UIFooter();
 }
@@ -305,17 +312,17 @@ void printBiosIdentifier(void* ignored) {
 
     struct BiosIdentifier biosID = getBiosIdentifierFromFlash();
 
-    printk("\n\n           Magic : %s", biosID.Magic);
-    printk("\n           Header Version : %u", biosID.HeaderVersion);
-    printk("\n           Xbox Version : %02X", biosID.XboxVersion);
-    printk("\n           Xbox Version : %02X", biosID.VideoEncoder);
-    printk("\n           Header Patch : %02X", biosID.HeaderPatch);
-    printk("\n           Option1 : %02X", biosID.Option1);
-    printk("\n           Option2 : %02X", biosID.Option2);
-    printk("\n           Option3 : %02X", biosID.Option3);
-    printk("\n           Bios Size : %u", biosID.BiosSize);
-    printk("\n           Bios Size : %s", biosID.Name);
-    printk("\n           MD5 :");
+    printk("\n\nMagic : %s", biosID.Magic);
+    printk("\nHeader Version : %u", biosID.HeaderVersion);
+    printk("\nXbox Version : %02X", biosID.XboxVersion);
+    printk("\nXbox Version : %02X", biosID.VideoEncoder);
+    printk("\nHeader Patch : %02X", biosID.HeaderPatch);
+    printk("\nOption1 : %02X", biosID.Option1);
+    printk("\nOption2 : %02X", biosID.Option2);
+    printk("\nOption3 : %02X", biosID.Option3);
+    printk("\nBios Size : %u", biosID.BiosSize);
+    printk("\nBios Size : %s", biosID.Name);
+    printk("\nMD5 :");
     for (i = 0; i < 16; i++) {
         printk(" %02X", biosID.MD5Hash[i]);
     }

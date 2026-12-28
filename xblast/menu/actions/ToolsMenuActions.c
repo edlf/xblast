@@ -55,7 +55,7 @@ void restoreEEPromFromFlash(void* ignored) {
     if (updateEEPROMEditBufferFromInputBuffer((uint8_t*)&(LPCmodSettings.bakeeprom), sizeof(EEPROMDATA), false) == false) {
         if (replaceEEPROMContentFromBuffer(editeeprom)) {
             UiHeader("No valid EEPROM backup on modchip.");
-            printk("\n           Nothing to restore. Xbox EEPROM is unchanged.");
+            printk("\nNothing to restore. Xbox EEPROM is unchanged.");
             UIFooter();
         }
     }
@@ -101,7 +101,7 @@ void wipeEEPromUserSettings(void* ignored) {
     if (ConfirmDialog("Reset user EEProm settings(safe)?")) {
         memset(eeprom.Checksum3, 0xFF, 4);       // Checksum3 need to be 0xFFFFFFFF
         memset(eeprom.TimeZoneBias, 0x00, 0x5b); // Start from Checksum3 address in struct and write 0x00 up to UNKNOWN6.
-        UiHeader("Reset user EEProm settings successful");
+        UiHeader("User EEPROM settings reset");
         UIFooter();
         refreshSystemMenu();
     }
@@ -109,7 +109,7 @@ void wipeEEPromUserSettings(void* ignored) {
 
 /*
 void TSOPRecoveryReboot(void *ignored){
-    if (ConfirmDialog("       Confirm reboot in TSOP recovery mode?")) {
+    if (ConfirmDialog("Confirm reboot in TSOP recovery mode?")) {
         WriteToIO(XODUS_CONTROL, RELEASED0 | GROUNDA15);
         WriteToIO(XBLAST_CONTROL, BNKOS);   //Make sure A19 signal is not controlled.
         BootFlashSaveOSSettings();
@@ -126,15 +126,15 @@ void saveXBlastcfg(void* ignored) {
         switch (LPCMod_SaveCFGToHDD()) {
         case 0:
             UiHeader("Success.");
-            printk("\n           Settings saved to \"C:\\XBlast\\xblast.cfg\".");
+            printk("\nSettings saved to \"C:\\XBlast\\xblast.cfg\".");
             break;
         case 2:
             UiHeader("Error!!!");
-            printk("\n           Unable to open partition. Is drive formatted?");
+            printk("\nUnable to open partition. Is drive formatted?");
             break;
         default:
             UiHeader("Error!!!");
-            printk("\n           Unable to write \"C:\\XBlast\\xblast.cfg\". Is drive full?");
+            printk("\nUnable to write \"C:\\XBlast\\xblast.cfg\". Is drive full?");
             break;
         }
         UIFooter();
@@ -148,7 +148,7 @@ void loadXBlastcfg(void* ignored) {
     if (ConfirmDialog("Restore settings from \"xblast.cfg\"?")) {
         result = LPCMod_ReadCFGFromHDD(&tempSettings);
     } else {
-        UiHeader("Loading from C:\\XBlast\\xblast.cfg aborted.");
+        UiHeader("Loading settings aborted.");
         result = 1;
     }
 
@@ -156,20 +156,20 @@ void loadXBlastcfg(void* ignored) {
         importNewSettingsFromCFGLoad(&tempSettings);
         refreshSystemMenu();
         UiHeader("Success.");
-        printk("\n           Settings loaded from \"C:\\XBlast\\xblast.cfg\".");
+        printk("\nSettings loaded from \"C:\\XBlast\\xblast.cfg\".");
     } else {
         UiHeader("Error!!!");
         switch (result) {
         default:
             break;
         case 2:
-            printk("\n           Unable to open partition. Is drive formatted?");
+            printk("\nUnable to open partition. Is drive formatted?");
             break;
         case 3:
-            printk("\n           File \"C:\\XBlast\\xblast.cfg\" not found.");
+            printk("\nFile \"C:\\XBlast\\xblast.cfg\" not found.");
             break;
         case 4:
-            printk("\n           Unable to open \"C:\\XBlast\\xblast.cfg\".");
+            printk("\nUnable to open \"C:\\XBlast\\xblast.cfg\".");
             break;
         }
     }
@@ -254,7 +254,7 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
         memcpy(&eeprom, eepromPtr, sizeof(EEPROMDATA));
 
         UiHeader("Saved EEPROM image");
-        printk("\n\n           Modified buffer has been saved to main EEPROM buffer.\n           Pressing \'B\' will program EEPROM chip and restart the console.\n           Pressing Power button will cancel EEPROM chip write.\n\n\n");
+        printk("\n\nModified buffer has been saved to main EEPROM buffer.\nPressing \'B\' will program EEPROM chip and restart the console.\nPressing Power button will cancel EEPROM chip write.\n\n\n");
         UIFooter();
 
         // The new HDDKey must be in the chip before drives are locked with it. The other way around, powering
@@ -275,9 +275,9 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
         return false;
     } else {
         UiHeader("Operation aborted");
-        printk("\n\n           Error unlocking drives with previous key.");
-        printk("\n           Actual EEPROM has NOT been changed.");
-        printk("\n           Please manually unlock all connected HDDs\n           before modifying EEPROM content.");
+        printk("\n\nError unlocking drives with previous key.");
+        printk("\nActual EEPROM has NOT been changed.");
+        printk("\nPlease manually unlock all connected HDDs\nbefore modifying EEPROM content.");
         UIFooter();
         return false;
     }
