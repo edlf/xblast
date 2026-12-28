@@ -1,8 +1,8 @@
 #ifndef __LINUX_USB_H
 #define __LINUX_USB_H
 
-#include "asm/bitops.h"
-#include "asm/errno.h"
+#include "bitops.h"
+#include "errno.h"
 #include "boot.h"
 #include "config.h"
 #include "xblast/modchip/xblastDebug.h"
