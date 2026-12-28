@@ -759,7 +759,7 @@ void CloseFATXPartition(FATXPartition *partition) {
     }
 }
 
-static void FATXCreateDirectoryEntry(uint8_t *buffer, char *entryName, uint32_t entryNumber, uint32_t cluster) {
+static void FATXCreateDirectoryEntry(uint8_t *buffer, const char *entryName, uint32_t entryNumber, uint32_t cluster) {
     uint32_t     offset   = entryNumber * 0x40;
 
     FATXDIRINFO *dirEntry = (FATXDIRINFO *)&buffer[offset];
@@ -844,19 +844,26 @@ static bool writeChainMapEntry(FATXPartition *partition, const uint32_t clusterI
         partition->chainMapSector = FATX_NO_CHAINMAP_SECTOR; // No idea what's on the disk now.
         return false;
     }
+    if (entry == FATX_CHAINMAP_FREE && clusterId <= partition->noFreeUntil) {
+        partition->noFreeUntil = clusterId - 1;
+    }
     return true;
 }
 
 // Find a free cluster after the given one. Returns 0 if there is none.
 static uint32_t findFreeCluster(FATXPartition *partition, const uint32_t after) {
-    const uint32_t last = lastUsableCluster(partition);
+    const uint32_t last    = lastUsableCluster(partition);
+    const bool     isFirst = after <= partition->noFreeUntil;
     uint32_t       entry;
 
-    for (uint32_t clusterId = after + 1; clusterId <= last; clusterId++) {
+    for (uint32_t clusterId = (isFirst ? partition->noFreeUntil : after) + 1; clusterId <= last; clusterId++) {
         if (readRawChainMapEntry(partition, clusterId, &entry) == false) {
             return 0;
         }
         if (entry == FATX_CHAINMAP_FREE) {
+            if (isFirst) {
+                partition->noFreeUntil = clusterId - 1;
+            }
             return clusterId;
         }
     }
@@ -997,21 +1004,44 @@ static bool addFolderEntry(FATXPartition *partition, const FolderSearch *search,
     return writeFolderEntry(partition, offset, entry);
 }
 
-static bool canWriteName(const FATXPartition *partition, const char *name) {
-    const int length = strlen(name);
-
+static bool canWrite(const FATXPartition *partition) {
     if (partition->isReadOnly) {
         return false;
     }
     // The Xbox kernel uses 4 byte chain map entries from 0xfff0 entries, OpenFATXPartition a bit later. Don't write in between.
-    if (partition->chainMapEntrySize == 2 && partition->clusterCount + 1 >= 0xfff0) {
-        return false;
+    return partition->chainMapEntrySize != 2 || partition->clusterCount + 1 < 0xfff0;
+}
+
+static bool canWriteName(const FATXPartition *partition, const char *name) {
+    const int length = strlen(name);
+
+    // The Xbox kernel doesn't accept these.
+    for (int i = 0; i < length; i++) {
+        if ((uint8_t)name[i] < ' ' || strchr("\"*+,/:;<=>?\\|", name[i]) != NULL) {
+            return false;
+        }
     }
-    return length >= 1 && length <= FATX_FILENAME_MAX;
+    return canWrite(partition) && length >= 1 && length <= FATX_FILENAME_MAX && strcmp(name, ".") != 0 && strcmp(name, "..") != 0;
+}
+
+int FATXFind(FATXPartition *partition, int folderCluster, const char *name, DirEntry *result) {
+    FolderSearch search;
+
+    if (searchFolder(partition, folderCluster, name, &search) == false) {
+        return -1;
+    }
+    memset(result, 0, sizeof(*result));
+    if (search.found) {
+        memcpy(result->name, search.entry.Filename, search.entry.FilenameLength);
+        result->isDirectory = (search.entry.Attrib & FATX_FILEATTR_DIRECTORY) != 0;
+        result->start       = search.entry.FirstCluster;
+        result->size        = search.entry.FileSize;
+    }
+    return search.found;
 }
 
 // Create a folder. Returns its first cluster, also if it already exists, or -1 if it fails.
-int FATXMakeDir(FATXPartition *partition, int parentCluster, char *name) {
+int FATXMakeDir(FATXPartition *partition, int parentCluster, const char *name) {
     uint8_t      entry[FATX_DIRECTORYENTRY_SIZE];
     FolderSearch search;
     uint32_t     clusterId;
@@ -1033,7 +1063,7 @@ int FATXMakeDir(FATXPartition *partition, int parentCluster, char *name) {
 }
 
 // Write a file's data in free clusters, and chain them. Returns the first cluster, or 0 if it fails.
-static uint32_t writeFileData(FATXPartition *partition, const uint8_t *data, const uint32_t size) {
+static uint32_t writeFileData(FATXPartition *partition, const FileSource *source, const uint32_t size) {
     const uint32_t clusterCount = (size - 1) / partition->clusterSize + 1;
     uint8_t       *cluster      = malloc(partition->clusterSize);
     uint32_t       firstCluster = 0;
@@ -1052,9 +1082,9 @@ static uint32_t writeFileData(FATXPartition *partition, const uint8_t *data, con
         if (i == 0) {
             firstCluster = clusterId;
         }
-        memcpy(cluster, &data[i * partition->clusterSize], length);
         memset(&cluster[length], 0, partition->clusterSize - length);
-        if (clusterId == 0 || writePartition(partition, clusterOffset(partition, clusterId), cluster, partition->clusterSize) == false) {
+        if (clusterId == 0 || source->read(source->context, cluster, length) == false ||
+            writePartition(partition, clusterOffset(partition, clusterId), cluster, partition->clusterSize) == false) {
             free(cluster);
             return 0;
         }
@@ -1083,23 +1113,25 @@ static uint32_t writeFileData(FATXPartition *partition, const uint8_t *data, con
 }
 
 // Create a file, or replace its content. The old content stays until the new one is entirely on the disk.
-bool FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, const uint8_t *data, uint32_t size) {
+bool FATXWriteFileFrom(FATXPartition *partition, int folderCluster, const char *name, const FileSource *source, uint32_t size) {
     uint8_t      entry[FATX_DIRECTORYENTRY_SIZE];
     FATXDIRINFO *info = (FATXDIRINFO *)entry;
     FolderSearch search;
-    uint32_t     firstCluster;
+    uint32_t     firstCluster = 0;
     bool         result;
 
-    if (partition == NULL || size == 0 || canWriteName(partition, name) == false || searchFolder(partition, folderCluster, name, &search) == false) {
+    if (partition == NULL || canWriteName(partition, name) == false || searchFolder(partition, folderCluster, name, &search) == false) {
         return false;
     }
     if (search.found && (search.entry.Attrib & FATX_FILEATTR_DIRECTORY)) {
         return false;
     }
 
-    firstCluster = writeFileData(partition, data, size);
-    if (firstCluster == 0) {
-        return false;
+    if (size != 0) { // Empty files don't have a cluster
+        firstCluster = writeFileData(partition, source, size);
+        if (firstCluster == 0) {
+            return false;
+        }
     }
 
     if (search.found) {
@@ -1120,6 +1152,64 @@ bool FATXWriteFile(FATXPartition *partition, int folderCluster, char *name, cons
         flushPartition(partition);
     }
     return result;
+}
+
+bool FATXWriteFile(FATXPartition *partition, int folderCluster, const char *name, const uint8_t *data, uint32_t size) {
+    const FileSource source = {.read = readFromMemory, .context = &data};
+
+    return size != 0 && FATXWriteFileFrom(partition, folderCluster, name, &source, size);
+}
+
+bool FATXReadNext(FATXPartition *partition, const DirEntry *file, FilePosition *position, uint8_t *buffer, uint32_t length) {
+    if (length > file->size - position->offset) {
+        return false;
+    }
+    while (length > 0) {
+        const uint32_t inCluster = position->offset % partition->clusterSize;
+        const uint32_t part      = length < partition->clusterSize - inCluster ? length : partition->clusterSize - inCluster;
+        int            next      = position->cluster;
+
+        if (position->offset == 0) {
+            next = file->start;
+        } else if (inCluster == 0 && readChainMapEntry(partition, position->cluster, &next) == false) {
+            return false;
+        }
+        if (next < 1 || next > partition->clusterCount ||
+            FATXRawRead(partition->nDriveIndex, partition->partitionStart, clusterOffset(partition, next) + inCluster, part, buffer) != part) {
+            return false;
+        }
+        position->cluster = next;
+        position->offset += part;
+        buffer += part;
+        length -= part;
+    }
+    return true;
+}
+
+bool FATXDelete(FATXPartition *partition, int folderCluster, const DirEntry *file) {
+    FolderSearch search;
+    DirEntry     content;
+
+    if (canWrite(partition) == false || searchFolder(partition, folderCluster, file->name, &search) == false || search.found == false) {
+        return false;
+    }
+    if (search.entry.FirstCluster != file->start || ((search.entry.Attrib & FATX_FILEATTR_DIRECTORY) != 0) != file->isDirectory) {
+        return false; // Another one of the same name
+    }
+    if (file->isDirectory && (file->start <= FATX_ROOT_FAT_CLUSTER || FATXReadDir(partition, file->start, &content, 1) != 0)) {
+        return false;
+    }
+
+    search.entry.FilenameLength = FATX_DELETED_ENTRY;
+    if (writeFolderEntry(partition, search.entryOffset, &search.entry) == false) {
+        return false;
+    }
+    // It's gone, whatever happens now.
+    if (file->start != 0) {
+        freeClusterChain(partition, file->start);
+        flushPartition(partition);
+    }
+    return true;
 }
 
 bool FATXSetBRFR(const uint8_t driveId) {

@@ -21,6 +21,7 @@ extern FakeXbox    xbox;
 
 // What the firmware did
 extern char        screen[16384];     // All the text since clearScreen()
+extern uint32_t    loopTime;          // In ms, how long each cromwellLoop() takes
 extern char        menusShown[16384]; // "<Title>entry;entry;" for each menu
 extern uint8_t     lastScript[65536];
 extern uint32_t    lastScriptSize;
@@ -37,6 +38,10 @@ bool               contains(const char *text, const char *what);
 // OnScreenKeyboard() replaces the text with this one. NULL cancels.
 extern const char *typedText;
 extern char        editedText[64]; // What it was before
+
+// What gets pressed on the controller: A, B, X, Y, u, d, l, r for the directions, < and > for the triggers. Back is
+// pressed after the last one. Without it, every button is always pressed.
+extern const char *buttons;
 
 // Selects entries in the menus that get opened by call: "E:|[XBlast]|file.bin". Fails if one isn't found.
 #define SELECT(path, call)  \

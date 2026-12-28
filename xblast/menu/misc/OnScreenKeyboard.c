@@ -66,6 +66,7 @@ static void drawKeyboard(const Keyboard *keyboard, const char *const *keys, int 
     centerScreenPrintk(72, "Keyboard: type the text   Esc=Cancel   Enter=Confirm");
 
     VIDEO_ATTR        = 0xffff9f00; // Orangeish
+    VIDEO_LEFT_MARGIN = 0;
     VIDEO_CURSOR_POSX = 75;
     VIDEO_CURSOR_POSY = 50;
     if (maxLength <= BIG_TEXT_LENGTH) {

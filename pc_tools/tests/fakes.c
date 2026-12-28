@@ -5,6 +5,7 @@
 #include "BootVideo.h"
 #include "ToolsMenuActions.h"
 #include "boot.h"
+#include "drivers/usb/core/usb.h"
 #include "drivers/usb/sys/xpad.h"
 #include "encoder.h"
 #include "host.h"
@@ -21,16 +22,18 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 
-int         vsprintf(char *buf, const char *fmt, va_list args);
+int             vsprintf(char *buf, const char *fmt, va_list args);
 
-FakeXbox    xbox;
-char        screen[16384];
-char        menusShown[16384];
-uint8_t     lastScript[65536];
-uint32_t    lastScriptSize;
-uint32_t    lastFlashedSize;
-const char *typedText;
-char        editedText[64];
+FakeXbox        xbox;
+char            screen[16384];
+char            menusShown[16384];
+uint8_t         lastScript[65536];
+uint32_t        lastScriptSize;
+uint32_t        lastFlashedSize;
+const char     *typedText;
+const char     *buttons;
+static uint32_t loopsWithoutButton;
+char            editedText[64];
 void (*onMenu)(TEXTMENU *menu);
 
 static char        selectPath[200];
@@ -45,6 +48,8 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     xbox.writesLeft   = -1;
     onMenu            = NULL;
     typedText         = NULL;
+    buttons           = NULL;
+    loopTime          = 0;
     lastScriptSize    = 0;
     lastFlashedSize   = 0;
     clearScreen();
@@ -151,10 +156,12 @@ void __wrap_TextMenu(TEXTMENU *menu, TEXTMENUITEM *selectedItem) {
 
 // Screen and controller
 
-volatile uint32_t VIDEO_ATTR;
-JPEG              jpegBackdrop;
+volatile uint32_t                   VIDEO_ATTR;
+JPEG                                jpegBackdrop;
+volatile uint32_t                   VIDEO_CURSOR_POSX, VIDEO_CURSOR_POSY, VIDEO_LEFT_MARGIN;
+volatile CURRENT_VIDEO_MODE_DETAILS vmode = {.width = 640, .height = 480};
 
-int               __wrap_printk(const char *format, ...) {
+int                                 __wrap_printk(const char *format, ...) {
     char    text[1024];
     va_list args;
 
@@ -185,14 +192,50 @@ bool OnScreenKeyboard(char *string, uint8_t maxLength, uint8_t line, uint8_t kbT
 struct xpad_data XPAD_current;
 
 int              risefall_xpad_STATE(uint8_t state) {
-    return 0;
+    if (buttons != NULL && *buttons == 'S' && state == XPAD_STATE_START) {
+        buttons++;
+        loopsWithoutButton = 0;
+        return 1;
+    }
+    return buttons != NULL && *buttons == '\0' && state == XPAD_STATE_BACK;
 }
 
 int risefall_xpad_BUTTON(uint8_t button) {
+    static const char names[] = "ABXYKWudlr?><^v";
+
+    if (buttons == NULL) {
+        return 1;
+    }
+    if (*buttons == '\0' || *buttons != names[button]) {
+        return 0;
+    }
+    buttons++;
+    loopsWithoutButton = 0;
     return 1;
 }
 
-uint8_t cromwellLoop(void) {
+int repeat_xpad_BUTTON(uint8_t button) {
+    return risefall_xpad_BUTTON(button);
+}
+
+void repeat_xpad_stop(void) {
+}
+
+void wait_ms(uint32_t ms) {
+}
+
+uint32_t loopTime;
+
+uint8_t  cromwellLoop(void) {
+    if (loopTime != 0) {
+        usb_wait(loopTime, NULL);
+    }
+    if (buttons != NULL && ++loopsWithoutButton > 1000000) {
+        print("  Nothing uses \"%s\"\n", buttons);
+        CHECK(false);
+        buttons            = "";
+        loopsWithoutButton = 0;
+    }
     return 1;
 }
 

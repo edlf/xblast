@@ -32,6 +32,7 @@ static void     release(void *memory);
 #include "drivers/usb/core/usb.c"
 #include "drivers/usb/host/ohci-hcd.c"
 #include "drivers/usb/sys/BootUSB.c"
+#include "drivers/usb/sys/risefall.c"
 #include "drivers/usb/sys/usbkey.c"
 #include "drivers/usb/sys/xpad.c"
 #include "drivers/usb/sys/xremote.c"
@@ -1469,6 +1470,94 @@ static void testStalledKeyboard(void) {
     stop();
 }
 
+static void pressRemote(uint16_t key, bool isHeld) {
+    const uint8_t data[6] = {0, 6, key >> 8, key, isHeld ? 0x40 : 0x60, 0};
+
+    report(data, sizeof(data));
+}
+
+static void testRemoteButtons(void) {
+    static const struct {
+        uint16_t key;
+        int      button, state; // -1 if there's none
+    } keys[] = {
+        {RC_KEY_SELECT,     TRIGGER_XPAD_KEY_A,               -1},
+        {  RC_KEY_BACK,     TRIGGER_XPAD_KEY_B,  XPAD_STATE_BACK},
+        {  RC_KEY_INFO,     TRIGGER_XPAD_KEY_X,               -1},
+        {  RC_KEY_PLAY,                     -1, XPAD_STATE_START},
+        {    RC_KEY_UP,    TRIGGER_XPAD_PAD_UP,               -1},
+        {  RC_KEY_DOWN,  TRIGGER_XPAD_PAD_DOWN,               -1},
+        {  RC_KEY_LEFT,  TRIGGER_XPAD_PAD_LEFT,               -1},
+        { RC_KEY_RIGHT, TRIGGER_XPAD_PAD_RIGHT,               -1},
+        {  RC_KEY_STOP,                     -1,               -1},
+    };
+
+    startTest("USB: DVD remote keys used as buttons");
+    newController(true);
+    controller.product = 0x045E0284;
+    BootStartUSB();
+    runFor(1000);
+    for (int i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+        for (int button = TRIGGER_XPAD_KEY_A; button <= TRIGGER_XPAD_PAD_RIGHT; button++) {
+            pressRemote(keys[i].key, false);
+            CHECK(risefall_xpad_BUTTON(button) == (button == keys[i].button));
+            CHECK(button != keys[i].button || risefall_xpad_BUTTON(button) == 0); // Only once
+            pressRemote(keys[i].key, true);
+            CHECK(risefall_xpad_BUTTON(button) == 0);
+        }
+        for (int state = XPAD_STATE_START; state <= XPAD_STATE_BACK; state++) {
+            pressRemote(keys[i].key, false);
+            CHECK(risefall_xpad_STATE(state) == (state == keys[i].state));
+            CHECK(state != keys[i].state || risefall_xpad_STATE(state) == 0);
+            pressRemote(keys[i].key, true);
+            CHECK(risefall_xpad_STATE(state) == 0);
+        }
+    }
+
+    // Pressed where nothing uses it, it doesn't confirm a dialog that's shown later.
+    pressRemote(RC_KEY_PLAY, false);
+    runFor(400);
+    CHECK(risefall_xpad_STATE(XPAD_STATE_START) == 1);
+    pressRemote(RC_KEY_PLAY, false);
+    runFor(600);
+    CHECK(risefall_xpad_STATE(XPAD_STATE_START) == 0);
+    plug(false);
+    runFor(1000);
+    stop();
+}
+
+static void testLeftStick(void) {
+    startTest("USB: left stick used as buttons");
+    newController(false);
+    memset(&XPAD_current, 0, sizeof(XPAD_current));
+    memset(xpad_button_history, 0, sizeof(xpad_button_history));
+    repeat_xpad_stop();
+    for (int button = TRIGGER_XPAD_STICK_UP; button <= TRIGGER_XPAD_STICK_DOWN; button++) {
+        const int sign            = button == TRIGGER_XPAD_STICK_UP ? 1 : -1;
+
+        XPAD_current.stick_left_y = sign * 10000; // Not enough
+        CHECK(repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_UP) == 0 && repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == 0);
+        XPAD_current.stick_left_y = sign * 32767;
+        CHECK(repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_UP) == (sign == 1) && repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == (sign == -1));
+        CHECK(repeat_xpad_BUTTON(button) == 0);
+        now += 500 * 1000;
+        CHECK(repeat_xpad_BUTTON(button) == 1 && repeat_xpad_BUTTON(button) == 0);
+        XPAD_current.stick_left_y = 0;
+        now += 500 * 1000;
+        CHECK(repeat_xpad_BUTTON(button) == 0);
+    }
+    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_UP) == 0 && risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 0);
+
+    // Page Up and Page Down go to the first one that's checked
+    pending_key      = 0x4B;
+    pending_key_time = getMS();
+    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == 0 && risefall_xpad_BUTTON(TRIGGER_XPAD_STICK_UP) == 1);
+    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT) == 0);
+    pending_key      = 0x4E;
+    pending_key_time = getMS();
+    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) == 1 && risefall_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == 0);
+}
+
 static void testStalledRemote(void) {
     startTest("USB: DVD remote with a stalled endpoint");
     newController(true);
@@ -1660,6 +1749,8 @@ void testUsb(void) {
     testStalledGamepad();
     testStalledOutput();
     testStalledKeyboard();
+    testRemoteButtons();
+    testLeftStick();
     testStalledRemote();
     testMuteDevice();
     testStopWhileStarting();

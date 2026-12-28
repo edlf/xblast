@@ -18,4 +18,10 @@ typedef struct {
     uint32_t unwritten;    // How much of the end of the file was never written. It reads as 0.
 } DirEntry;
 
+// How far a file was read, starts with zeros
+typedef struct {
+    uint32_t offset;
+    uint32_t cluster; // Of the last byte that was read
+} FilePosition;
+
 #endif

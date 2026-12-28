@@ -263,7 +263,7 @@ void DisplayHDDPassword(void *customString) {
 
     cromwellSuccess();
 
-    printk("           The normal password (user password) for this Xbox/Drive combination\n           is as follows:\n\n");
+    printk("           The normal password (user password) for this\n           Xbox/Drive combination is as follows:\n\n");
     printk("                              ");
 
     VIDEO_ATTR = 0xffef37;

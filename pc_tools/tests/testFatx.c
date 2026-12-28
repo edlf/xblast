@@ -5,6 +5,7 @@
 #include "host.h"
 #include "string.h"
 #include "tests.h"
+#include "xblast/menu/misc/FileExplorer.h"
 #include <stdlib.h>
 
 #define E_START ((uint64_t)SECTOR_STORE * 512)
@@ -498,6 +499,273 @@ static void testFailures(void) {
     CHECK(false); // Never worked
 }
 
+static bool isSame(char drive, char *name, uint32_t size) {
+    FATXPartition *partition = FATXOpenDrive(0, drive);
+    FATXFILEINFO   file;
+    bool           same = false;
+
+    if (LoadFATXFile(partition, name, &file)) {
+        same = file.fileSize == size && memcmp(file.buffer, data, size) == 0;
+        free(file.buffer);
+    }
+    CloseFATXPartition(partition);
+    return same;
+}
+
+// 1 if it's in the root folder
+static int findRoot(char drive, const char *name, DirEntry *result) {
+    FATXPartition *partition = FATXOpenDrive(0, drive);
+    const int      found     = FATXFind(partition, FATX_ROOT_FAT_CLUSTER, name, result);
+
+    CloseFATXPartition(partition);
+    return found;
+}
+
+static void testDelete(void) {
+    const FileSource nothing = {0};
+    FATXPartition   *partition;
+    DirEntry         file, folder, other;
+    int              root = FATX_ROOT_FAT_CLUSTER;
+
+    startTest("FATX: deleting files and folders");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    fillData(4);
+    partition = FATXOpenDrive(0, 'E');
+    CHECK(FATXMakeDir(partition, root, "folder") != -1 && FATXFind(partition, root, "FOLDER", &folder) == 1 && folder.isDirectory);
+    CHECK(FATXWriteFile(partition, folder.start, "one.bin", data, 100000) && FATXWriteFileFrom(partition, folder.start, "empty", &nothing, 0));
+    CHECK(FATXFind(partition, folder.start, "empty", &file) == 1 && file.size == 0 && file.start == 0 && isDriveValid(false));
+
+    CHECK(FATXDelete(partition, root, &folder) == false); // Not empty
+    other = folder;
+    strcpy(other.name, "nothing");
+    CHECK(FATXDelete(partition, root, &other) == false && FATXFind(partition, root, "nothing", &other) == 0);
+    CHECK(FATXDelete(partition, folder.start, &file) && FATXFind(partition, folder.start, "empty", &file) == 0);
+    CHECK(FATXFind(partition, folder.start, "one.bin", &file) == 1);
+    other = file;
+    other.start++;
+    CHECK(FATXDelete(partition, folder.start, &other) == false); // Not that one
+    CHECK(FATXDelete(partition, folder.start, &file) && FATXDelete(partition, folder.start, &file) == false && isDriveValid(false));
+    CHECK(FATXWriteFile(partition, folder.start, "two.bin", data, 100000) && FATXFind(partition, folder.start, "two.bin", &other) == 1);
+    CHECK(other.start == file.start); // The space is used again
+    CHECK(FATXDelete(partition, folder.start, &other) && FATXDelete(partition, root, &folder) && isDriveValid(false));
+
+    // Names that the Xbox doesn't accept
+    CHECK(FATXWriteFile(partition, root, "a:b", data, 10) == false && FATXWriteFile(partition, root, "..", data, 10) == false);
+    CHECK(FATXMakeDir(partition, root, "what?") == -1 && FATXMakeDir(partition, root, "") == -1 && isDriveValid(false));
+
+    // Read in parts
+    CHECK(FATXWriteFile(partition, root, "parts.bin", data, 100001) && FATXFind(partition, root, "parts.bin", &file) == 1);
+    for (uint32_t step = 512; step <= 65536; step *= 2) {
+        FilePosition position = {0};
+
+        memset(loaded, 0, sizeof(loaded));
+        while (position.offset < file.size) {
+            const uint32_t left = file.size - position.offset;
+            if (FATXReadNext(partition, &file, &position, &loaded[position.offset], left < step ? left : step) == false) {
+                CHECK(false);
+                break;
+            }
+        }
+        CHECK(memcmp(loaded, data, file.size) == 0 && FATXReadNext(partition, &file, &position, loaded, 1) == false);
+    }
+    CloseFATXPartition(partition);
+
+    // The drive stops at any time
+    for (int writes = 0; writes < 100; writes++) {
+        bool isDeleted;
+
+        resetXbox(NO_MODCHIP, false);
+        formatDisk();
+        writeE(root, "test.bin", 100000);
+        findRoot('E', "test.bin", &file);
+        partition       = FATXOpenDrive(0, 'E');
+        xbox.writesLeft = writes;
+        isDeleted       = FATXDelete(partition, root, &file);
+        xbox.writesLeft = -1;
+        CloseFATXPartition(partition);
+        CHECK(isDriveValid(true) && (isDeleted || isSameE("test.bin", 100000)));
+        CHECK(isDeleted == (writes > 0) && isDeleted == (findRoot('E', "test.bin", &file) == 0));
+    }
+    CHECK(isDriveValid(false));
+}
+
+// E: has CACHE, src, TDATA and UDATA
+static void fillE(void) {
+    FATXPartition   *partition;
+    const FileSource nothing = {0};
+    int              folder, inside;
+
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    fillData(9);
+    partition = FATXOpenDrive(0, 'E');
+    folder    = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "src");
+    inside    = FATXMakeDir(partition, folder, "sub");
+    CHECK(FATXWriteFile(partition, folder, "big.bin", data, 150000) && FATXWriteFileFrom(partition, folder, "empty", &nothing, 0));
+    CHECK(FATXWriteFile(partition, inside, "small.bin", data, 5) && FATXMakeDir(partition, inside, "nothing") != -1);
+    CloseFATXPartition(partition);
+}
+
+static bool hasSource(char drive) {
+    FATXPartition *partition = FATXOpenDrive(0, drive);
+    DirEntry       folder, inside, file;
+    const bool     found = FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "src", &folder) == 1 && FATXFind(partition, folder.start, "sub", &inside) == 1 &&
+                       FATXFind(partition, inside.start, "nothing", &file) == 1 && file.isDirectory &&
+                       FATXFind(partition, folder.start, "empty", &file) == 1 && file.size == 0;
+
+    CloseFATXPartition(partition);
+    return found && isSame(drive, "\\src\\big.bin", 150000) && isSame(drive, "\\src\\sub\\small.bin", 5);
+}
+
+static int countOf(const char *text, const char *part) {
+    int count = 0;
+
+    for (const char *found = strstr(text, part); found != NULL; found = strstr(found + 1, part)) {
+        count++;
+    }
+    return count;
+}
+
+static void pressButtons(const char *pressed) {
+    buttons = pressed;
+    openFileExplorer(NULL);
+    CHECK(*buttons == '\0');
+}
+
+static void testExplorer(void) {
+    DirEntry file;
+
+    startTest("File explorer: copy, move, delete and new folder");
+    fillE();
+    clearScreen();
+    pressButtons("dAdA");
+    CHECK(contains(screen, "Drives") && contains(screen, "E:\\src") && contains(screen, "[TDATA]") && contains(screen, "146 KB"));
+    pressButtons("dAdABBB"); // Up to the drives, and then out
+
+    SELECT("Copy to the other panel", pressButtons("rAldAdS"));
+    CHECK(contains(menusShown, "<src>Copy to the other panel;Move to the other panel;Delete;New folder;"));
+    CHECK(hasSource('C') && hasSource('E') && isDriveValid(false));
+
+    // Never replaces anything
+    SELECT("Copy to the other panel", pressButtons("rAldAdS"));
+    CHECK(contains(screen, "already something of that name") && hasSource('C'));
+
+    // On the same drive, into itself and into a folder that's in it
+    SELECT("Copy to the other panel", pressButtons("rdAdAldAdS"));
+    CHECK(contains(screen, "into itself") && isDriveValid(false));
+    SELECT("Move to the other panel", pressButtons("rdAdAAldAdS"));
+    CHECK(contains(screen, "into itself") && hasSource('E') && isDriveValid(false));
+    // Into another one
+    SELECT("Copy to the other panel", pressButtons("rdAAldAdS"));
+    CHECK(isSameE("\\CACHE\\src\\sub\\small.bin", 5) && isSameE("\\CACHE\\src\\big.bin", 150000) && hasSource('E') && isDriveValid(false));
+
+    // Only the drives on the other side: nowhere to copy to
+    isDialogRefused = true;
+    SELECT("Delete", pressButtons("dAdS"));
+    CHECK(contains(menusShown, "<src>Delete;New folder;") && contains(screen, "Delete \"src\"?") && hasSource('E'));
+    isDialogRefused = false;
+
+    // The other panel is in the folder that gets deleted
+    SELECT("Delete|New folder", (typedText = "after", pressButtons("rdAdAAldAdSrS")));
+    CHECK(findRoot('E', "src", &file) == 0 && findRoot('E', "after", &file) == 1 && isDriveValid(false));
+    SELECT("New folder", pressButtons("dAS"));
+    CHECK(contains(screen, "already something of that name"));
+    SELECT("New folder", (typedText = "a/b", pressButtons("dAS")));
+    CHECK(contains(screen, "Unable to create this folder"));
+    SELECT("New folder", (typedText = NULL, pressButtons("dAS")));
+
+    // Back from C:, there it's the only folder
+    SELECT("Move to the other panel", pressButtons("rdAlAS"));
+    CHECK(findRoot('C', "src", &file) == 0 && hasSource('E') && isDriveValid(false));
+    SELECT("Move to the other panel", pressButtons("rAldAddAdS"));
+    CHECK(contains(menusShown, "<big.bin>") && isSame('C', "big.bin", 150000) && isSameE("\\src\\big.bin", 150000) == false && isDriveValid(false));
+
+    startTest("File explorer: several files at once");
+    fillE();
+    // sub and big.bin, but not empty. The last X is for empty again.
+    SELECT("Copy to the other panel", pressButtons("rAldAdAXXXXS"));
+    CHECK(contains(menusShown, "<2 selected>Copy to the other panel;Move to the other panel;Delete;New folder;") && contains(screen, "* [sub]"));
+    CHECK(isSame('C', "\\sub\\small.bin", 5) && isSame('C', "big.bin", 150000) && findRoot('C', "empty", &file) == 0);
+    CHECK(hasSource('E') && isDriveValid(false));
+
+    // big.bin is already there, so empty isn't copied either
+    SELECT("Move to the other panel", pressButtons("rAldAdAdXXS"));
+    CHECK(contains(screen, "already something of that name") && findRoot('C', "empty", &file) == 0 && hasSource('E'));
+
+    // They stay selected if nothing was done. The cursor doesn't matter.
+    isDialogRefused = true;
+    SELECT("Delete|New folder", (typedText = NULL, pressButtons("rAXXuuSS")));
+    CHECK(contains(screen, "Delete the 2 selected?") && contains(menusShown, "<2 selected>Delete;New folder;<2 selected>Delete;"));
+    CHECK(findRoot('C', "sub", &file) == 1 && findRoot('C', "big.bin", &file) == 1);
+    isDialogRefused = false;
+    SELECT("Delete", pressButtons("rAXXS"));
+    CHECK(findRoot('C', "sub", &file) == 0 && findRoot('C', "big.bin", &file) == 0);
+
+    // Forgotten in another folder
+    SELECT("Delete", pressButtons("rdAdXABS"));
+    CHECK(contains(menusShown, "<TDATA>Delete;") && contains(menusShown, "selected>") == false && findRoot('E', "TDATA", &file) == 0);
+    CHECK(findRoot('E', "CACHE", &file) == 1 && hasSource('E') && isDriveValid(false));
+
+    // Inverted, with the triggers and the white button. A does nothing on a file.
+    fillE();
+    SELECT("Copy to the other panel", pressButtons(">A<dAdAdAuXKW"));
+    CHECK(contains(menusShown, "<2 selected>Copy") && contains(screen, "[sub]") && findRoot('C', "sub", &file) == 0);
+    CHECK(isSame('C', "big.bin", 150000) && findRoot('C', "empty", &file) == 1 && hasSource('E') && isDriveValid(false));
+    // Everything, from the end of the list
+    isDialogRefused = true;
+    SELECT("Delete", pressButtons("dAvK^S"));
+    CHECK(contains(menusShown, "<4 selected>Delete;") && hasSource('E'));
+    isDialogRefused = false;
+
+    // Moved all at once
+    fillE();
+    SELECT("Move to the other panel", pressButtons("rAldAdAXXXS"));
+    CHECK(isSame('C', "\\sub\\small.bin", 5) && isSame('C', "big.bin", 150000) && findRoot('C', "empty", &file) == 1);
+    CHECK(isSameE("\\src\\big.bin", 150000) == false && findRoot('E', "src", &file) == 1 && isDriveValid(false));
+    // The other panel is in one of the folders that go away
+    SELECT("Delete", pressButtons("rdAdAldAXXXXS"));
+    CHECK(contains(menusShown, "<4 selected>") && isDriveValid(false));
+    CHECK(findRoot('E', "src", &file) == 0 && findRoot('E', "UDATA", &file) == 0);
+    pressButtons("XKAX"); // Drives can't be selected
+
+    startTest("File explorer: only draws what changes while copying");
+    fillE();
+    loopTime = 200;
+    SELECT("Move to the other panel", pressButtons("rAldAdS"));
+    loopTime = 0;
+    CHECK(countOf(screen, "Moving") == 1 && countOf(screen, "to cancel") == 1);
+    CHECK(contains(screen, "           big.bin") && contains(screen, "           small.bin") && countOf(screen, "           big.bin") <= 4); // Checked and copied, checked and deleted
+    CHECK(hasSource('C') && findRoot('E', "src", &file) == 0 && isDriveValid(false));
+
+    startTest("File explorer: cancelled, and drives that fail");
+    fillE();
+    SELECT("Copy to the other panel", pressButtons("rAldAdSB"));
+    CHECK(contains(screen, "Cancelled") && findRoot('C', "src", &file) == 0);
+    for (int writes = 0; writes < 1000; writes += 7) {
+        fillE();
+        xbox.writesLeft = writes;
+        SELECT("Move to the other panel", pressButtons("rAldAdS"));
+        xbox.writesLeft = -1;
+        CHECK(isDriveValid(true));
+        if (contains(screen, "Unable to") == false) {
+            CHECK(writes > 300 && hasSource('C') && findRoot('E', "src", &file) == 0);
+            break;
+        }
+        CHECK(hasSource('E') || hasSource('C')); // At least one of them is whole
+    }
+    CHECK(xbox.writesLeft == -1 && hasSource('C'));
+
+    fillE();
+    clearScreen();
+    xbox.diskFails = true;
+    pressButtons("d");
+    CHECK(contains(screen, "No drive connected"));
+    xbox.diskFails                    = false;
+    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    pressButtons("ASrA");
+}
+
 void testFatx(void) {
     testFormat();
     testFormatCache();
@@ -509,4 +777,6 @@ void testFatx(void) {
     testFileSizes();
     testFolders();
     testFailures();
+    testDelete();
+    testExplorer();
 }

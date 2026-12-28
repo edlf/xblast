@@ -294,7 +294,7 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA *eepromPtr) {
         UiHeader("Operation aborted");
         printk("\n\n           Error unlocking drives with previous key.");
         printk("\n           Actual EEPROM has NOT been changed.");
-        printk("\n           Please Manually unlock all connected HDDs before modifying EEPROM content.");
+        printk("\n           Please manually unlock all connected HDDs\n           before modifying EEPROM content.");
         UIFooter();
         return false;
     }

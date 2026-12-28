@@ -5,6 +5,7 @@
 
 extern uint16_t current_remote_key;
 extern uint8_t  remotekeyIsRepeat;
+extern uint32_t remoteKeyTime; // When it was received
 
 #define RC_KEY_SELECT  0x0b0a
 #define RC_KEY_UP      0xa60a

@@ -30,8 +30,6 @@ int sprintf(char *buf, const char *fmt, ...);
 #include <stdlib.h>
 
 #define WIDTH_SPACE_PIXELS 5
-// TODO: define
-#define UndefinedHorizontalOffsetInPixels 0
 
 // returns number of x pixels taken up by ascii character bCharacter
 
@@ -280,7 +278,8 @@ bool BootVideoJpegUnpackAsRgb(uint8_t *pbaJpegFileImage, JPEG *pJpeg, int size) 
 }
 
 void BootVideoClearScreen(JPEG *pJpeg, int nStartLine, int nEndLine) {
-    VIDEO_CURSOR_POSX = vmode.xmargin;
+    VIDEO_LEFT_MARGIN = PAGE_MARGIN;
+    VIDEO_CURSOR_POSX = (vmode.xmargin + VIDEO_LEFT_MARGIN) << 2;
     VIDEO_CURSOR_POSY = vmode.ymargin;
 
     if (nEndLine >= vmode.height)
@@ -325,7 +324,7 @@ void BootVideoChunkedPrint(const char *szBuffer) {
             nDone = n + 1;
             VIDEO_CURSOR_POSY += (16 << fDouble);
             fDouble           = 0;
-            VIDEO_CURSOR_POSX = (vmode.xmargin << 2) + UndefinedHorizontalOffsetInPixels;
+            VIDEO_CURSOR_POSX = (vmode.xmargin + VIDEO_LEFT_MARGIN) << 2;
         }
         n++;
     }
@@ -337,7 +336,7 @@ void BootVideoChunkedPrint(const char *szBuffer) {
 
         if (VIDEO_CURSOR_POSX > (vmode.width - vmode.xmargin) << 2) {
             VIDEO_CURSOR_POSY += (16 << fDouble);
-            VIDEO_CURSOR_POSX = (vmode.xmargin << 2) + UndefinedHorizontalOffsetInPixels;
+            VIDEO_CURSOR_POSX = (vmode.xmargin + VIDEO_LEFT_MARGIN) << 2;
         }
     }
 }

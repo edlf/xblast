@@ -70,7 +70,7 @@ static void runScriptFile(uint8_t *buffer, uint32_t size) {
 
     if (size > 0) {
         UiHeader("Running script...");
-        printk("\n           Press both triggers, Start and White buttons at the same time to force quit.");
+        printk("\n           Press both triggers, Start and White buttons\n           at the same time to force quit.");
         runScript(buffer, size, 0, NULL); // No param for now
     } else {
         UiHeader("Cannot run script.");
@@ -133,7 +133,7 @@ void saveScriptToFlash(void *ignored) {
 void loadScriptFromFlash(void *ignored) {
     if (LPCmodSettings.flashScript.scriptSize > 0) {
         UiHeader("Running script...");
-        printk("\n           Press both triggers, Start and White buttons at the same time to force quit.");
+        printk("\n           Press both triggers, Start and White buttons\n           at the same time to force quit.");
         runScript(LPCmodSettings.flashScript.scriptData, LPCmodSettings.flashScript.scriptSize, 0, NULL); // No param for now
     } else {
         UiHeader("Cannot run script.");

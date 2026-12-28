@@ -13,6 +13,7 @@
 #include "HDDMenuActions.h"
 #include "MenuInits.h"
 #include "string.h"
+#include "xblast/menu/misc/FileExplorer.h"
 #include <stdlib.h>
 
 void               HDDOperationsMenuDynamic(void *drive);
@@ -34,6 +35,7 @@ static TEXTMENU *newDriveMenu(const char *caption, uint8_t drive) {
 TEXTMENU *DrivesMenuInit(void) {
     TEXTMENU *menuPtr = newTextMenu("Drives");
 
+    addMenuItem(menuPtr, "File explorer", openFileExplorer, NULL);
     for (int i = 0; i < 2; ++i) {
         // If it's not ATAPI, it must be IDE
         if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi == 0) {

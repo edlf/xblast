@@ -11,6 +11,7 @@ uint32_t          video_encoder;
 
 volatile uint32_t VIDEO_CURSOR_POSX;
 volatile uint32_t VIDEO_CURSOR_POSY;
+volatile uint32_t VIDEO_LEFT_MARGIN;
 volatile uint32_t VIDEO_ATTR;
 volatile uint32_t BIOS_TICK_COUNT;
 volatile uint32_t DVD_TRAY_STATE;

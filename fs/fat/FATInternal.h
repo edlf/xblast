@@ -29,6 +29,15 @@ typedef struct {
     uint32_t highestTail; // Of the short names like NAME~1.BIN
 } FATSearch;
 
+#define FAT_MAX_NAME_SET 32 // Entries of a file with the longest name, and a few more
+
+// All the entries of a file
+typedef struct {
+    uint64_t addresses[FAT_MAX_NAME_SET];
+    uint8_t  types[FAT_MAX_NAME_SET]; // Their first byte
+    uint32_t count;
+} FATEntrySet;
+
 // BootFAT.c
 bool     fatIsCluster(const FATVolume *volume, const uint32_t cluster);
 bool     fatGetNextCluster(FATVolume *volume, const uint32_t cluster, uint32_t *next);
@@ -36,6 +45,9 @@ uint64_t fatClusterAddress(const FATVolume *volume, const uint32_t cluster);
 
 // FATFolder.c
 bool     fatSearchFolder(FATVolume *volume, const DirEntry *folder, const char *name, const uint32_t needed, FATSearch *search);
+bool     fatFindEntrySet(FATVolume *volume, const DirEntry *folder, const DirEntry *file, FATEntrySet *set);
+bool     fatRemoveEntrySet(FATVolume *volume, const FATEntrySet *set);
+bool     fatIsEmptyFolder(FATVolume *volume, const DirEntry *folder); // False if it can't be read
 bool     fatFindBitmap(FATVolume *volume, uint32_t *firstCluster, uint64_t *size);
 uint32_t fatCountEntries(const FATVolume *volume, const char *name); // 0 if the name can't be used
 void     fatMakeEntries(const FATVolume *volume, const char *name, const uint32_t tail, const DirEntry *file, uint8_t *entries);

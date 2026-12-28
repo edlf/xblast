@@ -2,6 +2,7 @@ Not released yet
 -Flash BIOS files, restore the EEPROM and run scripts from anywhere on C:, E:, F: or G:, with a file browser
 -The same from USB drives and Xbox memory units (FAT12, FAT16, FAT32, exFAT and FATX)
 -Save the BIOS and the EEPROM to any folder of the hard drive or a USB drive
+-Added a file explorer with two panels, to copy, move and delete files on the hard drive and USB drives, one or several at once. Same buttons as UnleashX
 -Support for hard drives bigger than 137GB when formatting. The partition table is also saved at the end of the drive, for BIOSes with the Titan patch
 -Added a full RAM test, which includes the RAM that XBlast OS runs from
 -(XBE)Added "Exit XBlast"

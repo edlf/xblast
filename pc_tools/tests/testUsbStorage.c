@@ -14,6 +14,7 @@
 #include "lpcmod_v1.h"
 #include "tests.h"
 #include "xblast/menu/misc/DumpFile.h"
+#include "xblast/menu/misc/FileExplorer.h"
 #include <stdlib.h>
 
 // A drive that follows the bulk-only protocol and complains if the driver doesn't.
@@ -1631,6 +1632,178 @@ static void testUnpluggedWhileWriting(void) {
     }
 }
 
+static bool hasCopy(FATVolume *volume) {
+    DirEntry folder, inside, file;
+
+    return FATFind(volume, &volume->root, "src", &folder) == 1 && FATFind(volume, &folder, "empty", &file) == 1 && file.size == 0 && file.start == 0 &&
+           FATFind(volume, &folder, "a long name.bin", &file) == 1 && file.size == 200000 && FATReadFile(volume, &file, data) && memcmp(data, expected, 200000) == 0 &&
+           FATFind(volume, &folder, "sub", &inside) == 1 && FATFind(volume, &inside, "small.bin", &file) == 1 && file.size == 5;
+}
+
+static void pressButtons(const char *pressed) {
+    buttons = pressed;
+    openFileExplorer(NULL);
+    CHECK(*buttons == '\0');
+}
+
+static void testExplorer(void) {
+    static FATVolume volume;
+    const FileSource nothing = {0};
+    static DirEntry  entries[400];
+    const DirEntry  *entry;
+    FATXPartition   *partition;
+    DirEntry         file;
+    int              folder, count;
+
+    startTest("File explorer: FAT12, FAT16, FAT32 and exFAT");
+    for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
+        uint32_t used;
+
+        resetXbox(SYSCON_ID_V1, false);
+        formatDisk();
+        formatFAT(&fatLayouts[i]); // Also changes expected
+        fillFAT();
+        for (int j = 0; j < sizeof(expected); j++) {
+            expected[j] = i + j * 7 + (j >> 8);
+        }
+        partition = FATXOpenDrive(0, 'E');
+        folder    = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "src");
+        CHECK(FATXWriteFile(partition, folder, "a long name.bin", expected, 200000) && FATXWriteFileFrom(partition, folder, "empty", &nothing, 0));
+        folder = FATXMakeDir(partition, folder, "sub");
+        CHECK(FATXWriteFile(partition, folder, "small.bin", expected, 5));
+        CloseFATXPartition(partition);
+
+        plug(0);
+        used = countUsedClusters();
+
+        // There and back
+        SELECT("Copy to the other panel", pressButtons("rddAldAdS"));
+        CHECK(openFAT(&volume) && hasCopy(&volume) && isOldFileFine(&volume) && areTablesFine() && countUsedClusters() > used);
+        SELECT("Move to the other panel", pressButtons("rAlddAdS"));
+        CHECK(contains(menusShown, "<src>Copy") && openFAT(&volume) && FATFind(&volume, &volume.root, "src", &file) == 0);
+        CHECK(isOldFileFine(&volume) && areTablesFine() && countUsedClusters() == used);
+        partition = FATXOpenDrive(0, 'C');
+        CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "src", &file) == 1 && FATXFind(partition, file.start, "a long name.bin", &file) == 1);
+        {
+            FilePosition position = {0};
+            CHECK(file.size == 200000 && FATXReadNext(partition, &file, &position, data, 200000) && memcmp(data, expected, 200000) == 0);
+        }
+        CloseFATXPartition(partition);
+
+        // On the drive itself, then what's left is deleted
+        SELECT("Copy to the other panel", pressButtons("rddAlAS"));
+        SELECT("Copy to the other panel", pressButtons("rddAAlddAdS"));
+        CHECK(openFAT(&volume) && FATFind(&volume, &volume.root, "A folder", &file) == 1 && FATFind(&volume, &file, "src", &file) == 1 && hasCopy(&volume));
+        SELECT("Delete|Delete", pressButtons("ddAdSlBddAAS"));
+        CHECK(openFAT(&volume) && isOldFileFine(&volume) && areTablesFine());
+        CHECK(FATFind(&volume, &volume.root, "src", &file) == 0 && FATFind(&volume, &volume.root, "A folder", &file) == 1 && FATFind(&volume, &file, "src", &file) == 0);
+        CHECK(countUsedClusters() == used);
+
+        // Read in parts
+        volume.showHidden = true;
+        count             = FATReadDir(&volume, &volume.root, entries, 400);
+        CHECK(findEntry(entries, count, "System Volume Information"));
+        entry = findEntry(entries, count, volume.isExFAT ? "partly written.script" : "A folder");
+        CHECK(entry != NULL && FATDelete(&volume, &volume.root, findEntry(entries, count, "A folder")) == false); // Not empty
+        if (volume.isExFAT && entry != NULL) {
+            for (uint32_t step = 512; step <= 65536; step *= 2) {
+                FilePosition position = {0};
+
+                memset(data, 0xEE, sizeof(data));
+                while (position.offset < entry->size) {
+                    const uint32_t left = entry->size - position.offset;
+                    if (FATReadNext(&volume, entry, &position, &data[position.offset], left < step ? left : step) == false) {
+                        CHECK(false);
+                        break;
+                    }
+                }
+                CHECK(memcmp(data, script, 10000) == 0 && data[10000] == 0 && data[entry->size - 1] == 0 && data[entry->size] == 0xEE);
+            }
+            // Clusters that aren't chained
+            entry = findEntry(entries, count, "one piece.script");
+            CHECK(entry != NULL && FATDelete(&volume, &volume.root, entry));
+            CHECK(countUsedClusters() == used - (sizeof(script) - 1 + fat.clusterSize - 1) / fat.clusterSize);
+        }
+
+        // A name longer than what can be shown. Nothing else goes away.
+        for (int j = 0; j < count; j++) {
+            if (strlen(entries[j].name) == DIRENTRY_NAME_MAX) {
+                CHECK(FATDelete(&volume, &volume.root, &entries[j]) && FATDelete(&volume, &volume.root, &entries[j]) == false);
+            }
+        }
+        CHECK(FATReadDir(&volume, &volume.root, entries, 400) == count - (volume.isExFAT ? 2 : 1));
+
+        drive.writeProtected = true;
+        CHECK(FATDelete(&volume, &volume.root, &entries[count - 3]) == false);
+        CHECK(drive.gapUses == 0);
+        unplug(0);
+    }
+
+    startTest("File explorer: another drive in the same place");
+    resetXbox(SYSCON_ID_V1, false);
+    formatDisk();
+    formatFAT(&fatLayouts[4]);
+    fillFAT();
+    plug(0);
+    clearScreen();
+    pressButtons("rddAlddABdA");
+    CHECK(contains(screen, "usb0:\\") && contains(screen, "[A folder]") && contains(screen, "Unable") == false);
+    unplug(0);
+}
+
+// Unplugged at each step
+static void testUnpluggedWhileDeleting(void) {
+    static const int layouts[] = {1, 2, 5, 10, 13, 16};
+    static FATVolume volume;
+    DirEntry         file;
+
+    startTest("File explorer: unplugged while deleting");
+    resetXbox(SYSCON_ID_V1, false);
+    for (int i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
+        uint32_t steps, used, kept = 0;
+
+        formatFAT(&fatLayouts[layouts[i]]);
+        fillFAT();
+        plug(0);
+        used = countUsedClusters();
+        CHECK(openFAT(&volume) && FATWriteFile(&volume, &volume.root, "delete me, please.bin", expected, 20000));
+        unplug(0);
+        memcpy(original, drive.disk, sizeof(original));
+
+        for (steps = 1; steps < 2000; steps++) {
+            bool isDeleted = false, isDone;
+
+            memcpy(drive.disk, original, sizeof(original));
+            drive.unplugged = false;
+            drive.phase     = PHASE_COMMAND;
+            plug(0);
+            CHECK(openFAT(&volume) && FATFind(&volume, &volume.root, "delete me, please.bin", &file) == 1);
+            drive.unplugAfter = steps;
+            isDeleted         = FATDelete(&volume, &volume.root, &file);
+            isDone            = drive.unplugged == false;
+            unplug(0);
+
+            drive.unplugged   = false;
+            drive.unplugAfter = 0;
+            drive.phase       = PHASE_COMMAND;
+            drive.halted[0] = drive.halted[1] = false;
+            plug(0);
+            CHECK(openFAT(&volume) && isOldFileFine(&volume));
+            if (FATFind(&volume, &volume.root, "delete me, please.bin", &file) == 1) {
+                CHECK(isDeleted == false && file.size == 20000 && FATReadFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0);
+                CHECK(FATDelete(&volume, &volume.root, &file) && countUsedClusters() == used);
+                kept++;
+            }
+            unplug(0);
+            if (isDone) {
+                CHECK(isDeleted && countUsedClusters() == used);
+                break;
+            }
+        }
+        CHECK(steps > 10 && steps < 2000 && kept > 0 && kept < steps);
+    }
+}
+
 static void testGPT(void) {
     static const int layouts[] = {13, 14, 15, 16, 17, 18, 19, 20};
     static FATVolume volume;
@@ -1815,6 +1988,8 @@ void testUsbStorage(void) {
     testFAT();
     testWriting();
     testUnpluggedWhileWriting();
+    testExplorer();
+    testUnpluggedWhileDeleting();
     testGPT();
     testDamagedFAT();
     CHECK(!isLocked);

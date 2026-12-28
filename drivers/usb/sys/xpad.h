@@ -48,4 +48,8 @@ void                    repeat_xpad_stop(void);
 #define TRIGGER_XPAD_TRIGGER_RIGHT 11
 #define TRIGGER_XPAD_TRIGGER_LEFT  12
 
+// Left stick. Page Up and Page Down on a keyboard, if they're checked before the triggers.
+#define TRIGGER_XPAD_STICK_UP   13
+#define TRIGGER_XPAD_STICK_DOWN 14
+
 #endif

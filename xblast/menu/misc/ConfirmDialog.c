@@ -33,7 +33,7 @@ bool ConfirmDialog(char *string, bool critical) {
     VIDEO_ATTR = 0xffff1515; // Red characters.
     yPos       = centerScreenPrintk(yPos, "\2%s\n", string);
     VIDEO_ATTR = 0x00ffffff; // Back to white
-    yPos       = centerScreenPrintk(yPos, "Hold Start to confirm (keyboard: F1)\n");
+    yPos       = centerScreenPrintk(yPos, "Hold Start to confirm (keyboard: F1, remote: Play)\n");
     centerScreenPrintk(yPos, "Press Back to cancel (keyboard: Esc)");
 
     while (cromwellLoop()) {

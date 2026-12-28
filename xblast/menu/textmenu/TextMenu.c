@@ -215,6 +215,7 @@ static void TextMenuDraw(TEXTMENU *menu, TEXTMENUITEM *firstVisibleMenuItem, TEX
     TEXTMENUITEM *item = NULL;
     int           menucount;
 
+    VIDEO_LEFT_MARGIN = 0;
     VIDEO_CURSOR_POSX = 19 << 2; // In bytes, must be a multiple of 4 or colours get shifted
     VIDEO_CURSOR_POSY = 45;
 

@@ -40,6 +40,7 @@
 
 uint16_t current_remote_key;
 uint8_t  remotekeyIsRepeat;
+uint32_t remoteKeyTime;
 
 struct xremote_info {
     struct urb *urb;
@@ -70,6 +71,7 @@ static void xremote_irq(struct urb *urb) {
     struct xremote_info *xri = urb->context;
 
     /* Set the key action based in the sent action */
+    remoteKeyTime            = getMS();
     current_remote_key       = ((xri->irpkt[2] & 0xff) << 8) | (xri->irpkt[3] & 0xff);
 
     if (((xri->irpkt[4] & 0xff) + ((xri->irpkt[5] & 0xff) << 8)) > 0x41) {

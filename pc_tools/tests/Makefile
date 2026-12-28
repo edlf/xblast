@@ -14,7 +14,7 @@ FIRMWARE := \
 	BootFAT FATFolder BootFATX BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf cromString string sortHelpers strtol \
 	FlashDriver FlashHelpers FlashLowLevel FlashUi HardwareIdentifier xblastScriptEngine \
 	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
-	Xenium XeniumBanks TextMenu DumpFile FileBrowser USBDrives usbstorage \
+	Xenium XeniumBanks TextMenu DumpFile FileBrowser FileExplorer FileOperations USBDrives usbstorage \
 	BankSelectMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
 	ModchipMenuInit NetworkMenuInit ResetMenuInit SystemMenuInit TextMenuInit EepromMenuInit DiagnosticsMenuInit \
 	UncommittedChangesMenuInit VideoMenuInit XBlastScriptMenuInit \

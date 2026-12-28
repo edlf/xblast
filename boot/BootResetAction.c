@@ -77,6 +77,7 @@ static void printMainMenuHeader(void) {
 
     ClearScreen();
 
+    VIDEO_LEFT_MARGIN = 0;
     VIDEO_CURSOR_POSX = (vmode.xmargin /*+64*/) * 4;
     VIDEO_CURSOR_POSY = vmode.ymargin;
 

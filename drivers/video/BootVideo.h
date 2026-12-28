@@ -35,9 +35,14 @@ extern volatile uint32_t                   VIDEO_CURSOR_POSX;
 extern volatile uint32_t                   VIDEO_CURSOR_POSY;
 extern volatile uint32_t                   VIDEO_ATTR;
 
-// Global for convenience.
-extern uint8_t                            *videosavepage;
+// In pixels, where new lines start after the margin of the video mode. Clearing the screen sets the one of the pages, so
+// that they line up with the titles of the menus. What positions its own text sets it to 0 after that.
+#define PAGE_MARGIN 44
+extern volatile uint32_t VIDEO_LEFT_MARGIN;
 
-void                                       BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode);
+// Global for convenience.
+extern uint8_t          *videosavepage;
+
+void                     BootVgaInitializationKernelNG(CURRENT_VIDEO_MODE_DETAILS *pvmode);
 
 #endif // _BootVideo_H_

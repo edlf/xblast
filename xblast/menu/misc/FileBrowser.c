@@ -13,6 +13,7 @@
 #include "BootIde.h"
 #include "BootInterrupts.h"
 #include "BootVideo.h"
+#include "FileOperations.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
 #include "USBDrives.h"
@@ -22,14 +23,12 @@
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
-#include "sortHelpers.h"
 #include "statusMessages.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include <stdlib.h>
 
-#define MAX_ENTRIES        4096
 #define MAX_FOLDER_ACTIONS 2 // Entries above the folders when selecting one
 
 // Partition, volume or disc, and folder currently shown. Only one can be browsed at a time.
@@ -55,27 +54,6 @@ static void showMessage(const char *message) {
 static void closeIfUsed(void) {
     if (isFolderUsed) {
         breakOutOfMenu = 1;
-    }
-}
-
-// Folders first, then by name.
-static bool isAfter(const DirEntry *a, const DirEntry *b) {
-    if (a->isDirectory != b->isDirectory) {
-        return b->isDirectory;
-    }
-    return strcmpbynum(a->name, b->name) > 0;
-}
-
-static void sortEntries(DirEntry *entries, int count) {
-    for (int gap = count / 2; gap > 0; gap /= 2) {
-        for (int i = gap; i < count; i++) {
-            const DirEntry entry = entries[i];
-            int            j     = i;
-            for (; j >= gap && isAfter(&entries[j - gap], &entry); j -= gap) {
-                entries[j] = entries[j - gap];
-            }
-            entries[j] = entry;
-        }
     }
 }
 
@@ -152,18 +130,18 @@ static void browseFolder(const DirEntry *folder) {
         return;
     }
 
-    entries = malloc(MAX_ENTRIES * sizeof(DirEntry));
+    entries = malloc(FOLDER_MAX_ENTRIES * sizeof(DirEntry));
     if (entries == NULL) {
         showMessage("Not enough memory.");
         return;
     }
 
     if (browsedDisc != NULL) {
-        count = ISOReadDir(browsedDisc, folder, entries, MAX_ENTRIES);
+        count = ISOReadDir(browsedDisc, folder, entries, FOLDER_MAX_ENTRIES);
     } else if (browsedVolume != NULL) {
-        count = FATReadDir(browsedVolume, folder, entries, MAX_ENTRIES);
+        count = FATReadDir(browsedVolume, folder, entries, FOLDER_MAX_ENTRIES);
     } else {
-        count = FATXReadDir(browsedPartition, folder->start, entries, MAX_ENTRIES);
+        count = FATXReadDir(browsedPartition, folder->start, entries, FOLDER_MAX_ENTRIES);
     }
     if (count < 0) {
         free(entries);

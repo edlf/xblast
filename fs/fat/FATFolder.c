@@ -398,7 +398,7 @@ int FATReadDir(FATVolume *volume, const DirEntry *folder, DirEntry *entries, int
 
     while (count < maxEntries && (entry = nextEntry(&reader)) != NULL && entry[0] != FAT_ENTRY_END) {
         // Hidden ones are left by Windows and macOS on every drive.
-        if (parseEntry(volume, &parser, entry, &entries[count]) && (parser.attributes & FAT_ATTR_HIDDEN) == 0) {
+        if (parseEntry(volume, &parser, entry, &entries[count]) && (volume->showHidden || (parser.attributes & FAT_ATTR_HIDDEN) == 0)) {
             count++;
         }
     }
@@ -473,6 +473,78 @@ bool fatSearchFolder(FATVolume *volume, const DirEntry *folder, const char *name
                       (volume->isExFAT == false || folder->start == volume->root.start);
     search->lastCluster = reader.cluster;
     return reader.hasFailed == false && (isPastEnd || reader.isEnd) && search->highestTail < FAT_MAX_TAIL;
+}
+
+// Removing
+
+static bool isSameFile(const DirEntry *a, const DirEntry *b) {
+    return strcmp(a->name, b->name) == 0 && a->start == b->start && a->size == b->size && a->isDirectory == b->isDirectory;
+}
+
+// Several files can have the same name once it's cut, or without the characters that can't be shown.
+bool fatFindEntrySet(FATVolume *volume, const DirEntry *folder, const DirEntry *file, FATEntrySet *set) {
+    const uint8_t *entry;
+    FolderReader   reader;
+    EntryParser    parser;
+    DirEntry       found;
+
+    memset(set, 0, sizeof(*set));
+    memset(&parser, 0, sizeof(parser));
+    if (openFolder(&reader, volume, folder) == false) {
+        return false;
+    }
+
+    while ((entry = nextEntry(&reader)) != NULL && entry[0] != FAT_ENTRY_END) {
+        const bool isLongName = volume->isExFAT == false && (entry[11] & FAT_ATTR_MASK) == FAT_ATTR_LONG_NAME;
+
+        if (volume->isExFAT ? entry[0] == EXFAT_ENTRY_FILE : isLongName && (entry[0] & FAT_LONG_NAME_LAST)) {
+            set->count = 0; // The first one of a file
+        }
+        if (set->count < FAT_MAX_NAME_SET) {
+            set->addresses[set->count] = reader.address;
+            set->types[set->count]     = entry[0];
+        }
+        set->count++;
+
+        if (parseEntry(volume, &parser, entry, &found) && isSameFile(&found, file)) {
+            return set->count <= FAT_MAX_NAME_SET;
+        }
+        if (volume->isExFAT ? (entry[0] & EXFAT_ENTRY_IN_USE) == 0 : isLongName == false || entry[0] == FAT_ENTRY_DELETED) {
+            set->count = 0;
+        }
+    }
+    return false;
+}
+
+// The entry that the others depend on goes first: the first one on exFAT, the last one on FAT.
+bool fatRemoveEntrySet(FATVolume *volume, const FATEntrySet *set) {
+    for (uint32_t i = 0; i < set->count; i++) {
+        const uint32_t index = volume->isExFAT ? i : set->count - 1 - i;
+        const uint8_t  type  = volume->isExFAT ? set->types[index] & ~EXFAT_ENTRY_IN_USE : FAT_ENTRY_DELETED;
+
+        if (UsbStorageWriteBytes(volume->usbDrive, set->addresses[index], 1, &type) != 0 || (i == 0 && UsbStorageFlush(volume->usbDrive) != 0)) {
+            return false;
+        }
+    }
+    return UsbStorageFlush(volume->usbDrive) == 0;
+}
+
+bool fatIsEmptyFolder(FATVolume *volume, const DirEntry *folder) {
+    const uint8_t *entry;
+    FolderReader   reader;
+    EntryParser    parser;
+    DirEntry       file;
+
+    memset(&parser, 0, sizeof(parser));
+    if (openFolder(&reader, volume, folder) == false) {
+        return false;
+    }
+    while ((entry = nextEntry(&reader)) != NULL && entry[0] != FAT_ENTRY_END) {
+        if (parseEntry(volume, &parser, entry, &file)) {
+            return false;
+        }
+    }
+    return reader.hasFailed == false;
 }
 
 bool fatFindBitmap(FATVolume *volume, uint32_t *firstCluster, uint64_t *size) {
