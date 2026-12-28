@@ -139,14 +139,16 @@ kill:
         if (bankReg == 0x0C) {
             // Boot 512KB bank
             __asm__("out %%al, %%dx" : : "a"(BNK512), "d"(xblastreg));
-            I2CTransmitWord(0x10, 0x0201);
+            while (I2CTransmitWord(0x10, 0x0201) != ERR_SUCCESS)
+                ; // Nothing else can be done here, so try until it works
             while (1)
                 ;
         }
     }
 
     // Power_cycle
-    I2CTransmitWord(0x10, 0x0240);
+    while (I2CTransmitWord(0x10, 0x0240) != ERR_SUCCESS)
+        ;
     while (1)
         ;
 }

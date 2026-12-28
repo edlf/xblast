@@ -21,13 +21,25 @@ unsigned char *BufferOUT;
 
 // ----------------------------  I2C -----------------------------------------------------------
 
+// The same limit as in drivers/pci/i2cio.c. The timer counts at 3.58 MHz.
+#define I2C_TIMEOUT_TICKS (50 * 3580)
+
+static bool isTimeout(unsigned int start) {
+    return IoInputDword(0x8008) - start > I2C_TIMEOUT_TICKS;
+}
+
 // transmit a word, no returned data from I2C device
 
-int            I2CTransmitWord(unsigned char bPicAddressI2cFormat, unsigned short wDataToWrite) {
-    int nRetriesToLive = 400;
+int I2CTransmitWord(unsigned char bPicAddressI2cFormat, unsigned short wDataToWrite) {
+    int          nRetriesToLive = 400;
+    unsigned int start          = IoInputDword(0x8008);
 
-    while (IoInputWord(I2C_IO_BASE + 0) & 0x0800)
-        ; // Franz's spin while bus busy with any master traffic
+    // Franz's spin while bus busy with any master traffic
+    while (IoInputWord(I2C_IO_BASE + 0) & 0x0800) {
+        if (isTimeout(start)) {
+            return ERR_I2C_ERROR_TIMEOUT;
+        }
+    }
 
     while (nRetriesToLive--) {
         IoOutputByte(I2C_IO_BASE + 4, (bPicAddressI2cFormat << 1) | 0);
@@ -38,9 +50,13 @@ int            I2CTransmitWord(unsigned char bPicAddressI2cFormat, unsigned shor
         IoOutputByte(I2C_IO_BASE + 2, 0x1a);
 
         {
-            unsigned char b = 0x0;
-            while ((b & 0x36) == 0) {
-                b = IoInputByte(I2C_IO_BASE + 0);
+            unsigned char b;
+
+            start = IoInputDword(0x8008);
+            while (((b = IoInputByte(I2C_IO_BASE + 0)) & 0x36) == 0) {
+                if (isTimeout(start)) {
+                    return ERR_I2C_ERROR_TIMEOUT;
+                }
             }
 
             if (b & 0x10) {

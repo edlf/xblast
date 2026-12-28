@@ -10,6 +10,8 @@
  *                                                                         *
  ***************************************************************************/
 
+#pragma once
+
 #include "cromwell_types.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -48,6 +50,12 @@ static __inline unsigned char IoInputByte(unsigned short wAds) {
 static __inline unsigned short IoInputWord(unsigned short wAds) {
     unsigned short _v;
     __asm__ __volatile__("inw %w1,%0" : "=a"(_v) : "Nd"(wAds));
+    return _v;
+}
+
+static __inline unsigned int IoInputDword(unsigned short wAds) {
+    unsigned int _v;
+    __asm__ __volatile__("inl %w1,%0" : "=a"(_v) : "Nd"(wAds));
     return _v;
 }
 
