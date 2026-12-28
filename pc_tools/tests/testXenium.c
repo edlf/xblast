@@ -824,11 +824,9 @@ static void testXeniumOS(void) {
 }
 
 static bool loadCFG(void) {
-    _LPCmodSettings    loaded;
-    _settingsPtrStruct pointers;
+    _LPCmodSettings loaded;
 
-    setCFGFileTransferPtr(&loaded, &pointers);
-    if (LPCMod_ReadCFGFromHDD(&loaded, &pointers) != 0) {
+    if (LPCMod_ReadCFGFromHDD(&loaded) != 0) {
         return false;
     }
     importNewSettingsFromCFGLoad(&loaded);

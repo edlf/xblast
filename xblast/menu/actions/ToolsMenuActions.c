@@ -157,16 +157,13 @@ void saveXBlastcfg(void* ignored) {
 #endif
 
 void loadXBlastcfg(void* ignored) {
-    int                result;
-    _LPCmodSettings    tempSettings;
-    _settingsPtrStruct tempSettingsPtrStruct;
+    int             result;
+    _LPCmodSettings tempSettings;
     if (ConfirmDialog("Restore settings from \"xblast.cfg\"?", 1)) {
         UiHeader("Loading from C:\\XBlast\\xblast.cfg aborted.");
         result = 1;
     } else {
-        // Settings read from the file must go in tempSettings, not in the current settings.
-        setCFGFileTransferPtr(&tempSettings, &tempSettingsPtrStruct);
-        result = LPCMod_ReadCFGFromHDD(&tempSettings, &tempSettingsPtrStruct);
+        result = LPCMod_ReadCFGFromHDD(&tempSettings);
     }
 
     if (result == 0) {

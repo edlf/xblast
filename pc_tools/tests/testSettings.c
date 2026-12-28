@@ -1,4 +1,5 @@
 #include "BootFATX.h"
+#include "LEDMenuActions.h"
 #include "SystemMenuActions.h"
 #include "fakes.h"
 #include "lpcmod_v1.h"
@@ -23,11 +24,9 @@ static void writeCFG(const char* text) {
 
 // Like at startup
 static bool loadCFG(void) {
-    _LPCmodSettings    loaded;
-    _settingsPtrStruct pointers;
+    _LPCmodSettings loaded;
 
-    setCFGFileTransferPtr(&loaded, &pointers);
-    if (LPCMod_ReadCFGFromHDD(&loaded, &pointers) != 0) {
+    if (LPCMod_ReadCFGFromHDD(&loaded) != 0) {
         return false;
     }
     importNewSettingsFromCFGLoad(&loaded);
@@ -82,6 +81,89 @@ static void testLoadedFiles(void) {
     CHECK(LPCmodSettings.OSsettings.fanSpeed == 70);
 }
 
+static bool loadText(const char* text) {
+    memcpy(&LPCmodSettings, &LPCmodSettingsOrigFromFlash, sizeof(LPCmodSettings));
+    writeCFG(text);
+    return loadCFG();
+}
+
+static void testLoadedValues(void) {
+    const _LPCmodSettings* loaded = &LPCmodSettings;
+
+    startTest("xblast.cfg: what can be written for each kind of setting");
+    resetXbox(SYSCON_ID_V1, false);
+    formatDisk();
+
+    LPCmodSettingsOrigFromFlash.OSsettings.useDHCP       = 1;
+    LPCmodSettingsOrigFromFlash.OSsettings.enableNetwork = 1;
+    CHECK(loadText("quickboot=Yes\nrunbankscript=true\nrunbootscript=1\nenablenetwork=no\nusedhcp=False\n"));
+    CHECK(loaded->OSsettings.Quickboot == 1 && loaded->OSsettings.runBankScript == 1 && loaded->OSsettings.runBootScript == 1);
+    CHECK(loaded->OSsettings.enableNetwork == 0 && loaded->OSsettings.useDHCP == 0);
+
+    CHECK(loadText("fanspeed=0x20\nboottimeout=300\ncontrast=\nbacklight=-5\nusedhcp=maybe\n"));
+    CHECK(loaded->OSsettings.fanSpeed == 32 && loaded->OSsettings.bootTimeout == 300 - 256);
+    CHECK(countChanges() == 2); // The others aren't valid
+
+    CHECK(loadText("staticip=1.2.3.4\nstaticgateway=1.2.3\nstaticmask=a\nstaticdns1=\n"));
+    CHECK(memcmp(loaded->OSsettings.staticIP, "\1\2\3\4", 4) == 0 && countChanges() == 1);
+
+    CHECK(loadText("512kbname=A = b\r\n256kbname=1234567890123456789012345\ncustomstring3=\n"));
+    CHECK(strcmp(loaded->OSsettings.biosName512Bank, "A = b") == 0);
+    CHECK(strcmp(loaded->OSsettings.biosName256Bank, "12345678901234567890") == 0);
+    CHECK(loaded->LCDsettings.customString3[0] == '\0');
+
+    CHECK(loadText("activebank=BNK256\naltbank=BNK512\nlcdtype=KS0073\n"));
+    CHECK(loaded->OSsettings.activeBank == BNK256 && loaded->OSsettings.altBank == BNK512 && loaded->LCDsettings.lcdType == LCDTYPE_KS0073);
+    CHECK(loadText("activebank=BNK\naltbank=bnk512\nlcdtype=KS\nledcolor=Blue\n"));
+    CHECK(countChanges() == 0);
+}
+
+static void testLEDColors(void) {
+    static const struct {
+        const char* text;
+        uint8_t     color;
+    } colors[] = {
+        {   "Off",    LED_OFF},
+        {    "of",    LED_OFF},
+        { "Green",  LED_GREEN},
+        {     "g",  LED_GREEN},
+        {   "RED",    LED_RED},
+        {   "red",    LED_RED},
+        {"Orange", LED_ORANGE},
+        {    "or", LED_ORANGE},
+        { "Cycle",  LED_CYCLE},
+        {     "c",  LED_CYCLE},
+        {     "O",         77}, // Off or orange?
+        {      "",         77},
+    };
+    char text[30];
+
+    startTest("xblast.cfg: LED colors");
+    resetXbox(SYSCON_ID_V1, false);
+    formatDisk();
+    LPCmodSettingsOrigFromFlash.OSsettings.LEDColor = 77;
+    for (int i = 0; i < sizeof(colors) / sizeof(colors[0]); i++) {
+        sprintf(text, "ledcolor=%s\n", colors[i].text);
+        CHECK(loadText(text));
+        CHECK(LPCmodSettings.OSsettings.LEDColor == colors[i].color);
+    }
+}
+
+static void testLoadedLines(void) {
+    startTest("xblast.cfg: which lines are used");
+    resetXbox(SYSCON_ID_V1, false);
+    formatDisk();
+
+    CHECK(loadText("#quickboot=1\n quickboot=1\nQuickboot=1\nunknown=1\n=1\nquick=1\n\n\r\n"));
+    CHECK(countChanges() == 0);
+    CHECK(loadText("fanspeed=61\nfanspeed=62\n")); // The first one counts
+    CHECK(LPCmodSettings.OSsettings.fanSpeed == 61);
+    CHECK(loadText("quickbo=1\nboottime=33\n")); // Short names work
+    CHECK(LPCmodSettings.OSsettings.Quickboot == 1 && LPCmodSettings.OSsettings.bootTimeout == 33);
+    CHECK(loadText("fanspeed=61\nquickboot\n")); // No value
+    CHECK(LPCmodSettings.OSsettings.fanSpeed == 61 && LPCmodSettings.OSsettings.Quickboot == 0);
+}
+
 static void testFanLimits(void) {
     startTest("Fan speed: never too low");
     resetXbox(NO_MODCHIP, true);
@@ -133,6 +215,9 @@ static void testLongNames(void) {
 void testSettings(void) {
     testSaveAndLoad();
     testLoadedFiles();
+    testLoadedValues();
+    testLEDColors();
+    testLoadedLines();
     testFanLimits();
     testFanSpeedOfSMC();
     testLongNames();

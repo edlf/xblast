@@ -25,16 +25,14 @@ static const char* getIcons(void) {
 
 // What BootResetAction() does, up to the menu
 static void startOS(void) {
-    _LPCmodSettings    settings;
-    _settingsPtrStruct pointers;
+    _LPCmodSettings settings;
 
     Flash_Init();
     identifyModchipHardware();
     bootReadXBlastOSSettings();
     setCFGFileTransferPtr(&LPCmodSettings, &settingsPtrStruct);
     if (areSettingsInFlash() == false) {
-        setCFGFileTransferPtr(&settings, &pointers);
-        if (LPCMod_ReadCFGFromHDD(&settings, &pointers) == 0) {
+        if (LPCMod_ReadCFGFromHDD(&settings) == 0) {
             importNewSettingsFromCFGLoad(&settings);
         }
     }

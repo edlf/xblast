@@ -396,10 +396,8 @@ extern void BootResetAction(void) {
         // Whatever fFirstBoot says.
         if (areSettingsInFlash() == false) {
             debugSPIPrint(DEBUG_BOOT_LOG, "Trying to load settings from cfg file on HDD.\n");
-            _LPCmodSettings    tempLPCmodSettings;
-            _settingsPtrStruct tempSettingsPtrStruct;
-            setCFGFileTransferPtr(&tempLPCmodSettings, &tempSettingsPtrStruct);
-            returnValue = LPCMod_ReadCFGFromHDD(&tempLPCmodSettings, &tempSettingsPtrStruct);
+            _LPCmodSettings tempLPCmodSettings;
+            returnValue = LPCMod_ReadCFGFromHDD(&tempLPCmodSettings);
             if (returnValue == 0) {
                 importNewSettingsFromCFGLoad(&tempLPCmodSettings);
 
