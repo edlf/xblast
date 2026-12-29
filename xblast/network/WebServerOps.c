@@ -18,6 +18,7 @@
 #include "HDDMenuActions.h"
 #include "MenuActions.h"
 #include "WebUpload.h"
+#include "drivers/ethernet/forcedeth.h"
 #include "drivers/usb/sys/xpad.h"
 #include "ethernetif.h"
 #include "httpd.h"
@@ -55,8 +56,6 @@ static int           connectionsShown;
 
 /* Several clients send at the same time, as much as the network card can keep */
 #define FTP_PACKETS_PER_LOOP 16
-
-void        eth_stop(void);
 
 static bool quitRequested(void) {
     if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {

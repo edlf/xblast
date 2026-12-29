@@ -65,9 +65,6 @@ $(BUILD)/%.o: %.c Makefile | $(BUILD)
 $(BUILD)/InterruptStubs.o: $(TOPDIR)/drivers/pci/InterruptStubs.S Makefile | $(BUILD)
 	@$(CC) $(CFLAGS) $(DEPEND) -c $< -o $@
 
-# Includes the network driver, which has its own headers
-$(BUILD)/testNetwork.o: TEST_CFLAGS := -I$(TOPDIR)/drivers/ethernet/include $(TEST_CFLAGS)
-
 # These include firmware code that has the same names as the fakes of other tests
 $(patsubst %,$(BUILD)/%.o,testBus testIconMenu testLcd testLoader testSpi testUsb): $(BUILD)/%.o: %.c Makefile | $(BUILD)
 	@$(CC) $(TEST_CFLAGS) $(DEPEND) -c $< -o $@

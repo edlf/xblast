@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include "etherboot.h"
-#include "nic.h"
+#include "drivers/ethernet/forcedethRegisters.h"
+#include "ioports.h"
+#include "lib/time/timeManagement.h"
+#include "pci.h"
 #include "string.h"
 #include "tests.h"
 #include <stdbool.h>
 
-static uint32_t readRegister(uint32_t address);
-static void     writeRegister(uint32_t value, uint32_t address);
+static uint32_t readRegister(uint32_t offset);
+static void     writeRegister(uint32_t offset, uint32_t value);
 static void     fakeDelay(uint32_t us);
-static uint32_t fakeTicks(void);
-static int      fakeFindCard(void);
+static uint32_t fakeTicks(uint16_t port);
+static uint32_t fakeCardId(void);
 
 // The driver, that talks to the card below
-#undef readl
-#undef writel
-#define readl(address)         readRegister((uint32_t)(address))
-#define writel(value, address) writeRegister(value, (uint32_t)(address))
-#define udelay                 fakeDelay
-#define currticks              fakeTicks
-#define find_card              fakeFindCard
-const uint32_t virt_offset = 0;
+#define nicRead                           readRegister
+#define nicWrite                          writeRegister
+#define wait_us_blocking                  fakeDelay
+#define IoInputDword                      fakeTicks
+#define PciReadDword(bus, dev, func, reg) fakeCardId()
+#define PciReadByte(bus, dev, func, reg)  32
+#define PciWriteByte(bus, dev, func, reg, value)
 #include "drivers/ethernet/forcedeth.c"
-#include "drivers/ethernet/nic.c"
 
 #define LINK_UP       (BMSR_LSTATUS | BMSR_ANEGCOMPLETE)
 #define FRAME_SIZE    100
@@ -34,6 +34,9 @@ static struct {
     uint32_t registers[0x400 / 4];
     bool     exists;
     bool     hasLink;
+    int      linkModes;   // LPA_..., what the other end can do
+    bool     isPhyBroken; // Can be found, but nothing else can be read
+    int      phyWrites;
     uint32_t time; // In microseconds
     uint32_t sendTime;
     int      probeCount;
@@ -45,7 +48,7 @@ static struct {
 #define REGISTER(offset) card.registers[(offset) / 4]
 
 static void sendPackets(void) {
-    struct ring_desc* ring = (struct ring_desc*)REGISTER(NvRegTxRingPhysAddr);
+    volatile RingDescriptor* ring = (volatile RingDescriptor*)REGISTER(NvRegTxRingPhysAddr);
 
     while (ring != NULL && card.hasLink && (REGISTER(NvRegTransmitterControl) & NVREG_XMITCTL_START) &&
            (ring[card.txIndex].Flags & NV_TX_VALID) && card.time - card.sendTime >= SEND_DELAY_US) {
@@ -59,7 +62,7 @@ static void sendPackets(void) {
 
 // Returns false if the card didn't write it to the RAM
 static bool receivePacket(uint8_t content) {
-    struct ring_desc* ring = (struct ring_desc*)REGISTER(NvRegRxRingPhysAddr);
+    volatile RingDescriptor* ring = (volatile RingDescriptor*)REGISTER(NvRegRxRingPhysAddr);
 
     if (ring == NULL || (REGISTER(NvRegReceiverControl) & NVREG_RCVCTL_START) == 0 || (ring[card.rxIndex].Flags & NV_RX_AVAIL) == 0) {
         return false;
@@ -71,13 +74,11 @@ static bool receivePacket(uint8_t content) {
     return true;
 }
 
-static uint32_t readRegister(uint32_t address) {
-    return REGISTER(address - 0xFEF00000);
+static uint32_t readRegister(uint32_t offset) {
+    return REGISTER(offset);
 }
 
-static void writeRegister(uint32_t value, uint32_t address) {
-    const uint32_t offset = address - 0xFEF00000;
-
+static void writeRegister(uint32_t offset, uint32_t value) {
     switch (offset) {
     case NvRegTxRxControl:
         if (value & NVREG_TXRXCTL_RESET) {
@@ -88,21 +89,29 @@ static void writeRegister(uint32_t value, uint32_t address) {
             card.sendTime = card.time;
         }
         break;
-    case NvRegUnknownSetupReg3:
+    case NvRegTxWatermark:
         REGISTER(NvRegUnknownSetupReg5) = NVREG_UNKSETUP5_BIT31;
         break;
-    case NvRegMIIStatus:
-        return; // Clears it
+    case NvRegMIIStatus: // Clears it
+        value = 0;
+        break;
     case NvRegMIIControl:
         value &= ~NVREG_MIICTL_INUSE;
-        if ((value & NVREG_MIICTL_WRITE) == 0) {
+        if (value & NVREG_MIICTL_WRITE) {
+            card.phyWrites++;
+        } else {
+            if (card.isPhyBroken && (value & 0x1F) != MII_PHYSID1 && (value & 0x1F) != MII_PHYSID2) {
+                REGISTER(NvRegMIIStatus) = NVREG_MIISTAT_ERROR;
+            }
             switch (value & 0x1F) {
             case MII_BMSR:
                 REGISTER(NvRegMIIData) = card.hasLink ? LINK_UP : 0;
                 break;
             case MII_ADVERTISE:
+                REGISTER(NvRegMIIData) = LPA_100FULL | LPA_100HALF | LPA_10FULL | LPA_10HALF;
+                break;
             case MII_LPA:
-                REGISTER(NvRegMIIData) = LPA_100FULL;
+                REGISTER(NvRegMIIData) = card.linkModes;
                 break;
             default:
                 REGISTER(NvRegMIIData) = 0;
@@ -119,13 +128,14 @@ static void fakeDelay(uint32_t us) {
     sendPackets();
 }
 
-static uint32_t fakeTicks(void) {
+static uint32_t fakeTicks(uint16_t port) {
+    CHECK(port == TIMER_PORT);
     return card.time / 100 * 358;
 }
 
-static int fakeFindCard(void) {
+static uint32_t fakeCardId(void) {
     card.probeCount++;
-    return card.exists;
+    return card.exists ? NFORCE_ETHERNET : 0xFFFFFFFF;
 }
 
 // The MAC address is backwards in the registers, like BootResetAction() writes it. The driver corrects it.
@@ -141,11 +151,12 @@ static bool isMacCorrect(void) {
 
 static void start(void) {
     memset(&card, 0, sizeof(card));
-    card.exists  = true;
-    card.hasLink = true;
+    card.exists    = true;
+    card.hasLink   = true;
+    card.linkModes = LPA_100FULL;
     setMac();
-    found   = 0;
-    running = 0;
+    isFound   = false;
+    isRunning = false;
 }
 
 static void sendPacket(char content) {
@@ -156,7 +167,7 @@ static void sendPacket(char content) {
 }
 
 static bool canReceive(uint8_t content) {
-    char buffer[ETH_FRAME_LEN];
+    char buffer[MAX_FRAME_SIZE];
     int  length = 0;
 
     return receivePacket(content) && eth_poll_into(buffer, &length) && length == FRAME_SIZE && (uint8_t)buffer[50] == content;
@@ -184,8 +195,8 @@ static void testSessions(void) {
 }
 
 static void testStopped(void) {
-    static uint8_t oldBuffers[sizeof(rxb)];
-    char           buffer[ETH_FRAME_LEN];
+    static uint8_t oldBuffers[sizeof(rxBuffers)];
+    char           buffer[MAX_FRAME_SIZE];
     int            length;
 
     startTest("Network: a stopped card leaves the RAM alone");
@@ -196,9 +207,9 @@ static void testStopped(void) {
     CHECK(eth_start());
     CHECK(receivePacket(1)); // Nobody reads this one
     eth_stop();
-    memcpy(oldBuffers, rxb, sizeof(rxb));
+    memcpy(oldBuffers, rxBuffers, sizeof(rxBuffers));
     CHECK(receivePacket(2) == false);
-    CHECK(memcmp(oldBuffers, rxb, sizeof(rxb)) == 0);
+    CHECK(memcmp(oldBuffers, rxBuffers, sizeof(rxBuffers)) == 0);
     CHECK(eth_poll_into(buffer, &length) == 0);
 
     sendPacket(3);
@@ -239,7 +250,46 @@ static void testNoLink(void) {
     eth_stop();
 }
 
+static void testLinkModes(void) {
+    static const struct {
+        int      modes;
+        uint32_t speed;
+        uint32_t phyInterface;
+    } links[] = {
+        {LPA_100FULL | LPA_100HALF | LPA_10FULL | LPA_10HALF, NVREG_LINKSPEED_100,            PHY_100},
+        {                           LPA_100HALF | LPA_10FULL, NVREG_LINKSPEED_100, PHY_100 | PHY_HALF},
+        {                            LPA_10FULL | LPA_10HALF,  NVREG_LINKSPEED_10,                  0},
+        {                                         LPA_10HALF,  NVREG_LINKSPEED_10,           PHY_HALF},
+    };
+    char buffer[MAX_FRAME_SIZE];
+    int  length;
+
+    startTest("Network: speed of the link");
+    start();
+    for (int i = 0; i < 4; i++) {
+        const bool isHalf = links[i].phyInterface & PHY_HALF;
+
+        // The cable is moved to another switch
+        card.linkModes    = links[i].modes;
+        CHECK(eth_start());
+        fakeDelay(1000000);
+        eth_poll_into(buffer, &length);
+        CHECK(REGISTER(NvRegLinkSpeed) == (NVREG_LINKSPEED_FORCE | links[i].speed));
+        CHECK(REGISTER(NvRegMisc1) == (NVREG_MISC1_FORCE | (isHalf ? NVREG_MISC1_HD : 0)));
+        CHECK(REGISTER(NvRegPhyInterface) == links[i].phyInterface);
+        CHECK(canReceive(i));
+    }
+    eth_stop();
+
+    // Nothing is written to it after a failed read
+    start();
+    card.isPhyBroken = true;
+    CHECK(eth_start() && card.phyWrites == 0);
+    eth_stop();
+}
+
 void testNetwork(void) {
+    testLinkModes();
     testSessions();
     testStopped();
     testNoLink();

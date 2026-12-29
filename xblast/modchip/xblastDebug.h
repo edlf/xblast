@@ -21,6 +21,7 @@
 #define DEBUG_VIDEO_DRIVER   0
 #define DEBUG_EEPROM_DRIVER  0
 #define DEBUG_LWIP           0
+#define DEBUG_ETHERNET       0
 #define DEBUG_HW_ID          0
 #define DEBUG_GENERAL_UI     0
 #define DEBUG_MISC           0

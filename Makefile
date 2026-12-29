@@ -66,20 +66,14 @@ export CC LD OBJCOPY
 
 TOPDIR  := $(shell /bin/pwd)
 SUBDIRS	= fs drivers lib boot $(LWIPFOLDER) xblast
-# The network driver. Not in drivers/Makefile, because it has its own options and headers.
-ETH_SUBDIRS = drivers/ethernet
-ETH_INCLUDE =  -I$(TOPDIR)/drivers/ethernet/include -I$(TOPDIR)
-ETH_CFLAGS  =  -Os -march=pentium3 -m32 -Werror -Wreturn-type $(ETH_INCLUDE) -Wstrict-prototypes -fomit-frame-pointer -pipe -ffreestanding -fno-stack-protector -U_FORTIFY_SOURCE -fno-zero-initialized-in-bss -fno-PIC -Wall
 
 ifeq ($(DEBUG), 1)
 DEBUG_FLAGS = -DDEV_FEATURES -DSPITRACE
 CROM_CFLAGS += $(DEBUG_FLAGS)
-ETH_CFLAGS += $(DEBUG_FLAGS)
 endif
 
 ifeq ($(TSOPCTRL), 1)
 CROM_CFLAGS += -DCUSTOM_TSOP
-ETH_CFLAGS += -DCUSTOM_TSOP
 endif
 
 ifeq ($(VGA), 1)
@@ -230,9 +224,7 @@ OBJECTS-CROM += $(TOPDIR)/output/obj/usbkey.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/usbstorage.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/risefall.o
 
-# NIC Drivers
-OBJECTS-CROM += $(TOPDIR)/output/obj/nic.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/xbox.o
+# Network driver
 OBJECTS-CROM += $(TOPDIR)/output/obj/forcedeth.o
 
 OBJECTS-LWIP = $(addprefix $(TOPDIR)/output/obj/,def.o err.o ethernetif.o inet_chksum.o init.o mem.o memp.o netif.o pbuf.o raw.o stats.o sys.o tcp.o tcp_in.o tcp_out.o timeouts.o udp.o acd.o dhcp.o icmp.o ip4.o ip4_addr.o ip4_frag.o etharp.o fs.o httpd.o ethernet.o ip.o)
@@ -243,7 +235,7 @@ OBJECTS-CROM += $(OBJECTS-LWIP)
 export INCLUDE
 export TOPDIR
 
-.PHONY: all clean test scriptchecker dummy ethsubdirs cromsubdirs 2blsubdirs
+.PHONY: all clean test scriptchecker dummy cromsubdirs 2blsubdirs
 .DELETE_ON_ERROR:
 
 # Only what changed is compiled again. "make clean" starts over.
@@ -252,7 +244,7 @@ all: output/XBlast\ OS.xbe output/XBlast\ OS\ habibi.xbe output/XBlast\ OS.bin
 $(shell mkdir -p bin output/obj)
 
 # Changes when the options do (DEBUG=1...), then everything is compiled again
-ALL_FLAGS = $(CC) $(LD) $(CFLAGS) $(CROM_CFLAGS) $(ETH_CFLAGS) $(2BL_CFLAGS)
+ALL_FLAGS = $(CC) $(LD) $(CFLAGS) $(CROM_CFLAGS) $(2BL_CFLAGS)
 $(TOPDIR)/output/obj/flags: dummy
 	@echo '$(subst ','\'',$(ALL_FLAGS))' | cmp -s - $@ || echo '$(subst ','\'',$(ALL_FLAGS))' > $@
 
@@ -263,10 +255,6 @@ GIT_HASH_H := $(TOPDIR)/output/obj/gitHash.h
 $(GIT_HASH_H): dummy
 	@echo '#define GIT_HASH "$(if $(GIT_HASH), [$(GIT_HASH)])"' | cmp -s - $@ || echo '#define GIT_HASH "$(if $(GIT_HASH), [$(GIT_HASH)])"' > $@
 
-ethsubdirs: $(patsubst %, _dir_%, $(ETH_SUBDIRS))
-$(patsubst %, _dir_%, $(ETH_SUBDIRS)) : dummy $(TOPDIR)/output/obj/flags
-	$(MAKE) CFLAGS="$(ETH_CFLAGS)" -C $(patsubst _dir_%, %, $@) INCLUDE_ALL="$(INCLUDE_ALL)"
-
 cromsubdirs: $(patsubst %, _dir_%, $(SUBDIRS))
 $(patsubst %, _dir_%, $(SUBDIRS)) : dummy $(TOPDIR)/output/obj/flags $(GIT_HASH_H)
 	$(MAKE) CFLAGS="$(CFLAGS) $(CROM_CFLAGS)" -C $(patsubst _dir_%, %, $@) INCLUDE_ALL="$(INCLUDE_ALL)"
@@ -276,7 +264,7 @@ $(patsubst %, _dir_%, boot_rom) : dummy $(TOPDIR)/output/obj/flags
 	$(MAKE) CFLAGS="$(2BL_CFLAGS) $(INCLUDE)" -C $(patsubst _dir_%, %, $@) INCLUDE_ALL="$(INCLUDE_ALL)"
 
 # Compiled by the Makefiles of their folders. The empty command makes this one look if they changed.
-$(sort $(OBJECTS-CROM) $(OBJECTS-ROMBOOT)): ethsubdirs cromsubdirs 2blsubdirs ;
+$(sort $(OBJECTS-CROM) $(OBJECTS-ROMBOOT)): cromsubdirs 2blsubdirs ;
 
 dummy:
 

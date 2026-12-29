@@ -8,6 +8,7 @@
 #include "MenuActions.h"
 #include "WebServerOps.h"
 #include "config.h"
+#include "drivers/ethernet/forcedeth.h"
 #include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
@@ -21,8 +22,6 @@
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/XeniumBanks.h"
 #include <stdlib.h>
-
-extern int  eth_start(void);
 
 static bool isBiosSize(const uint32_t size) {
     return size == 256 * 1024 || size == 512 * 1024 || size == 1024 * 1024;
