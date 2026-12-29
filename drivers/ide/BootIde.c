@@ -414,15 +414,16 @@ static bool isSATADrive(const uint16_t* identify) {
 }
 
 // Number of conductors of the IDE cable according to one drive: 40, 80 or 0 if the drive can't tell.
-static uint8_t getCableConductors(const uint16_t* identify) {
+static uint8_t getCableConductors(const DriveInfo* info, const uint16_t* identify) {
     // Bits 15:14 = 01 means the word is valid, bit 13 = 1 means 80-conductor cable detected.
     const uint16_t cable = identify[IDENTIFY_CABLE] & 0xe000;
 
     if (cable == 0x6000) {
         return 80;
     }
-    // A SATA drive behind an adapter isn't connected to the IDE cable, so it can't know that it has 40 conductors.
-    if (cable == 0x4000 && isSATADrive(identify) == false) {
+    // Drives that can't detect the cable say 40 too. A SATA drive behind an adapter isn't connected to it, and DVD drives
+    // don't need more than 40.
+    if (cable == 0x4000 && info->isSATA == false && info->isAtapi == false) {
         return 40;
     }
     return 0;
@@ -431,6 +432,16 @@ static uint8_t getCableConductors(const uint16_t* identify) {
 // Both drives share the cable. If they disagree, trust the one that detected 80 conductors, like Linux does.
 static uint8_t getSharedCableConductors(uint8_t master, uint8_t slave) {
     return master > slave ? master : slave;
+}
+
+// Until the slave gets its first command, it can hold the wire that the master detects the cable with. It says 40 then, so it's
+// asked again once both of them are found. Linux asks the slave first for the same reason.
+static void detectCableAgain(void) {
+    uint16_t identify[IDENTIFY_WORDS];
+
+    if (isHardDrive(0) && driveInfo[1].exists && driveInfo[0].cableConductors != 80 && identifyDrive(0, identify) == 0) {
+        driveInfo[0].cableConductors = getCableConductors(&driveInfo[0], identify);
+    }
 }
 
 // Bits 15:14 = 01 means the word is valid. Drives that don't have it use 512 bytes sectors.
@@ -466,7 +477,7 @@ static void readDriveInfo(DriveInfo* info, const uint16_t* identify) {
     info->hasLBA          = identify[IDENTIFY_CAPABILITIES] & IDENTIFY_CAPABILITIES_LBA;
     info->udmaModes       = identify[IDENTIFY_UDMA];
     info->isSATA          = isSATADrive(identify);
-    info->cableConductors = getCableConductors(identify);
+    info->cableConductors = getCableConductors(info, identify);
     debugSPIPrint(DEBUG_IDE_DRIVER, "Cable detection: word 93=%04X, word 76=%04X, conductors=%u\n", identify[IDENTIFY_CABLE], identify[IDENTIFY_SATA], info->cableConductors);
     readSectorSizes(info, identify);
 
@@ -664,6 +675,7 @@ void BootIdeInit(void) {
         selectDrive(0);
     }
 
+    detectCableAgain();
     const uint8_t conductors     = getSharedCableConductors(driveInfo[0].cableConductors, driveInfo[1].cableConductors);
     driveInfo[0].cableConductors = conductors;
     driveInfo[1].cableConductors = conductors;
@@ -865,20 +877,33 @@ int BootIdeReadSectorPIO(const int driveId, void* buffer, const uint64_t sector,
 
 // UDMA: the data goes straight from the drive to the RAM or back, a lot faster than with PIO
 
-static bool enableUDMA(const int driveId) {
-    IdeRegisters registers = selectDrive(driveId);
-    uint16_t     identify[IDENTIFY_WORDS];
+// The drive and the controller need the same mode
+static bool setUDMAMode(const int driveId, const int mode) {
+    // For UDMA0 to 5. PCI register 0x60 has a byte for each of 4 drives, the last one is for the master.
+    static const uint8_t timings[] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6};
+    IdeRegisters         registers = selectDrive(driveId);
+    uint16_t             identify[IDENTIFY_WORDS];
 
-    if ((driveInfo[driveId].udmaModes & (1 << UDMA_MODE)) == 0) {
+    driveInfo[driveId].isUDMAEnabled = false;
+    if (mode < 0 || mode > MAX_UDMA_MODE || (driveInfo[driveId].udmaModes & (1 << mode)) == 0) {
         return false;
     }
     registers.feature = IDE_FEATURE_TRANSFER_MODE;
-    registers.count   = TRANSFER_MODE_UDMA | UDMA_MODE;
+    registers.count   = TRANSFER_MODE_UDMA | mode;
     if (sendCommand(IDE_CMD_SET_FEATURES, &registers) || identifyDrive(driveId, identify)) {
         return false;
     }
-    driveInfo[driveId].isUDMAEnabled = (identify[IDENTIFY_UDMA] >> 8) & (1 << UDMA_MODE);
+    PciWriteByte(BUS_0, DEV_9, FUNC_0, driveId == 0 ? 0x63 : 0x62, timings[mode]);
+    driveInfo[driveId].isUDMAEnabled = (identify[IDENTIFY_UDMA] >> 8) & (1 << mode);
     return driveInfo[driveId].isUDMAEnabled;
+}
+
+static bool enableUDMA(const int driveId) {
+    return setUDMAMode(driveId, UDMA_MODE);
+}
+
+bool BootIdeSetUDMAMode(const int driveId, const int mode) {
+    return isValidDrive(driveId) && isHardDrive(driveId) && setUDMAMode(driveId, mode);
 }
 
 static void setDMATable(const void* buffer, uint32_t size) {
@@ -972,7 +997,7 @@ static ide_command_t getUDMACommand(const bool isWrite, const bool use48bits) {
     return use48bits ? IDE_CMD_READ_DMA_EXT : IDE_CMD_READ_DMA;
 }
 
-// Needs enableUDMA() before. The buffer only changes when reading.
+// Needs setUDMAMode() before. The buffer only changes when reading.
 static bool transferUDMA(const int driveId, const void* buffer, const uint64_t sector, const uint32_t count, const bool isWrite, UDMAError* error) {
     // Big drives get every write with 48 bits. The speed test only writes at the start of the drive, that way it tests the
     // command that the rest of the drive needs.

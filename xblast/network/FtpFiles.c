@@ -13,6 +13,10 @@
 #define COUNT_LENGTH_NEEDED 131072 // Enough for C, the cache drives and most USB drives
 #define COUNT_LENGTH_IDLE   4096
 
+// Same, hard drives are a lot faster
+#define HDD_COUNT_LENGTH_NEEDED 1048576
+#define HDD_COUNT_LENGTH_IDLE   65536
+
 static const char* const names[MAX_DRIVES] = {"C", "E", "F", "G", "X", "Y", "Z", "usb0", "usb1", "usb2", "usb3", "usb4", "usb5", "usb6", "usb7"};
 
 // Shared by all the clients, there's a cache in them
@@ -62,14 +66,18 @@ static bool countDrive(const int index, const uint32_t maxLength, uint64_t* size
 }
 
 bool ftpGetFreeSpace(const Drive* drive, uint64_t* size) {
-    return countDrive(drive - drives, COUNT_LENGTH_NEEDED, size);
+    const int index = drive - drives;
+
+    return countDrive(index, index < HDD_DRIVES ? HDD_COUNT_LENGTH_NEEDED : COUNT_LENGTH_NEEDED, size);
 }
 
 void ftpCountFreeSpace(void) {
     uint64_t ignored;
 
     for (int i = 0; i < MAX_DRIVES; i++) {
-        if (driveIsOpen(&drives[i]) && cantCount[i] == false && countDrive(i, COUNT_LENGTH_IDLE, &ignored) == false) {
+        const uint32_t maxLength = i < HDD_DRIVES ? HDD_COUNT_LENGTH_IDLE : COUNT_LENGTH_IDLE;
+
+        if (driveIsOpen(&drives[i]) && cantCount[i] == false && countDrive(i, maxLength, &ignored) == false) {
             return; // The next part, or the next drive, comes later
         }
     }

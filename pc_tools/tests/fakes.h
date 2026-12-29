@@ -16,12 +16,16 @@ typedef struct {
     bool                    canSplitTSOP;
     uint8_t                 fanSpeed; // What the SMC reports, and where a new speed goes
     bool                    diskFails;
-    int                     writesLeft;      // The drive fails after that many writes, if not negative
-    uint32_t                writeCount;      // Commands
+    int                     writesLeft; // The drive fails after that many writes, if not negative
+    uint32_t                writeCount; // Commands
+    uint32_t                readCount;  // Same
+    uint32_t                flushCount;
     uint64_t                badSector;       // Can't be read. 0 if there's none.
     uint64_t                badUDMASector;   // Same, with UDMA
     uint64_t                wrongUDMASector; // Read or written with other data
     uint32_t                udmaReads, udmaWrites;
+    int                     udmaMode;                  // 0 is UDMA2, nobody has changed it
+    int                     badReadMode, badWriteMode; // From this UDMA mode on, everything fails. 0 if all of them work.
 } FakeXbox;
 
 typedef struct {

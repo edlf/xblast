@@ -967,7 +967,7 @@ static void testSpeed(void) {
         driveInfo[0].sectorCount = sizes[i];
         xbox.writesLeft          = 1000000;
         TestHDDSpeed(&drive);
-        CHECK(contains(screen, "[ ok ]") && contains(screen, "\nReading with PIO : 5.1 MB/s") && contains(screen, "\nReading with UDMA2 : 32.7 MB/s") && contains(screen, "uses UDMA2 for this drive."));
+        CHECK(contains(screen, "with PIO") == false && contains(screen, "\nReading with UDMA2 : 32.7 MB/s") && contains(screen, "\nThe data was right up to UDMA5.") && contains(screen, "uses UDMA2 for this drive."));
         CHECK(contains(screen, "failed") == false && xbox.writesLeft == 1000000 && xbox.writeCount == 0);
     }
 
@@ -975,7 +975,7 @@ static void testSpeed(void) {
     xbox.wrongUDMASector = 0x10000000;
     clearScreen();
     TestHDDSpeed(&drive);
-    CHECK(contains(screen, "UDMA got other data than PIO at sector 268435355") && contains(screen, "The read test failed.") && contains(screen, "uses PIO for this drive."));
+    CHECK(contains(screen, "UDMA2 read wrong data at sector 268435355") && contains(screen, "The read test failed.") && contains(screen, "uses PIO for this drive."));
     driveInfo[0].udmaFailures = 0;
 
     xbox.wrongUDMASector      = 0;
@@ -994,7 +994,7 @@ static void testSpeed(void) {
     driveInfo[0].udmaModes = 0x03;
     clearScreen();
     TestHDDSpeed(&drive);
-    CHECK(contains(screen, "This drive can't do UDMA2.") && xbox.udmaReads == 0);
+    CHECK(contains(screen, "This drive can't do UDMA2 or faster.") && xbox.udmaReads == 0);
 
     // It can't be read without the password
     HDDOperationsMenuDynamic(&drive);
@@ -1003,6 +1003,57 @@ static void testSpeed(void) {
     clearScreen();
     HDDOperationsMenuDynamic(&drive);
     CHECK(contains(menusShown, "Speed test;") == false);
+}
+
+static void testFastModes(void) {
+    static const struct {
+        uint8_t modes, conductors, badReadMode, badWriteMode;
+        bool    hasWrites;
+        int     fastestRead, fastestWrite;
+    } drives[] = {
+        {0x3F, 80, 0, 0,  true, 5, 5},
+        {0x3F, 80, 0, 0, false, 5, 0},
+        {0x3F,  0, 4, 0,  true, 3, 3},
+        {0x3F, 40, 0, 0,  true, 5, 5}, // It isn't certain, so they are tested too
+        {0x3F, 80, 0, 5,  true, 5, 4},
+        {0x3F, 80, 3, 0,  true, 2, 2},
+        {0x1F, 80, 0, 0,  true, 4, 4},
+        {0x07, 80, 0, 0,  true, 2, 2},
+    };
+    static const char* const speeds[] = {"32.7", "43.6", "65.5", "131.0"};
+    uint8_t                  drive    = 0;
+    char                     text[100];
+
+    startTest("Menus: speed test of UDMA3 to 5");
+    for (int i = 0; i < sizeof(drives) / sizeof(drives[0]); i++) {
+        resetXbox(MODCHIP_ID_V1, false);
+        driveInfo[0].udmaModes       = drives[i].modes;
+        driveInfo[0].hasLBA          = true;
+        driveInfo[0].isFATX          = drives[i].hasWrites;
+        driveInfo[0].cableConductors = drives[i].conductors;
+        xbox.badReadMode             = drives[i].badReadMode;
+        xbox.badWriteMode            = drives[i].badWriteMode;
+        clearScreen();
+        TestHDDSpeed(&drive);
+        for (int mode = 2; mode <= 5; mode++) {
+            sprintf(text, "\nReading with UDMA%d : %s MB/s", mode, speeds[mode - 2]);
+            CHECK(contains(screen, text) == (mode <= drives[i].fastestRead));
+            sprintf(text, "\nWriting with UDMA%d : ", mode);
+            CHECK(contains(screen, text) == (mode <= drives[i].fastestWrite));
+            sprintf(text, "\nUDMA%d doesn't work.", mode);
+            CHECK(contains(screen, text) == (mode == drives[i].badReadMode || mode == drives[i].badWriteMode));
+        }
+        CHECK(contains(screen, "Does the cable have 80 wires?") == (drives[i].badReadMode != 0 && drives[i].conductors != 80));
+        CHECK(contains(screen, "This drive can't do more than UDMA2.") == (drives[i].modes == 0x07));
+        CHECK(contains(screen, "This drive can't do more than UDMA4.") == (drives[i].modes == 0x1F) && contains(screen, "with PIO") == false);
+        sprintf(text, "\nThe data was right up to UDMA%d.", drives[i].fastestRead);
+        CHECK(contains(screen, text));
+        sprintf(text, "\nThe data was right up to UDMA%d. The old data on Z: is back.", drives[i].fastestWrite);
+        CHECK(contains(screen, text) == drives[i].hasWrites);
+        CHECK(contains(screen, "test failed") == false);
+        CHECK((xbox.udmaMode == 0 || xbox.udmaMode == 2) && driveInfo[0].udmaFailures == 0); // Like before
+        CHECK(contains(screen, "uses UDMA2 for this drive."));
+    }
 }
 
 static uint8_t cacheBefore[SECTORS_CACHE3 / 128 * 512], cacheAfter[sizeof(cacheBefore)];
@@ -1033,11 +1084,11 @@ static void testWrites(void) {
         xbox.badSector       = i == 3 ? middle + 10 : 0;
         clearScreen();
         TestHDDSpeed(&drive);
-        CHECK(contains(screen, "UDMA2 writes work.") == (i == 0) && contains(screen, "The write test failed.") == (i == 1 || i == 2));
+        CHECK(contains(screen, "right up to UDMA5. The old data on Z: is back.") == (i == 0) && contains(screen, "The write test failed.") == (i == 1 || i == 2));
         CHECK(contains(screen, "uses PIO for this drive.") == (i == 1)); // It wrote wrong data
         driveInfo[0].udmaFailures = 0;
-        CHECK(contains(screen, "\nWriting with UDMA2 : ") == (i == 0) && contains(screen, "\nWriting with PIO : ") == (i == 0));
-        CHECK(contains(screen, "The old data is back.") == (i != 3) && contains(screen, "Nothing was written.") == (i == 3));
+        CHECK(contains(screen, "\nWriting with UDMA2 : ") == (i == 0) && contains(screen, "with PIO : ") == false);
+        CHECK(contains(screen, "The old data on Z: is back.") == (i != 3) && contains(screen, "Nothing was written.") == (i == 3));
         CHECK((xbox.udmaWrites == 0) == (i == 3));
         readCache(cacheAfter);
         CHECK(memcmp(cacheBefore, cacheAfter, sizeof(cacheBefore)) == 0);
@@ -1058,7 +1109,7 @@ static void testWrites(void) {
     LPCmodSettings.OSsettings.useUDMA = 0;
     clearScreen();
     TestHDDSpeed(&drive);
-    CHECK(contains(screen, "Reading with UDMA2 : 32.7 MB/s") && contains(screen, "uses PIO for this drive. UDMA is turned off in the system settings."));
+    CHECK(contains(screen, "Reading with UDMA2 : 32.7 MB/s") && contains(screen, "uses PIO for this drive.\nUDMA is turned off in the system settings."));
 
     // Without the question, or with "No", it only reads
     for (int i = 0; i < 3; i++) {
@@ -1069,7 +1120,7 @@ static void testWrites(void) {
         isDialogRefused        = true;
         TestHDDSpeed(&drive);
         CHECK(contains(screen, "Also test writes, on the cache drive Z:?") == (i == 1));
-        CHECK(contains(screen, "Reading with UDMA2 : 32.7 MB/s") == (i != 2) && contains(screen, "This drive can't do UDMA2.") == (i == 2));
+        CHECK(contains(screen, "Reading with UDMA2 : 32.7 MB/s") == (i != 2) && contains(screen, "This drive can't do UDMA2 or faster.") == (i == 2));
         CHECK(xbox.udmaWrites == 0 && xbox.writeCount == 0 && contains(screen, "Writing") == false);
     }
     isDialogRefused = false;
@@ -1099,6 +1150,7 @@ void testMenus(void) {
     testConfirmDialog();
     testCancel();
     testSpeed();
+    testFastModes();
     testWrites();
 #ifdef DEV_FEATURES
     testRevert();

@@ -15,6 +15,7 @@ typedef struct {
     uint16_t identify[256];
     uint8_t  password[32];
     uint8_t  masterPassword[32];
+    bool     isHoldingCable;  // The slave, until its first command. The master detects 40 conductors then.
     int      failingCommands; // The next commands that are refused
     uint8_t  refusedCommand;  // Always, if not 0
     int      failingReads;    // The next ones that don't send their data
@@ -51,6 +52,7 @@ typedef struct {
 #define UDMA_BUS_ERROR    4 // The controller can't write to the RAM
 
 extern FakeDrive drives[2];
+extern uint8_t   udmaTimings[2]; // Of the controller for each drive
 
 // A hard drive as master and a DVD drive as slave
 void             resetDrives(void);

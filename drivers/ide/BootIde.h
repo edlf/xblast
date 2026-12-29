@@ -60,6 +60,7 @@ static inline bool isHardDrive(const int driveId) {
 
 // The fastest mode for a cable with 40 conductors. BootPciPeripheralInitialization() sets the controller to it.
 #define UDMA_MODE         2
+#define MAX_UDMA_MODE     5 // Of the controller. More than UDMA2 needs a cable with 80 conductors.
 #define MAX_UDMA_FAILURES 3
 
 // The Xbox always uses UDMA2. PIO is only for drives that can't do it, if the user turns UDMA off, or if it fails several times.
@@ -142,6 +143,8 @@ int  BootIdeReadSector(const int driveId, void* buffer, const uint64_t sector, i
 int  BootIdeReadSectorPIO(const int driveId, void* buffer, const uint64_t sector, int offset, int size);
 // Only for hard drives, any number of sectors. A lot faster than one by one. Says which sector can't be read.
 int  BootIdeReadMultiple(const int driveId, void* buffer, const uint64_t sector, const uint32_t count);
+// For the speed test. Everything uses this mode after that, so it has to be set back to UDMA_MODE. Returns false if the drive can't do it.
+bool BootIdeSetUDMAMode(const int driveId, const int mode);
 // For the speed test, without PIO if it fails. Up to 256 sectors, to an address that is a multiple of 4.
 int  BootIdeReadUDMA(const int driveId, void* buffer, const uint64_t sector, const uint32_t count);
 // Same. If it fails, some of the sectors may be written.

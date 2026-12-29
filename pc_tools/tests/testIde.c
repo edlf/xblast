@@ -19,6 +19,11 @@ static void     setPciTimings(uint32_t value) {
     pciTimings = value;
 }
 
+static void setUDMATiming(uint32_t address, uint8_t value) {
+    CHECK(address == 0x63 || address == 0x62);
+    udmaTimings[0x63 - address] = value;
+}
+
 // Only the timer is read this way. Every read takes 1 ms.
 static uint32_t inputTicks(uint16_t port) {
     CHECK(port == TIMER_PORT);
@@ -32,10 +37,12 @@ static uint32_t inputTicks(uint16_t port) {
 #define IoOutputWord                              fakeOutputWord
 #define IoOutputDword                             fakeOutputDword
 #define PciWriteDword(bus, dev, func, reg, value) setPciTimings(value)
+#define PciWriteByte(bus, dev, func, reg, value)  setUDMATiming(reg, value)
 #define wait_ms(ms)
 #define wait_us_blocking(us)
 #define BootIdeReadSector       ideReadSector
 #define BootIdeReadSectorPIO    ideReadSectorPIO
+#define BootIdeSetUDMAMode      ideSetUDMAMode
 #define BootIdeReadUDMA         ideReadUDMA
 #define BootIdeWriteUDMA        ideWriteUDMA
 #define BootIdeReadMultiple     ideReadMultiple
@@ -593,6 +600,65 @@ static void testSingleSectors(void) {
     CHECK(ideReadSector(0, readBack, 1000, 0, 512) == 0 && drives[0].lastCommand == IDE_CMD_READ && drives[0].udmaCount == 3 + 9);
 }
 
+static void testUDMAModes(void) {
+    static const uint8_t timings[] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6};
+
+    startTest("IDE: other UDMA modes");
+    start();
+    BootIdeInit();
+    for (int mode = 5; mode >= 0; mode--) {
+        CHECK(ideSetUDMAMode(0, mode) && drives[0].udmaMode == (0x40 | mode) && udmaTimings[0] == timings[mode] && udmaTimings[1] == 0xC0);
+        CHECK(canWriteUDMA(0, 100, 32) && canReadUDMA(0, 100, 32) && drives[0].udmaMode == (0x40 | mode));
+        CHECK(canReadMultiple(1, 100, 20) && drives[0].resetCount == 0);
+    }
+
+    // After a failure that needs a reset, it goes back to UDMA2
+    CHECK(ideSetUDMAMode(0, 5));
+    drives[0].udmaError    = UDMA_STUCK;
+    drives[0].udmaFailures = 1;
+    CHECK(ideReadUDMA(0, udmaData, 100, 32) != 0 && drives[0].resetCount == 1 && ideInfo[0].isUDMAEnabled == false);
+    CHECK(canReadMultiple(0, 100, 20) && drives[0].udmaMode == 0x42 && udmaTimings[0] == 0xC0 && drives[0].lastCommand == IDE_CMD_READ_DMA);
+
+    // Modes and drives that can't
+    CHECK(ideSetUDMAMode(0, 6) == false && ideSetUDMAMode(0, -1) == false && ideSetUDMAMode(1, 2) == false && ideSetUDMAMode(2, 2) == false);
+    CHECK(canReadMultiple(0, 100, 20) && drives[0].udmaMode == 0x42 && drives[0].lastCommand == IDE_CMD_READ_DMA);
+    start();
+    drives[0].identify[88] = 0x000F;
+    BootIdeInit();
+    CHECK(ideSetUDMAMode(0, 3) && ideSetUDMAMode(0, 4) == false);
+    drives[0].refusedCommand = IDE_CMD_SET_FEATURES;
+    CHECK(ideSetUDMAMode(0, 3) == false);
+}
+
+static void testCable(void) {
+    // Word 93 and word 76 (SATA) of the hard drive, word 93 of the DVD drive, and the result
+    static const uint16_t cables[][4] = {
+        {0x6000,      0, 0x6000, 80},
+        {0x6000,      0, 0x4000, 80},
+        {0x4000,      0, 0x6000, 80},
+        {0x4000,      0, 0x4000, 40},
+        {     0,      0, 0x4000,  0},
+        {     0, 0x0002, 0x4000,  0}, // A SATA drive, only the DVD drive says 40
+        {0x4000, 0x0002, 0x4000,  0},
+        {0x6000, 0x0002,      0, 80},
+        {     0,      0,      0,  0},
+    };
+
+    startTest("IDE: number of wires of the cable");
+    for (int i = 0; i < sizeof(cables) / sizeof(cables[0]); i++) {
+        for (int isHolding = 0; isHolding < 2; isHolding++) {
+            start();
+            drives[0].identify[93]   = cables[i][0];
+            drives[0].identify[76]   = cables[i][1];
+            drives[1].identify[93]   = cables[i][2];
+            drives[1].isHoldingCable = isHolding;
+            BootIdeInit();
+            CHECK(ideInfo[0].cableConductors == cables[i][3] && ideInfo[1].cableConductors == cables[i][3]);
+            CHECK(ideInfo[0].exists && ideInfo[1].exists && ideReadSector(0, readBack, 5, 0, 512) == 0);
+        }
+    }
+}
+
 static bool isWritten(uint64_t sector, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) {
         if (memcmp(getFakeSector(&drives[0], sector + i), &written[i * 512], 512) != 0) {
@@ -694,6 +760,8 @@ void testIde(void) {
     testReadMultiple();
     testReadFallback();
     testSingleSectors();
+    testUDMAModes();
+    testCable();
     testWriteMultiple();
     testWriteFallback();
 }

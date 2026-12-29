@@ -12,8 +12,8 @@
 #include "stdlib.h"
 #include "string.h"
 
-#define FATX_NO_CHAINMAP_SECTOR 0xffffffff
-#define MAX_WRITE_SECTORS       256 // In one command
+#define CHAINMAP_CACHE_SECTORS 64
+#define MAX_WRITE_SECTORS      256 // In one command
 
 // Chain map entries. The end marker is cut to 16 bits on small partitions.
 #define FATX_CHAINMAP_FREE 0
@@ -76,30 +76,48 @@ static bool readPartition(const FATXPartition* partition, const uint64_t offset,
 
 static bool saveChainMap(FATXPartition* partition);
 
-// Read the chain map entry of a cluster, without checking it. Its sector is in chainMapCache afterwards.
-static bool readRawChainMapEntry(FATXPartition* partition, const uint32_t clusterId, uint32_t* entry) {
-    const uint32_t offset = clusterId * partition->chainMapEntrySize;
-    const uint32_t sector = offset / 512;
+static bool readToChainMapCache(FATXPartition* partition, const uint32_t sector, const uint32_t count) {
+    partition->chainMapSectorCount = 0;
+    if (readPartition(partition, FATX_PARTITION_HEADERSIZE + (uint64_t)sector * 512, partition->chainMapCache, count * 512) == false) {
+        return false;
+    }
+    partition->chainMapSector      = sector;
+    partition->chainMapSectorCount = count;
+    return true;
+}
 
-    if (isCluster(partition, clusterId) == false) {
+// Many at once: a sector only has 128 or 256 clusters, one by one takes long for big files.
+static bool loadChainMapSector(FATXPartition* partition, const uint32_t sector) {
+    const uint32_t tableSectors = (partition->cluster1Address - FATX_PARTITION_HEADERSIZE) / 512;
+    const uint32_t first        = sector - sector % CHAINMAP_CACHE_SECTORS;
+    const uint32_t left         = tableSectors - first;
+    const uint32_t count        = left < CHAINMAP_CACHE_SECTORS ? left : CHAINMAP_CACHE_SECTORS;
+
+    if (sector >= partition->chainMapSector && sector < partition->chainMapSector + partition->chainMapSectorCount) {
+        return true;
+    }
+    if (saveChainMap(partition) == false) {
+        return false;
+    }
+    // If another one of them is bad, this one may still be fine
+    return readToChainMapCache(partition, first, count) || readToChainMapCache(partition, sector, 1);
+}
+
+// The entry has to be in chainMapCache
+static void* cachedChainMapEntry(const FATXPartition* partition, const uint32_t clusterId) {
+    return &partition->chainMapCache[clusterId * partition->chainMapEntrySize - partition->chainMapSector * 512];
+}
+
+// Read the chain map entry of a cluster, without checking it. It's in chainMapCache afterwards.
+static bool readRawChainMapEntry(FATXPartition* partition, const uint32_t clusterId, uint32_t* entry) {
+    if (isCluster(partition, clusterId) == false || loadChainMapSector(partition, clusterId * partition->chainMapEntrySize / 512) == false) {
         return false;
     }
 
-    if (sector != partition->chainMapSector) {
-        if (saveChainMap(partition) == false) {
-            return false;
-        }
-        partition->chainMapSector = FATX_NO_CHAINMAP_SECTOR;
-        if (readPartition(partition, FATX_PARTITION_HEADERSIZE + (uint64_t)sector * 512, partition->chainMapCache, 512) == false) {
-            return false;
-        }
-        partition->chainMapSector = sector;
-    }
-
     if (partition->chainMapEntrySize == 2) {
-        *entry = *(uint16_t*)&partition->chainMapCache[offset % 512];
+        *entry = *(uint16_t*)cachedChainMapEntry(partition, clusterId);
     } else {
-        *entry = *(uint32_t*)&partition->chainMapCache[offset % 512];
+        *entry = *(uint32_t*)cachedChainMapEntry(partition, clusterId);
     }
 
     return true;
@@ -157,13 +175,16 @@ static FATXPartition* openPartition(const uint8_t driveId, uint64_t partitionOff
 
     partition.clusterCount      = clusterCount;
     partition.chainMapEntrySize = chainMapEntrySize(clusterCount);
-    partition.chainMapSector    = FATX_NO_CHAINMAP_SECTOR;
     partition.cluster1Address   = FATX_PARTITION_HEADERSIZE + chainMapTableSize(clusterCount);
 
+    partition.chainMapCache     = malloc(CHAINMAP_CACHE_SECTORS * 512);
     result                      = malloc(sizeof(partition));
-    if (result != NULL) {
-        memcpy(result, &partition, sizeof(partition));
+    if (partition.chainMapCache == NULL || result == NULL) {
+        free(partition.chainMapCache);
+        free(result);
+        return NULL;
     }
+    memcpy(result, &partition, sizeof(partition));
     return result;
 }
 
@@ -177,6 +198,9 @@ FATXPartition* FATXOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO*
 }
 
 void CloseFATXPartition(FATXPartition* partition) {
+    if (partition != NULL) {
+        free(partition->chainMapCache);
+    }
     free(partition);
 }
 
@@ -435,8 +459,8 @@ bool LoadFATXFile(FATXPartition* partition, const char* path, FATXFILEINFO* file
 // Every change reaches the disk in an order that a power cut can't break: a file's data, then its chain map entries,
 // then its folder entry. At worst, some clusters are marked as used without belonging to a file.
 //
-// Changes of the chain map stay in chainMapCache until another sector is needed, or until flushPartition(). There are
-// 128 clusters or more in a sector, writing it for each one would be slow.
+// Changes of the chain map stay in chainMapCache until another part of it is needed, or until flushPartition(). Writing
+// them for each cluster would be slow.
 
 // offset is in bytes from the start of the partition. It's a multiple of 512, and length too.
 static bool writePartition(const FATXPartition* partition, const uint64_t offset, const uint8_t* data, const uint32_t length) {
@@ -457,10 +481,14 @@ static bool writePartition(const FATXPartition* partition, const uint64_t offset
     return true;
 }
 
-// If it fails, the sector is kept to try again later. Other files that are being written may have changed it too.
+// If it fails, the changes are kept to try again later. Other files that are being written may have made some of them.
 static bool saveChainMap(FATXPartition* partition) {
     if (partition->isChainMapChanged) {
-        if (writePartition(partition, FATX_PARTITION_HEADERSIZE + (uint64_t)partition->chainMapSector * 512, partition->chainMapCache, 512) == false) {
+        const uint32_t first = partition->firstChangedSector;
+        const uint32_t count = partition->lastChangedSector + 1 - first;
+
+        if (writePartition(partition, FATX_PARTITION_HEADERSIZE + (uint64_t)first * 512,
+                           &partition->chainMapCache[(first - partition->chainMapSector) * 512], count * 512) == false) {
             return false;
         }
         partition->isChainMapChanged = false;
@@ -479,20 +507,26 @@ static bool flushPartition(FATXPartition* partition) {
 }
 
 static bool setChainMapEntry(FATXPartition* partition, const uint32_t clusterId, const uint32_t entry) {
-    const uint32_t offset = clusterId * partition->chainMapEntrySize;
+    const uint32_t sector = clusterId * partition->chainMapEntrySize / 512;
     uint32_t       oldEntry;
 
-    // Also loads the sector in the cache.
+    // Also loads it in the cache.
     if (readRawChainMapEntry(partition, clusterId, &oldEntry) == false) {
         return false;
     }
 
     if (partition->chainMapEntrySize == 2) {
-        *(uint16_t*)&partition->chainMapCache[offset % 512] = entry;
+        *(uint16_t*)cachedChainMapEntry(partition, clusterId) = entry;
     } else {
-        *(uint32_t*)&partition->chainMapCache[offset % 512] = entry;
+        *(uint32_t*)cachedChainMapEntry(partition, clusterId) = entry;
     }
 
+    if (partition->isChainMapChanged == false || sector < partition->firstChangedSector) {
+        partition->firstChangedSector = sector;
+    }
+    if (partition->isChainMapChanged == false || sector > partition->lastChangedSector) {
+        partition->lastChangedSector = sector;
+    }
     partition->isChainMapChanged = true;
     if (clusterId <= partition->countedUntil) {
         partition->freeCount += (entry == FATX_CHAINMAP_FREE) - (oldEntry == FATX_CHAINMAP_FREE);
@@ -523,22 +557,72 @@ static uint32_t findFreeCluster(FATXPartition* partition, const uint32_t after) 
     return 0;
 }
 
+#define COUNT_SECTORS 256 // At once. One by one takes long, it's several MB on big partitions.
+
+// Up to COUNT_SECTORS sectors of the chain map
+static bool readChainMapSectors(const FATXPartition* partition, const uint32_t sector, const uint32_t count, uint8_t* buffer) {
+    if (readPartition(partition, FATX_PARTITION_HEADERSIZE + (uint64_t)sector * 512, buffer, count * 512) == false) {
+        return false;
+    }
+    for (uint32_t i = 0; i < partition->chainMapSectorCount; i++) { // The cache may have changes that aren't on the disk yet
+        const uint32_t cachedSector = partition->chainMapSector + i;
+
+        if (cachedSector >= sector && cachedSector < sector + count) {
+            memcpy(&buffer[(cachedSector - sector) * 512], &partition->chainMapCache[i * 512], 512);
+        }
+    }
+    return true;
+}
+
+// Counts the clusters after countedUntil that are in the next sectors. buffer has room for COUNT_SECTORS, or for maxSectors if that's less.
+static bool countFreeClusters(FATXPartition* partition, const uint32_t maxSectors, uint8_t* buffer) {
+    const uint32_t entriesPerSector = 512 / partition->chainMapEntrySize;
+    const uint32_t last             = lastUsableCluster(partition);
+    uint32_t       left             = maxSectors;
+
+    while (left > 0 && partition->countedUntil < last) {
+        const uint32_t sector       = (partition->countedUntil + 1) / entriesPerSector;
+        const uint32_t firstCluster = sector * entriesPerSector; // Of the buffer
+        uint32_t       count        = last / entriesPerSector + 1 - sector;
+
+        if (count > left) {
+            count = left;
+        }
+        if (count > COUNT_SECTORS) {
+            count = COUNT_SECTORS;
+        }
+        if (readChainMapSectors(partition, sector, count, buffer) == false) {
+            return false;
+        }
+        for (uint32_t i = partition->countedUntil + 1 - firstCluster; i < count * entriesPerSector && firstCluster + i <= last; i++) {
+            const uint32_t entry = partition->chainMapEntrySize == 2 ? ((uint16_t*)buffer)[i] : ((uint32_t*)buffer)[i];
+
+            partition->freeCount += entry == FATX_CHAINMAP_FREE;
+            partition->countedUntil++;
+        }
+        left -= count;
+    }
+    return true;
+}
+
 int FATXGetFreeSpace(FATXPartition* partition, const uint32_t maxLength, uint64_t* size) {
-    const uint32_t last = lastUsableCluster(partition);
-    uint32_t       entry;
+    const uint32_t last       = lastUsableCluster(partition);
+    const uint32_t maxSectors = maxLength / 512;
 
     if (partition->isReadOnly) {
         return -1;
     }
-    for (uint32_t left = maxLength / partition->chainMapEntrySize; partition->countedUntil < last; left--) {
-        if (left == 0) {
-            return 0;
-        }
-        if (readRawChainMapEntry(partition, partition->countedUntil + 1, &entry) == false) {
+    if (partition->countedUntil < last && maxSectors > 0) {
+        uint8_t*   buffer = malloc((maxSectors < COUNT_SECTORS ? maxSectors : COUNT_SECTORS) * 512);
+        const bool isRead = buffer != NULL && countFreeClusters(partition, maxSectors, buffer);
+
+        free(buffer);
+        if (isRead == false) {
             return -1;
         }
-        partition->countedUntil++;
-        partition->freeCount += entry == FATX_CHAINMAP_FREE;
+    }
+    if (partition->countedUntil < last) {
+        return 0;
     }
     *size = (uint64_t)partition->freeCount * partition->clusterSize;
     return 1;
@@ -554,16 +638,20 @@ static void freeClusterChain(FATXPartition* partition, const uint32_t firstClust
     }
 }
 
-// Write one folder entry. It never crosses a sector, so it's written whole or not at all.
-static bool writeFolderEntry(FATXPartition* partition, const uint64_t offset, const void* entry) {
+// The entries have to be in the same sector, so they are written whole or not at all.
+static bool writeFolderEntries(FATXPartition* partition, const uint64_t offset, const void* entries, const int count) {
     uint8_t sector[512];
 
     // The chain map goes first. If that fails, the entry isn't changed.
     if (saveChainMap(partition) == false || readPartition(partition, offset - offset % 512, sector, 512) == false) {
         return false;
     }
-    memcpy(&sector[offset % 512], entry, FATX_DIRECTORYENTRY_SIZE);
+    memcpy(&sector[offset % 512], entries, count * FATX_DIRECTORYENTRY_SIZE);
     return writePartition(partition, offset - offset % 512, sector, 512) && flushPartition(partition);
+}
+
+static bool writeFolderEntry(FATXPartition* partition, const uint64_t offset, const void* entry) {
+    return writeFolderEntries(partition, offset, entry, 1);
 }
 
 // Get a cluster for a folder, without entries in it. Returns 0 if it fails.
@@ -595,7 +683,7 @@ static uint32_t makeFolderCluster(FATXPartition* partition) {
 }
 
 static bool addFolderEntry(FATXPartition* partition, const FolderSearch* search, const void* entry) {
-    uint8_t  endEntry[FATX_DIRECTORYENTRY_SIZE];
+    uint8_t  entries[2 * FATX_DIRECTORYENTRY_SIZE]; // The new one, and the end of the folder
     uint64_t offset     = search->freeOffset;
     uint32_t newCluster = 0;
 
@@ -611,8 +699,12 @@ static bool addFolderEntry(FATXPartition* partition, const FolderSearch* search,
         offset = clusterOffset(partition, newCluster);
     } else if (search->freeIsEnd && (offset + FATX_DIRECTORYENTRY_SIZE - partition->cluster1Address) % partition->clusterSize != 0) {
         // The next entry ends the folder now. What's in there may be old data.
-        memset(endEntry, 0xff, sizeof(endEntry));
-        if (writeFolderEntry(partition, offset + FATX_DIRECTORYENTRY_SIZE, endEntry) == false) {
+        memcpy(entries, entry, FATX_DIRECTORYENTRY_SIZE);
+        memset(&entries[FATX_DIRECTORYENTRY_SIZE], 0xff, FATX_DIRECTORYENTRY_SIZE);
+        if ((offset + FATX_DIRECTORYENTRY_SIZE) % 512 != 0) {
+            return writeFolderEntries(partition, offset, entries, 2);
+        }
+        if (writeFolderEntry(partition, offset + FATX_DIRECTORYENTRY_SIZE, &entries[FATX_DIRECTORYENTRY_SIZE]) == false) {
             return false;
         }
     }
@@ -947,6 +1039,9 @@ static bool writeOldCluster(FATXNewFile* file) {
     return true;
 }
 
+// The drive writes it from time to time. All at the end can take long, and whoever sent the file waits for that.
+#define MAX_UNFLUSHED_SIZE (16 * 1024 * 1024)
+
 static bool writeNextCluster(FATXNewFile* file) {
     FATXPartition* partition = file->partition;
     const uint32_t previous  = file->lastCluster != 0 ? file->lastCluster : file->oldLastCluster;
@@ -973,6 +1068,11 @@ static bool writeNextCluster(FATXNewFile* file) {
     }
     file->lastCluster = clusterId;
     file->clusterUsed = 0;
+    file->unflushedSize += partition->clusterSize;
+    if (file->unflushedSize >= MAX_UNFLUSHED_SIZE) {
+        file->unflushedSize = 0;
+        return flushPartition(partition);
+    }
     return true;
 }
 

@@ -107,10 +107,11 @@ typedef struct {
     // Size of entries in the cluster chain map
     uint32_t chainMapEntrySize;
 
-    // Last sector read from the cluster chain map table. The whole table is several MB on big partitions.
-    uint32_t chainMapSector;
-    uint8_t  chainMapCache[512];
-    bool     isChainMapChanged; // The sector isn't on the disk yet
+    // Last part read from the cluster chain map table. The whole table is several MB on big partitions.
+    uint8_t* chainMapCache;
+    uint32_t chainMapSector, chainMapSectorCount;   // 0 sectors if there's nothing in it
+    uint32_t firstChangedSector, lastChangedSector; // Of the table too. Only valid if isChainMapChanged is set.
+    bool     isChainMapChanged;                     // These sectors aren't on the disk yet
 
     // Address of cluster 1
     uint64_t cluster1Address;
@@ -144,6 +145,7 @@ typedef struct {
     uint32_t       clusterUsed;
     uint32_t       firstCluster, lastCluster; // 0 if there's none
     uint32_t       size;
+    uint32_t       unflushedSize; // Of the clusters that may still be in the drive's cache
 
     // From FATXContinueFile(), 0 for a new file
     uint32_t       oldSize;

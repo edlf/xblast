@@ -382,6 +382,7 @@ uint32_t getElapsedTimeSince(uint32_t start) {
 int BootIdeReadSector(const int drive, void* buffer, const uint64_t sector, int offset, int size) {
     static uint32_t reads;
 
+    xbox.readCount++;
     if (++reads % 10 == 0) {
         fakeTime++;
     }
@@ -393,20 +394,38 @@ int BootIdeReadSectorPIO(const int drive, void* buffer, const uint64_t sector, i
 }
 
 int BootIdeReadMultiple(const int drive, void* buffer, const uint64_t sector, const uint32_t count) {
+    const uint32_t readCount = xbox.readCount;
+
     for (uint32_t i = 0; i < count; i++) {
         if (BootIdeReadSector(drive, (uint8_t*)buffer + i * 512, sector + i, 0, 512)) {
             printk("Unable to read sector %u\n", (uint32_t)(sector + i));
             return 1;
         }
     }
+    xbox.readCount = readCount + 1; // It's one command
     return 0;
 }
 
-// 32.7 MB/s
+bool BootIdeSetUDMAMode(const int drive, const int mode) {
+    if ((driveInfo[drive].udmaModes & (1 << mode)) == 0) {
+        return false;
+    }
+    xbox.udmaMode = mode;
+    return true;
+}
+
+// 32.7 MB/s with UDMA2, 43.6 with UDMA3, 65.5 with UDMA4 and 131 with UDMA5
+static uint32_t getUDMATime(uint32_t count) {
+    return count * (6 - (xbox.udmaMode ? xbox.udmaMode : 2)) / 256;
+}
+
 int BootIdeReadUDMA(const int drive, void* buffer, const uint64_t sector, const uint32_t count) {
     CHECK(sector + count <= driveInfo[drive].sectorCount);
     xbox.udmaReads++;
-    fakeTime += count / 64;
+    if (xbox.badReadMode != 0 && xbox.udmaMode >= xbox.badReadMode) {
+        return 1;
+    }
+    fakeTime += getUDMATime(count);
     if (xbox.badUDMASector != 0 && xbox.badUDMASector >= sector && xbox.badUDMASector < sector + count) {
         return 1;
     }
@@ -422,7 +441,11 @@ int BootIdeReadUDMA(const int drive, void* buffer, const uint64_t sector, const 
 int BootIdeWriteUDMA(const int drive, const void* buffer, const uint64_t sector, const uint32_t count) {
     CHECK(sector >= SECTOR_CACHE3 && sector + count <= SECTOR_SYSTEM); // Only tests use it
     xbox.udmaWrites++;
-    fakeTime += count / 64;
+    if (xbox.badWriteMode != 0 && xbox.udmaMode >= xbox.badWriteMode) {
+        hostWriteDisk(sector * 512, "broken", 6);
+        return 1;
+    }
+    fakeTime += getUDMATime(count);
     if (xbox.badUDMASector != 0 && xbox.badUDMASector >= sector && xbox.badUDMASector < sector + count) {
         hostWriteDisk(sector * 512, buffer, count / 2 * 512);
         return 1;
@@ -457,6 +480,7 @@ int BootIdeWriteSector(const int drive, const void* buffer, const uint64_t secto
 }
 
 int BootIdeFlushCache(const int drive) {
+    xbox.flushCount++;
     return xbox.diskFails;
 }
 

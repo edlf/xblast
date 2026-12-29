@@ -210,6 +210,7 @@ static void testFreeSpace(void) {
     FATXPartition*    partition;
     DirEntry          file;
     uint64_t          size, before;
+    FATXNewFile       newFile;
     char              name[20];
     int               calls, result;
 
@@ -241,6 +242,15 @@ static void testFreeSpace(void) {
         CloseFATXPartition(partition);
     }
     CHECK(isDriveValid(false));
+
+    // Counted while a file is written: its clusters are only marked in memory until it's finished
+    partition = FATXOpenDrive(0, 'E');
+    before    = countFreeSpace('E');
+    CHECK(FATXStartFile(partition, FATX_ROOT_FAT_CLUSTER, "new.bin", &newFile) && FATXAppend(&newFile, data, 5 * 16384));
+    CHECK(partition->isChainMapChanged && countFreeSpace('E') == before);
+    CHECK(FATXGetFreeSpace(partition, 0xffffffff, &size) == 1 && size == before - 5 * 16384);
+    CHECK(FATXFinishFile(&newFile) && FATXGetFreeSpace(partition, 0, &size) == 1 && size == countFreeSpace('E'));
+    CloseFATXPartition(partition);
 
     partition      = FATXOpenDrive(0, 'E');
     xbox.diskFails = true;
@@ -1583,6 +1593,65 @@ static void testRename(void) {
     CloseFATXPartition(partition);
 }
 
+#define BIG_FILE_SIZE (160 * 1024 * 1024)
+
+// Whoever sent the file waits for the end, so that must not need many disk commands
+static void testFinishSpeed(void) {
+    static const uint32_t sizes[] = {1000, 1000, BIG_FILE_SIZE, BIG_FILE_SIZE, 1000};
+    uint32_t              commands, flushes;
+    FATXNewFile           newFile;
+    FATXPartition*        partition;
+
+    startTest("FATX: disk commands at the end of a file");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    partition = FATXOpenDrive(0, 'E');
+    for (int i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) { // New, replaced, then the same with a big one
+        const bool isReplaced = i == 1 || i >= 3;
+
+        CHECK(FATXStartFile(partition, FATX_ROOT_FAT_CLUSTER, i < 2 ? "small.bin" : "big.bin", &newFile));
+        flushes = xbox.flushCount;
+        for (uint32_t left = sizes[i]; left > 0; left -= left < 163840 ? left : 163840) {
+            CHECK(FATXAppend(&newFile, data, left < 163840 ? left : 163840));
+        }
+        CHECK(xbox.flushCount - flushes == sizes[i] / (16 * 1024 * 1024));
+
+        commands = xbox.readCount + xbox.writeCount;
+        flushes  = xbox.flushCount;
+        CHECK(FATXFinishFile(&newFile));
+        CHECK(xbox.readCount + xbox.writeCount - commands <= 10 && xbox.flushCount - flushes == (isReplaced ? 3 : 2));
+    }
+    CloseFATXPartition(partition);
+    CHECK(isDriveValid(false));
+}
+
+// Only the clusters in that sector are lost
+static void testBadChainMapSector(void) {
+    FATXPartition* partition;
+    FATXNewFile    newFile;
+    DirEntry       file;
+    FilePosition   position;
+
+    startTest("FATX: bad sector in the chain map");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    fillData(5);
+    partition = FATXOpenDrive(0, 'E');
+    CHECK(FATXStartFile(partition, FATX_ROOT_FAT_CLUSTER, "big.bin", &newFile));
+    for (int i = 0; i < 4 * 128 * 16384 / 65536; i++) { // 4 sectors of the chain map
+        CHECK(FATXAppend(&newFile, data, 65536));
+    }
+    CHECK(FATXFinishFile(&newFile) && FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "big.bin", &file) == 1);
+    CloseFATXPartition(partition);
+
+    partition      = FATXOpenDrive(0, 'E');
+    xbox.badSector = partition->partitionStart + FATX_PARTITION_HEADERSIZE / 512 + 3;
+    CHECK(FATXSeek(partition, &file, &position, 2 * 128 * 16384) && FATXSeek(partition, &file, &position, file.size) == false);
+    xbox.badSector = 0;
+    CHECK(FATXSeek(partition, &file, &position, file.size));
+    CloseFATXPartition(partition);
+}
+
 void testFatx(void) {
     testFormat();
     testFormatCache();
@@ -1609,4 +1678,6 @@ void testFatx(void) {
     testSeek();
     testRename();
     testMove();
+    testFinishSpeed();
+    testBadChainMapSector();
 }

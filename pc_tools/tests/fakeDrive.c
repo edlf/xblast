@@ -36,6 +36,7 @@ static uint16_t         word(const char* text, int index) {
 }
 
 void resetDrives(void) {
+    udmaTimings[0] = udmaTimings[1] = 0xC0;
     memset(drives, 0, sizeof(drives));
     sectorCount[0] = lbaLow[0] = lbaMid[0] = lbaHigh[0] = 0;
     sectorCount[1] = lbaLow[1] = lbaMid[1] = lbaHigh[1] = 0;
@@ -155,6 +156,14 @@ static void startSectors(FakeDrive* drive, bool is48bits, bool isWrite, uint32_t
 }
 
 // Everything at once. The controller only stops being active if the table has as much as the drive sends or wants.
+uint8_t     udmaTimings[2];
+
+static bool isUDMAModeSet(const FakeDrive* drive) {
+    static const uint8_t timings[] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6};
+
+    return (drive->udmaMode & 0x40) && (drive->udmaMode & 7) < sizeof(timings) && udmaTimings[drive - drives] == timings[drive->udmaMode & 7];
+}
+
 static void runUDMA(FakeDrive* drive) {
     uint32_t  position = 0, end = dataSize;
     const int udmaError = drive->udmaError;
@@ -165,7 +174,7 @@ static void runUDMA(FakeDrive* drive) {
     }
 
     CHECK((control & 0x02) && (busMasterCommand & 0x08) == (isReceiving ? 0 : 0x08) && busMasterTable % 4 == 0);
-    if (drive->udmaMode != 0x42 || udmaError == UDMA_STUCK) {
+    if (isUDMAModeSet(drive) == false || udmaError == UDMA_STUCK) {
         return;
     }
     if (udmaError == UDMA_BUS_ERROR) {
@@ -246,6 +255,7 @@ static void runCommand(FakeDrive* drive) {
     const uint8_t multiple = drive->identify[59] & 0xFF;
 
     drive->lastCommand     = command;
+    drive->isHoldingCable  = false;
     if (command == 0xA0 || command == 0xA1) {
         isAfterReset[drive - drives] = false;
     }
@@ -276,7 +286,15 @@ static void runCommand(FakeDrive* drive) {
 
     switch (command) {
     case 0xEC:
-        sendIdentify(drive);
+        if (drive == &drives[0] && drives[1].isHoldingCable) {
+            const uint16_t cable = drive->identify[93];
+
+            drive->identify[93]  = cable == 0x6000 ? 0x4000 : cable;
+            sendIdentify(drive);
+            drive->identify[93] = cable;
+        } else {
+            sendIdentify(drive);
+        }
         break;
     case 0xA1:
         if (drive->isAtapi) {
