@@ -30,14 +30,14 @@ static uint32_t inputTicks(uint16_t port) {
     return ticks += TIMER_TICKS_PER_MS;
 }
 
-#define IoInputByte                               fakeInputByte
-#define IoInputWord                               fakeInputWord
-#define IoInputDword                              inputTicks
-#define IoOutputByte                              fakeOutputByte
-#define IoOutputWord                              fakeOutputWord
-#define IoOutputDword                             fakeOutputDword
-#define PciWriteDword(bus, dev, func, reg, value) setPciTimings(value)
-#define PciWriteByte(bus, dev, func, reg, value)  setUDMATiming(reg, value)
+#define IoInputByte                            fakeInputByte
+#define IoInputWord                            fakeInputWord
+#define IoInputDword                           inputTicks
+#define IoOutputByte                           fakeOutputByte
+#define IoOutputWord                           fakeOutputWord
+#define IoOutputDword                          fakeOutputDword
+#define PciWriteDword(bus, device, reg, value) setPciTimings(value)
+#define PciWriteByte(bus, device, reg, value)  setUDMATiming(reg, value)
 #define wait_ms(ms)
 #define wait_us_blocking(us)
 #define BootIdeReadSector       ideReadSector

@@ -11,7 +11,6 @@
 #include "BootFATX.h"
 #include "BootHddKey.h"
 #include "BootVideo.h"
-#include "consts.h"
 #include "ioports.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
@@ -598,7 +597,7 @@ static void setPIOMode(const int driveId, const uint16_t minCycle) {
         debugSPIPrint(DEBUG_IDE_DRIVER, "BootIdeSetPIOMode:Drive %d: Cannot set PIO mode.\n", driveId);
         printk("\nBootIdeSetPIOMode:Drive %d: Cannot set PIO mode.\n", driveId);
     }
-    PciWriteDword(BUS_0, DEV_9, FUNC_0, 0x58, mode == 1 ? 0x65656565 : 0xA8A8A8A8);
+    PciWriteDword(BUS_0, DEV_IDE, IDE_PIO_TIMING, mode == 1 ? 0x65656565 : 0xA8A8A8A8);
 }
 
 static void initHardDrive(const int driveId, const uint16_t* identify) {
@@ -879,7 +878,7 @@ int BootIdeReadSectorPIO(const int driveId, void* buffer, const uint64_t sector,
 
 // The drive and the controller need the same mode
 static bool setUDMAMode(const int driveId, const int mode) {
-    // For UDMA0 to 5. PCI register 0x60 has a byte for each of 4 drives, the last one is for the master.
+    // Of the controller, for UDMA0 to 5
     static const uint8_t timings[] = {0xC2, 0xC1, 0xC0, 0xC4, 0xC5, 0xC6};
     IdeRegisters         registers = selectDrive(driveId);
     uint16_t             identify[IDENTIFY_WORDS];
@@ -893,7 +892,7 @@ static bool setUDMAMode(const int driveId, const int mode) {
     if (sendCommand(IDE_CMD_SET_FEATURES, &registers) || identifyDrive(driveId, identify)) {
         return false;
     }
-    PciWriteByte(BUS_0, DEV_9, FUNC_0, driveId == 0 ? 0x63 : 0x62, timings[mode]);
+    PciWriteByte(BUS_0, DEV_IDE, IDE_UDMA_TIMING + (driveId == 0 ? 3 : 2), timings[mode]);
     driveInfo[driveId].isUDMAEnabled = (identify[IDENTIFY_UDMA] >> 8) & (1 << mode);
     return driveInfo[driveId].isUDMAEnabled;
 }

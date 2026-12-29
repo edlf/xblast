@@ -6,7 +6,6 @@
 #include "FlashUi.h"
 #include "MenuActions.h"
 #include "boot.h"
-#include "consts.h"
 #include "cpu.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "drivers/usb/sys/xpad.h"
@@ -27,8 +26,7 @@
 #define HOLD_MS      2000 // Way past the 64ms in which RAM has to be refreshed
 #define SHOWN_FAULTS 4    // More would run into the progress bar at 480 lines
 
-#define HOST_BRIDGE_RAM_LIMIT 0x84                                // Highest RAM address the host bridge decodes
-#define NV_PFB_CFG0           (*(volatile uint32_t*)(0xFD100200)) // Memory controller, enables the second rank
+#define NV_PFB_CFG0 (*(volatile uint32_t*)(0xFD100200)) // Memory controller, enables the second rank
 
 #define MSR_MTRR_PHYSMASK0 0x201 // How much RAM from address 0 is cached
 #define MSR_MTRR_DEF_TYPE  0x2FF
@@ -119,35 +117,35 @@ static void testUpperRam(uint32_t startMB, uint32_t endMB) {
 }
 
 void showMemTest(void* ignored) {
-    uint32_t ramLimit = PciReadDword(BUS_0, DEV_0, FUNC_0, HOST_BRIDGE_RAM_LIMIT);
+    uint32_t ramLimit = PciReadDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT);
 
     UiHeader("128MB RAM test");
 
     // The RAM may not have been detected because it is bad, so test it anyway
     if (ramLimit < 128 * MB - 1) {
-        PciWriteDword(BUS_0, DEV_0, FUNC_0, HOST_BRIDGE_RAM_LIMIT, 128 * MB - 1);
+        PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT, 128 * MB - 1);
     }
 
     testUpperRam(64, 128);
 
-    PciWriteDword(BUS_0, DEV_0, FUNC_0, HOST_BRIDGE_RAM_LIMIT, ramLimit);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT, ramLimit);
 
     UIFooter();
 }
 
 void showMemTest256(void* ignored) {
-    uint32_t ramLimit   = PciReadDword(BUS_0, DEV_0, FUNC_0, HOST_BRIDGE_RAM_LIMIT);
+    uint32_t ramLimit   = PciReadDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT);
     uint32_t rankConfig = NV_PFB_CFG0;
 
     UiHeader("256MB RAM test");
 
-    PciWriteDword(BUS_0, DEV_0, FUNC_0, HOST_BRIDGE_RAM_LIMIT, 256 * MB - 1);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT, 256 * MB - 1);
     NV_PFB_CFG0 = 0x03070103; // Enable 2nd rank, if not enabled already
 
     testUpperRam(128, 256);
 
     NV_PFB_CFG0 = rankConfig;
-    PciWriteDword(BUS_0, DEV_0, FUNC_0, HOST_BRIDGE_RAM_LIMIT, ramLimit);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT, ramLimit);
 
     UIFooter();
 }
@@ -177,11 +175,11 @@ static uint32_t findGoodBlock(uint32_t start, uint32_t end, bool fromEnd) {
 
 // Nothing may write to RAM behind the back of the test
 static void stopBusMasters(void) {
-    static const uint8_t devices[] = {2, 3, 4, 5, 6, 9}; // USB, USB, network, APU, AC97, IDE
+    static const uint8_t devices[] = {DEV_USB_0, DEV_USB_1, DEV_ETHERNET, DEV_APU, DEV_AUDIO_CODEC, DEV_IDE};
 
     for (uint32_t i = 0; i < sizeof(devices); i++) {
-        uint32_t command = PciReadDword(BUS_0, devices[i], FUNC_0, 0x04);
-        PciWriteDword(BUS_0, devices[i], FUNC_0, 0x04, command & 0x0000FFFB); // The upper half is the status, writing 1 clears it
+        uint32_t command = PciReadDword(BUS_0, devices[i], PCI_COMMAND);
+        PciWriteDword(BUS_0, devices[i], PCI_COMMAND, command & 0xFFFF & ~PCI_COMMAND_BUS_MASTER); // The upper half is the status, writing 1 clears it
     }
 }
 

@@ -102,6 +102,7 @@ OBJECTS-CROM += $(TOPDIR)/output/obj/BootStartup.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/BootResetAction.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/i2cio.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/pci.o
+OBJECTS-CROM += $(TOPDIR)/output/obj/PciSetup.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/BootVgaInitialization.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/VideoInitialization.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/conexant.o

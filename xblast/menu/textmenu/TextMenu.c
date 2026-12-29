@@ -425,6 +425,20 @@ static TEXTMENUITEM* getLastVisible(const TEXTMENU* menu, TEXTMENUITEM* firstVis
     return last;
 }
 
+// The one at the top of the screen when last is at the bottom
+static TEXTMENUITEM* getFirstVisible(const TEXTMENU* menu, TEXTMENUITEM* last) {
+    TEXTMENUITEM* first = last;
+
+    for (int i = 1; i < getVisibleCount(menu) && first->previousMenuItem != NULL; i++) {
+        first = first->previousMenuItem;
+    }
+    return first;
+}
+
+static bool canMoveDown(const TEXTMENUITEM* item) {
+    return item->nextMenuItem != NULL && item->nextMenuItem->noSelect == 0;
+}
+
 static void clearMenu(void) {
     BootVideoClearScreen(0, 0xffff);
     VIDEO_ATTR = COLOR_WHITE;
@@ -475,7 +489,7 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
             }
             selected = selected->previousMenuItem;
         } else if (repeat_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 1) {
-            if (selected->nextMenuItem == NULL || selected->nextMenuItem->noSelect != 0) {
+            if (canMoveDown(selected) == false) {
                 continue;
             }
             if (selected == getLastVisible(menu, firstVisible)) {
@@ -483,6 +497,16 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
                 BootVideoClearScreen(0, 0xffff);
             }
             selected = selected->nextMenuItem;
+        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 1) {
+            selected     = menu->firstMenuItem;
+            firstVisible = selected;
+            BootVideoClearScreen(0, 0xffff);
+        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_END) == 1) {
+            while (canMoveDown(selected)) {
+                selected = selected->nextMenuItem;
+            }
+            firstVisible = getFirstVisible(menu, selected);
+            BootVideoClearScreen(0, 0xffff);
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1 || risefall_xpad_STATE(XPAD_STATE_START) == 1) {
             clearMenu();
             if (selected->functionPtr != NULL) {

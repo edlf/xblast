@@ -1,0 +1,370 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// by ozpaulb@hotmail.com 2002-07-14
+
+// Gives the devices of the chipset their addresses and interrupts, and starts the ones that every PC has.
+//
+// There's no public documentation of the chipset. Many values only come from what the Xbox kernel, its boot loader (2BL)
+// or the Linux drivers write, nobody knows what they do. Those are only a number here.
+
+#include "PciSetup.h"
+#include "boot.h"
+#include "consts.h"
+#include "i2c.h"
+#include "ioports.h"
+#include "pci.h"
+#include "string.h"
+#include <stdbool.h>
+#include <stdint.h>
+
+static void setPciBits(uint32_t bus, uint32_t device, uint32_t reg, uint32_t bits) {
+    PciWriteDword(bus, device, reg, PciReadDword(bus, device, reg) | bits);
+}
+
+static void setLowerPciHalf(uint32_t bus, uint32_t device, uint32_t reg, uint16_t value) {
+    PciWriteDword(bus, device, reg, (PciReadDword(bus, device, reg) & 0xffff0000) | value);
+}
+
+static void enableDevice(uint32_t bus, uint32_t device) {
+    setPciBits(bus, device, PCI_COMMAND, PCI_COMMAND_IO | PCI_COMMAND_MEMORY | PCI_COMMAND_BUS_MASTER);
+}
+
+// Keeps the other half of the register
+static void setInterrupt(uint32_t bus, uint32_t device, uint16_t interrupt) {
+    setLowerPciHalf(bus, device, PCI_INTERRUPT, interrupt);
+}
+
+// The base addresses of a device. The lowest bit is set if it's a port instead of a memory address.
+#define PORT_ADDRESS(port) ((port) | 1)
+
+static void setBaseAddress(uint32_t device, int index, uint32_t address) {
+    PciWriteDword(BUS_0, device, PCI_BASE_ADDRESS + index * 4, address);
+}
+
+// Serial port. It's in a Super I/O chip on the LPC bus, that normal consoles don't have.
+
+#define LPC_INDEX_PORT 0x2E
+#define LPC_DATA_PORT  0x2F
+
+#define LPC_CONFIGURATION_START 0x55 // Written like the number of a register
+#define LPC_CONFIGURATION_END   0xAA
+
+// Registers of the chip. All of them after the first one are of the selected device.
+#define LPC_DEVICE    0x07
+#define LPC_ENABLE    0x30
+#define LPC_PORT_HIGH 0x60
+#define LPC_PORT_LOW  0x61
+#define LPC_INTERRUPT 0x70
+
+#define LPC_DEVICE_SERIAL 0x04
+
+static void lpcSelect(const uint8_t reg) {
+    IoOutputByte(LPC_INDEX_PORT, reg);
+}
+
+static uint8_t lpcRead(const uint8_t reg) {
+    lpcSelect(reg);
+    return IoInputByte(LPC_DATA_PORT);
+}
+
+static void lpcWrite(const uint8_t reg, const uint8_t value) {
+    lpcSelect(reg);
+    IoOutputByte(LPC_DATA_PORT, value);
+}
+
+static void setupSerialPort(void) {
+    lpcWrite(LPC_DEVICE, LPC_DEVICE_SERIAL);
+    if (lpcRead(LPC_ENABLE) != 0) {
+        return;
+    }
+    lpcWrite(LPC_PORT_LOW, SERIAL_PORT & 0xFF);
+    lpcWrite(LPC_PORT_HIGH, SERIAL_PORT >> 8);
+    lpcWrite(LPC_ENABLE, 1);
+    lpcWrite(LPC_INTERRUPT, SERIAL_IRQ);
+}
+
+// What every PC has
+
+static void setupTimers(void) {
+    IoOutputByte(0x43, 0x36); // Timer 0 (system time): mode 3
+    IoOutputByte(0x40, 0xA9); // 1000.15Hz (1.19318MHz/1193)
+    IoOutputByte(0x40, 0x04);
+    IoOutputByte(0x43, 0x54); // Timer 1 (ISA refresh): mode 2
+    IoOutputByte(0x41, 18);   // 64KHz (1.19318MHz/18)
+}
+
+// ISA DMA. There are two controllers with 4 channels each. The ports of the second one are 2 apart.
+static void setupDMA(void) {
+    // The address and the length of each channel. They have 16 bits, written one half after the other.
+    for (int port = 0x00; port <= 0x07; port++) {
+        IoOutputByte(port, 0);
+        IoOutputByte(port, 0);
+    }
+    for (int channel = 0; channel < 4; channel++) {
+        IoOutputByte(0x0B, 0x40 | channel); // Single mode, verify transfer
+    }
+    IoOutputByte(0x08, 0); // Enable the controller
+
+    for (int port = 0xC0; port <= 0xCE; port += 2) {
+        IoOutputByte(port, 0);
+        IoOutputByte(port, 0);
+    }
+    for (int channel = 0; channel < 4; channel++) {
+        IoOutputByte(0xD6, 0xC0 | channel); // Cascade mode
+    }
+    IoOutputByte(0xD0, 0); // Enable the controller
+
+    IoOutputByte(0x0E, 0); // Enable all channels of the first one
+    IoOutputByte(0xD4, 0); // Enable channel 0 of the second one, the first controller is connected to it
+}
+
+// Real time clock
+
+#define RTC_INDEX_PORT 0x70
+#define RTC_DATA_PORT  0x71
+
+#define RTC_REG_A 0x0A
+#define RTC_REG_B 0x0B
+#define RTC_REG_C 0x0C
+
+#define RTC_A_32KHZ_CLOCK 0x20
+#define RTC_A_RATE_1024HZ 0x06
+#define RTC_B_24H         0x02
+
+static uint8_t rtcRead(const uint8_t reg) {
+    IoOutputByte(RTC_INDEX_PORT, reg);
+    return IoInputByte(RTC_DATA_PORT);
+}
+
+static void rtcWrite(const uint8_t reg, const uint8_t value) {
+    IoOutputByte(RTC_INDEX_PORT, reg);
+    IoOutputByte(RTC_DATA_PORT, value);
+}
+
+static void setupClock(void) {
+    rtcWrite(RTC_REG_B, RTC_B_24H);
+    rtcWrite(RTC_REG_A, RTC_A_32KHZ_CLOCK | RTC_A_RATE_1024HZ);
+    rtcRead(RTC_REG_C); // Clears its interrupts
+}
+
+// Power management. The names are the ones of the AMD-766, that has the same registers.
+
+#define PM_ENABLE_1        0x8002
+#define PM_CONTROL         0x8004
+#define PM_STATUS_2        0x8020
+#define PM_ENABLE_2        0x8022
+#define PM_GLOBAL_STATUS   0x8028
+#define PM_INACTIVITY_IRQS 0x80b4
+#define PM_PIN(pin)        (0x80c0 + (pin))
+
+#define PM_ENABLE_1_TIMER   0x01
+#define PM_CONTROL_SCI      0x01
+#define PM_STATUS_2_EXTSMI  0x200
+#define PM_PIN_USE_FUNCTION 0x08 // Instead of an input or output that is controlled from here
+
+// The SMC uses the EXTSMI pin to tell that something happened. Makes the interrupt controller get it.
+static void setupSMCInterrupt(void) {
+    IoOutputByte(PM_PIN(14), PM_PIN_USE_FUNCTION); // RI
+    IoOutputByte(PM_PIN(0), PM_PIN_USE_FUNCTION);  // SMBus clock
+    IoOutputByte(PM_CONTROL, IoInputByte(PM_CONTROL) | PM_CONTROL_SCI);
+
+    // Written like the Xbox kernel does. The second one is the upper half: it enables EXTSMI, the first one is reserved.
+    IoOutputWord(PM_ENABLE_2, IoInputByte(PM_ENABLE_2) | 0x02);
+    IoOutputWord(PM_ENABLE_2 + 1, IoInputByte(PM_ENABLE_2 + 1) | 0x02);
+
+    IoOutputByte(PM_ENABLE_1, IoInputByte(PM_ENABLE_1) | PM_ENABLE_1_TIMER);
+    IoOutputWord(PM_GLOBAL_STATUS, IoInputByte(PM_GLOBAL_STATUS) | 0x01); // From the kernel, but this bit is read only
+}
+
+static void setupPowerManagementPins(void) {
+    IoOutputDword(PM_INACTIVITY_IRQS, 0xffff);                                // Any interrupt restarts the inactivity timer
+    IoOutputByte(PM_PIN(12), PM_PIN_USE_FUNCTION);                            // EXTSMI
+    IoOutputByte(PM_PIN(13), PM_PIN_USE_FUNCTION);                            // PRDY
+    IoOutputByte(PM_PIN(15), PM_PIN_USE_FUNCTION);                            // 32KHz clock
+    IoOutputWord(PM_STATUS_2, IoInputWord(PM_STATUS_2) | PM_STATUS_2_EXTSMI); // Forget the ones from before
+}
+
+// PCI devices
+
+static void setupHostBridge(void) {
+    if (PciReadByte(BUS_0, DEV_ISA_BRIDGE, PCI_REVISION) >= 0xd1) {
+        PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0xc8, 0x8f00); // From the 2BL of the 1.1
+    }
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x48, 0x00000114);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x44, 0x80000000); // An attempt to get single writes on the TSOP
+    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, 0x87, 3);           // From the kernel
+    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, 0x00, 0x42);        // From Xbeboot
+}
+
+static void setupISABridge(void) {
+    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x6c, 0x0e065491);
+    PciWriteByte(BUS_0, DEV_ISA_BRIDGE, 0x6a, 0x03); // From the kernel. May be the interrupt of the video.
+    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x64, 0x00000b0c);
+    PciWriteByte(BUS_0, DEV_ISA_BRIDGE, 0x81, PciReadByte(BUS_0, DEV_ISA_BRIDGE, 0x81) | 8);
+    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x4c, 0x000f0000); // May enable the real time clock
+}
+
+// Has the same registers as the IDE controller of the AMD-766, but 0x10 further. The names are from there.
+#define IDE_PROGRAMMING_INTERFACE 0x08 // With the revision
+#define IDE_CONFIGURATION         0x50
+
+static void setupIDE(void) {
+    setPciBits(BUS_0, DEV_IDE, PCI_COMMAND, PCI_COMMAND_IO | PCI_COMMAND_BUS_MASTER);
+    // Both channels in compatibility mode
+    PciWriteDword(BUS_0, DEV_IDE, IDE_PROGRAMMING_INTERFACE, PciReadDword(BUS_0, DEV_IDE, IDE_PROGRAMMING_INTERFACE) & 0xfffffaff);
+    PciWriteDword(BUS_0, DEV_IDE, 0x10, 0x2f0);       // Commands
+    PciWriteDword(BUS_0, DEV_IDE, 0x14, 0x4f6);       // Control
+    setBaseAddress(DEV_IDE, 4, PORT_ADDRESS(0xff60)); // Bus master
+    // Enables the first channel, with its buffers for reading and writing. These need 32 bit accesses.
+    PciWriteDword(BUS_0, DEV_IDE, IDE_CONFIGURATION, 0x0000C002);
+    PciWriteDword(BUS_0, DEV_IDE, IDE_PIO_TIMING, 0x20202020);  // PIO mode 4
+    PciWriteDword(BUS_0, DEV_IDE, IDE_UDMA_TIMING, 0xC0C0C0C0); // UDMA2. BootIde.c changes it to test other modes.
+}
+
+static void setupEthernet(void) {
+    enableDevice(BUS_0, DEV_ETHERNET);
+    setBaseAddress(DEV_ETHERNET, 0, 0xfef00000);
+    setBaseAddress(DEV_ETHERNET, 1, PORT_ADDRESS(0xe000));
+    setInterrupt(BUS_0, DEV_ETHERNET, 4);
+}
+
+static void setupUSB(void) {
+    enableDevice(BUS_0, DEV_USB_0);
+    setBaseAddress(DEV_USB_0, 0, 0xfed00000);
+    setInterrupt(BUS_0, DEV_USB_0, 1);
+    PciWriteDword(BUS_0, DEV_USB_0, 0x50, 0x0000000f);
+
+    enableDevice(BUS_0, DEV_USB_1);
+    setBaseAddress(DEV_USB_1, 0, 0xfed08000);
+    setInterrupt(BUS_0, DEV_USB_1, 9);
+    PciWriteDword(BUS_0, DEV_USB_1, 0x50, 0x00000030);
+}
+
+static void setupAudio(void) {
+    enableDevice(BUS_0, DEV_AUDIO_CODEC);
+    setLowerPciHalf(BUS_0, DEV_AUDIO_CODEC, PCI_BASE_ADDRESS, PORT_ADDRESS(0xd000));     // Mixer
+    setLowerPciHalf(BUS_0, DEV_AUDIO_CODEC, PCI_BASE_ADDRESS + 4, PORT_ADDRESS(0xd200)); // Bus master
+    setBaseAddress(DEV_AUDIO_CODEC, 2, 0xfec00000);
+
+    // From a working Linux driver
+    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x08, 0x040100b1);
+    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x0c, 0x00800000);
+    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, PCI_INTERRUPT, 0x05020106);
+    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x44, 0x00020001);
+    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x4c, 0x00000107);
+
+    enableDevice(BUS_0, DEV_APU);
+    setInterrupt(BUS_0, DEV_APU, 5);
+    setBaseAddress(DEV_APU, 0, 0xfe800000);
+}
+
+static void setupAGPBridge(void) {
+    enableDevice(BUS_0, DEV_AGP_BRIDGE);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x18, PciReadDword(BUS_0, DEV_AGP_BRIDGE, 0x18) & 0xffffff00);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_INTERRUPT, 7); // For the video
+
+    // What these have when XBlast OS starts from a modchip, for when it starts as an XBE. They control the requests for
+    // areas of the memory.
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x0c, 0xff019ee7);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x10, 0xbcfaf7e7);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x14, 0x0101fafa);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x1c, 0x02a000f0); // May be the address of the video
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x20, 0xfdf0fd00);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x24, 0xf7f0f000);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x28, 0x8e7ffcff);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x2c, 0xf8bfef87);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x30, 0xdf758fa3);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x38, 0xb785fccc);
+}
+
+static void setupGPU(void) {
+    enableDevice(BUS_1, DEV_GPU);
+    setInterrupt(BUS_1, DEV_GPU, 0x0103);
+    PciWriteDword(BUS_1, DEV_GPU, 0x4c, 0x00000114);
+
+    // Same as in setupAGPBridge()
+    PciWriteDword(BUS_1, DEV_GPU, 0x0c, 0x00);
+    PciWriteDword(BUS_1, DEV_GPU, 0x18, 0x08);
+}
+
+void BootPciPeripheralInitialization(void) {
+    __asm__ __volatile__("cli");
+
+    setupHostBridge();
+
+    lpcSelect(LPC_CONFIGURATION_START);
+    lpcSelect(0x26);          // Nothing is written to it
+    IoOutputByte(0x61, 0xff); // System control
+    IoOutputByte(0x92, 0x01);
+    IoOutputByte(0xcf9, 0x00); // Reset port
+
+    setupTimers();
+    setupDMA();
+    setupClock();
+    setupSMCInterrupt();
+    smcWrite(SMC_REG_AUDIO, 0); // Allow audio
+
+    setupISABridge();
+    setupIDE();
+    setupEthernet();
+    setupUSB();
+    setupAudio();
+    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x8c, (PciReadDword(BUS_0, DEV_ISA_BRIDGE, 0x8c) & 0xfbffffff) | 0x08000000);
+    setupPowerManagementPins();
+    setupAGPBridge();
+    setupGPU();
+
+    setupSerialPort();
+    lpcSelect(LPC_CONFIGURATION_END);
+}
+
+void BootAGPBUSInitialization(void) {
+    setPciBits(BUS_0, DEV_ISA_BRIDGE, 0x54, 0x88000000);
+    setPciBits(BUS_0, DEV_HOST_BRIDGE, 0x64, 0x88000000);
+
+    const uint32_t value = PciReadDword(BUS_0, DEV_HOST_BRIDGE, 0x6C);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x6C, value & 0xFFFFFFFE);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x6C, value);
+
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x80, 0x00000100);
+}
+
+// RAM size
+
+#define MB              (1024 * 1024)
+#define TESTED_RAM_SIZE 512
+
+static bool hasPattern(const void* address, uint8_t pattern) {
+    uint8_t expected[TESTED_RAM_SIZE];
+
+    memset(expected, pattern, sizeof(expected));
+    return memcmp(address, expected, sizeof(expected)) == 0;
+}
+
+static bool keepsPattern(void* address, uint8_t pattern) {
+    memset(address, pattern, TESTED_RAM_SIZE);
+    asm volatile("wbinvd\n"); // Or it would only be read from the cache
+    return hasPattern(address, pattern);
+}
+
+static bool hasRamAt(uint32_t address) {
+    void* const ram       = (void*)address;
+    const void* lowestRam = (void*)0;
+
+    // Without RAM there, it can be the same as the lowest one
+    return keepsPattern(ram, 0xAA) && keepsPattern(ram, 0x55) && hasPattern(lowestRam, 0x55) == false;
+}
+
+void BootDetectMemorySize(void) {
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT, 256 * MB - 1); // Or it couldn't be tested
+
+    xbox_ram = 64;
+    if (hasRamAt(64 * MB)) {
+        xbox_ram = 128;
+    }
+    if (hasRamAt(128 * MB)) {
+        xbox_ram = 256;
+    }
+
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT, xbox_ram * MB - 1);
+}

@@ -36,6 +36,8 @@ static const struct keyboard_mapping keyboard_buttons[] = {
     {0x4e,  TRIGGER_XPAD_TRIGGER_LEFT}, // Page Down
     {0x4b,      TRIGGER_XPAD_STICK_UP},
     {0x4e,    TRIGGER_XPAD_STICK_DOWN},
+    {0x4a,          TRIGGER_XPAD_HOME},
+    {0x4d,           TRIGGER_XPAD_END},
 };
 
 static const struct keyboard_mapping keyboard_states[] = {

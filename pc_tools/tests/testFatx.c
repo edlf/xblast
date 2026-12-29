@@ -1096,7 +1096,9 @@ static void testExplorer(void) {
     clearScreen();
     pressButtons("dAdA");
     CHECK(contains(screen, "Drives") && contains(screen, "E:\\src") && contains(screen, "[TDATA]") && contains(screen, "146 KB"));
-    pressButtons("dAdABBB"); // Up to the drives, and then out
+    pressButtons("dAdABBB");       // Up to the drives, and then out
+    pressButtons("ehdAehdAehBBB"); // Home and End: the same folder
+    CHECK(contains(screen, "Drives"));
 
     SELECT("Copy to the other panel", pressButtons("rAldAdS"));
     CHECK(contains(menusShown, "<src>Copy to the other panel;Move to the other panel;Delete;New folder;"));

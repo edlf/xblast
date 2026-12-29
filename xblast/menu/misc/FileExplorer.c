@@ -580,6 +580,10 @@ static void explore(void) {
             select(active->selected - getVisibleCount());
         } else if (repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == 1) {
             select(active->selected + getVisibleCount());
+        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 1) {
+            select(0);
+        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_END) == 1) {
+            select(active->count - 1);
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) == 1 || risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) == 1) {
             if (active == &panels[0]) {
                 continue; // The triggers keep coming while they're held

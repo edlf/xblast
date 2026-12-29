@@ -141,8 +141,15 @@ static void transfer(uint8_t command) {
     bus.status |= I2C_STATUS_DONE;
 }
 
+static uint8_t* pciData(uint16_t port) {
+    return &bus.pciConfig[(bus.pciAddress & 0xfc) + port - 0xcfc];
+}
+
 static uint8_t inputByte(uint16_t port) {
     bus.ticks += 4;
+    if (port >= 0xcfc && port <= 0xcff) {
+        return *pciData(port);
+    }
     switch (port) {
     case I2C_STATUS:
         if (bus.isStuck && hasGivenUp()) {
@@ -171,21 +178,22 @@ static uint16_t inputWord(uint16_t port) {
     if (port == I2C_DATA) {
         return bus.data[0] | bus.data[1] << 8;
     }
-    if (port >= 0xcfc && port <= 0xcfe) {
-        const int offset = (bus.pciAddress & 0xfc) + port - 0xcfc;
-
-        return bus.pciConfig[offset] | bus.pciConfig[offset + 1] << 8;
-    }
     return 0;
 }
 
 static uint32_t inputDword(uint16_t port) {
     bus.ticks += 4;
+    if (port == 0xcfc) {
+        return *(uint32_t*)pciData(port);
+    }
     return (port == TIMER_PORT) ? bus.ticks : 0;
 }
 
 static void outputByte(uint16_t port, uint8_t value) {
     bus.ticks += 4;
+    if (port >= 0xcfc && port <= 0xcff) {
+        *pciData(port) = value;
+    }
     switch (port) {
     case I2C_CONTROL:
         transfer(value);
@@ -220,17 +228,14 @@ static void outputWord(uint16_t port, uint16_t value) {
     } else if (port == I2C_DATA && bus.position == 0) {
         bus.data[0] = value;
         bus.data[1] = value >> 8;
-    } else if (port >= 0xcfc && port <= 0xcfe) {
-        const int offset          = (bus.pciAddress & 0xfc) + port - 0xcfc;
-
-        bus.pciConfig[offset]     = value;
-        bus.pciConfig[offset + 1] = value >> 8;
     }
 }
 
 static void outputDword(uint16_t port, uint32_t value) {
     if (port == 0xcf8) {
         bus.pciAddress = value;
+    } else if (port == 0xcfc) {
+        *(uint32_t*)pciData(port) = value;
     }
 }
 
@@ -501,16 +506,16 @@ static void testInterrupts(void) {
 }
 
 static void testPci(void) {
-    startTest("PCI: 16 bit registers");
+    startTest("PCI: registers");
     start();
     for (int i = 0; i < sizeof(bus.pciConfig); i++) {
         bus.pciConfig[i] = i;
     }
-    CHECK(PciReadWord(0, 4, 0, 4) == 0x0504);
-    CHECK(PciReadWord(0, 4, 0, 6) == 0x0706);
-    PciWriteWord(0, 4, 0, 4, 0x1122);
-    PciWriteWord(0, 4, 0, 10, 0x3344);
-    CHECK(memcmp(&bus.pciConfig[4], "\x22\x11\x06\x07\x08\x09\x44\x33\x0C", 9) == 0);
+    CHECK(PciReadDword(BUS_1, DEV_IDE, 0x84) == 0x87868584 && bus.pciAddress == 0x80014884);
+    CHECK(PciReadByte(BUS_0, DEV_AGP_BRIDGE, 0x87) == 0x87 && bus.pciAddress == 0x8000F084);
+    PciWriteDword(BUS_0, DEV_IDE, 0x10, 0x11223344);
+    PciWriteByte(BUS_0, DEV_IDE, 0x16, 0x55);
+    CHECK(memcmp(&bus.pciConfig[0x0F], "\x0F\x44\x33\x22\x11\x14\x15\x55\x17", 9) == 0);
 }
 
 void testBus(void) {

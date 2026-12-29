@@ -15,13 +15,13 @@ static uint32_t fakeTicks(uint16_t port);
 static uint32_t fakeCardId(void);
 
 // The driver, that talks to the card below
-#define nicRead                           readRegister
-#define nicWrite                          writeRegister
-#define wait_us_blocking                  fakeDelay
-#define IoInputDword                      fakeTicks
-#define PciReadDword(bus, dev, func, reg) fakeCardId()
-#define PciReadByte(bus, dev, func, reg)  32
-#define PciWriteByte(bus, dev, func, reg, value)
+#define nicRead                        readRegister
+#define nicWrite                       writeRegister
+#define wait_us_blocking               fakeDelay
+#define IoInputDword                   fakeTicks
+#define PciReadDword(bus, device, reg) fakeCardId()
+#define PciReadByte(bus, device, reg)  32
+#define PciWriteByte(bus, device, reg, value)
 #include "drivers/ethernet/forcedeth.c"
 
 #define LINK_UP       (BMSR_LSTATUS | BMSR_ANEGCOMPLETE)

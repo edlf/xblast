@@ -1570,6 +1570,14 @@ static void testLeftStick(void) {
     pending_key      = 0x4E;
     pending_key_time = getMS();
     CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) == 1 && risefall_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == 0);
+
+    // Home and End
+    pending_key      = 0x4A;
+    pending_key_time = getMS();
+    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_END) == 0 && risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 1 && risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 0);
+    pending_key      = 0x4D;
+    pending_key_time = getMS();
+    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 0 && risefall_xpad_BUTTON(TRIGGER_XPAD_END) == 1);
 }
 
 static void testStalledRemote(void) {

@@ -587,6 +587,8 @@ static void testMenuButtons(void) {
     CHECK(isMenuDoing(menu, "uuA", "a"));             // Already at the top
     CHECK(isMenuDoing(menu, "ddddddddddddddA", "l")); // Or at the bottom
     CHECK(isMenuDoing(menu, "dl<r>A", "l<r>b"));
+    CHECK(isMenuDoing(menu, "eAhAeuAhdA", "lakb")); // End and Home
+    CHECK(isMenuDoing(menu, "hAeedA", "al"));
     CHECK(isMenuDoing(menu, "lr<>A", "a"));    // These do nothing here
     CHECK(isMenuDoing(menu, "ddASlrdA", "d")); // Same with A
     CHECK(isMenuDoing(menu, "dAB A", "b"));
@@ -626,12 +628,19 @@ static void testMenuScrolling(void) {
     CHECK(isMenuDoing(menu, "ddddddddddduuuuuuuuuuA", "b"));
     CHECK(contains(screen, "Entry a.") == false && contains(screen, "Entry b.") && contains(screen, "Entry k."));
 
+    CHECK(isMenuDoing(menu, "eA", "l"));
+    CHECK(contains(screen, "Entry b.") == false && contains(screen, "Entry c.") && contains(screen, "Entry l."));
+    CHECK(isMenuDoing(menu, "ehA", "a"));
+    CHECK(contains(screen, "Entry a.") && contains(screen, "Entry j.") && contains(screen, "Entry k.") == false);
+
     menu->visibleCount = 3;
     CHECK(isMenuDoing(menu, "dddA", "d"));
     CHECK(contains(screen, "Entry a.") == false && contains(screen, "Entry b.") && contains(screen, "Entry d.") && contains(screen, "Entry e.") == false);
 
     menu->firstMenuItem->nextMenuItem->nextMenuItem->noSelect = NOSELECTERROR;
     CHECK(isMenuDoing(menu, "ddddA", "b")); // Can't go past it
+    CHECK(isMenuDoing(menu, "eA", "b"));
+    CHECK(contains(screen, "Entry a.") && contains(screen, "Entry c.") && contains(screen, "Entry d.") == false);
     freeTextMenuAllocMem(menu);
 }
 

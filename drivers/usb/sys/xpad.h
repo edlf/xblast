@@ -68,4 +68,8 @@ void                    risefall_xpad_reset(void);
 #define TRIGGER_XPAD_STICK_UP   13
 #define TRIGGER_XPAD_STICK_DOWN 14
 
+// Only on a keyboard
+#define TRIGGER_XPAD_HOME 15
+#define TRIGGER_XPAD_END  16
+
 #endif

@@ -11,8 +11,8 @@
 #include "BootVideo.h"
 #include "FlashDriver.h"
 #include "FlashLowLevel.h"
+#include "PciSetup.h"
 #include "boot.h"
-#include "consts.h"
 #include "cpu.h"
 #include "encoder.h"
 #include "i2c.h"
@@ -166,7 +166,7 @@ void identifyXboxHardware(void) {
 
     // MCPX revision is the PCI revision ID of the LPC bridge.
     // Known values: 0xB2 (1.0), 0xD4 (1.1 to 1.4), 0xD5 (1.6).
-    mcpxRevision = PciReadByte(BUS_0, DEV_1, FUNC_0, 0x08);
+    mcpxRevision = PciReadByte(BUS_0, DEV_ISA_BRIDGE, PCI_REVISION);
 
     // GPU revision is the stepping, low byte of NV_PMC_BOOT_0.
     // Known values: 0xA3 (1.0 to 1.4), 0xD3 (1.6).

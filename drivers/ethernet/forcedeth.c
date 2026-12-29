@@ -29,7 +29,6 @@
  ***************************************************************************/
 
 #include "forcedeth.h"
-#include "consts.h"
 #include "forcedethRegisters.h"
 #include "ioports.h"
 #include "lib/cromwell/cromString.h"
@@ -39,9 +38,7 @@
 #include "xblast/modchip/xblastDebug.h"
 #include <stdbool.h>
 
-#define PCI_VENDOR_ID     0x00
-#define PCI_LATENCY_TIMER 0x0d
-#define NFORCE_ETHERNET   0x01C310DE // Device ID, vendor ID
+#define NFORCE_ETHERNET 0x01C310DE // Device ID, vendor ID
 
 #define MAC_LENGTH      6
 #define HEADER_LENGTH   14 // Destination, source and type
@@ -469,11 +466,11 @@ static void setupCard(void) {
 
 // Always at the same place. BootPciPeripheralInitialization() enables it and sets its address.
 static bool findCard(void) {
-    if (PciReadDword(BUS_0, DEV_4, FUNC_0, PCI_VENDOR_ID) != NFORCE_ETHERNET) {
+    if (PciReadDword(BUS_0, DEV_ETHERNET, PCI_DEVICE_ID) != NFORCE_ETHERNET) {
         return false;
     }
-    if (PciReadByte(BUS_0, DEV_4, FUNC_0, PCI_LATENCY_TIMER) < 32) {
-        PciWriteByte(BUS_0, DEV_4, FUNC_0, PCI_LATENCY_TIMER, 32);
+    if (PciReadByte(BUS_0, DEV_ETHERNET, PCI_LATENCY_TIMER) < 32) {
+        PciWriteByte(BUS_0, DEV_ETHERNET, PCI_LATENCY_TIMER, 32);
     }
     return true;
 }

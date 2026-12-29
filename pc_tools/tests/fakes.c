@@ -233,7 +233,7 @@ bool             risefall_xpad_STATE(uint8_t state) {
 uint32_t loopsBeforeButtons;
 
 bool     risefall_xpad_BUTTON(uint8_t button) {
-    static const char names[] = "ABXYKWudlr?><^v";
+    static const char names[] = "ABXYKWudlr?><^vhe";
 
     if (loopsBeforeButtons > 0) {
         return false;

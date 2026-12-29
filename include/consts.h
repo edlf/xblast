@@ -12,19 +12,4 @@
 #define SERIAL_PORT 0x3F8
 #define SERIAL_IRQ  4
 
-#define BUS_0 0
-#define BUS_1 1
-
-#define DEV_0  0x00
-#define DEV_1  0x01
-#define DEV_2  0x02
-#define DEV_3  0x03
-#define DEV_4  0x04
-#define DEV_5  0x05
-#define DEV_6  0x06
-#define DEV_9  0x09
-#define DEV_1e 0x1e
-
-#define FUNC_0 0
-
 #endif // _Consts_H_
