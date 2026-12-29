@@ -37,7 +37,7 @@ static void                sendReport(uint8_t modifiers, uint8_t key) {
     keyboard.buffer[2] = key;
     urb.context        = &keyboard;
     urb.actual_length  = KBD_REPORT_LENGTH;
-    usb_kbd_irq(&urb);
+    usb_kbd_received(&urb);
 }
 
 static char type(uint8_t modifiers, uint8_t key) {

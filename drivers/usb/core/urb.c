@@ -11,69 +11,21 @@
 /* Waiting for usb_restart_stalled(), linked by their urb_list */
 static LIST_HEAD(stalled_urbs);
 
-/**
- * usb_alloc_urb - creates a new urb for a USB driver to use
- *
- * Creates an urb for the USB driver to use, initializes a few internal
- * structures, incrementes the usage counter, and returns a pointer to it.
- *
- * If no memory is available, NULL is returned.
- *
- * The driver must call usb_free_urb() when it is finished with the urb.
- */
+/* An empty urb, NULL if there isn't enough memory. To be released with usb_free_urb(). */
 struct urb* usb_alloc_urb(void) {
-    struct urb* urb;
+    struct urb* urb = calloc(1, sizeof(*urb));
 
-    urb = (struct urb*)malloc(sizeof(struct urb));
-    if (!urb) {
-        err("alloc_urb: malloc failed");
-        return NULL;
+    if (urb) {
+        INIT_LIST_HEAD(&urb->urb_list);
     }
-    memset(urb, 0, sizeof(*urb));
-    urb->count = 1;
-    INIT_LIST_HEAD(&urb->urb_list);
     return urb;
 }
 
-/**
- * usb_free_urb - frees the memory used by a urb when all users of it are finished
- * @urb: pointer to the urb to free
- *
- * Must be called when a user of a urb is finished with it.  When the last user
- * of the urb calls this function, the memory of the urb is freed.
- *
- * Note: The transfer buffer associated with the urb is not freed, that must be
- * done elsewhere.
- */
+/* Only when it isn't pending anymore: after its completion function returned, or after usb_unlink_urb().
+ * Its transfer buffer isn't released. NULL is allowed. */
 void usb_free_urb(struct urb* urb) {
-    if (urb) {
-        if (--urb->count == 0) {
-            free(urb);
-        }
-    }
+    free(urb);
 }
-
-/**
- * usb_get_urb - increments the reference count of the urb
- * @urb: pointer to the urb to modify
- *
- * This must be  called whenever a urb is transferred from a device driver to a
- * host controller driver.  This allows proper reference counting to happen
- * for urbs.
- *
- * A pointer to the urb with the incremented reference counter is returned.
- */
-struct urb* usb_get_urb(struct urb* urb) {
-    if (urb) {
-        urb->count++;
-        return urb;
-    } else {
-        return NULL;
-    }
-}
-
-
-/*-------------------------------------------------------------------*/
 
 /**
  * usb_submit_urb - issue an asynchronous transfer request for an endpoint
@@ -89,8 +41,7 @@ struct urb* usb_get_urb(struct urb* urb) {
  * The caller must have correctly initialized the URB before submitting
  * it.  Functions such as usb_fill_bulk_urb() and usb_fill_control_urb() are
  * available to ensure that most fields are correctly initialized, for
- * the particular kind of transfer, although they will not initialize
- * any transfer flags.
+ * the particular kind of transfer.
  *
  * Successful submissions return 0; otherwise this routine returns a
  * negative error number.  If the submission is successful, the complete()
@@ -98,7 +49,7 @@ struct urb* usb_get_urb(struct urb* urb) {
  * host controller driver are finished with the urb.  When the completion
  * function is called, control of the URB is returned to the device
  * driver which issued the request.  The completion handler may then
- * immediately free or reuse that URB.
+ * immediately reuse that URB.
  *
  * For control endpoints, the synchronous usb_control_msg() call is
  * often used instead of this call.
@@ -132,74 +83,53 @@ struct urb* usb_get_urb(struct urb* urb) {
  * until the driver longer needs that periodic bandwidth.
  */
 int usb_submit_urb(struct urb* urb) {
-    int                pipe, temp, max;
     struct usb_device* dev;
-    int                is_out;
+    int                type, endpoint, is_out;
+
     if (!urb || urb->hcpriv || !urb->complete) {
         return -EINVAL;
     }
-    if (!(dev = urb->dev) ||
-        (dev->state < USB_STATE_DEFAULT) || (dev->devnum <= 0)) {
+    dev = urb->dev;
+    if (!dev || dev->state < USB_STATE_DEFAULT || dev->devnum <= 0) {
         return -ENODEV;
     }
 
     urb->status        = -EINPROGRESS;
     urb->actual_length = 0;
 
-    /* Lots of sanity checks, so ohci_urb_enqueue() can rely on clean data
-     * and don't need to duplicate tests
-     */
-    pipe               = urb->pipe;
-    temp               = usb_pipetype(pipe);
-    is_out             = usb_pipeout(pipe);
+    /* ohci_urb_enqueue() relies on all of this */
+    type               = usb_pipetype(urb->pipe);
+    endpoint           = usb_pipeendpoint(urb->pipe);
+    is_out             = usb_pipeout(urb->pipe);
 
-    if (!usb_pipecontrol(pipe) && dev->state < USB_STATE_CONFIGURED) {
+    if (type != PIPE_CONTROL && dev->state < USB_STATE_CONFIGURED) {
         return -ENODEV;
     }
-
-    /* (actually it may need to duplicate this, endpoint might yet
-     * stall due to queued bulk/intr transactions that complete after
-     * we check)
-     */
-    if (usb_endpoint_halted(dev, usb_pipeendpoint(pipe), is_out)) {
+    if (usb_endpoint_is_halted(dev, endpoint, is_out)) {
         return -EPIPE;
     }
-
-    max = usb_maxpacket(dev, pipe, is_out);
-    if (max <= 0) {
-        dbg("%s: bogus endpoint %d-%s on usb-%s (bad maxpacket %d)",
-            __FUNCTION__,
-            usb_pipeendpoint(pipe), is_out ? "OUT" : "IN",
-            dev->devpath,
-            max);
+    if (usb_maxpacket(dev, urb->pipe, is_out) <= 0) {
+        usbprintk("endpoint %d-%s of %s can't be used\n", endpoint, is_out ? "OUT" : "IN", dev->devpath);
         return -EMSGSIZE;
     }
-
-    /* isochronous transfers aren't supported */
-    if (temp == PIPE_ISOCHRONOUS) {
-        return -EINVAL;
+    if (type == PIPE_ISOCHRONOUS) {
+        return -EINVAL; /* Not supported */
     }
-
-    /* the I/O buffer must be mapped/unmapped, except when length=0 */
     if (urb->transfer_buffer_length < 0) {
         return -EMSGSIZE;
     }
 
-    /*
-     * Force periodic transfer intervals to be legal values that are
-     * a power of two (so ohci_urb_enqueue() doesn't need to).
-     */
-    if (temp == PIPE_INTERRUPT) {
+    if (type == PIPE_INTERRUPT) {
+        int interval = 128;
+
         if (urb->interval <= 0 || urb->interval > 255) {
             return -EINVAL;
         }
-        // NOTE ohci only handles up to 32
-        temp = 128;
-        /* power of two? */
-        while (temp > urb->interval) {
-            temp >>= 1;
+        /* The controller needs a power of two. ed_get() limits it to 32. */
+        while (interval > urb->interval) {
+            interval /= 2;
         }
-        urb->interval = temp;
+        urb->interval = interval;
     }
 
     return usb_hcd_submit_urb(urb);

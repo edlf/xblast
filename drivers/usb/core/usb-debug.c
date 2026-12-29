@@ -1,23 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-/*
- * debug.c - USB debug helper routines.
- *
- * I just want these out of the way where they aren't in your
- * face, but so that you can still use them..
- */
+/* Prints the descriptors of a device */
+
 #include "usb.h"
-#include <stdlib.h>
 
+#ifdef SPITRACE
 
-/*
- * Parse and show the different USB descriptors.
- */
 static void usb_show_device_descriptor(struct usb_device_descriptor* desc) {
-    if (!desc) {
-        usbprintk("Invalid USB device descriptor (NULL POINTER)\n");
-        return;
-    }
     usbprintk("  Length              = %2d%s\n", desc->bLength,
               desc->bLength == USB_DT_DEVICE_SIZE ? "" : " (!!!)");
     usbprintk("  DescriptorType      = %02x\n", desc->bDescriptorType);
@@ -90,18 +79,11 @@ static void usb_show_interface_descriptor(struct usb_interface_descriptor* desc)
 }
 
 static void usb_show_endpoint_descriptor(struct usb_endpoint_descriptor* desc) {
-    char* LengthCommentString = (desc->bLength ==
-                                 USB_DT_ENDPOINT_AUDIO_SIZE)
-                                    ? " (Audio)"
-                                : (desc->bLength ==
-                                   USB_DT_ENDPOINT_SIZE)
-                                    ? ""
-                                    : " (!!!)";
-    char* EndpointType[4]     = {"Control", "Isochronous", "Bulk", "Interrupt"};
+    static const char* const types[4] = {"Control", "Isochronous", "Bulk", "Interrupt"};
 
     usbprintk("    Endpoint:\n");
     usbprintk("      bLength             = %4d%s\n",
-              desc->bLength, LengthCommentString);
+              desc->bLength, desc->bLength == USB_DT_ENDPOINT_SIZE ? "" : " (!!!)");
     usbprintk("      bDescriptorType     =   %02x\n", desc->bDescriptorType);
     usbprintk("      bEndpointAddress    =   %02x (%s)\n", desc->bEndpointAddress,
               (desc->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) ==
@@ -110,73 +92,34 @@ static void usb_show_endpoint_descriptor(struct usb_endpoint_descriptor* desc) {
               : (desc->bEndpointAddress & USB_ENDPOINT_DIR_MASK) ? "in"
                                                                  : "out");
     usbprintk("      bmAttributes        =   %02x (%s)\n", desc->bmAttributes,
-              EndpointType[USB_ENDPOINT_XFERTYPE_MASK & desc->bmAttributes]);
+              types[USB_ENDPOINT_XFERTYPE_MASK & desc->bmAttributes]);
     usbprintk("      wMaxPacketSize      = %04x\n", desc->wMaxPacketSize);
     usbprintk("      bInterval           =   %02x\n", desc->bInterval);
-
-    /* Audio extensions to the endpoint descriptor */
-    if (desc->bLength == USB_DT_ENDPOINT_AUDIO_SIZE) {
-        usbprintk("      bRefresh            =   %02x", desc->bRefresh);
-        usbprintk("      bSynchAddress       =   %02x", desc->bSynchAddress);
-    }
-
-    (void)LengthCommentString;
-    (void)EndpointType;
-}
-
-static void usb_show_endpoint(struct usb_host_endpoint* endpoint) {
-    usb_show_endpoint_descriptor(&endpoint->desc);
 }
 
 static void usb_show_interface(struct usb_host_interface* altsetting) {
-    int i;
-
     usb_show_interface_descriptor(&altsetting->desc);
-
-    for (i = 0; i < altsetting->desc.bNumEndpoints; i++) {
-        usb_show_endpoint(altsetting->endpoint + i);
+    for (int i = 0; i < altsetting->desc.bNumEndpoints; i++) {
+        usb_show_endpoint_descriptor(&altsetting->endpoint[i]);
     }
 }
 
 static void usb_show_config(struct usb_host_config* config) {
-    int                   i, j;
-    struct usb_interface* ifp;
-
     usb_show_config_descriptor(&config->desc);
-    for (i = 0; i < config->desc.bNumInterfaces; i++) {
-        ifp = config->interface + i;
-
-        if (!ifp) {
-            break;
-        }
-
+    for (int i = 0; i < config->desc.bNumInterfaces; i++) {
         usbprintk("\n  Interface: %d\n", i);
-        for (j = 0; j < ifp->num_altsetting; j++) {
-            usb_show_interface(ifp->altsetting + j);
+        for (int j = 0; j < config->interface[i].num_altsetting; j++) {
+            usb_show_interface(&config->interface[i].altsetting[j]);
         }
     }
 }
 
 void usb_show_device(struct usb_device* dev) {
-    int i;
-
+    usbprintk("%s (%s)\n", dev->name, dev->devpath);
     usb_show_device_descriptor(&dev->descriptor);
-    for (i = 0; i < dev->descriptor.bNumConfigurations; i++) {
-        usb_show_config(dev->config + i);
+    for (int i = 0; i < dev->descriptor.bNumConfigurations; i++) {
+        usb_show_config(&dev->config[i]);
     }
 }
 
-void usb_show_string(struct usb_device* dev, char* id, int index) {
-    char* buf;
-
-    if (!index) {
-        return;
-    }
-    if (!(buf = malloc(256))) {
-        return;
-    }
-    if (usb_string(dev, index, buf, 256) > 0) {
-        usbprintk("%s: %s\n", id, buf);
-    }
-    free(buf);
-}
+#endif /* SPITRACE */

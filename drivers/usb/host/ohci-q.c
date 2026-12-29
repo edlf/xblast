@@ -173,8 +173,8 @@ static int ed_schedule(struct ed* ed) {
     default:
         branch = balance(ed->interval, ed->load);
         if (branch < 0) {
-            ohci_dbg("ERR %d, interval %d msecs, load %d\n",
-                     branch, ed->interval, ed->load);
+            usbprintk("ERR %d, interval %d msecs, load %d\n",
+                      branch, ed->interval, ed->load);
             // FIXME if there are TDs queued, fail them!
             return branch;
         }
@@ -473,17 +473,18 @@ static void td_submit_urb(
     struct urb* urb) {
     struct urb_priv* urb_priv = urb->hcpriv;
     uint32_t         data;
-    int              data_len = urb->transfer_buffer_length;
-    int              cnt      = 0;
-    uint32_t         info     = 0;
-    int              is_out   = usb_pipeout(urb->pipe);
+    int              data_len     = urb->transfer_buffer_length;
+    int              cnt          = 0;
+    uint32_t         info         = 0;
+    int              is_out       = usb_pipeout(urb->pipe);
+    const uint32_t   endpoint_bit = 1 << usb_pipeendpoint(urb->pipe);
 
     /* OHCI handles the bulk/interrupt data toggles itself.  We just
-     * use the device toggle bits for resetting, and rely on the fact
-     * that resetting toggle is meaningless if the endpoint is active.
+     * reset them when asked to, and rely on the fact that it's
+     * meaningless if the endpoint is active.
      */
-    if (!usb_gettoggle(urb->dev, usb_pipeendpoint(urb->pipe), is_out)) {
-        usb_settoggle(urb->dev, usb_pipeendpoint(urb->pipe), is_out, 1);
+    if (urb->dev->needs_toggle_reset[is_out] & endpoint_bit) {
+        urb->dev->needs_toggle_reset[is_out] &= ~endpoint_bit;
         urb_priv->ed->hwHeadP &= ~ED_C;
     }
 
@@ -574,9 +575,9 @@ static void td_done(struct urb* urb, struct td* td) {
 
     /* control endpoints only have soft stalls */
     if (type != PIPE_CONTROL && cc == TD_CC_STALL) {
-        usb_endpoint_halt(urb->dev,
-                          usb_pipeendpoint(urb->pipe),
-                          usb_pipeout(urb->pipe));
+        usb_endpoint_set_halted(urb->dev,
+                                usb_pipeendpoint(urb->pipe),
+                                usb_pipeout(urb->pipe));
     }
 
     /* a short packet is ok */
@@ -654,12 +655,12 @@ ed_halted(struct td* td, int cc, struct td* rev) {
      * (or maybe some other things)
      */
     if (cc != TD_CC_STALL || !usb_pipecontrol(urb->pipe)) {
-        ohci_dbg("urb %p path %s ep%d%s %08x cc %d --> status %d\n",
-                 urb, urb->dev->devpath,
-                 usb_pipeendpoint(urb->pipe),
-                 usb_pipein(urb->pipe) ? "in" : "out",
-                 td->hwINFO,
-                 cc, cc_to_error[cc]);
+        usbprintk("urb %p path %s ep%d%s %08x cc %d --> status %d\n",
+                  urb, urb->dev->devpath,
+                  usb_pipeendpoint(urb->pipe),
+                  usb_pipein(urb->pipe) ? "in" : "out",
+                  td->hwINFO,
+                  cc, cc_to_error[cc]);
     }
 
     return rev;
@@ -684,7 +685,7 @@ static struct td* dl_reverse_done_list(void) {
 
         td = dma_to_td(td_dma);
         if (!td) {
-            ohci_err("bad entry %8x\n", td_dma);
+            usbprintk("bad entry %8x\n", td_dma);
             break;
         }
 

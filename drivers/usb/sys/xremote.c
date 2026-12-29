@@ -1,20 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 /*
- *  $Id: xremote.c,v 1.5 2004/11/22 19:10:57 davidmpye Exp $
- *
  *  Copyright (c) 2002 Steven Toth <steve@toth.demon.co.uk>
  *
- *  XBOX DVD dongle infrared device driver for the input driver suite.
+ *  The infrared receiver of the DVD remote.
  *
  *  This work was derived from the usbkbd.c kernel module.
- *
- *  History:
- *
- *  2002_08_31 - 0.1 - Initial release
- *  2002_09_02 - 0.2 - Added IOCTL support enabling user space administration
- *                     of the translation matrix.
- *
  */
 
 #include "xremote.h"
@@ -23,8 +14,11 @@
 
 #define BUFFER_LENGTH 8
 
+/* In the last two bytes of what's received. It's larger if the key was just pressed, otherwise it's being held down. */
+#define XREMOTE_REPEAT_MAX 0x41
+
 uint16_t current_remote_key;
-uint8_t  remotekeyIsRepeat;
+bool     remotekeyIsRepeat;
 uint32_t remoteKeyTime;
 
 struct xremote_info {
@@ -32,73 +26,51 @@ struct xremote_info {
     uint8_t     irpkt[BUFFER_LENGTH];
 };
 
-/*  USB callback completion handler
- *  Code in transfer_buffer is received as six unsigned chars
- *  Example PLAY=00 06 ea 0a 40 00
- *  The command is located in byte[2], the rest are ignored.
- *  Key position is byte[4] bit0 (7-0 format) 0=down, 1=up
- *  All other bits are unknown / now required.
+/* What the receiver sends for a key, 6 bytes. Play for example is 00 06 ea 0a 40 00:
+ *   0-1  always the same
+ *   2-3  the key, see RC_KEY_PLAY
+ *   4-5  tells if the key was just pressed, the low byte is first
  */
-static void xremote_irq(struct urb* urb) {
-    switch (urb->status) {
-    case -ENOENT:
-    case -ESHUTDOWN:
-        /* Unlinked, the receiver is going away */
-        return;
+static void xremote_received(struct urb* urb) {
+    const struct xremote_info* xri = urb->context;
+
+    if (urb->status == -ENOENT || urb->status == -ESHUTDOWN) {
+        return; /* Unlinked, the receiver is going away */
     }
 
-    if (urb->status || (urb->actual_length < 6)) {
-        /* Nothing usable, wait for the next one */
-        usb_submit_int_urb(urb);
-        return;
+    if (urb->status == 0 && urb->actual_length >= 6) {
+        remoteKeyTime      = getMS();
+        current_remote_key = xri->irpkt[2] << 8 | xri->irpkt[3];
+        remotekeyIsRepeat  = (xri->irpkt[4] | xri->irpkt[5] << 8) <= XREMOTE_REPEAT_MAX;
     }
-
-    struct xremote_info* xri = urb->context;
-
-    /* Set the key action based in the sent action */
-    remoteKeyTime            = getMS();
-    current_remote_key       = ((xri->irpkt[2] & 0xff) << 8) | (xri->irpkt[3] & 0xff);
-
-    if (((xri->irpkt[4] & 0xff) + ((xri->irpkt[5] & 0xff) << 8)) > 0x41) {
-        remotekeyIsRepeat = 0;
-    } else {
-        remotekeyIsRepeat = 1;
-    }
-
     usb_submit_int_urb(urb);
 }
 
 static int xremote_probe(struct usb_interface* intf, const struct usb_device_id* id) {
-    struct urb*                     urb;
-    struct usb_device*              udev = interface_to_usbdev(intf);
-    struct usb_endpoint_descriptor* ep_irq_in;
+    struct usb_device*              udev     = interface_to_usbdev(intf);
+    struct usb_endpoint_descriptor* endpoint = usb_find_int_endpoint(&intf->altsetting[0], USB_DIR_IN);
     struct xremote_info*            xri;
 
-    ep_irq_in = usb_find_int_endpoint(&intf->altsetting[0], USB_DIR_IN);
-    if (ep_irq_in == NULL) {
+    if (endpoint == NULL) {
         return -ENODEV;
     }
 
-    xri = (struct xremote_info*)malloc(sizeof(struct xremote_info));
+    xri = calloc(1, sizeof(struct xremote_info));
     if (!xri) {
-        return -1;
+        return -ENOMEM;
     }
-
-    urb = usb_alloc_urb();
-    if (!urb) {
+    xri->urb = usb_alloc_urb();
+    if (!xri->urb) {
         free(xri);
-        return -1;
+        return -ENOMEM;
     }
 
-    xri->urb = urb;
-
-    usb_fill_int_urb(urb, udev,
-                     usb_rcvintpipe(udev, ep_irq_in->bEndpointAddress),
-                     xri->irpkt, BUFFER_LENGTH, xremote_irq,
+    usb_fill_int_urb(xri->urb, udev,
+                     usb_rcvintpipe(udev, endpoint->bEndpointAddress),
+                     xri->irpkt, BUFFER_LENGTH, xremote_received,
                      xri, 8);
-
-    if (usb_submit_urb(urb) != 0) {
-        usb_free_urb(urb);
+    if (usb_submit_urb(xri->urb) != 0) {
+        usb_free_urb(xri->urb);
         free(xri);
         return -EIO;
     }
@@ -110,7 +82,7 @@ static int xremote_probe(struct usb_interface* intf, const struct usb_device_id*
 
 static void xremote_disconnect(struct usb_interface* intf) {
     struct xremote_info* xri = usb_get_intfdata(intf);
-    usbprintk("DVD Remote disconnected\n ");
+    usbprintk("DVD Remote disconnected\n");
     usb_unlink_urb(xri->urb);
     usb_free_urb(xri->urb);
     free(xri);
@@ -131,9 +103,5 @@ static struct usb_driver xremote_driver = {
 
 void XRemoteInit(void) {
     current_remote_key = 0;
-    usbprintk("XRemote probe %p\n", xremote_probe);
-    if (usb_register(&xremote_driver) < 0) {
-        err("Unable to register XRemote driver\n");
-        return;
-    }
+    usb_register(&xremote_driver);
 }

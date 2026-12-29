@@ -26,29 +26,30 @@ static uint32_t        roothub_portstatus(int i) { return read_roothub(portstatu
 
 
 #define dbg_port(label, num, value)           \
-    ohci_dbg(                                 \
+    usbprintk(                                \
         "%s roothub.portstatus [%d] "         \
         "= 0x%08x%s%s%s%s%s%s%s%s%s%s%s%s\n", \
-        label, num, temp,                     \
-        (temp & RH_PS_PRSC) ? " PRSC" : "",   \
-        (temp & RH_PS_OCIC) ? " OCIC" : "",   \
-        (temp & RH_PS_PSSC) ? " PSSC" : "",   \
-        (temp & RH_PS_PESC) ? " PESC" : "",   \
-        (temp & RH_PS_CSC) ? " CSC" : "",     \
+        label, num, value,                    \
+        (value & RH_PS_PRSC) ? " PRSC" : "",  \
+        (value & RH_PS_OCIC) ? " OCIC" : "",  \
+        (value & RH_PS_PSSC) ? " PSSC" : "",  \
+        (value & RH_PS_PESC) ? " PESC" : "",  \
+        (value & RH_PS_CSC) ? " CSC" : "",    \
                                               \
-        (temp & RH_PS_LSDA) ? " LSDA" : "",   \
-        (temp & RH_PS_PPS) ? " PPS" : "",     \
-        (temp & RH_PS_PRS) ? " PRS" : "",     \
-        (temp & RH_PS_POCI) ? " POCI" : "",   \
-        (temp & RH_PS_PSS) ? " PSS" : "",     \
+        (value & RH_PS_LSDA) ? " LSDA" : "",  \
+        (value & RH_PS_PPS) ? " PPS" : "",    \
+        (value & RH_PS_PRS) ? " PRS" : "",    \
+        (value & RH_PS_POCI) ? " POCI" : "",  \
+        (value & RH_PS_PSS) ? " PSS" : "",    \
                                               \
-        (temp & RH_PS_PES) ? " PES" : "",     \
-        (temp & RH_PS_CCS) ? " CCS" : "");
+        (value & RH_PS_PES) ? " PES" : "",    \
+        (value & RH_PS_CCS) ? " CCS" : "");
 
 
-/* build "status change" packet (one or two bytes) from HC registers */
-
-int ohci_hub_status_data(char* buf) {
+/* What the interrupt endpoint of a hub sends: a bit for the hub, then one for
+ * each port that changed. Returns the length, 0 if nothing did.
+ */
+int ohci_hub_status_data(uint8_t* buf) {
     int ports, i, changed = 0, length = 1;
 
     ports = roothub_a() & RH_A_NDP;
@@ -56,8 +57,8 @@ int ohci_hub_status_data(char* buf) {
         if (ohci.disabled) {
             return -ESHUTDOWN;
         }
-        ohci_err("bogus NDP=%d, rereads as NDP=%d\n",
-                 ports, readl(&OHCI_REGS->roothub.a) & RH_A_NDP);
+        usbprintk("bogus NDP=%d, rereads as NDP=%d\n",
+                  ports, readl(&OHCI_REGS->roothub.a) & RH_A_NDP);
         /* retry later; "should not happen" */
         return 0;
     }
@@ -133,8 +134,7 @@ int ohci_hub_control(
     uint16_t typeReq,
     uint16_t wValue,
     uint16_t wIndex,
-    uint8_t* buf,
-    uint16_t wLength) {
+    uint8_t* buf) {
     int      ports = usb_hcd.root_hub->maxchild;
     uint32_t temp;
     int      retval = 0;
@@ -185,18 +185,19 @@ int ohci_hub_control(
         ohci_hub_descriptor((struct usb_hub_descriptor*)buf);
         break;
     case GetHubStatus:
-        temp            = roothub_status() & ~(RH_HS_CRWE | RH_HS_DRWE);
-        *(uint32_t*)buf = temp;
+        /* The register has the status in the lower half and the changes in the upper one, like the answer */
+        temp = roothub_status() & ~(RH_HS_CRWE | RH_HS_DRWE);
+        memcpy(buf, &temp, sizeof(temp));
         break;
     case GetPortStatus:
         if (!wIndex || wIndex > ports) {
             goto error;
         }
         wIndex--;
-        temp            = roothub_portstatus(wIndex);
-        *(uint32_t*)buf = temp;
+        temp = roothub_portstatus(wIndex); /* Same layout as for the hub */
+        memcpy(buf, &temp, sizeof(temp));
 
-        if (*(uint16_t*)(buf + 2)) { /* only if wPortChange is interesting */
+        if (temp >> 16) { /* Something changed */
             dbg_port("GetStatus", wIndex + 1, temp);
         }
         break;

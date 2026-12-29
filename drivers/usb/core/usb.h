@@ -3,8 +3,6 @@
 #ifndef __LINUX_USB_H
 #define __LINUX_USB_H
 
-#include "bitops.h"
-#include "config.h"
 #include "errno.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
@@ -12,6 +10,7 @@
 #include "string.h"
 #include "usb_ch9.h"
 #include "xblast/modchip/xblastDebug.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -33,28 +32,19 @@ struct usb_device;
  * Devices may also have class-specific or vendor-specific descriptors.
  */
 
-/* host-side wrapper for parsed endpoint descriptors */
-struct usb_host_endpoint {
-    struct usb_endpoint_descriptor desc;
-};
-
 /* host-side wrapper for one interface setting's parsed descriptors */
 struct usb_host_interface {
     struct usb_interface_descriptor desc;
 
-    /* array of desc.bNumEndpoint endpoints associated with this
-     * interface setting.  these will be in no particular order.
-     */
-    struct usb_host_endpoint*       endpoint;
+    /* array of desc.bNumEndpoints, in no particular order */
+    struct usb_endpoint_descriptor* endpoint;
 };
 
 /**
  * struct usb_interface - what usb device drivers talk to
- * @altsetting: array of interface descriptors, one for each alternate
- *     setting that may be selected.  Each one includes a set of
- *     endpoint configurations and will be in numberic order,
- *     0..num_altsetting.
- * @num_altsetting: number of altsettings defined.
+ * @altsetting: its settings, in numeric order. Drivers use the first one, it's
+ *     there even if the device didn't provide any.
+ * @num_altsetting: how many the device provided
  * @driver: the driver bound to this interface, NULL if there's none
  * @driver_data: private data of that driver, see usb_set_intfdata()
  * @usb_dev: the device this interface belongs to
@@ -67,16 +57,12 @@ struct usb_host_interface {
  * or by a product's vendor.  The (default) control endpoint is part of
  * every interface, but is never listed among the interface's descriptors.
  *
- * Each interface may have alternate settings. A device starts with the first
- * one, and nothing here ever selects another.
+ * Each interface may have alternate settings, with other endpoints. A device
+ * starts with the first one, and nothing here ever selects another.
  */
 struct usb_interface {
-    /* array of alternate settings for this interface.
-     * these will be in numeric order, 0..num_altsettting
-     */
     struct usb_host_interface* altsetting;
-
-    uint32_t                   num_altsetting; /* number of alternate settings */
+    int                        num_altsetting;
 
     struct usb_driver*         driver;
     void*                      driver_data;
@@ -115,47 +101,35 @@ struct usb_host_config {
 
 struct usb_device {
     int                          devnum;      /* Address on USB bus */
-    char                         devpath[16]; /* Use in messages: /port/port/... */
-    enum usb_device_state        state;       /* configured, not attached, etc */
-    enum usb_device_speed        speed;       /* high/full/low (or error) */
+    char                         devpath[16]; /* Where it's connected, for debug messages: "2.3" */
+    enum usb_device_state        state;
+    enum usb_device_speed        speed;
 
-    uint32_t                     toggle[2];          /* one bit for each endpoint ([0] = IN, [1] = OUT) */
-    uint32_t                     halted[2];          /* endpoint halts; one bit per endpoint # & direction; */
-                                                     /* [0] = IN, [1] = OUT */
-    int                          epmaxpacketin[16];  /* INput endpoint specific maximums */
-    int                          epmaxpacketout[16]; /* OUTput endpoint specific maximums */
+    /* About its endpoints. The first index is 0 for the inputs and 1 for the outputs, the second one or the bit is
+     * the number of the endpoint. Endpoint 0 has both. */
+    int                          max_packet[2][16];     /* Largest packets, 0 if it can't be used */
+    uint32_t                     halted[2];             /* Stalled or disabled, new transfers fail */
+    uint32_t                     needs_toggle_reset[2]; /* The next transfer has to start with DATA0 again */
 
     struct usb_device*           parent; /* our hub, unless we're the root */
 
     char                         name[128]; /* Made of its strings, to be shown */
-    int                          refcount;  /* See usb_get_dev() */
 
-    struct usb_device_descriptor descriptor; /* Descriptor */
-    struct usb_host_config*      config;     /* All of the configs */
-    struct usb_host_config*      actconfig;  /* the active configuration */
+    struct usb_device_descriptor descriptor;
+    struct usb_host_config*      config;    /* All of the configs */
+    struct usb_host_config*      actconfig; /* the active configuration */
 
-    int                          have_langid;   /* whether string_langid is valid yet */
-    int                          string_langid; /* language ID for strings */
+    bool                         have_langid;   /* whether string_langid is valid yet */
+    uint16_t                     string_langid; /* language ID for strings */
 
     struct list_head             dev_list; /* All the devices */
     struct list_head             urb_list; /* Its pending transfers */
     void*                        ep[32];   /* Its endpoints, for the controller */
 
-    /*
-     * Child devices - these can be either new devices
-     * (if this is a hub device), or different instances
-     * of this same device.
-     *
-     * Each instance needs its own set of data structures.
-     */
-
-    int                          maxchild; /* Number of ports if hub */
+    /* If it's a hub: what's connected to its ports, NULL if nothing */
+    int                          maxchild; /* Number of ports */
     struct usb_device*           children[USB_MAXCHILDREN];
 };
-
-extern struct usb_device*              usb_alloc_dev(struct usb_device* parent);
-extern struct usb_device*              usb_get_dev(struct usb_device* dev);
-extern void                            usb_put_dev(struct usb_device* dev);
 
 extern struct usb_endpoint_descriptor* usb_find_int_endpoint(struct usb_host_interface* setting, uint8_t direction);
 
@@ -244,7 +218,7 @@ struct usb_driver {
     const struct usb_device_id* id_table;
 };
 
-extern int usb_register(struct usb_driver*);
+extern void usb_register(struct usb_driver* new_driver);
 
 /* -------------------------------------------------------------------------- */
 
@@ -299,10 +273,11 @@ typedef void (*usb_complete_t)(struct urb*);
  *    request-specific driver context.
  * @complete: Completion handler. This URB is passed as the parameter to the
  *    completion function.  The completion function may then do what
- *    it likes with the URB, including resubmitting or freeing it.
+ *    it likes with the URB, including resubmitting it.
  *
  * This structure identifies USB transfer requests.  URBs must be allocated by
- * calling usb_alloc_urb() and freed with a call to usb_free_urb().
+ * calling usb_alloc_urb() and freed with a call to usb_free_urb(). That's only
+ * possible once they aren't pending anymore.
  * Initialization may be done using various usb_fill_*_urb() functions.  URBs
  * are submitted using usb_submit_urb(), and pending requests may be canceled
  * using usb_unlink_urb().
@@ -321,7 +296,7 @@ typedef void (*usb_complete_t)(struct urb*);
  *
  * Control URBs must provide a setup_packet.
  *
- * Interrupt UBS must provide an interval, saying how often (in milliseconds)
+ * Interrupt URBs must provide an interval, saying how often (in milliseconds)
  * to poll for transfers.  After the URB has been submitted, the interval
  * field reflects how the transfer was actually scheduled.
  * The polling interval may be more frequent than requested.
@@ -343,13 +318,12 @@ typedef void (*usb_complete_t)(struct urb*);
  * actual_length field tells how many bytes were transferred.
  */
 struct urb {
-    int                count;                  /* reference count of the URB */
     void*              hcpriv;                 /* private data for host controller */
     struct list_head   urb_list;               /* in the active ones of the device, or the stalled ones */
     int                clear_failures;         /* see usb_restart_stalled() */
     struct usb_device* dev;                    /* (in) pointer to associated device */
     uint32_t           pipe;                   /* (in) pipe information */
-    int                status;                 /* (return) non-ISO status */
+    int                status;                 /* (return) 0 or a negative error number */
     void*              transfer_buffer;        /* (in) associated data buffer */
     uint32_t           transfer_dma;           /* dma addr for transfer_buffer */
     int                transfer_buffer_length; /* (in) data buffer length */
@@ -395,7 +369,7 @@ static inline void usb_fill_control_urb(struct urb*        urb,
 }
 
 /**
- * usb_fill_bulk_urb - macro to help initialize a bulk urb
+ * usb_fill_bulk_urb - initializes a bulk urb
  * @urb: pointer to the urb to initialize.
  * @dev: pointer to the struct usb_device for this urb.
  * @pipe: the endpoint pipe
@@ -423,7 +397,7 @@ static inline void usb_fill_bulk_urb(struct urb*        urb,
 }
 
 /**
- * usb_fill_int_urb - macro to help initialize a interrupt urb
+ * usb_fill_int_urb - initializes an interrupt urb
  * @urb: pointer to the urb to initialize.
  * @dev: pointer to the struct usb_device for this urb.
  * @pipe: the endpoint pipe
@@ -431,10 +405,9 @@ static inline void usb_fill_bulk_urb(struct urb*        urb,
  * @buffer_length: length of the transfer buffer
  * @complete: pointer to the usb_complete_t function
  * @context: what to set the urb context to.
- * @interval: what to set the urb interval to, encoded like
- *    the endpoint descriptor's bInterval value.
+ * @interval: how often to poll it, in milliseconds
  *
- * Initializes a interrupt urb with the proper information needed to submit
+ * Initializes an interrupt urb with the proper information needed to submit
  * it to a device.
  */
 static inline void usb_fill_int_urb(struct urb*        urb,
@@ -456,8 +429,6 @@ static inline void usb_fill_int_urb(struct urb*        urb,
 
 extern struct urb* usb_alloc_urb(void);
 extern void        usb_free_urb(struct urb* urb);
-#define usb_put_urb usb_free_urb
-extern struct urb* usb_get_urb(struct urb* urb);
 extern int         usb_submit_urb(struct urb* urb);
 extern int         usb_submit_int_urb(struct urb* urb);
 extern int         usb_unlink_urb(struct urb* urb);
@@ -476,7 +447,6 @@ extern int         usb_bulk_msg(struct usb_device* usb_dev, uint32_t pipe,
 /* wrappers around usb_control_msg() for the most common standard requests */
 extern int         usb_get_descriptor(struct usb_device* dev, uint8_t desctype,
                                       uint8_t descindex, void* buf, int size);
-extern int         usb_get_device_descriptor(struct usb_device* dev);
 extern int         usb_string(struct usb_device* dev, int index,
                               char* buf, size_t size);
 
@@ -516,9 +486,7 @@ extern void        usb_wait(int ms, const int* done);
 #define PIPE_CONTROL     2
 #define PIPE_BULK        3
 
-#define usb_maxpacket(dev, pipe, out) (out                                                 \
-                                           ? (dev)->epmaxpacketout[usb_pipeendpoint(pipe)] \
-                                           : (dev)->epmaxpacketin[usb_pipeendpoint(pipe)])
+#define usb_maxpacket(dev, pipe, out) ((dev)->max_packet[out][usb_pipeendpoint(pipe)])
 
 #define usb_pipein(pipe)       ((pipe) & USB_DIR_IN)
 #define usb_pipeout(pipe)      (!usb_pipein(pipe))
@@ -528,15 +496,6 @@ extern void        usb_wait(int ms, const int* done);
 #define usb_pipeint(pipe)      (usb_pipetype((pipe)) == PIPE_INTERRUPT)
 #define usb_pipecontrol(pipe)  (usb_pipetype((pipe)) == PIPE_CONTROL)
 #define usb_pipebulk(pipe)     (usb_pipetype((pipe)) == PIPE_BULK)
-
-/* The D0/D1 toggle bits ... USE WITH CAUTION (they're almost hcd-internal) */
-#define usb_gettoggle(dev, ep, out)      (((dev)->toggle[out] >> (ep)) & 1)
-#define usb_settoggle(dev, ep, out, bit) ((dev)->toggle[out] = ((dev)->toggle[out] & ~(1 << (ep))) | ((bit) << (ep)))
-
-/* Endpoint halt control/status ... likewise USE WITH CAUTION */
-#define usb_endpoint_running(dev, ep, out) ((dev)->halted[out] &= ~(1 << (ep)))
-#define usb_endpoint_halted(dev, ep, out)  ((dev)->halted[out] & (1 << (ep)))
-
 
 static inline uint32_t __create_pipe(struct usb_device* dev, uint32_t endpoint) {
     return (dev->devnum << 8) | (endpoint << 15);
@@ -552,32 +511,13 @@ static inline uint32_t __create_pipe(struct usb_device* dev, uint32_t endpoint) 
 
 /* -------------------------------------------------------------------------- */
 
-/*
- * Debugging and troubleshooting/diagnostic helpers.
- */
-void usb_show_device(struct usb_device*);
-void usb_show_string(struct usb_device* dev, char* id, int index);
+/* The only debug messages of the USB code. The name of the function is added to them. */
+#define usbprintk(...) debugSPIPrint(DEBUG_USB, __VA_ARGS__)
 
-#ifdef DEBUG
-#define dbg(format, arg...) debugSPIPrint(DEBUG_USB, "DBG: %s: " format "\n", __FILE__, ##arg)
+#ifdef SPITRACE
+extern void usb_show_device(struct usb_device* dev);
 #else
-#define dbg(format, arg...) \
-    do {                    \
-    } while (0)
+static inline void usb_show_device(struct usb_device* dev) {}
 #endif
-
-
-#ifdef DEBUG_MODE
-#define err(format, arg...) debugSPIPrint(DEBUG_USB_ERR, "ERR: " __FILE__ ": " format "\n", ##arg)
-#define usbprintk           usbSPIPrint
-#else
-#define usbprintk(x, arg...) \
-    do {                     \
-    } while (0)
-#define err(format, arg...) \
-    do {                    \
-    } while (0)
-#endif
-
 
 #endif

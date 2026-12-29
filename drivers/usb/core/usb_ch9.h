@@ -64,10 +64,6 @@
  * the different fields of the USB 2.0 Spec section 9.3, table 9-2.  See the
  * USB spec for a fuller description of the different fields, and what they are
  * used for.
- *
- * Note that the driver for any interface can issue control requests.
- * For most devices, interfaces don't coordinate with each other, so
- * such requests may be made at any time.
  */
 struct usb_ctrlrequest {
     uint8_t  bRequestType;
@@ -180,15 +176,9 @@ struct usb_endpoint_descriptor {
     uint8_t  bmAttributes;
     uint16_t wMaxPacketSize;
     uint8_t  bInterval;
-
-    // NOTE:  these two are _only_ in audio endpoints.
-    // use USB_DT_ENDPOINT*_SIZE in bLength, not sizeof.
-    uint8_t  bRefresh;
-    uint8_t  bSynchAddress;
 } __attribute__((packed));
 
-#define USB_DT_ENDPOINT_SIZE       7
-#define USB_DT_ENDPOINT_AUDIO_SIZE 9 /* Audio extension */
+#define USB_DT_ENDPOINT_SIZE 7
 
 
 /*

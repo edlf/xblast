@@ -328,8 +328,3 @@ static struct {
     uint32_t          hc_control; /* copy of hc control reg */
 
 } ohci;
-
-#define ohci_dbg(fmt, args...) \
-    usbprintk(fmt, ##args)
-#define ohci_err(fmt, args...) \
-    usbprintk(fmt, ##args)

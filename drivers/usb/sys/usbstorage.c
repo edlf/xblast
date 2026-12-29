@@ -695,7 +695,7 @@ static int storage_probe(struct usb_interface* intf, const struct usb_device_id*
     /* We are expecting a minimum of 2 endpoints - in and out (bulk).
      * We will ignore any others. */
     for (int i = 0; i < altsetting->desc.bNumEndpoints; i++) {
-        struct usb_endpoint_descriptor* ep = &altsetting->endpoint[i].desc;
+        struct usb_endpoint_descriptor* ep = &altsetting->endpoint[i];
 
         if ((ep->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_BULK) {
             if (ep->bEndpointAddress & USB_DIR_IN) {
@@ -770,7 +770,5 @@ static struct usb_driver usb_storage_driver = {
 };
 
 void UsbStorageInit(void) {
-    if (usb_register(&usb_storage_driver) < 0) {
-        err("Unable to register storage driver");
-    }
+    usb_register(&usb_storage_driver);
 }

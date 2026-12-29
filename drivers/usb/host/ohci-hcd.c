@@ -222,9 +222,9 @@ rescan:
         /* caller was supposed to have unlinked any requests;
          * that's not our job.  can't recover; must leak ed.
          */
-        ohci_err("ed %p (#%d) state %d%s\n",
-                 ed, epnum, ed->state,
-                 list_empty(&ed->td_list) ? "" : "(has tds)");
+        usbprintk("ed %p (#%d) state %d%s\n",
+                  ed, epnum, ed->state,
+                  list_empty(&ed->td_list) ? "" : "(has tds)");
         td_free(ed->dummy);
         break;
     }
@@ -254,8 +254,8 @@ static int hc_reset(void) {
         writel(control, &OHCI_REGS->control);
     }
 
-    ohci_dbg("USB HC reset_hc: ctrl = 0x%x ;\n",
-             readl(&OHCI_REGS->control));
+    usbprintk("USB HC reset_hc: ctrl = 0x%x ;\n",
+              readl(&OHCI_REGS->control));
 
     /* Reset USB (needed by some controllers); RemoteWakeupConnected
      * saved if boot firmware (BIOS/SMM/...) told us it's connected
@@ -273,7 +273,7 @@ static int hc_reset(void) {
     temp = 1000; /* ... allow extra time */
     while ((readl(&OHCI_REGS->cmdstatus) & OHCI_HCR) != 0) {
         if (--temp == 0) {
-            ohci_err("USB HC reset timed out!\n");
+            usbprintk("USB HC reset timed out!\n");
             return -1;
         }
         wait_us_blocking(1);
@@ -326,7 +326,7 @@ static int hc_start(void) {
      * bogus values here mean not even enumeration could work.
      */
     if ((readl(&OHCI_REGS->fminterval) & 0x3fff0000) == 0 || !readl(&OHCI_REGS->periodicstart)) {
-        ohci_err("init err\n");
+        usbprintk("the registers can't be set\n");
         return -EOVERFLOW;
     }
 
@@ -362,16 +362,16 @@ static int hc_start(void) {
         ohci_disable();
         ohci.hc_control &= ~OHCI_CTRL_HCFS;
         writel(ohci.hc_control, &OHCI_REGS->control);
-        ohci_err("out of mem");
+        usbprintk("out of memory\n");
         return -ENOMEM;
     }
 
-    usb_connect(udev);
+    usb_choose_address(udev);
     udev->speed = USB_SPEED_FULL;
     udev->state = USB_STATE_DEFAULT;
     if (usb_new_device(udev) != 0) {
-        ohci_err("can't register the root hub\n");
-        usb_put_dev(udev);
+        usbprintk("can't register the root hub\n");
+        usb_free_dev(udev);
         usb_hcd.root_hub = NULL;
         ohci_disable();
         ohci.hc_control &= ~OHCI_CTRL_HCFS;
@@ -382,9 +382,8 @@ static int hc_start(void) {
 }
 
 
-/* an interrupt happens */
-
-void ohci_irq(void) {
+/* Completed transfers and errors. For the interrupt, and to look for them without it. */
+void ohci_handle_events(void) {
     int ints;
 
     /* we can eliminate a (slow) readl() if _only_ WDH caused this irq */
@@ -394,7 +393,7 @@ void ohci_irq(void) {
         /* the controller doesn't answer */
     } else if ((ints = readl(&OHCI_REGS->intrstatus)) == ~(uint32_t)0) {
         ohci_disable();
-        ohci_dbg("device removed!\n");
+        usbprintk("device removed!\n");
         return;
 
         /* interrupt for some other device? */
@@ -404,8 +403,8 @@ void ohci_irq(void) {
 
     if (ints & OHCI_INTR_UE) {
         ohci_disable();
-        ohci_err("OHCI Unrecoverable Error, disabled\n");
-        ohci_dump(1);
+        usbprintk("OHCI Unrecoverable Error, disabled\n");
+        ohci_dump();
         hc_reset();
     }
 
@@ -435,10 +434,10 @@ void ohci_irq(void) {
 void ohci_stop(void) {
     int ints;
 
-    ohci_dbg("stop %s controller%s\n",
-             hcfs2string(ohci.hc_control & OHCI_CTRL_HCFS),
-             ohci.disabled ? " (disabled)" : "");
-    ohci_dump(1);
+    usbprintk("stop %s controller%s\n",
+              hcfs2string(ohci.hc_control & OHCI_CTRL_HCFS),
+              ohci.disabled ? " (disabled)" : "");
+    ohci_dump();
 
     if (!ohci.disabled) {
         hc_reset();
@@ -476,13 +475,11 @@ int ohci_start(void) {
     }
 
     if (hc_start() < 0) {
-        ohci_err("can't start\n");
+        usbprintk("can't start\n");
         ohci_stop();
         return -EBUSY;
     }
 
-#ifdef DEBUG
-    ohci_dump(1);
-#endif
+    ohci_dump();
     return 0;
 }

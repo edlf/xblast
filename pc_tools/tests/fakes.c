@@ -221,30 +221,30 @@ bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbT
 
 struct xpad_data XPAD_current;
 
-int              risefall_xpad_STATE(uint8_t state) {
+bool             risefall_xpad_STATE(uint8_t state) {
     if (buttons != NULL && *buttons == 'S' && state == XPAD_STATE_START) {
         buttons++;
         loopsWithoutButton = 0;
-        return 1;
+        return true;
     }
     return buttons != NULL && *buttons == '\0' && state == XPAD_STATE_BACK;
 }
 
-int risefall_xpad_BUTTON(uint8_t button) {
+bool risefall_xpad_BUTTON(uint8_t button) {
     static const char names[] = "ABXYKWudlr?><^v";
 
     if (buttons == NULL) {
-        return 1;
+        return true;
     }
     if (*buttons == '\0' || *buttons != names[button]) {
-        return 0;
+        return false;
     }
     buttons++;
     loopsWithoutButton = 0;
-    return 1;
+    return true;
 }
 
-int repeat_xpad_BUTTON(uint8_t button) {
+bool repeat_xpad_BUTTON(uint8_t button) {
     return risefall_xpad_BUTTON(button);
 }
 

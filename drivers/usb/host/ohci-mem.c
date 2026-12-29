@@ -62,7 +62,7 @@ td_free(struct td* td) {
     if (*prev) {
         *prev = td->td_hash;
     } else if ((td->hwINFO & TD_DONE) != 0) {
-        ohci_dbg("no hash for td %p\n", td);
+        usbprintk("no hash for td %p\n", td);
     }
     free(td);
 }

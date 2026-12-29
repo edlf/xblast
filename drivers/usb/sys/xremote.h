@@ -3,11 +3,15 @@
 #ifndef _XREMOTE_H_
 #define _XREMOTE_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
+/* The last key received, in one of the RC_KEY_ below. 0 if there's none, or once it was used. */
 extern uint16_t current_remote_key;
-extern uint8_t  remotekeyIsRepeat;
-extern uint32_t remoteKeyTime; // When it was received
+extern bool     remotekeyIsRepeat; /* It's being held down */
+extern uint32_t remoteKeyTime;     /* When it was received */
+
+void            XRemoteInit(void);
 
 #define RC_KEY_SELECT  0x0b0a
 #define RC_KEY_UP      0xa60a

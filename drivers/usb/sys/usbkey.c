@@ -147,7 +147,7 @@ static void usb_kbd_process_report(struct usb_kbd_info* kbd, int length) {
     usb_kbd_set_held_keys(keys);
 }
 
-static void usb_kbd_irq(struct urb* urb) {
+static void usb_kbd_received(struct urb* urb) {
     switch (urb->status) {
     case 0:
         usb_kbd_process_report(urb->context, urb->actual_length);
@@ -183,11 +183,10 @@ static int usb_kbd_probe(struct usb_interface* intf, const struct usb_device_id*
         return -ENODEV;
     }
 
-    usbk = malloc(sizeof(struct usb_kbd_info));
+    usbk = calloc(1, sizeof(struct usb_kbd_info));
     if (!usbk) {
         return -ENOMEM;
     }
-    memset(usbk, 0, sizeof(struct usb_kbd_info));
 
     usbk->urb = usb_alloc_urb();
     if (!usbk->urb) {
@@ -207,7 +206,7 @@ static int usb_kbd_probe(struct usb_interface* intf, const struct usb_device_id*
         length = KBD_BUFFER_LENGTH;
     }
 
-    usb_fill_int_urb(usbk->urb, udev, pipe, usbk->buffer, length, usb_kbd_irq,
+    usb_fill_int_urb(usbk->urb, udev, pipe, usbk->buffer, length, usb_kbd_received,
                      usbk, ep_irq_in->bInterval ? ep_irq_in->bInterval : 8);
 
     usb_set_intfdata(intf, usbk);
@@ -226,7 +225,7 @@ static int usb_kbd_probe(struct usb_interface* intf, const struct usb_device_id*
 static void usb_kbd_disconnect(struct usb_interface* intf) {
     struct usb_kbd_info* usbk = usb_get_intfdata(intf);
 
-    usbprintk("Keyboard disconnected\n ");
+    usbprintk("Keyboard disconnected\n");
     if (!usbk) {
         return;
     }
@@ -254,9 +253,5 @@ static struct usb_driver usb_kbd_driver = {
 void UsbKeyBoardInit(void) {
     pending_key = 0;
     usb_kbd_set_held_keys(NULL);
-    usbprintk("Keyboard probe %p ", usb_kbd_probe);
-    if (usb_register(&usb_kbd_driver) < 0) {
-        err("Unable to register Keyboard driver");
-        return;
-    }
+    usb_register(&usb_kbd_driver);
 }

@@ -16,5 +16,3 @@
 
 // Time to wait in seconds before auto-selecting default boot item
 #define BOOT_TIMEWAIT 0
-
-#undef DEBUG_MODE

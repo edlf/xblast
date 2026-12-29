@@ -34,8 +34,8 @@ struct usb_hcd {
         USB_HCD_DEAD,     /* Failed. usb_poll() still has to give everything back and to stop it. */
     } state;
 
-    int                devnum_next;                          /* Next open device number in round-robin allocation */
-    uint32_t           devmap[128 / (8 * sizeof(uint32_t))]; /* Device numbers in use */
+    int                next_address;         /* For the next device, if nothing uses it */
+    bool               is_address_used[128]; /* 0 is for new devices */
 
     struct list_head   dev_list; /* Every device, the root hub included */
     struct usb_device* root_hub;
@@ -51,51 +51,57 @@ static inline bool    usb_hcd_is_running(void) {
 /* In milliseconds. A controller that takes longer to let go of something hangs. */
 #define USB_HCD_UNLINK_TIMEOUT 1000
 
-extern int  usb_hcd_start(void);
-extern void usb_hcd_stop(void);
-extern void usb_hcd_cancel(void);
+extern int                usb_hcd_start(void);
+extern void               usb_hcd_stop(void);
+extern void               usb_hcd_cancel(void);
 
 /* Handles everything the controller has done. Nothing happens without calling this, see usb_wait(). */
-extern void usb_poll(void);
+extern void               usb_poll(void);
 
 /* usb_wait() for the code that manages the controller */
-extern void usb_hcd_wait(int ms, const int* done);
+extern void               usb_hcd_wait(int ms, const int* done);
 
 /* Lets some time pass, see BootUSB.c. Returns how many milliseconds. */
-extern int  usb_pause(bool is_long);
+extern int                usb_pause(bool is_long);
 
 /* What's behind usb_submit_urb(), which checks the urb first */
-extern int  usb_hcd_submit_urb(struct urb* urb);
-extern void usb_hcd_giveback_urb(struct urb* urb);
-extern void usb_hcd_endpoint_disable(struct usb_device* udev, int endpoint);
+extern int                usb_hcd_submit_urb(struct urb* urb);
+extern void               usb_hcd_giveback_urb(struct urb* urb);
+extern void               usb_hcd_endpoint_disable(struct usb_device* udev, int endpoint);
 
 /* The hardware, see ohci-hcd.c */
-extern int  ohci_start(void);
-extern void ohci_stop(void);
-extern void ohci_irq(void);
-extern void ohci_disable(void);
-extern void ohci_finish_unlinks(void);
-extern int  ohci_urb_enqueue(struct urb* urb);
-extern void ohci_urb_dequeue(struct urb* urb);
-extern void ohci_endpoint_disable(struct usb_device* dev, int ep);
-extern int  ohci_hub_status_data(char* buf);
-extern int  ohci_hub_control(uint16_t typeReq, uint16_t wValue, uint16_t wIndex,
-                             uint8_t* buf, uint16_t wLength);
+extern int                ohci_start(void);
+extern void               ohci_stop(void);
+extern void               ohci_handle_events(void);
+extern void               ohci_disable(void);
+extern void               ohci_finish_unlinks(void);
+extern int                ohci_urb_enqueue(struct urb* urb);
+extern void               ohci_urb_dequeue(struct urb* urb);
+extern void               ohci_endpoint_disable(struct usb_device* dev, int ep);
+extern int                ohci_hub_status_data(uint8_t* buf);
+extern int                ohci_hub_control(uint16_t typeReq, uint16_t wValue, uint16_t wIndex, uint8_t* buf);
 
 /* -------------------------------------------------------------------------- */
 
-/* Enumeration is only for the hub driver and the root hub */
-extern int  usb_new_device(struct usb_device* dev);
-extern void usb_connect(struct usb_device* dev);
-extern void usb_disconnect(struct usb_device**);
+/* The parts of the USB code. Only the hub driver and the root hub may add and remove devices. */
+extern void               usb_init(void);
+extern void               usb_hub_init(void);
 
-extern int  usb_get_configuration(struct usb_device* dev);
-extern void usb_destroy_configuration(struct usb_device* dev);
+/* To be called regularly by the main loop, these wait */
+extern void               usb_hub_events(void);
+extern void               usb_restart_stalled(void);
 
-/* also for the hub driver, to reset a device */
-extern int  usb_set_address(struct usb_device* dev);
+extern struct usb_device* usb_alloc_dev(struct usb_device* parent);
+extern void               usb_free_dev(struct usb_device* dev);
+extern void               usb_choose_address(struct usb_device* dev);
+extern int                usb_set_address(struct usb_device* dev);
+extern int                usb_new_device(struct usb_device* dev);
+extern void               usb_disconnect(struct usb_device** pdev);
 
-/* use these only before the device's address has been set */
+extern int                usb_read_configurations(struct usb_device* dev);
+extern void               usb_free_configurations(struct usb_device* dev);
+
+/* use this only before the device's address has been set */
 #define usb_snddefctrl(dev) ((PIPE_CONTROL << 30))
 
 
@@ -122,27 +128,18 @@ extern int  usb_set_address(struct usb_device* dev);
 #define SetPortFeature   (0x2300 | USB_REQ_SET_FEATURE)
 
 
-/*
- * Generic bandwidth allocation constants/support
- */
-#define BitTime(bytecount) (7 * 8 * bytecount / 6) /* with integer truncation */
-                                                   /* Trying not to use worst-case bit-stuffing
-                                                              of (7/6 * 8 * bytecount) = 9.33 * bytecount */
-                                                   /* bytecount = data payload byte count */
-
-/*
- * Full/low speed bandwidth allocation constants/support.
- */
-#define BW_HOST_DELAY   1000L /* nanoseconds */
-#define BW_HUB_LS_SETUP 333L  /* nanoseconds */
-                              /* 4 full-speed bit times (est.) */
-
-
+/* How long a packet of an interrupt endpoint takes, in nanoseconds */
 extern int32_t usb_calc_bus_time(int speed, int is_input, int bytecount);
 
-
-#define usb_endpoint_halt(dev, ep, out) ((dev)->halted[out] |= (1 << (ep)))
-
 #define usb_endpoint_out(ep_dir) (!((ep_dir) & USB_DIR_IN))
+
+/* The controller stops an endpoint that stalls, until usb_clear_halt() */
+static inline bool usb_endpoint_is_halted(const struct usb_device* dev, int ep, int is_out) {
+    return (dev->halted[is_out] & 1 << ep) != 0;
+}
+
+static inline void usb_endpoint_set_halted(struct usb_device* dev, int ep, int is_out) {
+    dev->halted[is_out] |= 1 << ep;
+}
 
 #endif /* USB_CORE_HCD_H_ */

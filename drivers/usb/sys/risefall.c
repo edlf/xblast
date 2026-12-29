@@ -6,9 +6,7 @@
 #include "usbkey.h"
 #include "xremote.h"
 
-// This is for the Xpad
-extern uint8_t xpad_button_history[7];
-extern uint8_t xpad_state_history;
+#define ARRAY_LENGTH(array) (sizeof(array) / sizeof((array)[0]))
 
 // This is for the Keyboard. A key can be listed for more than one button, the
 // first button to be polled gets it.
@@ -47,21 +45,21 @@ static const struct keyboard_mapping keyboard_states[] = {
     {0x29,  XPAD_STATE_BACK}, // Escape
 };
 
-static int keyboard_pressed(const struct keyboard_mapping* map, int count, uint8_t button) {
+static bool keyboard_pressed(const struct keyboard_mapping* map, int count, uint8_t button) {
     const uint8_t key = UsbKeyBoardPeekKey();
 
     if (key == 0) {
-        return 0;
+        return false;
     }
 
     for (int n = 0; n < count; n++) {
         if (map[n].key == key && map[n].button == button) {
             // The event has now been processed
             UsbKeyBoardConsumeKey();
-            return 1;
+            return true;
         }
     }
-    return 0;
+    return false;
 }
 
 // This is for the DVD remote
@@ -88,128 +86,35 @@ static const struct remote_mapping remote_states[] = {
 // Same as for the keyboard: a key that nothing asked for is dropped, it could confirm the next dialog otherwise.
 #define REMOTE_KEY_LIFETIME_MS 500
 
-static int remote_pressed(const struct remote_mapping* map, int count, uint8_t button) {
+static bool remote_pressed(const struct remote_mapping* map, int count, uint8_t button) {
     // Only when the key is first pressed. If it's being held down, the events that follow are ignored.
     if (current_remote_key == 0 || remotekeyIsRepeat) {
-        return 0;
+        return false;
     }
     if (getElapsedTimeSince(remoteKeyTime) > REMOTE_KEY_LIFETIME_MS) {
         current_remote_key = 0;
-        return 0;
+        return false;
     }
 
     for (int n = 0; n < count; n++) {
         if (map[n].key == current_remote_key && map[n].button == button) {
             // The event has now been processed
             current_remote_key = 0;
-            return 1;
-        }
-    }
-    return 0;
-}
-
-#define STICK_THRESHOLD 20000 // Of 32767
-
-static bool stick_held(uint8_t button) {
-    return button == TRIGGER_XPAD_STICK_UP ? XPAD_current.stick_left_y > STICK_THRESHOLD : XPAD_current.stick_left_y < -STICK_THRESHOLD;
-}
-
-int risefall_xpad_BUTTON(uint8_t selected_Button) {
-    // USB keyboard section
-    if (keyboard_pressed(keyboard_buttons, sizeof(keyboard_buttons) / sizeof(keyboard_buttons[0]), selected_Button)) {
-        return 1;
-    }
-
-    // Xbox IR remote section
-    if (remote_pressed(remote_buttons, sizeof(remote_buttons) / sizeof(remote_buttons[0]), selected_Button)) {
-        return 1;
-    }
-
-    // Xbox controller section
-    // A, B, X, Y, Black and White buttons sub section
-    if (selected_Button < 6) {
-        uint8_t Button;
-        Button = XPAD_current.keys[selected_Button];
-
-        if ((Button > 0x30) && (xpad_button_history[selected_Button] == 0)) {
-            // Button Rising Edge
-            xpad_button_history[selected_Button] = 1;
-            return 1;
-        }
-
-        if ((Button == 0x00) && (xpad_button_history[selected_Button] == 1)) {
-            // Button Falling Edge
-            xpad_button_history[selected_Button] = 0;
-            return 0;
-        }
-    }
-
-    // Directional pad sub section
-    if ((selected_Button > 5) & (selected_Button < 10)) {
-        uint8_t Buttonmask;
-
-        switch (selected_Button) {
-        case TRIGGER_XPAD_PAD_UP:
-            Buttonmask = XPAD_PAD_UP;
-            break;
-        case TRIGGER_XPAD_PAD_DOWN:
-            Buttonmask = XPAD_PAD_DOWN;
-            break;
-        case TRIGGER_XPAD_PAD_LEFT:
-            Buttonmask = XPAD_PAD_LEFT;
-            break;
-        case TRIGGER_XPAD_PAD_RIGHT:
-            Buttonmask = XPAD_PAD_RIGHT;
-            break;
-        }
-
-        // Rising Edge
-        if (((XPAD_current.pad & Buttonmask) != 0) & ((xpad_button_history[6] & Buttonmask) == 0)) {
-            xpad_button_history[6] ^= Buttonmask; // Flip the Bit
-            return 1;
-        }
-        // Falling Edge
-        if (((XPAD_current.pad & Buttonmask) == 0) & ((xpad_button_history[6] & Buttonmask) != 0)) {
-            xpad_button_history[6] ^= Buttonmask; // Flip the Bit
-            return -1;
-        }
-    }
-
-    // Left stick sub section, in the bits that the directional pad doesn't use
-    if (selected_Button == TRIGGER_XPAD_STICK_UP || selected_Button == TRIGGER_XPAD_STICK_DOWN) {
-        const uint8_t mask    = selected_Button == TRIGGER_XPAD_STICK_UP ? 0x10 : 0x20;
-        const bool    wasHeld = (xpad_button_history[6] & mask) != 0;
-
-        if (stick_held(selected_Button) == false) {
-            xpad_button_history[6] &= ~mask;
-        } else if (wasHeld == false) {
-            xpad_button_history[6] |= mask;
-            return 1;
-        }
-    }
-
-    // Analog triggers sub section
-    if (selected_Button == TRIGGER_XPAD_TRIGGER_RIGHT) {
-        if (XPAD_current.trig_right > 200) {
-            return 1;
-        }
-    }
-    if (selected_Button == TRIGGER_XPAD_TRIGGER_LEFT) {
-        if (XPAD_current.trig_left > 200) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-// Directional pad, left stick or a keyboard key mapped to the same button
-static bool direction_held(uint8_t button) {
-    for (int n = 0; n < sizeof(keyboard_buttons) / sizeof(keyboard_buttons[0]); n++) {
-        if (keyboard_buttons[n].button == button && UsbKeyBoardIsKeyHeld(keyboard_buttons[n].key)) {
             return true;
         }
     }
+    return false;
+}
 
+// This is for the controllers
+#define STICK_THRESHOLD   20000 // Of 32767
+#define TRIGGER_THRESHOLD 200   // Of 255
+#define KEY_THRESHOLD     0x30  // Of 255, it has to be released completely before it can be pressed again
+
+static bool    was_pressed[TRIGGER_XPAD_STICK_DOWN + 1]; // For each of the buttons
+static uint8_t last_state;
+
+static bool    is_direction_held(uint8_t button) {
     switch (button) {
     case TRIGGER_XPAD_PAD_UP:
         return (XPAD_current.pad & XPAD_PAD_UP) != 0;
@@ -220,8 +125,77 @@ static bool direction_held(uint8_t button) {
     case TRIGGER_XPAD_PAD_RIGHT:
         return (XPAD_current.pad & XPAD_PAD_RIGHT) != 0;
     case TRIGGER_XPAD_STICK_UP:
+        return XPAD_current.stick_left_y > STICK_THRESHOLD;
     case TRIGGER_XPAD_STICK_DOWN:
-        return stick_held(button);
+        return XPAD_current.stick_left_y < -STICK_THRESHOLD;
+    }
+    return false;
+}
+
+static bool controller_pressed(uint8_t button) {
+    bool is_pressed, is_released;
+
+    switch (button) {
+    case TRIGGER_XPAD_TRIGGER_RIGHT:
+        return XPAD_current.trig_right > TRIGGER_THRESHOLD;
+    case TRIGGER_XPAD_TRIGGER_LEFT:
+        return XPAD_current.trig_left > TRIGGER_THRESHOLD;
+
+    case TRIGGER_XPAD_KEY_A:
+    case TRIGGER_XPAD_KEY_B:
+    case TRIGGER_XPAD_KEY_X:
+    case TRIGGER_XPAD_KEY_Y:
+    case TRIGGER_XPAD_KEY_BLACK:
+    case TRIGGER_XPAD_KEY_WHITE:
+        is_pressed  = XPAD_current.keys[button] > KEY_THRESHOLD;
+        is_released = XPAD_current.keys[button] == 0;
+        break;
+
+    case TRIGGER_XPAD_PAD_UP:
+    case TRIGGER_XPAD_PAD_DOWN:
+    case TRIGGER_XPAD_PAD_LEFT:
+    case TRIGGER_XPAD_PAD_RIGHT:
+    case TRIGGER_XPAD_STICK_UP:
+    case TRIGGER_XPAD_STICK_DOWN:
+        is_pressed  = is_direction_held(button);
+        is_released = is_pressed == false;
+        break;
+
+    default:
+        return false;
+    }
+
+    if (is_released) {
+        was_pressed[button] = false;
+    } else if (is_pressed && was_pressed[button] == false) {
+        was_pressed[button] = true;
+        return true;
+    }
+    return false;
+}
+
+void risefall_xpad_reset(void) {
+    memset(was_pressed, 0, sizeof(was_pressed));
+    last_state = 0;
+}
+
+bool risefall_xpad_BUTTON(uint8_t button) {
+    return keyboard_pressed(keyboard_buttons, ARRAY_LENGTH(keyboard_buttons), button) ||
+           remote_pressed(remote_buttons, ARRAY_LENGTH(remote_buttons), button) ||
+           controller_pressed(button);
+}
+
+bool risefall_xpad_STATE(uint8_t state) {
+    if (keyboard_pressed(keyboard_states, ARRAY_LENGTH(keyboard_states), state) ||
+        remote_pressed(remote_states, ARRAY_LENGTH(remote_states), state)) {
+        return true;
+    }
+
+    if (XPAD_current.state == 0) {
+        last_state = 0;
+    } else if (XPAD_current.state == state && last_state != state) {
+        last_state = state;
+        return true;
     }
     return false;
 }
@@ -234,52 +208,40 @@ static uint8_t  repeat_button = REPEAT_NO_BUTTON;
 static uint32_t repeat_time;
 static uint32_t repeat_wait;
 
-// Same as risefall_xpad_BUTTON, but keeps returning 1 at regular intervals while a direction is held
-int             repeat_xpad_BUTTON(uint8_t selected_Button) {
-    if (risefall_xpad_BUTTON(selected_Button) == 1) {
-        repeat_button = selected_Button;
+// With the controller, or a keyboard key for the same button
+static bool     is_button_held(uint8_t button) {
+    for (int n = 0; n < ARRAY_LENGTH(keyboard_buttons); n++) {
+        if (keyboard_buttons[n].button == button && UsbKeyBoardIsKeyHeld(keyboard_buttons[n].key)) {
+            return true;
+        }
+    }
+    return is_direction_held(button);
+}
+
+bool repeat_xpad_BUTTON(uint8_t button) {
+    if (risefall_xpad_BUTTON(button)) {
+        repeat_button = button;
         repeat_time   = getMS();
         repeat_wait   = REPEAT_DELAY_MS;
-        return 1;
+        return true;
     }
 
-    if (repeat_button != selected_Button) {
-        return 0;
+    if (repeat_button != button) {
+        return false;
     }
-    if (!direction_held(selected_Button)) {
+    if (is_button_held(button) == false) {
         repeat_button = REPEAT_NO_BUTTON;
-        return 0;
+        return false;
     }
     if (getElapsedTimeSince(repeat_time) < repeat_wait) {
-        return 0;
+        return false;
     }
 
     repeat_time = getMS();
     repeat_wait = REPEAT_INTERVAL_MS;
-    return 1;
+    return true;
 }
 
-// The button has to be pressed again before it repeats. Call it when changing screen.
 void repeat_xpad_stop(void) {
     repeat_button = REPEAT_NO_BUTTON;
-}
-
-// Useful for Start and Back button
-int risefall_xpad_STATE(uint8_t selected_Button) {
-    if (keyboard_pressed(keyboard_states, sizeof(keyboard_states) / sizeof(keyboard_states[0]), selected_Button)) {
-        return 1;
-    }
-
-    if (remote_pressed(remote_states, sizeof(remote_states) / sizeof(remote_states[0]), selected_Button)) {
-        return 1;
-    }
-
-    if ((XPAD_current.state == selected_Button) && (xpad_state_history != selected_Button)) {
-        xpad_state_history = selected_Button;
-        return 1;
-    }
-    if (XPAD_current.state == 0) {
-        xpad_state_history = 0;
-    }
-    return 0;
 }

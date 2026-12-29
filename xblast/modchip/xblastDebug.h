@@ -24,16 +24,7 @@
 #define DEBUG_HW_ID          0
 #define DEBUG_GENERAL_UI     0
 #define DEBUG_MISC           0
-
-#define DEBUG_USB      1
-#define DEBUG_USB_INFO 1
-#define DEBUG_USB_ERR  1
-#define DEBUG_USB_WARN 1
-
-#if DEBUG_USB >= 1
-#define DEBUG      1
-#define DEBUG_MODE 1
-#endif
+#define DEBUG_USB            0 // Also the descriptors of each device and the state of the controller
 
 extern void printTextSPI(const char* functionName, char* buffer, ...);
 #define debugSPIPrint(activate, ...)               \
@@ -43,10 +34,6 @@ extern void printTextSPI(const char* functionName, char* buffer, ...);
         }                                          \
     } while (0)
 #define lwipSPIPrint(...)                      \
-    do {                                       \
-        printTextSPI(__func__, ##__VA_ARGS__); \
-    } while (0)
-#define usbSPIPrint(...)                       \
     do {                                       \
         printTextSPI(__func__, ##__VA_ARGS__); \
     } while (0)

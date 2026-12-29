@@ -83,20 +83,19 @@ static struct {
     uint32_t gapUses;
 } drive;
 
-static struct usb_driver*        driver;
-static struct usb_device         device;
-static struct usb_interface      interfaces[USB_STORAGE_MAX_DRIVES + 1];
-static struct usb_host_interface setting;
-static struct usb_host_endpoint  endpoints[2];
-static bool                      isLocked, isStopped;
-static uint32_t                  now;
-static uint8_t                   data[SECTOR_COUNT * 512], expected[SECTOR_COUNT * 512];
+static struct usb_driver*             driver;
+static struct usb_device              device;
+static struct usb_interface           interfaces[USB_STORAGE_MAX_DRIVES + 1];
+static struct usb_host_interface      setting;
+static struct usb_endpoint_descriptor endpoints[2];
+static bool                           isLocked, isStopped;
+static uint32_t                       now;
+static uint8_t                        data[SECTOR_COUNT * 512], expected[SECTOR_COUNT * 512];
 
 // What the driver uses
 
-int                              usb_register(struct usb_driver* newDriver) {
+void                                  usb_register(struct usb_driver* newDriver) {
     driver = newDriver;
-    return 0;
 }
 
 bool USBLock(uint8_t* mask) {
@@ -424,14 +423,14 @@ static void newDrive(uint8_t subClass) {
 
     memset(&setting, 0, sizeof(setting));
     memset(endpoints, 0, sizeof(endpoints));
-    setting.endpoint                   = endpoints;
-    setting.desc.bNumEndpoints         = 2;
-    setting.desc.bInterfaceNumber      = 3;
-    setting.desc.bInterfaceSubClass    = subClass;
-    endpoints[0].desc.bEndpointAddress = 0x80 | EP_IN;
-    endpoints[0].desc.bmAttributes     = USB_ENDPOINT_XFER_BULK;
-    endpoints[1].desc.bEndpointAddress = EP_OUT;
-    endpoints[1].desc.bmAttributes     = USB_ENDPOINT_XFER_BULK;
+    setting.endpoint                = endpoints;
+    setting.desc.bNumEndpoints      = 2;
+    setting.desc.bInterfaceNumber   = 3;
+    setting.desc.bInterfaceSubClass = subClass;
+    endpoints[0].bEndpointAddress   = 0x80 | EP_IN;
+    endpoints[0].bmAttributes       = USB_ENDPOINT_XFER_BULK;
+    endpoints[1].bEndpointAddress   = EP_OUT;
+    endpoints[1].bmAttributes       = USB_ENDPOINT_XFER_BULK;
 }
 
 static bool canRead(uint32_t sector, uint32_t count) {
@@ -691,7 +690,7 @@ static void testPlugging(void) {
         CHECK(!UsbStorageIsAttached(i));
     }
 
-    endpoints[1].desc.bmAttributes = USB_ENDPOINT_XFER_INT;
+    endpoints[1].bmAttributes = USB_ENDPOINT_XFER_INT;
     CHECK(plug(0) < 0 && !UsbStorageIsAttached(0));
 }
 

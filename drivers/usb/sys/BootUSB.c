@@ -13,14 +13,9 @@
 #include "ioports.h"
 #include "usbkey.h"
 #include "usbstorage.h"
+#include "xpad.h"
+#include "xremote.h"
 #include <limits.h>
-
-int  usb_init(void);
-void usb_hub_events(void);
-void usb_restart_stalled(void);
-
-void XPADInit(void);
-void XRemoteInit(void);
 
 #define USB_POLL_INTERVAL_MS 100
 
@@ -79,11 +74,6 @@ void USBUnlock(uint8_t mask) {
     usb_leave(mask);
 }
 
-/* Completed transfers and root hub status only, this never waits */
-static void usb_process_transfers(void) {
-    usb_poll();
-}
-
 /*
  * Devices being plugged and unplugged, and stalled endpoints, take a while: up
  * to many seconds if a device doesn't answer. That can't hold up the menus, so
@@ -116,7 +106,7 @@ static void __attribute__((naked, noinline)) usb_switch_stack(void) {
 
 static void usb_events_loop(void) {
     for (;;) {
-        usb_process_transfers();
+        usb_poll();
         usb_hub_events();
         usb_restart_stalled(); /* After that one, so not for devices that are gone */
         usb_has_events = false;
@@ -188,7 +178,7 @@ void USBGetEvents(void) {
     }
 
     mask = usb_enter();
-    usb_process_transfers();
+    usb_poll();
     usb_leave(mask);
 }
 

@@ -11,6 +11,7 @@
 static uint32_t readRegister(uint32_t address);
 static void     writeRegister(uint32_t value, uint32_t address);
 static void*    allocate(uint32_t size, uint32_t alignment);
+static void*    allocateCleared(uint32_t count, uint32_t size);
 static void     release(void* memory);
 
 // All the USB code except for most drivers, that talks to the controller below. The makefile hides everything defined
@@ -20,6 +21,7 @@ static void     release(void* memory);
 #define readl(address)            readRegister((uint32_t)(address))
 #define writel(value, address)    writeRegister(value, (uint32_t)(address))
 #define malloc(size)              allocate(size, 256)
+#define calloc(count, size)       allocateCleared(count, size)
 #define free(memory)              release(memory)
 #define dma_address(memory)       ((uint32_t)(memory))
 #define USB_STACK_SIZE            (512 * 1024) // The checks of the compiler need a lot more
@@ -39,6 +41,7 @@ static void     release(void* memory);
 #include "drivers/usb/sys/xpad.c"
 #include "drivers/usb/sys/xremote.c"
 #undef malloc
+#undef calloc
 #undef free
 
 #define REGISTERS_ADDRESS  0xFED00000
@@ -197,6 +200,15 @@ static void* allocate(uint32_t size, uint32_t alignment) {
     result[-1] = memory;
     allocationCount++;
     return result;
+}
+
+static void* allocateCleared(uint32_t count, uint32_t size) {
+    void* const memory = allocate(count * size, 256);
+
+    if (memory != NULL) {
+        memset(memory, 0, count * size);
+    }
+    return memory;
 }
 
 static void release(void* memory) {
@@ -1300,7 +1312,7 @@ static void testGone(void) {
             struct usb_device* const device                                                  = usb_hcd.root_hub->children[0];
 
             ((struct xpad_info*)usb_get_intfdata(device->actconfig->interface))->urb->status = -ENOENT;
-            unlink1(((struct xpad_info*)usb_get_intfdata(device->actconfig->interface))->urb);
+            start_unlink(((struct xpad_info*)usb_get_intfdata(device->actconfig->interface))->urb);
         }
         controller.isGone = true;
         USBGetEvents();
@@ -1532,7 +1544,7 @@ static void testLeftStick(void) {
     startTest("USB: left stick used as buttons");
     newController(false);
     memset(&XPAD_current, 0, sizeof(XPAD_current));
-    memset(xpad_button_history, 0, sizeof(xpad_button_history));
+    risefall_xpad_reset();
     repeat_xpad_stop();
     for (int button = TRIGGER_XPAD_STICK_UP; button <= TRIGGER_XPAD_STICK_DOWN; button++) {
         const int sign            = button == TRIGGER_XPAD_STICK_UP ? 1 : -1;

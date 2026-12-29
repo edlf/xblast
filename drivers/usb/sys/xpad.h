@@ -3,9 +3,10 @@
 #ifndef _XPAD_H_
 #define _XPAD_H_
 
+#include <stdbool.h>
 #include <stdint.h>
-/* XPAD data */
 
+/* What's held down. All the controllers share it. */
 struct xpad_data {
     int16_t stick_left_x;
     int16_t stick_left_y;
@@ -20,10 +21,23 @@ struct xpad_data {
 
 extern struct xpad_data XPAD_current;
 
-int                     risefall_xpad_BUTTON(uint8_t selected_Button);
-int                     risefall_xpad_STATE(uint8_t selected_Button);
-int                     repeat_xpad_BUTTON(uint8_t selected_Button);
+void                    XPADInit(void);
+
+/*
+ * These are for the TRIGGER_XPAD_ and XPAD_STATE_ values below. They also look
+ * at the keyboard and the DVD remote.
+ */
+
+/* True once each time the button gets pressed. The triggers are true for as long as they are held down. */
+bool                    risefall_xpad_BUTTON(uint8_t button);
+/* Same for Start and Back */
+bool                    risefall_xpad_STATE(uint8_t state);
+/* Same as risefall_xpad_BUTTON, but true again at regular intervals while a direction is held */
+bool                    repeat_xpad_BUTTON(uint8_t button);
+/* The button has to be pressed again before it repeats. Call it when changing screen. */
 void                    repeat_xpad_stop(void);
+/* Forgets what was pressed */
+void                    risefall_xpad_reset(void);
 
 #define XPAD_PAD_UP    1
 #define XPAD_PAD_DOWN  2

@@ -20,11 +20,6 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
-// history for the Rising - falling events
-uint8_t          xpad_button_history[7];
-uint8_t          xpad_state_history;
-
-/* Stores XPAD state */
 struct xpad_data XPAD_current;
 
 #define XPAD_PACKET_SIZE      32
@@ -56,7 +51,7 @@ struct xpad_info {
     uint8_t     ack_sequence;
 };
 
-int xpad_num = 0;
+static int xpad_num; /* Controllers connected */
 
 /* First byte of the packets of an Xbox One controller. The next ones are flags,
  * a sequence number and the length of what follows. */
@@ -157,7 +152,7 @@ static void xpad_send_next(struct xpad_info* xpi) {
     }
 }
 
-static void xpad_out_irq(struct urb* urb) {
+static void xpad_sent(struct urb* urb) {
     struct xpad_info* xpi = urb->context;
 
     xpi->is_sending       = false;
@@ -247,21 +242,17 @@ static void xpad_read_one(struct xpad_info* xpi, struct xpad_data* xp, const uin
     }
 }
 
-/*------------------------------------------------------------------------*/
-static void xpad_irq(struct urb* urb) {
+
+static void xpad_received(struct urb* urb) {
     struct xpad_info* xpi = urb->context;
 
     /* All the controllers share this entry */
     struct xpad_data* xp  = &XPAD_current;
 
-    switch (urb->status) {
-    case 0:
-        break;
-    case -ENOENT:
-    case -ESHUTDOWN:
-        /* Unlinked, the controller is going away */
-        return;
-    default:
+    if (urb->status == -ENOENT || urb->status == -ESHUTDOWN) {
+        return; /* Unlinked, the controller is going away */
+    }
+    if (urb->status != 0) {
         /* Transfer error, there is no new data */
         usb_submit_int_urb(urb);
         return;
@@ -280,7 +271,7 @@ static void xpad_irq(struct urb* urb) {
     }
     usb_submit_int_urb(urb);
 }
-/*------------------------------------------------------------------------*/
+
 static void xpad_free(struct xpad_info* xpi) {
     usb_free_urb(xpi->urb);
     usb_free_urb(xpi->out_urb);
@@ -301,12 +292,11 @@ static xpad_type xpad_get_type(const struct usb_device_id* id) {
 static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id) {
     struct usb_device*              udev    = interface_to_usbdev(intf);
     struct usb_host_interface*      setting = &intf->altsetting[0];
-    struct usb_endpoint_descriptor *in, *out = NULL;
+    struct usb_endpoint_descriptor* in      = usb_find_int_endpoint(setting, USB_DIR_IN);
+    struct usb_endpoint_descriptor* out     = NULL;
     struct xpad_info*               xpi;
     const xpad_type                 type = xpad_get_type(id);
-    usbprintk("entering xpad_probe\n");
 
-    in = usb_find_int_endpoint(setting, USB_DIR_IN);
     if (type != XPAD_ORIGINAL) { // Nothing is sent to that one
         out = usb_find_int_endpoint(setting, USB_DIR_OUT);
     }
@@ -318,11 +308,10 @@ static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id
         return -ENODEV;
     }
 
-    xpi = malloc(sizeof(struct xpad_info));
+    xpi = calloc(1, sizeof(struct xpad_info));
     if (!xpi) {
-        return -1;
+        return -ENOMEM;
     }
-    memset(xpi, 0, sizeof(struct xpad_info));
 
     xpi->type = type;
     xpi->urb  = usb_alloc_urb();
@@ -331,7 +320,7 @@ static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id
     }
     if (!xpi->urb || (out != NULL && !xpi->out_urb)) {
         xpad_free(xpi);
-        return -1;
+        return -ENOMEM;
     }
 
     if (type == XPAD_360) {
@@ -342,7 +331,7 @@ static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id
 
     usb_fill_int_urb(xpi->urb, udev,
                      usb_rcvintpipe(udev, in->bEndpointAddress),
-                     xpi->data, in->wMaxPacketSize > XPAD_PACKET_SIZE ? XPAD_PACKET_SIZE_MAX : XPAD_PACKET_SIZE, xpad_irq,
+                     xpi->data, in->wMaxPacketSize > XPAD_PACKET_SIZE ? XPAD_PACKET_SIZE_MAX : XPAD_PACKET_SIZE, xpad_received,
                      xpi, type == XPAD_ORIGINAL || in->bInterval == 0 ? XPAD_POLL_INTERVAL_MS : in->bInterval);
     if (usb_submit_urb(xpi->urb) != 0) {
         xpad_free(xpi);
@@ -352,7 +341,7 @@ static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id
     if (out != NULL) {
         usb_fill_int_urb(xpi->out_urb, udev,
                          usb_sndintpipe(udev, out->bEndpointAddress),
-                         xpi->out_data, 0, xpad_out_irq,
+                         xpi->out_data, 0, xpad_sent,
                          xpi, out->bInterval == 0 ? XPAD_POLL_INTERVAL_MS : out->bInterval);
         xpad_send_next(xpi);
     }
@@ -362,7 +351,7 @@ static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id
     xpad_num++;
     return 0;
 }
-/*------------------------------------------------------------------------*/
+
 static void xpad_disconnect(struct usb_interface* intf) {
     struct xpad_info* xpi = usb_get_intfdata(intf);
     /* In that order: what's received can lead to something being sent */
@@ -373,8 +362,8 @@ static void xpad_disconnect(struct usb_interface* intf) {
     memset(&XPAD_current, 0, sizeof(struct xpad_data));
     xpad_num--;
 }
-/*------------------------------------------------------------------------*/
-// Taken from X-CHanger 2.5 source code. Will add mine in the future, I promise...
+
+/* The original ones come from the source code of X-Changer 2.5 */
 static struct usb_device_id xpad_ids[] = {
     // Xbox 360 controllers of any maker
     {USB_INTERFACE_INFO(USB_CLASS_VENDOR_SPEC, XPAD_360_SUBCLASS, 0x01)},
@@ -432,12 +421,6 @@ static struct usb_driver xpad_driver = {
 
 void XPADInit(void) {
     memset(&XPAD_current, 0, sizeof(struct xpad_data));
-    memset(&xpad_button_history, 0, sizeof(xpad_button_history));
-    xpad_state_history = 0;
-
-    usbprintk("XPAD probe %p\n", xpad_probe);
-    if (usb_register(&xpad_driver) < 0) {
-        usbprintk("Unable to register XPAD driver\n");
-        return;
-    }
+    risefall_xpad_reset();
+    usb_register(&xpad_driver);
 }

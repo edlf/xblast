@@ -28,7 +28,7 @@ const char* UsbStorageGetName(uint32_t drive);
 
 /*
  * The functions below wait for the drive and must be called from the main loop.
- * They return 0 or a negative error code of asm/errno.h:
+ * They return 0 or a negative error code of drivers/usb/core/errno.h:
  *   -ENODEV     nothing there, or it was unplugged
  *   -ENOMEDIUM  card reader without a card
  *   -ESTALE     not opened, or the card was changed since. Open it again.
