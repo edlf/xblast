@@ -368,13 +368,76 @@ void  assertInitLCD(void) {
 
 DriveInfo driveInfo[2];
 
-int       BootIdeReadSector(const int drive, void* buffer, const uint64_t sector, int offset, int size) {
+uint32_t  fakeTime;
+
+uint32_t  getMS(void) {
+    return fakeTime;
+}
+
+uint32_t getElapsedTimeSince(uint32_t start) {
+    return fakeTime - start;
+}
+
+// 5.1 MB/s
+int BootIdeReadSector(const int drive, void* buffer, const uint64_t sector, int offset, int size) {
+    static uint32_t reads;
+
+    if (++reads % 10 == 0) {
+        fakeTime++;
+    }
     return xbox.diskFails || (xbox.badSector != 0 && sector == xbox.badSector) || hostReadDisk(sector * 512 + offset, buffer, size) == false;
+}
+
+int BootIdeReadSectorPIO(const int drive, void* buffer, const uint64_t sector, int offset, int size) {
+    return BootIdeReadSector(drive, buffer, sector, offset, size);
+}
+
+int BootIdeReadMultiple(const int drive, void* buffer, const uint64_t sector, const uint32_t count) {
+    for (uint32_t i = 0; i < count; i++) {
+        if (BootIdeReadSector(drive, (uint8_t*)buffer + i * 512, sector + i, 0, 512)) {
+            printk("Unable to read sector %u\n", (uint32_t)(sector + i));
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// 32.7 MB/s
+int BootIdeReadUDMA(const int drive, void* buffer, const uint64_t sector, const uint32_t count) {
+    CHECK(sector + count <= driveInfo[drive].sectorCount);
+    xbox.udmaReads++;
+    fakeTime += count / 64;
+    if (xbox.badUDMASector != 0 && xbox.badUDMASector >= sector && xbox.badUDMASector < sector + count) {
+        return 1;
+    }
+    if (hostReadDisk(sector * 512, buffer, count * 512) == false) {
+        return 1;
+    }
+    if (xbox.wrongUDMASector != 0 && xbox.wrongUDMASector >= sector && xbox.wrongUDMASector < sector + count) {
+        ((uint8_t*)buffer)[(xbox.wrongUDMASector - sector) * 512 + 511] ^= 1;
+    }
+    return 0;
+}
+
+int BootIdeWriteUDMA(const int drive, const void* buffer, const uint64_t sector, const uint32_t count) {
+    CHECK(sector >= SECTOR_CACHE3 && sector + count <= SECTOR_SYSTEM); // Only tests use it
+    xbox.udmaWrites++;
+    fakeTime += count / 64;
+    if (xbox.badUDMASector != 0 && xbox.badUDMASector >= sector && xbox.badUDMASector < sector + count) {
+        hostWriteDisk(sector * 512, buffer, count / 2 * 512);
+        return 1;
+    }
+    hostWriteDisk(sector * 512, buffer, count * 512);
+    if (xbox.wrongUDMASector != 0 && xbox.wrongUDMASector >= sector && xbox.wrongUDMASector < sector + count) {
+        hostWriteDisk(xbox.wrongUDMASector * 512, "wrong", 5);
+    }
+    return 0;
 }
 
 int BootIdeWriteMultiple(const int drive, const void* buffer, const uint64_t sector, uint16_t count, uint8_t retry) {
     CHECK(sector + count <= driveInfo[drive].sectorCount);
     xbox.writeCount++;
+    fakeTime += count / 10;
     if (xbox.writesLeft == 0) {
         hostWriteDisk(sector * 512, buffer, count / 2 * 512); // It stops in the middle
         return 1;
@@ -383,6 +446,10 @@ int BootIdeWriteMultiple(const int drive, const void* buffer, const uint64_t sec
         xbox.writesLeft--;
     }
     return xbox.diskFails || hostWriteDisk(sector * 512, buffer, count * 512) == false;
+}
+
+int BootIdeWriteMultiplePIO(const int drive, const void* buffer, const uint64_t sector, uint16_t count, uint8_t retry) {
+    return BootIdeWriteMultiple(drive, buffer, sector, count, retry);
 }
 
 int BootIdeWriteSector(const int drive, const void* buffer, const uint64_t sector, uint8_t retry) {

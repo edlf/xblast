@@ -23,9 +23,15 @@ typedef struct {
     bool     isAlwaysAsking;  // ATAPI: REQUEST SENSE doesn't help
     bool     isFailing;       // What SMART RETURN STATUS says
     uint8_t  hangingCommand;  // Stays busy forever after this one, if not 0
+    bool     isDeadAfterReset;
+    int      udmaError;    // UDMA_... of the UDMA reads and writes
+    int      udmaFailures; // Only for the next ones. All of them if it's 0.
 
     // What it received
     uint8_t  transferMode;
+    uint8_t  udmaMode;  // Same, only the UDMA ones
+    int      udmaCount; // Transfers that were tried
+    int      resetCount;
     int      flushCount;
     int      standbyCount;
     uint64_t lastSector; // Of the last read or write command
@@ -38,6 +44,12 @@ typedef struct {
     int      sectorCount;
 } FakeDrive;
 
+// udmaError
+#define UDMA_BAD_SECTOR   1 // The drive stops in the middle
+#define UDMA_BAD_CHECKSUM 2 // Everything arrives, but the drive says it's wrong
+#define UDMA_STUCK        3 // Nothing arrives, the drive waits forever
+#define UDMA_BUS_ERROR    4 // The controller can't write to the RAM
+
 extern FakeDrive drives[2];
 
 // A hard drive as master and a DVD drive as slave
@@ -48,5 +60,6 @@ uint8_t          fakeInputByte(uint16_t port);
 uint16_t         fakeInputWord(uint16_t port);
 void             fakeOutputByte(uint16_t port, uint8_t value);
 void             fakeOutputWord(uint16_t port, uint16_t value);
+void             fakeOutputDword(uint16_t port, uint32_t value);
 
 #endif /* TESTS_FAKEDRIVE_H_ */

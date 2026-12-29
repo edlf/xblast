@@ -25,6 +25,12 @@ static uint8_t          data[256 * 512];
 static uint32_t         dataSize, dataPosition, blockSize;
 static bool             isReceiving;
 
+// The part of the controller that does the UDMA transfers
+static uint8_t          busMasterCommand, busMasterStatus, control;
+static uint32_t         busMasterTable;
+static bool             isUDMAWaiting;   // The drive waits for the controller
+static bool             isAfterReset[2]; // An ATAPI drive has no status then
+
 static uint16_t         word(const char* text, int index) {
     return (text[index * 2] << 8) | text[index * 2 + 1];
 }
@@ -38,6 +44,9 @@ void resetDrives(void) {
     busyReads                = 0;
     hangingDrive             = NULL;
     dataSize = dataPosition = 0;
+    busMasterCommand = busMasterStatus = control = 0;
+    busMasterTable                               = 0;
+    isUDMAWaiting = isAfterReset[0] = isAfterReset[1] = false;
 
     for (int i = 0; i < 2; i++) {
         uint16_t* identify = drives[i].identify;
@@ -126,7 +135,8 @@ static void startSectors(FakeDrive* drive, bool is48bits, bool isWrite, uint32_t
         count             = count ? count : 256;
     }
     drive->lastCount = count;
-    if (count > sizeof(data) / 512) {
+    // Without 48 bits a drive has up to 0x0FFFFFFF sectors, so the last one is 0x0FFFFFFE. Real ones refuse the next one.
+    if (count > sizeof(data) / 512 || (is48bits == false && drive->lastSector + count > 0x0FFFFFFF)) {
         fail();
         return;
     }
@@ -144,6 +154,84 @@ static void startSectors(FakeDrive* drive, bool is48bits, bool isWrite, uint32_t
     startData(count * 512, block * 512, isWrite);
 }
 
+// Everything at once. The controller only stops being active if the table has as much as the drive sends or wants.
+static void runUDMA(FakeDrive* drive) {
+    uint32_t  position = 0, end = dataSize;
+    const int udmaError = drive->udmaError;
+
+    drive->udmaCount++;
+    if (drive->udmaFailures > 0 && --drive->udmaFailures == 0) {
+        drive->udmaError = 0; // The next one works
+    }
+
+    CHECK((control & 0x02) && (busMasterCommand & 0x08) == (isReceiving ? 0 : 0x08) && busMasterTable % 4 == 0);
+    if (drive->udmaMode != 0x42 || udmaError == UDMA_STUCK) {
+        return;
+    }
+    if (udmaError == UDMA_BUS_ERROR) {
+        busMasterStatus = (busMasterStatus & ~0x01) | 0x02;
+        return;
+    }
+    if (udmaError == UDMA_BAD_SECTOR) {
+        end /= 2;
+    }
+    for (uint32_t i = 0; position < end; i++) {
+        struct {
+            uint32_t address;
+            uint16_t size, flags;
+        } entry;
+
+        CHECK(busMasterTable / 0x10000 == (busMasterTable + i * 8 + 7) / 0x10000);
+        memcpy(&entry, (const uint8_t*)busMasterTable + i * 8, 8);
+        const uint32_t size = entry.size ? entry.size : 0x10000;
+        CHECK(entry.address % 2 == 0 && size % 2 == 0 && entry.address / 0x10000 == (entry.address + size - 1) / 0x10000);
+        const uint32_t part = size < end - position ? size : end - position;
+        if (isReceiving) {
+            memcpy(&data[position], (const uint8_t*)entry.address, part);
+        } else {
+            memcpy((uint8_t*)entry.address, &data[position], part);
+        }
+        position += part;
+        if (entry.flags & 0x8000) {
+            CHECK(position == end);
+            if (position == dataSize && part == size) {
+                busMasterStatus &= ~0x01;
+            }
+            break;
+        }
+    }
+    if (isReceiving && udmaError != UDMA_BAD_CHECKSUM) {
+        for (uint32_t i = 0; i < position / 512; i++) {
+            memcpy(getFakeSector(drive, drive->lastSector + i), &data[i * 512], 512);
+        }
+    }
+    isUDMAWaiting = false;
+    busyReads     = 2;
+    status        = STATUS_READY;
+    if (udmaError != 0) {
+        fail();
+        error = udmaError == UDMA_BAD_SECTOR ? 0x40 : 0x84;
+    }
+    dataSize = 0;
+}
+
+static void resetByController(void) {
+    for (int i = 0; i < 2; i++) {
+        drives[i].resetCount++;
+        drives[i].identify[59] = 0; // Forgets the sectors per block
+        isAfterReset[i]        = true;
+        if (drives[i].isDeadAfterReset) {
+            hangingDrive = &drives[i];
+        }
+        drives[i].needsAttention = drives[i].isAtapi;
+    }
+    device        = 0;
+    status        = STATUS_READY;
+    busyReads     = 3;
+    isUDMAWaiting = false;
+    dataSize = dataPosition = 0;
+}
+
 static void setSmartData(void) {
     uint8_t sum = 0;
 
@@ -158,9 +246,12 @@ static void runCommand(FakeDrive* drive) {
     const uint8_t multiple = drive->identify[59] & 0xFF;
 
     drive->lastCommand     = command;
-    status                 = STATUS_READY;
-    error                  = 0;
-    busyReads              = 2;
+    if (command == 0xA0 || command == 0xA1) {
+        isAfterReset[drive - drives] = false;
+    }
+    status    = STATUS_READY;
+    error     = 0;
+    busyReads = 2;
     dataSize = dataPosition = 0;
 
     if (drive->hangingCommand && command == drive->hangingCommand) {
@@ -205,6 +296,16 @@ static void runCommand(FakeDrive* drive) {
     case 0x24:
         startSectors(drive, command == 0x24, false, 1);
         break;
+    case 0xC8:
+    case 0x25:
+        startSectors(drive, command == 0x25, false, 1);
+        isUDMAWaiting = dataSize > 0;
+        break;
+    case 0xCA:
+    case 0x35:
+        startSectors(drive, command == 0x35, true, 1);
+        isUDMAWaiting = dataSize > 0;
+        break;
     case 0x30:
     case 0x34:
         startSectors(drive, command == 0x34, true, 1);
@@ -234,6 +335,10 @@ static void runCommand(FakeDrive* drive) {
     case 0xEF:
         if (feature == 3) {
             drive->transferMode = sectorCount[0];
+            if (sectorCount[0] & 0x40) {
+                drive->udmaMode     = sectorCount[0];
+                drive->identify[88] = (drive->identify[88] & 0xFF) | (0x100 << (sectorCount[0] & 7));
+            }
         }
         break;
     case 0xF1:
@@ -367,7 +472,12 @@ uint8_t fakeInputByte(uint16_t port) {
             busyReads--;
             return STATUS_BUSY;
         }
+        if (getSelected()->isAtapi && isAfterReset[1]) {
+            return 0;
+        }
         return status;
+    case 0xFF62:
+        return busMasterStatus;
     default:
         CHECK(false); // Not a register that can be read
         return 0xFF;
@@ -378,6 +488,7 @@ uint16_t fakeInputWord(uint16_t port) {
     uint16_t value;
 
     CHECK(port == 0x1F0);
+    CHECK(isUDMAWaiting == false);
     if (dataSize == 0 || isReceiving || busyReads > 0) {
         return 0xFFFF;
     }
@@ -418,13 +529,32 @@ void fakeOutputByte(uint16_t port, uint8_t value) {
     case 0x1F7:
         if (getSelected()->exists) {
             CHECK(busyReads == 0 && hangingDrive != getSelected()); // It isn't ready for a command
+            CHECK(isUDMAWaiting == false && (busMasterCommand & 1) == 0);
             command = value;
             runCommand(getSelected());
         }
         break;
-    case 0x3F6:  // Control
-    case 0xFF60: // Bus master
-    case 0xFF62:
+    case 0x3F6:
+        if ((control & 0x04) && (value & 0x04) == 0) {
+            resetByController();
+        }
+        control = value;
+        break;
+    case 0xFF60:
+        if ((value & 1) && (busMasterCommand & 1) == 0) {
+            CHECK((busMasterStatus & 0x02) == 0 && busMasterTable != 0);
+            busMasterCommand = value;
+            busMasterStatus |= 0x01;
+            if (isUDMAWaiting) {
+                runUDMA(getSelected());
+            }
+        } else if ((value & 1) == 0) {
+            busMasterStatus &= ~0x01;
+        }
+        busMasterCommand = value;
+        break;
+    case 0xFF62: // 1 clears the error
+        busMasterStatus = (busMasterStatus & 0x01) | (value & 0x60) | (busMasterStatus & ~value & 0x06);
         break;
     default:
         CHECK(false); // Not a register that can be written
@@ -433,7 +563,7 @@ void fakeOutputByte(uint16_t port, uint8_t value) {
 }
 
 void fakeOutputWord(uint16_t port, uint16_t value) {
-    CHECK(port == 0x1F0);
+    CHECK(port == 0x1F0 && isUDMAWaiting == false);
     if (dataSize == 0 || !isReceiving || busyReads > 0) {
         return;
     }
@@ -442,4 +572,9 @@ void fakeOutputWord(uint16_t port, uint16_t value) {
     if (dataPosition == dataSize || dataPosition % blockSize == 0) {
         receiveData(getSelected());
     }
+}
+
+void fakeOutputDword(uint16_t port, uint32_t value) {
+    CHECK(port == 0xFF64);
+    busMasterTable = value;
 }

@@ -2,6 +2,7 @@
 
 #include "SystemMenuActions.h"
 #include "BootEEPROM.h"
+#include "TextMenu.h"
 #include "i2c.h"
 #include "string.h"
 #include "video.h"
@@ -42,6 +43,11 @@ void incrementFanSpeed(void* itemStr) {
     }
     sprintf(itemStr, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
     I2CSetFanSpeed(LPCmodSettings.OSsettings.fanSpeed); // Send new speed to PIC
+}
+
+void toggleUDMA(void* itemStr) {
+    LPCmodSettings.OSsettings.useUDMA = LPCmodSettings.OSsettings.useUDMA ? 0 : 1;
+    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.useUDMA);
 }
 
 void decrementFanSpeed(void* itemStr) {

@@ -26,9 +26,9 @@ extern _LPCmodSettings LPCmodSettings;
 extern _LPCmodSettings LPCmodSettingsOrigFromFlash;
 
 // Items below should always follow the current settings version
-#define NBTXTPARAMS       36
+#define NBTXTPARAMS       37
 #define MINPARAMLENGTH    7
-#define IPTEXTPARAMGROUP  19 // Starting offset
+#define IPTEXTPARAMGROUP  20 // Starting offset
 #define TEXTPARAMGROUP    (IPTEXTPARAMGROUP + 5)
 #define SPECIALPARAMGROUP (TEXTPARAMGROUP + 8)
 

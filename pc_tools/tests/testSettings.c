@@ -75,10 +75,23 @@ static void testShownSettings(void) {
     clearScreen();
     settingsPrintData(NULL);
     CHECK(contains(screen, "\nquickboot=1tsopcontrol="));
-    CHECK(contains(screen, "staticip=192.168.0.77\nstaticgateway="));
-    CHECK(contains(screen, "\n512kbname=My BIOS256kbname="));
-    CHECK(contains(screen, "\nactivebank=BNK256altbank=BNKXENIUM256_3\n"));
-    CHECK(contains(screen, "\nledcolor=Orangelcdtype=Error!"));
+    CHECK(contains(screen, "\nstaticip=192.168.0.77staticgateway="));
+    CHECK(contains(screen, "512kbname=My BIOS\n256kbname="));
+    CHECK(contains(screen, "activebank=BNK256\naltbank=BNKXENIUM256_3"));
+    CHECK(contains(screen, "ledcolor=Orange") && contains(screen, "\nlcdtype=Error!"));
+
+    // The longest texts still fit on the screen
+    for (int i = 0; i < SPECIALPARAMGROUP - TEXTPARAMGROUP; i++) {
+        strcpy(settingsPtrStruct.textSettingsPtrArray[i], "WWWWWWWWWWWWWWWWWWWW");
+    }
+    for (int i = 0; i < TEXTPARAMGROUP - IPTEXTPARAMGROUP; i++) {
+        memset(settingsPtrStruct.IPsettingsPtrArray[i], 255, 4);
+    }
+    clearScreen();
+    watchedText = "lcdtype="; // The last one
+    settingsPrintData(NULL);
+    watchedText = NULL;
+    CHECK(watchedTop != 0 && watchedTop + 16 <= 480 - 44); // The footer starts there
 }
 
 static void testLoadedFiles(void) {
@@ -123,6 +136,12 @@ static void testLoadedValues(void) {
     CHECK(loadText("quickboot=Yes\nrunbankscript=true\nrunbootscript=1\nenablenetwork=no\nusedhcp=False\n"));
     CHECK(loaded->OSsettings.Quickboot == 1 && loaded->OSsettings.runBankScript == 1 && loaded->OSsettings.runBootScript == 1);
     CHECK(loaded->OSsettings.enableNetwork == 0 && loaded->OSsettings.useDHCP == 0);
+
+    CHECK(loadText("useudma=no\n") && loaded->OSsettings.useUDMA == 0 && countChanges() == 1);
+    CHECK(loadText("useudma=5\n") && loaded->OSsettings.useUDMA == 1);
+    LPCmodSettingsOrigFromFlash.OSsettings.useUDMA = 0xFF; // Saved by an older version
+    CHECK(loadText("fanspeed=20\n") && loaded->OSsettings.useUDMA == 1);
+    LPCmodSettingsOrigFromFlash.OSsettings.useUDMA = 1;
 
     CHECK(loadText("fanspeed=0x20\nboottimeout=300\ncontrast=\nbacklight=-5\nusedhcp=maybe\n"));
     CHECK(loaded->OSsettings.fanSpeed == 32 && loaded->OSsettings.bootTimeout == 300 - 256);

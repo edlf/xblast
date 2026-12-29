@@ -39,7 +39,8 @@ typedef struct {
     uint8_t staticMask[4];              // Only useful when useDHCP is set to false.
     uint8_t staticDNS1[4];              // Only useful when useDHCP is set to false.
     uint8_t staticDNS2[4];              // Only useful when useDHCP is set to false.
-    uint8_t reserved[137];
+    uint8_t useUDMA;                    // For hard drives. 0 for PIO, a lot slower
+    uint8_t reserved[136];
 } __attribute__((packed)) _OSsettings_V1; // For a total of 256 bytes
 
 typedef struct {

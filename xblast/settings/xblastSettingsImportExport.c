@@ -70,6 +70,7 @@ const char* xblastcfgstrings[NBTXTPARAMS] = {
     "displaybootmsg=",
     "customtextboot=",
     "displaybiosnameboot=",
+    "useudma=",
 
     // Contains numerical values
     "bgcolor=",
@@ -349,6 +350,7 @@ void setCFGFileTransferPtr(_LPCmodSettings* tempLPCmodSettings, _settingsPtrStru
     settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.displayMsgBoot);
     settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.customTextBoot);
     settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.displayBIOSNameBoot);
+    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.useUDMA);
 
     // Numerical values
     settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.backgroundColorPreset);
@@ -387,7 +389,7 @@ void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings) {
     uint8_t vgaAlreadyset = LPCmodSettings.OSsettings.enableVGA;
 
     memcpy(&LPCmodSettings, newSettings, sizeof(_LPCmodSettings));
-    validateBankSettings(&LPCmodSettings);
+    validateSettings(&LPCmodSettings);
 
     // The file can hold anything, never stop the fan.
     if (LPCmodSettings.OSsettings.fanSpeed < 10) {

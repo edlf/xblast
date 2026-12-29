@@ -535,7 +535,7 @@ bool bootReadXBlastOSSettings(void) {
 
             Flash_executeFlashFSM();
         }
-        validateBankSettings(&LPCmodSettings);
+        validateSettings(&LPCmodSettings);
         memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(_LPCmodSettings));
     }
 

@@ -440,6 +440,244 @@ void DisplayPartitionInfo(void* driveId) {
 
 bool partitionsReplaced = false;
 
+// Speed test: PIO against UDMA, first reading, then writing if the user wants to.
+
+#define SPEED_TEST_SECTORS 256 // In each read, the most that UDMA can do at once
+#define SPEED_TEST_SIZE    (SPEED_TEST_SECTORS * 512)
+#define SPEED_TEST_TIME    2000 // In ms
+#define SPEED_TEST_MB      2048 // Sectors
+#define COMPARED_READS     8
+#define COMPARED_SECTORS   (COMPARED_READS * SPEED_TEST_SECTORS)
+
+static bool readTestSectors(uint8_t driveId, uint64_t sector, uint8_t* buffer, bool useUDMA) {
+    if (useUDMA) {
+        return BootIdeReadUDMA(driveId, buffer, sector, SPEED_TEST_SECTORS) == 0;
+    }
+    for (int i = 0; i < SPEED_TEST_SECTORS; i++) {
+        if (BootIdeReadSectorPIO(driveId, &buffer[i * 512], sector + i, 0, 512)) {
+            printk("\nUnable to read sector %u with PIO", (uint32_t)sector + i);
+            return false;
+        }
+    }
+    return true;
+}
+
+// Reads the same sectors with PIO and UDMA
+static bool isDataEqual(uint8_t driveId, uint64_t start, uint8_t* pioData, uint8_t* udmaData) {
+    for (int i = 0; i < COMPARED_READS; i++) {
+        const uint64_t sector = start + i * SPEED_TEST_SECTORS;
+
+        if (readTestSectors(driveId, sector, pioData, false) == false) {
+            return false;
+        }
+        for (int j = 0; j < SPEED_TEST_SIZE; j++) { // Everything is wrong until it's read
+            udmaData[j] = ~pioData[j];
+        }
+        if (readTestSectors(driveId, sector, udmaData, true) == false) {
+            return false;
+        }
+        if (memcmp(pioData, udmaData, SPEED_TEST_SIZE) != 0) {
+            printk("\nUDMA got other data than PIO at sector %u", (uint32_t)sector);
+            driveInfo[driveId].udmaFailures = MAX_UDMA_FAILURES; // Better slow than wrong
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool compareUDMA(uint8_t driveId, uint8_t* pioData, uint8_t* udmaData) {
+    const uint64_t last = driveInfo[driveId].sectorCount - COMPARED_SECTORS;
+
+    if (isDataEqual(driveId, 0, pioData, udmaData) == false || isDataEqual(driveId, last / 2, pioData, udmaData) == false) {
+        return false;
+    }
+    // Big drives need another command from there on. One of the reads has sectors of both sides.
+    if (last > IDE_LBA48_START && isDataEqual(driveId, IDE_LBA48_START - COMPARED_SECTORS / 2 - 100, pioData, udmaData) == false) {
+        return false;
+    }
+    return isDataEqual(driveId, last, pioData, udmaData);
+}
+
+// time is in ms
+static void printSpeed(const char* action, uint32_t size, uint32_t time, bool useUDMA) {
+    const uint32_t speed = size / time; // In bytes per ms, the same as KB per second
+
+    printk("\n%s with %s : %u.%u MB/s", action, useUDMA ? "UDMA2" : "PIO", speed / 1000, speed % 1000 / 100);
+}
+
+static bool showSpeed(uint8_t driveId, uint64_t sector, uint8_t* buffer, bool useUDMA) {
+    const uint32_t start = getMS();
+    uint32_t       size = 0, time = 0;
+
+    while (time < SPEED_TEST_TIME) {
+        if (readTestSectors(driveId, sector, buffer, useUDMA) == false) {
+            return false;
+        }
+        sector += SPEED_TEST_SECTORS;
+        size += SPEED_TEST_SIZE;
+        time = getElapsedTimeSince(start);
+    }
+    printSpeed("Reading", size, time, useUDMA);
+    return true;
+}
+
+static bool runSpeedTest(uint8_t driveId, uint8_t* pioData, uint8_t* udmaData) {
+    printk("\nComparing the data of PIO and UDMA2");
+    dots();
+    if (compareUDMA(driveId, pioData, udmaData) == false) {
+        return false;
+    }
+    cromwellSuccess();
+    VIDEO_ATTR = COLOR_WHITE;
+    // From different places, the drive would still have the sectors of the first one in its cache
+    return showSpeed(driveId, 128 * SPEED_TEST_MB, pioData, false) && showSpeed(driveId, 512 * SPEED_TEST_MB, udmaData, true);
+}
+
+// The writes go to the middle of the cache drive Z:. Games only keep temporary files there, and the old data is
+// put back. The first and the last part of the area aren't written, to see if anything ends up in the wrong place.
+
+#define WRITE_TEST_START (SECTOR_CACHE3 + SECTORS_CACHE3 / 2)
+#define WRITE_TEST_PARTS 8 // Of SPEED_TEST_SIZE
+#define WRITE_TEST_SIZE  (WRITE_TEST_PARTS * SPEED_TEST_SIZE)
+
+static bool writeTestPart(uint8_t driveId, int part, const uint8_t* area, bool useUDMA) {
+    const uint64_t sector = WRITE_TEST_START + part * SPEED_TEST_SECTORS;
+    const uint8_t* data   = &area[part * SPEED_TEST_SIZE];
+
+    if (useUDMA) {
+        return BootIdeWriteUDMA(driveId, data, sector, SPEED_TEST_SECTORS) == 0;
+    }
+    return BootIdeWriteMultiplePIO(driveId, data, sector, SPEED_TEST_SECTORS, 1) == 0;
+}
+
+// Without the first and the last part
+static bool writeTestArea(uint8_t driveId, const uint8_t* area, bool useUDMA) {
+    for (int i = 1; i < WRITE_TEST_PARTS - 1; i++) {
+        if (writeTestPart(driveId, i, area, useUDMA) == false) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool readTestArea(uint8_t driveId, uint8_t* area) {
+    for (int i = 0; i < WRITE_TEST_PARTS; i++) {
+        if (readTestSectors(driveId, WRITE_TEST_START + i * SPEED_TEST_SECTORS, &area[i * SPEED_TEST_SIZE], false) == false) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool showWriteSpeed(uint8_t driveId, const uint8_t* area, bool useUDMA) {
+    const uint32_t start = getMS();
+    uint32_t       size = 0, time = 0;
+
+    while (time < SPEED_TEST_TIME) {
+        if (writeTestArea(driveId, area, useUDMA) == false) {
+            return false;
+        }
+        size += (WRITE_TEST_PARTS - 2) * SPEED_TEST_SIZE;
+        time = getElapsedTimeSince(start);
+    }
+    if (BootIdeFlushCache(driveId) != 0) { // Only at the end, like when a file is written
+        return false;
+    }
+    time = getElapsedTimeSince(start);
+    printSpeed("Writing", size, time, useUDMA);
+    return true;
+}
+
+static bool compareUDMAWrites(uint8_t driveId, const uint8_t* oldData, uint8_t* newData, uint8_t* readBack) {
+    memcpy(newData, oldData, WRITE_TEST_SIZE);
+    for (int i = SPEED_TEST_SIZE; i < WRITE_TEST_SIZE - SPEED_TEST_SIZE; i++) {
+        newData[i] += 1 + (i + i / 512) % 255; // Every byte changes, and every sector is different
+    }
+
+    printk("\nWriting with UDMA2, reading with PIO");
+    dots();
+    if (writeTestArea(driveId, newData, true) == false || BootIdeFlushCache(driveId) != 0 || readTestArea(driveId, readBack) == false) {
+        return false;
+    }
+    if (memcmp(newData, readBack, WRITE_TEST_SIZE) != 0) {
+        printk("\nThe drive has other data than what was written");
+        driveInfo[driveId].udmaFailures = MAX_UDMA_FAILURES; // Better slow than wrong
+        return false;
+    }
+    cromwellSuccess();
+    VIDEO_ATTR = COLOR_WHITE;
+    return showWriteSpeed(driveId, oldData, false) && showWriteSpeed(driveId, oldData, true);
+}
+
+// All of it, in case something ended up in the wrong place
+static bool restoreTestArea(uint8_t driveId, const uint8_t* oldData, uint8_t* readBack) {
+    for (int i = 0; i < WRITE_TEST_PARTS; i++) {
+        if (writeTestPart(driveId, i, oldData, false) == false) {
+            return false;
+        }
+    }
+    return BootIdeFlushCache(driveId) == 0 && readTestArea(driveId, readBack) && memcmp(oldData, readBack, WRITE_TEST_SIZE) == 0;
+}
+
+static void runWriteTest(uint8_t driveId) {
+    uint8_t* oldData  = malloc(3 * WRITE_TEST_SIZE);
+    uint8_t* newData  = oldData + WRITE_TEST_SIZE;
+    uint8_t* readBack = newData + WRITE_TEST_SIZE;
+
+    printk("\n");
+    if (oldData == NULL || readTestArea(driveId, oldData) == false) {
+        printk("\nThe write test can't start. Nothing was written.");
+        free(oldData);
+        return;
+    }
+
+    const bool isWorking = compareUDMAWrites(driveId, oldData, newData, readBack);
+    VIDEO_ATTR           = COLOR_WHITE;
+    printk(isWorking ? "\nUDMA2 writes work." : "\nThe write test failed.");
+    if (restoreTestArea(driveId, oldData, readBack)) {
+        printk(" The old data is back.");
+    } else {
+        printk("\nThe old data couldn't be put back. Please format the cache drives.");
+    }
+    free(oldData);
+}
+
+static bool runReadTest(uint8_t driveId) {
+    uint8_t*   buffer    = malloc(2 * SPEED_TEST_SIZE);
+    const bool isWorking = buffer != NULL && runSpeedTest(driveId, buffer, &buffer[SPEED_TEST_SIZE]);
+
+    VIDEO_ATTR           = COLOR_WHITE;
+    if (isWorking == false) {
+        printk("\n\nThe read test failed.");
+    }
+    free(buffer);
+    return isWorking;
+}
+
+void TestHDDSpeed(void* driveId) {
+    const uint8_t nIndexDrive = *(uint8_t*)driveId;
+    const bool    canUDMA     = driveInfo[nIndexDrive].udmaModes & (1 << UDMA_MODE);
+    bool          testWrites  = false;
+
+    if (canUDMA && driveInfo[nIndexDrive].isFATX) { // Only Xbox drives have cache drives
+        testWrites = ConfirmDialog("Also test writes, on the cache drive Z:?");
+    }
+    UiHeader(nIndexDrive ? "HDD speed test : Slave" : "HDD speed test : Master");
+    VIDEO_ATTR = COLOR_WHITE;
+    if (canUDMA == false) {
+        printk("\nThis drive can't do UDMA2.");
+    } else if (runReadTest(nIndexDrive) && testWrites) {
+        runWriteTest(nIndexDrive);
+    }
+    if (driveInfo[nIndexDrive].exists) {
+        printk("\n\nXBlast OS uses %s for this drive.", usesUDMA(nIndexDrive) ? "UDMA2" : "PIO");
+        if (LPCmodSettings.OSsettings.useUDMA == 0) {
+            printk(" UDMA is turned off in the system settings.");
+        }
+    }
+    UIFooter();
+}
+
 void FormatDriveFG(void* driveId) {
     const uint8_t nDriveIndex  = (*(uint8_t*)driveId) & 0x0f;
     const uint8_t formatOption = (*(uint8_t*)driveId) & 0xf0;

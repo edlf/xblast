@@ -16,9 +16,12 @@ typedef struct {
     bool                    canSplitTSOP;
     uint8_t                 fanSpeed; // What the SMC reports, and where a new speed goes
     bool                    diskFails;
-    int                     writesLeft; // The drive fails after that many writes, if not negative
-    uint32_t                writeCount; // Commands
-    uint64_t                badSector;  // Can't be read. 0 if there's none.
+    int                     writesLeft;      // The drive fails after that many writes, if not negative
+    uint32_t                writeCount;      // Commands
+    uint64_t                badSector;       // Can't be read. 0 if there's none.
+    uint64_t                badUDMASector;   // Same, with UDMA
+    uint64_t                wrongUDMASector; // Read or written with other data
+    uint32_t                udmaReads, udmaWrites;
 } FakeXbox;
 
 typedef struct {
@@ -34,6 +37,7 @@ extern Rectangle   scrollThumb;         // What moves on the last scroll bar tha
 extern uint32_t    scrollBarsDrawn;
 extern const char* watchedText; // Where the last line that has it was drawn
 extern uint32_t    watchedLeft, watchedTop, watchedColor;
+extern uint32_t    fakeTime;          // In ms, what getMS() returns
 extern uint32_t    loopTime;          // In ms, how long each cromwellLoop() takes
 extern char        menusShown[16384]; // "<Title>entry;entry;" for each menu
 extern uint8_t     lastScript[65536];

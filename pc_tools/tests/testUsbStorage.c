@@ -89,7 +89,6 @@ static struct usb_interface           interfaces[USB_STORAGE_MAX_DRIVES + 1];
 static struct usb_host_interface      setting;
 static struct usb_endpoint_descriptor endpoints[2];
 static bool                           isLocked, isStopped;
-static uint32_t                       now;
 static uint8_t                        data[SECTOR_COUNT * 512], expected[SECTOR_COUNT * 512];
 
 // What the driver uses
@@ -112,17 +111,9 @@ void USBUnlock(uint8_t mask) {
     isLocked = false;
 }
 
-uint32_t getMS(void) {
-    return now;
-}
-
-uint32_t getElapsedTimeSince(uint32_t start) {
-    return now - start;
-}
-
 void usb_wait(int ms, const int* done) {
     CHECK(done == NULL);
-    now += ms;
+    fakeTime += ms;
 }
 
 static bool hasFault(Fault fault) {

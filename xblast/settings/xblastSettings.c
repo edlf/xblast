@@ -60,6 +60,7 @@ void populateSettingsStructWithDefault(_LPCmodSettings* inout) {
     }
     inout->OSsettings.enableNetwork        = 1;
     inout->OSsettings.useDHCP              = 1;
+    inout->OSsettings.useUDMA              = 1;
     inout->OSsettings.staticIP[0]          = 192;
     inout->OSsettings.staticIP[1]          = 168;
     inout->OSsettings.staticIP[2]          = 0;
@@ -114,12 +115,15 @@ static bool isBankOfThisModchip(uint8_t bank) {
     return getXeniumBank(bank) == NULL;
 }
 
-void validateBankSettings(_LPCmodSettings* settings) {
+void validateSettings(_LPCmodSettings* settings) {
     if (isBankOfThisModchip(settings->OSsettings.activeBank) == false) {
         settings->OSsettings.activeBank = BNKOS;
     }
     if (isBankOfThisModchip(settings->OSsettings.altBank) == false) {
         settings->OSsettings.altBank = BNKOS;
+    }
+    if (settings->OSsettings.useUDMA > 1) { // 0xFF if saved by a version that didn't have this setting
+        settings->OSsettings.useUDMA = 1;
     }
 }
 

@@ -31,6 +31,7 @@ void FormatDriveE(void* driveId);
 
 void DisplayHDDInfo(void* driveId);
 void DisplayPartitionInfo(void* driveId);
+void TestHDDSpeed(void* driveId); // Asks before it writes anything
 
 void FormatDriveFG(void* driveId);
 void FormatExtendedDrive(void* driveId); // F: and the ones after it. The number of the partition is in the 4 high bits.

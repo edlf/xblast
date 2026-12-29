@@ -14,8 +14,8 @@
 
 void        populateSettingsStructWithDefault(_LPCmodSettings* LPCmodSettings);
 
-// Settings can come from another modchip. Its banks are replaced by the menu.
-void        validateBankSettings(_LPCmodSettings* settings);
+// Settings can come from another modchip or an older version. Banks that this one doesn't have are replaced by the menu.
+void        validateSettings(_LPCmodSettings* settings);
 
 const char* LPCMod_LCDBankString(uint8_t bankID);
 

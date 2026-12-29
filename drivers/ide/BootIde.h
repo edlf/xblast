@@ -5,6 +5,7 @@
 #ifndef __BOOTIDE_H__
 #define __BOOTIDE_H__
 
+#include "xblast/settings/xblastSettingsDefs.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -32,6 +33,8 @@ typedef struct {
     uint8_t  cableConductors; // 40, 80 or 0 if unknown. Same for both drives, they share the cable
     bool     isSATA;          // true if it's a SATA drive behind an adapter
     uint16_t udmaModes;       // Bit 0 for UDMA0, bit 1 for UDMA1...
+    bool     isUDMAEnabled;   // Done before the first UDMA transfer
+    uint8_t  udmaFailures;    // In a row, that then worked with PIO. See usesUDMA()
 
     bool     isFATX;
     bool     hasPartitionTable;
@@ -55,6 +58,20 @@ static inline bool isHardDrive(const int driveId) {
     return driveInfo[driveId].exists && driveInfo[driveId].isAtapi == false;
 }
 
+// The fastest mode for a cable with 40 conductors. BootPciPeripheralInitialization() sets the controller to it.
+#define UDMA_MODE         2
+#define MAX_UDMA_FAILURES 3
+
+// The Xbox always uses UDMA2. PIO is only for drives that can't do it, if the user turns UDMA off, or if it fails several times.
+static inline bool usesUDMA(const int driveId) {
+    const DriveInfo* info = &driveInfo[driveId];
+
+    if (LPCmodSettings.OSsettings.useUDMA == 0) {
+        return false;
+    }
+    return isHardDrive(driveId) && info->hasLBA && (info->udmaModes & (1 << UDMA_MODE)) && info->udmaFailures < MAX_UDMA_FAILURES;
+}
+
 static inline bool hasDriveSecurity(const int driveId) {
     return driveInfo[driveId].securityState & DRIVE_SECURITY_SUPPORTED;
 }
@@ -75,8 +92,12 @@ static inline bool isDriveLockedOut(const int driveId) {
 typedef enum {
     IDE_CMD_READ                  = 0x20,
     IDE_CMD_READ_EXT              = 0x24, // The EXT ones have a 48 bits sector number
+    IDE_CMD_READ_DMA              = 0xC8,
+    IDE_CMD_READ_DMA_EXT          = 0x25,
     IDE_CMD_WRITE                 = 0x30,
     IDE_CMD_WRITE_EXT             = 0x34,
+    IDE_CMD_WRITE_DMA             = 0xCA,
+    IDE_CMD_WRITE_DMA_EXT         = 0x35,
     IDE_CMD_WRITE_MULTIPLE        = 0xC5,
     IDE_CMD_WRITE_MULTIPLE_EXT    = 0x39,
     IDE_CMD_SET_MULTIPLE_MODE     = 0xC6,
@@ -107,16 +128,30 @@ typedef enum {
 
 #define DRIVE_PASSWORD_LENGTH 20
 
+// The first sector that needs the commands with 48 bits. The number itself still fits in 28 bits, but a drive has up to
+// 0x0FFFFFFF sectors without them, so the last one is 0x0FFFFFFE.
+#define IDE_LBA48_START 0x0FFFFFFF
+
 void BootIdeInit(void);
 
 // These return 0 if it worked
 
 // size is 512 bytes or less for a hard drive, starting at offset. It's 2048 for a DVD drive, without offset.
 int  BootIdeReadSector(const int driveId, void* buffer, const uint64_t sector, int offset, int size);
+// Same, always with PIO
+int  BootIdeReadSectorPIO(const int driveId, void* buffer, const uint64_t sector, int offset, int size);
+// Only for hard drives, any number of sectors. A lot faster than one by one. Says which sector can't be read.
+int  BootIdeReadMultiple(const int driveId, void* buffer, const uint64_t sector, const uint32_t count);
+// For the speed test, without PIO if it fails. Up to 256 sectors, to an address that is a multiple of 4.
+int  BootIdeReadUDMA(const int driveId, void* buffer, const uint64_t sector, const uint32_t count);
+// Same. If it fails, some of the sectors may be written.
+int  BootIdeWriteUDMA(const int driveId, const void* buffer, const uint64_t sector, const uint32_t count);
 // tries is how many times a sector is sent if the drive can't write it. 0 is the same as 1.
 int  BootIdeWriteSector(const int driveId, const void* buffer, const uint64_t sector, uint8_t tries);
 // Up to 256 sectors, 0 is the same as 256. Faster than one by one.
 int  BootIdeWriteMultiple(const int driveId, const void* buffer, const uint64_t sector, uint16_t count, uint8_t tries);
+// Same, always with PIO
+int  BootIdeWriteMultiplePIO(const int driveId, const void* buffer, const uint64_t sector, uint16_t count, uint8_t tries);
 int  BootIdeFlushCache(const int driveId);
 
 // key gets DRIVE_PASSWORD_LENGTH bytes

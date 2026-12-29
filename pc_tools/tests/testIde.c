@@ -30,14 +30,20 @@ static uint32_t inputTicks(uint16_t port) {
 #define IoInputDword                              inputTicks
 #define IoOutputByte                              fakeOutputByte
 #define IoOutputWord                              fakeOutputWord
+#define IoOutputDword                             fakeOutputDword
 #define PciWriteDword(bus, dev, func, reg, value) setPciTimings(value)
 #define wait_ms(ms)
 #define wait_us_blocking(us)
-#define BootIdeReadSector    ideReadSector
-#define BootIdeWriteSector   ideWriteSector
-#define BootIdeWriteMultiple ideWriteMultiple
-#define BootIdeFlushCache    ideFlushCache
-#define BootIdeStandby       ideStandby
+#define BootIdeReadSector       ideReadSector
+#define BootIdeReadSectorPIO    ideReadSectorPIO
+#define BootIdeReadUDMA         ideReadUDMA
+#define BootIdeWriteUDMA        ideWriteUDMA
+#define BootIdeReadMultiple     ideReadMultiple
+#define BootIdeWriteSector      ideWriteSector
+#define BootIdeWriteMultiple    ideWriteMultiple
+#define BootIdeWriteMultiplePIO ideWritePIO
+#define BootIdeFlushCache       ideFlushCache
+#define BootIdeStandby          ideStandby
 #include "drivers/ide/BootIde.c"
 
 static uint8_t written[256 * 512], readBack[2048];
@@ -72,9 +78,9 @@ static void testDetection(void) {
     BootIdeInit();
     CHECK(drives[0].transferMode == 0x08 && pciTimings == 0xA8A8A8A8);
     CHECK(ideInfo[0].exists && ideInfo[1].exists == false);
-    CHECK(ideReadSector(0, readBack, 5, 0, 512) == 0); // The master is selected again
-    CHECK(ideReadSector(1, readBack, 5, 0, 512) == 4);
-    CHECK(ideReadSector(2, readBack, 5, 0, 512) == 1);
+    CHECK(ideReadSectorPIO(0, readBack, 5, 0, 512) == 0); // The master is selected again
+    CHECK(ideReadSectorPIO(1, readBack, 5, 0, 512) == 4);
+    CHECK(ideReadSectorPIO(2, readBack, 5, 0, 512) == 1);
 }
 
 // XBlast has to start anyway, with the hard drive
@@ -88,7 +94,7 @@ static void testBrokenDVDDrive(void) {
         const uint32_t startTicks = ticks;
         BootIdeInit();
         CHECK((ticks - startTicks) / TIMER_TICKS_PER_MS >= 30000 && (ticks - startTicks) / TIMER_TICKS_PER_MS < 33000);
-        CHECK(ideInfo[0].exists && ideReadSector(0, readBack, 5, 0, 512) == 0);
+        CHECK(ideInfo[0].exists && ideReadSectorPIO(0, readBack, 5, 0, 512) == 0);
         CHECK(ideInfo[1].exists == (hanging[i] == IDE_CMD_ATAPI_PACKET));
     }
 
@@ -97,7 +103,7 @@ static void testBrokenDVDDrive(void) {
     const uint32_t startTicks = ticks;
     BootIdeInit();
     CHECK((ticks - startTicks) / TIMER_TICKS_PER_MS < 1000);
-    CHECK(ideInfo[1].exists && ideReadSector(0, readBack, 5, 0, 512) == 0);
+    CHECK(ideInfo[1].exists && ideReadSectorPIO(0, readBack, 5, 0, 512) == 0);
 
     // Without one it doesn't wait at all
     start();
@@ -108,23 +114,23 @@ static void testBrokenDVDDrive(void) {
 }
 
 static void testSectors(void) {
-    static const uint64_t sectors[] = {0, 1, 0x123456, 0x0FFFFFFF, 0x10000000, 0x74600000, 0x123456789ABCull};
+    static const uint64_t sectors[] = {0, 1, 0x123456, 0x0FFFFFFE, 0x0FFFFFFF, 0x10000000, 0x74600000, 0x123456789ABCull};
     static const uint8_t  counts[]  = {1, 15, 16, 17, 48};
 
     startTest("IDE: read and write sectors");
     start();
     BootIdeInit();
     for (int i = 0; i < sizeof(sectors) / sizeof(sectors[0]); i++) {
-        CHECK(ideWriteSector(0, &written[i * 512], sectors[i], 1) == 0);
+        CHECK(writeSectorPIO(0, &written[i * 512], sectors[i], 1) == 0);
         CHECK(drives[0].lastSector == sectors[i] && drives[0].lastCount == 1);
-        CHECK(drives[0].lastCommand == (sectors[i] >= 0x10000000 ? IDE_CMD_WRITE_EXT : IDE_CMD_WRITE));
-        CHECK(ideReadSector(0, readBack, sectors[i], 0, 512) == 0);
+        CHECK(drives[0].lastCommand == (sectors[i] >= 0x0FFFFFFF ? IDE_CMD_WRITE_EXT : IDE_CMD_WRITE));
+        CHECK(ideReadSectorPIO(0, readBack, sectors[i], 0, 512) == 0);
         CHECK(memcmp(readBack, &written[i * 512], 512) == 0);
-        CHECK(ideReadSector(0, readBack, sectors[i], 100, 50) == 0);
+        CHECK(ideReadSectorPIO(0, readBack, sectors[i], 100, 50) == 0);
         CHECK(memcmp(readBack, &written[i * 512 + 100], 50) == 0);
 
         for (int j = 0; j < sizeof(counts); j++) {
-            CHECK(ideWriteMultiple(0, written, sectors[i], counts[j], 1) == 0);
+            CHECK(ideWritePIO(0, written, sectors[i], counts[j], 1) == 0);
             CHECK(drives[0].lastSector == sectors[i] && drives[0].lastCount == counts[j]);
             for (int k = 0; k < counts[j]; k++) {
                 CHECK(memcmp(getFakeSector(&drives[0], sectors[i] + k), &written[k * 512], 512) == 0);
@@ -133,12 +139,22 @@ static void testSectors(void) {
     }
 
     // The most that fits in a command, with 28 and 48 bits. 0 is the same as 256.
-    CHECK(ideWriteMultiple(0, written, 1000, 256, 1) == 0 && drives[0].lastCount == 256);
-    CHECK(ideWriteMultiple(0, written, 0x20000000, 256, 1) == 0 && drives[0].lastCount == 256);
-    CHECK(ideWriteMultiple(0, written, 0x0FFFFF80, 0, 1) == 0 && drives[0].lastCount == 256);
+    CHECK(ideWritePIO(0, written, 1000, 256, 1) == 0 && drives[0].lastCount == 256);
+    CHECK(ideWritePIO(0, written, 0x20000000, 256, 1) == 0 && drives[0].lastCount == 256);
+    CHECK(ideWritePIO(0, written, 0x0FFFFF80, 0, 1) == 0 && drives[0].lastCount == 256);
     CHECK(drives[0].lastCommand == IDE_CMD_WRITE_MULTIPLE_EXT);
 
     CHECK(ideFlushCache(0) == 0 && drives[0].flushCount == 1);
+
+    // The biggest drive without 48 bits, up to its last sector
+    start();
+    drives[0].identify[86] = 0;
+    BootIdeInit();
+    CHECK(ideInfo[0].sectorCount == 0x0FFFFFFF);
+    CHECK(ideWritePIO(0, written, 0x0FFFFFFF - 16, 16, 1) == 0 && drives[0].lastCommand == IDE_CMD_WRITE_MULTIPLE);
+    CHECK(ideReadSectorPIO(0, readBack, 0x0FFFFFFE, 0, 512) == 0 && memcmp(readBack, &written[15 * 512], 512) == 0);
+    CHECK(drives[0].lastCommand == IDE_CMD_READ);
+    CHECK(ideFlushCache(0) == 0 && drives[0].lastCommand == IDE_CMD_CACHE_FLUSH);
 
     // Old drives: no LBA, and a sector at a time
     start();
@@ -146,9 +162,9 @@ static void testSectors(void) {
     drives[0].identify[49] = 0;
     BootIdeInit();
     CHECK(ideInfo[0].hasLBA == false);
-    CHECK(ideWriteMultiple(0, written, 123456, 5, 1) == 0);
+    CHECK(ideWritePIO(0, written, 123456, 5, 1) == 0);
     CHECK(drives[0].lastSector == 123460 && drives[0].lastCommand == IDE_CMD_WRITE);
-    CHECK(ideReadSector(0, readBack, 123458, 0, 512) == 0 && memcmp(readBack, &written[2 * 512], 512) == 0);
+    CHECK(ideReadSectorPIO(0, readBack, 123458, 0, 512) == 0 && memcmp(readBack, &written[2 * 512], 512) == 0);
 }
 
 static void testStandby(void) {
@@ -197,26 +213,26 @@ static void testErrors(void) {
 
     drives[0].blocksWritten = 0;
     drives[0].failingWrites = 1;
-    CHECK(ideWriteMultiple(0, written, 100, 64, 1) != 0);
+    CHECK(ideWritePIO(0, written, 100, 64, 1) != 0);
     CHECK(drives[0].blocksWritten == 0); // Nothing more was sent
     drives[0].failingWrites = 2;
-    CHECK(ideWriteMultiple(0, written, 100, 64, 3) == 0);
+    CHECK(ideWritePIO(0, written, 100, 64, 3) == 0);
     CHECK(drives[0].blocksWritten == 4);
     drives[0].failingWrites = 1;
-    CHECK(ideWriteSector(0, written, 100, 1) != 0);
+    CHECK(writeSectorPIO(0, written, 100, 1) != 0);
     drives[0].failingWrites = 1;
-    CHECK(ideWriteSector(0, written, 100, 2) == 0);
+    CHECK(writeSectorPIO(0, written, 100, 2) == 0);
     drives[0].failingCommands = 1;
-    CHECK(ideWriteSector(0, written, 100, 2) != 0);
+    CHECK(writeSectorPIO(0, written, 100, 2) != 0);
 
     // A drive that refuses SET MULTIPLE is still used with LBA, other sectors would be written without it
     start();
     drives[0].refusedCommand = IDE_CMD_SET_MULTIPLE_MODE;
     BootIdeInit();
     CHECK(ideInfo[0].exists);
-    CHECK(ideWriteSector(0, written, 0x0ABCDEF0, 1) == 0 && drives[0].lastSector == 0x0ABCDEF0);
-    CHECK(ideWriteMultiple(0, written, 1000, 5, 1) == 0 && drives[0].lastSector == 1004); // One by one
-    CHECK(drives[0].transferMode == 0x09 && ideInfo[0].hasSMART);                         // The rest was done too
+    CHECK(writeSectorPIO(0, written, 0x0ABCDEF0, 1) == 0 && drives[0].lastSector == 0x0ABCDEF0);
+    CHECK(ideWritePIO(0, written, 1000, 5, 1) == 0 && drives[0].lastSector == 1004); // One by one
+    CHECK(drives[0].transferMode == 0x09 && ideInfo[0].hasSMART);                    // The rest was done too
 }
 
 static void testPasswords(void) {
@@ -233,7 +249,7 @@ static void testPasswords(void) {
 
     // An error before doesn't matter
     drives[0].failingCommands = 1;
-    CHECK(ideReadSector(0, readBack, 5, 0, 512) != 0);
+    CHECK(ideReadSectorPIO(0, readBack, 5, 0, 512) != 0);
     CHECK(BootIdeSetPassword(0, password) == 0);
 
     // After a power off
@@ -272,17 +288,395 @@ static void testDVD(void) {
     start();
     BootIdeInit();
     memcpy(getFakeSector(&drives[1], 0x12345), written, 2048);
-    CHECK(ideReadSector(1, readBack, 0x12345, 0, 2048) == 0);
+    CHECK(ideReadSectorPIO(1, readBack, 0x12345, 0, 2048) == 0);
     CHECK(memcmp(readBack, written, 2048) == 0);
-    CHECK(ideReadSector(1, readBack, 0x12345, 0, 512) != 0);
+    CHECK(ideReadSectorPIO(1, readBack, 0x12345, 0, 512) != 0);
 
     // The registers still have what the other drive got
     CHECK(driveSMARTReadData(0, SMART_READ_THRESHOLDS, readBack));
-    CHECK(ideReadSector(1, readBack, 0x12345, 0, 2048) == 0);
+    CHECK(ideReadSectorPIO(1, readBack, 0x12345, 0, 2048) == 0);
 
     drives[1].needsAttention = true; // Another disc
-    CHECK(ideReadSector(1, readBack, 0x12345, 0, 2048) != 0);
-    CHECK(ideReadSector(1, readBack, 0x12345, 0, 2048) == 0);
+    CHECK(ideReadSectorPIO(1, readBack, 0x12345, 0, 2048) != 0);
+    CHECK(ideReadSectorPIO(1, readBack, 0x12345, 0, 2048) == 0);
+}
+
+static uint8_t udmaData[2 * 0x10000 + 256 * 512 + 64] __attribute__((aligned(0x10000)));
+
+static bool    canReadUDMA(uint32_t offset, uint64_t sector, uint32_t count) {
+    memset(udmaData, 0xEE, sizeof(udmaData));
+    if (ideReadUDMA(0, &udmaData[offset], sector, count) != 0 || drives[0].lastSector != sector || drives[0].lastCount != count) {
+        return false;
+    }
+    for (uint32_t i = 0; i < sizeof(udmaData); i++) { // Nothing around it changes
+        if ((i < offset || i >= offset + count * 512) && udmaData[i] != 0xEE) {
+            return false;
+        }
+    }
+    for (uint32_t i = 0; i < count && i < FAKE_SECTORS / 2; i++) {
+        if (memcmp(&udmaData[offset + i * 512], &written[i * 512], 512) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void testUDMA(void) {
+    static const uint64_t sectors[] = {0, 0x123456, 0x0FFFFFEF, 0x0FFFFFF0, 0x0FFFFFFE, 0x0FFFFFFF, 0x10000000, 0x74600000};
+    static const uint32_t offsets[] = {0, 4, 0x8000, 0xFE00, 0xFFFC, 0x10000};
+    static const uint8_t  counts[]  = {1, 16, 17, 32};
+
+    startTest("IDE: UDMA reads");
+    start();
+    BootIdeInit();
+    CHECK(drives[0].udmaMode == 0); // Not before it's used
+    for (int i = 0; i < sizeof(sectors) / sizeof(sectors[0]); i++) {
+        CHECK(ideWritePIO(0, written, sectors[i], 32, 1) == 0);
+        for (int j = 0; j < sizeof(offsets) / sizeof(offsets[0]); j++) {
+            for (int k = 0; k < sizeof(counts); k++) {
+                CHECK(canReadUDMA(offsets[j], sectors[i], counts[k]));
+                CHECK(drives[0].lastCommand == (sectors[i] + counts[k] > 0x0FFFFFFF ? IDE_CMD_READ_DMA_EXT : IDE_CMD_READ_DMA));
+            }
+        }
+        // PIO still works
+        CHECK(ideReadSectorPIO(0, readBack, sectors[i] + 1, 0, 512) == 0 && memcmp(readBack, &written[512], 512) == 0);
+    }
+    CHECK(drives[0].udmaMode == 0x42 && ideInfo[0].isUDMAEnabled && drives[0].resetCount == 0);
+
+    // The most at once: up to 3 entries in the table
+    for (int i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+        CHECK(ideReadUDMA(0, &udmaData[offsets[i]], 5000, 256) == 0 && drives[0].lastCount == 256);
+    }
+
+    drives[0].lastCommand = 0;
+    CHECK(ideReadUDMA(0, udmaData, 5000, 0) != 0 && ideReadUDMA(0, udmaData, 5000, 257) != 0);
+    CHECK(ideReadUDMA(0, &udmaData[2], 5000, 1) != 0);
+    CHECK(ideReadUDMA(1, udmaData, 5000, 1) != 0 && ideReadUDMA(2, udmaData, 5000, 1) != 0);
+    CHECK(drives[0].lastCommand == 0);
+
+    // Drives that can't
+    start();
+    drives[0].identify[88] = 0x0003;
+    BootIdeInit();
+    CHECK(ideReadUDMA(0, udmaData, 5000, 1) != 0 && drives[0].udmaMode == 0);
+    start();
+    BootIdeInit();
+    drives[0].refusedCommand = IDE_CMD_SET_FEATURES;
+    CHECK(ideReadUDMA(0, udmaData, 5000, 1) != 0 && drives[0].lastCommand == IDE_CMD_SET_FEATURES && contains(screen, "The drive refused UDMA2"));
+    CHECK(ideReadSectorPIO(0, readBack, 5, 0, 512) == 0);
+}
+
+static void testUDMAErrors(void) {
+    startTest("IDE: failed UDMA reads");
+    for (int error = UDMA_BAD_SECTOR; error <= UDMA_BUS_ERROR; error++) {
+        const bool isReset = error == UDMA_STUCK || error == UDMA_BUS_ERROR; // Not needed if the drive ended the command
+
+        start();
+        BootIdeInit();
+        CHECK(ideWritePIO(0, written, 100, 32, 1) == 0 && canReadUDMA(0, 100, 32));
+        memcpy(getFakeSector(&drives[1], 50), written, 2048);
+        drives[0].udmaError       = error;
+        const uint32_t startTicks = ticks;
+        CHECK(ideReadUDMA(0, udmaData, 100, 32) != 0);
+        CHECK((ticks - startTicks) / TIMER_TICKS_PER_MS < 21000);
+        CHECK(contains(screen, "UDMA failed at sector 100."));
+        CHECK(drives[0].resetCount == isReset && ideInfo[0].exists && ideInfo[1].exists);
+
+        // Everything else works like before
+        CHECK(ideInfo[0].sectorsPerBlock == 16 && drives[0].identify[59] == 0x110);
+        CHECK(ideReadSectorPIO(0, readBack, 101, 0, 512) == 0 && memcmp(readBack, &written[512], 512) == 0);
+        CHECK(ideWritePIO(0, written, 100, 32, 1) == 0 && drives[0].lastCommand == IDE_CMD_WRITE_MULTIPLE);
+        CHECK(ideReadSectorPIO(1, readBack, 50, 0, 2048) == 0 && memcmp(readBack, written, 2048) == 0);
+        drives[0].udmaError = 0;
+        CHECK(canReadUDMA(0, 100, 32));
+    }
+
+    // Better no drive than one that mixes up the data
+    start();
+    BootIdeInit();
+    drives[0].udmaError        = UDMA_STUCK;
+    drives[0].isDeadAfterReset = true;
+    CHECK(ideReadUDMA(0, udmaData, 100, 32) != 0);
+    CHECK(ideInfo[0].exists == false && ideReadSectorPIO(0, readBack, 100, 0, 512) == 4);
+    CHECK(contains(screen, "The master drive doesn't answer anymore"));
+}
+
+static bool canWriteUDMA(uint32_t offset, uint64_t sector, uint32_t count) {
+    static const uint8_t zeros[2 * 512];
+
+    CHECK(ideWritePIO(0, zeros, sector + count, 2, 1) == 0);
+    memset(udmaData, 0xEE, sizeof(udmaData));
+    memcpy(&udmaData[offset], written, count * 512);
+    if (ideWriteUDMA(0, &udmaData[offset], sector, count) != 0 || drives[0].lastSector != sector || drives[0].lastCount != count) {
+        return false;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        if (memcmp(getFakeSector(&drives[0], sector + i), &written[i * 512], 512) != 0) {
+            return false;
+        }
+    }
+    return memcmp(getFakeSector(&drives[0], sector + count), zeros, 512) == 0; // The next one is still the same
+}
+
+static void testUDMAWrites(void) {
+    static const uint64_t sectors[] = {1, 0x123456, 0x0FFFFFEF, 0x0FFFFFFF, 0x74600000};
+    static const uint32_t offsets[] = {0, 4, 0xFE00, 0xFFFC};
+    static const uint8_t  counts[]  = {1, 16, 17, 32};
+
+    startTest("IDE: UDMA writes");
+    for (int isSmall = 0; isSmall < 2; isSmall++) {
+        start();
+        if (isSmall) {
+            drives[0].identify[86] = 0; // Without 48 bits
+        }
+        BootIdeInit();
+        for (int i = 0; i < (isSmall ? 2 : 5); i++) {
+            for (int j = 0; j < sizeof(offsets) / sizeof(offsets[0]); j++) {
+                for (int k = 0; k < sizeof(counts); k++) {
+                    CHECK(canWriteUDMA(offsets[j], sectors[i], counts[k]));
+                    CHECK(drives[0].lastCommand == (isSmall ? IDE_CMD_WRITE_DMA : IDE_CMD_WRITE_DMA_EXT));
+                }
+            }
+        }
+        CHECK(drives[0].udmaMode == 0x42 && drives[0].resetCount == 0);
+        CHECK(canWriteUDMA(0, 0x123456, 32) && canReadUDMA(0, 0x123456, 32)); // Both directions
+    }
+    drives[0].lastCommand = 0;
+    CHECK(ideWriteUDMA(0, udmaData, 5000, 0) != 0 && ideWriteUDMA(0, udmaData, 5000, 257) != 0 && ideWriteUDMA(0, &udmaData[1], 5000, 1) != 0);
+    CHECK(ideWriteUDMA(1, udmaData, 5000, 1) != 0 && ideWriteUDMA(2, udmaData, 5000, 1) != 0);
+    CHECK(drives[0].lastCommand == 0);
+
+    for (int error = UDMA_BAD_SECTOR; error <= UDMA_BUS_ERROR; error++) {
+        start();
+        BootIdeInit();
+        drives[0].udmaError = error;
+        CHECK(ideWriteUDMA(0, written, 100, 32) != 0 && contains(screen, "UDMA failed at sector 100."));
+        CHECK(drives[0].resetCount == (error == UDMA_STUCK || error == UDMA_BUS_ERROR));
+        CHECK(ideWritePIO(0, written, 100, 32, 1) == 0 && drives[0].lastCommand == IDE_CMD_WRITE_MULTIPLE); // PIO still works
+        CHECK(memcmp(getFakeSector(&drives[0], 131), &written[31 * 512], 512) == 0);
+        drives[0].udmaError = 0;
+        CHECK(canWriteUDMA(0, 100, 32));
+    }
+}
+
+static bool canReadMultiple(uint32_t offset, uint64_t sector, uint32_t count) {
+    memset(udmaData, 0xEE, sizeof(udmaData));
+    if (ideReadMultiple(0, &udmaData[offset], sector, count) != 0 || memcmp(&udmaData[offset], written, count * 512) != 0) {
+        return false;
+    }
+    return (offset == 0 || udmaData[offset - 1] == 0xEE) && udmaData[offset + count * 512] == 0xEE;
+}
+
+static void testReadMultiple(void) {
+    static const uint32_t offsets[] = {0, 1, 2, 3, 4, 0xFFFD};
+    static const uint32_t counts[]  = {1, 31, 32, 33, 60};
+
+    startTest("IDE: reads of many sectors, with UDMA if possible");
+    start();
+    BootIdeInit();
+    CHECK(ideWritePIO(0, written, 0x0FFFFFE0, 60, 1) == 0);
+    for (int i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+        for (int j = 0; j < sizeof(counts) / sizeof(counts[0]); j++) {
+            CHECK(canReadMultiple(offsets[i], 0x0FFFFFE0, counts[j]));
+            CHECK(drives[0].lastCommand == IDE_CMD_READ_DMA || drives[0].lastCommand == IDE_CMD_READ_DMA_EXT);
+        }
+    }
+    CHECK(ideReadMultiple(0, udmaData, 1000, 300) == 0 && drives[0].lastSector == 1256 && drives[0].lastCount == 44);
+    CHECK(ideReadMultiple(0, udmaData, 1000, 0) == 0);
+    CHECK(ideReadMultiple(2, udmaData, 1000, 1) != 0);
+    CHECK(usesUDMA(0) && usesUDMA(1) == false);
+
+    // PIO for the ones that can't
+    for (int i = 0; i < 3; i++) {
+        start();
+        drives[0].identify[88] = i == 0 ? 0x0003 : 0x003F;
+        drives[0].identify[49] = i == 1 ? 0 : 0x0600;
+        BootIdeInit();
+        CHECK(ideWritePIO(0, written, 100, 40, 1) == 0);
+        drives[0].refusedCommand = i == 2 ? IDE_CMD_SET_FEATURES : 0;
+        CHECK(canReadMultiple(0, 100, 40) && drives[0].lastCommand == IDE_CMD_READ && usesUDMA(0) == false);
+    }
+}
+
+// One that fails three times isn't tried again. A bad sector is only tried once.
+static int getExpectedTries(int error, int transfers) {
+    if (error == UDMA_BAD_SECTOR) {
+        return transfers < 3 ? transfers : 3;
+    }
+    if (error == UDMA_BAD_CHECKSUM) {
+        return transfers < 3 ? transfers * 3 : 9;
+    }
+    return 3; // Stuck
+}
+
+static void testReadFallback(void) {
+    startTest("IDE: back to PIO if UDMA doesn't work several times");
+    for (int error = UDMA_BAD_SECTOR; error <= UDMA_BUS_ERROR; error++) {
+        const bool isStuck = error == UDMA_STUCK || error == UDMA_BUS_ERROR;
+
+        start();
+        BootIdeInit();
+        CHECK(ideWritePIO(0, written, 100, 40, 1) == 0);
+        drives[0].udmaError = error;
+        for (int i = 1; i <= 5; i++) {
+            CHECK(canReadMultiple(i % 2, 100, 20)); // The data is always right
+            CHECK(drives[0].lastCommand == IDE_CMD_READ && usesUDMA(0) == (isStuck == false && i < 3));
+            CHECK(drives[0].udmaCount == getExpectedTries(error, i));
+        }
+        CHECK(drives[0].resetCount == (isStuck ? 3 : 0) && ideInfo[1].exists);
+        CHECK(strcmp(screen, "") == 0); // Nothing to worry about
+    }
+
+    // The second or third try works, without PIO. That never turns UDMA off.
+    for (int error = UDMA_BAD_CHECKSUM; error <= UDMA_BUS_ERROR; error++) {
+        start();
+        BootIdeInit();
+        CHECK(ideWritePIO(0, written, 100, 40, 1) == 0);
+        for (int i = 0; i < 10; i++) {
+            drives[0].udmaError    = error;
+            drives[0].udmaFailures = 1 + i % 2;
+            CHECK(canReadMultiple(i % 2, 100, 20) && drives[0].lastCommand == IDE_CMD_READ_DMA);
+            CHECK(usesUDMA(0) && ideInfo[0].udmaFailures == 0 && ideInfo[1].exists);
+        }
+    }
+
+    // PIO now and then doesn't turn it off either
+    start();
+    BootIdeInit();
+    CHECK(ideWritePIO(0, written, 100, 40, 1) == 0);
+    for (int i = 0; i < 10; i++) {
+        drives[0].udmaError    = UDMA_BAD_CHECKSUM;
+        drives[0].udmaFailures = 3;
+        CHECK(canReadMultiple(0, 100, 20) && drives[0].lastCommand == IDE_CMD_READ);
+        CHECK(canReadMultiple(0, 100, 20) && drives[0].lastCommand == IDE_CMD_READ_DMA && usesUDMA(0));
+    }
+
+    // A bad sector isn't the fault of UDMA
+    for (int i = 0; i < 5; i++) {
+        clearScreen();
+        drives[0].failingReads = 3 + 1; // UDMA, then PIO
+        CHECK(ideReadMultiple(0, udmaData, 100, 20) != 0 && contains(screen, "Unable to read sector 100"));
+    }
+    CHECK(canReadMultiple(0, 100, 20) && usesUDMA(0) && drives[0].lastCommand == IDE_CMD_READ_DMA);
+
+    // The drive is gone
+    drives[0].udmaError        = UDMA_STUCK;
+    drives[0].isDeadAfterReset = true;
+    CHECK(ideReadMultiple(0, udmaData, 100, 20) == 4 && ideInfo[0].exists == false && drives[0].resetCount == 1);
+}
+
+static void testSingleSectors(void) {
+    startTest("IDE: UDMA for single sectors too");
+    start();
+    BootIdeInit();
+    CHECK(ideWriteSector(0, &written[1], 1000, 1) == 0 && drives[0].lastCommand == IDE_CMD_WRITE_DMA_EXT && drives[0].lastCount == 1);
+    CHECK(ideReadSector(0, readBack, 1000, 0, 512) == 0 && drives[0].lastCommand == IDE_CMD_READ_DMA && memcmp(readBack, &written[1], 512) == 0);
+    memset(readBack, 0xEE, sizeof(readBack));
+    CHECK(ideReadSector(0, &readBack[1], 1000, 100, 50) == 0 && memcmp(&readBack[1], &written[101], 50) == 0);
+    CHECK(readBack[0] == 0xEE && readBack[51] == 0xEE);
+
+    // The DVD drive, and wrong ones
+    memcpy(getFakeSector(&drives[1], 50), written, 2048);
+    CHECK(ideReadSector(1, readBack, 50, 0, 2048) == 0 && memcmp(readBack, written, 2048) == 0 && drives[1].udmaCount == 0);
+    CHECK(ideReadSector(2, readBack, 5, 0, 512) == 1 && ideWriteSector(2, readBack, 5, 1) == 1);
+
+    // Back to PIO
+    drives[0].udmaError = UDMA_BAD_CHECKSUM;
+    for (int i = 1; i <= 4; i++) {
+        CHECK(ideReadSector(0, readBack, 1000, 0, 512) == 0 && memcmp(readBack, &written[1], 512) == 0);
+        CHECK(drives[0].lastCommand == IDE_CMD_READ && usesUDMA(0) == (i < 3));
+    }
+
+    // Not while the drives are detected
+    isInitDone              = false;
+    ideInfo[0].udmaFailures = 0;
+    CHECK(ideReadSector(0, readBack, 1000, 0, 512) == 0 && drives[0].lastCommand == IDE_CMD_READ && drives[0].udmaCount == 3 + 9);
+}
+
+static bool isWritten(uint64_t sector, uint32_t count) {
+    for (uint32_t i = 0; i < count; i++) {
+        if (memcmp(getFakeSector(&drives[0], sector + i), &written[i * 512], 512) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool canWriteMultiple(uint32_t offset, uint64_t sector, uint32_t count) {
+    static const uint8_t zeros[64 * 512];
+
+    CHECK(ideWritePIO(0, zeros, sector, count + 1, 1) == 0);
+    memset(udmaData, 0xEE, sizeof(udmaData));
+    memcpy(&udmaData[offset], written, count * 512);
+    return ideWriteMultiple(0, &udmaData[offset], sector, count, 1) == 0 && isWritten(sector, count) &&
+           memcmp(getFakeSector(&drives[0], sector + count), zeros, 512) == 0; // The next one is still the same
+}
+
+static bool isUDMAWrite(void) {
+    return drives[0].lastCommand == IDE_CMD_WRITE_DMA || drives[0].lastCommand == IDE_CMD_WRITE_DMA_EXT;
+}
+
+static void testWriteMultiple(void) {
+    static const uint32_t offsets[] = {0, 1, 2, 3, 4, 0xFFFD};
+    static const uint32_t counts[]  = {1, 31, 32, 33, 60};
+
+    startTest("IDE: writes of many sectors, with UDMA if possible");
+    start();
+    BootIdeInit();
+    for (int i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+        for (int j = 0; j < sizeof(counts) / sizeof(counts[0]); j++) {
+            CHECK(canWriteMultiple(offsets[i], 0x0FFFFFE0, counts[j]) && isUDMAWrite());
+        }
+    }
+    CHECK(ideWriteMultiple(0, udmaData, 1000, 0, 1) == 0 && drives[0].lastSector == 1000 && drives[0].lastCount == 256);
+    CHECK(ideWriteMultiple(0, &udmaData[1], 1000, 0, 1) == 0 && drives[0].lastSector == 1000 + 224 && drives[0].lastCount == 32);
+    CHECK(ideWriteMultiple(2, udmaData, 1000, 1, 1) == 1 && usesUDMA(0));
+
+    // PIO for the ones that can't, or if the user has turned it off
+    for (int i = 0; i < 4; i++) {
+        start();
+        drives[0].identify[88] = i == 0 ? 0x0003 : 0x003F;
+        drives[0].identify[49] = i == 1 ? 0 : 0x0600;
+        BootIdeInit();
+        drives[0].refusedCommand          = i == 2 ? IDE_CMD_SET_FEATURES : 0;
+        LPCmodSettings.OSsettings.useUDMA = i != 3;
+        CHECK(canWriteMultiple(0, 100, 40) && isUDMAWrite() == false && usesUDMA(0) == false);
+        CHECK(canReadMultiple(0, 100, 40) && drives[0].lastCommand == IDE_CMD_READ);
+        CHECK(i != 3 || drives[0].udmaMode != 0x42); // The drive isn't changed either
+    }
+    LPCmodSettings.OSsettings.useUDMA = 1; // Without a restart
+    CHECK(canWriteMultiple(0, 100, 40) && isUDMAWrite() && usesUDMA(0));
+}
+
+static void testWriteFallback(void) {
+    startTest("IDE: writes go back to PIO if UDMA doesn't work");
+    for (int error = UDMA_BAD_SECTOR; error <= UDMA_BUS_ERROR; error++) {
+        const bool isStuck = error == UDMA_STUCK || error == UDMA_BUS_ERROR;
+
+        start();
+        BootIdeInit();
+        drives[0].udmaError = error;
+        for (int i = 1; i <= 5; i++) {
+            CHECK(canWriteMultiple(i % 2, 100, 20)); // Everything is written
+            CHECK(isUDMAWrite() == false && usesUDMA(0) == (isStuck == false && i < 3));
+        }
+        CHECK(drives[0].resetCount == (isStuck ? 3 : 0) && ideInfo[1].exists);
+        CHECK(strcmp(screen, "") == 0);
+    }
+
+    // Failures of reads and writes are counted together
+    start();
+    BootIdeInit();
+    drives[0].udmaError = UDMA_BAD_CHECKSUM;
+    CHECK(canWriteMultiple(0, 100, 20) && canReadMultiple(0, 100, 20) && usesUDMA(0));
+    CHECK(canWriteMultiple(0, 100, 20) && usesUDMA(0) == false);
+
+    // The drive is gone
+    start();
+    BootIdeInit();
+    drives[0].udmaError        = UDMA_STUCK;
+    drives[0].isDeadAfterReset = true;
+    CHECK(ideWriteMultiple(0, written, 100, 20, 1) == 4 && ideInfo[0].exists == false);
 }
 
 void testIde(void) {
@@ -294,4 +688,12 @@ void testIde(void) {
     testPasswords();
     testSMART();
     testDVD();
+    testUDMA();
+    testUDMAErrors();
+    testUDMAWrites();
+    testReadMultiple();
+    testReadFallback();
+    testSingleSectors();
+    testWriteMultiple();
+    testWriteFallback();
 }

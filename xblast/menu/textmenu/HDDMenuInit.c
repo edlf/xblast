@@ -69,6 +69,9 @@ void HDDOperationsMenuDynamic(void* drive) {
 
     addMenuItemWithValue(menuPtr, "Partition info", DisplayPartitionInfo, nDriveIndex);
     addMenuItemWithValue(menuPtr, "Partition format menu", HDDFormatMenuDynamic, nDriveIndex);
+    if (isDriveLocked(nDriveIndex) == false) {
+        addMenuItemWithValue(menuPtr, "Speed test", TestHDDSpeed, nDriveIndex);
+    }
 
     ResetDrawChildTextMenu(menuPtr);
 }

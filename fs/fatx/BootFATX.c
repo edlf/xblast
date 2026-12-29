@@ -59,13 +59,17 @@ static bool readPartition(const FATXPartition* partition, const uint64_t offset,
     if (partition->nDriveIndex >= FATX_FIRST_USB_DRIVE) {
         return UsbStorageReadBytes(partition->nDriveIndex - FATX_FIRST_USB_DRIVE, partition->partitionStart * 512 + offset, length, buffer) == 0;
     }
-    for (uint32_t i = 0; i < length; i += 512) {
-        const uint64_t sector = partition->partitionStart + (offset + i) / 512;
 
-        if (BootIdeReadSector(partition->nDriveIndex, (uint8_t*)buffer + i, sector, 0, length - i < 512 ? length - i : 512)) {
-            printk("Unable to read sector %u\n", (uint32_t)sector);
-            return false;
-        }
+    const uint64_t sector = partition->partitionStart + offset / 512;
+    const uint32_t count  = length / 512;
+    const uint32_t rest   = length % 512; // The end of a file
+
+    if (BootIdeReadMultiple(partition->nDriveIndex, buffer, sector, count)) {
+        return false;
+    }
+    if (rest != 0 && BootIdeReadSector(partition->nDriveIndex, (uint8_t*)buffer + count * 512, sector + count, 0, rest)) {
+        printk("Unable to read sector %u\n", (uint32_t)(sector + count));
+        return false;
     }
     return true;
 }

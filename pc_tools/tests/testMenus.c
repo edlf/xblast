@@ -404,6 +404,12 @@ static void testToggles(void) {
     CHECK(strcmp(text, "Yes") == 0);
     CHECK(eeprom.VideoFlags[2] == (EEPROM_VidScreenLetterbox | EEPROM_VidResolutionEnable480p | EEPROM_VidResolutionEnable1080i));
 
+    CHECK(LPCmodSettings.OSsettings.useUDMA == 1); // The default
+    toggleUDMA(text);
+    CHECK(strcmp(text, "No") == 0 && LPCmodSettings.OSsettings.useUDMA == 0);
+    toggleUDMA(text);
+    CHECK(strcmp(text, "Yes") == 0 && LPCmodSettings.OSsettings.useUDMA == 1);
+
     LPCmodSettings.OSsettings.Quickboot = 1;
     toggleQuickboot(text);
     CHECK(strcmp(text, "No") == 0 && LPCmodSettings.OSsettings.Quickboot == 0);
@@ -949,6 +955,126 @@ static void testCancel(void) {
 #endif
 }
 
+static void testSpeed(void) {
+    static const uint64_t sizes[] = {SECTOR_EXTEND, 0x30000000};
+    uint8_t               drive   = 0;
+
+    startTest("Menus: speed test of a hard drive");
+    for (int i = 0; i < 2; i++) {
+        resetXbox(MODCHIP_ID_V1, false);
+        driveInfo[0].udmaModes   = 0x3F;
+        driveInfo[0].hasLBA      = true;
+        driveInfo[0].sectorCount = sizes[i];
+        xbox.writesLeft          = 1000000;
+        TestHDDSpeed(&drive);
+        CHECK(contains(screen, "[ ok ]") && contains(screen, "\nReading with PIO : 5.1 MB/s") && contains(screen, "\nReading with UDMA2 : 32.7 MB/s") && contains(screen, "uses UDMA2 for this drive."));
+        CHECK(contains(screen, "failed") == false && xbox.writesLeft == 1000000 && xbox.writeCount == 0);
+    }
+
+    // Where the commands with 48 bits start
+    xbox.wrongUDMASector = 0x10000000;
+    clearScreen();
+    TestHDDSpeed(&drive);
+    CHECK(contains(screen, "UDMA got other data than PIO at sector 268435355") && contains(screen, "The read test failed.") && contains(screen, "uses PIO for this drive."));
+    driveInfo[0].udmaFailures = 0;
+
+    xbox.wrongUDMASector      = 0;
+    xbox.badUDMASector        = 0x30000000 - 1;
+    clearScreen();
+    TestHDDSpeed(&drive);
+    CHECK(contains(screen, "The read test failed.") && contains(screen, "MB/s") == false);
+
+    xbox.badUDMASector = 0;
+    xbox.badSector     = 5;
+    clearScreen();
+    TestHDDSpeed(&drive);
+    CHECK(contains(screen, "Unable to read sector 5 with PIO") && contains(screen, "The read test failed."));
+
+    xbox.udmaReads         = 0;
+    driveInfo[0].udmaModes = 0x03;
+    clearScreen();
+    TestHDDSpeed(&drive);
+    CHECK(contains(screen, "This drive can't do UDMA2.") && xbox.udmaReads == 0);
+
+    // It can't be read without the password
+    HDDOperationsMenuDynamic(&drive);
+    CHECK(contains(menusShown, "Partition format menu;Speed test;"));
+    driveInfo[0].securityState = 0x0007;
+    clearScreen();
+    HDDOperationsMenuDynamic(&drive);
+    CHECK(contains(menusShown, "Speed test;") == false);
+}
+
+static uint8_t cacheBefore[SECTORS_CACHE3 / 128 * 512], cacheAfter[sizeof(cacheBefore)];
+
+// Around the middle of Z:, more than what the test uses
+static void    readCache(uint8_t* data) {
+    CHECK(hostReadDisk((SECTOR_CACHE3 + SECTORS_CACHE3 / 2 - 2048) * 512ULL, data, sizeof(cacheBefore)));
+}
+
+static void testWrites(void) {
+    const uint32_t middle = SECTOR_CACHE3 + SECTORS_CACHE3 / 2;
+    uint8_t        drive  = 0;
+
+    startTest("Menus: speed test with writes");
+    resetXbox(MODCHIP_ID_V1, false);
+    driveInfo[0].udmaModes = 0x3F;
+    driveInfo[0].hasLBA    = true;
+    driveInfo[0].isFATX    = true;
+    for (int i = 0; i < sizeof(cacheBefore); i++) {
+        cacheBefore[i] = i * 7 + i / 512;
+    }
+    CHECK(hostWriteDisk((middle - 2048) * 512ULL, cacheBefore, sizeof(cacheBefore)));
+
+    for (int i = 0; i < 4; i++) {
+        xbox.wrongUDMASector = i == 1 ? middle + 1000 : 0;
+        xbox.badUDMASector   = i == 2 ? middle + 1000 : 0;
+        xbox.udmaWrites      = 0;
+        xbox.badSector       = i == 3 ? middle + 10 : 0;
+        clearScreen();
+        TestHDDSpeed(&drive);
+        CHECK(contains(screen, "UDMA2 writes work.") == (i == 0) && contains(screen, "The write test failed.") == (i == 1 || i == 2));
+        CHECK(contains(screen, "uses PIO for this drive.") == (i == 1)); // It wrote wrong data
+        driveInfo[0].udmaFailures = 0;
+        CHECK(contains(screen, "\nWriting with UDMA2 : ") == (i == 0) && contains(screen, "\nWriting with PIO : ") == (i == 0));
+        CHECK(contains(screen, "The old data is back.") == (i != 3) && contains(screen, "Nothing was written.") == (i == 3));
+        CHECK((xbox.udmaWrites == 0) == (i == 3));
+        readCache(cacheAfter);
+        CHECK(memcmp(cacheBefore, cacheAfter, sizeof(cacheBefore)) == 0);
+    }
+
+    // Can't be put back
+    xbox.badSector     = 0;
+    xbox.badUDMASector = middle + 1000;
+    xbox.writesLeft    = 3;
+    clearScreen();
+    TestHDDSpeed(&drive);
+    CHECK(contains(screen, "The write test failed.") && contains(screen, "Please format the cache drives."));
+
+    // The test also works with the setting turned off
+    resetXbox(MODCHIP_ID_V1, false);
+    driveInfo[0].udmaModes            = 0x3F;
+    driveInfo[0].hasLBA               = true;
+    LPCmodSettings.OSsettings.useUDMA = 0;
+    clearScreen();
+    TestHDDSpeed(&drive);
+    CHECK(contains(screen, "Reading with UDMA2 : 32.7 MB/s") && contains(screen, "uses PIO for this drive. UDMA is turned off in the system settings."));
+
+    // Without the question, or with "No", it only reads
+    for (int i = 0; i < 3; i++) {
+        resetXbox(MODCHIP_ID_V1, false);
+        driveInfo[0].udmaModes = i == 2 ? 0x03 : 0x3F;
+        driveInfo[0].hasLBA    = true;
+        driveInfo[0].isFATX    = i != 0;
+        isDialogRefused        = true;
+        TestHDDSpeed(&drive);
+        CHECK(contains(screen, "Also test writes, on the cache drive Z:?") == (i == 1));
+        CHECK(contains(screen, "Reading with UDMA2 : 32.7 MB/s") == (i != 2) && contains(screen, "This drive can't do UDMA2.") == (i == 2));
+        CHECK(xbox.udmaWrites == 0 && xbox.writeCount == 0 && contains(screen, "Writing") == false);
+    }
+    isDialogRefused = false;
+}
+
 void testMenus(void) {
     testAllMenus();
     testHardwareEntries();
@@ -972,6 +1098,8 @@ void testMenus(void) {
     testValueColumn();
     testConfirmDialog();
     testCancel();
+    testSpeed();
+    testWrites();
 #ifdef DEV_FEATURES
     testRevert();
 #endif

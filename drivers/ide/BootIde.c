@@ -34,12 +34,15 @@
 #define IDE_REG_LBA_MID  (IDE_BASE + 4)
 #define IDE_REG_LBA_HIGH (IDE_BASE + 5)
 #define IDE_REG_DEVICE   (IDE_BASE + 6)
-#define IDE_REG_STATUS   (IDE_BASE + 7) // When read
-#define IDE_REG_COMMAND  (IDE_BASE + 7) // When written
-#define IDE_REG_CONTROL  (IDE_BASE + 0x206)
+#define IDE_REG_STATUS   (IDE_BASE + 7)     // When read
+#define IDE_REG_COMMAND  (IDE_BASE + 7)     // When written
+#define IDE_REG_CONTROL  (IDE_BASE + 0x206) // When written
+#define IDE_REG_STATUS_2 (IDE_BASE + 0x206) // When read. Same as IDE_REG_STATUS, can be read during a DMA transfer
 
+// The bus master is the part of the controller that does the DMA transfers: from the drive to the RAM without the CPU
 #define IDE_BUS_MASTER_COMMAND 0xFF60
 #define IDE_BUS_MASTER_STATUS  0xFF62
+#define IDE_BUS_MASTER_TABLE   0xFF64 // Address of dmaTable
 
 // IDE_REG_STATUS
 #define IDE_STATUS_ERROR        0x01 // IDE_REG_ERROR says why
@@ -49,6 +52,8 @@
 
 // IDE_REG_ERROR
 #define IDE_ERROR_ABORTED         0x04 // Mostly because the drive doesn't know the command
+#define IDE_ERROR_NOT_FOUND       0x10 // The sector
+#define IDE_ERROR_BAD_SECTOR      0x40
 #define ATAPI_ERROR_NEEDS_REQUEST 0x20 // Part of the sense key "unit attention" (6), in the 4 high bits
 
 // IDE_REG_DEVICE
@@ -58,11 +63,22 @@
 
 // IDE_REG_CONTROL
 #define IDE_CONTROL_NO_INTERRUPTS 0x02
+#define IDE_CONTROL_RESET         0x04 // Of both drives, until it's 0 again
 #define IDE_CONTROL_MANY_HEADS    0x08 // Only old drives care, more than 8 heads
+
+// IDE_BUS_MASTER_COMMAND
+#define BUS_MASTER_START  0x01
+#define BUS_MASTER_TO_RAM 0x08 // Reading. Without it, from the RAM to the drive.
+
+// IDE_BUS_MASTER_STATUS
+#define BUS_MASTER_ACTIVE      0x01 // Until everything in dmaTable was transferred
+#define BUS_MASTER_ERROR       0x02 // Writing 1 clears it
+#define BUS_MASTER_BOTH_DRIVES 0x60 // DMA possible for both drives
 
 // IDE_REG_FEATURE for IDE_CMD_SET_FEATURES, and its values
 #define IDE_FEATURE_TRANSFER_MODE 0x03
 #define TRANSFER_MODE_PIO         0x08 // Followed by the number of the mode, in the 3 low bits
+#define TRANSFER_MODE_UDMA        0x40 // Same
 
 // Words of the answer to IDENTIFY
 #define IDENTIFY_CYLINDERS          1
@@ -80,7 +96,7 @@
 #define IDENTIFY_FEATURES           82
 #define IDENTIFY_ENABLED_FEATURES   85
 #define IDENTIFY_ENABLED_FEATURES_2 86
-#define IDENTIFY_UDMA               88
+#define IDENTIFY_UDMA               88 // Low byte: a bit for each mode it can do. High byte: the one in use.
 #define IDENTIFY_MASTER_PASSWORD_ID 92
 #define IDENTIFY_CABLE              93
 #define IDENTIFY_SECTOR_COUNT_48    100 // 4 words
@@ -108,14 +124,14 @@
 #define SMART_SIGNATURE         0xC24F
 #define SMART_FAILURE_PREDICTED 0x2CF4
 
-// The first sector that needs 48 bits
-#define IDE_LBA48_START 0x10000000
-
-// How long a drive can take to write its cache or to stop, before the power is cut anyway
+// How long a drive can take to write its cache or to stop, before the power is cut anyway. Also after a reset.
 #define IDE_STANDBY_TIMEOUT_TICKS (10 * 1000 * TIMER_TICKS_PER_MS)
 
 // How long a drive can be busy: it may have to spin up first, which can take up to 31 seconds
 #define IDE_BUSY_TIMEOUT_TICKS (31 * 1000 * TIMER_TICKS_PER_MS)
+
+// How long a DMA transfer can take
+#define IDE_DMA_TIMEOUT_TICKS (10 * 1000 * TIMER_TICKS_PER_MS)
 
 // How many times the status is read before giving up, for a drive that isn't busy but has no data
 #define IDE_DATA_TRIES 0x800000
@@ -146,10 +162,32 @@ typedef struct {
     uint8_t  unused[476];
 } __attribute__((packed)) SecurityData;
 
-DriveInfo                 driveInfo[2];
+// Tells the bus master where the data goes. An entry can't cross a multiple of 64KB.
+typedef struct {
+    uint32_t address;
+    uint16_t size; // 0 = 64KB
+    uint16_t flags;
+} DMATableEntry;
+
+#define DMA_TABLE_END 0x8000 // Flag of the last entry
+
+#define MAX_DMA_SECTORS  256
+#define DMA_TABLE_LENGTH 3 // For 128KB that start anywhere
+
+// The bus master needs aligned addresses, other data is copied. Structs are packed, so a lot of buffers aren't aligned.
+#define UNALIGNED_SECTORS 32
+
+#define UDMA_TRIES 3 // Before PIO
+
+static volatile DMATableEntry dmaTable[DMA_TABLE_LENGTH] __attribute__((aligned(32)));
+
+// Before that, only PIO: if UDMA is stuck, both drives have to be reset, and the slave wouldn't be found after that
+static bool                   isInitDone;
+
+DriveInfo                     driveInfo[2];
 
 // Returns 0, 1 if the last command failed, or IDE_NO_ANSWER
-static int                waitNotBusy(void) {
+static int                    waitNotBusy(void) {
     const uint32_t start = IoInputDword(TIMER_PORT);
 
     while (true) {
@@ -166,6 +204,19 @@ static int                waitNotBusy(void) {
             return IDE_NO_ANSWER;
         }
     }
+}
+
+// Like waitNotBusy(), with less patience, and without looking at errors. Returns false if it stays busy.
+static bool waitUntilIdle(void) {
+    const uint32_t start = IoInputDword(TIMER_PORT);
+
+    wait_us_blocking(1); // The status takes 400ns to be valid after a command
+    while (IoInputByte(IDE_REG_STATUS) & IDE_STATUS_BUSY) {
+        if (IoInputDword(TIMER_PORT) - start > IDE_STANDBY_TIMEOUT_TICKS) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Returns false if the drive doesn't want to send or receive data
@@ -186,13 +237,11 @@ static bool hasError(void) {
     return IoInputByte(IDE_REG_STATUS) & IDE_STATUS_ERROR;
 }
 
-// Returns 0, 1 if the drive refused the command, or IDE_NO_ANSWER
-static int sendCommand(const ide_command_t command, const IdeRegisters* registers) {
-    int result = waitNotBusy();
-
-    if (result == IDE_NO_ANSWER) { // An error of the previous command doesn't matter, this one clears it
+// Doesn't wait for the drive to do anything with it. Returns false if the drive doesn't answer.
+static bool startCommand(const ide_command_t command, const IdeRegisters* registers) {
+    if (waitNotBusy() == IDE_NO_ANSWER) { // An error of the previous command doesn't matter, this one clears it
         debugSPIPrint(DEBUG_IDE_DRIVER, "No answer before command %02X, error %02X\n", command, IoInputByte(IDE_REG_ERROR));
-        return result;
+        return false;
     }
 
     IoOutputByte(IDE_REG_FEATURE, registers->feature);
@@ -209,7 +258,16 @@ static int sendCommand(const ide_command_t command, const IdeRegisters* register
 
     IoOutputByte(IDE_REG_DEVICE, registers->device);
     IoOutputByte(IDE_REG_COMMAND, command); // Starts it, has to be the last one
+    return true;
+}
 
+// Returns 0, 1 if the drive refused the command, or IDE_NO_ANSWER
+static int sendCommand(const ide_command_t command, const IdeRegisters* registers) {
+    int result;
+
+    if (startCommand(command, registers) == false) {
+        return IDE_NO_ANSWER;
+    }
     result = waitNotBusy();
     if (result != 0) {
         debugSPIPrint(DEBUG_IDE_DRIVER, "Command %02X failed: %d, error %02X\n", command, result, IoInputByte(IDE_REG_ERROR));
@@ -520,7 +578,7 @@ static void setPIOMode(const int driveId, const uint16_t minCycle) {
     IdeRegisters registers = selectDrive(driveId);
 
     debugSPIPrint(DEBUG_IDE_DRIVER, "Minimum PIO cycle for HDD is %u. Setting PIO mode %u.\n", minCycle, mode);
-    IoOutputByte(IDE_BUS_MASTER_STATUS, 0x62); // DMA possible for both drives
+    IoOutputByte(IDE_BUS_MASTER_STATUS, BUS_MASTER_BOTH_DRIVES | BUS_MASTER_ERROR);
     IoOutputByte(IDE_REG_CONTROL, IDE_CONTROL_MANY_HEADS);
 
     registers.feature = IDE_FEATURE_TRANSFER_MODE;
@@ -595,8 +653,9 @@ static int getBestUDMAMode(const uint8_t conductors) {
 }
 
 void BootIdeInit(void) {
+    isInitDone = false;
     IoOutputByte(IDE_BUS_MASTER_COMMAND, 0x00); // stop bus mastering
-    IoOutputByte(IDE_BUS_MASTER_STATUS, 0x62);  // DMA possible for both drives
+    IoOutputByte(IDE_BUS_MASTER_STATUS, BUS_MASTER_BOTH_DRIVES | BUS_MASTER_ERROR);
 
     initDrive(0);
     initDrive(1);
@@ -608,6 +667,7 @@ void BootIdeInit(void) {
     const uint8_t conductors     = getSharedCableConductors(driveInfo[0].cableConductors, driveInfo[1].cableConductors);
     driveInfo[0].cableConductors = conductors;
     driveInfo[1].cableConductors = conductors;
+    isInitDone                   = true;
     debugSPIPrint(DEBUG_IDE_DRIVER, "IDE cable conductors: %u (0 = unknown)\n", conductors);
 
     const int udmaMode = getBestUDMAMode(conductors);
@@ -778,7 +838,7 @@ static int readHardDriveSector(const int driveId, void* buffer, const uint64_t s
     return 0;
 }
 
-int BootIdeReadSector(const int driveId, void* buffer, const uint64_t sector, int offset, int size) {
+int BootIdeReadSectorPIO(const int driveId, void* buffer, const uint64_t sector, int offset, int size) {
     int status = IDE_DATA_FAILED;
 
     if (isValidDrive(driveId) == false) {
@@ -799,6 +859,298 @@ int BootIdeReadSector(const int driveId, void* buffer, const uint64_t sector, in
         } else {
             status = readHardDriveSector(driveId, buffer, sector, offset, size);
         }
+    }
+    return status;
+}
+
+// UDMA: the data goes straight from the drive to the RAM or back, a lot faster than with PIO
+
+static bool enableUDMA(const int driveId) {
+    IdeRegisters registers = selectDrive(driveId);
+    uint16_t     identify[IDENTIFY_WORDS];
+
+    if ((driveInfo[driveId].udmaModes & (1 << UDMA_MODE)) == 0) {
+        return false;
+    }
+    registers.feature = IDE_FEATURE_TRANSFER_MODE;
+    registers.count   = TRANSFER_MODE_UDMA | UDMA_MODE;
+    if (sendCommand(IDE_CMD_SET_FEATURES, &registers) || identifyDrive(driveId, identify)) {
+        return false;
+    }
+    driveInfo[driveId].isUDMAEnabled = (identify[IDENTIFY_UDMA] >> 8) & (1 << UDMA_MODE);
+    return driveInfo[driveId].isUDMAEnabled;
+}
+
+static void setDMATable(const void* buffer, uint32_t size) {
+    uint32_t address = (uint32_t)buffer;
+
+    for (int i = 0; size > 0; i++) {
+        const uint32_t untilLimit = 0x10000 - address % 0x10000;
+        const uint32_t part       = size < untilLimit ? size : untilLimit;
+
+        dmaTable[i].address       = address;
+        dmaTable[i].size          = part;
+        address += part;
+        size -= part;
+        dmaTable[i].flags = size == 0 ? DMA_TABLE_END : 0;
+    }
+}
+
+// Returns true if everything was transferred. The drive can still have an error, for example a bad checksum.
+static bool waitForDMA(void) {
+    const uint32_t start = IoInputDword(TIMER_PORT);
+
+    wait_us_blocking(1); // The status takes 400ns to be valid after a command
+    while (IoInputByte(IDE_REG_STATUS_2) & (IDE_STATUS_BUSY | IDE_STATUS_DATA_REQUEST)) {
+        if ((IoInputByte(IDE_BUS_MASTER_STATUS) & BUS_MASTER_ERROR) || IoInputDword(TIMER_PORT) - start > IDE_DMA_TIMEOUT_TICKS) {
+            return false;
+        }
+        wait_us_blocking(20);
+    }
+    wait_us_blocking(20); // The controller may still have the end of the data
+    return (IoInputByte(IDE_BUS_MASTER_STATUS) & (BUS_MASTER_ACTIVE | BUS_MASTER_ERROR)) == 0;
+}
+
+// What a reset changes. Returns false if the drive can't be used anymore.
+static bool restoreDrive(const int driveId) {
+    DriveInfo*         info      = &driveInfo[driveId];
+    const IdeRegisters registers = selectDrive(driveId);
+    uint16_t           identify[IDENTIFY_WORDS];
+
+    info->isUDMAEnabled   = false;
+    info->sectorsPerBlock = 0;
+    if (waitUntilIdle() == false) {
+        return false;
+    }
+    if (info->isAtapi) {
+        // Its status is 0 after a reset, like without a drive. That ends with this command.
+        IoOutputByte(IDE_REG_COMMAND, IDE_CMD_PACKET_IDENTIFY);
+        if (waitUntilIdle() == false || readData(identify, sizeof(identify))) {
+            return false;
+        }
+        clearAtapiReset(driveId);
+        return true;
+    }
+    if (sendCommand(IDE_CMD_IDENTIFY, &registers) || readData(identify, sizeof(identify))) {
+        return false;
+    }
+    setupWriteMultiple(driveId, identify);
+    setPIOMode(driveId, identify[IDENTIFY_MIN_PIO_CYCLE]);
+    return true;
+}
+
+// For a drive that still wants to send data after a failed transfer. It would mix it up with the next command.
+static void resetBothDrives(void) {
+    debugSPIPrint(DEBUG_IDE_DRIVER, "Resetting the drives\n");
+    IoOutputByte(IDE_REG_CONTROL, IDE_CONTROL_NO_INTERRUPTS | IDE_CONTROL_RESET);
+    wait_us_blocking(10);
+    IoOutputByte(IDE_REG_CONTROL, IDE_CONTROL_NO_INTERRUPTS);
+    wait_us_blocking(2000);
+
+    for (int i = 0; i < 2; i++) {
+        if (driveInfo[i].exists && restoreDrive(i) == false) {
+            printk("\nThe %s drive doesn't answer anymore, please restart.", i ? "slave" : "master");
+            driveInfo[i].exists = false;
+        }
+    }
+    if (driveInfo[0].exists) {
+        selectDrive(0);
+    }
+}
+
+// The status registers after a failed transfer
+typedef struct {
+    uint8_t controller;
+    uint8_t drive;
+    uint8_t error;
+} UDMAError;
+
+static ide_command_t getUDMACommand(const bool isWrite, const bool use48bits) {
+    if (isWrite) {
+        return use48bits ? IDE_CMD_WRITE_DMA_EXT : IDE_CMD_WRITE_DMA;
+    }
+    return use48bits ? IDE_CMD_READ_DMA_EXT : IDE_CMD_READ_DMA;
+}
+
+// Needs enableUDMA() before. The buffer only changes when reading.
+static bool transferUDMA(const int driveId, const void* buffer, const uint64_t sector, const uint32_t count, const bool isWrite, UDMAError* error) {
+    // Big drives get every write with 48 bits. The speed test only writes at the start of the drive, that way it tests the
+    // command that the rest of the drive needs.
+    const bool         use48bits = sector + count > IDE_LBA48_START || (isWrite && driveInfo[driveId].sectorCount > IDE_LBA48_START);
+    const uint8_t      direction = isWrite ? 0 : BUS_MASTER_TO_RAM;
+    const IdeRegisters registers = prepareTransfer(driveId, sector, count, use48bits);
+
+    setDMATable(buffer, count * IDE_SECTOR_SIZE);
+    IoOutputDword(IDE_BUS_MASTER_TABLE, (uint32_t)dmaTable);
+    IoOutputByte(IDE_BUS_MASTER_COMMAND, direction);
+    IoOutputByte(IDE_BUS_MASTER_STATUS, BUS_MASTER_BOTH_DRIVES | BUS_MASTER_ERROR);
+    __asm__ __volatile__("" : : : "memory"); // The controller reads the buffer, the compiler can't know that
+
+    bool isComplete = startCommand(getUDMACommand(isWrite, use48bits), &registers);
+    if (isComplete) {
+        IoOutputByte(IDE_BUS_MASTER_COMMAND, direction | BUS_MASTER_START);
+        isComplete = waitForDMA();
+    }
+    error->controller = IoInputByte(IDE_BUS_MASTER_STATUS);
+    IoOutputByte(IDE_BUS_MASTER_COMMAND, direction); // Stop
+    __asm__ __volatile__("" : : : "memory");         // It may also have written to the buffer
+
+    error->drive = IoInputByte(IDE_REG_STATUS);
+    error->error = IoInputByte(IDE_REG_ERROR);
+    if (isComplete && (error->drive & (IDE_STATUS_ERROR | IDE_STATUS_FAULT)) == 0) {
+        return true;
+    }
+    debugSPIPrint(DEBUG_IDE_DRIVER, "UDMA failed. Controller %02X, drive %02X, error %02X\n", error->controller, error->drive, error->error);
+    if (error->drive & (IDE_STATUS_BUSY | IDE_STATUS_DATA_REQUEST)) {
+        resetBothDrives();
+    }
+    return false;
+}
+
+static bool isAligned(const void* buffer) {
+    return (uint32_t)buffer % 4 == 0;
+}
+
+// For the speed test: with a message, and without PIO if it fails. Returns 0 if it worked.
+static int testUDMATransfer(const int driveId, const void* buffer, const uint64_t sector, const uint32_t count, const bool isWrite) {
+    UDMAError error;
+
+    if (isValidDrive(driveId) == false || isHardDrive(driveId) == false || driveInfo[driveId].hasLBA == false) {
+        return 1;
+    }
+    if (count == 0 || count > MAX_DMA_SECTORS || isAligned(buffer) == false) {
+        return 1;
+    }
+    if (driveInfo[driveId].isUDMAEnabled == false && enableUDMA(driveId) == false) {
+        printk("\nThe drive refused UDMA%u", UDMA_MODE);
+        return 1;
+    }
+    if (transferUDMA(driveId, buffer, sector, count, isWrite, &error) == false) {
+        printk("\nUDMA failed at sector %u. Controller %02X, drive %02X, error %02X", (uint32_t)sector, error.controller, error.drive, error.error);
+        return 1;
+    }
+    return 0;
+}
+
+int BootIdeReadUDMA(const int driveId, void* buffer, const uint64_t sector, const uint32_t count) {
+    return testUDMATransfer(driveId, buffer, sector, count, false);
+}
+
+int BootIdeWriteUDMA(const int driveId, const void* buffer, const uint64_t sector, const uint32_t count) {
+    return testUDMATransfer(driveId, buffer, sector, count, true);
+}
+
+static uint8_t  alignedBuffer[UNALIGNED_SECTORS * IDE_SECTOR_SIZE] __attribute__((aligned(32)));
+
+static uint32_t getMostSectors(const void* buffer) {
+    return isAligned(buffer) ? MAX_DMA_SECTORS : UNALIGNED_SECTORS;
+}
+
+// If the drive can't read or write the sector itself. Trying again would take long, and not help.
+static bool isBadSector(const UDMAError* error) {
+    return (error->drive & IDE_STATUS_ERROR) && (error->error & (IDE_ERROR_BAD_SECTOR | IDE_ERROR_NOT_FOUND));
+}
+
+// The buffer has to be aligned
+static bool tryUDMA(const int driveId, const void* buffer, const uint64_t sector, const uint32_t count, const bool isWrite) {
+    DriveInfo* info = &driveInfo[driveId];
+    UDMAError  error;
+
+    for (int i = 0; i < UDMA_TRIES && info->exists; i++) {
+        if (info->isUDMAEnabled || enableUDMA(driveId)) { // A reset turns it off
+            if (transferUDMA(driveId, buffer, sector, count, isWrite, &error)) {
+                info->udmaFailures = 0;
+                return true;
+            }
+            if (isBadSector(&error)) {
+                return false;
+            }
+        }
+    }
+    if (info->isUDMAEnabled == false) { // The drive refuses it, or was stuck in the last try too. That takes 10 seconds each time.
+        info->udmaFailures = MAX_UDMA_FAILURES;
+    }
+    return false;
+}
+
+// Up to getMostSectors(), same for tryUDMAWrite()
+static bool tryUDMARead(const int driveId, uint8_t* buffer, const uint64_t sector, const uint32_t count) {
+    if (isAligned(buffer)) {
+        return tryUDMA(driveId, buffer, sector, count, false);
+    }
+    if (tryUDMA(driveId, alignedBuffer, sector, count, false) == false) {
+        return false;
+    }
+    memcpy(buffer, alignedBuffer, count * IDE_SECTOR_SIZE);
+    return true;
+}
+
+static bool tryUDMAWrite(const int driveId, const uint8_t* buffer, const uint64_t sector, const uint32_t count) {
+    if (isAligned(buffer)) {
+        return tryUDMA(driveId, buffer, sector, count, true);
+    }
+    memcpy(alignedBuffer, buffer, count * IDE_SECTOR_SIZE);
+    return tryUDMA(driveId, alignedBuffer, sector, count, true);
+}
+
+// Only if the same sectors worked with PIO. If not, the drive has a problem, and that doesn't say anything about UDMA.
+static void countUDMAFailure(const int driveId) {
+    if (driveInfo[driveId].udmaFailures < MAX_UDMA_FAILURES) {
+        driveInfo[driveId].udmaFailures++;
+    }
+}
+
+static int readOneByOne(const int driveId, uint8_t* buffer, const uint64_t sector, const uint32_t count) {
+    for (uint32_t i = 0; i < count; i++) {
+        const int status = BootIdeReadSectorPIO(driveId, &buffer[i * IDE_SECTOR_SIZE], sector + i, 0, IDE_SECTOR_SIZE);
+
+        if (status != 0) {
+            printk("Unable to read sector %u\n", (uint32_t)(sector + i));
+            return status;
+        }
+    }
+    return 0;
+}
+
+int BootIdeReadMultiple(const int driveId, void* buffer, const uint64_t sector, const uint32_t count) {
+    const uint32_t most = getMostSectors(buffer);
+    uint8_t*       data = buffer;
+    uint32_t       done = 0;
+
+    if (isValidDrive(driveId) == false) {
+        return 1;
+    }
+    while (done < count) {
+        const uint32_t part    = count - done < most ? count - done : most;
+        const bool     useUDMA = usesUDMA(driveId);
+
+        if (useUDMA == false || tryUDMARead(driveId, data, sector + done, part) == false) {
+            const int status = readOneByOne(driveId, data, sector + done, part);
+
+            if (status != 0) {
+                return status;
+            }
+            if (useUDMA) {
+                countUDMAFailure(driveId);
+            }
+        }
+        data += part * IDE_SECTOR_SIZE;
+        done += part;
+    }
+    return 0;
+}
+
+int BootIdeReadSector(const int driveId, void* buffer, const uint64_t sector, int offset, int size) {
+    const bool useUDMA = isInitDone && isValidDrive(driveId) && usesUDMA(driveId);
+
+    if (useUDMA && tryUDMA(driveId, alignedBuffer, sector, 1, false)) {
+        memcpy(buffer, &alignedBuffer[offset], size);
+        return 0;
+    }
+
+    const int status = BootIdeReadSectorPIO(driveId, buffer, sector, offset, size);
+    if (useUDMA && status == 0) {
+        countUDMAFailure(driveId);
     }
     return status;
 }
@@ -843,7 +1195,7 @@ static int writeSectors(const int driveId, const void* data, const uint64_t sect
     return status;
 }
 
-int BootIdeWriteSector(const int driveId, const void* buffer, const uint64_t sector, uint8_t tries) {
+static int writeSectorPIO(const int driveId, const void* buffer, const uint64_t sector, uint8_t tries) {
     WriteMethod method = {IDE_CMD_WRITE, false, 1};
 
     if (isValidDrive(driveId) == false) {
@@ -860,7 +1212,7 @@ int BootIdeWriteSector(const int driveId, const void* buffer, const uint64_t sec
     return writeSectors(driveId, buffer, sector, 1, &method, tries);
 }
 
-int BootIdeWriteMultiple(const int driveId, const void* buffer, const uint64_t sector, uint16_t count, uint8_t tries) {
+int BootIdeWriteMultiplePIO(const int driveId, const void* buffer, const uint64_t sector, uint16_t count, uint8_t tries) {
     const uint8_t* data   = buffer;
     WriteMethod    method = {IDE_CMD_WRITE_MULTIPLE, false, 0};
 
@@ -878,7 +1230,7 @@ int BootIdeWriteMultiple(const int driveId, const void* buffer, const uint64_t s
     method.sectorsPerBlock = driveInfo[driveId].sectorsPerBlock;
     if (method.sectorsPerBlock == 0) { // The drive can't do it
         for (uint32_t i = 0; i < count; i++) {
-            const int status = BootIdeWriteSector(driveId, &data[i * IDE_SECTOR_SIZE], sector + i, tries);
+            const int status = writeSectorPIO(driveId, &data[i * IDE_SECTOR_SIZE], sector + i, tries);
 
             if (status != 0) {
                 return status;
@@ -887,15 +1239,47 @@ int BootIdeWriteMultiple(const int driveId, const void* buffer, const uint64_t s
         return 0;
     }
 
-    if (sector + count >= IDE_LBA48_START) {
+    if (sector + count > IDE_LBA48_START) {
         method.command   = IDE_CMD_WRITE_MULTIPLE_EXT;
         method.use48bits = true;
     }
     return writeSectors(driveId, data, sector, count, &method, tries);
 }
 
+int BootIdeWriteMultiple(const int driveId, const void* buffer, const uint64_t sector, uint16_t count, uint8_t tries) {
+    const uint32_t most = getMostSectors(buffer);
+    const uint8_t* data = buffer;
+    uint32_t       done = 0;
+
+    if (count == 0 || count > 256) {
+        count = 256;
+    }
+    while (done < count) {
+        const uint32_t part    = count - done < most ? count - done : most;
+        const bool     useUDMA = isValidDrive(driveId) && usesUDMA(driveId);
+
+        if (useUDMA == false || tryUDMAWrite(driveId, data, sector + done, part) == false) {
+            const int status = BootIdeWriteMultiplePIO(driveId, data, sector + done, part, tries); // All of them again
+
+            if (status != 0) {
+                return status;
+            }
+            if (useUDMA) {
+                countUDMAFailure(driveId);
+            }
+        }
+        data += part * IDE_SECTOR_SIZE;
+        done += part;
+    }
+    return 0;
+}
+
+int BootIdeWriteSector(const int driveId, const void* buffer, const uint64_t sector, uint8_t tries) {
+    return BootIdeWriteMultiple(driveId, buffer, sector, 1, tries);
+}
+
 static ide_command_t getFlushCommand(const int driveId) {
-    return driveInfo[driveId].sectorCount >= IDE_LBA48_START ? IDE_CMD_CACHE_FLUSH_EXT : IDE_CMD_CACHE_FLUSH;
+    return driveInfo[driveId].sectorCount > IDE_LBA48_START ? IDE_CMD_CACHE_FLUSH_EXT : IDE_CMD_CACHE_FLUSH;
 }
 
 // Wait until everything written so far is on the disk, not just in the drive's cache.
@@ -910,19 +1294,6 @@ int BootIdeFlushCache(const int driveId) {
     }
     // Aborted: the drive is too old to know the command. There's nothing more to do then.
     return (IoInputByte(IDE_REG_ERROR) & IDE_ERROR_ABORTED) ? 0 : 1;
-}
-
-// Like waitNotBusy(), with less patience as the power goes off anyway. Returns false if it stays busy.
-static bool waitUntilIdle(void) {
-    const uint32_t start = IoInputDword(TIMER_PORT);
-
-    wait_us_blocking(1); // The status takes 400ns to be valid after a command
-    while (IoInputByte(IDE_REG_STATUS) & IDE_STATUS_BUSY) {
-        if (IoInputDword(TIMER_PORT) - start > IDE_STANDBY_TIMEOUT_TICKS) {
-            return false;
-        }
-    }
-    return true;
 }
 
 // Returns false if the drive stays busy. Any other error doesn't matter.
