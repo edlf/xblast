@@ -14,6 +14,7 @@
 #include "statusMessages.h"
 #include "stdlib.h"
 #include "string.h"
+#include "video.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 
 static bool masterPasswordUnlockSequence(int nIndexDrive);
@@ -315,9 +316,83 @@ static const char* getColoredYesNo(bool isYes) {
     return isYes ? TEXT_GREEN "Yes" TEXT_WHITE : TEXT_RED "No" TEXT_WHITE;
 }
 
+// Of the table with the clusters in use, before anything else is done
+#define COUNT_LENGTH 32768
+
+typedef struct {
+    const XboxPartitionTableEntry* entry;
+    FATXPartition*                 fatx; // NULL if its free space isn't being counted, or not anymore
+    uint32_t                       line; // On the page
+} ShownPartition;
+
+typedef struct {
+    ShownPartition partitions[XboxPartitionTableEntryCount];
+    int            count;
+    uint32_t       top, left; // Of the first line
+} PartitionPage;
+
+static uint64_t getPartitionSize(const XboxPartitionTableEntry* entry) {
+    return ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
+}
+
+static int addPartitionDetails(char* text, const XboxPartitionTableEntry* entry, const char* freeSpace) {
+    const uint64_t size     = getPartitionSize(entry);
+    const bool     isActive = entry->Flags == PE_PARTFLAGS_IN_USE;
+    int            length   = sprintf(text, "    Active: %s    Size: %uMB", isActive ? "Yes" : "No", (uint32_t)(size / 2048));
+
+    if (isActive) {
+        length += sprintf(&text[length], "   Free: %s", freeSpace);
+    }
+    return length + sprintf(&text[length], "   Cluster: %uKB", CalculateClusterSize(size));
+}
+
+static FATXPartition* openListedPartition(uint8_t driveId, const XboxPartitionTableEntry* entry) {
+    const uint64_t start = ((uint64_t)entry->LBAStart_high << 32) | entry->LBAStart;
+    const uint64_t size  = getPartitionSize(entry);
+    const uint64_t total = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
+
+    if (entry->Flags != PE_PARTFLAGS_IN_USE || size == 0 || start >= total || size > total - start) {
+        return NULL;
+    }
+    return OpenFATXPartition(driveId, start, size * 512);
+}
+
+// Takes a while on big partitions, so it's done while the page is shown.
+static void countFreeSpace(void* context) {
+    PartitionPage* page = context;
+    char           text[128], freeSpace[20];
+
+    for (int i = 0; i < page->count; i++) {
+        ShownPartition* partition = &page->partitions[i];
+        const uint32_t  top       = page->top + partition->line * 16;
+        uint64_t        size;
+        int             result;
+
+        if (partition->fatx == NULL) {
+            continue;
+        }
+        result = FATXGetFreeSpace(partition->fatx, COUNT_LENGTH, &size);
+        if (result == 0) {
+            return;
+        }
+        CloseFATXPartition(partition->fatx);
+        partition->fatx = NULL;
+
+        sprintf(freeSpace, result == 1 ? "%uMB" : "?", (uint32_t)(size >> 20));
+        addPartitionDetails(text, partition->entry, freeSpace);
+        BootVideoClearScreen(top, top + 16);
+        VIDEO_ATTR        = COLOR_WHITE;
+        VIDEO_CURSOR_POSX = page->left;
+        VIDEO_CURSOR_POSY = top;
+        BootVideoChunkedPrint(text);
+        return;
+    }
+}
+
 void DisplayPartitionInfo(void* driveId) {
     const uint8_t      nIndexDrive = *(uint8_t*)driveId;
     XboxPartitionTable table;
+    PartitionPage      page = {0};
     char               text[128 * (XboxPartitionTableEntryCount + 1)], *end = text;
 
     end += sprintf(end, "\nFATX Formatted? : %s", getColoredYesNo(tsaHarddiskInfo[nIndexDrive].m_enumDriveType == EDT_XBOXFS));
@@ -333,8 +408,8 @@ void DisplayPartitionInfo(void* driveId) {
             const XboxPartitionTableEntry* entry = &table.TableEntries[i];
 
             if ((entry->Name[0] != ' ' || FATXIsExtendedPartition(nIndexDrive, &table, i)) && entry->LBAStart != 0) { // Valid partition entry only
-                const uint64_t size = ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
-                char           name[sizeof(entry->Name) + 1];
+                ShownPartition* partition = &page.partitions[page.count];
+                char            name[sizeof(entry->Name) + 1];
 
                 memcpy(name, entry->Name, sizeof(entry->Name)); // Not always terminated
                 name[sizeof(entry->Name)] = '\0';
@@ -342,17 +417,26 @@ void DisplayPartitionInfo(void* driveId) {
                     sprintf(name, "Drive %c", FATXGetExtendedLetter(i));
                 }
 
-                end += sprintf(end, TEXT_ORANGE "\n%02d: %s" TEXT_WHITE, i, name);
-                end += sprintf(end, "\n    Active: %s", entry->Flags == PE_PARTFLAGS_IN_USE ? "Yes" : "No");
-                end += sprintf(end, "    Size: %uMB   Cluster: %uKB", (uint32_t)(size / 2048), CalculateClusterSize(size));
+                partition->entry = entry;
+                partition->fatx  = openListedPartition(nIndexDrive, entry);
+                partition->line  = 5 + 2 * page.count; // After the ones above, and its name
+                page.count++;
+
+                end += sprintf(end, TEXT_ORANGE "\n%02d: %s" TEXT_WHITE "\n", i, name);
+                end += addPartitionDetails(end, entry, partition->fatx != NULL ? "..." : "?");
             }
         }
     }
 
     UiHeader(nIndexDrive ? "Partition info : Slave" : "Partition info : Master");
     VIDEO_ATTR = COLOR_WHITE;
+    page.top   = VIDEO_CURSOR_POSY;
     printCenteredBlock(text);
-    UIFooter();
+    page.left = vmode.xmargin + VIDEO_LEFT_MARGIN;
+    UIFooterWithUpdates(countFreeSpace, &page);
+    for (int i = 0; i < page.count; i++) {
+        CloseFATXPartition(page.partitions[i].fatx);
+    }
 }
 
 bool partitionsReplaced = false;

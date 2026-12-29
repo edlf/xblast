@@ -490,6 +490,9 @@ static bool setChainMapEntry(FATXPartition* partition, const uint32_t clusterId,
     }
 
     partition->isChainMapChanged = true;
+    if (clusterId <= partition->countedUntil) {
+        partition->freeCount += (entry == FATX_CHAINMAP_FREE) - (oldEntry == FATX_CHAINMAP_FREE);
+    }
     if (entry == FATX_CHAINMAP_FREE && clusterId <= partition->noFreeUntil) {
         partition->noFreeUntil = clusterId - 1;
     }
@@ -514,6 +517,27 @@ static uint32_t findFreeCluster(FATXPartition* partition, const uint32_t after) 
         }
     }
     return 0;
+}
+
+int FATXGetFreeSpace(FATXPartition* partition, const uint32_t maxLength, uint64_t* size) {
+    const uint32_t last = lastUsableCluster(partition);
+    uint32_t       entry;
+
+    if (partition->isReadOnly) {
+        return -1;
+    }
+    for (uint32_t left = maxLength / partition->chainMapEntrySize; partition->countedUntil < last; left--) {
+        if (left == 0) {
+            return 0;
+        }
+        if (readRawChainMapEntry(partition, partition->countedUntil + 1, &entry) == false) {
+            return -1;
+        }
+        partition->countedUntil++;
+        partition->freeCount += entry == FATX_CHAINMAP_FREE;
+    }
+    *size = (uint64_t)partition->freeCount * partition->clusterSize;
+    return 1;
 }
 
 static void freeClusterChain(FATXPartition* partition, const uint32_t firstCluster) {
@@ -1463,6 +1487,12 @@ FATXPartition* FATXOpenDrive(const uint8_t driveId, const char letter) {
         return OpenFATXPartition(driveId, SECTOR_SYSTEM, SYSTEM_SIZE);
     case 'E':
         return OpenFATXPartition(driveId, SECTOR_STORE, (uint64_t)SECTORS_STORE * 512);
+    case 'X':
+        return OpenFATXPartition(driveId, SECTOR_CACHE1, (uint64_t)SECTORS_CACHE1 * 512);
+    case 'Y':
+        return OpenFATXPartition(driveId, SECTOR_CACHE2, (uint64_t)SECTORS_CACHE2 * 512);
+    case 'Z':
+        return OpenFATXPartition(driveId, SECTOR_CACHE3, (uint64_t)SECTORS_CACHE3 * 512);
     case 'F':
     case 'G':
         return openExtendedDrive(driveId, letter);

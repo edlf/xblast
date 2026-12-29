@@ -134,7 +134,7 @@ void printCenteredBlock(const char* text) {
     }
 }
 
-void UIFooter(void) {
+void UIFooterWithUpdates(void (*update)(void* context), void* context) {
     uint32_t top = vmode.height - FOOTER_TOP;
 
     if (top < VIDEO_CURSOR_POSY + LINE_HEIGHT) {
@@ -146,5 +146,12 @@ void UIFooter(void) {
         if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
             break;
         }
+        if (update != NULL) {
+            update(context);
+        }
     }
+}
+
+void UIFooter(void) {
+    UIFooterWithUpdates(NULL, NULL);
 }

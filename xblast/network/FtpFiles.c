@@ -6,13 +6,18 @@
 #include "string.h"
 #include <stdlib.h>
 
-#define HDD_DRIVES 4
+#define HDD_DRIVES 7
 #define MAX_DRIVES (HDD_DRIVES + USB_STORAGE_MAX_DRIVES)
 
-static const char* const names[MAX_DRIVES] = {"C", "E", "F", "G", "usb0", "usb1", "usb2", "usb3", "usb4", "usb5", "usb6", "usb7"};
+// Bytes of the table to read at once. Nothing else is done in the meantime, USB drives read about 1MB per second.
+#define COUNT_LENGTH_NEEDED 131072 // Enough for C, the cache drives and most USB drives
+#define COUNT_LENGTH_IDLE   4096
+
+static const char* const names[MAX_DRIVES] = {"C", "E", "F", "G", "X", "Y", "Z", "usb0", "usb1", "usb2", "usb3", "usb4", "usb5", "usb6", "usb7"};
 
 // Shared by all the clients, there's a cache in them
 static Drive             drives[MAX_DRIVES];
+static bool              cantCount[MAX_DRIVES]; // Their free space, it failed
 
 void                     ftpOpenDrives(void) {
     ftpCloseDrives();
@@ -26,7 +31,7 @@ void                     ftpOpenDrives(void) {
 
 void ftpCloseDrives(void) {
     for (int i = 0; i < MAX_DRIVES; i++) {
-        driveClose(&drives[i]);
+        ftpCloseDrive(&drives[i]);
     }
 }
 
@@ -41,6 +46,33 @@ const Drive* ftpFindGoneDrive(void) {
 
 void ftpCloseDrive(const Drive* drive) {
     driveClose(&drives[drive - drives]);
+    cantCount[drive - drives] = false;
+}
+
+// Returns true if it's known
+static bool countDrive(const int index, const uint32_t maxLength, uint64_t* size) {
+    int result;
+
+    if (driveIsOpen(&drives[index]) == false || cantCount[index]) {
+        return false;
+    }
+    result           = driveGetFreeSpace(&drives[index], maxLength, size);
+    cantCount[index] = result == -1; // Not again and again, a drive that fails can be slow
+    return result == 1;
+}
+
+bool ftpGetFreeSpace(const Drive* drive, uint64_t* size) {
+    return countDrive(drive - drives, COUNT_LENGTH_NEEDED, size);
+}
+
+void ftpCountFreeSpace(void) {
+    uint64_t ignored;
+
+    for (int i = 0; i < MAX_DRIVES; i++) {
+        if (driveIsOpen(&drives[i]) && cantCount[i] == false && countDrive(i, COUNT_LENGTH_IDLE, &ignored) == false) {
+            return; // The next part, or the next drive, comes later
+        }
+    }
 }
 
 static bool openDrive(const int index) {

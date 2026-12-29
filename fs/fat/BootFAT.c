@@ -404,10 +404,17 @@ bool fatGetNextCluster(FATVolume* volume, const uint32_t cluster, uint32_t* next
     return true;
 }
 
+static void countChange(FATVolume* volume, const uint32_t cluster, const bool wasFree, const bool isFree) {
+    if (cluster < volume->nextUncounted) {
+        volume->freeCount += isFree - wasFree;
+    }
+}
+
 // Only in memory until saveTables()
 static bool setNextCluster(FATVolume* volume, const uint32_t cluster, const uint32_t next) {
     const uint32_t mask  = entryMask(volume, cluster);
     const uint32_t value = ((volume->entryBits == 12 && (cluster & 1)) ? next << 4 : next) & mask;
+    uint32_t       old   = 0;
 
     for (int i = 0; i < entryBytes(volume); i++) {
         uint8_t* byte = tableByte(volume, &volume->table, entryOffset(volume, cluster) + i);
@@ -415,8 +422,12 @@ static bool setNextCluster(FATVolume* volume, const uint32_t cluster, const uint
         if (byte == NULL) {
             return false;
         }
+        old |= (uint32_t)*byte << (8 * i);
         *byte                   = (*byte & ~(mask >> (8 * i))) | value >> (8 * i);
         volume->table.isChanged = true;
+    }
+    if (volume->isExFAT == false) {
+        countChange(volume, cluster, (old & mask) == 0, value == 0);
     }
     return true;
 }
@@ -531,49 +542,61 @@ bool FATReadFile(FATVolume* volume, const DirEntry* file, uint8_t* buffer) {
 // Every change reaches the drive in an order that unplugging it can't break: the data, then the table, then the folder
 // entry. At worst, some clusters are marked as used without belonging to a file.
 
+// Where the free clusters are, on exFAT
+static bool openBitmap(FATVolume* volume) {
+    const uint32_t needed = (volume->clusterCount + 7) / 8;
+    uint32_t       cluster, next;
+    uint64_t       size;
+
+    if (volume->isExFAT == false || volume->bitmap.size != 0) {
+        return true;
+    }
+    if (fatFindBitmap(volume, &cluster, &size) == false || size < needed || fatIsCluster(volume, cluster) == false) {
+        return false;
+    }
+    // It could be scattered, but nothing does that.
+    for (uint32_t i = 1; i < (needed + volume->clusterSize - 1) / volume->clusterSize; i++) {
+        if (fatGetNextCluster(volume, cluster + i - 1, &next) == false || next != cluster + i || fatIsCluster(volume, next) == false) {
+            return false;
+        }
+    }
+    volume->bitmap.address = fatClusterAddress(volume, cluster);
+    volume->bitmap.copies  = 1;
+    volume->bitmap.size    = needed;
+    return true;
+}
+
+// FAT32 keeps the number of free clusters, and where to look for the next one. Both are unknown on the others.
+static bool readInfo(FATVolume* volume, uint32_t info[2]) {
+    if (volume->infoAddress != 0) {
+        if (UsbStorageReadBytes(volume->usbDrive, volume->infoAddress, 4, &info[0]) != 0 ||
+            UsbStorageReadBytes(volume->usbDrive, volume->infoAddress + FAT_INFO_SIGNATURE2_OFFSET, 4, &info[1]) != 0) {
+            return false;
+        }
+        if (info[0] == FAT_INFO_SIGNATURE1 && info[1] == FAT_INFO_SIGNATURE2) {
+            return UsbStorageReadBytes(volume->usbDrive, volume->infoAddress + FAT_INFO_FREE_OFFSET, 2 * sizeof(info[0]), info) == 0;
+        }
+        volume->infoAddress = 0;
+    }
+    info[0] = FAT_INFO_UNKNOWN;
+    info[1] = FAT_INFO_UNKNOWN;
+    return true;
+}
+
 // What isn't needed for reading
 static bool prepareWriting(FATVolume* volume) {
-    uint32_t cluster, next, info[2];
-    uint64_t size;
+    uint32_t info[2];
 
     // Files that are written piece by piece can have changed something.
     if ((volume->table.isChanged || volume->bitmap.isChanged) && saveTables(volume) == false) {
         return false;
     }
     dropTables(volume);
-    if (volume->isReadOnly) {
+    if (volume->isReadOnly || openBitmap(volume) == false || readInfo(volume, info) == false) {
         return false;
     }
-
-    if (volume->isExFAT && volume->bitmap.size == 0) {
-        const uint32_t needed = (volume->clusterCount + 7) / 8;
-
-        if (fatFindBitmap(volume, &cluster, &size) == false || size < needed || fatIsCluster(volume, cluster) == false) {
-            return false;
-        }
-        // It could be scattered, but nothing does that.
-        for (uint32_t i = 1; i < (needed + volume->clusterSize - 1) / volume->clusterSize; i++) {
-            if (fatGetNextCluster(volume, cluster + i - 1, &next) == false || next != cluster + i || fatIsCluster(volume, next) == false) {
-                return false;
-            }
-        }
-        volume->bitmap.address = fatClusterAddress(volume, cluster);
-        volume->bitmap.copies  = 1;
-        volume->bitmap.size    = needed;
-    }
-
-    if (volume->infoAddress != 0) {
-        if (UsbStorageReadBytes(volume->usbDrive, volume->infoAddress, 4, &info[0]) != 0 ||
-            UsbStorageReadBytes(volume->usbDrive, volume->infoAddress + FAT_INFO_SIGNATURE2_OFFSET, 4, &info[1]) != 0) {
-            return false;
-        }
-        if (info[0] != FAT_INFO_SIGNATURE1 || info[1] != FAT_INFO_SIGNATURE2) {
-            volume->infoAddress = 0;
-        } else if (UsbStorageReadBytes(volume->usbDrive, volume->infoAddress + FAT_INFO_FREE_OFFSET, sizeof(info), info) != 0) {
-            return false;
-        } else if (fatIsCluster(volume, info[1])) {
-            volume->nextFree = info[1];
-        }
+    if (fatIsCluster(volume, info[1])) {
+        volume->nextFree = info[1];
     }
     return true;
 }
@@ -606,9 +629,46 @@ static bool setBitmap(FATVolume* volume, const uint32_t cluster, const bool isUs
     if (byte == NULL) {
         return false;
     }
+    countChange(volume, cluster, (*byte & 1 << bit % 8) == 0, isUsed == false);
     *byte                    = isUsed ? *byte | 1 << bit % 8 : *byte & ~(1 << bit % 8);
     volume->bitmap.isChanged = true;
     return true;
+}
+
+int FATGetFreeSpace(FATVolume* volume, const uint32_t maxLength, uint64_t* size) {
+    const uint32_t losses = volume->table.losses + volume->bitmap.losses;
+    const uint32_t bits   = volume->isExFAT ? 1 : volume->entryBits;
+    uint32_t       info[2];
+    bool           isFree;
+
+    if (volume->isReadOnly || openBitmap(volume) == false) {
+        return -1;
+    }
+    if (volume->nextUncounted == 0 || volume->countLosses != losses) {
+        if (readInfo(volume, info) == false) {
+            return -1;
+        }
+        volume->countLosses   = losses;
+        volume->freeCount     = 0;
+        volume->nextUncounted = FAT_FIRST_CLUSTER;
+        // It's only right between changes
+        if (volume->changing == 0 && info[0] <= volume->clusterCount) {
+            volume->freeCount     = info[0];
+            volume->nextUncounted = FAT_FIRST_CLUSTER + volume->clusterCount;
+        }
+    }
+    for (uint32_t left = (uint64_t)maxLength * 8 / bits; fatIsCluster(volume, volume->nextUncounted); left--) {
+        if (left == 0) {
+            return 0;
+        }
+        if (isFreeCluster(volume, volume->nextUncounted, &isFree) == false) {
+            return -1;
+        }
+        volume->nextUncounted++;
+        volume->freeCount += isFree;
+    }
+    *size = (uint64_t)volume->freeCount * volume->clusterSize;
+    return 1;
 }
 
 // Nothing is marked as used yet.
@@ -745,7 +805,7 @@ static bool endChanges(FATVolume* volume, const bool isFine) {
     return volume->changing != 0 || volume->staysDirty || setDirty(volume, false, &ignored);
 }
 
-// FAT32 keeps the number of free clusters. A PC can find it out again, so it doesn't matter if this fails.
+// A PC can find out the number of free clusters again, so it doesn't matter if this fails.
 // used is negative if some were freed.
 static void updateInfo(FATVolume* volume, const int32_t used, const uint32_t next) {
     uint32_t info[2];

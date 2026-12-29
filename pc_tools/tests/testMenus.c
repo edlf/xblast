@@ -174,6 +174,72 @@ static uint32_t getPartitionInfoColor(const char* text) {
     return watchedColor;
 }
 
+// Where the free space is shown, or 0 if it isn't
+static uint32_t findFreeSpace(const uint8_t drive, const uint32_t loops, const uint64_t size, uint32_t* left) {
+    char text[40];
+
+    sprintf(text, "Free: %uMB   Cluster", (uint32_t)(size >> 20));
+    clearScreen();
+    loopsBeforeButtons = loops;
+    watchedTop         = 0;
+    watchedLeft        = 0;
+    watchedText        = text;
+    DisplayPartitionInfo((void*)&drive);
+    watchedText = NULL;
+    *left       = watchedLeft;
+    return watchedTop;
+}
+
+static void testPartitionFreeSpace(void) {
+    static const char letters[] = "ECXYZFG"; // As in the table
+    static uint8_t    data[3000000];
+    FATXPartition*    partition;
+    uint32_t          top, left, firstLeft;
+
+    startTest("Menus: free space of the partitions");
+    resetXbox(NO_MODCHIP, false);
+    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + 40000000;
+    tsaHarddiskInfo[0].m_enumDriveType       = EDT_XBOXFS;
+    formatDisk();
+    FATXFormatCacheDrives(0, false);
+    FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, 30000000);
+    FATXFormatExtendedDrive(0, 6, SECTOR_EXTEND + 30000000, 5000000);
+    tsaHarddiskInfo[0].m_fHasPartitionTable = 1;
+    for (int i = 0; letters[i] != '\0'; i++) { // All different
+        partition = FATXOpenDrive(0, letters[i]);
+        CHECK(partition != NULL);
+        for (int j = 0; j <= i; j++) {
+            const char name[] = {'0' + j, '\0'};
+
+            CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, name, data, sizeof(data)));
+        }
+        CloseFATXPartition(partition);
+    }
+
+    watchedText = "Active: Yes"; // The last one that's drawn before anything is counted
+    DisplayPartitionInfo(&(uint8_t){0});
+    firstLeft   = watchedLeft;
+    watchedText = NULL;
+    CHECK(firstLeft != vmode.xmargin + PAGE_MARGIN);
+    for (int i = 0; letters[i] != '\0'; i++) {
+        top = findFreeSpace(0, 1000, countFreeSpace(letters[i]), &left);
+        // The line that was there
+        CHECK(top == 45 + 52 + 16 * (5 + 2 * i) && left == firstLeft);
+    }
+    CHECK(contains(screen, "Free: ...") && contains(screen, "Free: ?") == false);
+
+    // Closed before it's done
+    CHECK(findFreeSpace(0, 2, countFreeSpace('G'), &left) == 0 && contains(screen, "Free: ..."));
+
+    // One that isn't formatted, and one that can't be read
+    memset(data, 0, 4096);
+    hostWriteDisk((uint64_t)SECTOR_CACHE1 * 512, data, 4096);
+    xbox.badSector = SECTOR_CACHE2 + 8 + 100;
+    CHECK(findFreeSpace(0, 1000, countFreeSpace('Z'), &left) != 0 && contains(screen, "Free: ?"));
+    CHECK(findFreeSpace(0, 1000, countFreeSpace('Y'), &left) == 0);
+    xbox.badSector = 0;
+}
+
 static void testPartitionMenus(void) {
     static const char standard[] = "<Partition format menu : Master>Format C drive;Format E drive;Format cache drives;Large HDD format;";
     static const char split[]    = "<Partition format menu : Master>Format C drive;Format E drive;Format F drive;Format G drive;Format cache drives;Large HDD format;";
@@ -725,7 +791,7 @@ static void testValueColumn(void) {
     // Both lines are 16 characters. There's another space before the value.
     CHECK(getLeft(menu, "", "Name") == (640 - 16 * 8) / 2);
     CHECK(contains(screen, "Without a value\n") && contains(screen, "Long name \2[No]\n") && contains(screen, "Name \2[Letters]\n"));
-    CHECK(VIDEO_CURSOR_POSY == 97 + 3 * 32);
+    CHECK(getRowTop(menu, "Name") == 97 + 2 * 32);
     // The values end at the same place
     CHECK(getLeft(menu, "", "[Letters]") == (640 + 16 * 8) / 2 - 10 * 8);
     CHECK(getLeft(menu, "", "[No]") == (640 + 16 * 8) / 2 - 5 * 8);
@@ -889,6 +955,7 @@ void testMenus(void) {
     testMainMenu();
     testMenuPlaces();
     testPartitionMenus();
+    testPartitionFreeSpace();
     testRefresh();
     testUncommittedChanges();
     testBanks();

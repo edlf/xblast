@@ -2,6 +2,7 @@
 
 // The FTP server, with the real lwIP. The clients are in the same lwIP: what it sends comes back to it.
 
+#include "BootFATX.h"
 #include "BootIde.h"
 #include "FtpServer.h"
 #include "fakes.h"
@@ -354,6 +355,77 @@ static void testFolders(void) {
     CHECK(command(client, "RETR /E/none", "550") && command(client, "RETR /E/TDATA", "550"));
     stop();
     CHECK(isDriveValid(false));
+}
+
+// In the answers too
+static bool hasFreeSpace(Client* client, const char* path, const uint64_t size) {
+    char text[60], expected[40], shown[40];
+
+    sprintf(text, "AVBL %s", path);
+    sprintf(expected, size >= 1000000000 ? "213 %u%09u\r\n" : "213 %u\r\n", (uint32_t)(size >= 1000000000 ? size / 1000000000 : size), (uint32_t)(size % 1000000000));
+    sprintf(shown, "250 OK. %u MB free.", (uint32_t)(size / 1048576));
+    if (command(client, text, expected) == false) {
+        return false;
+    }
+    sprintf(text, "CWD %s", path);
+    return command(client, text, shown);
+}
+
+static void restart(void) {
+    ftpServerStop();
+    dropConnections();
+    memset(clients, 0, sizeof(clients));
+    CHECK(ftpServerStart());
+}
+
+static void testCacheDrives(void) {
+    Client *client, *other;
+
+    startTest("FTP: cache drives and free space");
+    start();
+    client = logIn(0);
+    CHECK(command(client, "CWD /X", "550") && command(client, "AVBL /X", "550")); // Never formatted
+    FATXFormatCacheDrives(0, false);
+    restart();
+    client = logIn(0);
+    CHECK(command(client, "FEAT", "211") && command(client, "AVBL", "550") && command(client, "AVBL /", "550") && command(client, "AVBL /E/none", "550"));
+    CHECK(download(client, "NLST") && hasReceivedText(client, "C\r\nE\r\nX\r\nY\r\nZ\r\n") && hasReply(client, "226 Done.\r\n"));
+    run(400); // Until everything is counted
+    CHECK(hasFreeSpace(client, "/C", countFreeSpace('C')) && hasFreeSpace(client, "/E", countFreeSpace('E')) && countFreeSpace('E') > 0xffffffff);
+    for (char letter = 'X'; letter <= 'Z'; letter++) {
+        const char     path[]     = {'/', letter, '\0'};
+        const char     longPath[] = {'/', letter, '/', 'a', '\0'};
+        const uint64_t before     = countFreeSpace(letter);
+
+        CHECK(hasFreeSpace(client, path, before) && command(client, "MKD a", "257") && command(client, "CWD a", "250"));
+        CHECK(upload(client, "STOR b.bin", content[letter - 'X'], DATA_SIZE) && before == countFreeSpace(letter) + 16384 * 20);
+        CHECK(hasReply(client, "226 Done. 749 MB free."));
+        CHECK(download(client, "RETR b.bin") && hasReceived(client, content[letter - 'X'], DATA_SIZE) && hasFreeSpace(client, longPath, before - 16384 * 20));
+        CHECK(download(client, "LIST") && hasReply(client, "226 Done. 749 MB free."));
+        CHECK(command(client, "RNFR b.bin", "350") && command(client, "RNTO /E/b.bin", "553") && command(client, "RMD .", "550"));
+    }
+    CHECK(download(client, "RETR /X/a/b.bin") && hasReceived(client, content[0], DATA_SIZE)); // They are different ones
+    CHECK(command(client, "DELE /X/a/b.bin", "250") && command(client, "RMD /X/a", "250") && command(client, "RMD /X", "550") && hasFreeSpace(client, "/X", countFreeSpace('X')));
+
+    // Replaced, continued, cancelled
+    CHECK(upload(client, "STOR /E/a.bin", content[0], 100000) && upload(client, "STOR /E/a.bin", content[1], 20000) && upload(client, "APPE /E/a.bin", content[2], 50000));
+    CHECK(hasFreeSpace(client, "/E", countFreeSpace('E')));
+    startUpload(other = logIn(1), "STOR /E/a.bin", content[3], DATA_SIZE);
+    run(8);
+    CHECK(command(client, "AVBL /E", "213"));
+    other->sendLeft = 0;
+    CHECK(command(other, "ABOR", "426") && waitReply(other, "226") && hasFreeSpace(client, "/E", countFreeSpace('E')));
+    stop();
+    CHECK(isDriveValid(false));
+
+    // It can't be read. The rest still works.
+    CHECK(ftpServerStart());
+    memset(clients, 0, sizeof(clients));
+    client         = logIn(0);
+    xbox.badSector = SECTOR_CACHE1 + 8 + 100;
+    run(400);
+    CHECK(command(client, "AVBL /X", "450") && command(client, "CWD /X", "250 OK.\r\n") && command(client, "AVBL /Y", "213"));
+    stop();
 }
 
 static void testMoves(void) {
@@ -829,6 +901,9 @@ static void testUsbDrives(void) {
         run(20);
         CHECK(command(client, "SIZE inside/many/slow.bin", "213 300000") && command(client, "CWD inside/many/a folder with a long name 39", "250") && command(client, "CWD /usb0", "250"));
 
+        run(100);
+        CHECK(hasFreeSpace(client, "/usb0", countUsbFreeSpace(formats[i])));
+
         // Several at once, on both drives
         for (int j = 1; j < 4; j++) {
             logIn(j);
@@ -847,6 +922,7 @@ static void testUsbDrives(void) {
         for (int j = 1; j < 4; j++) {
             CHECK(endDownload(&clients[j]) && hasReceived(&clients[j], content[j], DATA_SIZE));
         }
+        CHECK(hasFreeSpace(client, "/usb0", countUsbFreeSpace(formats[i])));
         stop();
         CHECK(isDriveValid(false) && (isFatx || isUsbDriveValid(false)));
         unplugUsbDrive();
@@ -923,11 +999,8 @@ static void testUsbDrives(void) {
     }
 
     // Without a hard drive
-    ftpServerStop();
-    dropConnections();
-    memset(clients, 0, sizeof(clients));
     tsaHarddiskInfo[0].m_fDriveExists = 0;
-    CHECK(ftpServerStart());
+    restart();
     client = logIn(0);
     plugUsbDrive(USB_FAT32);
     CHECK(download(client, "NLST /") && hasReceivedText(client, "usb0\r\n") && upload(client, "STOR /usb0/a", content[0], 5000));
@@ -938,6 +1011,7 @@ static void testUsbDrives(void) {
 void testFtp(void) {
     testLogin();
     testFolders();
+    testCacheDrives();
     testMoves();
     testDates();
     testTransfers();

@@ -49,6 +49,10 @@ typedef struct {
     FATTable table;    // Can be hundreds of MB on big drives
     FATTable bitmap;   // Clusters in use, only on exFAT. Its size is 0 until something is written.
 
+    // Free clusters before nextUncounted. FATGetFreeSpace() counts the rest.
+    uint32_t freeCount, nextUncounted;
+    uint32_t countLosses; // Of the tables, when it was started
+
     // exFAT drives are marked while something is being changed
     uint32_t changing; // How many are changing something
     bool     staysDirty;
@@ -74,6 +78,11 @@ typedef struct {
 } FATNewFile;
 
 bool FATOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO* info, FATVolume* volume); // After UsbStorageOpen()
+
+// In bytes. All the entries have to be read the first time, that can be several MB: no more than maxLength bytes of them
+// are read at once. Returns 1 when it's done, 0 if there's more to read, or -1 if it fails.
+int  FATGetFreeSpace(FATVolume* volume, uint32_t maxLength, uint64_t* size);
+
 int  FATReadDir(FATVolume* volume, const DirEntry* folder, DirEntry* entries, int maxEntries);
 bool FATReadFile(FATVolume* volume, const DirEntry* file, uint8_t* buffer);
 bool FATReadNext(FATVolume* volume, const DirEntry* file, FilePosition* position, uint8_t* buffer, uint32_t length);

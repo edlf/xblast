@@ -230,8 +230,14 @@ bool             risefall_xpad_STATE(uint8_t state) {
     return buttons != NULL && *buttons == '\0' && state == XPAD_STATE_BACK;
 }
 
-bool risefall_xpad_BUTTON(uint8_t button) {
+uint32_t loopsBeforeButtons;
+
+bool     risefall_xpad_BUTTON(uint8_t button) {
     static const char names[] = "ABXYKWudlr?><^v";
+
+    if (loopsBeforeButtons > 0) {
+        return false;
+    }
 
     if (buttons == NULL) {
         return true;
@@ -258,6 +264,9 @@ char     progressBar[100][8];
 uint32_t loopTime;
 
 uint8_t  cromwellLoop(void) {
+    if (loopsBeforeButtons > 0) {
+        loopsBeforeButtons--;
+    }
     if (loopTime != 0) {
         usb_wait(loopTime, NULL);
     }
@@ -286,6 +295,9 @@ void LPCMod_ReadIO(struct _GenPurposeIOs* GPIOstruct) {
 }
 
 void BootVideoClearScreen(int start, int end) {
+    VIDEO_LEFT_MARGIN = PAGE_MARGIN;
+    VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
+    VIDEO_CURSOR_POSY = vmode.ymargin;
 }
 
 Rectangle scrollThumb;

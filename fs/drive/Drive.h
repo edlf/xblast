@@ -33,6 +33,7 @@ void driveSetPartition(Drive* drive, FATXPartition* partition, const char* name)
 bool driveOpenUSB(Drive* drive, const uint32_t number, const USB_STORAGE_INFO* info, const char* name); // After UsbStorageOpen()
 void driveClose(Drive* drive);
 
+int  driveGetFreeSpace(const Drive* drive, uint32_t maxLength, uint64_t* size); // Can take several calls
 int  driveReadFolder(const Drive* drive, const DirEntry* folder, DirEntry* entries, int maxEntries);
 int  driveFind(const Drive* drive, const DirEntry* folder, const char* name, DirEntry* result);
 bool driveIsTooBig(const Drive* drive, const DirEntry* file); // 4GB or more, nothing can be done with those

@@ -107,6 +107,24 @@ bool isDriveValid(bool allowLostSpace) {
     return isDamaged == false && (allowLostSpace ? marked >= usedCount : marked == usedCount && hasLongChain == false);
 }
 
+uint64_t countFreeSpace(char letter) {
+    static uint8_t chainMap[4 * 1024 * 1024];
+    FATXPartition* partition = FATXOpenDrive(0, letter);
+    uint64_t       size      = 0;
+
+    if (partition == NULL) {
+        return 0;
+    }
+    hostReadDisk(partition->partitionStart * 512 + FATX_PARTITION_HEADERSIZE, chainMap, partition->cluster1Address - FATX_PARTITION_HEADERSIZE);
+    for (uint32_t i = 1; partition->cluster1Address + (uint64_t)i * partition->clusterSize <= partition->partitionSize; i++) {
+        const uint8_t* entry = &chainMap[i * partition->chainMapEntrySize];
+
+        size += (entry[0] == 0 && entry[1] == 0 && (partition->chainMapEntrySize == 2 || (entry[2] == 0 && entry[3] == 0))) ? partition->clusterSize : 0;
+    }
+    CloseFATXPartition(partition);
+    return size;
+}
+
 static bool writeE(int folder, char* name, uint32_t size) {
     FATXPartition* partition = FATXOpenDrive(0, 'E');
     const bool     written   = FATXWriteFile(partition, folder, name, data, size);
@@ -185,6 +203,51 @@ static void testFormatCache(void) {
     checkNewPartition(OpenFATXPartition(0, SECTOR_CACHE1, (uint64_t)SECTORS_CACHE1 * 512), 'X');
     checkNewPartition(OpenFATXPartition(0, SECTOR_CACHE2, (uint64_t)SECTORS_CACHE2 * 512), 'Y');
     checkNewPartition(OpenFATXPartition(0, SECTOR_CACHE3, (uint64_t)SECTORS_CACHE3 * 512), 'Z');
+}
+
+static void testFreeSpace(void) {
+    static const char letters[] = "CEXZ";
+    FATXPartition*    partition;
+    DirEntry          file;
+    uint64_t          size, before;
+    char              name[20];
+    int               calls, result;
+
+    startTest("FATX: free space");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    FATXFormatCacheDrives(0, false);
+    fillData(4);
+    for (int i = 0; letters[i] != '\0'; i++) {
+        // Files are written and deleted before, while and after it's counted
+        partition = FATXOpenDrive(0, letters[i]);
+        for (calls = 0; calls < 100000 && (result = FATXGetFreeSpace(partition, 5000, &size)) == 0; calls++) {
+            sprintf(name, "%d.bin", calls % 30);
+            if (calls < 100) {
+                CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, name, data, 1 + calls * 900));
+            }
+            sprintf(name, "%d.bin", (calls * 7) % 30);
+            if (calls % 3 == 0 && FATXFind(partition, FATX_ROOT_FAT_CLUSTER, name, &file) == 1) {
+                CHECK(FATXDelete(partition, FATX_ROOT_FAT_CLUSTER, &file));
+            }
+        }
+        CHECK(result == 1 && calls > 10 && size == countFreeSpace(letters[i]) && size > 0);
+
+        before = size;
+        CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "last.bin", data, 50000) && FATXGetFreeSpace(partition, 0, &size) == 1);
+        CHECK(size == before - 4 * 16384 && size == countFreeSpace(letters[i]));
+        CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "last.bin", &file) == 1 && FATXDelete(partition, FATX_ROOT_FAT_CLUSTER, &file));
+        CHECK(FATXGetFreeSpace(partition, 0, &size) == 1 && size == before && size == countFreeSpace(letters[i]));
+        CloseFATXPartition(partition);
+    }
+    CHECK(isDriveValid(false));
+
+    partition      = FATXOpenDrive(0, 'E');
+    xbox.diskFails = true;
+    CHECK(FATXGetFreeSpace(partition, 5000, &size) == -1);
+    xbox.diskFails = false;
+    CHECK(FATXGetFreeSpace(partition, 5000, &size) == 0 && FATXGetFreeSpace(partition, 0xffffffff, &size) == 1 && size == countFreeSpace('E'));
+    CloseFATXPartition(partition);
 }
 
 static void testFormatExtended(void) {
@@ -1523,6 +1586,7 @@ static void testRename(void) {
 void testFatx(void) {
     testFormat();
     testFormatCache();
+    testFreeSpace();
     testFormatExtended();
     testChainMapSizes();
     testTableCopies();

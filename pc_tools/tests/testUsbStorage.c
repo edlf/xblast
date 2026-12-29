@@ -2049,6 +2049,12 @@ static void checkUsbFolder(FATVolume* volume, const DirEntry* folder, const DirE
 }
 
 // Each cluster belongs to one file. Lost space: used by none, or too many for the size of a file.
+static bool isFreeSpaceRight(FATVolume* volume) {
+    uint64_t size;
+
+    return volume->isReadOnly || (FATGetFreeSpace(volume, 0xffffffff, &size) == 1 && size == (uint64_t)(fat.clusterCount - countUsedClusters()) * fat.clusterSize);
+}
+
 static bool isVolumeValid(FATVolume* volume, bool allowLostSpace) {
     memset(usedClusters, 0, sizeof(usedClusters));
     usedCount          = 0;
@@ -2064,7 +2070,7 @@ static bool isVolumeValid(FATVolume* volume, bool allowLostSpace) {
     if (isDamaged) {
         return false;
     }
-    return allowLostSpace ? countUsedClusters() >= usedCount : countUsedClusters() == usedCount && hasTooMany == false && areTablesFine();
+    return allowLostSpace ? countUsedClusters() >= usedCount : countUsedClusters() == usedCount && hasTooMany == false && areTablesFine() && isFreeSpaceRight(volume);
 }
 
 // Only what a new drive has
@@ -2113,6 +2119,71 @@ static bool writePieces(FATVolume* volume, const DirEntry* folder, const char* n
         return false;
     }
     return FATFinishFile(&file);
+}
+
+static void testFreeSpace(void) {
+    static FATVolume volume;
+    FATNewFile       file;
+    DirEntry         entry;
+    uint64_t         size;
+    char             name[20];
+    int              calls, result, infoCount = 0;
+
+    startTest("USB drives: free space");
+    resetXbox(MODCHIP_ID_V1, false);
+    for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
+        for (int hasInfo = 0; hasInfo < 2; hasInfo++) {
+            formatFAT(&fatLayouts[i]);
+            fillEmpty();
+            plug(0);
+            CHECK(openFAT(&volume));
+            if (volume.isReadOnly) {
+                CHECK(FATGetFreeSpace(&volume, 100, &size) == -1);
+                unplug(0);
+                break;
+            }
+            if (hasInfo == 0) {
+                volume.infoAddress = 0;
+            } else if (fatLayouts[i].bits == 32) {
+                // The number that a PC stored, in the second sector
+                uint8_t info[512] = {0};
+
+                put32(&info[0], 0x41615252);
+                put32(&info[484], 0x61417272);
+                put32(&info[488], fat.clusterCount - countUsedClusters());
+                put32(&info[492], 0xFFFFFFFF);
+                volume.infoAddress = volume.address + fatLayouts[i].sectorSize;
+                CHECK(UsbStorageWriteBytes(0, volume.infoAddress, sizeof(info), info) == 0);
+                CHECK(FATGetFreeSpace(&volume, 0, &size) == 1 && isFreeSpaceRight(&volume)); // Nothing to count
+                volume.nextUncounted = 0;
+                infoCount++;
+            }
+
+            // Files are written and deleted while it's counted. One isn't complete yet.
+            CHECK(FATStartFile(&volume, &volume.root, "slow.bin", &file) && appendAll(&file, expected, 100000));
+            for (calls = 0; calls < 100000 && (result = FATGetFreeSpace(&volume, 40, &size)) == 0; calls++) {
+                sprintf(name, "%d.bin", calls % 10);
+                if (calls < 60 && FATFind(&volume, &volume.root, name, &entry) == 0) {
+                    CHECK(FATWriteFile(&volume, &volume.root, name, expected, 1 + calls * 100));
+                }
+                sprintf(name, "%d.bin", (calls * 7) % 10);
+                if (calls % 3 == 0 && FATFind(&volume, &volume.root, name, &entry) == 1) {
+                    CHECK(FATDelete(&volume, &volume.root, &entry));
+                }
+            }
+            CHECK(result == 1 && (calls > 0 || fat.clusterCount <= 320) && appendAll(&file, expected, 100000) && FATFinishFile(&file));
+            CHECK(isFreeSpaceRight(&volume) && (hasInfo == 0 || isVolumeValid(&volume, false)));
+
+            // Changes were lost
+            volume.table.losses++;
+            volume.freeCount++;
+            CHECK(isFreeSpaceRight(&volume));
+            drive.unplugAfter = 0;
+            unplug(0);
+            CHECK(openFAT(&volume) == false);
+        }
+    }
+    CHECK(infoCount > 0);
 }
 
 static void testPieces(void) {
@@ -2598,6 +2669,18 @@ bool isUsbDriveValid(bool allowLostSpace) {
     return openFAT(&volume) && isVolumeValid(&volume, allowLostSpace);
 }
 
+uint64_t countUsbFreeSpace(UsbFormat format) {
+    uint64_t size = 0;
+
+    if (format != USB_FATX) {
+        return (uint64_t)(fat.clusterCount - countUsedClusters()) * fat.clusterSize;
+    }
+    for (int i = 1; 8192 + i * 16384 <= DISK_SIZE; i++) {
+        size += drive.disk[4096 + 2 * i] == 0 && drive.disk[4096 + 2 * i + 1] == 0 ? 16384 : 0;
+    }
+    return size;
+}
+
 void addUsbFile(const char* name, uint32_t size) {
     uint8_t* root  = fat.layout->bits == 32 ? fatCluster(fat.start[44] | fat.start[45] << 8) : fatCluster(fat.start[96] | fat.start[97] << 8);
     uint32_t index = 0;
@@ -2633,6 +2716,7 @@ void testUsbStorage(void) {
     testExplorer();
     testUnpluggedWhileDeleting();
     testPieces();
+    testFreeSpace();
     testMovesAndDates();
     testGrowingFolders();
     testUnpluggedWhileGrowing();

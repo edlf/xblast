@@ -50,6 +50,10 @@ void driveClose(Drive* drive) {
 
 // Reading
 
+int driveGetFreeSpace(const Drive* drive, uint32_t maxLength, uint64_t* size) {
+    return drive->partition != NULL ? FATXGetFreeSpace(drive->partition, maxLength, size) : FATGetFreeSpace(drive->volume, maxLength, size);
+}
+
 int driveReadFolder(const Drive* drive, const DirEntry* folder, DirEntry* entries, int maxEntries) {
     return drive->partition != NULL ? FATXReadDir(drive->partition, folder->start, entries, maxEntries) : FATReadDir(drive->volume, folder, entries, maxEntries);
 }

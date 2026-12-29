@@ -64,8 +64,11 @@ extern const char* buttons;
         call;               \
         CHECK(endSelect()); \
     } while (0)
-void startSelect(const char* path);
-bool endSelect(void);
+void            startSelect(const char* path);
+bool            endSelect(void);
+
+// Nothing is pressed until the screen was updated that many times.
+extern uint32_t loopsBeforeButtons;
 
 // Called for each menu, instead of selecting something.
 extern void (*onMenu)(TEXTMENU* menu);

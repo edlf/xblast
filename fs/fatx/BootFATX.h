@@ -118,6 +118,9 @@ typedef struct {
     // There's no free cluster up to this one. Saves looking at them again for each new file.
     uint32_t noFreeUntil;
 
+    // Free clusters up to countedUntil. FATXGetFreeSpace() counts the rest.
+    uint32_t freeCount, countedUntil;
+
     // The cluster size is a guess. Good enough for reading, but nothing should be written.
     bool     isReadOnly;
 
@@ -211,9 +214,13 @@ void           FATXFormatExistingDrive(const uint8_t driveId, const uint8_t part
 
 // Open/Close. NULL if there's no valid FATX partition.
 FATXPartition* OpenFATXPartition(const uint8_t driveId, uint64_t partitionOffset, uint64_t partitionSize);
-FATXPartition* FATXOpenDrive(const uint8_t driveId, const char letter);                 // C, E, F or G
+FATXPartition* FATXOpenDrive(const uint8_t driveId, const char letter);                 // C, E, F, G, or the cache drives X, Y and Z
 FATXPartition* FATXOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO* info); // After UsbStorageOpen()
 void           CloseFATXPartition(FATXPartition* partition);
+
+// In bytes. The whole chain map has to be read the first time, that can be several MB: no more than maxLength bytes of it
+// are read at once. Returns 1 when it's done, 0 if there's more to read, or -1 if it fails.
+int            FATXGetFreeSpace(FATXPartition* partition, uint32_t maxLength, uint64_t* size);
 
 // File/folder OPs
 // A path has \ or / between the folders. Upper and lower case are the same.

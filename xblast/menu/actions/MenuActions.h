@@ -29,6 +29,8 @@ void drawTitle(const char* title, uint32_t color);
 void UiHeader(const char* title);
 // At the bottom of the screen, or under the text if that doesn't leave enough room. Then waits for B or Back.
 void UIFooter(void);
+// The same. Until then, update is called again and again.
+void UIFooterWithUpdates(void (*update)(void* context), void* context);
 
 // In the text of printCenteredBlock(), the color from there on
 #define TEXT_WHITE  "\3"

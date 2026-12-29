@@ -3,7 +3,8 @@
 #ifndef NETWORK_FTPFILES_H_
 #define NETWORK_FTPFILES_H_
 
-// The files the FTP server gives access to. "/" has a folder for each drive: "/C", "/E", "/F" and "/G", then "/usb0" and so on.
+// The files the FTP server gives access to. "/" has a folder for each drive: "/C", "/E", "/F" and "/G", the
+// cache drives "/X", "/Y" and "/Z", then "/usb0" and so on.
 
 #include "Drive.h"
 #include <stdbool.h>
@@ -24,6 +25,11 @@ void         ftpOpenDrives(void); // USB drives are opened once they are used
 void         ftpCloseDrives(void);
 const Drive* ftpFindGoneDrive(void); // An open USB drive that was unplugged, or NULL. It has to be closed.
 void         ftpCloseDrive(const Drive* drive);
+
+// In bytes. It has to be counted once for each drive. That takes several calls of ftpCountFreeSpace() on big ones, it's
+// not known until then.
+bool         ftpGetFreeSpace(const Drive* drive, uint64_t* size);
+void         ftpCountFreeSpace(void); // A small part, when there's nothing else to do
 
 bool         ftpIsSameName(const char* a, const char* b);
 

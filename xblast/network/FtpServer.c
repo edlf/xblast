@@ -157,6 +157,22 @@ static void endTransfer(Session* session, const char* message) {
     }
 }
 
+// Adds it to an answer, most clients show those. Nothing if it isn't known yet.
+static void addFreeSpace(char* text, const Drive* drive) {
+    uint64_t size;
+
+    if (drive != NULL && ftpGetFreeSpace(drive, &size)) {
+        sprintf(&text[strlen(text)], " %u MB free.", (uint32_t)(size >> 20));
+    }
+}
+
+static void finishTransfer(Session* session) {
+    char text[40] = "226 Done.";
+
+    addFreeSpace(text, session->file.drive);
+    endTransfer(session, text);
+}
+
 static void closeSession(Session* session) {
     endTransfer(session, NULL);
     closeConnection(&session->control);
@@ -437,7 +453,7 @@ static void sendMore(Session* session) {
                 return;
             }
             if (session->bufferEnd == 0) {
-                endTransfer(session, "226 Done.");
+                finishTransfer(session);
                 return;
             }
         }
@@ -478,9 +494,11 @@ static void receiveMore(Session* session) {
     if (session->isDataLost) {
         endTransfer(session, "426 Connection lost.");
     } else if (session->isDataEnded) {
-        const bool isWritten = driveFinishFile(&session->newFile);
-
-        endTransfer(session, isWritten ? "226 Done." : "452 Unable to write this file. The drive may be full.");
+        if (driveFinishFile(&session->newFile)) {
+            finishTransfer(session);
+        } else {
+            endTransfer(session, "452 Unable to write this file. The drive may be full.");
+        }
     }
 }
 
@@ -604,7 +622,7 @@ static void runSYST(Session* session, char* argument) {
 }
 
 static void runFEAT(Session* session, char* argument) {
-    reply(session, "211-Features:\r\n EPSV\r\n PASV\r\n REST STREAM\r\n SIZE\r\n MDTM\r\n MFMT\r\n MLST type*;size*;modify*;\r\n211 End");
+    reply(session, "211-Features:\r\n AVBL\r\n EPSV\r\n PASV\r\n REST STREAM\r\n SIZE\r\n MDTM\r\n MFMT\r\n MLST type*;size*;modify*;\r\n211 End");
 }
 
 // Everything is sent as it is
@@ -631,7 +649,7 @@ static void runPWD(Session* session, char* argument) {
 }
 
 static void runCWD(Session* session, char* argument) {
-    char    path[FTP_PATH_MAX];
+    char    path[FTP_PATH_MAX], text[40] = "250 OK.";
     FtpFile file;
 
     if (findExisting(session, argument, path, &file) == false) {
@@ -642,7 +660,8 @@ static void runCWD(Session* session, char* argument) {
         return;
     }
     strcpy(session->path, path);
-    reply(session, "250 OK.");
+    addFreeSpace(text, file.drive);
+    reply(session, "%s", text);
 }
 
 static void runCDUP(Session* session, char* argument) {
@@ -754,6 +773,7 @@ static void sendList(Session* session, char* argument, const ListFormat format) 
         reply(session, "451 Unable to read this folder.");
         return;
     }
+    session->file       = file;
     session->nextEntry  = 0;
     session->listFormat = format;
     startTransfer(session, TRANSFER_LIST);
@@ -787,6 +807,26 @@ static void runSIZE(Session* session, char* argument) {
 
     if (findRegularFile(session, argument, &file)) {
         reply(session, "213 %u", file.entry.size);
+    }
+}
+
+// Free space for new files, in bytes
+static void runAVBL(Session* session, char* argument) {
+    char     path[FTP_PATH_MAX];
+    FtpFile  file;
+    uint64_t size;
+
+    if (findExisting(session, argument, path, &file) == false) {
+        return;
+    }
+    if (file.drive == NULL) {
+        reply(session, "550 This isn't on a drive.");
+    } else if (ftpGetFreeSpace(file.drive, &size) == false) {
+        reply(session, "450 The free space isn't known, try again later.");
+    } else if (size >= 1000000000) { // sprintf() only takes 32 bits
+        reply(session, "213 %u%09u", (uint32_t)(size / 1000000000), (uint32_t)(size % 1000000000));
+    } else {
+        reply(session, "213 %u", (uint32_t)size);
     }
 }
 
@@ -1065,6 +1105,7 @@ static const struct {
     {"NLST",  true, runNLST},
     {"MLSD",  true, runMLSD},
     {"MLST",  true, runMLST},
+    {"AVBL",  true, runAVBL},
     {"MDTM",  true, runMDTM},
     {"MFMT",  true, runMFMT},
     {"SIZE",  true, runSIZE},
@@ -1220,6 +1261,15 @@ static void closeGoneDrives(void) {
     }
 }
 
+static bool isTransferring(void) {
+    for (int i = 0; i < FTP_MAX_SESSIONS; i++) {
+        if (sessions[i].transfer != TRANSFER_NONE) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void ftpServerPoll(void) {
     forgetClosedConnections();
     if (sessions != NULL) {
@@ -1229,6 +1279,9 @@ void ftpServerPoll(void) {
         if (sessions[i].isUsed) {
             updateSession(&sessions[i]);
         }
+    }
+    if (sessions != NULL && isTransferring() == false) {
+        ftpCountFreeSpace();
     }
 }
 
