@@ -58,21 +58,6 @@ void sortEntries(DirEntry* entries, int count) {
     }
 }
 
-int readFolder(const Drive* drive, const DirEntry* folder, DirEntry* entries, int count) {
-    return drive->partition != NULL ? FATXReadDir(drive->partition, folder->start, entries, count) : FATReadDir(drive->volume, folder, entries, count);
-}
-
-static int findFile(const Drive* drive, const DirEntry* folder, const char* name, DirEntry* result) {
-    return drive->partition != NULL ? FATXFind(drive->partition, folder->start, name, result) : FATFind(drive->volume, folder, name, result);
-}
-
-static bool makeFolder(const Drive* drive, const DirEntry* parent, const char* name, DirEntry* result) {
-    if (drive->partition == NULL) {
-        return FATMakeDir(drive->volume, parent, name, result);
-    }
-    return FATXMakeDir(drive->partition, parent->start, name) != -1 && FATXFind(drive->partition, parent->start, name, result) == 1;
-}
-
 // Everything in a folder, to be freed. Fails instead of leaving something out.
 static DirEntry* readWholeFolder(const DirEntry* folder, int* count) {
     DirEntry* all = calloc(FOLDER_MAX_ENTRIES + 1, sizeof(DirEntry));
@@ -82,7 +67,7 @@ static DirEntry* readWholeFolder(const DirEntry* folder, int* count) {
         fail("Not enough memory.", folder->name);
         return NULL;
     }
-    *count = readFolder(operation.drive, folder, all, FOLDER_MAX_ENTRIES + 1);
+    *count = driveReadFolder(operation.drive, folder, all, FOLDER_MAX_ENTRIES + 1);
     if (*count < 0 || *count > FOLDER_MAX_ENTRIES) {
         free(all);
         fail(*count < 0 ? "Unable to read this folder:" : "There are too many files in this folder:", folder->name);
@@ -152,11 +137,7 @@ static bool readNext(void* context, uint8_t* buffer, uint32_t length) {
         reader->isCancelled = true;
         return false;
     }
-    if (reader->drive->partition != NULL) {
-        reader->hasFailed = FATXReadNext(reader->drive->partition, reader->file, &reader->position, buffer, length) == false;
-    } else {
-        reader->hasFailed = FATReadNext(reader->drive->volume, reader->file, &reader->position, buffer, length) == false;
-    }
+    reader->hasFailed = driveReadNext(reader->drive, reader->file, &reader->position, buffer, length) == false;
     operation.done += length;
     return reader->hasFailed == false;
 }
@@ -164,14 +145,8 @@ static bool readNext(void* context, uint8_t* buffer, uint32_t length) {
 static bool copyOneFile(const DirEntry* file, const Drive* to, const DirEntry* toFolder) {
     FileReader       reader = {.drive = operation.drive, .file = file};
     const FileSource source = {.read = readNext, .context = &reader};
-    bool             result;
 
-    if (to->partition != NULL) {
-        result = FATXWriteFileFrom(to->partition, toFolder->start, file->name, &source, file->size);
-    } else {
-        result = FATWriteFileFrom(to->volume, toFolder, file->name, &source, file->size);
-    }
-    if (result) {
+    if (driveWriteFileFrom(to, toFolder, file->name, &source, file->size)) {
         return true;
     }
     if (reader.isCancelled) {
@@ -195,7 +170,7 @@ static bool copyTree(const DirEntry* file, const Drive* to, const DirEntry* toFo
     if (showProgress(file->name) == false) {
         return fail("Cancelled. This one wasn't copied:", file->name);
     }
-    if (makeFolder(to, toFolder, file->name, &newFolder) == false) {
+    if (driveMakeFolder(to, toFolder, file->name, &newFolder) == false) {
         return fail("Unable to create this folder. The drive may be full or write\nprotected, or it can't have a folder of that name:", file->name);
     }
 
@@ -212,7 +187,7 @@ static bool copyTree(const DirEntry* file, const Drive* to, const DirEntry* toFo
 
 static bool isNewName(const Drive* drive, const DirEntry* folder, const char* name) {
     DirEntry  existing;
-    const int found = findFile(drive, folder, name, &existing);
+    const int found = driveFind(drive, folder, name, &existing);
 
     if (found != 0) {
         return fail(found == 1 ? "There's already something of that name:" : "Unable to read the folder to put this in:", name);
@@ -224,7 +199,7 @@ bool createFolder(const Drive* drive, const DirEntry* parent, const char* name) 
     DirEntry folder;
 
     return isNewName(drive, parent, name) &&
-           (makeFolder(drive, parent, name, &folder) ||
+           (driveMakeFolder(drive, parent, name, &folder) ||
             fail("Unable to create this folder. The drive may be full or write\nprotected, or it can't have a folder of that name:", name));
 }
 
@@ -267,8 +242,7 @@ static bool deleteTree(const DirEntry* parent, const DirEntry* file) {
         operation.done += file->size;
     }
 
-    result = drive->partition != NULL ? FATXDelete(drive->partition, parent->start, file) : FATDelete(drive->volume, parent, file);
-    return result || fail("Unable to delete this one. The drive may be write protected:", file->name);
+    return driveDelete(drive, parent, file) || fail("Unable to delete this one. The drive may be write protected:", file->name);
 }
 
 bool deleteFiles(const Drive* drive, const DirEntry* parent, const DirEntry* files, const int count, ProgressFunction showProgress) {

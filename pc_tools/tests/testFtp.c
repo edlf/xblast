@@ -771,6 +771,170 @@ static void testDriveFailures(void) {
     stop();
 }
 
+static void testUsbDrives(void) {
+    static const UsbFormat formats[] = {USB_FAT12, USB_FAT16, USB_FAT32, USB_EXFAT, USB_FATX};
+    Client *               client, *other;
+    char                   text[60];
+    uint32_t               size;
+
+    startTest("FTP: USB drives");
+    for (int i = 0; i < sizeof(formats) / sizeof(formats[0]); i++) {
+        const bool isFatx = formats[i] == USB_FATX;
+
+        start();
+        client = logIn(0);
+        CHECK(command(client, "CWD /usb0", "550") && download(client, "NLST /") && hasReceivedText(client, "C\r\nE\r\n"));
+        plugUsbDrive(formats[i]);
+        CHECK(download(client, "NLST /") && hasReceivedText(client, "C\r\nE\r\nusb0\r\n"));
+        CHECK(command(client, "CWD /USB0", "250") && command(client, "CWD /usb1", "550") && command(client, "RMD /usb0", "550") && command(client, "RNFR /usb0", "550"));
+        CHECK(command(client, "MKD folder", "257") && command(client, "MKD Folder", "550") && upload(client, "STOR Folder/a long name.bin", content[0], DATA_SIZE));
+        CHECK(command(client, "SIZE folder/A long name.bin", "213 300000") && command(client, "RMD folder", "550"));
+        CHECK(download(client, "RETR /usb0/folder/a long name.bin") && hasReceived(client, content[0], DATA_SIZE));
+        CHECK(command(client, "REST 70001", "350") && download(client, "RETR folder/a long name.bin") && hasReceived(client, &content[0][70001], DATA_SIZE - 70001));
+        CHECK(command(client, "MFMT 20261229123456 folder/a long name.bin", "213") && command(client, "MDTM folder/a long name.bin", "213 20261229123456"));
+        CHECK(download(client, "MLSD folder") && hasReceivedText(client, "type=file;size=300000;modify=20261229123456; a long name.bin\r\n"));
+
+        // Replaced, continued and moved
+        CHECK(upload(client, "STOR folder/a long name.bin", content[1], 100) && command(client, "SIZE folder/a long name.bin", "213 100"));
+        CHECK(upload(client, "APPE folder/a long name.bin", &content[1][100], 99900) && command(client, "REST 100000", "350"));
+        CHECK(upload(client, "STOR folder/a long name.bin", &content[1][100000], 100000));
+        CHECK(command(client, "RNFR folder/a long name.bin", "350") && command(client, "RNTO moved.bin", "250") && command(client, "SIZE folder/a long name.bin", "550"));
+        CHECK(download(client, "RETR moved.bin") && hasReceived(client, content[1], 200000));
+        CHECK(command(client, "RNFR moved.bin", "350") && command(client, "RNTO /E/moved.bin", "553") && command(client, "RNFR folder", "350") && command(client, "RNTO folder/x", "553"));
+        openData(client);
+        CHECK(command(client, isFatx ? "STOR a+b" : "STOR a?b", "553") && command(client, "STOR folder", "553") && command(client, "APPE /usb0", "553"));
+        CHECK(upload(client, "STOR empty", content[0], 0) && command(client, "SIZE empty", "213 0"));
+
+        // Interrupted
+        startUpload(client, "STOR part.bin", content[2], DATA_SIZE);
+        run(8);
+        client->sendLeft = 0;
+        CHECK(command(client, "ABOR", "426") && waitReply(client, "226") && command(client, "SIZE part.bin", "213"));
+        size = atoi(&client->replies[4]);
+        CHECK(size > 0 && size < DATA_SIZE && upload(client, "APPE part.bin", &content[2][size], DATA_SIZE - size));
+        CHECK(download(client, "RETR part.bin") && hasReceived(client, content[2], DATA_SIZE));
+        CHECK(command(client, "DELE moved.bin", "250") && command(client, "RMD folder", "250") && command(client, "DELE part.bin", "250"));
+
+        // More than one cluster of an exFAT folder, while it's being used
+        CHECK(command(client, "MKD many", "257"));
+        startUpload(other = logIn(1), "STOR /usb0/many/slow.bin", content[3], DATA_SIZE);
+        run(5);
+        CHECK(command(client, "MKD inside", "257") && command(client, "RNFR many", "350") && command(client, "RNTO inside/many", "250") && command(client, "RMD inside/many", "450"));
+        for (int j = 0; j < 40; j++) {
+            sprintf(text, "MKD inside/many/a folder with a long name %d", j);
+            CHECK(command(client, text, "257"));
+        }
+        CHECK(endUpload(other, "226") && download(other, "RETR /usb0/inside/many/slow.bin") && hasReceived(other, content[3], DATA_SIZE));
+        closeClientConnection(&other->control);
+        run(20);
+        CHECK(command(client, "SIZE inside/many/slow.bin", "213 300000") && command(client, "CWD inside/many/a folder with a long name 39", "250") && command(client, "CWD /usb0", "250"));
+
+        // Several at once, on both drives
+        for (int j = 1; j < 4; j++) {
+            logIn(j);
+            sprintf(text, j == 3 ? "STOR /E/%d.bin" : "STOR /usb0/number %d.bin", j);
+            startUpload(&clients[j], text, content[j], DATA_SIZE);
+        }
+        CHECK(command(client, "MKD while they write", "257") && command(client, "RNFR number 1.bin", "550"));
+        for (int j = 1; j < 4; j++) {
+            CHECK(endUpload(&clients[j], "226"));
+        }
+        for (int j = 1; j < 4; j++) {
+            sprintf(text, j == 3 ? "RETR /E/%d.bin" : "RETR /usb0/number %d.bin", j);
+            openData(&clients[j]);
+            CHECK(command(&clients[j], text, "150"));
+        }
+        for (int j = 1; j < 4; j++) {
+            CHECK(endDownload(&clients[j]) && hasReceived(&clients[j], content[j], DATA_SIZE));
+        }
+        stop();
+        CHECK(isDriveValid(false) && (isFatx || isUsbDriveValid(false)));
+        unplugUsbDrive();
+    }
+
+    startTest("FTP: USB drives that are unplugged");
+    for (int i = 0; i < sizeof(formats) / sizeof(formats[0]); i++) {
+        start();
+        plugUsbDrive(formats[i]);
+        client = logIn(0);
+        other  = logIn(1);
+        logIn(2);
+        logIn(3);
+        CHECK(upload(client, "STOR /usb0/old.bin", content[0], 200000));
+        startUpload(client, "STOR /usb0/new.bin", content[1], DATA_SIZE);
+        startUpload(other, "STOR /E/new.bin", content[1], DATA_SIZE);
+        openData(&clients[2]);
+        CHECK(command(&clients[2], "RETR /usb0/old.bin", "150") && command(&clients[3], "CWD /usb0", "250"));
+        run(3);
+        unplugUsbDrive();
+        if (i % 2 == 0) {
+            replugUsbDrive(); // Before anyone noticed
+        }
+        run(1);
+        CHECK(waitReply(client, "426") && waitReply(&clients[2], "426") && endUpload(other, "226"));
+        run(10);
+        CHECK(clients[2].isDataLost && clients[2].receivedLength < 200000); // Not like the end of a file
+        closeClientConnection(&client->data);
+        closeClientConnection(&clients[2].data);
+        client->sendLeft = 0;
+        openData(&clients[3]);
+        if (i % 2 != 0) {
+            CHECK(command(&clients[3], "LIST", "550") && command(client, "SIZE /usb0/old.bin", "550"));
+            replugUsbDrive();
+        }
+        CHECK(download(&clients[3], "NLST") && hasReceivedText(&clients[3], "old.bin\r\n"));
+        CHECK(download(other, "RETR /usb0/old.bin") && hasReceived(other, content[0], 200000) && command(client, "SIZE /usb0/new.bin", "550"));
+        CHECK(upload(client, "STOR /usb0/new.bin", content[1], DATA_SIZE) && download(client, "RETR /usb0/new.bin") && hasReceived(client, content[1], DATA_SIZE));
+        unplugUsbDrive();
+
+        // Another one in the same place
+        plugUsbDrive(formats[(i + 1) % 5]);
+        CHECK(command(client, "SIZE /usb0/old.bin", "550") && upload(client, "STOR /usb0/x.bin", content[3], 1000));
+
+        // It stops answering
+        startUpload(client, "STOR /usb0/new.bin", content[1], DATA_SIZE);
+        failUsbDrive(5);
+        CHECK(waitReply(client, "452"));
+        client->sendLeft = 0;
+        CHECK(command(client, "SIZE /usb0/x.bin", "550") && command(client, "SIZE /E/new.bin", "213"));
+        stop();
+        unplugUsbDrive();
+        CHECK(isDriveValid(false));
+    }
+
+    startTest("FTP: files on USB drives that can't be used");
+    start();
+    client = logIn(0);
+    plugUsbDrive(USB_EMPTY);
+    CHECK(command(client, "CWD /usb0", "550") && command(client, "MKD /usb0/a", "550"));
+    unplugUsbDrive();
+    for (int i = 0; i < 2; i++) {
+        plugUsbDrive(i == 0 ? USB_FAT32 : USB_EXFAT);
+        addUsbFile("euro#.bin", 1000);
+        addUsbFile("euro#x.bin", 1000);
+        addUsbFile("euro#x.bin", 2000); // Same name, once the character is replaced
+        addUsbFile("too big.bin", 0xffffffff);
+        CHECK(command(client, "SIZE /usb0/euro?.bin", "213 1000") && command(client, "SIZE /usb0/euro?x.bin", "550") && command(client, "DELE /usb0/euro?x.bin", "550"));
+        CHECK(command(client, "SIZE /usb0/too big.bin", "550") && command(client, "DELE /usb0/too big.bin", "550"));
+        openData(client);
+        CHECK(command(client, "RETR /usb0/too big.bin", "550") && command(client, "STOR /usb0/too big.bin", "550") && command(client, "RETR /usb0/SHORT1~1.BIN", "550"));
+        CHECK(command(client, "RNFR /usb0/too big.bin", "350") && command(client, "RNTO /usb0/renamed.bin", "250") && command(client, "SIZE /usb0/renamed.bin", "550 Files"));
+        unplugUsbDrive();
+    }
+
+    // Without a hard drive
+    ftpServerStop();
+    dropConnections();
+    memset(clients, 0, sizeof(clients));
+    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    CHECK(ftpServerStart());
+    client = logIn(0);
+    plugUsbDrive(USB_FAT32);
+    CHECK(download(client, "NLST /") && hasReceivedText(client, "usb0\r\n") && upload(client, "STOR /usb0/a", content[0], 5000));
+    stop();
+    unplugUsbDrive();
+}
+
 void testFtp(void) {
     testLogin();
     testFolders();
@@ -784,4 +948,5 @@ void testFtp(void) {
     testLimits();
     testManyFiles();
     testDriveFailures();
+    testUsbDrives();
 }

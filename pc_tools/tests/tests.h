@@ -4,6 +4,7 @@
 #define TESTS_TESTS_H_
 
 #include <stdbool.h>
+#include <stdint.h>
 
 // The test goes on after a failure
 #define CHECK(condition) check((condition), #condition, __FILE__, __LINE__)
@@ -13,6 +14,21 @@ void check(bool success, const char* what, const char* file, int line);
 void print(const char* format, ...);
 
 bool isDriveValid(bool allowLostSpace); // E:, from testFatx.c
+
+// usb0, from testUsbStorage.c
+typedef enum { USB_FAT12,
+               USB_FAT16,
+               USB_FAT32,
+               USB_EXFAT,
+               USB_FATX, // Memory unit
+               USB_EMPTY } UsbFormat;
+
+void plugUsbDrive(UsbFormat format);
+void replugUsbDrive(void); // The same one, with what's on it
+void unplugUsbDrive(void);
+void failUsbDrive(uint32_t transfers); // Stops answering after that many
+bool isUsbDriveValid(bool allowLostSpace);
+void addUsbFile(const char* name, uint32_t size); // To the root. Without its content.
 
 void testBus(void);
 void testCrypto(void);

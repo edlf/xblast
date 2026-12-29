@@ -2,29 +2,56 @@
 
 #include "FtpFiles.h"
 #include "BootIde.h"
+#include "sortHelpers.h"
 #include "string.h"
 #include <stdlib.h>
 
-static const char     letters[FTP_MAX_DRIVES] = {'C', 'E', 'F', 'G'};
+#define HDD_DRIVES 4
+#define MAX_DRIVES (HDD_DRIVES + USB_STORAGE_MAX_DRIVES)
+
+static const char* const names[MAX_DRIVES] = {"C", "E", "F", "G", "usb0", "usb1", "usb2", "usb3", "usb4", "usb5", "usb6", "usb7"};
 
 // Shared by all the clients, there's a cache in them
-static FATXPartition* drives[FTP_MAX_DRIVES];
+static Drive             drives[MAX_DRIVES];
 
-void                  ftpOpenDrives(void) {
+void                     ftpOpenDrives(void) {
     ftpCloseDrives();
     if (tsaHarddiskInfo[0].m_fDriveExists == 0 || tsaHarddiskInfo[0].m_fAtapi) {
         return;
     }
-    for (int i = 0; i < FTP_MAX_DRIVES; i++) {
-        drives[i] = FATXOpenDrive(0, letters[i]);
+    for (int i = 0; i < HDD_DRIVES; i++) {
+        driveSetPartition(&drives[i], FATXOpenDrive(0, names[i][0]), names[i]);
     }
 }
 
 void ftpCloseDrives(void) {
-    for (int i = 0; i < FTP_MAX_DRIVES; i++) {
-        CloseFATXPartition(drives[i]);
-        drives[i] = NULL;
+    for (int i = 0; i < MAX_DRIVES; i++) {
+        driveClose(&drives[i]);
     }
+}
+
+const Drive* ftpFindGoneDrive(void) {
+    for (int i = HDD_DRIVES; i < MAX_DRIVES; i++) {
+        if (driveIsOpen(&drives[i]) && UsbStorageIsOpen(i - HDD_DRIVES) == false) {
+            return &drives[i];
+        }
+    }
+    return NULL;
+}
+
+void ftpCloseDrive(const Drive* drive) {
+    driveClose(&drives[drive - drives]);
+}
+
+static bool openDrive(const int index) {
+    const uint32_t   usbDrive = index - HDD_DRIVES;
+    USB_STORAGE_INFO info;
+
+    if (driveIsOpen(&drives[index])) {
+        return true;
+    }
+    return index >= HDD_DRIVES && UsbStorageIsAttached(usbDrive) && UsbStorageOpen(usbDrive, &info) == 0 &&
+           driveOpenUSB(&drives[index], usbDrive, &info, names[index]);
 }
 
 bool ftpMakePath(char* path, const char* currentPath, const char* relativePath) {
@@ -66,27 +93,72 @@ bool ftpMakePath(char* path, const char* currentPath, const char* relativePath) 
     return true;
 }
 
-static void setFolder(DirEntry* entry, const char* name, const uint32_t start) {
+// It's the same in upper and lower case.
+bool ftpIsSameName(const char* a, const char* b) {
+    return strlen(a) == strlen(b) && _strncasecmp(a, b, strlen(a)) == 0;
+}
+
+static void setFolder(DirEntry* entry, const char* name) {
     memset(entry, 0, sizeof(*entry));
     strcpy(entry->name, name);
     entry->isDirectory = true;
-    entry->start       = start;
 }
 
 static bool findDrive(FtpFile* file) {
-    for (int i = 0; i < FTP_MAX_DRIVES; i++) {
-        if (drives[i] != NULL && file->name[1] == '\0' && (file->name[0] & ~0x20) == letters[i]) {
-            file->partition = drives[i];
-            setFolder(&file->entry, file->name, FATX_ROOT_FAT_CLUSTER);
+    for (int i = 0; i < MAX_DRIVES; i++) {
+        if (ftpIsSameName(file->name, names[i])) {
+            if (openDrive(i) == false) {
+                return false;
+            }
+            file->drive = &drives[i];
+            file->entry = drives[i].root;
             return true;
         }
     }
     return false;
 }
 
+static DirEntry* readFolder(const Drive* drive, const DirEntry* folder, int* count) {
+    // FATX folders can't have more. FAT ones can, that's rare.
+    for (int max = FATX_MAX_FILES_FOLDER + 1;; max *= 2) {
+        DirEntry* entries = malloc(max * sizeof(DirEntry));
+
+        if (entries == NULL) {
+            return NULL;
+        }
+        *count = driveReadFolder(drive, folder, entries, max);
+        if (*count >= 0 && *count < max) {
+            return entries;
+        }
+        free(entries);
+        if (*count < 0) {
+            return NULL;
+        }
+    }
+}
+
+// Long names on FAT are cut, and characters that can't be shown are a '?'. Two files can end up with the same name then.
+static bool isOnlyOne(const FtpFile* file) {
+    DirEntry* entries;
+    int       count, same = 0;
+
+    if (strlen(file->name) < DIRENTRY_NAME_MAX && strchr(file->name, '?') == NULL) {
+        return true;
+    }
+    entries = readFolder(file->drive, &file->folder, &count);
+    if (entries == NULL) {
+        return false;
+    }
+    for (int i = 0; i < count; i++) {
+        same += ftpIsSameName(entries[i].name, file->name);
+    }
+    free(entries);
+    return same == 1;
+}
+
 bool ftpFind(const char* path, FtpFile* file) {
     memset(file, 0, sizeof(*file));
-    setFolder(&file->entry, "/", 0);
+    setFolder(&file->entry, "/");
     file->exists = true;
 
     // From one folder to the next
@@ -104,16 +176,18 @@ bool ftpFind(const char* path, FtpFile* file) {
         file->name[length] = '\0';
         path += length;
 
-        if (file->partition == NULL) {
+        if (file->drive == NULL) {
             if (findDrive(file) == false) {
                 return false;
             }
         } else {
             int found;
 
-            file->folder = file->entry.start;
-            found        = FATXFind(file->partition, file->folder, file->name, &file->entry);
-            if (found == -1) {
+            file->isInDrive = true;
+            file->folder    = file->entry;
+            found           = driveFind(file->drive, &file->folder, file->name, &file->entry);
+            // FAT also finds files by their short name, like NAME~1.BIN. That would give them two paths.
+            if (found == -1 || (found == 1 && (ftpIsSameName(file->entry.name, file->name) == false || isOnlyOne(file) == false))) {
                 return false;
             }
             file->exists = found;
@@ -123,26 +197,17 @@ bool ftpFind(const char* path, FtpFile* file) {
 }
 
 DirEntry* ftpReadFolder(const FtpFile* folder, int* count) {
-    DirEntry* entries = malloc(FATX_MAX_FILES_FOLDER * sizeof(DirEntry));
+    DirEntry* entries;
 
-    if (entries == NULL) {
-        return NULL;
+    if (folder->drive != NULL) {
+        return readFolder(folder->drive, &folder->entry, count);
     }
-    *count = 0;
-    if (folder->partition != NULL) {
-        *count = FATXReadDir(folder->partition, folder->entry.start, entries, FATX_MAX_FILES_FOLDER);
-    } else {
-        for (int i = 0; i < FTP_MAX_DRIVES; i++) {
-            if (drives[i] != NULL) {
-                const char name[2] = {letters[i], '\0'};
-
-                setFolder(&entries[(*count)++], name, FATX_ROOT_FAT_CLUSTER);
-            }
+    entries = malloc(MAX_DRIVES * sizeof(DirEntry));
+    *count  = 0;
+    for (int i = 0; i < MAX_DRIVES && entries != NULL; i++) {
+        if (i < HDD_DRIVES ? driveIsOpen(&drives[i]) : UsbStorageIsAttached(i - HDD_DRIVES)) {
+            setFolder(&entries[(*count)++], names[i]);
         }
-    }
-    if (*count < 0) {
-        free(entries);
-        return NULL;
     }
     return entries;
 }

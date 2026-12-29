@@ -86,26 +86,6 @@ static void showError(const char* message) {
 
 // Drives
 
-static bool isOpen(const Drive* drive) {
-    return drive->partition != NULL || drive->volume != NULL;
-}
-
-static void closeDrive(Drive* drive) {
-    CloseFATXPartition(drive->partition);
-    free(drive->volume);
-    memset(drive, 0, sizeof(*drive));
-}
-
-static void setRoot(Drive* drive, const char* name) {
-    if (drive->volume != NULL) {
-        drive->root = drive->volume->root;
-    } else {
-        drive->root.start = FATX_ROOT_FAT_CLUSTER;
-    }
-    drive->root.isDirectory = true;
-    strcpy(drive->root.name, name);
-}
-
 static void openHDDDrives(void) {
     static const char* const names[HDD_DRIVES] = {"C:", "E:", "F:", "G:"};
 
@@ -113,8 +93,7 @@ static void openHDDDrives(void) {
         return;
     }
     for (int i = 0; i < HDD_DRIVES; i++) {
-        drives[i].partition = FATXOpenDrive(0, names[i][0]);
-        setRoot(&drives[i], names[i]);
+        driveSetPartition(&drives[i], FATXOpenDrive(0, names[i][0]), names[i]);
     }
 }
 
@@ -126,18 +105,11 @@ static bool openUSB(const uint32_t number, Drive* drive) {
         return false;
     }
 
-    drive->partition = FATXOpenUSBDrive(number, &info);
-    if (drive->partition == NULL) {
-        drive->volume = malloc(sizeof(FATVolume));
-        if (drive->volume == NULL || FATOpenUSBDrive(number, &info, drive->volume) == false) {
-            closeDrive(drive);
-            showError("No readable FAT, exFAT or FATX file system on this drive.");
-            return false;
-        }
-        drive->volume->showHidden = true; // Folders with hidden files aren't empty
-    }
     sprintf(name, "usb%u:", number);
-    setRoot(drive, name);
+    if (driveOpenUSB(drive, number, &info, name) == false) {
+        showError("No readable FAT, exFAT or FATX file system on this drive.");
+        return false;
+    }
     return true;
 }
 
@@ -152,7 +124,7 @@ static void listDrives(Panel* panel) {
         DirEntry* entry = &panel->entries[panel->count];
 
         if (i < HDD_DRIVES) {
-            if (isOpen(&drives[i]) == false) {
+            if (driveIsOpen(&drives[i]) == false) {
                 continue;
             }
             *entry = drives[i].root;
@@ -174,7 +146,7 @@ static void loadPanel(Panel* panel) {
     panel->markedCount = 0;
 
     if (panel->drive != NULL) {
-        panel->count = readFolder(panel->drive, &panel->folders[panel->level], panel->entries, FOLDER_MAX_ENTRIES);
+        panel->count = driveReadFolder(panel->drive, &panel->folders[panel->level], panel->entries, FOLDER_MAX_ENTRIES);
         if (panel->count < 0) {
             showError("Unable to read this folder.");
             panel->selected = 0;
@@ -198,15 +170,15 @@ static void enterDrive(const uint32_t index) {
         DirEntry ignored;
 
         // It may be another one since it was opened. Both panels have to use the same.
-        if (isOpen(drive) && (other->drive != drive || readFolder(drive, &drive->root, &ignored, 1) < 0)) {
+        if (driveIsOpen(drive) && (other->drive != drive || driveReadFolder(drive, &drive->root, &ignored, 1) < 0)) {
             if (other->drive == drive) {
                 other->drive    = NULL;
                 other->selected = 0;
                 loadPanel(other);
             }
-            closeDrive(drive);
+            driveClose(drive);
         }
-        if (isOpen(drive) == false && openUSB(index - HDD_DRIVES, drive) == false) {
+        if (driveIsOpen(drive) == false && openUSB(index - HDD_DRIVES, drive) == false) {
             loadPanel(active);
             return;
         }
@@ -660,7 +632,7 @@ void openFileExplorer(void* unused) {
     }
 
     for (int i = 0; i < DRIVE_COUNT; i++) {
-        closeDrive(&drives[i]);
+        driveClose(&drives[i]);
     }
     free(panels[0].entries);
     free(panels[1].entries);

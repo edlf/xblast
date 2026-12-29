@@ -1440,7 +1440,7 @@ static bool areTablesFine(void) {
 
 static void testWriting(void) {
     static FATVolume volume;
-    static char      longest[] = "The longest name that can be used here, it has 64 characters.bin";
+    static char      longest[] = "The longest name that can be used here has 109 characters, one less than what a list can show, the rest i.bin";
     DirEntry         file, other;
     char             name[32];
     int              count;
@@ -1455,17 +1455,11 @@ static void testWriting(void) {
 
         memcpy(original, drive.disk, sizeof(original));
 
-        // exFAT folders don't grow
-        count = fatLayouts[i].bits == EXFAT && fat.clusterSize / 32 / 3 < 40 ? fat.clusterSize / 32 / 3 : 40;
+        count = 40;
         for (int j = 1; j <= count; j++) {
             SELECT("usb0:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
             sprintf(name, "\\eeprom_%d.bin\" (256", j);
             CHECK(contains(menusShown, "<Save to>C:;E:;usb0:;") && contains(screen, "Success.") && contains(screen, name));
-        }
-        if (count < 40) {
-            memcpy(snapshot, drive.disk, sizeof(snapshot));
-            SELECT("usb0:|Save in \\XBlast\\eeproms", dumpEEPROM(NULL));
-            CHECK(contains(screen, "Unable to write to \"usb0:\\XBlast\\eeproms\"") && memcmp(snapshot, drive.disk, sizeof(snapshot)) == 0);
         }
 
         CHECK(openFAT(&volume) && isOldFileFine(&volume) && areTablesFine());
@@ -1483,15 +1477,12 @@ static void testWriting(void) {
         CHECK(FATWriteFile(&volume, &volume.root, "Upper.bin", (uint8_t*)script, 9) == false);
         CHECK(FATWriteFile(&volume, &volume.root, "", (uint8_t*)script, 9) == false && FATWriteFile(&volume, &volume.root, "a/b", (uint8_t*)script, 9) == false);
         CHECK(FATWriteFile(&volume, &volume.root, "end.", (uint8_t*)script, 9) == false && FATWriteFile(&volume, &volume.root, "..", (uint8_t*)script, 9) == false);
-        CHECK(FATWriteFile(&volume, &volume.root, "The longest name that can be used here, it has 65 characters..bin", (uint8_t*)script, 9) == false);
+        CHECK(FATWriteFile(&volume, &volume.root, "The longest name that can be used here has 109 characters, one less than what a list can show, the rest i!.bin", (uint8_t*)script, 9) == false);
         CHECK(FATWriteFile(&volume, &volume.root, "empty", (uint8_t*)script, 0) == false && FATMakeDir(&volume, &volume.root, "UPPER.BIN", &file) == false);
         CHECK(FATFind(&volume, &volume.root, "nothing", &file) == 0 && memcmp(snapshot, drive.disk, sizeof(snapshot)) == 0);
 
         // Each cluster is accounted for
         CHECK(FATMakeDir(&volume, &volume.root, "Big ones", &other) && other.isDirectory && FATMakeDir(&volume, &volume.root, "big ones", &file) && file.start == other.start);
-        if (fatLayouts[i].bits == EXFAT) {
-            other = volume.root; // This one does grow
-        }
         used = countUsedClusters();
         CHECK(FATWriteFile(&volume, &other, "exact.bin", (uint8_t*)script, 4 * fat.clusterSize > 32768 ? 32768 : 4 * fat.clusterSize));
         CHECK(countUsedClusters() == used + (4 * fat.clusterSize > 32768 ? 32768 / fat.clusterSize : 4));
@@ -1977,6 +1968,656 @@ static void testDamagedFAT(void) {
     unplug(0);
 }
 
+// Files written piece by piece, moved and dated
+
+static uint32_t getTableEntry(uint32_t cluster) {
+    const uint8_t* table = &fat.tables[fat.layout->activeTable * fat.tableSize];
+
+    if (fat.layout->bits == 12) {
+        const uint8_t* entry = &table[cluster * 3 / 2];
+        return (entry[0] | entry[1] << 8) >> (cluster & 1 ? 4 : 0) & 0xFFF;
+    }
+    if (fat.layout->bits == 16) {
+        return table[cluster * 2] | table[cluster * 2 + 1] << 8;
+    }
+    return (table[cluster * 4] | table[cluster * 4 + 1] << 8 | table[cluster * 4 + 2] << 16 | (uint32_t)table[cluster * 4 + 3] << 24) & 0x0FFFFFFF;
+}
+
+static uint8_t  usedClusters[DISK_SIZE / 512];
+static uint32_t usedCount;
+static bool     isDamaged, hasTooMany;
+
+static void     useCluster(uint32_t cluster) {
+    if (cluster < 2 || cluster >= fat.clusterCount + 2 || usedClusters[cluster]) {
+        isDamaged = true;
+        return;
+    }
+    usedClusters[cluster] = 1;
+    usedCount++;
+}
+
+static void checkClusters(const DirEntry* file) {
+    const uint32_t needed  = (file->size + fat.clusterSize - 1) / fat.clusterSize;
+    uint32_t       cluster = file->start, count = 0;
+
+    if (file->isContiguous) {
+        for (; count < needed; count++) {
+            useCluster(cluster + count);
+        }
+        return;
+    }
+    while (cluster != 0 && isDamaged == false) {
+        const uint32_t next = getTableEntry(cluster);
+
+        useCluster(cluster);
+        count++;
+        if (next >= (fat.layout->bits == 12 ? 0xFF8 : fat.layout->bits == 16 ? 0xFFF8
+                                                                             : 0x0FFFFFF8)) {
+            break;
+        }
+        cluster   = next;
+        isDamaged = isDamaged || next == 0;
+    }
+    if (file->isDirectory == false || (fat.layout->bits == EXFAT && file->size != 0)) { // The root doesn't have a size
+        isDamaged  = isDamaged || count < needed;
+        hasTooMany = hasTooMany || count > needed;
+    }
+}
+
+static void checkUsbFolder(FATVolume* volume, const DirEntry* folder, const DirEntry* parent) {
+    DirEntry* entries = malloc(1000 * sizeof(DirEntry));
+    const int count   = FATReadDir(volume, folder, entries, 1000);
+
+    if (folder->start != 0) {
+        checkClusters(folder);
+    }
+    if (fat.layout->bits != EXFAT && parent != NULL && isDamaged == false) {
+        const uint8_t* dots = fatCluster(folder->start);
+
+        isDamaged           = dots[0] != '.' || dots[32] != '.' || dots[33] != '.' || (dots[26] | dots[27] << 8) != folder->start ||
+                    (dots[58] | dots[59] << 8) != (parent->start == volume->root.start ? 0 : parent->start);
+    }
+    isDamaged = isDamaged || count < 0 || count == 1000;
+    for (int i = 0; i < count && isDamaged == false; i++) {
+        if (entries[i].isDirectory) {
+            checkUsbFolder(volume, &entries[i], folder);
+        } else {
+            checkClusters(&entries[i]);
+        }
+    }
+    free(entries);
+}
+
+// Each cluster belongs to one file. Lost space: used by none, or too many for the size of a file.
+static bool isVolumeValid(FATVolume* volume, bool allowLostSpace) {
+    memset(usedClusters, 0, sizeof(usedClusters));
+    usedCount          = 0;
+    isDamaged          = false;
+    hasTooMany         = false;
+    volume->showHidden = true;
+    if (fat.layout->bits == EXFAT) {
+        for (uint32_t i = 0; i < (fat.clusterCount + 7) / 8; i += fat.clusterSize) {
+            useCluster(2 + i / fat.clusterSize);
+        }
+    }
+    checkUsbFolder(volume, &volume->root, NULL);
+    if (isDamaged) {
+        return false;
+    }
+    return allowLostSpace ? countUsedClusters() >= usedCount : countUsedClusters() == usedCount && hasTooMany == false && areTablesFine();
+}
+
+// Only what a new drive has
+static void fillEmpty(void) {
+    static uint8_t root[32 * 32];
+
+    memset(root, 0, sizeof(root));
+    if (fat.layout->bits == EXFAT) {
+        root[0]  = 0x83;
+        root[32] = 0x81;
+        put32(&root[32 + 20], 2);
+        put32(&root[32 + 24], (fat.clusterCount + 7) / 8);
+        put32(&fat.start[96], storeData(root, 64));
+    } else if (fat.layout->bits == 32) {
+        put32(&fat.start[44], storeData(root, 64));
+    }
+    if (fat.layout->activeTable == 0 && fat.layout->bits != EXFAT) {
+        memcpy(&fat.tables[fat.tableSize], fat.tables, fat.tableSize);
+    }
+}
+
+static bool isSame(FATVolume* volume, const DirEntry* folder, const char* name, const uint8_t* from, uint32_t size) {
+    DirEntry file;
+
+    memset(data, 0xEE, sizeof(data));
+    return FATFind(volume, folder, name, &file) == 1 && file.isDirectory == false && file.size == size && FATReadFile(volume, &file, data) && memcmp(data, from, size) == 0;
+}
+
+static bool appendAll(FATNewFile* file, const uint8_t* from, uint32_t size) {
+    for (uint32_t done = 0; done < size; done += 16000) {
+        if (FATAppend(file, &from[done], size - done < 16000 ? size - done : 16000) == false) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool writePieces(FATVolume* volume, const DirEntry* folder, const char* name, const uint8_t* from, uint32_t size) {
+    FATNewFile file;
+
+    if (FATStartFile(volume, folder, name, &file) == false) {
+        return false;
+    }
+    if (appendAll(&file, from, size) == false) {
+        FATCancelFile(&file);
+        return false;
+    }
+    return FATFinishFile(&file);
+}
+
+static void testPieces(void) {
+    static const uint32_t sizes[] = {0, 1, 512, 4095, 16384, 65535, 65536, 65537, 150000};
+    static FATVolume      volume;
+    FATNewFile            files[3];
+    DirEntry              folder, entry, other;
+    FilePosition          position;
+    uint8_t               part[100];
+    char                  name[FAT_WRITE_NAME_MAX + 2];
+
+    startTest("USB drives: files written piece by piece");
+    resetXbox(MODCHIP_ID_V1, false);
+    for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
+        formatFAT(&fatLayouts[i]);
+        fillEmpty();
+        plug(0);
+        CHECK(openFAT(&volume) && isVolumeValid(&volume, false));
+        CHECK(FATMakeDir(&volume, &volume.root, "A folder", &folder));
+
+        for (int j = 0; j < sizeof(sizes) / sizeof(sizes[0]); j++) {
+            const uint32_t size = sizes[j];
+
+            // Two at once, the first one replaces the one of the last time
+            CHECK(FATStartFile(&volume, &volume.root, "a.bin", &files[0]) && FATStartFile(&volume, &folder, "second long name.bin", &files[1]));
+            for (uint32_t done = 0; done < size; done += 7000) {
+                const uint32_t length = size - done < 7000 ? size - done : 7000;
+
+                CHECK(FATAppend(&files[0], &expected[done], length) && FATAppend(&files[1], &expected[done + 1], length));
+            }
+            CHECK(j == 0 || isSame(&volume, &volume.root, "A.BIN", expected, sizes[j - 1])); // Still there
+            CHECK(FATMakeDir(&volume, &folder, "new", &other) && FATWriteFile(&volume, &other, "c.bin", expected, 20000));
+            CHECK(FATFinishFile(&files[0]) && isSame(&volume, &volume.root, "a.bin", expected, size));
+            CHECK(FATFind(&volume, &other, "c.bin", &entry) == 1 && FATDelete(&volume, &other, &entry));
+            CHECK(fatLayouts[i].bits != EXFAT || (fat.start[106] & 2) != 0); // Not done yet
+            CHECK(FATFinishFile(&files[1]) && isSame(&volume, &folder, "second long name.bin", &expected[1], size));
+            CHECK(isVolumeValid(&volume, false));
+
+            // Cancelled
+            CHECK(FATStartFile(&volume, &volume.root, "a.bin", &files[0]) && appendAll(&files[0], &expected[5], 100000));
+            FATCancelFile(&files[0]);
+            CHECK(isSame(&volume, &volume.root, "a.bin", expected, size) && isVolumeValid(&volume, false));
+
+            // Continued, twice
+            for (int k = 0; k < 2; k++) {
+                const uint32_t more = k == 0 ? 3000 : sizes[sizeof(sizes) / sizeof(sizes[0]) - 1 - j];
+
+                CHECK(FATFind(&volume, &volume.root, "a.bin", &entry) == 1 && FATContinueFile(&volume, &volume.root, &entry, &files[0]));
+                CHECK(appendAll(&files[0], &expected[entry.size], more) && isSame(&volume, &volume.root, "a.bin", expected, entry.size));
+                CHECK(FATFinishFile(&files[0]) && isSame(&volume, &volume.root, "a.bin", expected, entry.size + more) && isVolumeValid(&volume, false));
+            }
+            CHECK(FATFind(&volume, &volume.root, "a.bin", &entry) == 1);
+            for (uint32_t offset = 0; offset + sizeof(part) <= entry.size; offset += 1531) {
+                CHECK(FATSeek(&volume, &entry, &position, offset) && FATReadNext(&volume, &entry, &position, part, sizeof(part)) && memcmp(part, &expected[offset], sizeof(part)) == 0);
+            }
+            CHECK(FATSeek(&volume, &entry, &position, entry.size) && FATSeek(&volume, &entry, &position, entry.size + 1) == false);
+            CHECK(writePieces(&volume, &volume.root, "a.bin", expected, size) && isVolumeValid(&volume, false)); // Shorter again
+        }
+
+        // What can't be used
+        memset(name, 'n', sizeof(name));
+        name[FAT_WRITE_NAME_MAX + 1] = '\0';
+        CHECK(FATStartFile(&volume, &volume.root, name, &files[0]) == false && FATStartFile(&volume, &volume.root, "a?b", &files[0]) == false);
+        name[FAT_WRITE_NAME_MAX] = '\0';
+        CHECK(writePieces(&volume, &volume.root, name, expected, 10) && isSame(&volume, &volume.root, name, expected, 10));
+        CHECK(FATStartFile(&volume, &volume.root, "a folder", &files[0]) && FATFinishFile(&files[0]) == false);
+        CHECK(FATContinueFile(&volume, &volume.root, &folder, &files[0]) == false);
+        CHECK(FATFind(&volume, &volume.root, "a.bin", &entry) == 1 && FATContinueFile(&volume, &volume.root, &entry, &files[0]) && FATAppend(&files[0], expected, 9));
+        CHECK(writePieces(&volume, &volume.root, "a.bin", expected, 777) && FATFinishFile(&files[0]) == false); // It's another one now
+        CHECK(isSame(&volume, &volume.root, "a.bin", expected, 777) && isVolumeValid(&volume, false));
+
+        // Until it's full. The others can still be finished.
+        CHECK(FATStartFile(&volume, &volume.root, "d.bin", &files[0]) && FATStartFile(&volume, &volume.root, "e.bin", &files[1]) && appendAll(&files[1], expected, 70000));
+        while (FATAppend(&files[0], expected, 10000))
+            ;
+        CHECK(files[0].size > 1000000);
+        FATCancelFile(&files[0]);
+        CHECK(FATFinishFile(&files[1]) && isSame(&volume, &volume.root, "e.bin", expected, 70000) && FATFind(&volume, &volume.root, "d.bin", &entry) == 0);
+        CHECK(isVolumeValid(&volume, false) && drive.gapUses == 0);
+        unplug(0);
+    }
+
+    // exFAT files that aren't chained: those that a PC writes
+    startTest("USB drives: exFAT files from a PC that are continued");
+    for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
+        if (fatLayouts[i].bits != EXFAT) {
+            continue;
+        }
+        for (int j = 0; j < 40; j++) { // Its entries are at another place each time, also across two sectors
+            const uint32_t size = 20000 + j * 100;
+            uint8_t*       root;
+            uint32_t       index = 2, start;
+
+            formatFAT(&fatLayouts[i]);
+            fillEmpty();
+            root  = fatCluster((fat.start[96] | fat.start[97] << 8));
+            start = storeContiguous(expected, size);
+            for (int k = 0; k < j % (fat.clusterSize / 32 - 10); k++) {
+                root[index++ * 32] = 0x05; // Deleted
+            }
+            addExFATEntry(root, index, "one piece.bin", 0x20, 3, start, size, size);
+            plug(0);
+            CHECK(openFAT(&volume) && isVolumeValid(&volume, false) && FATFind(&volume, &volume.root, "one piece.bin", &entry) == 1 && entry.isContiguous);
+            CHECK(FATSeek(&volume, &entry, &position, 15000) && FATReadNext(&volume, &entry, &position, part, sizeof(part)) && memcmp(part, &expected[15000], sizeof(part)) == 0);
+            CHECK(FATContinueFile(&volume, &volume.root, &entry, &files[0]) && appendAll(&files[0], &expected[size], 50000) && FATFinishFile(&files[0]));
+            CHECK(isSame(&volume, &volume.root, "one piece.bin", expected, size + 50000) && isVolumeValid(&volume, false));
+            CHECK(writePieces(&volume, &volume.root, "one piece.bin", &expected[3], 30000) && isVolumeValid(&volume, false));
+            unplug(0);
+        }
+    }
+}
+
+static void plugAgain(void) {
+    drive.unplugged   = false;
+    drive.unplugAfter = 0;
+    drive.phase       = PHASE_COMMAND;
+    drive.halted[0] = drive.halted[1] = false;
+    plug(0);
+}
+
+// exFAT stores the size of a folder in the one it's in. Old copies of a DirEntry have to work too.
+static void testGrowingFolders(void) {
+    static FATVolume volume;
+    const FileSource nothing = {0};
+    DirEntry         outside, folder, oldFolder, entry, old;
+    FATNewFile       file;
+    char             name[40];
+
+    startTest("USB drives: exFAT folders that grow");
+    resetXbox(MODCHIP_ID_V1, false);
+    for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
+        for (int isFromPC = 0; isFromPC < 2 && fatLayouts[i].bits == EXFAT; isFromPC++) {
+            uint32_t used, perCluster;
+
+            formatFAT(&fatLayouts[i]);
+            fillEmpty();
+            perCluster = fat.clusterSize / 32;
+            if (isFromPC) { // Two clusters, not chained, in a folder that isn't chained either
+                static uint8_t empty[32768];
+                const uint32_t inner = storeContiguous(empty, 2 * fat.clusterSize), outer = storeContiguous(empty, fat.clusterSize);
+
+                addExFATEntry(fatCluster(outer), 0, "folder", 0x10, 3, inner, 2 * fat.clusterSize, 2 * fat.clusterSize);
+                addExFATEntry(fatCluster(fat.start[96] | fat.start[97] << 8), 2, "outside", 0x10, 3, outer, fat.clusterSize, fat.clusterSize);
+            }
+            plug(0);
+            CHECK(openFAT(&volume) && isVolumeValid(&volume, false));
+            CHECK(FATMakeDir(&volume, &volume.root, "outside", &outside) && FATMakeDir(&volume, &outside, "folder", &folder));
+            CHECK(outside.isContiguous == isFromPC && folder.isContiguous == isFromPC);
+            used      = countUsedClusters();
+            oldFolder = folder;
+
+            // It grows while a file is being written to it. All with the DirEntry from before.
+            CHECK(FATStartFile(&volume, &folder, "slow.bin", &file) && appendAll(&file, expected, 70000));
+            for (int j = 0; j < 300; j++) {
+                sprintf(name, "some name for file %d.bin", j);
+                CHECK(FATWriteFile(&volume, &folder, name, &expected[j], 1 + j % 7));
+            }
+            CHECK(FATFinishFile(&file) && isSame(&volume, &folder, "slow.bin", expected, 70000) && isVolumeValid(&volume, false));
+            CHECK(FATWriteFile(&volume, &folder, "some name for file 299.bin", expected, 1) == false);
+            for (int j = 0; j < 300; j++) {
+                sprintf(name, "some name for file %d.bin", j);
+                CHECK(isSame(&volume, &folder, name, &expected[j], 1 + j % 7));
+            }
+            CHECK(FATFind(&volume, &outside, "folder", &folder) == 1 && folder.size >= (300 * 4 + 3) * 32 && folder.size % fat.clusterSize == 0);
+
+            // The one it's in grows too
+            for (int j = 0; j < perCluster; j++) {
+                sprintf(name, "%d", j);
+                if (j % 50 == 0) {
+                    CHECK(FATMakeDir(&volume, &outside, name, &entry) && FATWriteFile(&volume, &entry, "file", expected, 100));
+                } else {
+                    CHECK(FATWriteFileFrom(&volume, &outside, name, &nothing, 0));
+                }
+            }
+            CHECK(isVolumeValid(&volume, false));
+
+            // Not empty, whatever the old one says
+            CHECK(FATDelete(&volume, &outside, &oldFolder) == false);
+            CHECK(FATFind(&volume, &oldFolder, "some name for file 150.bin", &entry) == 1 && FATDelete(&volume, &oldFolder, &entry));
+            for (int j = 0; j < 300; j++) {
+                sprintf(name, "some name for file %d.bin", j);
+                CHECK(j == 150 || (FATFind(&volume, &oldFolder, name, &entry) == 1 && FATDelete(&volume, &oldFolder, &entry)));
+            }
+            CHECK(FATDelete(&volume, &outside, &oldFolder) == false && FATFind(&volume, &oldFolder, "slow.bin", &entry) == 1 && FATDelete(&volume, &oldFolder, &entry));
+            for (int j = 0; j < perCluster; j++) {
+                sprintf(name, "%d", j);
+                CHECK(FATFind(&volume, &outside, name, &old) == 1);
+                CHECK(j % 50 != 0 || (FATFind(&volume, &old, "file", &entry) == 1 && FATDelete(&volume, &old, &entry)));
+                CHECK(FATDelete(&volume, &outside, &old));
+            }
+            CHECK(isVolumeValid(&volume, false) && FATDelete(&volume, &outside, &oldFolder) && FATDelete(&volume, &volume.root, &outside));
+            CHECK(isVolumeValid(&volume, false) && countUsedClusters() == used - (isFromPC ? 3 : 2) && drive.gapUses == 0);
+            unplug(0);
+        }
+    }
+}
+
+// Unplugged at each step
+static void testUnpluggedWhileGrowing(void) {
+    static const int layouts[] = {9, 10, 11, 16};
+    static FATVolume volume;
+    char             name[40];
+
+    startTest("USB drives: unplugged while a folder grows");
+    resetXbox(MODCHIP_ID_V1, false);
+    for (int i = 0; i < 2 * sizeof(layouts) / sizeof(layouts[0]); i++) {
+        const bool isFromPC = i % 2;
+        uint32_t   steps, count, notGrown = 0, hadTooMany = 0;
+        DirEntry   folder;
+
+        formatFAT(&fatLayouts[layouts[i / 2]]);
+        fillEmpty();
+        if (isFromPC) {
+            static uint8_t empty[32768];
+            uint8_t*       root = fatCluster(fat.start[96] | fat.start[97] << 8);
+
+            addExFATEntry(root, 2, "folder", 0x10, 3, storeContiguous(empty, 2 * fat.clusterSize), 2 * fat.clusterSize, 2 * fat.clusterSize);
+        }
+        plug(0);
+        CHECK(openFAT(&volume) && FATMakeDir(&volume, &volume.root, "folder", &folder));
+        count = (isFromPC ? 2 : 1) * fat.clusterSize / 32 / 4; // It's full
+        for (int j = 0; j < count; j++) {
+            sprintf(name, "some name for file %d.bin", j);
+            CHECK(FATWriteFile(&volume, &folder, name, &expected[j], 10));
+        }
+        CHECK(FATFind(&volume, &volume.root, "folder", &folder) == 1 && folder.isContiguous == isFromPC && folder.size == count * 4 * 32);
+        unplug(0);
+        memcpy(original, drive.disk, sizeof(original));
+
+        for (steps = 1; steps < 1000; steps++) {
+            bool     isWritten, isDone, wasTooMany;
+            DirEntry current;
+
+            memcpy(drive.disk, original, sizeof(original));
+            plugAgain();
+            CHECK(openFAT(&volume));
+            drive.unplugAfter = steps;
+            isWritten         = writePieces(&volume, &folder, "one more file.bin", expected, 5000);
+            isDone            = drive.unplugged == false;
+            unplug(0);
+
+            plugAgain();
+            CHECK(openFAT(&volume) && isVolumeValid(&volume, true) && FATFind(&volume, &volume.root, "folder", &current) == 1);
+            wasTooMany = hasTooMany;
+            hadTooMany += wasTooMany;
+            notGrown += current.size == folder.size;
+            CHECK(isWritten == false || isSame(&volume, &current, "one more file.bin", expected, 5000));
+            for (int j = 0; j < count; j++) {
+                sprintf(name, "some name for file %d.bin", j);
+                CHECK(isSame(&volume, &current, name, &expected[j], 10));
+            }
+
+            // The size is right once something is written there
+            CHECK(FATWriteFile(&volume, &current, "last.bin", expected, 3000) && isVolumeValid(&volume, true) && hasTooMany == false);
+            CHECK(FATFind(&volume, &volume.root, "folder", &current) == 1 && current.size == folder.size + fat.clusterSize && isSame(&volume, &current, "last.bin", expected, 3000));
+            unplug(0);
+            if (isDone) {
+                CHECK(isWritten);
+                break;
+            }
+        }
+        CHECK(steps < 1000 && notGrown > 3 && notGrown < steps && (isFromPC || hadTooMany > 0));
+    }
+}
+
+static void testMovesAndDates(void) {
+    static FATVolume volume;
+    DirEntry         folder, other, entry, old;
+    char             name[40];
+
+    startTest("USB drives: moving, renaming and dates");
+    resetXbox(MODCHIP_ID_V1, false);
+    for (int i = 0; i < sizeof(fatLayouts) / sizeof(fatLayouts[0]); i++) {
+        formatFAT(&fatLayouts[i]);
+        fillEmpty();
+        plug(0);
+        CHECK(openFAT(&volume) && FATMakeDir(&volume, &volume.root, "Folder", &folder) && FATMakeDir(&volume, &volume.root, "Another folder", &other));
+        CHECK(FATWriteFile(&volume, &folder, "A file with a name.bin", expected, 40000) && FATFind(&volume, &folder, "a file with a name.bin", &entry) == 1);
+        CHECK(entry.date == (1 << 5 | 1) && entry.time == 0);
+        CHECK(FATSetDate(&volume, &folder, &entry, 26 << 9 | 12 << 5 | 29, 0x5678) && FATFind(&volume, &folder, "A file with a name.bin", &entry) == 1);
+        CHECK(entry.date == (26 << 9 | 12 << 5 | 29) && entry.time == 0x5678);
+        CHECK(FATSetDate(&volume, &folder, &entry, 0xFFFF, 0) == false); // FAT ends in 2107
+        old = entry;
+
+        CHECK(FATMove(&volume, &folder, &entry, &folder, "a.b") && FATFind(&volume, &folder, "A.B", &entry) == 1 && strcmp(entry.name, "a.b") == 0);
+        CHECK(FATMove(&volume, &folder, &entry, &folder, "A.B") && FATFind(&volume, &folder, "a.b", &entry) == 1 && strcmp(entry.name, "A.B") == 0); // Only the case
+        CHECK(FATMove(&volume, &folder, &entry, &other, "Somewhere else, with a longer name.bin") && FATFind(&volume, &folder, "a.b", &entry) == 0);
+        CHECK(isSame(&volume, &other, "somewhere else, with a longer name.bin", expected, 40000));
+        CHECK(FATFind(&volume, &other, "somewhere else, with a longer name.bin", &entry) == 1 && entry.start == old.start && entry.date == old.date && entry.time == old.time);
+        CHECK(isVolumeValid(&volume, false));
+
+        // Never replaces something
+        CHECK(FATWriteFile(&volume, &folder, "b.bin", expected, 500) && FATMove(&volume, &other, &entry, &folder, "B.BIN") == false);
+        CHECK(FATMove(&volume, &other, &entry, &other, "no/slash") == false && FATMove(&volume, &volume.root, &folder, &folder, "itself") == false);
+        CHECK(isSame(&volume, &folder, "b.bin", expected, 500) && isSame(&volume, &other, entry.name, expected, 40000));
+
+        // Folders, with what's in them
+        CHECK(FATMove(&volume, &volume.root, &folder, &other, "Moved folder") && isVolumeValid(&volume, false));
+        CHECK(FATFind(&volume, &volume.root, "Folder", &entry) == 0 && FATFind(&volume, &other, "moved folder", &folder) == 1 && isSame(&volume, &folder, "b.bin", expected, 500));
+        CHECK(FATMove(&volume, &other, &folder, &volume.root, "Back") && isVolumeValid(&volume, false) && FATFind(&volume, &volume.root, "back", &folder) == 1);
+
+        // Until the new folder has to grow
+        for (int j = 0; j < 200; j++) {
+            sprintf(name, "a longer name for file %d.bin", j);
+            CHECK(FATWriteFile(&volume, &volume.root, "tmp", expected, 1) && FATFind(&volume, &volume.root, "tmp", &entry) == 1);
+            CHECK(FATMove(&volume, &volume.root, &entry, &folder, name));
+        }
+        CHECK(isVolumeValid(&volume, false) && isSame(&volume, &folder, "a longer name for file 1.bin", expected, 1));
+        unplug(0);
+    }
+}
+
+// Unplugged at each step. There's always the old version or the new one.
+static void testUnpluggedWhileChanging(void) {
+    static const int layouts[] = {1, 2, 4, 9, 10, 11, 13, 16};
+    static FATVolume volume;
+
+    startTest("USB drives: unplugged while files are replaced, continued, moved and dated");
+    resetXbox(MODCHIP_ID_V1, false);
+    for (int i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
+        for (int change = 0; change < 4; change++) {
+            uint32_t steps, oldOnes = 0, newOnes = 0, hadTooMany = 0;
+            DirEntry folder;
+
+            formatFAT(&fatLayouts[layouts[i]]);
+            fillEmpty();
+            plug(0);
+            CHECK(openFAT(&volume) && FATMakeDir(&volume, &volume.root, "folder", &folder));
+            for (int j = 0; j < 2 * i; j++) { // The entries aren't always at the same place
+                char name[8];
+
+                sprintf(name, "%d", j);
+                CHECK(FATWriteFile(&volume, &volume.root, name, expected, 1));
+            }
+            CHECK(FATWriteFile(&volume, &volume.root, "the file.bin", expected, 30000) && FATWriteFile(&volume, &volume.root, "other.bin", expected, 30000));
+            unplug(0);
+            memcpy(original, drive.disk, sizeof(original));
+
+            for (steps = 1; steps < 3000; steps++) {
+                FATNewFile file;
+                DirEntry   entry;
+                bool       isChanged = false, isOld, isNew, isDone;
+
+                memcpy(drive.disk, original, sizeof(original));
+                plugAgain();
+                CHECK(openFAT(&volume) && FATFind(&volume, &volume.root, "the file.bin", &entry) == 1);
+                drive.unplugAfter = steps;
+                switch (change) {
+                case 0:
+                    isChanged = writePieces(&volume, &volume.root, "the file.bin", &expected[1], 80000);
+                    break;
+                case 1:
+                    if (FATContinueFile(&volume, &volume.root, &entry, &file)) {
+                        if (appendAll(&file, &expected[30000], 80000)) {
+                            isChanged = FATFinishFile(&file);
+                        } else {
+                            FATCancelFile(&file);
+                        }
+                    }
+                    break;
+                case 2:
+                    isChanged = FATMove(&volume, &volume.root, &entry, &folder, "with another name.bin");
+                    break;
+                case 3:
+                    isChanged = FATSetDate(&volume, &volume.root, &entry, 0x1234, 0x5678);
+                    break;
+                }
+                CHECK(volume.changing == 0);
+                isDone = drive.unplugged == false;
+                unplug(0);
+
+                plugAgain();
+                CHECK(openFAT(&volume) && isSame(&volume, &volume.root, "other.bin", expected, 30000));
+                isOld = isSame(&volume, &volume.root, "the file.bin", expected, 30000);
+                switch (change) {
+                case 0:
+                    isNew = isSame(&volume, &volume.root, "the file.bin", &expected[1], 80000);
+                    break;
+                case 1:
+                    isNew = isSame(&volume, &volume.root, "the file.bin", expected, 110000);
+                    break;
+                case 2:
+                    isNew = isSame(&volume, &folder, "with another name.bin", expected, 30000);
+                    break;
+                default:
+                    isNew = FATFind(&volume, &volume.root, "the file.bin", &entry) == 1 && entry.date == 0x1234 && entry.time == 0x5678;
+                    CHECK(isOld);
+                    break;
+                }
+                CHECK((isOld || isNew) && (isChanged == false || isNew));
+                CHECK((change == 2 && isOld && isNew) || isVolumeValid(&volume, true)); // Being in both folders isn't valid
+                if (change == 1) {                                                      // Continued again, what was too much is free again
+                    const bool wasTooMany = hasTooMany;
+
+                    hadTooMany += wasTooMany;
+                    CHECK(FATFind(&volume, &volume.root, "the file.bin", &entry) == 1 && FATContinueFile(&volume, &volume.root, &entry, &file));
+                    CHECK(appendAll(&file, &expected[entry.size], 40000) && FATFinishFile(&file));
+                    CHECK(isSame(&volume, &volume.root, "the file.bin", expected, entry.size + 40000) && isVolumeValid(&volume, true) && hasTooMany == false);
+                    CHECK(wasTooMany == false || countUsedClusters() == usedCount);
+                }
+                oldOnes += isNew == false;
+                newOnes += isNew;
+                unplug(0);
+                if (isDone) {
+                    CHECK(isChanged && isNew);
+                    break;
+                }
+            }
+            CHECK(steps < 3000 && oldOnes > 3 && newOnes > 0 && (change != 1 || hadTooMany > 0));
+        }
+    }
+
+    // A file that is still being written must not use what another one lost
+    startTest("USB drives: write errors with several files");
+    formatFAT(&fatLayouts[2]);
+    fillEmpty();
+    plug(0);
+    for (int i = 0; i < 40; i++) {
+        FATNewFile files[2];
+        DirEntry   folder;
+
+        CHECK(openFAT(&volume) && FATStartFile(&volume, &volume.root, "a.bin", &files[0]) && appendAll(&files[0], expected, 70000));
+        drive.badSector = i; // Writing the tables or the folder fails
+        FATMakeDir(&volume, &volume.root, "folder", &folder);
+        drive.badSector = NO_SECTOR;
+        CHECK(FATStartFile(&volume, &volume.root, "b.bin", &files[1]) && appendAll(&files[1], &expected[1], 200000));
+        if (appendAll(&files[0], &expected[70000], 100000)) {
+            FATFinishFile(&files[0]);
+        } else {
+            FATCancelFile(&files[0]);
+        }
+        CHECK(FATFinishFile(&files[1]) && isSame(&volume, &volume.root, "b.bin", &expected[1], 200000));
+        CHECK(FATFind(&volume, &volume.root, "a.bin", &folder) == 0 || isSame(&volume, &volume.root, "a.bin", expected, 170000));
+        CHECK(isVolumeValid(&volume, true));
+        formatFAT(&fatLayouts[2]);
+        fillEmpty();
+    }
+    unplug(0);
+}
+
+// For the tests of the FTP server
+
+void plugUsbDrive(UsbFormat format) {
+    static const int layouts[] = {[USB_FAT12] = 1, [USB_FAT16] = 3, [USB_FAT32] = 5, [USB_EXFAT] = 10};
+
+    if (driver == NULL) {
+        UsbStorageInit();
+    }
+    if (format >= USB_FATX) {
+        newDrive(format == USB_FATX ? 0x42 : 6);
+        memset(drive.disk, 0, sizeof(drive.disk));
+        drive.lastSector = DISK_SIZE / 512 - 1;
+        if (format == USB_FATX) {
+            put32(&drive.disk[0], FATX_PARTITION_MAGIC);
+            put32(&drive.disk[8], 32); // Sectors in a cluster
+            put32(&drive.disk[12], 1); // Copies of the table
+            put16(&drive.disk[4096], 0xFFF8);
+            put16(&drive.disk[4096 + 2], 0xFFFF);
+            memset(&drive.disk[8192], 0xFF, 16384);
+        }
+    } else {
+        formatFAT(&fatLayouts[layouts[format]]);
+        fillEmpty();
+    }
+    plugAgain();
+}
+
+void replugUsbDrive(void) {
+    plugAgain();
+}
+
+void unplugUsbDrive(void) {
+    unplug(0);
+}
+
+void failUsbDrive(uint32_t transfers) {
+    drive.unplugAfter = transfers;
+}
+
+bool isUsbDriveValid(bool allowLostSpace) {
+    static FATVolume volume;
+
+    return openFAT(&volume) && isVolumeValid(&volume, allowLostSpace);
+}
+
+void addUsbFile(const char* name, uint32_t size) {
+    uint8_t* root  = fat.layout->bits == 32 ? fatCluster(fat.start[44] | fat.start[45] << 8) : fatCluster(fat.start[96] | fat.start[97] << 8);
+    uint32_t index = 0;
+
+    while (root[index * 32] != 0) {
+        index++;
+    }
+    if (fat.layout->bits == EXFAT) {
+        addExFATEntry(root, index, name, 0x20, 3, 100, size, size);
+    } else {
+        char shortName[12];
+
+        sprintf(shortName, "SHORT%u~1BIN", index);
+        shortName[8] = '1';
+        memcpy(&shortName[8], "BIN", 3);
+        index = addLongName(root, index, name, shortName);
+        addFATEntry(root, index, shortName, 0x20, 100, size);
+    }
+}
+
 void testUsbStorage(void) {
     UsbStorageInit();
     testUse();
@@ -1991,6 +2632,11 @@ void testUsbStorage(void) {
     testUnpluggedWhileWriting();
     testExplorer();
     testUnpluggedWhileDeleting();
+    testPieces();
+    testMovesAndDates();
+    testGrowingFolders();
+    testUnpluggedWhileGrowing();
+    testUnpluggedWhileChanging();
     testGPT();
     testDamagedFAT();
     CHECK(!isLocked);

@@ -130,7 +130,7 @@ Notable feature available on both versions are:
 * Run a script, or save it to flash, from a file anywhere on C:, E:, F: or G:
 * Copy, move and delete files and folders. Same buttons as UnleashX: LT/RT (or Left/Right): panel, A: open, X: select, Black: invert the selection, Start/White: options, B: up. The left stick (or PgUp/PgDn) moves a page at a time. It never replaces an existing file
 * Support for Xbox memory units and USB drives. Supports FATX, FAT32/16/12 and exFAT (MBR/GPT/no partition table)
-* Access the HDD over FTP. It only runs while its screen is open, and uses the usual user name and password (`xbox` and `xbox`). FTP isn't encrypted, only use it on a network you trust. Up to 4 connections at once, for clients that browse and transfer several files at the same time.
+* Access the HDD and USB drives over FTP. It only runs while its screen is open, and uses the usual user name and password (`xbox` and `xbox`). FTP isn't encrypted, only use it on a network you trust. Up to 4 connections at once, for clients that browse and transfer several files at the same time.
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
 * LCD ouput supported on all SmartXX/Xecuter3 and XBlast mod
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 /*
- * FTP server for the hard drive, on the raw API of lwIP.
+ * FTP server for the hard drive and USB drives, on the raw API of lwIP.
  *
  * The callbacks of lwIP only store what happened. ftpServerPoll() does the rest, a bit of each transfer at a time, so
  * several clients can be served at once.
@@ -74,7 +74,7 @@ typedef struct {
     uint32_t        bufferStart, bufferEnd;
     FtpFile         file;
     FilePosition    position; // TRANSFER_SEND
-    FATXNewFile     newFile;  // TRANSFER_RECEIVE
+    NewFile         newFile;  // TRANSFER_RECEIVE
     DirEntry*       entries;  // TRANSFER_LIST
     int             entryCount, nextEntry;
     ListFormat      listFormat;
@@ -136,16 +136,16 @@ static bool keepPartialFile(Session* session) {
     const bool isContinued = session->newFile.oldSize != 0;
 
     if ((session->file.exists && session->file.entry.size != 0 && isContinued == false) ||
-        FATXAppend(&session->newFile, session->buffer, session->bufferEnd) == false || session->newFile.size == session->newFile.oldSize) {
+        driveAppend(&session->newFile, session->buffer, session->bufferEnd) == false || session->newFile.size == session->newFile.oldSize) {
         return false;
     }
-    return FATXFinishFile(&session->newFile);
+    return driveFinishFile(&session->newFile);
 }
 
 // message is NULL if the client is gone
 static void endTransfer(Session* session, const char* message) {
-    if (session->newFile.partition != NULL && keepPartialFile(session) == false) {
-        FATXCancelFile(&session->newFile);
+    if (session->newFile.drive != NULL && keepPartialFile(session) == false) {
+        driveCancelFile(&session->newFile);
     }
     free(session->entries);
     session->entries  = NULL;
@@ -283,8 +283,7 @@ static bool isInUse(const FtpFile* file, const bool onlyReceived) {
         const Session* other = &sessions[i];
 
         if ((other->transfer == TRANSFER_RECEIVE || (other->transfer == TRANSFER_SEND && onlyReceived == false)) &&
-            other->file.partition == file->partition && other->file.folder == file->folder &&
-            strlen(other->file.name) == strlen(file->name) && _strncasecmp(other->file.name, file->name, strlen(file->name)) == 0) {
+            other->file.drive == file->drive && other->file.folder.start == file->folder.start && ftpIsSameName(other->file.name, file->name)) {
             return true;
         }
     }
@@ -294,8 +293,8 @@ static bool isInUse(const FtpFile* file, const bool onlyReceived) {
 // A new file isn't in its folder until the transfer ends, so the folder looks empty.
 static bool isReceivingInto(const FtpFile* folder) {
     for (int i = 0; i < FTP_MAX_SESSIONS; i++) {
-        if (sessions[i].transfer == TRANSFER_RECEIVE && sessions[i].file.partition == folder->partition &&
-            sessions[i].file.folder == folder->entry.start) {
+        if (sessions[i].transfer == TRANSFER_RECEIVE && sessions[i].file.drive == folder->drive &&
+            sessions[i].file.folder.start == folder->entry.start) {
             return true;
         }
     }
@@ -424,7 +423,7 @@ static bool fillBuffer(Session* session) {
         session->bufferEnd = BUFFER_SIZE;
     }
     return session->bufferEnd == 0 ||
-           FATXReadNext(session->file.partition, &session->file.entry, &session->position, session->buffer, session->bufferEnd);
+           driveReadNext(session->file.drive, &session->file.entry, &session->position, session->buffer, session->bufferEnd);
 }
 
 static void sendMore(Session* session) {
@@ -465,8 +464,8 @@ static void receiveMore(Session* session) {
         const uint32_t length = session->bufferEnd;
 
         session->bufferEnd    = 0;
-        if (FATXAppend(&session->newFile, session->buffer, length) == false) {
-            FATXCancelFile(&session->newFile);
+        if (driveAppend(&session->newFile, session->buffer, length) == false) {
+            driveCancelFile(&session->newFile);
             endTransfer(session, "452 Unable to write this file. The drive may be full.");
             return;
         }
@@ -479,7 +478,7 @@ static void receiveMore(Session* session) {
     if (session->isDataLost) {
         endTransfer(session, "426 Connection lost.");
     } else if (session->isDataEnded) {
-        const bool isWritten = FATXFinishFile(&session->newFile);
+        const bool isWritten = driveFinishFile(&session->newFile);
 
         endTransfer(session, isWritten ? "226 Done." : "452 Unable to write this file. The drive may be full.");
     }
@@ -512,7 +511,7 @@ static bool findPath(Session* session, const char* argument, char* path, FtpFile
         return false;
     }
     if (ftpFind(path, file) == false) {
-        reply(session, "550 No such folder.");
+        reply(session, "550 No such folder, or it can't be read.");
         return false;
     }
     return true;
@@ -529,6 +528,14 @@ static bool findExisting(Session* session, const char* argument, char* path, Ftp
     return true;
 }
 
+static bool isSizeFine(Session* session, const FtpFile* file) {
+    if (file->exists && driveIsTooBig(file->drive, &file->entry)) {
+        reply(session, "550 Files of 4GB or more can't be used.");
+        return false;
+    }
+    return true;
+}
+
 static bool findRegularFile(Session* session, const char* argument, FtpFile* file) {
     char path[FTP_PATH_MAX];
 
@@ -539,7 +546,7 @@ static bool findRegularFile(Session* session, const char* argument, FtpFile* fil
         reply(session, "550 This is a folder.");
         return false;
     }
-    return true;
+    return isSizeFine(session, file);
 }
 
 static bool isFree(Session* session, const FtpFile* file) {
@@ -812,7 +819,7 @@ static void runMFMT(Session* session, char* argument) {
     if (findExisting(session, name + 1, path, &file) == false) {
         return;
     }
-    if (file.folder == 0 || FATXSetDate(file.partition, file.folder, &file.entry, date, time) == false) {
+    if (file.isInDrive == false || driveSetDate(file.drive, &file.folder, &file.entry, date, time) == false) {
         reply(session, "550 Unable to change the date.");
         return;
     }
@@ -845,7 +852,7 @@ static void runRETR(Session* session, char* argument) {
         return;
     }
     // The drive is read by whole sectors
-    if (offset > file.entry.size || FATXSeek(file.partition, &file.entry, &session->position, offset & ~511) == false) {
+    if (offset > file.entry.size || driveSeek(file.drive, &file.entry, &session->position, offset & ~511) == false) {
         reply(session, "550 Unable to start there.");
         return;
     }
@@ -871,8 +878,11 @@ static void receiveFile(Session* session, char* argument, const bool isAppended)
     if (findPath(session, argument, path, &file) == false || hasDataConnection(session) == false || isFree(session, &file) == false) {
         return;
     }
-    if (file.folder == 0 || (file.exists && file.entry.isDirectory)) {
+    if (file.isInDrive == false || (file.exists && file.entry.isDirectory)) {
         reply(session, "553 A file can't have this name.");
+        return;
+    }
+    if (isSizeFine(session, &file) == false) {
         return;
     }
     if (isAppended) {
@@ -883,12 +893,13 @@ static void receiveFile(Session* session, char* argument, const bool isAppended)
         return;
     }
     if (offset != 0) {
-        isStarted = FATXContinueFile(file.partition, file.folder, &file.entry, &session->newFile);
+        isStarted = driveContinueFile(file.drive, &file.folder, &file.entry, &session->newFile);
     } else {
-        isStarted = FATXStartFile(file.partition, file.folder, file.name, &session->newFile);
+        isStarted = driveStartFile(file.drive, &file.folder, file.name, &session->newFile);
     }
     if (isStarted == false) {
-        reply(session, "553 The drive can't be written, or can't have this name: 42 characters or less, without \"*+,/:;<=>?\\|");
+        reply(session, "553 The drive can't be written, or can't have this name: %d characters or less, without \"*/:<>?\\|%s",
+              file.drive->partition != NULL ? FATX_FILENAME_MAX : FAT_WRITE_NAME_MAX, file.drive->partition != NULL ? "+,;=" : "");
         return;
     }
     session->file = file;
@@ -907,7 +918,7 @@ static void runDELE(Session* session, char* argument) {
     FtpFile file;
 
     if (findRegularFile(session, argument, &file) && isFree(session, &file)) {
-        reply(session, FATXDelete(file.partition, file.folder, &file.entry) ? "250 Deleted." : "550 Unable to delete this file.");
+        reply(session, driveDelete(file.drive, &file.folder, &file.entry) ? "250 Deleted." : "550 Unable to delete this file.");
     }
 }
 
@@ -918,7 +929,7 @@ static void runRMD(Session* session, char* argument) {
     if (findExisting(session, argument, path, &file) == false) {
         return;
     }
-    if (file.entry.isDirectory == false || file.folder == 0) {
+    if (file.entry.isDirectory == false || file.isInDrive == false) {
         reply(session, "550 This isn't a folder that can be deleted.");
         return;
     }
@@ -926,7 +937,7 @@ static void runRMD(Session* session, char* argument) {
         reply(session, "450 A file is being transferred to this folder.");
         return;
     }
-    reply(session, FATXDelete(file.partition, file.folder, &file.entry) ? "250 Deleted." : "550 Unable to delete this folder, it has to be empty.");
+    reply(session, driveDelete(file.drive, &file.folder, &file.entry) ? "250 Deleted." : "550 Unable to delete this folder, it has to be empty.");
 }
 
 static void runMKD(Session* session, char* argument) {
@@ -939,7 +950,7 @@ static void runMKD(Session* session, char* argument) {
     if (file.exists) {
         reply(session, "550 This already exists.");
     } else if (isFree(session, &file)) {
-        if (FATXMakeDir(file.partition, file.folder, file.name) == -1) {
+        if (driveMakeFolder(file.drive, &file.folder, file.name, &file.entry) == false) {
             reply(session, "550 Unable to create this folder.");
         } else {
             reply(session, "257 \"%s\" created.", path);
@@ -954,7 +965,7 @@ static void runRNFR(Session* session, char* argument) {
     if (findExisting(session, argument, path, &file) == false || isFree(session, &file) == false) {
         return;
     }
-    if (file.folder == 0) {
+    if (file.isInDrive == false) {
         reply(session, "550 This can't be renamed.");
         return;
     }
@@ -967,6 +978,23 @@ static bool isInside(const char* path, const char* folder) {
     const uint32_t length = strlen(folder);
 
     return strlen(path) >= length && _strncasecmp(path, folder, length) == 0 && (path[length] == '\0' || path[length] == '/');
+}
+
+// Files that are being received into a folder that was moved
+static void updateReceivedFiles(const char* path) {
+    FtpFile folder;
+
+    if (ftpFind(path, &folder) == false || folder.exists == false || folder.entry.isDirectory == false) {
+        return;
+    }
+    for (int i = 0; i < FTP_MAX_SESSIONS; i++) {
+        Session* session = &sessions[i];
+
+        if (session->transfer == TRANSFER_RECEIVE && session->file.drive == folder.drive && session->file.folder.start == folder.entry.start) {
+            session->file.folder = folder.entry;
+            driveSetFolder(&session->newFile, &folder.entry);
+        }
+    }
 }
 
 static void runRNTO(Session* session, char* argument) {
@@ -985,16 +1013,17 @@ static void runRNTO(Session* session, char* argument) {
         isFree(session, &oldFile) == false || isFree(session, &newFile) == false) {
         return;
     }
-    if (newFile.partition != oldFile.partition || newFile.folder == 0) {
+    if (newFile.drive != oldFile.drive || newFile.isInDrive == false) {
         reply(session, "553 It can't be moved to another drive.");
         return;
     }
-    isMoved = newFile.folder != oldFile.folder;
+    isMoved = newFile.folder.start != oldFile.folder.start;
     if (isMoved && isInside(path, oldPath)) {
         reply(session, "553 A folder can't be moved into itself.");
         return;
     }
-    if (FATXMove(oldFile.partition, oldFile.folder, &oldFile.entry, newFile.folder, newFile.name)) {
+    if (driveMove(oldFile.drive, &oldFile.folder, &oldFile.entry, &newFile.folder, newFile.name)) {
+        updateReceivedFiles(path);
         reply(session, isMoved ? "250 Moved." : "250 Renamed.");
     } else {
         reply(session, "553 Unable to use this name.");
@@ -1172,8 +1201,30 @@ static void forgetClosedConnections(void) {
     }
 }
 
+// Before anything else uses them. There can already be another drive in the same place.
+static void closeGoneDrives(void) {
+    const Drive* drive;
+
+    while ((drive = ftpFindGoneDrive()) != NULL) {
+        for (int i = 0; i < FTP_MAX_SESSIONS; i++) {
+            Session* session = &sessions[i];
+
+            if ((session->transfer == TRANSFER_SEND || session->transfer == TRANSFER_RECEIVE) && session->file.drive == drive) {
+                if (session->data != NULL) {
+                    tcp_abort(session->data); // The client must not think that it's complete. Calls onDataLost().
+                }
+                endTransfer(session, "426 The drive was unplugged.");
+            }
+        }
+        ftpCloseDrive(drive);
+    }
+}
+
 void ftpServerPoll(void) {
     forgetClosedConnections();
+    if (sessions != NULL) {
+        closeGoneDrives();
+    }
     for (int i = 0; sessions != NULL && i < FTP_MAX_SESSIONS; i++) {
         if (sessions[i].isUsed) {
             updateSession(&sessions[i]);

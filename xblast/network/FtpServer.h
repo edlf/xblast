@@ -12,8 +12,8 @@
 #define FTP_MAX_SESSIONS 4
 
 bool ftpServerStart(void);
-void ftpServerPoll(void); // As often as possible. Everything that uses the hard drive is done here.
-void ftpServerStop(void); // Files that are being received are cancelled
+void ftpServerPoll(void); // As often as possible. Everything that uses the drives is done here.
+void ftpServerStop(void); // Files that are being received can be continued later
 int  ftpServerGetConnections(void);
 
 #endif /* NETWORK_FTPSERVER_H_ */

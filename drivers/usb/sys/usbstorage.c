@@ -592,6 +592,10 @@ bool UsbStorageIsAttached(uint32_t drive) {
     return drive < USB_STORAGE_MAX_DRIVES && us_drives[drive];
 }
 
+bool UsbStorageIsOpen(uint32_t drive) {
+    return UsbStorageIsAttached(drive) && us_drives[drive]->opened && !us_drives[drive]->dead;
+}
+
 const char* UsbStorageGetName(uint32_t drive) {
     if (!UsbStorageIsAttached(drive)) {
         return "";

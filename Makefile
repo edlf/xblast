@@ -34,6 +34,7 @@ INCLUDE = \
 	-I$(TOPDIR)/drivers/pci \
 	-I$(TOPDIR)/drivers/video \
 	-I$(TOPDIR)/fs/cdrom \
+	-I$(TOPDIR)/fs/drive \
 	-I$(TOPDIR)/fs/fat \
 	-I$(TOPDIR)/fs/fatx \
 	-I$(TOPDIR)/lib/cromwell/font \
@@ -182,6 +183,7 @@ OBJECTS-CROM += $(TOPDIR)/output/obj/LCDRingBuffer.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/BootFAT.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FATFolder.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/BootFATX.o
+OBJECTS-CROM += $(TOPDIR)/output/obj/Drive.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/ProgressBar.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/ScrollBar.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/ConfirmDialog.o

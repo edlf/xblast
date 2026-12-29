@@ -41,6 +41,8 @@ const char* UsbStorageGetName(uint32_t drive);
 
 /* Needed before reading or writing, and again after the drive was unplugged. */
 int         UsbStorageOpen(uint32_t drive, USB_STORAGE_INFO* info);
+/* False once it was unplugged or its card was changed, even if there is another one by now. */
+bool        UsbStorageIsOpen(uint32_t drive);
 int         UsbStorageRead(uint32_t drive, uint64_t sector, uint32_t count, void* buffer);
 int         UsbStorageWrite(uint32_t drive, uint64_t sector, uint32_t count, const void* buffer);
 /* Any part of the drive, in bytes. For what doesn't care about the size of the sectors. */

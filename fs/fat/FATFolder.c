@@ -39,7 +39,12 @@
 #define EXFAT_STREAM_NO_CHAIN  0x02 // The clusters follow each other, the table isn't used
 
 // 1 January 2000, there's no way to know the real one
-#define FAT_DATE (20 << 9 | 1 << 5 | 1)
+#define FAT_DATE (FAT_YEAR_2000 | 1 << 5 | 1)
+
+// FAT counts the years since 1980 and DirEntry since 2000, the rest is the same.
+#define FAT_YEAR_2000 (20 << 9)
+
+#define EXFAT_OFFSET_UTC 0x80
 
 typedef struct {
     uint8_t  name[11];
@@ -84,7 +89,12 @@ typedef struct {
     uint32_t creationTime;
     uint32_t updateTime;
     uint32_t accessTime;
-    uint8_t  more[12];
+    uint8_t  creationHundredths;
+    uint8_t  updateHundredths;
+    uint8_t  creationOffset; // Of the time zone
+    uint8_t  updateOffset;
+    uint8_t  accessOffset;
+    uint8_t  more[7];
 } __attribute__((packed)) ExFATFileEntry;
 
 typedef struct {
@@ -110,17 +120,19 @@ typedef struct {
 
 typedef struct {
     FATVolume* volume;
+    DirEntry   folder;
     uint32_t   cluster; // 0 for the root of FAT12 and FAT16, it isn't made of clusters
     uint32_t   areaSize;
     uint32_t   offset;    // Of the next entry
     uint32_t   remaining; // That the folder can still have. Stops on a chain that loops too.
+    uint32_t   size;      // What was read
     bool       isContiguous;
     bool       hasFailed;
     bool       isEnd;   // There's nothing after what was read
     uint64_t   address; // Of the last entry
 } FolderReader;
 
-static bool openFolder(FolderReader* reader, FATVolume* volume, const DirEntry* folder) {
+static bool openFolderAsItWas(FolderReader* reader, FATVolume* volume, const DirEntry* folder) {
     const bool isFixedRoot = folder->start == 0 && volume->entryBits != 32;
 
     if (isFixedRoot == false && fatIsCluster(volume, folder->start) == false) {
@@ -128,6 +140,7 @@ static bool openFolder(FolderReader* reader, FATVolume* volume, const DirEntry* 
     }
     memset(reader, 0, sizeof(*reader));
     reader->volume       = volume;
+    reader->folder       = *folder;
     reader->cluster      = folder->start;
     reader->areaSize     = isFixedRoot ? volume->rootSize : volume->clusterSize;
     reader->remaining    = isFixedRoot ? volume->rootSize : FAT_MAX_FOLDER_SIZE;
@@ -136,6 +149,17 @@ static bool openFolder(FolderReader* reader, FATVolume* volume, const DirEntry* 
         reader->remaining = folder->size;
     }
     return true;
+}
+
+// A folder that isn't chained gets chained once it grows. What's known about it may be from before that.
+static bool openFolder(FolderReader* reader, FATVolume* volume, const DirEntry* folder) {
+    FATEntrySet ignored;
+    DirEntry    current;
+
+    if (folder->isContiguous == false) {
+        return openFolderAsItWas(reader, volume, folder);
+    }
+    return fatFindFolderEntrySet(volume, folder, &ignored, &current) && openFolderAsItWas(reader, volume, &current);
 }
 
 // Returns NULL at the end, or if it can't be read.
@@ -180,6 +204,7 @@ static const uint8_t* nextEntry(FolderReader* reader) {
     }
     reader->offset += FAT_ENTRY_SIZE;
     reader->remaining -= FAT_ENTRY_SIZE;
+    reader->size += FAT_ENTRY_SIZE;
     return &volume->folderPart[(reader->offset - FAT_ENTRY_SIZE) % FAT_PART_SIZE];
 }
 
@@ -269,6 +294,13 @@ static void copyShortName(char* name, const FATDirEntry* entry) {
     *end = '\0';
 }
 
+static void setDate(DirEntry* file, const uint16_t date, const uint16_t time) {
+    if (date >= FAT_YEAR_2000) {
+        file->date = date - FAT_YEAR_2000;
+        file->time = time;
+    }
+}
+
 static bool parseFATEntry(const FATVolume* volume, EntryParser* parser, const FATDirEntry* entry, DirEntry* result) {
     bool hasLongName;
 
@@ -301,6 +333,7 @@ static bool parseFATEntry(const FATVolume* volume, EntryParser* parser, const FA
         result->start |= (uint32_t)entry->firstClusterHigh << 16;
     }
     result->size = result->isDirectory ? 0 : entry->size;
+    setDate(result, entry->updateDate, entry->updateTime);
     return true;
 }
 
@@ -332,6 +365,7 @@ static bool parseExFATEntry(EntryParser* parser, const uint8_t* entry, DirEntry*
         parser->sum              = addEntryToSum(0, entry);
         parser->attributes       = file->attributes;
         parser->file.isDirectory = (file->attributes & FAT_ATTR_DIRECTORY) != 0;
+        setDate(&parser->file, file->updateTime >> 16, file->updateTime);
         return false;
     }
     if (parser->missing == 0 || (entry[0] & EXFAT_ENTRY_SECONDARY) != EXFAT_ENTRY_SECONDARY) {
@@ -373,8 +407,17 @@ static bool parseExFATEntry(EntryParser* parser, const uint8_t* entry, DirEntry*
 }
 
 // Returns true once a file or a folder is complete.
-static bool parseEntry(const FATVolume* volume, EntryParser* parser, const uint8_t* entry, DirEntry* result) {
-    return volume->isExFAT ? parseExFATEntry(parser, entry, result) : parseFATEntry(volume, parser, (const FATDirEntry*)entry, result);
+static bool parseEntry(const FolderReader* reader, EntryParser* parser, const uint8_t* entry, DirEntry* result) {
+    if (reader->volume->isExFAT == false) {
+        return parseFATEntry(reader->volume, parser, (const FATDirEntry*)entry, result);
+    }
+    if (parseExFATEntry(parser, entry, result) == false) {
+        return false;
+    }
+    result->parent.start        = reader->folder.start;
+    result->parent.size         = reader->folder.size;
+    result->parent.isContiguous = reader->folder.isContiguous;
+    return true;
 }
 
 // List the files and folders of a folder, in the order they are on disk. Returns how many, or -1 if it can't be read.
@@ -391,7 +434,7 @@ int FATReadDir(FATVolume* volume, const DirEntry* folder, DirEntry* entries, int
 
     while (count < maxEntries && (entry = nextEntry(&reader)) != NULL && entry[0] != FAT_ENTRY_END) {
         // Hidden ones are left by Windows and macOS on every drive.
-        if (parseEntry(volume, &parser, entry, &entries[count]) && (volume->showHidden || (parser.attributes & FAT_ATTR_HIDDEN) == 0)) {
+        if (parseEntry(&reader, &parser, entry, &entries[count]) && (volume->showHidden || (parser.attributes & FAT_ATTR_HIDDEN) == 0)) {
             count++;
         }
     }
@@ -441,6 +484,7 @@ bool fatSearchFolder(FATVolume* volume, const DirEntry* folder, const char* name
             }
             if (search->freeCount <= needed) {
                 search->freeAddresses[search->freeCount++] = reader.address;
+                search->size                               = reader.size;
             }
         } else if (search->freeCount < needed) {
             search->freeCount = 0;
@@ -449,7 +493,7 @@ bool fatSearchFolder(FATVolume* volume, const DirEntry* folder, const char* name
             continue;
         }
 
-        if (parseEntry(volume, &parser, entry, &file)) {
+        if (parseEntry(&reader, &parser, entry, &file)) {
             if (volume->isExFAT == false && getTail(entry) > search->highestTail) {
                 search->highestTail = getTail(entry);
             }
@@ -461,45 +505,44 @@ bool fatSearchFolder(FATVolume* volume, const DirEntry* folder, const char* name
         }
     }
 
-    // On exFAT, the size of a folder is stored in its parent. Only the root doesn't have one.
-    search->canGrow = reader.isEnd && reader.cluster != 0 && reader.remaining >= volume->clusterSize &&
-                      (volume->isExFAT == false || folder->start == volume->root.start);
-    search->lastCluster = reader.cluster;
+    if (search->freeCount < needed) {
+        search->size = reader.size;
+    }
+    search->canGrow      = reader.isEnd && reader.cluster != 0 && reader.offset == reader.areaSize && reader.size <= FAT_MAX_FOLDER_SIZE - volume->clusterSize;
+    search->firstCluster = folder->start;
+    search->lastCluster  = reader.cluster;
+    search->isContiguous = reader.isContiguous;
     return reader.hasFailed == false && (isPastEnd || reader.isEnd) && search->highestTail < FAT_MAX_TAIL;
 }
 
 // Removing
 
-static bool isSameFile(const DirEntry* a, const DirEntry* b) {
-    return strcmp(a->name, b->name) == 0 && a->start == b->start && a->size == b->size && a->isDirectory == b->isDirectory;
+bool fatIsSameFile(const DirEntry* a, const DirEntry* b) {
+    // A folder can have grown
+    return strcmp(a->name, b->name) == 0 && a->start == b->start && a->isDirectory == b->isDirectory && (a->isDirectory || a->size == b->size);
 }
 
 // Several files can have the same name once it's cut, or without the characters that can't be shown.
-bool fatFindEntrySet(FATVolume* volume, const DirEntry* folder, const DirEntry* file, FATEntrySet* set) {
-    const uint8_t* entry;
-    FolderReader   reader;
-    EntryParser    parser;
-    DirEntry       found;
+static bool findEntrySet(FolderReader* reader, const DirEntry* file, FATEntrySet* set, DirEntry* found) {
+    const FATVolume* volume = reader->volume;
+    const uint8_t*   entry;
+    EntryParser      parser;
 
     memset(set, 0, sizeof(*set));
     memset(&parser, 0, sizeof(parser));
-    if (openFolder(&reader, volume, folder) == false) {
-        return false;
-    }
-
-    while ((entry = nextEntry(&reader)) != NULL && entry[0] != FAT_ENTRY_END) {
+    while ((entry = nextEntry(reader)) != NULL && entry[0] != FAT_ENTRY_END) {
         const bool isLongName = volume->isExFAT == false && (entry[11] & FAT_ATTR_MASK) == FAT_ATTR_LONG_NAME;
 
         if (volume->isExFAT ? entry[0] == EXFAT_ENTRY_FILE : isLongName && (entry[0] & FAT_LONG_NAME_LAST)) {
             set->count = 0; // The first one of a file
         }
         if (set->count < FAT_MAX_NAME_SET) {
-            set->addresses[set->count] = reader.address;
+            set->addresses[set->count] = reader->address;
             set->types[set->count]     = entry[0];
         }
         set->count++;
 
-        if (parseEntry(volume, &parser, entry, &found) && isSameFile(&found, file)) {
+        if (parseEntry(reader, &parser, entry, found) && fatIsSameFile(found, file)) {
             return set->count <= FAT_MAX_NAME_SET;
         }
         if (volume->isExFAT ? (entry[0] & EXFAT_ENTRY_IN_USE) == 0 : isLongName == false || entry[0] == FAT_ENTRY_DELETED) {
@@ -507,6 +550,21 @@ bool fatFindEntrySet(FATVolume* volume, const DirEntry* folder, const DirEntry* 
         }
     }
     return false;
+}
+
+bool fatFindEntrySet(FATVolume* volume, const DirEntry* folder, const DirEntry* file, FATEntrySet* set) {
+    FolderReader reader;
+    DirEntry     ignored;
+
+    return openFolder(&reader, volume, folder) && findEntrySet(&reader, file, set, &ignored);
+}
+
+// Its entries stay where they are, even if the folder they are in has grown since.
+bool fatFindFolderEntrySet(FATVolume* volume, const DirEntry* folder, FATEntrySet* set, DirEntry* current) {
+    const DirEntry parent = {.start = folder->parent.start, .size = folder->parent.size, .isContiguous = folder->parent.isContiguous};
+    FolderReader   reader;
+
+    return openFolderAsItWas(&reader, volume, &parent) && findEntrySet(&reader, folder, set, current);
 }
 
 // The entry that the others depend on goes first: the first one on exFAT, the last one on FAT.
@@ -533,7 +591,7 @@ bool fatIsEmptyFolder(FATVolume* volume, const DirEntry* folder) {
         return false;
     }
     while ((entry = nextEntry(&reader)) != NULL && entry[0] != FAT_ENTRY_END) {
-        if (parseEntry(volume, &parser, entry, &file)) {
+        if (parseEntry(&reader, &parser, entry, &file)) {
             return false;
         }
     }
@@ -690,11 +748,19 @@ static void makeFATEntries(const FATVolume* volume, const char* name, const uint
     fillFATEntry(volume, shortName, file->isDirectory, file->start, file->size, (FATDirEntry*)&entries[(count - 1) * FAT_ENTRY_SIZE]);
 }
 
+static void setExFATChecksum(uint8_t* entries, const uint32_t count) {
+    uint16_t sum = 0;
+
+    for (uint32_t i = 0; i < count; i++) {
+        sum = addEntryToSum(sum, &entries[i * FAT_ENTRY_SIZE]);
+    }
+    ((ExFATFileEntry*)entries)->checksum = sum;
+}
+
 static void makeExFATEntries(const char* name, const DirEntry* file, uint8_t* entries, const uint32_t count) {
     ExFATFileEntry*   first  = (ExFATFileEntry*)entries;
     ExFATStreamEntry* stream = (ExFATStreamEntry*)&entries[FAT_ENTRY_SIZE];
     const uint32_t    length = strlen(name);
-    uint16_t          sum    = 0;
 
     memset(entries, 0, count * FAT_ENTRY_SIZE);
     first->type           = EXFAT_ENTRY_FILE;
@@ -718,11 +784,121 @@ static void makeExFATEntries(const char* name, const DirEntry* file, uint8_t* en
         entry->name[i % EXFAT_NAME_CHARS] = name[i];
         stream->nameHash                  = addToSum(addToSum(stream->nameHash, toUpperCase(name[i])), 0); // 2 bytes per character
     }
+    setExFATChecksum(entries, count);
+}
 
-    for (uint32_t i = 0; i < count; i++) {
-        sum = addEntryToSum(sum, &entries[i * FAT_ENTRY_SIZE]);
+// Changing the entries of a file
+
+// The one that says where the file is. On exFAT, that's the second one and the first one has the checksum of all.
+static uint32_t dataEntryIndex(const FATVolume* volume, const uint32_t count) {
+    return volume->isExFAT ? 1 : count - 1;
+}
+
+static bool readEntrySet(const FATVolume* volume, const FATEntrySet* set, uint8_t* entries) {
+    for (uint32_t i = 0; i < set->count; i++) {
+        if (UsbStorageReadBytes(volume->usbDrive, set->addresses[i], FAT_ENTRY_SIZE, &entries[i * FAT_ENTRY_SIZE]) != 0) {
+            return false;
+        }
     }
-    first->checksum = sum;
+    return volume->isExFAT == false || set->count > 2;
+}
+
+// Only what can have changed: the file never has half of it, as long as both entries are written at once. They aren't if
+// they are in two clusters that don't follow each other. That's very rare, and a PC is told to check the drive then.
+static bool writeEntrySet(const FATVolume* volume, const FATEntrySet* set, uint8_t* entries) {
+    if (volume->isExFAT) {
+        uint8_t        sectors[2 * 512];
+        const uint32_t offset = set->addresses[0] % 512;
+        const uint32_t length = offset + 2 * FAT_ENTRY_SIZE > 512 ? 1024 : 512;
+
+        setExFATChecksum(entries, set->count);
+        if (set->addresses[1] == set->addresses[0] + FAT_ENTRY_SIZE) {
+            if (UsbStorageReadBytes(volume->usbDrive, set->addresses[0] - offset, length, sectors) != 0) {
+                return false;
+            }
+            memcpy(&sectors[offset], entries, 2 * FAT_ENTRY_SIZE);
+            return UsbStorageWriteBytes(volume->usbDrive, set->addresses[0] - offset, length, sectors) == 0 && UsbStorageFlush(volume->usbDrive) == 0;
+        }
+        return UsbStorageWriteBytes(volume->usbDrive, set->addresses[1], FAT_ENTRY_SIZE, &entries[FAT_ENTRY_SIZE]) == 0 &&
+               UsbStorageWriteBytes(volume->usbDrive, set->addresses[0], FAT_ENTRY_SIZE, entries) == 0 && UsbStorageFlush(volume->usbDrive) == 0;
+    }
+    return UsbStorageWriteBytes(volume->usbDrive, set->addresses[set->count - 1], FAT_ENTRY_SIZE, &entries[(set->count - 1) * FAT_ENTRY_SIZE]) == 0 &&
+           UsbStorageFlush(volume->usbDrive) == 0;
+}
+
+bool fatSetEntryData(FATVolume* volume, const FATEntrySet* set, const DirEntry* file) {
+    uint8_t  entries[FAT_MAX_NAME_SET * FAT_ENTRY_SIZE];
+    uint8_t* entry = &entries[dataEntryIndex(volume, set->count) * FAT_ENTRY_SIZE];
+
+    if (readEntrySet(volume, set, entries) == false) {
+        return false;
+    }
+    if (volume->isExFAT) {
+        ExFATStreamEntry* stream = (ExFATStreamEntry*)entry;
+
+        stream->flags            = EXFAT_STREAM_ALLOCATED | (file->isContiguous ? EXFAT_STREAM_NO_CHAIN : 0);
+        stream->writtenSize      = file->size;
+        stream->firstCluster     = file->start;
+        stream->size             = file->size;
+    } else {
+        FATDirEntry* fatEntry = (FATDirEntry*)entry;
+
+        if (volume->entryBits == 32) {
+            fatEntry->firstClusterHigh = file->start >> 16;
+        }
+        fatEntry->firstCluster = file->start;
+        fatEntry->size         = file->size;
+    }
+    return writeEntrySet(volume, set, entries);
+}
+
+bool fatSetEntryDate(FATVolume* volume, const FATEntrySet* set, const uint16_t date, const uint16_t time) {
+    uint8_t entries[FAT_MAX_NAME_SET * FAT_ENTRY_SIZE];
+
+    if (readEntrySet(volume, set, entries) == false) {
+        return false;
+    }
+    if (volume->isExFAT) {
+        ExFATFileEntry* first   = (ExFATFileEntry*)entries;
+
+        first->updateTime       = (uint32_t)(date + FAT_YEAR_2000) << 16 | time;
+        first->updateHundredths = 0;
+        first->updateOffset     = EXFAT_OFFSET_UTC;
+    } else {
+        FATDirEntry* fatEntry = (FATDirEntry*)&entries[(set->count - 1) * FAT_ENTRY_SIZE];
+
+        fatEntry->updateDate  = date + FAT_YEAR_2000;
+        fatEntry->updateTime  = time;
+    }
+    return writeEntrySet(volume, set, entries);
+}
+
+bool fatCopyEntryData(FATVolume* volume, const FATEntrySet* set, uint8_t* entries, const uint32_t count) {
+    uint8_t old[FAT_MAX_NAME_SET * FAT_ENTRY_SIZE];
+
+    if (readEntrySet(volume, set, old) == false) {
+        return false;
+    }
+    if (volume->isExFAT) {
+        ExFATFileEntry*   first      = (ExFATFileEntry*)entries;
+        ExFATStreamEntry* stream     = (ExFATStreamEntry*)&entries[FAT_ENTRY_SIZE];
+        const uint8_t     nameLength = stream->nameLength;
+        const uint16_t    nameHash   = stream->nameHash;
+
+        memcpy(entries, old, 2 * FAT_ENTRY_SIZE);
+        first->secondaryCount = count - 1;
+        stream->nameLength    = nameLength;
+        stream->nameHash      = nameHash;
+        setExFATChecksum(entries, count);
+    } else {
+        FATDirEntry* entry = (FATDirEntry*)&entries[(count - 1) * FAT_ENTRY_SIZE];
+        FATDirEntry  copy  = *(const FATDirEntry*)&old[(set->count - 1) * FAT_ENTRY_SIZE];
+
+        memcpy(copy.name, entry->name, sizeof(copy.name));
+        copy.nameCase = 0; // The long name has it
+        *entry        = copy;
+    }
+    return true;
 }
 
 // entries must have room for fatCountEntries() of them.
