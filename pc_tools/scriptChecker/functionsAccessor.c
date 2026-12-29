@@ -37,14 +37,14 @@ bool fanFunction(uint8_t value) {
     return true;
 }
 
-bool ledFunction(char* value) {
+bool ledFunction(const char* value) {
     if (strlen(value) != 4 || strspn(value, "rgox") != 4) {
         scriptError("LED pattern must be 4 letters: r, g, o (orange) or x (off)");
     }
     return true;
 }
 
-bool lcdPrintFunction(uint8_t line, char* text, uint8_t stringLength) {
+bool lcdPrintFunction(uint8_t line, const char* text, uint8_t stringLength) {
     return true;
 }
 

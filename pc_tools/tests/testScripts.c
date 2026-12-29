@@ -22,7 +22,7 @@ bool        waitFunction(int ms) {
     return true;
 }
 
-bool lcdPrintFunction(uint8_t line, char* text, uint8_t stringLength) {
+bool lcdPrintFunction(uint8_t line, const char* text, uint8_t stringLength) {
     if (strlen(waits) + strlen(text) + 3 < sizeof(waits)) {
         sprintf(&waits[strlen(waits)], "[%s] ", text);
     }
@@ -63,6 +63,9 @@ static void testMath(void) {
     // A division by zero would hang the console
     CHECK(isResult("VAR a\n VAR b\n WAIT(1)\n a = 100 / b\n WAIT(2)", "1 "));
     CHECK(isResult("VAR a\n VAR b\n a = 0 / 5\n WAIT(a)", "0 "));
+    // Same for this one
+    CHECK(isResult("VAR a\n WAIT(1)\n a = -0x80000000 / -1\n WAIT(2)", "1 "));
+    CHECK(isResult("VAR a\n WAIT(1)\n a = -0x80000000 % -1\n WAIT(2)", "1 "));
 }
 
 static void testNegativeNumbers(void) {
@@ -124,7 +127,52 @@ static void testUnknownNames(void) {
     CHECK(isResult("IF(1 == 2)\n VAR a = 1\n ENDIF\n WAIT(1)\n WAIT(a)\n WAIT(2)", "1 "));
 }
 
+// An expected "" means that nothing is left to run, then the buffer stays the same
+static bool isTrimmed(const char* script, const char* expected) {
+    const uint32_t size   = strlen(script);
+    uint8_t*       buffer = malloc(size);
+    uint32_t       newSize;
+    bool           result;
+
+    memcpy(buffer, script, size);
+    newSize = trimScript(&buffer, size);
+    if (expected[0] == '\0') {
+        result = newSize == 0 && memcmp(buffer, script, size) == 0;
+    } else {
+        result = newSize == strlen(expected) + 1 && memcmp(buffer, expected, newSize) == 0;
+    }
+    free(buffer);
+    return result;
+}
+
+static void testTrim(void) {
+    char line[120];
+
+    startTest("Scripts: comments and spaces");
+    CHECK(isTrimmed("  WAIT ( 1 )  # Comment\n\n\t# Another one\nEND", "WAIT(1)\nEND"));
+    CHECK(isTrimmed("LCDW(0, \"a \tb\")\n", "LCDW(0,\"a  b\")"));
+    CHECK(isTrimmed("WAIT(1)\r\n\r\n  \r\nEND\r\n", "WAIT(1)\nEND")); // Made with Windows
+    CHECK(isTrimmed("\r\n# Comment\n  \n", ""));
+    CHECK(isTrimmed("", ""));
+
+    // 99 characters are fine, also at the end of the file. The rest is cut off, runScript() stops there.
+    strcpy(line, "WAIT(1)\n");
+    memset(&line[8], ' ', 111);
+    line[119] = '\0';
+    CHECK(isTrimmed(line, "WAIT(1)"));
+    for (int length = 98; length <= 101; length++) {
+        char script[150], text[120];
+
+        memset(text, 'x', sizeof(text));
+        text[length - strlen("LCDW(0,\"\")")] = '\0';
+        sprintf(script, "LCDW(0,\"%s\")", text);
+        sprintf(line, length < 100 ? "[%s] " : "", text);
+        CHECK(strlen(script) == length && isResult(script, line));
+    }
+}
+
 void testScripts(void) {
+    testTrim();
     testMath();
     testNegativeNumbers();
     testConditions();

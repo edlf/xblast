@@ -105,7 +105,7 @@ static void testBiosFiles(void) {
 
 static void testRunScript(void) {
     static const char script[]  = "# comment\r\n  FOO( 1 , 2 )\r\n\r\nBAR(\"a b\") # end\n";
-    static const char trimmed[] = "FOO(1,2)\n\nBAR(\"a b\")";
+    static const char trimmed[] = "FOO(1,2)\nBAR(\"a b\")";
 
     startTest("Scripts: run from HDD");
     resetXbox(MODCHIP_ID_V1, false);

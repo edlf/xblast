@@ -51,6 +51,7 @@ void     testNetwork(void);
 void     testNumbers(void);
 void     testScripts(void);
 void     testSettings(void);
+void     testSpi(void);
 void     testUnpack(void);
 void     testUsb(void);
 void     testUsbKeyboard(void);

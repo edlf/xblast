@@ -1,14 +1,126 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The icons are only listed here, not drawn.
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
 #include "fakeFlash.h"
 #include "fakes.h"
 #include "tests.h"
+#include "xblast/PowerManagement.h"
+#include "xblast/settings/xblastSettingsImportExport.h"
+
+// What IconMenu.c uses, to replace some of it
+#include "BootVideo.h"
+#include "MenuActions.h"
+#include "drivers/usb/sys/xpad.h"
+#include "lib/cromwell/cromString.h"
+#include "lib/cromwell/cromSystem.h"
+#include "lib/time/timeManagement.h"
+#include "memory_layout.h"
+#include "stdio.h"
+#include "string.h"
+#include "video.h"
+#include "xblast/modchip/BootLCD.h"
+#include <stdarg.h>
+
+static char        icons[200];  // "[" and "]" around the selected one, "<" and ">" if there are more
+static char        prompt[100]; // Above the icons
+static char        lcdLines[4][30];
+static char        opened[100];  // Everything that was opened, and when
+static const char* presses;      // One for each step: l, r, A, S (start), or a space for none
+static uint32_t    menuTime;     // In ms
+static uint32_t    stepTime;     // Added for each step
+static uint32_t    iconPosition; // Of the last one
+static uint8_t     fakeScreen[4], savedScreen[4];
+
+int                nTempCursorMbrX, nTempCursorMbrY;
+
+static uint8_t     nextStep(void) {
+    menuTime += stepTime;
+    if (*presses == '\0') {
+        return 0; // Only ends in the tests
+    }
+    presses++;
+    return 1;
+}
+
+static bool isPressed(uint8_t button) {
+    const char key = presses[-1];
+
+    return (button == TRIGGER_XPAD_PAD_LEFT && key == 'l') || (button == TRIGGER_XPAD_PAD_RIGHT && key == 'r') || (button == TRIGGER_XPAD_KEY_A && key == 'A');
+}
+
+static bool isStatePressed(uint8_t state) {
+    return state == XPAD_STATE_START && presses[-1] == 'S';
+}
+
+static uint32_t getMenuTime(void) {
+    return menuTime;
+}
+
+static void drawFakeIcon(IconPicture picture, int left, int top, uint8_t opacity) {
+    static const char names[] = {[ICON_LEFT_ARROW] = '<', [ICON_RIGHT_ARROW] = '>', [ICON_MENU] = 'M', [ICON_TSOP] = 'T', [ICON_BANK_256KB] = '2', [ICON_BANK_512KB] = '5', [ICON_BANK_1MB] = '1'};
+    const bool        isArrow = picture == ICON_LEFT_ARROW || picture == ICON_RIGHT_ARROW;
+
+    CHECK(left >= 0 && left + ICON_WIDTH <= vmode.width);
+    sprintf(&icons[strlen(icons)], opacity == 0xff && isArrow == false ? "[%c]" : "%c", names[picture]);
+    iconPosition = left + ICON_WIDTH / 2;
+}
+
+static void printPrompt(int y, const char* format, ...) {
+    va_list arguments;
+
+    // The first text is the one at the bottom
+    if (y == vmode.height - 30) {
+        icons[0]  = '\0';
+        prompt[0] = '\0';
+        return;
+    }
+    va_start(arguments, format);
+    vsprintf(prompt, format, arguments);
+    va_end(arguments);
+}
+
+static void printMenuLCD(uint8_t line, bool centered, const char* text) {
+    strcpy(lcdLines[line], text);
+}
+
+static void clearMenuLCD(uint8_t line) {
+    lcdLines[line][0] = '\0';
+}
+
+static void sendLCDCommand(uint8_t command) {
+    CHECK(command == DISP_CLEAR);
+    memset(lcdLines, 0, sizeof(lcdLines));
+}
+
+// Neither of them boots, as if the settings couldn't be saved
+static void openBank(void* bank) {
+    sprintf(&opened[strlen(opened)], "%02X at %u;", *(uint8_t*)bank, menuTime);
+}
+
+static void openMenu(void* menu) {
+    sprintf(&opened[strlen(opened)], "Menu at %u;", menuTime);
+}
+
+static _xLCD menuLCD = {.PrintLine = printMenuLCD, .ClearLine = clearMenuLCD, .Command = sendLCDCommand};
+
+#undef FB_START
+#undef FB_SIZE
+#define FB_START                     fakeScreen
+#define FB_SIZE                      sizeof(fakeScreen)
+#define videosavepage                savedScreen
+#define cromwellLoop                 nextStep
+#define risefall_xpad_BUTTON         isPressed
+#define risefall_xpad_STATE          isStatePressed
+#define getMS                        getMenuTime
+#define BootVideoDrawIcon            drawFakeIcon
+#define centerScreenPrintk           printPrompt
+#define xLCD                         menuLCD
+#define assertBankScriptExecBankBoot openBank
+#define assertBankScriptExecTSOPBoot openBank
+#define AdvancedMenu                 openMenu
 #include "xblast/menu/iconmenu/IconMenu.c"
 #include "xblast/menu/iconmenu/IconMenuInit.c"
-#include "xblast/settings/xblastSettingsImportExport.h"
 
 #define KB 1024
 
@@ -17,7 +129,7 @@ static const char* getIcons(void) {
     const ICON* previous = NULL;
 
     text[0]              = '\0';
-    generateIconMenuStructure();
+    listIcons();
     for (const ICON* icon = firstIcon; icon != NULL; previous = icon, icon = icon->nextIcon) {
         CHECK(icon->previousIcon == previous);
         sprintf(&text[strlen(text)], "%s;", icon->szCaption);
@@ -80,6 +192,96 @@ static void testErasedBank(void) {
     IconMenuFree();
 }
 
+// Returns the icons that are shown at the end
+static const char* runMenu(const char* steps, uint32_t time) {
+    memset(lcdLines, 0, sizeof(lcdLines));
+    opened[0] = '\0';
+    presses   = steps;
+    stepTime  = time;
+    menuTime  = 5000;
+    IconMenuFree();
+    IconMenuInit();
+    CHECK(IconMenu());
+    return icons;
+}
+
+static void startMenu(uint16_t modchip, uint8_t activeBank, uint8_t timeout) {
+    resetXbox(modchip, false);
+    LPCmodSettings.OSsettings.activeBank  = activeBank;
+    LPCmodSettings.OSsettings.bootTimeout = timeout;
+    LPCmodSettings.OSsettings.TSOPcontrol = 0;
+    LPCmodSettings.OSsettings.TSOPhide    = 0;
+    menuLCD.enable                        = 1;
+}
+
+static void testSelection(void) {
+    startTest("Icon menu: selection");
+    startMenu(MODCHIP_ID_V1, BNK512, 0);
+    CHECK(strcmp(runMenu("", 0), ">[5]2T") == 0);
+    CHECK(strcmp(runMenu("l", 0), ">[5]2T") == 0); // Already the first one
+    CHECK(strcmp(runMenu("r", 0), ">5[2]T") == 0);
+    CHECK(strcmp(runMenu("rr", 0), "<2[T]M") == 0);
+    CHECK(strcmp(runMenu("rrr", 0), "<2T[M]") == 0 && iconPosition == vmode.width / 2 + 140);
+    CHECK(strcmp(runMenu("rrrr", 0), "<2T[M]") == 0);
+    CHECK(strcmp(runMenu("rrrl", 0), "<2[T]M") == 0);
+    CHECK(strcmp(opened, "") == 0 && strcmp(prompt, "\2Please select from menu \2") == 0);
+
+    // The active bank is selected at first
+    startMenu(MODCHIP_ID_V1, BNK256, 0);
+    CHECK(strcmp(runMenu("", 0), ">5[2]T") == 0);
+    startMenu(MODCHIP_ID_V1, BNKFULLTSOP, 0);
+    CHECK(strcmp(runMenu("", 0), "<2[T]M") == 0);
+    CHECK(strcmp(runMenu("rAlAS", 1), "<2[T]M") == 0 && strcmp(opened, "Menu at 5002;00 at 5004;00 at 5005;") == 0);
+    LPCmodSettings.OSsettings.TSOPcontrol = 1;
+    LPCmodSettings.OSsettings.activeBank  = BNKTSOPSPLIT1;
+    CHECK(strcmp(runMenu("A", 0), "<T[T]M") == 0 && strcmp(opened, "18 at 5000;") == 0);
+
+    // It has no icon
+    LPCmodSettings.OSsettings.TSOPhide = 1;
+    CHECK(strcmp(runMenu("", 0), "[5]2M") == 0);
+    startMenu(NO_MODCHIP, BNK512, 0);
+    CHECK(strcmp(runMenu("", 0), "[T]M") == 0 && iconPosition == vmode.width / 2 + 70 && prompt[0] != '\0');
+}
+
+static void testCountdown(void) {
+    startTest("Icon menu: countdown");
+    startMenu(MODCHIP_ID_V1, BNK256, 3);
+    runMenu("", 0);
+    CHECK(contains(prompt, "(3)") && strcmp(lcdLines[1], "256KB bank") == 0 && strcmp(lcdLines[2], "Auto boot in 3s") == 0);
+    runMenu(" ", 1000);
+    CHECK(contains(prompt, "(2)") && strcmp(lcdLines[2], "Auto boot in 2s") == 0);
+    runMenu("  ", 1499);
+    CHECK(contains(prompt, "(1)") && strcmp(opened, "") == 0);
+
+    // Only once, even if it doesn't boot
+    runMenu("          ", 1000);
+    CHECK(strcmp(opened, "86 at 8000;") == 0 && contains(prompt, "(") == false && lcdLines[2][0] == '\0');
+    runMenu(" A        ", 1000);
+    CHECK(strcmp(opened, "86 at 7000;") == 0);
+
+    // Left and right stop it, also if there is nothing there
+    runMenu("l         ", 1000);
+    CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false && strcmp(lcdLines[1], "512KB bank") == 0 && lcdLines[2][0] == '\0');
+    LPCmodSettings.OSsettings.activeBank = BNK512;
+    runMenu("l         ", 1000);
+    CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false);
+
+    // Nothing to boot
+    LPCmodSettings.OSsettings.activeBank = BNKOS;
+    runMenu("          ", 1000);
+    CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false);
+    LPCmodSettings.OSsettings.activeBank = BNKFULLTSOP;
+    LPCmodSettings.OSsettings.TSOPhide   = 1;
+    runMenu("          ", 1000);
+    CHECK(strcmp(opened, "") == 0);
+    LPCmodSettings.OSsettings.TSOPhide = 0;
+    runMenu("          ", 1000);
+    CHECK(strcmp(opened, "00 at 8000;") == 0);
+    IconMenuFree();
+}
+
 void testIconMenu(void) {
     testErasedBank();
+    testSelection();
+    testCountdown();
 }

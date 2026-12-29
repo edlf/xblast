@@ -61,11 +61,11 @@ bool fanFunction(uint8_t value) {
     }
     return true;
 }
-bool ledFunction(char* value) {
+bool ledFunction(const char* value) {
     setLED(value);
     return true;
 }
-bool lcdPrintFunction(uint8_t line, char* text, uint8_t stringLength) {
+bool lcdPrintFunction(uint8_t line, const char* text, uint8_t stringLength) {
     char    tempString[xLCD.LineSize + 1];
     uint8_t inputStringLength;
     if (line > (xLCD.nbLines - 1)) {
@@ -111,14 +111,15 @@ bool lcdPowerFunction(uint8_t value) {
     return true;
 }
 
+// The highest bit comes first
 uint8_t SPIRead(void) {
-    uint8_t i, result = 0;
-    for (i = 0; i < 8; i++) {
-        result = result << 1;
+    uint8_t result = 0;
+
+    for (int i = 0; i < 8; i++) {
         LPCMod_FastWriteIO(0x2, 0); // Reset CLK to 0
         LPCMod_FastWriteIO(0x2, 0x2);
         LPCMod_ReadIO(NULL);
-        result |= GenPurposeIOs.GPI1 << i;
+        result = result << 1 | GenPurposeIOs.GPI1;
     }
     return result;
 }

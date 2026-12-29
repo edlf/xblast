@@ -3,8 +3,8 @@
 /*
  * Redesigned icon menu, allowing icons to be added/removed at runtime.
  * 02/10/04 - David Pye dmp@davidmpye.dyndns.org
- * You should not need to edit this file in normal circumstances - icons are
- * added/removed via boot/IconMenuInit.c
+ *
+ * The icons are made in IconMenuInit.c, and listIcons() chooses the ones that are shown.
  */
 
 #include "IconMenu.h"
@@ -26,13 +26,15 @@
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-#define TRANSPARENTNESS 0x30
-#define SELECTED        0xff
+#define VISIBLE_ICONS  3
+#define ICON_DISTANCE  140
+#define ARROW_DISTANCE 230 // From the middle of the screen
 
-static int      iconTimeRemain = 0;
-static uint32_t temp           = 1;
+// Opacity
+#define NOT_SELECTED 0x30
+#define SELECTED     0xff
 
-static void     generateIconMenuStructure(void);
+extern int      nTempCursorMbrX, nTempCursorMbrY;
 
 static ICON*    firstIcon;
 ICON*           selectedIcon;
@@ -45,25 +47,143 @@ ICON*           iconSplitTSOPBank0Icon;
 ICON*           iconSplitTSOPBank1Icon;
 ICON*           advancedMenuIcon;
 
-static void     AddIcon(ICON* newIcon) {
-    ICON* iconPtr     = firstIcon;
-    ICON* currentIcon = NULL;
+// Boots the selected icon once it's over
+static bool     isCountingDown;
+static uint32_t secondsLeft;
 
-    while (iconPtr != NULL) {
-        currentIcon = iconPtr;
-        iconPtr     = iconPtr->nextIcon;
+// They are shown in the order they are added
+static void     addIcon(ICON* icon) {
+    ICON* lastIcon     = firstIcon;
+
+    icon->previousIcon = NULL;
+    icon->nextIcon     = NULL;
+    if (firstIcon == NULL) {
+        firstIcon = icon;
+        return;
     }
 
-    if (currentIcon == NULL) {
-        // This is the first icon in the chain
-        firstIcon = newIcon;
-    } else // Append to the end of the chain
-    {
-        currentIcon->nextIcon = newIcon;
+    while (lastIcon->nextIcon != NULL) {
+        lastIcon = lastIcon->nextIcon;
     }
-    iconPtr               = newIcon;
-    iconPtr->nextIcon     = NULL;
-    iconPtr->previousIcon = currentIcon;
+    lastIcon->nextIcon = icon;
+    icon->previousIcon = lastIcon;
+}
+
+// The name is the one from the settings, empty if there is none
+static void addBankIcon(ICON* icon, const char* name, const char* defaultCaption) {
+    icon->szCaption = name[0] != '\0' ? name : defaultCaption;
+    addIcon(icon);
+}
+
+static void addXeniumIcons(void) {
+    static char captions[XENIUM_BANK_COUNT][50];
+
+    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+        const XeniumBank* bank = &xeniumBanks[i];
+        const char*       name = XeniumBanks_getName(bank->bank);
+
+        if (XeniumBanks_isInMenu(bank->bank)) {
+            if (name != NULL) {
+                sprintf(captions[i], "%s (%s)", name, bank->name);
+            } else {
+                sprintf(captions[i], "Boot %s", bank->name);
+            }
+            iconXeniumBankIcons[i]->szCaption = captions[i];
+            addIcon(iconXeniumBankIcons[i]);
+        }
+    }
+}
+
+static void addTSOPIcons(void) {
+    if (isPureXBlast() && LPCmodSettings.OSsettings.TSOPcontrol) {
+        addBankIcon(iconSplitTSOPBank0Icon, LPCmodSettings.OSsettings.biosNameTSOPFullSplit0, "Boot OnBoard Bank0");
+        addBankIcon(iconSplitTSOPBank1Icon, LPCmodSettings.OSsettings.biosNameTSOPSplit1, "Boot OnBoard Bank1");
+    } else {
+        addBankIcon(iconFullTSOPBankIcon, LPCmodSettings.OSsettings.biosNameTSOPFullSplit0, "Boot OnBoard BIOS");
+    }
+}
+
+// The settings and the banks can change while a menu is open, so this is done again each time the icons are drawn
+static void listIcons(void) {
+    firstIcon = NULL;
+
+    if (TSOPRecoveryMode == false) { // Do not try to boot anything if in TSOP recovery.
+        if (isXBlastCompatible()) {
+            addBankIcon(icon512BankIcon, LPCmodSettings.OSsettings.biosName512Bank, "Boot 512KB bank");
+            addBankIcon(icon256BankIcon, LPCmodSettings.OSsettings.biosName256Bank, "Boot 256KB bank");
+        }
+        if (isXenium()) {
+            addXeniumIcons();
+        }
+        if (LPCmodSettings.OSsettings.TSOPhide == false) {
+            addTSOPIcons();
+        }
+    }
+    addIcon(advancedMenuIcon);
+}
+
+// Selects the active bank at first. If the selected icon isn't in the list, it's the first one.
+static void checkSelectedIcon(void) {
+    ICON* icon = firstIcon;
+
+    if (selectedIcon == NULL) {
+        while (icon != NULL && icon->bankID != LPCmodSettings.OSsettings.activeBank) {
+            icon = icon->nextIcon;
+        }
+    } else {
+        while (icon != NULL && icon != selectedIcon) {
+            icon = icon->nextIcon;
+        }
+    }
+    selectedIcon = icon != NULL ? icon : firstIcon;
+}
+
+// The selected icon is in the middle, except for the first and the last one of the list
+static const ICON* getFirstVisibleIcon(void) {
+    const ICON* icon = selectedIcon;
+
+    if (icon->previousIcon != NULL) {
+        icon = icon->previousIcon;
+    }
+    if (selectedIcon->nextIcon == NULL && icon->previousIcon != NULL) {
+        icon = icon->previousIcon;
+    }
+    return icon;
+}
+
+static void drawIcon(IconPicture picture, int center, int top, uint8_t opacity) {
+    BootVideoDrawIcon(picture, center - ICON_WIDTH / 2, top, opacity);
+}
+
+static void drawIcons(void) {
+    const int   top          = vmode.height - 154;
+    const int   middle       = vmode.width / 2;
+    const ICON* firstVisible = getFirstVisibleIcon();
+    const ICON* icon         = firstVisible;
+    int         count        = 0, center;
+
+    while (icon != NULL && count < VISIBLE_ICONS) {
+        icon = icon->nextIcon;
+        count++;
+    }
+    if (firstVisible->previousIcon != NULL) {
+        drawIcon(ICON_LEFT_ARROW, middle - ARROW_DISTANCE, top, SELECTED);
+    }
+    if (icon != NULL) {
+        drawIcon(ICON_RIGHT_ARROW, middle + ARROW_DISTANCE, top, SELECTED);
+    }
+
+    icon   = firstVisible;
+    center = middle - (count - 1) * ICON_DISTANCE / 2;
+    for (int i = 0; i < count; i++) {
+        if (icon == selectedIcon) {
+            VIDEO_ATTR = COLOR_WHITE;
+            centerPrintK(center, vmode.height - 60, "%s", icon->szCaption);
+        }
+        drawIcon(icon->picture, center, top, icon == selectedIcon ? SELECTED : NOT_SELECTED);
+        icon = icon->nextIcon;
+        center += ICON_DISTANCE;
+    }
 }
 
 static void drawFooter(void) {
@@ -77,390 +197,146 @@ static void drawFooter(void) {
     }
 }
 
-static void IconMenuDraw(int nYOffset) {
-    ICON*   iconPtr;                         // Icon the code is currently working on.
-    ICON*   iconSeeker;                      // Pointer to the icon we want to be selected at boot.
-    ICON*   firstVisibleIcon = selectedIcon; // Could also have been named rightIcon
-    ICON*   lastVisibleIcon  = selectedIcon; // and leftIcon since only 3 icons are shown on the iconMenu.
-    int     iconcount;
-    int     visibleCount = 0;
-    int     middle       = vmode.width / 2;
-    uint8_t opaqueness;
-    int     tempX, tempY;
+static void showOnLCD(void) {
+    char text[21];
 
-    drawFooter(); // First, the rest isn't drawn if there are less than 3 icons
-
-    generateIconMenuStructure();
-
-    // Seeking icon with desired bankID value must be done when both firstVisibleIcon and selectedIcon are NULL.
-    // This way, seeking desired icon will only occur at initial draw.
-    // At boot only.
-    if (selectedIcon == NULL) {
-        switch (LPCmodSettings.OSsettings.activeBank) {
-        default:
-            firstVisibleIcon = firstIcon;
-            selectedIcon     = firstVisibleIcon;
-            // The banks of the Xenium. The ones without a BIOS have no icon.
-            for (iconPtr = firstIcon; iconPtr != NULL; iconPtr = iconPtr->nextIcon) {
-                if (iconPtr->bankID == LPCmodSettings.OSsettings.activeBank) {
-                    selectedIcon     = iconPtr;
-                    firstVisibleIcon = iconPtr->previousIcon != NULL ? iconPtr->previousIcon : iconPtr;
-                    break;
-                }
-            }
-            break;
-        case BNK512:
-            firstVisibleIcon = firstIcon;
-            selectedIcon     = icon512BankIcon;
-            break;
-        case BNK256:
-            firstVisibleIcon = firstIcon;
-            selectedIcon     = icon256BankIcon;
-            break;
-        case BNKFULLTSOP:
-            if (LPCmodSettings.OSsettings.TSOPhide == false) {
-                firstVisibleIcon = icon256BankIcon;
-                selectedIcon     = iconFullTSOPBankIcon;
-            }
-            break;
-        case BNKTSOPSPLIT0:
-            if (LPCmodSettings.OSsettings.TSOPhide == false) {
-                firstVisibleIcon = icon256BankIcon;
-                selectedIcon     = iconSplitTSOPBank0Icon;
-            }
-            break;
-        case BNKTSOPSPLIT1:
-            if (LPCmodSettings.OSsettings.TSOPhide == false) {
-                firstVisibleIcon = iconSplitTSOPBank0Icon;
-                selectedIcon     = iconSplitTSOPBank1Icon;
-            }
-            break;
-        }
-        // The active bank has no icon, "hide TSOP" is set for example.
-        if (firstVisibleIcon == NULL || selectedIcon == NULL) {
-            firstVisibleIcon = firstIcon;
-            selectedIcon     = firstIcon;
-        }
-        lastVisibleIcon = firstVisibleIcon;
-        if (firstVisibleIcon->nextIcon != NULL) {
-            lastVisibleIcon = firstVisibleIcon->nextIcon;
-        }
-        if (lastVisibleIcon->nextIcon != NULL) {
-            lastVisibleIcon = lastVisibleIcon->nextIcon;
-        }
+    if (xLCD.enable != 1 || LPCmodSettings.LCDsettings.customTextBoot) {
+        return;
+    }
+    xLCD.PrintLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
+    if (isCountingDown) {
+        sprintf(text, "Auto boot in %us", secondsLeft);
+        xLCD.PrintLine(2, CENTERSTRING, text);
     } else {
-        // redraw
-        iconPtr    = firstIcon;
-        iconSeeker = NULL;
-
-        // Check selected icon is still in icon list.
-        while (iconPtr != NULL) {
-            if (iconPtr == selectedIcon) {
-                iconSeeker = iconPtr;
-                break;
-            }
-            iconPtr = iconPtr->nextIcon;
-        }
-
-        // Selected icon not in list. Default to first icon.
-        if (iconSeeker == NULL) {
-            selectedIcon = firstIcon;
-        }
-
-        firstVisibleIcon = selectedIcon;
-        lastVisibleIcon  = selectedIcon;
-
-        // There's at least 1 icon on the right
-        if (selectedIcon->nextIcon != NULL) {
-            lastVisibleIcon = selectedIcon->nextIcon;
-            // No icon on the left and at least 1 extra than preivously on the right
-            if (selectedIcon->previousIcon == NULL && lastVisibleIcon->nextIcon != NULL) {
-                // Selected=first and last visible is 3rd displayed icon
-                lastVisibleIcon = lastVisibleIcon->nextIcon;
-            } else if (selectedIcon->previousIcon != NULL) {
-                // Selected!=first. Selected will be positionned in middle.
-                firstVisibleIcon = selectedIcon->previousIcon;
-            }
-        } else // No icon on the right
-        {
-            // One icon on left of selected
-            if (firstVisibleIcon->previousIcon != NULL) {
-                firstVisibleIcon = firstVisibleIcon->previousIcon;
-            }
-            // 2 icons on the right of selected
-            if (firstVisibleIcon->previousIcon != NULL) {
-                firstVisibleIcon = firstVisibleIcon->previousIcon;
-            }
-        }
+        xLCD.ClearLine(2);
     }
+    xLCD.ClearLine(3);
+}
 
-    for (iconPtr = firstVisibleIcon; iconPtr != NULL && visibleCount < 3; iconPtr = iconPtr->nextIcon) {
-        visibleCount++;
+// What stays on the LCD while the bank boots
+static void showBootOnLCD(void) {
+    if (xLCD.enable != 1) {
+        return;
     }
-    iconPtr = firstVisibleIcon;
-
-    // There are max 3 (three) 'bays' for displaying icons in - we only draw the 3.
-    for (iconcount = 0; iconcount < 3; iconcount++) {
-        if (iconPtr == NULL) {
-            // No more icons to draw
-            return;
-        }
-
-        tempX = middle + 70 * (2 * iconcount - (visibleCount - 1)) - ICON_WIDTH / 2;
-
-        if (iconPtr == selectedIcon) {
-            // Selected icon has less transparency
-            // and has a caption drawn underneath it
-            opaqueness = SELECTED;
-            VIDEO_ATTR = COLOR_WHITE;
-            centerPrintK((tempX + ICON_WIDTH / 2), nYOffset + 20, "%s", iconPtr->szCaption);
+    if (LPCmodSettings.LCDsettings.displayMsgBoot == 0) {
+        xLCD.Command(DISP_CLEAR);
+    } else if (LPCmodSettings.LCDsettings.customTextBoot == 0) {
+        if (LPCmodSettings.LCDsettings.displayBIOSNameBoot) {
+            xLCD.PrintLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
         } else {
-            opaqueness = TRANSPARENTNESS;
+            xLCD.ClearLine(1);
         }
-
-        BootVideoDrawIcon(iconPtr->picture, tempX, nYOffset - 74, opaqueness);
-        lastVisibleIcon = iconPtr;
-        iconPtr         = iconPtr->nextIcon;
+        xLCD.ClearLine(2); // Countdown
     }
+}
 
-    // If there is an icon off screen to the left, draw this icon.
-    if (firstVisibleIcon->previousIcon != NULL) {
-        BootVideoDrawIcon(ICON_LEFT_ARROW, middle - 230 - ICON_WIDTH / 2, nYOffset - 74, SELECTED);
-    }
+// Back to what was there before the menu was drawn.
+// TODO: this still has the old background color if it was changed in the menu.
+static void restoreScreen(void) {
+    memcpy((void*)FB_START, videosavepage, FB_SIZE);
+}
 
-    // If there is an icon off screen to the right, draw this icon.
-    if (lastVisibleIcon->nextIcon != NULL) {
-        BootVideoDrawIcon(ICON_RIGHT_ARROW, middle + 230 - ICON_WIDTH / 2, nYOffset - 74, SELECTED);
-    }
+static void drawMenu(void) {
+    restoreScreen();
+    listIcons();
+    checkSelectedIcon();
 
-    tempX             = VIDEO_CURSOR_POSX;
-    tempY             = VIDEO_CURSOR_POSY;
-    VIDEO_CURSOR_POSY = vmode.height - 250;
-
-    if (temp != 0) {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\2Please select from menu \2 (%i)", iconTimeRemain);
+    drawFooter();
+    drawIcons();
+    VIDEO_ATTR = COLOR_WHITE;
+    if (isCountingDown) {
+        centerScreenPrintk(vmode.height - 250, "\2Please select from menu \2 (%u)", secondsLeft);
     } else {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\2Please select from menu \2");
+        centerScreenPrintk(vmode.height - 250, "\2Please select from menu \2");
     }
+    showOnLCD();
+}
 
-    VIDEO_CURSOR_POSX = tempX;
-    VIDEO_CURSOR_POSY = tempY;
+static bool isTSOPBank(uint8_t bank) {
+    return bank == BNKFULLTSOP || bank == BNKTSOPSPLIT0 || bank == BNKTSOPSPLIT1;
+}
+
+static bool isCountdownAllowed(void) {
+    const uint8_t bank = LPCmodSettings.OSsettings.activeBank;
+
+    if (LPCmodSettings.OSsettings.bootTimeout == 0 || isXBE() || bank == BNKOS) {
+        return false;
+    }
+    // The bank was erased, it would boot another one
+    if (getXeniumBank(bank) != NULL && XeniumBanks_isInMenu(bank) == false) {
+        return false;
+    }
+    if (isTSOPBank(bank) && LPCmodSettings.OSsettings.TSOPhide) {
+        return false;
+    }
+    return true;
+}
+
+static void openSelectedIcon(void) {
+    restoreScreen();
+    VIDEO_LEFT_MARGIN = MAIN_MENU_MARGIN;
+    VIDEO_CURSOR_POSX = nTempCursorMbrX;
+    VIDEO_CURSOR_POSY = nTempCursorMbrY;
+
+    if (selectedIcon != advancedMenuIcon) {
+        showBootOnLCD();
+    }
+    selectedIcon->functionPtr(selectedIcon->functionDataPtr);
 }
 
 bool IconMenu(void) {
-    uint32_t   COUNT_start;
-    int        oldIconTimeRemain = 0;
+    const uint32_t countdownTime = LPCmodSettings.OSsettings.bootTimeout * 1000;
+    uint32_t       startTime;
 
-    extern int nTempCursorMbrX, nTempCursorMbrY;
-    int        nTempCursorResumeX, nTempCursorResumeY;
-    int        nTempCursorY;
-    uint32_t   varBootTimeWait = LPCmodSettings.OSsettings.bootTimeout * 1000; // Just to have a default value.
-    char       timeoutString[21];                                              // To display timeout countdown on xLCD
-    timeoutString[20]  = 0;
-
-    nTempCursorResumeX = nTempCursorMbrX;
-    nTempCursorResumeY = nTempCursorMbrY;
-
-    nTempCursorY       = vmode.height - 80;
-
-    // We save the complete framebuffer to memory (we restore at exit)
     memcpy(videosavepage, (void*)FB_START, FB_SIZE);
 
-    VIDEO_CURSOR_POSY = nTempCursorY - 100;
+    isCountingDown = isCountdownAllowed();
+    secondsLeft    = LPCmodSettings.OSsettings.bootTimeout;
+    drawMenu();
+    startTime = getMS();
 
-    if (LPCmodSettings.OSsettings.bootTimeout == 0 || isXBE() || LPCmodSettings.OSsettings.activeBank == BNKOS ||
-        // No countdown if the bank was erased, it would boot another one.
-        (getXeniumBank(LPCmodSettings.OSsettings.activeBank) != NULL && XeniumBanks_isInMenu(LPCmodSettings.OSsettings.activeBank) == false) ||
-        // No countdown if activeBank is set to a TSOP bank and TSOP boot icon are hidden.
-        (LPCmodSettings.OSsettings.TSOPhide && (LPCmodSettings.OSsettings.activeBank == BNKTSOPSPLIT0 ||
-                                                LPCmodSettings.OSsettings.activeBank == BNKTSOPSPLIT1 ||
-                                                LPCmodSettings.OSsettings.activeBank == BNKFULLTSOP))) {
-        varBootTimeWait = 0; // Disable boot timeout
-        temp            = 0;
-    }
-
-    VIDEO_ATTR = COLOR_WHITE;
-    IconMenuDraw(nTempCursorY);
-
-    // Initial LCD string print.
-    if (xLCD.enable == 1) {
-        if (LPCmodSettings.LCDsettings.customTextBoot == 0) {
-            xLCD.PrintLine(1, CENTERSTRING, selectedIcon->szCaption);
-            xLCD.ClearLine(2);
-            xLCD.ClearLine(3);
-        }
-    }
-    COUNT_start = getMS();
-    // Main menu event loop.
     while (cromwellLoop()) {
-        int changed = 0;
+        bool isChanged = false, isOpened = false;
+
+        // Left and right stop the countdown, even at the end of the list
         if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) == 1) {
             if (selectedIcon->nextIcon != NULL) {
                 selectedIcon = selectedIcon->nextIcon;
-                memcpy((void*)FB_START, videosavepage, FB_SIZE);
-                changed = 1;
             }
-            temp = 0;
+            isCountingDown = false;
+            isChanged      = true;
         } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) == 1) {
             if (selectedIcon->previousIcon != NULL) {
-                memcpy((void*)FB_START, videosavepage, FB_SIZE);
                 selectedIcon = selectedIcon->previousIcon;
-                changed      = 1;
             }
-            temp = 0;
+            isCountingDown = false;
+            isChanged      = true;
         }
-        // If anybody has toggled the xpad left/right, disable the timeout.
-        if (temp != 0) {
-            temp              = getMS() - COUNT_start;
-            oldIconTimeRemain = iconTimeRemain;
-            iconTimeRemain    = (varBootTimeWait - temp) / 1000;
-            if (oldIconTimeRemain != iconTimeRemain) {
-                changed = 1;
-                memcpy((void*)FB_START, videosavepage, FB_SIZE);
-            }
+        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1 || risefall_xpad_STATE(XPAD_STATE_START) == 1) {
+            isOpened = true;
         }
 
-        if ((risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) || risefall_xpad_STATE(XPAD_STATE_START) == 1 ||
-            (temp > varBootTimeWait && varBootTimeWait > 0)) {
-            memcpy((void*)FB_START, videosavepage, FB_SIZE);
-            VIDEO_LEFT_MARGIN = MAIN_MENU_MARGIN;
-            VIDEO_CURSOR_POSX = nTempCursorResumeX;
-            VIDEO_CURSOR_POSY = nTempCursorResumeY;
+        if (isCountingDown) {
+            const uint32_t elapsed = getMS() - startTime;
 
-            // Display custom boot message on LCD
-            if (xLCD.enable == 1) {
-                if (selectedIcon != advancedMenuIcon) {
-                    if (LPCmodSettings.LCDsettings.displayMsgBoot == 0) // Other icons boots banks so LCD rules apply here.
-                    {
-                        xLCD.Command(DISP_CLEAR);
-                    } else if (LPCmodSettings.LCDsettings.customTextBoot == 0)   // Do not use custom strings.
-                    {                                                            // Do not display bank name
-                        if (LPCmodSettings.LCDsettings.displayBIOSNameBoot == 0) // Only top line will be left on LCD.
-                        {
-                            xLCD.ClearLine(1);
-                        } else // Display booting bank,
-                        {
-                            xLCD.PrintLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
-                        }
-                        xLCD.ClearLine(2); // Clear countdown line on screen since countdown is over and we're about to boot.
-                    }
-                }
-            }
-            // Icon selected - invoke function pointer.
-            if (selectedIcon->functionPtr != NULL) {
-                selectedIcon->functionPtr(selectedIcon->functionDataPtr);
-            }
+            if (elapsed >= countdownTime) {
+                isOpened = true;
+            } else {
+                const uint32_t newSecondsLeft = (countdownTime - elapsed + 999) / 1000; // Rounded up
 
-            // If we come back to this menu, make sure we are redrawn, and that we replace the saved video page
-            changed = 1;
-            // TODO: fix background change color when returning to IconMenu.
-            memcpy((void*)FB_START, videosavepage, FB_SIZE);
+                isChanged                     = isChanged || newSecondsLeft != secondsLeft;
+                secondsLeft                   = newSecondsLeft;
+            }
         }
 
-        if (changed) {
-            if (changed == 1) {
-                BootVideoClearScreen(nTempCursorY, VIDEO_CURSOR_POSY + 1);
-            }
-
-            IconMenuDraw(nTempCursorY);
-
-            // LCD string print.
-            if (xLCD.enable == 1) {
-                if (LPCmodSettings.LCDsettings.customTextBoot == 0) {
-                    xLCD.PrintLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
-                    if (LPCmodSettings.LCDsettings.nbLines >= 4) {
-                        if (temp != 0) {
-                            sprintf(timeoutString, "Auto boot in %ds", iconTimeRemain);
-                            xLCD.PrintLine(2, CENTERSTRING, timeoutString);
-                        } else {
-                            xLCD.ClearLine(2);
-                        }
-                        xLCD.ClearLine(3);
-                    }
-                }
-            }
-            changed = 0;
+        if (isOpened) {
+            isCountingDown = false;
+            openSelectedIcon(); // Only returns from the menu, or if the bank couldn't be booted
+            isChanged = true;
+        }
+        if (isChanged) {
+            drawMenu();
         }
     }
-
-    return 1; // Always return 1 to stay in while loop in BootResetAction.
-}
-
-static void addXeniumIcons(void) {
-    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        const XeniumBank* bank = &xeniumBanks[i];
-        const char*       name = XeniumBanks_getName(bank->bank);
-
-        if (XeniumBanks_isInMenu(bank->bank)) {
-            if (name != NULL) {
-                sprintf(iconXeniumBankIcons[i]->szCaption, "%s (%s)", name, bank->name);
-            } else {
-                sprintf(iconXeniumBankIcons[i]->szCaption, "Boot %s", bank->name);
-            }
-            AddIcon(iconXeniumBankIcons[i]);
-        }
-    }
-}
-
-static void generateIconMenuStructure(void) {
-    firstIcon                        = NULL;
-
-    icon512BankIcon->nextIcon        = NULL;
-    icon256BankIcon->nextIcon        = NULL;
-    iconFullTSOPBankIcon->nextIcon   = NULL;
-    iconSplitTSOPBank0Icon->nextIcon = NULL;
-    iconSplitTSOPBank1Icon->nextIcon = NULL;
-    advancedMenuIcon->nextIcon       = NULL;
-
-    if (TSOPRecoveryMode == false) // Do not try to boot anything if in TSOP recovery.
-    {
-        if (isXBlastCompatible()) {
-            // 512 bank
-            if (strlen(LPCmodSettings.OSsettings.biosName512Bank) > 0) {
-                icon512BankIcon->szCaption = LPCmodSettings.OSsettings.biosName512Bank;
-            } else {
-                icon512BankIcon->szCaption = "Boot 512KB bank";
-            }
-            AddIcon(icon512BankIcon);
-
-            if (strlen(LPCmodSettings.OSsettings.biosName256Bank) > 0) {
-                icon256BankIcon->szCaption = LPCmodSettings.OSsettings.biosName256Bank;
-            } else {
-                icon256BankIcon->szCaption = "Boot 256KB bank";
-            }
-            AddIcon(icon256BankIcon);
-        }
-
-        if (isXenium()) {
-            addXeniumIcons();
-        }
-
-        if (LPCmodSettings.OSsettings.TSOPhide == false) {
-            if (isPureXBlast() && LPCmodSettings.OSsettings.TSOPcontrol) {
-                if (strlen(LPCmodSettings.OSsettings.biosNameTSOPFullSplit0) > 0) {
-                    iconSplitTSOPBank0Icon->szCaption = LPCmodSettings.OSsettings.biosNameTSOPFullSplit0;
-                } else {
-                    iconSplitTSOPBank0Icon->szCaption = "Boot OnBoard Bank0";
-                }
-                AddIcon(iconSplitTSOPBank0Icon);
-
-                if (strlen(LPCmodSettings.OSsettings.biosNameTSOPSplit1) > 0) {
-                    iconSplitTSOPBank1Icon->szCaption = LPCmodSettings.OSsettings.biosNameTSOPSplit1;
-                } else {
-                    iconSplitTSOPBank1Icon->szCaption = "Boot OnBoard Bank1";
-                }
-                AddIcon(iconSplitTSOPBank1Icon);
-            } else // No split.
-            {
-                if (strlen(LPCmodSettings.OSsettings.biosNameTSOPFullSplit0) > 0) {
-                    iconFullTSOPBankIcon->szCaption = LPCmodSettings.OSsettings.biosNameTSOPFullSplit0;
-                } else {
-                    iconFullTSOPBankIcon->szCaption = "Boot OnBoard BIOS";
-                }
-                AddIcon(iconFullTSOPBankIcon);
-            }
-        }
-    }
-
-    AddIcon(advancedMenuIcon);
+    return true; // BootResetAction() would open it again
 }

@@ -4,6 +4,7 @@
 #include "Xenium.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
+#include "ioports.h"
 #include "lib/time/timeManagement.h"
 #include "lpcmod_v1.h"
 #include "stdio.h"
@@ -166,14 +167,12 @@ void switchBootBank(FlashBank bank) {
     }
 }
 
-void WriteToIO(uint16_t _port, uint8_t _data) {
-    __asm__("out %%al, %%dx" : : "a"(_data), "d"(_port));
+void WriteToIO(uint16_t address, uint8_t data) {
+    IoOutputByte(address, data);
 }
 
 uint8_t ReadFromIO(uint16_t address) {
-    uint8_t data;
-    __asm__ __volatile__("inb %w1,%0" : "=a"(data) : "Nd"(address));
-    return data;
+    return IoInputByte(address);
 }
 
 #ifdef SPITRACE

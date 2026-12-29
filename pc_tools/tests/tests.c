@@ -58,6 +58,7 @@ int main(void) {
     testFatx();
     testFiles();
     testScripts();
+    testSpi();
     testFlash();
     testFtp();
     testUpload();
