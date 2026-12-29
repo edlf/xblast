@@ -60,9 +60,7 @@ void ReturnToDashboard(void* ignored) {
             switchBootBank(FlashBank_OSBank); // The one of the BIOS
         }
 
-        // Exactly like BootModBios(): a 1.6 with a Xenium turned off and on again with SMC_SCRATCH_RUN_DASHBOARD, and
-        // without selecting the bank
-        smcSkipBootAnimation(true);
+        smcWrite(SMC_REG_SCRATCH, SMC_SCRATCH_SKIP_ANIMATION | SMC_SCRATCH_RUN_DASHBOARD);
         I2CRebootQuick();
     }
 }

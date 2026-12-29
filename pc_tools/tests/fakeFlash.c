@@ -20,6 +20,7 @@ uint32_t        flashReadCount;
 static uint32_t bankStart;
 static uint32_t busyReads;
 static bool     isLeavingRecovery;
+static bool     isBankUnreadable; // Xenium: after the ID of the chip was read, as on a 1.6
 
 // What the chip returns when it's read
 static enum {
@@ -46,6 +47,7 @@ void            resetFlash(void) {
     bankStart         = 0;
     busyReads         = 0;
     isLeavingRecovery = false;
+    isBankUnreadable  = false;
     readMode          = ReadMode_Data;
     command           = 0;
     unlockStep        = 0;
@@ -104,7 +106,7 @@ uint8_t ReadFromIO(uint16_t port) {
         return 0x55;
     }
     if (flash.isXenium && port == 0xEF) {
-        return 0x80 | xeniumBank; // Recovery switch open
+        return isBankUnreadable ? 0xFF : 0x80 | xeniumBank; // Recovery switch open
     }
     return 0xFF;
 }
@@ -115,6 +117,7 @@ void WriteToIO(uint16_t port, uint8_t value) {
         xeniumLED = value;
     } else if (port == 0xEF) {
         CHECK((value & 0xF0) == 0); // LCD connector
+        isBankUnreadable = false;
         if (flash.isRecoverySticky && xeniumBank == 10 && isLeavingRecovery == false) {
             isLeavingRecovery = true;
             return;
@@ -201,7 +204,8 @@ static void write29xxx(uint32_t address, uint8_t byte) {
     } else if (unlockStep == 2 && commandAddress == unlock1) {
         unlockStep = 0;
         if (byte == 0x90) {
-            readMode = ReadMode_ID;
+            readMode         = ReadMode_ID;
+            isBankUnreadable = true;
         } else if (byte == 0x80) {
             isErasing = true;
         } else if (byte == 0xA0) {

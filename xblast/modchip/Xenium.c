@@ -11,6 +11,7 @@
 #define XENIUM_BANK_TSOP     0x00u
 #define XENIUM_BANK_LOADER   0x01u
 #define XENIUM_BANK_RECOVERY 0x0Au
+#define XENIUM_BANK_NONE     0x0Fu // Not a bank
 
 #define XENIUM_LED_RED   0x01u
 #define XENIUM_LED_GREEN 0x02u
@@ -25,7 +26,8 @@ const XeniumBank xeniumBanks[XENIUM_BANK_COUNT] = {
     { FlashBank_Xenium1MBBank, 0x000000, 1024 * 1024,     "1MB bank",   "BNKXENIUM1MB"},
 };
 
-static uint8_t    bootBank; // Register value
+static uint8_t    bootBank;     // Register value
+static uint8_t    selectedBank; // Last one that was written
 
 const XeniumBank* getXeniumBank(FlashBank bank) {
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
@@ -36,13 +38,21 @@ const XeniumBank* getXeniumBank(FlashBank bank) {
     return NULL;
 }
 
-static uint8_t readBankRegister(void) {
-    return ReadFromIO(XENIUM_CONTROL) & XENIUM_BANK_MASK;
-}
-
 // The other bits of the register go to the LCD connector. They are 0 at power up, and can't be read back.
 static void writeBankRegister(uint8_t value) {
     WriteToIO(XENIUM_CONTROL, value);
+    selectedBank = value;
+}
+
+static uint8_t readBankRegister(void) {
+    uint8_t value = ReadFromIO(XENIUM_CONTROL) & XENIUM_BANK_MASK;
+
+    // A 1.6 with an OpenXenium returned 0xFF right after the ID of the flash chip was read. The bank was still the same.
+    if (value == XENIUM_BANK_NONE) {
+        writeBankRegister(selectedBank);
+        value = ReadFromIO(XENIUM_CONTROL) & XENIUM_BANK_MASK;
+    }
+    return value;
 }
 
 bool Xenium_isDetected(void) {
@@ -50,7 +60,8 @@ bool Xenium_isDetected(void) {
 }
 
 void Xenium_init(void) {
-    bootBank = readBankRegister();
+    bootBank     = ReadFromIO(XENIUM_CONTROL) & XENIUM_BANK_MASK;
+    selectedBank = bootBank;
 }
 
 uint32_t Xenium_getBankSize(FlashBank bank) {

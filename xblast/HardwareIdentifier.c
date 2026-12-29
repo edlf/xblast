@@ -49,6 +49,8 @@ static bool identifyXenium(void) {
         return false;
     }
 
+    Xenium_init(); // Before the flash chip is used
+
     // Nothing else answers there, but make sure before using its registers.
     FlashLowLevel_SetByteMode(true);
     Flash_ReadDeviceInfo(&bootFlash);
@@ -59,7 +61,7 @@ static bool identifyXenium(void) {
     }
 
     debugSPIPrint(DEBUG_HW_ID, "Xenium detected on LPC bus.\n");
-    Xenium_init();
+    Xenium_selectBank(FlashBank_OSBank); // The bank can't always be read after using the flash chip, until one is selected
     fHasHardware     = MODCHIP_ID_XENIUM;
     TSOPRecoveryMode = 0;
     return true;

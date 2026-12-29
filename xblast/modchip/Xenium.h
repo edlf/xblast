@@ -27,7 +27,7 @@ const XeniumBank*       getXeniumBank(FlashBank bank);
 // Only looks at the ports, the flash chip has to be checked too.
 bool                    Xenium_isDetected(void);
 
-// Remember which bank we were started from. To call once, before selecting another one.
+// Remember which bank we were started from. To call once, before selecting another one or using the flash chip.
 void                    Xenium_init(void);
 
 // Size of a user bank or of the bank we were started from. 0 for the others.

@@ -74,7 +74,7 @@ static void startXenium(uint8_t bootBank, bool isXBE) {
     resetXeniumFlash(bootBank);
     Flash_Init();
     identifyModchipHardware();
-    CHECK(isXenium() && xeniumBank == bootBank);
+    CHECK(isXenium() && xeniumBank == bootBank && ReadFromIO(XENIUM_CONTROL) == (0x80 | bootBank));
 
     populateSettingsStructWithDefault(&LPCmodSettings);
     memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(LPCmodSettings));
