@@ -362,7 +362,9 @@ int            BootIdeReadSector(const int drive, void* buffer, const uint64_t s
 
 int BootIdeWriteMultiple(const int drive, const void* buffer, const uint64_t sector, uint16_t count, uint8_t retry) {
     CHECK(sector + count <= tsaHarddiskInfo[drive].m_dwCountSectorsTotal);
+    xbox.writeCount++;
     if (xbox.writesLeft == 0) {
+        hostWriteDisk(sector * 512, buffer, count / 2 * 512); // It stops in the middle
         return 1;
     }
     if (xbox.writesLeft > 0) {

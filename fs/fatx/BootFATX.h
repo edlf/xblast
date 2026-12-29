@@ -110,6 +110,7 @@ typedef struct {
     // Last sector read from the cluster chain map table. The whole table is several MB on big partitions.
     uint32_t chainMapSector;
     uint8_t  chainMapCache[512];
+    bool     isChainMapChanged; // The sector isn't on the disk yet
 
     // Address of cluster 1
     uint64_t cluster1Address;
@@ -130,6 +131,17 @@ typedef struct { // Also known as FATX SuperBlock.
     uint32_t unknown;
     uint8_t  unused[0xfee];
 } __attribute__((packed)) PARTITIONHEADER; // For a total of 4096(0x1000) bytes.
+
+// A file that is written piece by piece. Several can be written at the same time.
+typedef struct {
+    FATXPartition* partition;
+    int            folderCluster;
+    char           name[FATX_FILENAME_MAX + 1];
+    uint8_t*       cluster; // The end of the file, that isn't on the disk yet
+    uint32_t       clusterUsed;
+    uint32_t       firstCluster, lastCluster; // 0 if there's none
+    uint32_t       size;
+} FATXNewFile;
 
 typedef struct {
     int      clusterId; // The first one
@@ -208,6 +220,15 @@ int            FATXMakeDir(FATXPartition* partition, int parentCluster, const ch
 bool           FATXWriteFile(FATXPartition* partition, int folderCluster, const char* name, const uint8_t* data, uint32_t size);
 bool           FATXWriteFileFrom(FATXPartition* partition, int folderCluster, const char* name, const FileSource* source, uint32_t size);
 bool           FATXReadNext(FATXPartition* partition, const DirEntry* file, FilePosition* position, uint8_t* buffer, uint32_t length); // length is a multiple of 512, except at the end
+bool           FATXSeek(FATXPartition* partition, const DirEntry* file, FilePosition* position, uint32_t offset);                      // offset is a multiple of 512, or the end
 bool           FATXDelete(FATXPartition* partition, int folderCluster, const DirEntry* file);                                          // Folders have to be empty
+bool           FATXRename(FATXPartition* partition, int folderCluster, const DirEntry* file, const char* newName);                     // Never replaces a file
+
+// Writing a file without knowing its size. It isn't in the folder until FATXFinishFile(), which replaces the old one.
+// The folder must not be deleted until then. Always call one of the last two after FATXStartFile() returned true.
+bool           FATXStartFile(FATXPartition* partition, int folderCluster, const char* name, FATXNewFile* file);
+bool           FATXAppend(FATXNewFile* file, const uint8_t* data, uint32_t length);
+bool           FATXFinishFile(FATXNewFile* file);
+void           FATXCancelFile(FATXNewFile* file);
 
 #endif // _BootFATX_H_

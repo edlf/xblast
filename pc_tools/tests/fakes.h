@@ -17,6 +17,7 @@ typedef struct {
     uint8_t                 fanSpeed; // What the SMC reports, and where a new speed goes
     bool                    diskFails;
     int                     writesLeft; // The drive fails after that many writes, if not negative
+    uint32_t                writeCount; // Commands
     uint64_t                badSector;  // Can't be read. 0 if there's none.
 } FakeXbox;
 

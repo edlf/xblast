@@ -166,8 +166,8 @@ void eraseBank(void* bank) {
 #endif
 }
 
-void enableNetflash(void* flashType) {
-#ifdef FLASH
+// Until the user leaves, or a file was uploaded and used
+static void runServer(const WebServerOps operation) {
     BootVideoClearScreen(0, 0xffff);
     printk("\n\nStarting network interface.");
     VIDEO_ATTR = COLOR_GRAY;
@@ -175,7 +175,7 @@ void enableNetflash(void* flashType) {
     if (eth_start()) {
         cromwellSuccess();
         debugSPIPrint(DEBUG_GENERAL_UI, "Starting network service\n");
-        startNetFlash(*(WebServerOps*)flashType);
+        startNetFlash(operation);
         while (cromwellLoop()) {
             if (netflashPostProcess()) {
                 debugSPIPrint(DEBUG_GENERAL_UI, "Killing network service\n");
@@ -189,7 +189,16 @@ void enableNetflash(void* flashType) {
             cromwellLoop();
         }
     }
+}
+
+void enableNetflash(void* flashType) {
+#ifdef FLASH
+    runServer(*(WebServerOps*)flashType);
 #endif
+}
+
+void openFTPServer(void* unused) {
+    runServer(WebServerOps_FTP);
 }
 
 void FlashFooter(void) {

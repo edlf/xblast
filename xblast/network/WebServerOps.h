@@ -28,6 +28,7 @@ typedef enum {
     WebServerOps_EEPROMFlash = 1U,
     WebServerOps_HDD0Lock    = 2U,
     WebServerOps_HDD1Lock    = 3U,
+    WebServerOps_FTP         = 4U,
     WebServerOps_NoOp        = 0xFF
 } WebServerOps;
 

@@ -153,7 +153,7 @@ static void testMenuPlaces(void) {
     startTest("Menus: where entries are");
     resetXbox(MODCHIP_ID_V1, false);
     SELECT("Diagnostics|EEPROM", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, ";File explorer;Drives;Scripts;Diagnostics;") && contains(menusShown, "<EEPROM>Save EEPROM to modchip;"));
+    CHECK(contains(menusShown, ";File explorer;FTP server;Drives;Scripts;Diagnostics;") && contains(menusShown, "<EEPROM>Save EEPROM to modchip;"));
     SELECT("Drives", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "Open tray;Close tray;"));
 
@@ -246,7 +246,7 @@ static void testMainMenu(void) {
     for (TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
         count++;
     }
-    CHECK(count == 10);
+    CHECK(count == 11);
     freeTextMenuAllocMem(menu);
 }
 

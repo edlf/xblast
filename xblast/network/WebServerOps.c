@@ -4,14 +4,17 @@
  * WebServerOps.c
  *
  * Net flash: starts and stops the network and the web server, then uses the file that was uploaded.
+ * Also starts and stops the FTP server.
  * Was a part of ethernetif.c of lwIP.
  */
 
 #include "WebServerOps.h"
 #include "BootIde.h"
+#include "BootVideo.h"
 #include "EepromEditMenuActions.h"
 #include "FlashDriver.h"
 #include "FlashUi.h"
+#include "FtpServer.h"
 #include "HDDMenuActions.h"
 #include "MenuActions.h"
 #include "drivers/usb/sys/xpad.h"
@@ -27,6 +30,7 @@
 #include "statusMessages.h"
 #include "stdlib.h"
 #include "string.h"
+#include "video.h"
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdint.h>
@@ -40,9 +44,14 @@ NetworkState         currentNetworkState = NetworkState_Idle;
 static struct netif* netif               = NULL;
 static int           divisor             = 0;
 static uint32_t      shutdownStartTime;
+static uint32_t      connectionsTop; // Where the number of FTP connections is on the screen
+static int           connectionsShown;
 
 /* Time given to the browser to receive the end of the last page */
 #define SERVER_SHUTDOWN_TIMEOUT_MS 1000
+
+/* Several clients send at the same time, as much as the network card can keep */
+#define FTP_PACKETS_PER_LOOP 16
 
 void       eth_stop(void);
 
@@ -75,7 +84,39 @@ static bool quitRequested(void) {
     return false;
 }
 
+static void startFtpServer(void) {
+    if (ftpServerStart()) {
+        printk("\n\nGo to 'ftp://%u.%u.%u.%u' with an FTP client.",
+               ((netif->ip_addr.addr) & 0xff),
+               ((netif->ip_addr.addr) >> 8 & 0xff),
+               ((netif->ip_addr.addr) >> 16 & 0xff),
+               ((netif->ip_addr.addr) >> 24 & 0xff));
+        printk("\nUser name: " FTP_USER "\nPassword: " FTP_PASSWORD);
+    } else {
+        printk("\n\nUnable to start the FTP server.");
+    }
+    printk("\n\nPress B or Back to stop (keyboard: Esc).\nFiles that are being received won't be saved.\n\n");
+    connectionsTop   = VIDEO_CURSOR_POSY;
+    connectionsShown = -1;
+}
+
+static void updateFtpServer(void) {
+    for (int i = 1; i < FTP_PACKETS_PER_LOOP; i++) { // run_lwip() took the first one
+        ethernetif_input(netif);
+    }
+    ftpServerPoll();
+
+    if (ftpServerGetConnections() != connectionsShown) {
+        connectionsShown = ftpServerGetConnections();
+        BootVideoClearScreen(connectionsTop, connectionsTop + 16);
+        VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
+        VIDEO_CURSOR_POSY = connectionsTop;
+        printk("Connections: %d", connectionsShown);
+    }
+}
+
 static void startServerShutdown(void) {
+    ftpServerStop();
     shutdownStartTime   = sys_now();
     currentNetworkState = NetworkState_ServerShuttingDown;
     debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerShuttingDown\n");
@@ -170,6 +211,12 @@ void run_lwip(void) {
         }
         break;
     case NetworkState_ServerInit:
+        if (currentWebServerOp == WebServerOps_FTP) {
+            startFtpServer();
+            currentNetworkState = NetworkState_ServerRunning;
+            break;
+        }
+
         printk("\n\nGo to 'http://%u.%u.%u.%u' to flash your BIOS.\n",
                ((netif->ip_addr.addr) & 0xff),
                ((netif->ip_addr.addr) >> 8 & 0xff),
@@ -190,6 +237,8 @@ void run_lwip(void) {
 
         if (netFlashOver == true) {
             startServerShutdown();
+        } else if (currentWebServerOp == WebServerOps_FTP) {
+            updateFtpServer();
         }
         break;
     case NetworkState_ServerShuttingDown:
@@ -197,6 +246,13 @@ void run_lwip(void) {
         ethernetif_input(netif);
         if (tcp_active_pcbs != NULL && sys_now() - shutdownStartTime < SERVER_SHUTDOWN_TIMEOUT_MS) {
             break;
+        }
+        // Nothing else frees them once the network is stopped
+        while (tcp_active_pcbs != NULL) {
+            tcp_abort(tcp_active_pcbs);
+        }
+        while (tcp_tw_pcbs != NULL) {
+            tcp_abort(tcp_tw_pcbs);
         }
 
         dhcp_stop(netif);
@@ -224,6 +280,7 @@ void run_lwip(void) {
 
 // Without waiting for open connections. For when the console isn't reset, everything else is.
 void stopNetwork(void) {
+    ftpServerStop();
     if (currentNetworkState != NetworkState_Idle && netif != NULL) {
         dhcp_stop(netif);
     }

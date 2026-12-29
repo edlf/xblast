@@ -59,6 +59,7 @@ int main(void) {
     testFiles();
     testScripts();
     testFlash();
+    testFtp();
     testIde();
     testKeyboard();
     testLcd();

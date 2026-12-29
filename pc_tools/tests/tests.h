@@ -12,12 +12,15 @@ void startTest(const char* name);
 void check(bool success, const char* what, const char* file, int line);
 void print(const char* format, ...);
 
+bool isDriveValid(bool allowLostSpace); // E:, from testFatx.c
+
 void testBus(void);
 void testCrypto(void);
 void testEeprom(void);
 void testFatx(void);
 void testFiles(void);
 void testFlash(void);
+void testFtp(void);
 void testIconMenu(void);
 void testIde(void);
 void testInterruptStubs(void);

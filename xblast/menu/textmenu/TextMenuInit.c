@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "FlashMenuActions.h"
 #include "MenuInits.h"
 #include "ResetMenuActions.h"
 #include "config.h"
@@ -29,6 +30,7 @@ TEXTMENU* TextMenuInit(void) {
 #endif
 
     addMenuItem(menuPtr, "File explorer", openFileExplorer, NULL);
+    addMenuItem(menuPtr, "FTP server", openFTPServer, NULL);
     addChildMenu(menuPtr, "Drives", DrivesMenuInit());
     addMenuItem(menuPtr, "Scripts", XBlastScriptMenuDynamic, NULL);
     addChildMenu(menuPtr, "Diagnostics", DiagnosticsMenuInit());

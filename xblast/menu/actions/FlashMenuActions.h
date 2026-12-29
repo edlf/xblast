@@ -9,6 +9,7 @@ void dumpBank(void* bank);
 void eraseBank(void* bank);
 
 void enableNetflash(void* flashType);
+void openFTPServer(void* unused);
 
 void FlashFooter(void);
 

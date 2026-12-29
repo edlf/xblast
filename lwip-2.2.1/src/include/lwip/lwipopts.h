@@ -93,8 +93,9 @@ a lot of data that needs to be copied, this should be set high. */
 /* PBUF_POOL_SIZE: the number of buffers in the pbuf pool. */
 #define PBUF_POOL_SIZE          128
 
-/* PBUF_POOL_BUFSIZE: the size of each pbuf in the pbuf pool. */
-#define PBUF_POOL_BUFSIZE       128
+/* PBUF_POOL_BUFSIZE: the size of each pbuf in the pbuf pool. A whole packet fits:
+   each pbuf uses at least 16KB of our heap, whatever its size. */
+#define PBUF_POOL_BUFSIZE       1536
 
 /* PBUF_LINK_HLEN: the number of bytes that should be allocated for a
    link level header. */
@@ -109,17 +110,18 @@ a lot of data that needs to be copied, this should be set high. */
 #define TCP_QUEUE_OOSEQ         1
 
 /* TCP Maximum segment size. */
-#define TCP_MSS                 128
+#define TCP_MSS                 1460
 
 /* TCP sender buffer space (bytes). */
-#define TCP_SND_BUF             256
+#define TCP_SND_BUF             (8 * TCP_MSS)
 
 /* TCP sender buffer space (pbufs). This must be at least = 2 *
    TCP_SND_BUF/TCP_MSS for things to work. */
-#define TCP_SND_QUEUELEN        4 * TCP_SND_BUF/TCP_MSS
+#define TCP_SND_QUEUELEN        (4 * TCP_SND_BUF/TCP_MSS)
 
-/* TCP receive window. */
-#define TCP_WND                 512
+/* TCP receive window. The network card keeps 16 packets while we write to the hard drive,
+   enough for two clients that send at the same time. */
+#define TCP_WND                 (6 * TCP_MSS)
 
 /* Maximum number of retransmissions of data segments. */
 #define TCP_MAXRTX              12
@@ -195,8 +197,8 @@ a lot of data that needs to be copied, this should be set high. */
 #define LWIP_HTTPD_MAX_REQUEST_URI_LEN  0
 #define LWIP_HTTPD_SSI_INCLUDE_TAG      0
 #define HTTPD_USE_MEM_POOL              1
-/* Browsers send 500 to 1000 bytes of headers, in packets of TCP_MSS bytes. The request is
-   dropped without an answer when it does not fit. */
+/* Browsers send 500 to 1000 bytes of headers. The request is dropped without an answer when
+   it does not fit. */
 #define LWIP_HTTPD_REQ_QUEUELEN         64
 #define LWIP_HTTPD_MAX_REQ_LENGTH       4096
 #define HTTPD_SERVER_AGENT "XBlast OS (https://bitbucket.org/psyko_chewbacca/lpcmod_os)"
