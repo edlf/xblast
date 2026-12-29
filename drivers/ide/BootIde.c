@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
 /*
  *  This code was originally from:
  *   UBL, The Universal Talkware Boot Loader

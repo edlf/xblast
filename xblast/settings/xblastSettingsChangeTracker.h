@@ -24,7 +24,6 @@ typedef struct OSSettingsChangeEntry {
 
 typedef struct
 {
-    uint8_t                  changeCount;
     OSSettingsChangeEntry_t* firstChangeEntry;
 } OSSettingsChangeList;
 

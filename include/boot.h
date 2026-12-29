@@ -5,15 +5,12 @@
 
 #include <stdint.h>
 
-// What the loader that started us is, and has read. From the header of the image.
-extern uint32_t cromwell_config;
-extern uint32_t cromwell_retryload;
-extern uint32_t cromwell_2blversion;
-extern uint32_t cromwell_2blsize;
+// What the loader that started us is. From the header of the image.
+extern uint32_t start_mode;
 
-// Values of cromwell_config
-#define XROMWELL 0
-#define CROMWELL 1
+// Values of start_mode
+#define XBE 0
+#define ROM 1
 
 extern uint32_t xbox_ram; // In MB
 

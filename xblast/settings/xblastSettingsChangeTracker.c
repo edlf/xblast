@@ -20,7 +20,6 @@
 OSSettingsChangeList osSettingsChangeList;
 
 void                 settingsTrackerInit(void) {
-    osSettingsChangeList.changeCount      = 0;
     osSettingsChangeList.firstChangeEntry = NULL;
 }
 
@@ -82,7 +81,6 @@ static void addChange(OSSettingsChangeList* list, int setting, void* original, v
     change->newSetting   = current;
     change->settingSize  = getSettingSize(setting);
 
-    list->changeCount++;
     if (list->firstChangeEntry == NULL) {
         list->firstChangeEntry = change;
     } else {
@@ -139,6 +137,5 @@ void cleanOSSettingsChangeListStruct(OSSettingsChangeList* input) {
         curEntry = nextEntry;
     }
 
-    input->changeCount      = 0;
     input->firstChangeEntry = NULL;
 }

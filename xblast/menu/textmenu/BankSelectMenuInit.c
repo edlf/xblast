@@ -5,7 +5,6 @@
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
 #include "WebServerOps.h"
-#include "config.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
@@ -109,9 +108,7 @@ void BankSelectDynamic(void* bank) {
     }
 
     addMenuItem(menuPtr, "HDD/USB", flashFromHDD, NULL);
-#ifdef LWIP
     addMenuItemWithValue(menuPtr, "Network", enableNetflash, WebServerOps_BIOSFlash);
-#endif
     for (int i = 0; i < 2; ++i) {
         if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi) {
             addMenuItemWithValue(menuPtr, "CD", flashFromCD, i);

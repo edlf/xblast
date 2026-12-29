@@ -2,10 +2,7 @@
 
 #include "stdint.h"
 
-uint32_t          cromwell_config;
-uint32_t          cromwell_retryload;
-uint32_t          cromwell_2blversion;
-uint32_t          cromwell_2blsize;
+uint32_t          start_mode;
 
 uint32_t          xbox_ram;
 

@@ -53,11 +53,7 @@ void restoreEEPromFromFlash(void* ignored) {
     editeeprom = (EEPROMDATA*)malloc(sizeof(EEPROMDATA));
 
     if (updateEEPROMEditBufferFromInputBuffer((uint8_t*)&(LPCmodSettings.bakeeprom), sizeof(EEPROMDATA), false) == false) {
-        if (replaceEEPROMContentFromBuffer(editeeprom)) {
-            UiHeader("No valid EEPROM backup on modchip.");
-            printk("\nNothing to restore. Xbox EEPROM is unchanged.");
-            UIFooter();
-        }
+        replaceEEPROMContentFromBuffer(editeeprom);
     }
 
     free(editeeprom);
@@ -218,7 +214,7 @@ void prevA19controlModBootValue(void* itemPtr) {
     strcpy(itemPtr, getForcedBankText());
 }
 
-bool replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
+void replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
     uint8_t i, unlockConfirm[2];
     bool    isConfirmed = true;
 
@@ -271,15 +267,11 @@ bool replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
         SlowRebootNoSave(NULL); // Settings weren't saved. EEPROM is already written, restart anyway.
         while (1)
             ;
-        return false;
     } else {
         UiHeader("Operation aborted");
         printk("\n\nError unlocking drives with previous key.");
         printk("\nActual EEPROM has NOT been changed.");
         printk("\nPlease manually unlock all connected HDDs\nbefore modifying EEPROM content.");
         UIFooter();
-        return false;
     }
-
-    return true; // Error
 }

@@ -110,7 +110,6 @@ static void initRegisterCopies(void) {
     debugSPIPrint(DEBUG_ALWAYS_SHOW, "XBlast OS is starting.\n");
 
     A19controlModBoot = BNKFULLTSOP;               // Start assuming no control over A19 line.
-    xF70ELPCRegister  = 0x03;                      // Assume no control over the banks but we are booting from bank3
     x00FFLPCRegister  = ReadFromIO(XODUS_CONTROL); // Read A15 and D0 states.
                                                    // Should return 0x04 on normal boot, 0x08 on TSOP recovery.
     TSOPRecoveryMode  = 0;                         // We'll check later if TSOP flash is accessible.
@@ -128,12 +127,7 @@ static void initRegisterCopies(void) {
 }
 
 static void readImageHeader(void) {
-    const uint32_t* header = (const uint32_t*)(CODE_LOC_START + 0x20);
-
-    cromwell_config        = header[0];
-    cromwell_retryload     = header[1];
-    cromwell_2blversion    = header[2];
-    cromwell_2blsize       = header[3];
+    start_mode = *(const uint32_t*)(CODE_LOC_START + 0x20); // See BootStartup.S
 }
 
 static void closeTray(void) {

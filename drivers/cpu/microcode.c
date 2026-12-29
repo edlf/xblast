@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only AND LicenseRef-Intel-Microcode
+
 /* microcode.c:    Microcode update for PIII and later CPUS
  */
 #include "config.h"

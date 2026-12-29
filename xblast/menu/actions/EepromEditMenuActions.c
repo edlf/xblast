@@ -122,12 +122,7 @@ static bool bruteForceFixEEprom(void) {
 }
 
 void confirmSaveToEEPROMChip(void* ignored) {
-    if (replaceEEPROMContentFromBuffer(editeeprom)) {
-        UiHeader("Operation aborted");
-        printk("\nInvalid EEPROM image data.");
-        printk("\nData not saved!");
-        UIFooter();
-    }
+    replaceEEPROMContentFromBuffer(editeeprom);
 }
 
 static void showNotChanged(const char* reason) {

@@ -27,7 +27,7 @@ const char*          getForcedBankText(void);
 void                 prevA19controlModBootValue(void* itemPtr);
 void                 nextA19controlModBootValue(void* itemPtr);
 
-bool                 replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr);
+void                 replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr);
 
 extern bool          systemSettingsReplaced;
 

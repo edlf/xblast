@@ -65,7 +65,7 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
 
     fHasHardware     = modchip;
     fSpecialEdition  = 0;
-    cromwell_config  = isXBE ? XROMWELL : CROMWELL;
+    start_mode       = isXBE ? XBE : ROM;
 
     memset(tsaHarddiskInfo, 0, 2 * sizeof(tsHarddiskInfo));
     tsaHarddiskInfo[0].m_fDriveExists        = 1;
@@ -375,7 +375,7 @@ int BootIdeFlushCache(const int drive) {
 
 // The rest of the hardware
 
-uint32_t                cromwell_config;
+uint32_t                start_mode;
 bool                    isDialogRefused;
 uint32_t                video_encoder = ENCODER_CONEXANT;
 FlashBank               currentFlashBank;

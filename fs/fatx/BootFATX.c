@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
 // Functions for processing FATX partitions
 // (c) 2001 Andrew de Quincey
 

@@ -7,7 +7,6 @@
 #include <stdint.h>
 
 typedef struct _xLCD {
-    int     DisplayType;
     int     enable;
     int     LineSize;
     int     nbLines;

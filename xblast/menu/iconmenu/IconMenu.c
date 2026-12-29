@@ -9,7 +9,6 @@
 
 #include "IconMenu.h"
 #include "BootVideo.h"
-#include "config.h"
 #include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
@@ -456,7 +455,5 @@ static void generateIconMenuStructure(void) {
         }
     }
 
-#ifdef ADVANCED_MENU
     AddIcon(advancedMenuIcon);
-#endif
 }

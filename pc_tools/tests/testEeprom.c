@@ -127,7 +127,6 @@ static void testAllTexts(void) {
 
     cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
     CHECK(listEEPROMChanges(&eepromChangeList) == EEPROMModItem_UserSettings);
-    CHECK(eepromChangeList.changeCount == EEPROMModItem_UserSettings);
     checkText(EEPROMModItem_XBERegion, "\"NTSC-U\" -> \"PAL\"");
     checkText(EEPROMModItem_SerialNumber, "\"123456789012\" -> \"210987654321\"");
     checkText(EEPROMModItem_MACAddress, "\"00:50:F2:0A:BC:DE\" -> \"00:50:F2:FF:00:01\"");

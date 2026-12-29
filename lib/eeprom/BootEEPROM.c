@@ -28,7 +28,6 @@ void             BootEepromReadEntireEEPROM() {
 }
 
 void eepromChangeTrackerInit(void) {
-    eepromChangeList.changeCount      = 0;
     eepromChangeList.firstChangeEntry = NULL;
 }
 
@@ -415,7 +414,6 @@ void cleanEEPROMSettingsChangeListStruct(EEPROMChangeList* input) {
         curEntry = nextEntry;
     }
 
-    input->changeCount      = 0;
     input->firstChangeEntry = NULL;
 }
 
@@ -488,7 +486,6 @@ void revertEEPROMItem(EEPROMModItem item) {
 static void putNewChangeInList(EEPROMChangeList* list, EEPROMChangeEntry_t* change) {
     EEPROMChangeEntry_t* cycler = list->firstChangeEntry;
 
-    list->changeCount += 1;
     if (list->firstChangeEntry == NULL) {
         list->firstChangeEntry = change;
         return;

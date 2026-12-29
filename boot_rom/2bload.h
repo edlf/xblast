@@ -9,8 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define BootloaderVersion1 0x00000001u
-
 #define I2C_IO_BASE 0xc000
 ///////////////////////////////
 /* BIOS-wide error codes        all have b31 set  */

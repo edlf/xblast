@@ -132,12 +132,6 @@ typedef enum {
     EEPROMModItem_Count
 } EEPROMModItem;
 
-typedef enum {
-    EncryptedSection,
-    Checksum2Section,
-    Checksum3Section
-} EEPROMChangeSection;
-
 typedef struct EEPROMChangeEntry {
     const char*               label;
     char                      changeString[35 + 35 + 3];
@@ -147,7 +141,6 @@ typedef struct EEPROMChangeEntry {
 
 typedef struct
 {
-    uint8_t              changeCount;
     EEPROMChangeEntry_t* firstChangeEntry;
 } EEPROMChangeList;
 

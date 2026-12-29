@@ -273,7 +273,7 @@ static void testChangeList(void) {
     strcpy(LPCmodSettings.OSsettings.biosName512Bank, "A longer name");
     strcpy(LPCmodSettings.OSsettings.biosName512Bank, "New"); // Leaves the end of the longer one
 
-    CHECK(listSettingsChanges(&list) == 6 && list.changeCount == 6);
+    CHECK(listSettingsChanges(&list) == 6);
     for (change = list.firstChangeEntry; change != NULL && i < 12; change = change->nextChange, i += 2) {
         CHECK(strcmp(change->label, texts[i]) == 0 && strcmp(change->changeString, texts[i + 1]) == 0);
     }

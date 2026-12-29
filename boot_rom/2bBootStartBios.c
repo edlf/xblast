@@ -41,8 +41,6 @@ extern void BootStartBiosLoader(void) {
     uint32_t           compressed_image_size;
 
     extern int         _size_code_2bl;
-    const uint32_t     boot_ver = BootloaderVersion1;
-
 
     // Get data put there by imagebld
     memcpy(&bootloaderChecksum[0], (void*)PROGRAMM_Memory_2bl, SHA1Length);
@@ -98,15 +96,8 @@ extern void BootStartBiosLoader(void) {
             }
             // We start the Cromwell immediatly
 
-            // This is a config bit in Cromwell, telling the Cromwell, that it is a Cromwell and not a Xromwell
-            // Will be cromwell_config in Cromwell
+            // Tells XBlast that it was started from flash (ROM) and not as an XBE. It reads it into start_mode.
             memcpy((void*)(CROMWELL_Memory_pos + 0x20), &cromwellidentify, sizeof(cromwellidentify));
-            // Will be cromwell_retryload in Cromwell
-            memcpy((void*)(CROMWELL_Memory_pos + 0x20 + sizeof(cromwellidentify)), &loadretry, sizeof(loadretry));
-            // Will be cromwell_2blversion in Cromwell
-            memcpy((void*)(CROMWELL_Memory_pos + 0x20 + sizeof(cromwellidentify) + sizeof(loadretry)), &boot_ver, sizeof(boot_ver));
-            // Will be cromwell_2blsize in Cromwell
-            memcpy((void*)(CROMWELL_Memory_pos + 0x20 + sizeof(cromwellidentify) + sizeof(loadretry) + sizeof(boot_ver)), &bootloadersize, sizeof(bootloadersize));
 
             // We now jump to the cromwell, Good bye 2bl loader
             // This means: jmp CROMWELL_Memory_pos == 0x03800000

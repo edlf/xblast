@@ -14,12 +14,7 @@
 // Uncomment to include BIOS flashing support from CD
 #define FLASH
 
-// Uncomment to enable the 'advanced menu'
-#define ADVANCED_MENU
-
 // Time to wait in seconds before auto-selecting default boot item
 #define BOOT_TIMEWAIT 0
 
 #undef DEBUG_MODE
-// enable/ disable LWIP
-#define LWIP

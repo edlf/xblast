@@ -13,17 +13,17 @@
     .org 0x00
     jmp     start_linux
 
-    .global Cromwellconfig
-Cromwellconfig:
+    .global XBlastConfig
+XBlastConfig:
     .org 0x0c
     // Space for the SHA1 checksum
     .org 0x20
 
     // The Value positions are fixed, do not change them, used everywhere
-    .long 0x0               // 0x20 if XBE, then this bit is 0, if Cromwell mode, the bit is set to 1 by the Startuploader
-    .long 0x0               // 0x24 ImageRetryLoads
-    .long 0x0               // 0x28 Bank, from where Loaded
-    .long 0x0               // 0x2C 0 .. Bios = 256 k, 1 .. Bios = 1MB
+    .long 0x0               // 0x20 if XBE, then this bit is 0, if rom mode, the bit is set to 1 by the Startuploader
+    .long 0x0               // 0x24 free
+    .long 0x0               // 0x28 free
+    .long 0x0               // 0x2C free
     .long 0x0               // 0x30 free
     .long _end_complete_rom // 0x34 free
     .long 0x0               // 0x38 free

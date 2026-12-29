@@ -30,66 +30,16 @@
 #define MEM_RESERVE               0x00002000
 // Commit physical memory to pages
 #define MEM_COMMIT                0x00001000
-// CR0 bit to block write-through
-#define CR0_DISABLE_WRITE_THROUGH 0x20000000
-// CR0 bit to disable caching
-#define CR0_DISABLE_CACHE         0x40000000
 // CR0 bit to enable paging
 #define CR0_ENABLE_PAGING         0x80000000
 
-#define FRAMEBUFFER 0xF0040240
-#define TEXTBUFFER  (FRAMEBUFFER + 80 * 640 * 4)
-
+// Uncomment to show the steps of the loader on the screen. Expects 640 pixels per line and 32 bit color.
 // #define DebugOut
 
-/* located within bootsect space (copied from arch/i386/setup.c) */
-/* originally defined mostly in arch/i386/kernel/setup.c and head.S */
-
-PARAM           = 0
-SCREEN_INFO     = PARAM+0
-EXT_MEM_K       = PARAM+2
-CL_MAGIC        = PARAM+0x20
-CL_OFFSET       = PARAM+0x22
-ALT_MEM_K       = PARAM+0x01e0
-APM_BIOS_INFO   = PARAM+0x0040
-DRIVE_INFO      = PARAM+0x0080
-SYS_DESC_TABLE  = PARAM+0x00A0
-SETUP_SECTS     = PARAM+0x01F1
-MOUNT_ROOT_RDO  = PARAM+0x01F2
-SYSSIZE         = PARAM+0x01F4
-RAMDISK_FLAGS   = PARAM+0x01F8
-ORIG_ROOT_DEV   = PARAM+0x01FC
-AUX_DEVICE_INFO = PARAM+0x01FF
-
-/* located within and following the setup space: */
-
-LOADER_TYPE      = PARAM+0x0210
-LOAD_FLAGS       = PARAM+0x0211
-KERNEL_START     = PARAM+0x0214
-INITRD_START_    = PARAM+0x0218
-INITRD_SIZE      = PARAM+0x021C
-COMMAND_LINE     = PARAM+0x0800
-REL_COMMAND_LINE = 0x0800
-
-PARAM_CURSOR_POS   = PARAM+0x00
-PARAM_VIDEO_PAGE   = PARAM+0x04
-PARAM_VIDEO_MODE   = PARAM+0x06
-PARAM_VIDEO_COLS   = PARAM+0x07
-PARAM_VIDEO_EGA_BX = PARAM+0x0a
-PARAM_VIDEO_LINES  = PARAM+0x0e
-PARAM_HAVE_VGA     = PARAM+0x0f
-PARAM_FONT_POINTS  = PARAM+0x10
-
-PARAM_LFB_WIDTH      = PARAM+0x12
-PARAM_LFB_HEIGHT     = PARAM+0x14
-PARAM_LFB_DEPTH      = PARAM+0x16
-PARAM_LFB_BASE       = PARAM+0x18
-PARAM_LFB_SIZE       = PARAM+0x1c
-PARAM_LFB_LINELENGTH = PARAM+0x24
-PARAM_LFB_COLORS     = PARAM+0x26
-PARAM_VESAPM_SEG     = PARAM+0x2e
-PARAM_VESAPM_OFF     = PARAM+0x30
-PARAM_LFB_PAGES      = PARAM+0x32
+#ifdef DebugOut
+#define FRAMEBUFFER 0xF0040240
+#define TEXTBUFFER  (FRAMEBUFFER + 80 * 640 * 4)
+#endif
 
     .code32
 
@@ -123,6 +73,7 @@ entry: // this should be 0x11100
     .globl _start
     .intel_syntax noprefix
 _start:
+    // ebx and ecx are the text position of DebugOut. The kernel functions may change them, so they are saved around calls.
 
 #ifdef DebugOut
     mov     ebx, 0 // x position
@@ -168,7 +119,7 @@ _start:
     pop     eax // kernelram
 #endif
 
-    // 3. MmGetPhysicalAddress that memory
+    // 2. MmGetPhysicalAddress that memory
     push    ebx
     push    ecx
 
@@ -184,7 +135,7 @@ _start:
     call    strhexout
 #endif
 
-    // 2. unpack the kernel there. See unpack.c
+    // 3. unpack the kernel there. See unpack.c
 
     push    ecx
 
@@ -283,7 +234,6 @@ _start:
     mov     ecx, PAGE_SIZE / 4
     rep movsb
 
-    //    mov    ebp, dword ptr [phys_pm_kernelram]    // kernel
     mov     esi, dword ptr [phys_kernelram] // kernel information structure
 
     mov     edx, [phys_bootloaderram]; // we'll need it again later
@@ -304,7 +254,6 @@ _start:
 // this is the bootloader code
 
 // ecx = ("blentry" in real memory) - (blentry in original memory)
-// ebp = phys_pm_kernelram
 // esi = phys_kernelram
 blentry:
     cli;
@@ -359,7 +308,6 @@ newloc:
 
     // Interrupt Handler Now Dead
 
-    // jmp newflash
     // Jump into Cromwell & start Kernel
     .byte 0xea //  = ljmp
 
@@ -423,9 +371,6 @@ bootloader_gdt:
     // 0000 (dummy)
     .word 0, 0, 0, 0 // dummy
 
-    //    // 0008 (TSS?)
-    //    .word    0, 0, 0, 0        // unused
-
     // 0008 (code segment)
     .word 0xFFFF // 4Gb - (0x100000*0x1000 = 4Gb)
     .word 0      // base address = 0
@@ -450,10 +395,8 @@ gdt_48:
 gdt_48_base:
     .long 0 // GDT base
 
-//    call flash
-// infinite:
-//    jmp infinite
-
+#ifdef DebugOut
+// esi: text, eax: number to show after it
 strhexout:
     push    eax
     call    strout
@@ -579,20 +522,10 @@ text_phys_bootloaderram:
 text_allocvirt:
     .ascii "NtAllocateVirtualMemory(...) = 0x"
     .byte 0
-text_setup_sects:
-    .ascii "setup_sects: 0x"
-    .byte 0
-
-// text_phys_pm_kernelram:
-// .ascii "phys_pm_kernelram: 0x"
-// .byte 0
+#endif // DebugOut
 
 ptr_PAGE_SIZE:
     .long PAGE_SIZE
-
-my_command_line:
-    .ascii "devfs=mount"
-    .byte 0
 
     // Variables
 
@@ -610,9 +543,9 @@ bootloaderram:
 // Physical address of bootloader _and_ virtual address of a second copy
 phys_bootloaderram:
     .long 0
-    // phys_pm_kernelram:
-    //    .long    0
 
+#ifdef DebugOut
 #include "font.S"
+#endif
 
 // "kernel" comes after unpack.c, see xbeboot.ld

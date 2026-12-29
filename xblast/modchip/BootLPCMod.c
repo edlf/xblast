@@ -10,8 +10,6 @@
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 
-// Globals to save value of LPC register
-uint8_t          xF70ELPCRegister;
 uint8_t          x00FFLPCRegister;
 
 bool             TSOPRecoveryMode;
@@ -126,7 +124,6 @@ void selectFlashBank(FlashBank bank) {
 void switchOSBank(FlashBank bank) {
     // Only send command if XBlast compatible device is found
     if (isXBlastOnLPC()) {
-        xF70ELPCRegister = bank;
         WriteToIO(XBLAST_CONTROL, bank); // switch to proper bank
                                          // Send OSBNKCTRLBIT when toggling a bank other than BNKOS.
     } else if (isXBlastOnTSOP()) {

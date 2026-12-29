@@ -10,9 +10,7 @@
 #include <stdbool.h>
 
 
-// Globals to save value of LPC register
-extern uint8_t   xF70ELPCRegister;
-extern uint8_t   x00FFLPCRegister;
+extern uint8_t   x00FFLPCRegister; // What it contained at boot
 
 extern bool      TSOPRecoveryMode;
 

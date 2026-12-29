@@ -219,7 +219,7 @@ bool areSettingsInFlash(void) {
 }
 
 bool isXBE(void) {
-    return (cromwell_config == XROMWELL);
+    return (start_mode == XBE);
 }
 
 bool isLCDContrastSupport(void) {

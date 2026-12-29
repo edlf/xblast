@@ -15,10 +15,6 @@ RAM_CODE = 0x00100000;
 ROM_SIZE = 256K;
 LOW_ROM = 0xff000000;
 
-
-TOP_ROM = ( LOW_ROM + ROM_SIZE - 512 );
-TOP_ROM_LOAD = ( ROM_SIZE - 512 );
-
 SECTIONS {
     /* ROM Part of the programm */
     .low_rom LOW_ROM : AT ( 0x0 ){
@@ -56,12 +52,9 @@ SECTIONS {
 
     .bss ( RAM_CODE + SIZEOF(.text) + SIZEOF(.data) + SIZEOF(.rodata) ) : AT ( SIZEOF(.low_rom) + SIZEOF(.text) + SIZEOF(.data) + SIZEOF(.rodata)) {
         BSS_BASE = .;
-        _bss = .;
         *(.bss)
         *(.sbss)
         *(COMMON)
-        _ebss = . ;
-        _heap = . ;
         BSS_END = .;
     }
 
