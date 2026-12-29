@@ -134,6 +134,9 @@ static TEXTMENU* newFormatMenu(uint8_t drive) {
         if (tsaHarddiskInfo[drive].m_dwCountSectorsTotal >= (SECTOR_EXTEND + SECTORS_SYSTEM)) {
             addMenuItemWithValue(menuPtr, "Large HDD format", LargeHDDMenuDynamic, drive);
         }
+        if (FATXIsTableMissing(drive)) {
+            addMenuItemWithValue(menuPtr, "Write partition table", WritePartitionTable, drive);
+        }
     } else {
         addMenuItem(menuPtr, "Unsupported partition scheme...", NULL, NULL)->noSelect     = NOSELECTERROR;
         addMenuItem(menuPtr, "XBlast OS will not format this HDD!", NULL, NULL)->noSelect = NOSELECTERROR;

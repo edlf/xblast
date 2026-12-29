@@ -80,12 +80,9 @@ static void openFile(void* data) {
     } else if (browsedVolume != NULL) {
         loaded = FATReadFile(browsedVolume, file, buffer);
     } else {
-        FATXFILEINFO fileinfo;
-        memset(&fileinfo, 0, sizeof(fileinfo));
-        fileinfo.clusterId = file->start;
-        fileinfo.fileSize  = file->size;
-        fileinfo.buffer    = buffer;
-        loaded             = FATXLoadFromDisk(browsedPartition, &fileinfo);
+        FilePosition position = {0};
+
+        loaded                = FATXReadNext(browsedPartition, file, &position, buffer, file->size);
     }
 
     if (loaded) {

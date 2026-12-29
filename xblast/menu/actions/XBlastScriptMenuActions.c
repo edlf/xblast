@@ -15,13 +15,13 @@
 
 #define SCRIPT_FILE_MAX_SIZE (64 * 1024) // Bigger files are not scripts, don't list them
 
-bool loadScriptFromHDD(char* filename, FATXFILEINFO* fileinfo) {
+bool loadScriptFromHDD(const char* path, FATXFILEINFO* fileinfo) {
     int            res;
     FATXPartition* partition;
 
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
 
-    res       = LoadFATXFile(partition, filename, fileinfo);
+    res       = LoadFATXFile(partition, path, fileinfo);
     CloseFATXPartition(partition);
     if (!res) {
         printk("\n\n\n\n\nLoading script failed");
@@ -37,7 +37,6 @@ bool loadScriptFromHDD(char* filename, FATXFILEINFO* fileinfo) {
 
 // The one that runs before booting a bank
 bool hasBankScript(void) {
-    char           filename[] = "\\XBlast\\scripts\\bank.script"; // Changed by FATXFindFile()
     bool           isFound;
     FATXFILEINFO   fileinfo;
     FATXPartition* partition;
@@ -50,7 +49,7 @@ bool hasBankScript(void) {
     if (partition == NULL) {
         return false;
     }
-    isFound = FATXFindFile(partition, filename, FATX_ROOT_FAT_CLUSTER, &fileinfo) && fileinfo.fileSize > 0;
+    isFound = FATXFindFile(partition, "\\XBlast\\scripts\\bank.script", FATX_ROOT_FAT_CLUSTER, &fileinfo) && fileinfo.fileSize > 0;
     CloseFATXPartition(partition);
     return isFound;
 }

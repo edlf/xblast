@@ -6,7 +6,7 @@
 #include "BootFATX.h"
 #include <stdbool.h>
 
-bool loadScriptFromHDD(char* filename, FATXFILEINFO* fileinfo);
+bool loadScriptFromHDD(const char* path, FATXFILEINFO* fileinfo);
 bool hasBankScript(void);
 void runScriptFromHDD(void* ignored);
 

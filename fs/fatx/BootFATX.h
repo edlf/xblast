@@ -12,7 +12,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define SYSTEM_SIZE (0x1f400000UL)
+#define SYSTEM_SIZE (0x1f400000UL) // Of C:, in bytes
 
 #define SECTOR_EXTEND (0x00EE8AB0UL)
 #define SECTOR_STORE  (0x0055F400UL)
@@ -42,11 +42,10 @@
 #define LBA48_Partition_Table_Magic_Size 0x10
 #define LBA48_Partition_Table_Magic      "****PARTINFO****"
 
-#define LBASIZE_137GB (0x0FFFFFFFUL - SECTOR_EXTEND) // LBA28 limited F: drive size.
+#define LBASIZE_137GB  (0x0FFFFFFFUL - SECTOR_EXTEND) // LBA28 limited F: drive size.
+#define LBASIZE_1024GB 0x7FFFFFFCUL                   // Older versions made F: that size when there's a G:
 
-#define LBA_MAX_SIZE    0x0000FFFFFFFFFFFF
-#define LBA_HIGHER_BITS 0x0000FFFF
-#define LBA_LOWER_BITS  0xFFFFFFFF
+#define LBA_MAX_SIZE 0x0000FFFFFFFFFFFF
 
 /*Taken from XBPartitionner*/
 // This flag (part of PARTITION_ENTRY.pe_flags) tells you whether/not a
@@ -72,20 +71,12 @@
 // Size of FATX directory entries
 #define FATX_DIRECTORYENTRY_SIZE 0x40
 
-// File attribute: read only
-#define FATX_FILEATTR_READONLY 0x01
-
-// File attribute: hidden
-#define FATX_FILEATTR_HIDDEN 0x02
-
-// File attribute: system
-#define FATX_FILEATTR_SYSTEM 0x04
-
-// File attribute: archive
-#define FATX_FILEATTR_ARCHIVE 0x20
-
-// Directory entry flag indicating entry is a sub-directory
+// File attributes
+#define FATX_FILEATTR_READONLY  0x01
+#define FATX_FILEATTR_HIDDEN    0x02
+#define FATX_FILEATTR_SYSTEM    0x04
 #define FATX_FILEATTR_DIRECTORY 0x10
+#define FATX_FILEATTR_ARCHIVE   0x20
 
 // max filename size
 #define FATX_FILENAME_MAX 42
@@ -141,18 +132,16 @@ typedef struct { // Also known as FATX SuperBlock.
 } __attribute__((packed)) PARTITIONHEADER; // For a total of 4096(0x1000) bytes.
 
 typedef struct {
-    char     filename[FATX_FILENAME_MAX];
-    int      clusterId;
+    int      clusterId; // The first one
     uint32_t fileSize;
-    uint32_t fileRead;
-    uint8_t* buffer;
+    uint8_t* buffer; // The content, only set by LoadFATXFile()
 } FATXFILEINFO;
 
 // Taken from ReactOS' vfat.h source and Xbox-Linux archives.
 typedef struct {
     uint8_t  FilenameLength;
     uint8_t  Attrib;
-    char     Filename[42];
+    char     Filename[FATX_FILENAME_MAX];
     uint32_t FirstCluster;
     uint32_t FileSize;
     uint16_t UpdateTime;
@@ -184,6 +173,7 @@ typedef struct
 
 // Partition Table
 bool           FATXSetBRFR(const uint8_t driveId);
+bool           FATXCheckBRFR(const uint8_t driveId);    // Sets the type of the drive if it's an Xbox one. False if it can't be read.
 uint64_t       FATXGetUsableEnd(const uint8_t driveId); // Partitions have to end there, the table is after it
 bool           FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable* table);
 bool           FATXIsExtendedPartition(const uint8_t driveId, const XboxPartitionTable* table, const uint8_t partition); // In use, and between E: and the end of the drive
@@ -191,6 +181,8 @@ char           FATXGetExtendedLetter(const uint8_t partition);
 bool           FATXCheckMBR(const uint8_t driveId);
 bool           FATXSetMBR(const uint8_t driveId, const XboxPartitionTable* p_table);
 void           FATXSetInitMBR(const uint8_t driveId);
+bool           FATXIsTableMissing(const uint8_t driveId);                       // Not in sector 0 of an Xbox drive. It may still have the other copy.
+bool           FATXFindTable(const uint8_t driveId, XboxPartitionTable* table); // Made from the F: and G: on the drive if there's none. False if something can't be read.
 
 // Format
 uint32_t       CalculateClusterSize(const uint64_t lba_size);
@@ -200,26 +192,22 @@ void           FATXFormatDriveE(const uint8_t driveId, const bool verbose);
 void           FATXFormatExtendedDrive(const uint8_t driveId, const uint8_t partition, const uint64_t lbaStart, const uint64_t lbaSize); // Adds it to the partition table. Removes the ones that were there.
 void           FATXFormatExistingDrive(const uint8_t driveId, const uint8_t partition);                                                  // Where the partition table says it is
 
-// Open/Close/Check
-bool           FATXCheckFATXMagic(const uint8_t driveId);
+// Open/Close. NULL if there's no valid FATX partition.
 FATXPartition* OpenFATXPartition(const uint8_t driveId, uint64_t partitionOffset, uint64_t partitionSize);
-FATXPartition* FATXOpenDrive(const uint8_t driveId, const char letter);
+FATXPartition* FATXOpenDrive(const uint8_t driveId, const char letter);                 // C, E, F or G
 FATXPartition* FATXOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO* info); // After UsbStorageOpen()
 void           CloseFATXPartition(FATXPartition* partition);
-bool           FATXLoadFromDisk(FATXPartition* partition, FATXFILEINFO* fileinfo);
 
 // File/folder OPs
-bool           LoadFATXFile(FATXPartition* partition, char* filename, FATXFILEINFO* fileinfo);
+// A path has \ or / between the folders. Upper and lower case are the same.
+bool           LoadFATXFile(FATXPartition* partition, const char* path, FATXFILEINFO* fileinfo); // From the root folder. Free the buffer afterwards.
+bool           FATXFindFile(FATXPartition* partition, const char* path, int folderCluster, FATXFILEINFO* fileinfo);
 int            FATXReadDir(FATXPartition* partition, uint32_t clusterId, DirEntry* entries, int maxEntries);
-int            FATXFindDir(FATXPartition* partition, int clusterId, char* dir);
-int            FATXFindFile(FATXPartition* partition, char* filename, int clusterId, FATXFILEINFO* fileinfo);
 int            FATXFind(FATXPartition* partition, int folderCluster, const char* name, DirEntry* result); // 1 if found, 0 if not, or -1 if the folder can't be read
 int            FATXMakeDir(FATXPartition* partition, int parentCluster, const char* name);
 bool           FATXWriteFile(FATXPartition* partition, int folderCluster, const char* name, const uint8_t* data, uint32_t size);
 bool           FATXWriteFileFrom(FATXPartition* partition, int folderCluster, const char* name, const FileSource* source, uint32_t size);
 bool           FATXReadNext(FATXPartition* partition, const DirEntry* file, FilePosition* position, uint8_t* buffer, uint32_t length); // length is a multiple of 512, except at the end
 bool           FATXDelete(FATXPartition* partition, int folderCluster, const DirEntry* file);                                          // Folders have to be empty
-
-// Others
 
 #endif // _BootFATX_H_

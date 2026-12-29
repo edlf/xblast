@@ -25,19 +25,26 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 
-int             vsprintf(char* buf, const char* fmt, va_list args);
+int               vsprintf(char* buf, const char* fmt, va_list args);
 
-FakeXbox        xbox;
-char            screen[16384];
-char            menusShown[16384];
-uint8_t         lastScript[65536];
-uint32_t        lastScriptSize;
-uint32_t        lastFlashedSize;
-bool            isFlashingAllowed;
-const char*     typedText;
-const char*     buttons;
-static uint32_t loopsWithoutButton;
-char            editedText[64];
+FakeXbox          xbox;
+char              screen[16384];
+char              menusShown[16384];
+uint8_t           lastScript[65536];
+uint32_t          lastScriptSize;
+uint32_t          lastFlashedSize;
+bool              isFlashingAllowed;
+const char*       typedText;
+const char*       buttons;
+static uint32_t   loopsWithoutButton;
+char              editedText[64];
+
+// From Boot.c
+uint8_t           VIDEO_AV_MODE;
+uint8_t*          videosavepage;
+volatile uint32_t BIOS_TICK_COUNT;
+volatile uint32_t DVD_TRAY_STATE;
+
 void (*onMenu)(TEXTMENU* menu);
 
 static char        selectPath[200];
@@ -351,7 +358,7 @@ void  assertInitLCD(void) {
 tsHarddiskInfo tsaHarddiskInfo[2];
 
 int            BootIdeReadSector(const int drive, void* buffer, const uint64_t sector, int offset, int size) {
-    return xbox.diskFails || hostReadDisk(sector * 512 + offset, buffer, size) == false;
+    return xbox.diskFails || (xbox.badSector != 0 && sector == xbox.badSector) || hostReadDisk(sector * 512 + offset, buffer, size) == false;
 }
 
 int BootIdeWriteMultiple(const int drive, const void* buffer, const uint64_t sector, uint16_t count, uint8_t retry) {

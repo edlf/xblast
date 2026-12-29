@@ -15,6 +15,7 @@
 #include "ToolsMenuActions.h"
 #include "VideoMenuActions.h"
 #include "fakes.h"
+#include "host.h"
 #include "lib/cromwell/cromString.h"
 #include "lpcmod_v1.h"
 #include "misc/ConfirmDialog.h"
@@ -176,6 +177,7 @@ static uint32_t getPartitionInfoColor(const char* text) {
 static void testPartitionMenus(void) {
     static const char standard[] = "<Partition format menu : Master>Format C drive;Format E drive;Format cache drives;Large HDD format;";
     static const char split[]    = "<Partition format menu : Master>Format C drive;Format E drive;Format F drive;Format G drive;Format cache drives;Large HDD format;";
+    const uint8_t     zeros[512] = {0};
     uint8_t           drive      = 0;
 
     startTest("Menus: a format entry for each partition in the table");
@@ -200,8 +202,20 @@ static void testPartitionMenus(void) {
     CHECK(getPartitionInfoColor("No") == COLOR_RED && getPartitionInfoColor("Active: No") == 0);
     tsaHarddiskInfo[0].m_enumDriveType = EDT_XBOXFS;
 
+    // Without a table in sector 0. Afterwards the menu has F: and G: again.
+    hostWriteDisk(0, zeros, sizeof(zeros));
+    hostWriteDisk(976773167ULL * 512, zeros, sizeof(zeros));
+    tsaHarddiskInfo[0].m_fHasPartitionTable = 0;
+    clearScreen();
+    breakOutOfMenu = 0;
+    SELECT("Write partition table", HDDFormatMenuDynamic(&drive));
+    CHECK(contains(menusShown, "Large HDD format;Write partition table;") && contains(menusShown, split) && breakOutOfMenu == 1);
+    clearScreen();
+    HDDFormatMenuDynamic(&drive);
+    CHECK(contains(menusShown, split) && contains(menusShown, "Write partition table") == false);
+
     // No menu to close when it's opened at boot
-    drive                              = F_NOG;
+    drive = F_NOG;
     FormatDriveFG(&drive);
     DrawLargeHDDTextMenu(0);
     CHECK(partitionsReplaced && breakOutOfMenu == 0);

@@ -12,6 +12,7 @@
 #include "lib/cromwell/cromString.h"
 #include "lib/time/timeManagement.h"
 #include "statusMessages.h"
+#include "stdlib.h"
 #include "string.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 
@@ -175,9 +176,8 @@ static int unlockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool i
     }
 
     if (result == 0) {
-        // Unlock successful, read if there's a MBR, only if FATX formatted drive.
-        if (FATXCheckFATXMagic(nIndexDrive)) {
-            // report on the MBR-ness of the drive contents
+        // It can be read now
+        if (FATXCheckBRFR(nIndexDrive)) {
             tsaHarddiskInfo[nIndexDrive].m_fHasPartitionTable = FATXCheckMBR(nIndexDrive);
         }
         if (verbose) {
@@ -422,6 +422,66 @@ void FormatExtendedDrive(void* driveId) {
         FATXFormatExistingDrive(nDriveIndex, partition);
         UIFooter();
     }
+}
+
+// What's in a partition, for the user to recognize it
+static char* addPartitionLine(char* text, uint8_t driveId, const XboxPartitionTable* table, int partition) {
+    const XboxPartitionTableEntry* entry = &table->TableEntries[partition];
+    const uint64_t                 start = ((uint64_t)entry->LBAStart_high << 32) | entry->LBAStart;
+    const uint64_t                 size  = ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
+    DirEntry*                      files;
+    FATXPartition*                 fatx;
+    int                            count = -1;
+
+    text += sprintf(text, "\n\2%c: ", FATXGetExtendedLetter(partition));
+    if (FATXIsExtendedPartition(driveId, table, partition) == false) {
+        return text + sprintf(text, "not found");
+    }
+
+    text += sprintf(text, "%uMB, ", (uint32_t)(size / 2048));
+    fatx  = OpenFATXPartition(driveId, start, size * 512);
+    files = malloc(FATX_MAX_FILES_FOLDER * sizeof(DirEntry));
+    if (fatx != NULL && files != NULL) {
+        count = FATXReadDir(fatx, FATX_ROOT_FAT_CLUSTER, files, FATX_MAX_FILES_FOLDER);
+    }
+    free(files);
+    CloseFATXPartition(fatx);
+    if (count < 0) {
+        return text + sprintf(text, "unreadable");
+    }
+    return text + (count == 0 ? sprintf(text, "empty") : sprintf(text, "%d item%s", count, count == 1 ? "" : "s"));
+}
+
+void WritePartitionTable(void* driveId) {
+    const uint8_t      drive = *(uint8_t*)driveId;
+    XboxPartitionTable table;
+    char               text[512], *end = text;
+    const bool         isRead = FATXFindTable(drive, &table);
+
+    end += sprintf(end, "Write this partition table?\n\2Nothing is formatted.");
+    for (int i = FATX_FIRST_EXTENDED_PARTITION; i < XboxPartitionTableEntryCount && isRead; i++) {
+        if (i < FATX_FIRST_EXTENDED_PARTITION + 2 || FATXIsExtendedPartition(drive, &table, i)) { // Always F: and G:
+            end = addPartitionLine(end, drive, &table, i);
+        }
+    }
+    if (isRead && ConfirmDialog(text) == false) {
+        return;
+    }
+
+    UiHeader("Write partition table");
+    VIDEO_ATTR = COLOR_WHITE;
+    if (isRead == false) {
+        printk("\n\n\nUnable to read the drive, nothing was written.");
+        cromwellWarning();
+    } else {
+        printk("\n\n\nWriting partition table.   ");
+        if (FATXSetMBR(drive, &table)) {
+            cromwellSuccess();
+            partitionsReplaced = true;
+            breakOutOfMenu     = 1; // HDDFormatMenuDynamic opens a new menu
+        }
+    }
+    UIFooter();
 }
 
 void AssertSMARTEnableDisable(void* customString) {

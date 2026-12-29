@@ -31,9 +31,6 @@ int    atoi(const char* str);
 
 int    strcmp(const char* s1, const char* s2);
 
-char*  strrchr0(char* string, char ch);
-
-
 void*  memmove(void* dest, const void* src, size_t count);
 
 void*  memcpy(void* __restrict __dest, const void* __restrict __src, size_t __n);

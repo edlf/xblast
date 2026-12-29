@@ -633,10 +633,9 @@ static int initHardDrive(const int nIndexDrive, const uint16_t* drive_info) {
 
     // See what type of partitioning it has.
     if (!(info->m_securitySettings & 0x0004)) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "HDD is not locked. Attempting to read FATX magic string\n");
-        if (FATXCheckFATXMagic(nIndexDrive)) {
-            // report on the PartitionTable-ness of the drive contents
-            debugSPIPrint(DEBUG_IDE_DRIVER, "Drive is FATX.\n");
+        debugSPIPrint(DEBUG_IDE_DRIVER, "HDD is not locked. Looking for an Xbox file system.\n");
+        if (FATXCheckBRFR(nIndexDrive)) {
+            debugSPIPrint(DEBUG_IDE_DRIVER, "Drive is FATX: %u\n", info->m_enumDriveType == EDT_XBOXFS);
             info->m_fHasPartitionTable = FATXCheckMBR(nIndexDrive);
         }
     }

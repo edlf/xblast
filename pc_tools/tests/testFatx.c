@@ -458,6 +458,206 @@ static void testFormatExisting(void) {
     }
 }
 
+static void eraseTables(void) {
+    const uint64_t total      = tsaHarddiskInfo[0].m_dwCountSectorsTotal;
+    const uint8_t  zeros[512] = {0};
+
+    hostWriteDisk(0, zeros, sizeof(zeros));
+    hostWriteDisk((total - 1) * 512, zeros, sizeof(zeros));
+    hostWriteDisk(((total & ~7ULL) - 8) * 512, zeros, sizeof(zeros));
+    tsaHarddiskInfo[0].m_fHasPartitionTable = 0;
+}
+
+static uint64_t startOf(const XboxPartitionTableEntry* entry) {
+    return ((uint64_t)entry->LBAStart_high << 32) | entry->LBAStart;
+}
+
+static uint64_t endOf(const XboxPartitionTableEntry* entry) {
+    return startOf(entry) + (((uint64_t)entry->LBASize_high << 32) | entry->LBASize);
+}
+
+static void addFile(char drive, char* name) {
+    FATXPartition* partition = FATXOpenDrive(0, drive);
+
+    CHECK(partition != NULL && FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, name, data, 50000));
+    CloseFATXPartition(partition);
+}
+
+static bool hasFile(char drive, char* name) {
+    FATXPartition* partition = FATXOpenDrive(0, drive);
+    DirEntry       file;
+    const bool     isFound = partition != NULL && FATXFind(partition, FATX_ROOT_FAT_CLUSTER, name, &file) == 1;
+
+    CloseFATXPartition(partition);
+    return isFound;
+}
+
+// F: with sizeF sectors, up to the end if it's 0. G: starts after the gap. Returns where the last one ends.
+static uint64_t formatLayout(uint64_t sizeF, uint32_t gap, bool isWholeDrive) {
+    const uint64_t end = isWholeDrive ? tsaHarddiskInfo[0].m_dwCountSectorsTotal : FATXGetUsableEnd(0);
+
+    FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, sizeF != 0 ? sizeF : end - SECTOR_EXTEND);
+    if (sizeF != 0) {
+        FATXFormatExtendedDrive(0, 6, SECTOR_EXTEND + sizeF + gap, end - SECTOR_EXTEND - sizeF - gap);
+    }
+    return end;
+}
+
+// The tables are lost, F: and G: aren't
+static void testFindTable(void) {
+    static const uint64_t totals[] = {156301488, 490234752, 976773168, 976773171, 0x180000003ULL};
+    XboxPartitionTable    table, start, end;
+    uint8_t               drive = 0;
+
+    startTest("FATX: a new partition table for the F: and G: on the drive");
+    for (int i = 0; i < 5 * 2 * 4 * 3; i++) {
+        const uint64_t total    = totals[i % 5];
+        const bool     isOld    = i / 5 % 2; // Up to the last sector, and split in the middle
+        const int      layout   = i / 10 % 4;
+        const int      contents = i / 40; // Files in both, only in the last one, or none
+        const uint64_t half     = isOld ? (total - SECTOR_EXTEND + 1) / 2 : ((FATXGetUsableEnd(0) - SECTOR_EXTEND) / 2) & ~7ULL;
+        uint64_t       sizeF    = 0, last;
+
+        resetXbox(NO_MODCHIP, false);
+        fillData(i);
+        tsaHarddiskInfo[0].m_dwCountSectorsTotal = total;
+        switch (layout) {
+        case 1:
+            sizeF = isOld ? half : ((FATXGetUsableEnd(0) - SECTOR_EXTEND) / 2) & ~7ULL;
+            break;
+        case 2:
+            sizeF = LBASIZE_137GB;
+            break;
+        case 3:
+            sizeF = LBASIZE_1024GB;
+            break;
+        }
+        if (SECTOR_EXTEND + sizeF + 1000000 > total) {
+            continue;
+        }
+
+        // Something else was on it before
+        formatLayout(sizeF == 0 && total > 0x0FFFFFFF + 1000000 ? LBASIZE_137GB : 0, 0, false);
+        addFile('F', "old.bin");
+        last = formatLayout(sizeF, isOld && i % 2, isOld);
+        if (contents == 0) {
+            addFile('F', "f.bin");
+        }
+        if (contents < 2 && sizeF != 0) {
+            addFile('G', "g.bin");
+        }
+
+        eraseTables();
+        CHECK(FATXIsTableMissing(0) && FATXCheckMBR(0) == false && FATXFindTable(0, &table));
+        CHECK(startOf(&table.TableEntries[5]) == SECTOR_EXTEND && (table.TableEntries[6].Flags != 0) == (sizeF != 0));
+        if (sizeF != 0) {
+            CHECK(endOf(&table.TableEntries[5]) == SECTOR_EXTEND + sizeF + (isOld && i % 2));
+            CHECK(startOf(&table.TableEntries[6]) == endOf(&table.TableEntries[5]));
+        }
+        CHECK(endOf(&table.TableEntries[sizeF != 0 ? 6 : 5]) == FATXGetUsableEnd(0) || (isOld && endOf(&table.TableEntries[sizeF != 0 ? 6 : 5]) == last));
+        CHECK(hasFile('F', "f.bin") == (contents == 0) && hasFile('F', "old.bin") == false); // The same without a table
+
+        clearScreen();
+        WritePartitionTable(&drive);
+        CHECK(contains(screen, "Write this partition table?") && contains(screen, "[ ok ]") && contains(screen, contents == 0 ? "MB, 1 item" : "MB, empty"));
+        CHECK(readTable(0, &start) && isSameButVersion(&start, &table) && FATXIsTableMissing(0) == false && tsaHarddiskInfo[0].m_fHasPartitionTable == 1);
+        CHECK(readTable(total - 1, &end) && isSameButVersion(&end, &table) && end.Version == TABLE_VERSION_TITAN);
+        CHECK(hasFile('F', "f.bin") == (contents == 0) && hasFile('G', "g.bin") == (contents < 2 && sizeF != 0));
+    }
+}
+
+static void testWriteTable(void) {
+    const uint64_t     total      = 976773168;
+    const uint32_t     used       = 0xFFFFFFFF;
+    const uint8_t      zeros[512] = {0};
+    XboxPartitionTable table, before;
+    FATXPartition*     partition;
+    uint8_t            drive = 0;
+
+    startTest("FATX: write the partition table, or leave the drive as it is");
+    resetXbox(NO_MODCHIP, false);
+    tsaHarddiskInfo[0].m_dwCountSectorsTotal = total;
+    CHECK(FATXIsTableMissing(0) == false); // Not an Xbox drive
+    formatLayout(LBASIZE_137GB, 0, false);
+    addFile('G', "g.bin");
+    CHECK(readTable(0, &before));
+
+    // The other copy is still there. It's used as it is, also when it has more partitions.
+    before.TableEntries[6].LBASize -= 4000000;
+    before.TableEntries[7]          = before.TableEntries[6];
+    before.TableEntries[7].LBAStart = endOf(&before.TableEntries[6]);
+    before.TableEntries[7].LBASize  = 4000000;
+    hostWriteDisk((total - 1) * 512, &before, sizeof(before));
+    hostWriteDisk(0, zeros, sizeof(zeros));
+    clearScreen();
+    WritePartitionTable(&drive);
+    CHECK(contains(screen, "F: 123438MB, empty") && contains(screen, "G: ") && contains(screen, "H: 1953MB, unreadable") && contains(screen, "[ ok ]"));
+    CHECK(readTable(0, &table) && isSameButVersion(&table, &before));
+
+    // Refused, unreadable, or it can't be written
+    eraseTables();
+    clearScreen();
+    isDialogRefused = true;
+    xbox.writesLeft = 1000;
+    WritePartitionTable(&drive);
+    isDialogRefused = false;
+    CHECK(xbox.writesLeft == 1000 && contains(screen, "[") == false);
+    xbox.diskFails = true;
+    WritePartitionTable(&drive);
+    CHECK(xbox.writesLeft == 1000 && contains(screen, "nothing was written") && contains(screen, "[ ok ]") == false);
+    xbox.diskFails = false;
+    for (int i = 0; i < 2; i++) {
+        clearScreen();
+        xbox.writesLeft = i;
+        WritePartitionTable(&drive);
+        CHECK(contains(screen, "[ !! ]") && contains(screen, "[ ok ]") == false && FATXIsTableMissing(0));
+    }
+    xbox.writesLeft = -1;
+    CHECK(hasFile('G', "g.bin"));
+
+    // Any sector that tells where F: and G: are can be the bad one
+    for (int i = 0; i < 3; i++) {
+        resetXbox(NO_MODCHIP, false);
+        tsaHarddiskInfo[0].m_dwCountSectorsTotal = total;
+        formatLayout(i == 2 ? 0 : LBASIZE_137GB, 0, false);
+        partition = FATXOpenDrive(0, 'F');
+        CHECK(partition != NULL);
+        xbox.badSector = i == 0 ? SECTOR_EXTEND + LBASIZE_137GB : i == 1 ? SECTOR_EXTEND
+                                                                         : SECTOR_EXTEND + partition->cluster1Address / 512;
+        CloseFATXPartition(partition);
+        eraseTables();
+        clearScreen();
+        WritePartitionTable(&drive);
+        CHECK(contains(screen, "nothing was written") && contains(screen, "[ ok ]") == false && FATXIsTableMissing(0));
+    }
+
+    // F: goes up to the last sector, and a file is there: only sector 0 is written
+    resetXbox(NO_MODCHIP, false);
+    for (uint64_t sectors = 4000000; sectors < 4000064; sectors++) {
+        tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + sectors;
+        formatLayout(0, 0, true);
+        eraseTables();
+        partition = FATXOpenDrive(0, 'F');
+        CHECK(partition != NULL);
+        const uint32_t lastCluster = (partition->partitionSize - partition->cluster1Address) / partition->clusterSize;
+        const uint32_t lastOfWhole = (sectors * 512 - partition->cluster1Address) / partition->clusterSize;
+        hostWriteDisk((uint64_t)SECTOR_EXTEND * 512 + FATX_PARTITION_HEADERSIZE + (uint64_t)lastOfWhole * partition->chainMapEntrySize, &used, partition->chainMapEntrySize);
+        CloseFATXPartition(partition);
+        CHECK(FATXFindTable(0, &table));
+        CHECK(endOf(&table.TableEntries[5]) == (lastCluster == lastOfWhole ? FATXGetUsableEnd(0) : SECTOR_EXTEND + sectors));
+        WritePartitionTable(&drive);
+        CHECK(readTable(0, &before) && readTable(SECTOR_EXTEND + sectors - 1, &before) == (lastCluster == lastOfWhole));
+    }
+
+    // Only C: and E:
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    clearScreen();
+    WritePartitionTable(&drive);
+    CHECK(contains(screen, "F: not found") && contains(screen, "G: not found") && contains(screen, "[ ok ]") && readTable(0, &table));
+    CHECK(table.TableEntries[5].Flags == 0 && table.TableEntries[0].Flags == PE_PARTFLAGS_IN_USE);
+}
+
 static void formatC(void) {
     FATXFormatDriveC(0, true);
 }
@@ -556,6 +756,90 @@ static void testFolders(void) {
 
     CHECK(isSameE("\\XBlast\\many\\file 0.bin", 10));
     CHECK(isDriveValid(false));
+}
+
+// The cluster of the file, or -1 if it isn't found
+static int findPath(FATXPartition* partition, int folder, const char* path) {
+    char         text[120];
+    FATXFILEINFO file;
+
+    strcpy(text, path);
+    return FATXFindFile(partition, text, folder, &file) && file.fileSize == 10 ? file.clusterId : -1;
+}
+
+static void testPaths(void) {
+    static const char* const found[]    = {"\\Games\\Halo\\save.bin", "/Games/Halo/save.bin", "Games\\Halo/save.bin", "\\\\/Games/Halo/save.bin", "gAMES/HALO/SAVE.BIN"};
+    static const char* const notFound[] = {
+        "",
+        "\\",
+        "\\Games\\Halo\\save.bi",
+        "\\Games\\Halo\\save.binn",
+        "\\Games\\Halo\\save.bin\\", // A file isn't a folder
+        "\\Games\\Halo\\save.bin\\save.bin",
+        "\\Games\\Halo", // And the other way around
+        "\\Games\\Halo\\",
+        "\\Games\\\\Halo\\save.bin",
+        "\\Games\\save.bin",
+        "\\Nothing\\Halo\\save.bin",
+        "\\save.bin",
+    };
+    FATXPartition* partition;
+    char           name[130] = "\\Games\\";
+    int            games, halo, cluster;
+    DirEntry       file;
+
+    startTest("FATX: finding files by their path");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    fillData(1);
+    partition = FATXOpenDrive(0, 'E');
+    games     = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "Games");
+    halo      = FATXMakeDir(partition, games, "Halo");
+    CHECK(FATXWriteFile(partition, halo, "save.bin", data, 10) && FATXFind(partition, halo, "save.bin", &file) == 1);
+    cluster = file.start;
+
+    for (int i = 0; i < sizeof(found) / sizeof(found[0]); i++) {
+        CHECK(findPath(partition, FATX_ROOT_FAT_CLUSTER, found[i]) == cluster);
+    }
+    for (int i = 0; i < sizeof(notFound) / sizeof(notFound[0]); i++) {
+        CHECK(findPath(partition, FATX_ROOT_FAT_CLUSTER, notFound[i]) == -1);
+    }
+    CHECK(findPath(partition, games, "Halo\\save.bin") == cluster && findPath(partition, halo, "save.bin") == cluster);
+
+    // The longest name, for a folder and a file, and one that is too long
+    memset(&name[7], 'n', FATX_FILENAME_MAX);
+    games = FATXMakeDir(partition, games, &name[7]);
+    CHECK(games != -1 && FATXWriteFile(partition, games, &name[7], data, 10));
+    name[7 + FATX_FILENAME_MAX] = '\\';
+    memset(&name[8 + FATX_FILENAME_MAX], 'N', FATX_FILENAME_MAX);
+    CHECK(findPath(partition, FATX_ROOT_FAT_CLUSTER, name) > cluster);
+    name[8 + 2 * FATX_FILENAME_MAX] = 'N';
+    CHECK(findPath(partition, FATX_ROOT_FAT_CLUSTER, name) == -1);
+
+    // In the second cluster of the folder, after deleted files
+    for (int i = 0; i < 300; i++) {
+        sprintf(name, "file %d.bin", i);
+        CHECK(FATXWriteFile(partition, halo, name, data, 10));
+        if (i % 3 == 0) {
+            CHECK(FATXFind(partition, halo, name, &file) == 1 && FATXDelete(partition, halo, &file) && findPath(partition, halo, name) == -1);
+        }
+    }
+    CHECK(findPath(partition, FATX_ROOT_FAT_CLUSTER, "\\Games\\Halo\\file 299.bin") > cluster);
+
+    // A damaged folder that never ends: its last cluster is followed by the first one
+    cluster = halo;
+    for (int i = 300; nextCluster(cluster) < 0xFFFFFFF8 || i % 256 != 0; i++) {
+        sprintf(name, "file %d.bin", i);
+        CHECK(FATXWriteFile(partition, halo, name, data, 10));
+        while (nextCluster(cluster) < 0xFFFFFFF8) {
+            cluster = nextCluster(cluster);
+        }
+    }
+    hostWriteDisk(E_START + FATX_PARTITION_HEADERSIZE + (uint64_t)cluster * 4, &halo, 4);
+    CloseFATXPartition(partition);
+    partition = FATXOpenDrive(0, 'E');
+    CHECK(findPath(partition, halo, "nothing") == -1 && findPath(partition, halo, "save.bin") != -1);
+    CloseFATXPartition(partition);
 }
 
 static void testFailures(void) {
@@ -862,9 +1146,12 @@ void testFatx(void) {
     testTableCopies();
     testFormatMenu();
     testFormatExisting();
+    testFindTable();
+    testWriteTable();
     testFormatFailures();
     testFileSizes();
     testFolders();
+    testPaths();
     testFailures();
     testDelete();
     testExplorer();

@@ -9,7 +9,6 @@
 // What comes from the PC. Its headers can't be used together with the firmware's.
 
 void hostPrint(const char* text);
-void hostAllowConstantWrites(void);     // Like on the Xbox. FATXFindFile() does it with the path it gets.
 void hostMissing(const char* function); // Ends the program
 
 // A drive, kept in a temporary file that only uses the space of what has been written.

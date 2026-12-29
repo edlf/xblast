@@ -255,34 +255,30 @@ static void initMACAddress(void) {
     }
 }
 
-static bool isFolderFound(int cluster) {
-    return cluster != -1 && cluster != 1;
+static bool findFolder(FATXPartition* partition, int parentCluster, const char* name, DirEntry* folder) {
+    return FATXFind(partition, parentCluster, name, folder) == 1 && folder->isDirectory;
 }
 
-static bool hasScript(FATXPartition* partition, int folderCluster, char* name) {
-    FATXFILEINFO file;
+static bool hasScript(FATXPartition* partition, const DirEntry* folder, const char* name) {
+    DirEntry file;
 
-    return FATXFindFile(partition, name, folderCluster, &file) && file.fileSize != 0;
+    return FATXFind(partition, folder->start, name, &file) == 1 && file.isDirectory == false && file.size != 0;
 }
 
 // Turns off the scripts that aren't on the HDD
 static void disableMissingScripts(void) {
     FATXPartition* partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
-    int            folder;
+    DirEntry       folder, scripts;
 
     if (partition == NULL) {
         return;
     }
 
-    folder = FATXFindDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
-    if (isFolderFound(folder)) {
-        folder = FATXFindDir(partition, folder, "scripts");
-    }
-    if (isFolderFound(folder)) {
-        if (hasScript(partition, folder, "bank.script") == false) {
+    if (findFolder(partition, FATX_ROOT_FAT_CLUSTER, "XBlast", &folder) && findFolder(partition, folder.start, "scripts", &scripts)) {
+        if (hasScript(partition, &scripts, "bank.script") == false) {
             LPCmodSettings.OSsettings.runBankScript = 0;
         }
-        if (hasScript(partition, folder, "boot.script") == false) {
+        if (hasScript(partition, &scripts, "boot.script") == false) {
             LPCmodSettings.OSsettings.runBootScript = 0;
         }
     }

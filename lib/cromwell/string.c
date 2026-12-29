@@ -123,19 +123,6 @@ int strcmp(const char* s1, const char* s2) {
     return (*(const uint8_t*)s1 - *(const uint8_t*)(s2 - 1));
 }
 
-
-char* strrchr0(char* string, char ch) {
-    char* ptr = string;
-    while (*ptr != 0) {
-        if (*ptr == ch) {
-            return ptr;
-        } else {
-            ptr++;
-        }
-    }
-    return NULL;
-}
-
 /* Shamelessly copied from linux-2.6.15.1/lib/string.c */
 void* memmove(void* dest, const void* src, size_t count) {
     char*       tmp;

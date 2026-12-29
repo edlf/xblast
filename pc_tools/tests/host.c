@@ -5,7 +5,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <unistd.h>
 
 static FILE* disk;
@@ -13,16 +12,6 @@ static FILE* disk;
 void         hostPrint(const char* text) {
     fputs(text, stdout);
     fflush(stdout);
-}
-
-void hostAllowConstantWrites(void) {
-    extern char     __executable_start, edata; // From the linker
-    const uintptr_t start = (uintptr_t)&__executable_start & ~(uintptr_t)4095;
-
-    if (mprotect((void*)start, (uintptr_t)&edata - start, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
-        perror("Unable to make the constants writable");
-        exit(2);
-    }
 }
 
 void hostMissing(const char* function) {

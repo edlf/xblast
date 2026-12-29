@@ -26,7 +26,7 @@ static void setFilename(char* filename, const int number) {
 // These never replace an older dump, it can be the only copy of the original. filename receives the name that was used.
 
 static bool writeToFATX(FATXPartition* partition, int folderCluster, const bool isDefault, char* filename) {
-    FATXFILEINFO fileinfo;
+    DirEntry file;
 
     if (isDefault) {
         folderCluster = FATXMakeDir(partition, folderCluster, DUMP_FOLDER);
@@ -39,9 +39,12 @@ static bool writeToFATX(FATXPartition* partition, int folderCluster, const bool 
     }
 
     for (int i = 1; i <= DUMP_MAX_NUMBER; i++) {
+        int found;
+
         setFilename(filename, i);
-        if (FATXFindFile(partition, filename, folderCluster, &fileinfo) == false) {
-            return FATXWriteFile(partition, folderCluster, filename, dump.data, dump.size);
+        found = FATXFind(partition, folderCluster, filename, &file);
+        if (found != 1) {
+            return found == 0 && FATXWriteFile(partition, folderCluster, filename, dump.data, dump.size);
         }
     }
     return false;
