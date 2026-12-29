@@ -76,7 +76,7 @@ static void printMainMenuHeader(void) {
     ClearScreen();
 
     VIDEO_LEFT_MARGIN = MAIN_MENU_MARGIN;
-    centerScreenPrintk(vmode.ymargin + 32, "\2" PROG_NAME " (%s) v" VERSION " Mod", isXBE() ? "XBE" : "ROM");
+    centerScreenPrintk(vmode.ymargin + 32, "\2" PROG_NAME " (%s) Zee's Mod", isXBE() ? "XBE" : "ROM");
 
     VIDEO_CURSOR_POSY = vmode.ymargin + 64;
 #ifdef DEV_FEATURES
@@ -85,7 +85,7 @@ static void printMainMenuHeader(void) {
     sprintf(first, "Modchip: %s    fHasHardware: 0x%04x   fSpecialEdition: %02x", getModchipName(), fHasHardware, fSpecialEdition);
     printCentered(first, COLOR_GREEN, "", COLOR_GREEN);
     Flash_ReadDeviceInfo(&bootFlash);
-    sprintf(first, "THIS IS A WIP BUILD, flash manID= %x  devID= %x", bootFlash->flashType.m_bManufacturerId, bootFlash->flashType.m_bDeviceId);
+    sprintf(first, "Developer build, flash manID= %x  devID= %x", bootFlash->flashType.m_bManufacturerId, bootFlash->flashType.m_bDeviceId);
     printCentered(first, COLOR_GRAY, "", COLOR_GRAY);
 #else
     printCentered("Modchip: ", COLOR_GREEN, getModchipName(), fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION ? COLOR_YELLOW : COLOR_GREEN);

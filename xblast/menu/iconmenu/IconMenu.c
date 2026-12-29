@@ -9,7 +9,9 @@
 
 #include "IconMenu.h"
 #include "BootVideo.h"
+#include "config.h"
 #include "drivers/usb/sys/xpad.h"
+#include "gitHash.h"
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
@@ -64,6 +66,17 @@ static void     AddIcon(ICON* newIcon) {
     iconPtr->previousIcon = currentIcon;
 }
 
+static void drawFooter(void) {
+    const uint8_t uncommittedChanges = countUncommittedChanges();
+
+    VIDEO_ATTR                       = COLOR_GRAY;
+    if (uncommittedChanges > 0) {
+        centerScreenPrintk(vmode.height - 30, "v" VERSION GIT_HASH "   Uncommitted changes: %u", uncommittedChanges);
+    } else {
+        centerScreenPrintk(vmode.height - 30, "v" VERSION GIT_HASH);
+    }
+}
+
 static void IconMenuDraw(int nYOffset) {
     ICON*   iconPtr;                         // Icon the code is currently working on.
     ICON*   iconSeeker;                      // Pointer to the icon we want to be selected at boot.
@@ -75,7 +88,7 @@ static void IconMenuDraw(int nYOffset) {
     uint8_t opaqueness;
     int     tempX, tempY;
 
-    uint8_t uncommittedChanges = countUncommittedChanges();
+    drawFooter(); // First, the rest isn't drawn if there are less than 3 icons
 
     generateIconMenuStructure();
 
@@ -228,12 +241,6 @@ static void IconMenuDraw(int nYOffset) {
         centerScreenPrintk(VIDEO_CURSOR_POSY, "\2Please select from menu \2 (%i)", iconTimeRemain);
     } else {
         centerScreenPrintk(VIDEO_CURSOR_POSY, "\2Please select from menu \2");
-    }
-
-    if (uncommittedChanges > 0) {
-        // There are settings that have changed.
-        VIDEO_ATTR = COLOR_GRAY;
-        centerScreenPrintk(vmode.height - 30, "Uncommitted changes: %u", uncommittedChanges);
     }
 
     VIDEO_CURSOR_POSX = tempX;

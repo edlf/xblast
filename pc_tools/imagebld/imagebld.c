@@ -18,6 +18,7 @@
 
 #include "../../include/BiosIdentifier.h"
 #include "../../include/config.h"
+#include "gitHash.h"
 #include "xbe-header.h"
 
 
@@ -55,7 +56,7 @@ void writeBiosIdentifier(uint8_t* cromimage, int biosSize) {
     memcpy(BiosHeader->Magic, MagicBiosHeaderValue, 4);
     BiosHeader->HeaderVersion = CurrentHeaderVersion;
     BiosHeader->BiosSize      = biosSize;
-    sprintf(BiosHeader->Name, "%s %s", PROG_NAME, VERSION);
+    snprintf(BiosHeader->Name, sizeof(BiosHeader->Name), "%s %s", PROG_NAME, VERSION GIT_HASH);
     printf("\n");
 
     BiosHeader->XboxVersion = BiosID_Version10 |

@@ -27,6 +27,7 @@ INCLUDE = \
 	-I./ \
 	-I$(TOPDIR)/boot_xbe/ \
 	-I$(TOPDIR)/include \
+	-I$(TOPDIR)/output/obj \
 	-I$(TOPDIR)/drivers/cpu \
 	-I$(TOPDIR)/drivers/flash \
 	-I$(TOPDIR)/drivers/ide \
@@ -249,12 +250,19 @@ ALL_FLAGS = $(CC) $(LD) $(CFLAGS) $(CROM_CFLAGS) $(ETH_CFLAGS) $(2BL_CFLAGS)
 $(TOPDIR)/output/obj/flags: dummy
 	@echo '$(subst ','\'',$(ALL_FLAGS))' | cmp -s - $@ || echo '$(subst ','\'',$(ALL_FLAGS))' > $@
 
+# Changes with the commit, then only the files that use it are compiled again. Empty without git.
+# Ends with -dirty if there are uncommitted changes.
+GIT_HASH := $(shell git describe --always --dirty --exclude='*' 2>/dev/null)
+GIT_HASH_H := $(TOPDIR)/output/obj/gitHash.h
+$(GIT_HASH_H): dummy
+	@echo '#define GIT_HASH "$(if $(GIT_HASH), [$(GIT_HASH)])"' | cmp -s - $@ || echo '#define GIT_HASH "$(if $(GIT_HASH), [$(GIT_HASH)])"' > $@
+
 ethsubdirs: $(patsubst %, _dir_%, $(ETH_SUBDIRS))
 $(patsubst %, _dir_%, $(ETH_SUBDIRS)) : dummy $(TOPDIR)/output/obj/flags
 	$(MAKE) CFLAGS="$(ETH_CFLAGS)" -C $(patsubst _dir_%, %, $@) INCLUDE_ALL="$(INCLUDE_ALL)"
 
 cromsubdirs: $(patsubst %, _dir_%, $(SUBDIRS))
-$(patsubst %, _dir_%, $(SUBDIRS)) : dummy $(TOPDIR)/output/obj/flags
+$(patsubst %, _dir_%, $(SUBDIRS)) : dummy $(TOPDIR)/output/obj/flags $(GIT_HASH_H)
 	$(MAKE) CFLAGS="$(CFLAGS) $(CROM_CFLAGS)" -C $(patsubst _dir_%, %, $@) INCLUDE_ALL="$(INCLUDE_ALL)"
 
 2blsubdirs: $(patsubst %, _dir_%, boot_rom)
@@ -267,7 +275,7 @@ $(sort $(OBJECTS-CROM) $(OBJECTS-ROMBOOT)): ethsubdirs cromsubdirs 2blsubdirs ;
 dummy:
 
 # Test parts of the firmware on this computer
-test: scriptchecker
+test: scriptchecker $(GIT_HASH_H)
 	@$(MAKE) --no-print-directory CFLAGS="$(CFLAGS) $(CROM_CFLAGS)" -C pc_tools/tests
 	bin/scriptChecker pc_tools/scriptChecker/good.script
 	for script in docs/example_scripts/*.script; do bin/scriptChecker $$script || exit 1; done
@@ -307,7 +315,9 @@ output/obj/2blimage.bin: $(OBJECTS-ROMBOOT) $(OBJECT-UNPACK) boot_rom/bootrom.ld
 # These run on this computer, so don't use a cross compiler...
 vpath %.c pc_tools/imagebld pc_tools/crcbin lib/crypt lib/misc
 output/obj/host_%.o: %.c $(TOPDIR)/output/obj/flags Makefile
-	gcc $(INCLUDE_ALL) -Ilib/crypt -Ilib/misc -MMD -MP -o $@ -c $<
+	gcc $(INCLUDE_ALL) -I$(TOPDIR)/output/obj -Ilib/crypt -Ilib/misc -MMD -MP -o $@ -c $<
+
+output/obj/host_imagebld.o: $(GIT_HASH_H)
 
 bin/imagebld: output/obj/host_imagebld.o output/obj/host_sha1.o output/obj/host_md5.o
 	gcc -o $@ $^
