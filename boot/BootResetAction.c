@@ -41,13 +41,11 @@
 #include "xblast/settings/xblastSettingsImportExport.h"
 #include <stdlib.h>
 
-int                 nTempCursorMbrX, nTempCursorMbrY; // Where the text of the icon menu continues
+int                nTempCursorMbrX, nTempCursorMbrY; // Where the text of the icon menu continues
 
-extern volatile int nInteruptable;
+volatile VideoMode vmode;
 
-volatile VideoMode  vmode;
-
-void                ClearScreen(void) {
+void               ClearScreen(void) {
     BootVideoClearScreen(0, 0xffff);
 }
 
@@ -59,15 +57,6 @@ static void checkXeniumBanks(void) {
     Flash_freeFlashFSM();                                            // Nothing is being flashed at this point, and the check is skipped if it looks like it
     XeniumBanks_scan();
     memcpy((void*)FB_START, videosavepage, FB_SIZE);
-}
-
-// Prints two parts of a line that's in the center, each in its own color
-static void printCentered(const char* first, uint32_t firstColor, const char* second, uint32_t secondColor) {
-    VIDEO_CURSOR_POSX = (vmode.width - BootVideoGetStringTotalWidth(first) - BootVideoGetStringTotalWidth(second)) / 2;
-    VIDEO_ATTR        = firstColor;
-    printk("%s", first);
-    VIDEO_ATTR = secondColor;
-    printk("%s\n", second);
 }
 
 static void printMainMenuHeader(void) {
@@ -83,17 +72,17 @@ static void printMainMenuHeader(void) {
     const OBJECT_FLASH* bootFlash = NULL;
 
     sprintf(first, "Modchip: %s    fHasHardware: 0x%04x   fSpecialEdition: %02x", getModchipName(), fHasHardware, fSpecialEdition);
-    printCentered(first, COLOR_GREEN, "", COLOR_GREEN);
+    centerScreenPrintTwoColors(first, COLOR_GREEN, "", COLOR_GREEN);
     Flash_ReadDeviceInfo(&bootFlash);
     sprintf(first, "Developer build, flash manID= %x  devID= %x", bootFlash->flashType.m_bManufacturerId, bootFlash->flashType.m_bDeviceId);
-    printCentered(first, COLOR_GRAY, "", COLOR_GRAY);
+    centerScreenPrintTwoColors(first, COLOR_GRAY, "", COLOR_GRAY);
 #else
-    printCentered("Modchip: ", COLOR_GREEN, getModchipName(), fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION ? COLOR_YELLOW : COLOR_GREEN);
+    centerScreenPrintTwoColors("Modchip: ", COLOR_GREEN, getModchipName(), fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION ? COLOR_YELLOW : COLOR_GREEN);
 #endif
 
     sprintf(first, "Xbox revision: %s ", getMotherboardRevisionString());
     sprintf(second, "  CPU: %uMHz   RAM: %dMiB", getCPUSPeedInMHz(), xbox_ram);
-    printCentered(first, COLOR_GREEN, second, xbox_ram > 64 ? COLOR_GREEN : COLOR_ORANGE);
+    centerScreenPrintTwoColors(first, COLOR_GREEN, second, xbox_ram > 64 ? COLOR_GREEN : COLOR_ORANGE);
 
     VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
     VIDEO_ATTR        = COLOR_WHITE;
@@ -222,7 +211,7 @@ static void quickbootIfEnabled(bool isEjectPressed) {
             debugSPIPrint(DEBUG_BOOT_LOG, "Going to alt Quickboot.\n");
             quickboot(LPCmodSettings.OSsettings.altBank);
         }
-    } else if (traystate == ETS_NOTHING && LPCmodSettings.OSsettings.activeBank != BNKOS) { // Eject wasn't pressed since then
+    } else if (trayState == TRAY_NO_EVENT && LPCmodSettings.OSsettings.activeBank != BNKOS) { // Eject wasn't pressed since then
         debugSPIPrint(DEBUG_BOOT_LOG, "Going to Power Button Quickboot.\n");
         quickboot(LPCmodSettings.OSsettings.activeBank);
     }
@@ -368,7 +357,7 @@ void BootResetAction(void) {
     VIDEO_CURSOR_POSY = 140;
     VIDEO_AV_MODE     = 0xff;
     VIDEO_ATTR        = COLOR_WHITE;
-    nInteruptable     = 0;
+    isHardwareReady   = false;
 
     // init malloc() and free() structures
     MemoryManagementInitialization((void*)MEMORYMANAGERSTART, MEMORYMANAGERSIZE);
@@ -385,8 +374,7 @@ void BootResetAction(void) {
 
     /* Here, the interrupts are Switched on now */
     BootPciInterruptEnable();
-    /* We allow interrupts */
-    nInteruptable = 1;
+    isHardwareReady = true;
 
     BootStartUSB();
     debugSPIPrint(DEBUG_BOOT_LOG, "USB init done.\n");

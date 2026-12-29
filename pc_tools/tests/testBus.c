@@ -32,6 +32,29 @@ static void     outputDword(uint16_t port, uint32_t value);
 #define BootIdeStandby()         (isDriveStopped = true)
 static XboxMotherboardRevision revision;
 static bool                    isFlashing, isDriveStopped, isMessageShown;
+
+// What the interrupts use
+#include "cpu.h"
+#include "drivers/usb/sys/BootUSB.h"
+#include "lib/time/timeManagement.h"
+#include "memory_layout.h"
+static uint16_t idt[256][4]; // Instead of the table of the CPU
+static bool     areInterruptsOn;
+static int      usbEventCount, timeUpdateCount;
+#undef IDT_LOC
+#define IDT_LOC               idt
+#define intel_interrupts_on() (areInterruptsOn = true)
+#define USBGetEvents          countUsbEvents
+#define updateTime            countTimeUpdates
+
+static void countUsbEvents(void) {
+    usbEventCount++;
+}
+
+static void countTimeUpdates(void) {
+    timeUpdateCount++;
+}
+
 #include "drivers/pci/BootInterrupts.c"
 #include "drivers/pci/i2cio.c"
 #include "drivers/pci/pci.c"
@@ -64,6 +87,11 @@ static struct {
 
     uint32_t pciAddress;
     uint8_t  pciConfig[256];
+
+    uint8_t  pic[2][8]; // What was written to each interrupt controller, commands and data
+    int      picCount[2];
+    int      ideStatusReads;
+    uint16_t word8000, word8020;
 } bus;
 
 static void start(void) {
@@ -129,6 +157,9 @@ static uint8_t inputByte(uint16_t port) {
         return (bus.position == 0 && bus.count == 4 && bus.reg >= 0xC0) ? 4 : bus.data[0];
     case I2C_IO_BASE + 9:
         return bus.data[bus.position++ & 3];
+    case 0x1f7:
+        bus.ideStatusReads++;
+        break;
     }
     return 0;
 }
@@ -137,6 +168,9 @@ static uint16_t inputWord(uint16_t port) {
     bus.ticks += 4;
     if (port == I2C_IO_BASE + 0) {
         return bus.status | ((bus.isBusy && hasGivenUp() == false) ? STATUS_BUSY : 0);
+    }
+    if (port == 0x8000 || port == 0x8020) {
+        return port == 0x8000 ? bus.word8000 : bus.word8020;
     }
     if (port == I2C_IO_BASE + 6) {
         return bus.data[0] | bus.data[1] << 8;
@@ -170,6 +204,12 @@ static void outputByte(uint16_t port, uint8_t value) {
     case I2C_IO_BASE + 9:
         bus.data[bus.position++ & 3] = value;
         break;
+    case 0x20:
+    case 0x21:
+    case 0xa0:
+    case 0xa1:
+        bus.pic[port >> 7][bus.picCount[port >> 7]++ & 7] = value;
+        break;
     }
 }
 
@@ -177,6 +217,10 @@ static void outputWord(uint16_t port, uint16_t value) {
     bus.ticks += 4;
     if (port == I2C_IO_BASE + 0) {
         bus.status &= ~value;
+    } else if (port == 0x8000) {
+        bus.word8000 &= ~value;
+    } else if (port == 0x8020) {
+        bus.word8020 = value;
     } else if (port == I2C_IO_BASE + 6 && bus.position == 0) {
         bus.data[0] = value;
         bus.data[1] = value >> 8;
@@ -339,7 +383,7 @@ static void testPowerButton(void) {
     CHECK(runMainLoop() == false);
 
     bus.registers[SMC_REG_INTERRUPT_REASON] = 0x01;
-    IntHandlerCSmc();
+    handleInterrupt(IRQ_SMC);
     CHECK(writtenToSMC(0x0D) == 2);
     CHECK(bus.transferCount == 2);  // Nothing else is written
     CHECK(isDriveStopped == false); // Not from the interrupt
@@ -372,19 +416,92 @@ static void testReboot(void) {
     CHECK(isPowerCutBy(I2CPowerOff, SMC_POWER_OFF) && isDriveStopped);
 }
 
+static TRAY_STATE getTrayAfter(uint8_t events) {
+    trayState                               = TRAY_NO_EVENT;
+    bus.registers[SMC_REG_INTERRUPT_REASON] = events;
+    handleInterrupt(IRQ_SMC);
+    return trayState;
+}
+
 static void testTrayEvents(void) {
     startTest("I2C: tray events");
     start();
     isPowerButtonPressed                    = false;
     bus.registers[SMC_REG_INTERRUPT_REASON] = 0x04; // It opens
-    IntHandlerCSmc();
+    handleInterrupt(IRQ_SMC);
     CHECK(writtenToSMC(0x0D) == 4);
-    CHECK(traystate == ETS_OPEN_OR_OPENING);
+    CHECK(trayState == TRAY_OPEN_OR_OPENING);
 
     bus.registers[SMC_REG_INTERRUPT_REASON] = 0x20; // Its button
-    IntHandlerCSmc();
+    handleInterrupt(IRQ_SMC);
     CHECK(writtenToSMC(0x0C) == 0);
     CHECK(isPowerButtonPressed == false);
+
+    CHECK(getTrayAfter(0x00) == TRAY_NO_EVENT && getTrayAfter(0x02) == TRAY_CLOSED && getTrayAfter(0x40) == TRAY_CLOSING);
+    CHECK(getTrayAfter(0x42) == TRAY_CLOSING && getTrayAfter(0x06) == TRAY_OPEN_OR_OPENING); // The last one counts
+    CHECK(getTrayAfter(0x60) == TRAY_OPEN_OR_OPENING);                                       // The button opens it again
+    VIDEO_AV_MODE = 6;
+    getTrayAfter(0x10);
+    CHECK(VIDEO_AV_MODE == 0xff);
+    VIDEO_AV_MODE                  = 6;
+    bus.registers[SMC_REG_AV_PACK] = 6;
+    getTrayAfter(0x08); // The same cable
+    CHECK(VIDEO_AV_MODE == 6);
+    bus.errorsLeft = -1;
+    CHECK(getTrayAfter(0x02) == TRAY_NO_EVENT);
+}
+
+static uint32_t getVector(int vector) {
+    CHECK(idt[vector][1] == 0x10 && idt[vector][2] == 0x8e00);
+    return idt[vector][0] | (uint32_t)idt[vector][3] << 16;
+}
+
+static void testInterruptTable(void) {
+    startTest("Interrupts: the table of the CPU, and the interrupt controllers");
+    start();
+    trayState       = TRAY_CLOSED;
+    BIOS_TICK_COUNT = 5;
+    BootInterruptsWriteIdt();
+    CHECK(areInterruptsOn && trayState == TRAY_NO_EVENT && BIOS_TICK_COUNT == 0);
+    for (int i = 0; i < 256; i++) {
+        uint32_t expected = (uint32_t)ignoredInterruptStub;
+
+        if (i < 20) {
+            expected = (uint32_t)exceptionStubs[i];
+        } else if (i >= 0x20 && i < 0x28) {
+            expected = (uint32_t)interruptStubs[i - 0x20];
+        } else if (i >= 0x70 && i < 0x78) {
+            expected = (uint32_t)interruptStubs[i - 0x70 + 8];
+        }
+        CHECK(getVector(i) == expected);
+    }
+    CHECK(bus.picCount[0] == 5 && memcmp(bus.pic[0], "\x15\x20\x04\x01\x00", 5) == 0);
+    CHECK(bus.picCount[1] == 5 && memcmp(bus.pic[1], isXBE() ? "\x15\x70\x02\x01\xaf" : "\x15\x70\x02\x01\x00", 5) == 0);
+}
+
+static void testInterrupts(void) {
+    startTest("Interrupts: each one is handled and ended");
+    for (int i = 0; i < 2 * 16; i++) {
+        const int irq = i % 16;
+
+        if (irq == IRQ_VSYNC) {
+            continue; // Writes to the GPU
+        }
+        start();
+        isHardwareReady = i >= 16;
+        usbEventCount   = 0;
+        timeUpdateCount = 0;
+        BIOS_TICK_COUNT = 0;
+        bus.word8000    = 0x0105;
+        bus.word8020    = 0x0010;
+        handleInterrupt(irq);
+
+        CHECK(BIOS_TICK_COUNT == (irq == IRQ_TIMER) && timeUpdateCount == (irq == IRQ_TIMER));
+        CHECK(usbEventCount == (isHardwareReady && (irq == 1 || irq == 9)) && bus.ideStatusReads == (isHardwareReady && irq == 14));
+        CHECK(bus.word8000 == (irq == 12 ? 0 : 0x0105) && bus.word8020 == (irq == 12 ? 0x0210 : 0x0010) && bus.transferCount == (irq == 12));
+        CHECK(bus.picCount[0] == 1 && bus.pic[0][0] == (irq < 8 ? 0x20 : 0x62));
+        CHECK(bus.picCount[1] == (irq >= 8) && (irq < 8 || bus.pic[1][0] == 0x60 + irq - 8));
+    }
 }
 
 static void testPci(void) {
@@ -409,5 +526,7 @@ void testBus(void) {
     testPowerButton();
     testReboot();
     testTrayEvents();
+    testInterruptTable();
+    testInterrupts();
     testPci();
 }

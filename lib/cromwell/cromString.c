@@ -89,3 +89,11 @@ uint32_t centerScreenPrintk(int YPos, const char* szFormat, ...) {
 
     return value;
 }
+
+void centerScreenPrintTwoColors(const char* first, uint32_t firstColor, const char* second, uint32_t secondColor) {
+    VIDEO_CURSOR_POSX = (vmode.width - BootVideoGetStringTotalWidth(first) - BootVideoGetStringTotalWidth(second)) / 2;
+    VIDEO_ATTR        = firstColor;
+    printk("%s", first);
+    VIDEO_ATTR = secondColor;
+    printk("%s\n", second);
+}

@@ -43,7 +43,6 @@ char              editedText[64];
 uint8_t           VIDEO_AV_MODE;
 uint8_t*          videosavepage;
 volatile uint32_t BIOS_TICK_COUNT;
-volatile uint32_t DVD_TRAY_STATE;
 
 void (*onMenu)(TEXTMENU* menu);
 

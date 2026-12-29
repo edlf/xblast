@@ -26,7 +26,7 @@
 #define SMC_REG_TRAY             0x0C
 #define SMC_REG_RESPONSE         0x0D // Our answer to an event
 #define SMC_REG_FAN_READBACK     0x10
-#define SMC_REG_INTERRUPT_REASON 0x11 // One bit per event, see IntHandlerCSmc()
+#define SMC_REG_INTERRUPT_REASON 0x11 // SMC_EVENT_ bits
 #define SMC_REG_RESET_ON_EJECT   0x19
 #define SMC_REG_INTERRUPT_ENABLE 0x1A // Can't be disabled again
 #define SMC_REG_SCRATCH          0x1B // Tells the Xbox kernel what to do, it's kept during a reset
@@ -42,6 +42,15 @@
 // SMC_REG_TRAY
 #define SMC_TRAY_EJECT 0
 #define SMC_TRAY_CLOSE 1
+
+// SMC_REG_INTERRUPT_REASON
+#define SMC_EVENT_POWER_BUTTON       0x01
+#define SMC_EVENT_TRAY_CLOSED        0x02
+#define SMC_EVENT_TRAY_OPENING       0x04
+#define SMC_EVENT_AV_CABLE_CONNECTED 0x08
+#define SMC_EVENT_AV_CABLE_REMOVED   0x10
+#define SMC_EVENT_EJECT_BUTTON       0x20
+#define SMC_EVENT_TRAY_CLOSING       0x40
 
 // SMC_REG_RESPONSE. After the power button, the SMC cuts the power after about 1 s without an answer, 5 s after
 // "seen", or at once after "ready". Measured by OXOS on a 1.4: https://github.com/kooscode/oxos

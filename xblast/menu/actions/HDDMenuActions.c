@@ -505,13 +505,13 @@ static const char* getSMARTStatus(uint8_t nIndexDrive, uint32_t* color) {
     switch (driveSMARTRETURNSTATUS(nIndexDrive)) {
     case 0:
         *color = COLOR_GREEN;
-        return "Status: the drive is fine";
+        return "OK";
     case 1:
         *color = COLOR_LIGHT_RED;
-        return "Status: a limit was exceeded, please test the drive!";
+        return "NOK";
     default:
         *color = COLOR_GRAY;
-        return "Status: unknown";
+        return "Unknown";
     }
 }
 
@@ -620,9 +620,10 @@ void ReadSMARTValues(void* customString) {
 
     if (status == NULL || driveSMARTReadData(nIndexDrive, 0xD0, values) == false) {
         UiHeader("Read S.M.A.R.T. values");
-        VIDEO_ATTR = statusColor;
+        VIDEO_ATTR = COLOR_WHITE;
         if (status != NULL) {
-            centerScreenPrintk(VIDEO_CURSOR_POSY, "\n%s\n", status);
+            printk("\n");
+            centerScreenPrintTwoColors("Status: ", COLOR_WHITE, status, statusColor);
             VIDEO_ATTR = COLOR_WHITE;
             centerScreenPrintk(VIDEO_CURSOR_POSY, "Unable to read S.M.A.R.T. values.");
         } else {
@@ -673,7 +674,7 @@ void ReadSMARTValues(void* customString) {
     if (menuPtr->firstMenuItem == NULL) {
         addMenuItem(menuPtr, "No values.", NULL, NULL);
     }
-    fillScreenWithTable(menuPtr);
+    useTableHeight(menuPtr);
 
     ResetDrawChildTextMenu(menuPtr);
 }

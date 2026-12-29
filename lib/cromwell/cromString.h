@@ -16,5 +16,7 @@
 int      printk(const char* szFormat, ...);
 uint32_t centerPrintK(int XPos, int YPos, const char* szFormat, ...);
 uint32_t centerScreenPrintk(int YPos, const char* szFormat, ...);
+// Two parts of a line in the center, each in its own color
+void     centerScreenPrintTwoColors(const char* first, uint32_t firstColor, const char* second, uint32_t secondColor);
 
 #endif /* CROMSTRING_H_ */

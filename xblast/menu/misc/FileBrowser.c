@@ -382,7 +382,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
             // If the drive is closing, exit the loop.  This accounts
             // for people pushing the drive shut or even pressing the eject
             // button.
-            if (DVD_TRAY_STATE == DVD_CLOSING) {
+            if (trayState == TRAY_CLOSING) {
                 wait_ms(500);
                 break;
             }

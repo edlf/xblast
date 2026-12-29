@@ -685,28 +685,30 @@ static void testTable(void) {
     TEXTMENU* menu = newTextMenu("Table");
     char      text[10];
 
-    startTest("Menus: a table as high as the screen");
+    startTest("Menus: a table with as many rows as fit");
     menu->smallChars   = true;
     menu->columns      = columns;
     menu->columnCount  = 2;
     menu->tableWidth   = 100;
     menu->columnTitles = "Name\tValue";
     menu->status       = "All fine";
+    menu->statusColor  = COLOR_GREEN;
     for (int i = 1; i <= 30; i++) {
         sprintf(text, "row%02d\t%d", i, i);
         addMenuItem(menu, text, NULL, NULL);
         if (i == 5 || i == 15) {
-            fillScreenWithTable(menu);
+            useTableHeight(menu);
             CHECK(getRowTop(menu, "row01") == 129);
-            CHECK(getRowTop(menu, i == 5 ? "row05" : "row15") == (i == 5 ? 129 + 4 * 32 : 129 + 14 * 20));
+            CHECK(getRowTop(menu, i == 5 ? "row05" : "row15") == 129 + (i - 1) * 16);
         }
     }
-    fillScreenWithTable(menu);
-    CHECK(getRowTop(menu, "All fine") == 85);
+    useTableHeight(menu);
+    CHECK(getRowTop(menu, "All fine") == 85 && watchedColor == COLOR_GREEN);
+    CHECK(getRowTop(menu, "Status: ") == 85 && watchedColor == COLOR_WHITE && watchedLeft == (640 - 16 * 8) / 2);
     CHECK(menu->visibleCount == 19 && getRowTop(menu, "row19") == 129 + 18 * 16);
     vmode.height = 720;
-    fillScreenWithTable(menu);
-    CHECK(menu->visibleCount >= 30 && getRowTop(menu, "row30") == 129 + 29 * 18);
+    useTableHeight(menu);
+    CHECK(menu->visibleCount >= 30 && getRowTop(menu, "row30") == 129 + 29 * 16);
     vmode.height = 480;
     freeTextMenuAllocMem(menu);
 }

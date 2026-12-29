@@ -9,7 +9,7 @@ DEPEND := -MMD -MP
 # A folder for each set of options
 BUILD := $(TOPDIR)/output/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
-TESTS := tests fakes fakeDrive fakeFlash testBus testCrypto testEeprom testFatx testFiles testFlash testIconMenu testIde testKeyboard testLcd testLoader testMenus testNetwork testNumbers testScripts testSettings testUnpack testUsb testUsbKeyboard testUsbStorage testXenium
+TESTS := tests fakes fakeDrive fakeFlash testBus testCrypto testEeprom testFatx testFiles testFlash testIconMenu testIde testInterruptStubs testKeyboard testLcd testLoader testMenus testNetwork testNumbers testScripts testSettings testUnpack testUsb testUsbKeyboard testUsbStorage testXenium
 
 # The code to test
 FIRMWARE := \
@@ -34,7 +34,7 @@ WRAP := TextMenu ConfirmDialog ConfirmDialogOnce printk runScript FlashFileFromB
 SANITIZE := -fsanitize=address,undefined -fno-sanitize=alignment,shift-base -fno-sanitize-recover=undefined
 TEST_CFLAGS := $(CFLAGS) -DFAKE_FLASH $(SANITIZE) -g -fno-omit-frame-pointer
 
-OBJECTS := $(patsubst %,$(BUILD)/%.o,$(TESTS) $(FIRMWARE) host)
+OBJECTS := $(patsubst %,$(BUILD)/%.o,$(TESTS) $(FIRMWARE) InterruptStubs host)
 LINK     = $(CC) -m32 -no-pie $(SANITIZE) $(patsubst %,-Wl$(comma)--wrap=%,$(WRAP)) $(OBJECTS)
 comma   := ,
 
@@ -59,6 +59,9 @@ $(BUILD)/host.o: host.c host.h Makefile | $(BUILD)
 
 $(BUILD)/%.o: %.c Makefile | $(BUILD)
 	@$(CC) $(TEST_CFLAGS) $(DEPEND) -c $< -o $@
+
+$(BUILD)/InterruptStubs.o: $(TOPDIR)/drivers/pci/InterruptStubs.S Makefile | $(BUILD)
+	@$(CC) $(CFLAGS) $(DEPEND) -c $< -o $@
 
 # Includes the network driver, which has its own headers
 $(BUILD)/testNetwork.o: TEST_CFLAGS := -I$(TOPDIR)/drivers/ethernet/include $(TEST_CFLAGS)

@@ -286,7 +286,7 @@ void I2CPowerOff(void) {
     }
 }
 
-// The second half of the power button, see IntHandlerCSmc(). While flashing, it has to wait: the SMC gives us 5 s.
+// The second half of the power button, see handleSmcEvents(). While flashing, it has to wait: the SMC gives us 5 s.
 void smcPowerOffIfRequested(void) {
     if (isPowerButtonPressed && canPowerDown()) {
         showStoppingDrive("Power off");

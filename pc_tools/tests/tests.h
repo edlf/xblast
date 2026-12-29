@@ -20,6 +20,7 @@ void testFiles(void);
 void testFlash(void);
 void testIconMenu(void);
 void testIde(void);
+void testInterruptStubs(void);
 void testKeyboard(void);
 void testLcd(void);
 void testLoader(void);

@@ -168,6 +168,7 @@ OBJECTS-CROM += $(TOPDIR)/output/obj/BootLibrary.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/cputools.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/microcode.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/BootInterrupts.o
+OBJECTS-CROM += $(TOPDIR)/output/obj/InterruptStubs.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FlashLowLevel.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FlashDriver.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FlashHelpers.o

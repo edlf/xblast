@@ -51,6 +51,7 @@ void check(bool success, const char* what, const char* file, int line) {
 
 int main(void) {
     testBus();
+    testInterruptStubs();
     testCrypto();
     testEeprom();
     testSettings();

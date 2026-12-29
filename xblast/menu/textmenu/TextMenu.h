@@ -75,8 +75,7 @@ typedef struct TEXTMENU {
     uint32_t              columnCount;
     uint32_t              tableWidth; // In pixels, the table is centered on the screen
     const char*           columnTitles;
-    uint32_t              rowHeight; // In pixels, set by fillScreenWithTable()
-    // Optional, a line right above the table
+    // Optional, "Status: " and this in its own color, right above the table
     const char*           status;
     uint32_t              statusColor;
 } TEXTMENU;
@@ -98,9 +97,8 @@ TEXTMENUITEM* addMenuSlider(TEXTMENU* menu, const char* caption, const char* val
 void          setFittingCaption(char* caption, const char* text, uint32_t indent);
 // How many items a menu with big characters has room for. More than the default visibleCount if the screen is taller than 480 lines.
 int           getFittingItemCount(void);
-// Makes a table as high as the screen allows: shows as many rows as there's room for, and spreads them if there are few.
-// Its items and its status have to be there already.
-void          fillScreenWithTable(TEXTMENU* menu);
+// Shows as many rows of a table as the screen has room for. Its status has to be there already.
+void          useTableHeight(TEXTMENU* menu);
 // What a function of a Yes/No setting calls to update its text
 void          setMenuToggleText(void* itemStr, bool enabled);
 // Yes/No setting

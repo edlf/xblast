@@ -25,7 +25,6 @@
 #define SMALL_LINE_HEIGHT 16
 #define TABLE_LINE_HEIGHT 4  // The line under the column titles, with the space under it
 #define TABLE_BOTTOM      40 // Under the table
-#define MAX_ROW_HEIGHT    32
 #define STATUS_TOP        (TITLE_TOP + TITLE_HEIGHT - 12)
 #define STATUS_HEIGHT     24 // With the space under it
 
@@ -199,24 +198,15 @@ static void drawTableHeader(const TEXTMENU* menu) {
 }
 
 static void drawTableStatus(const TEXTMENU* menu) {
-    VIDEO_ATTR = menu->statusColor;
-    centerScreenPrintk(STATUS_TOP, "%s", menu->status);
+    VIDEO_CURSOR_POSY = STATUS_TOP;
+    centerScreenPrintTwoColors("Status: ", COLOR_WHITE, menu->status, menu->statusColor);
     VIDEO_CURSOR_POSY = STATUS_TOP + STATUS_HEIGHT;
 }
 
-void fillScreenWithTable(TEXTMENU* menu) {
-    const uint32_t top    = (menu->status != NULL ? STATUS_TOP + STATUS_HEIGHT : TITLE_TOP + TITLE_HEIGHT) + SMALL_LINE_HEIGHT + TABLE_LINE_HEIGHT;
-    const uint32_t height = vmode.height - TABLE_BOTTOM - top;
-    uint32_t       count  = 0;
+void useTableHeight(TEXTMENU* menu) {
+    const uint32_t top = (menu->status != NULL ? STATUS_TOP + STATUS_HEIGHT : TITLE_TOP + TITLE_HEIGHT) + SMALL_LINE_HEIGHT + TABLE_LINE_HEIGHT;
 
-    for (const TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
-        count++;
-    }
-    menu->visibleCount = height / SMALL_LINE_HEIGHT;
-    menu->rowHeight    = SMALL_LINE_HEIGHT;
-    if (count > 0 && count < menu->visibleCount) {
-        menu->rowHeight = height / count < MAX_ROW_HEIGHT ? height / count : MAX_ROW_HEIGHT;
-    }
+    menu->visibleCount = (vmode.height - TABLE_BOTTOM - top) / SMALL_LINE_HEIGHT;
 }
 
 static void drawUncommittedChanges(void) {
@@ -401,9 +391,6 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
             char row[2 * MENUCAPTIONSIZE + 1];
             sprintf(row, "%s%s", item->szCaption, item->szParameter);
             drawTableRow(menu, row);
-            if (menu->rowHeight > SMALL_LINE_HEIGHT) {
-                VIDEO_CURSOR_POSY += menu->rowHeight - SMALL_LINE_HEIGHT;
-            }
         } else if (hasBrackets(menu, item)) {
             const char* size = menu->smallChars ? "" : "\2";
             printk("%s%s", size, item->szCaption);
