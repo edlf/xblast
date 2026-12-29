@@ -828,7 +828,7 @@ static void testBrowser(void) {
     SELECT("usb0:", runScriptFromHDD(NULL));
     CHECK(contains(screen, "isn't connected"));
 
-    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    driveInfo[0].exists = false;
     SELECT("", runScriptFromHDD(NULL));
     CHECK(contains(menusShown, "<Select drive>usb0:;") && contains(menusShown, "C:") == false);
     unplug(0);
@@ -1562,7 +1562,7 @@ static void testWriting(void) {
     drive.noMedium = true;
     SELECT("usb0:", dumpEEPROM(NULL));
     CHECK(contains(screen, "no card"));
-    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    driveInfo[0].exists = false;
     SELECT("", dumpEEPROM(NULL));
     CHECK(contains(menusShown, "<Save to>usb0:;"));
     unplug(0);

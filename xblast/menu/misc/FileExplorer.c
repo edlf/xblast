@@ -89,7 +89,7 @@ static void showError(const char* message) {
 static void openHDDDrives(void) {
     static const char* const names[HDD_DRIVES] = {"C:", "E:", "F:", "G:"};
 
-    if (tsaHarddiskInfo[0].m_fDriveExists == 0 || tsaHarddiskInfo[0].m_fAtapi) {
+    if (isHardDrive(0) == false) {
         return;
     }
     for (int i = 0; i < HDD_DRIVES; i++) {

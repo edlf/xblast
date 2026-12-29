@@ -29,13 +29,14 @@ enum {
     ERR_I2C_ERROR_BUS     = 0x80000002, // I2C action failed due to non retryable bus error
 };
 
-int     WriteToSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, const uint32_t Data_to_smbus);
-int     ReadfromSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, uint32_t* Data_to_smbus);
-int     I2CTransmitByteGetReturn(const uint8_t bPicAddressI2cFormat, const uint8_t bDataToWrite);
-int     I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
-int     I2CWriteBytetoRegister(const uint8_t bPicAddressI2cFormat, const uint8_t bRegister, const uint8_t wDataToWrite);
+// The size is 1, 2 or 4 bytes. They return one of the error codes above.
+int     WriteToSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data);
+int     ReadfromSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data);
+int     I2CTransmitByteGetReturn(const uint8_t address, const uint8_t deviceRegister);
+int     I2CTransmitWord(const uint8_t address, const uint16_t registerAndValue);
+int     I2CWriteBytetoRegister(const uint8_t address, const uint8_t deviceRegister, const uint8_t value);
 
-int     I2cSetFrontpanelLed(uint8_t b);
+void    I2cSetFrontpanelLed(const uint8_t sequence);
 bool    I2CGetBoardTemperature(int* temperature);
 bool    I2CGetCPUTemperature(int* temperature);
 void    I2CRebootQuick(void);

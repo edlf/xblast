@@ -96,17 +96,17 @@ static void testAllMenus(void) {
             }
 
             for (int drive = 0; drive < 2; drive++) {
-                tsHarddiskInfo* info          = &tsaHarddiskInfo[drive];
-                info->m_fDriveExists          = drive == 0 || (options & 8);
-                info->m_fAtapi                = drive == 1 && (options & 16);
-                info->m_securitySettings      = options & 3;
-                info->m_fHasSMARTcapabilities = (options & 4) != 0;
-                info->m_fSMARTEnabled         = (options & 8) != 0;
-                info->m_fHasPartitionTable    = (options & 16) ? -1 : 0;
-                info->m_dwCountSectorsTotal   = (options & 8) ? 4000000000ULL : SECTOR_EXTEND;
+                DriveInfo* info         = &driveInfo[drive];
+                info->exists            = drive == 0 || (options & 8);
+                info->isAtapi           = drive == 1 && (options & 16);
+                info->securityState     = options & 3;
+                info->hasSMART          = (options & 4) != 0;
+                info->isSMARTEnabled    = (options & 8) != 0;
+                info->hasPartitionTable = (options & 16) != 0;
+                info->sectorCount       = (options & 8) ? 4000000000ULL : SECTOR_EXTEND;
             }
             if (options == 16) {
-                tsaHarddiskInfo[0].m_fDriveExists = 0;
+                driveInfo[0].exists = false;
             }
             showAllMenus();
         }
@@ -124,11 +124,11 @@ static void testHardwareEntries(void) {
     CHECK(contains(menusShown, "<Scripts>Run script from HDD/USB;Save script to flash;<"));
 
     // Files can also come from a USB drive
-    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    driveInfo[0].exists = false;
     showAllMenus();
     CHECK(contains(menusShown, "Run script from HDD/USB;Save script to flash;") && contains(menusShown, ">HDD/USB;"));
     CHECK(contains(menusShown, "Restore from file;") && contains(menusShown, "Dump EEPROM to HDD/USB;") && contains(menusShown, "Dump BIOS to HDD/USB;"));
-    tsaHarddiskInfo[0].m_fDriveExists = 1;
+    driveInfo[0].exists = true;
 
     memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
     showAllMenus();
@@ -157,9 +157,9 @@ static void testMenuPlaces(void) {
     SELECT("Drives", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "Open tray;Close tray;"));
 
-    tsaHarddiskInfo[0].m_securitySettings      = 1;
-    tsaHarddiskInfo[0].m_fHasSMARTcapabilities = 1;
-    tsaHarddiskInfo[0].m_fSMARTEnabled         = 1;
+    driveInfo[0].securityState  = 1;
+    driveInfo[0].hasSMART       = 1;
+    driveInfo[0].isSMARTEnabled = 1;
     SELECT("Drives|Master", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "<Master HDD>HDD info;Lock/Unlock menu;Read S.M.A.R.T. values;Disable;Partition info;Partition format menu;"));
 }
@@ -198,13 +198,13 @@ static void testPartitionFreeSpace(void) {
 
     startTest("Menus: free space of the partitions");
     resetXbox(NO_MODCHIP, false);
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + 40000000;
-    tsaHarddiskInfo[0].m_enumDriveType       = EDT_XBOXFS;
+    driveInfo[0].sectorCount = SECTOR_EXTEND + 40000000;
+    driveInfo[0].isFATX      = true;
     formatDisk();
     FATXFormatCacheDrives(0, false);
     FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, 30000000);
     FATXFormatExtendedDrive(0, 6, SECTOR_EXTEND + 30000000, 5000000);
-    tsaHarddiskInfo[0].m_fHasPartitionTable = 1;
+    driveInfo[0].hasPartitionTable = true;
     for (int i = 0; letters[i] != '\0'; i++) { // All different
         partition = FATXOpenDrive(0, letters[i]);
         CHECK(partition != NULL);
@@ -248,8 +248,8 @@ static void testPartitionMenus(void) {
 
     startTest("Menus: a format entry for each partition in the table");
     resetXbox(NO_MODCHIP, false);
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = 976773168;
-    tsaHarddiskInfo[0].m_enumDriveType       = EDT_XBOXFS;
+    driveInfo[0].sectorCount = 976773168;
+    driveInfo[0].isFATX      = true;
     CHECK(getPartitionInfoColor("Yes") == COLOR_GREEN);
     HDDFormatMenuDynamic(&drive);
     CHECK(contains(menusShown, standard));
@@ -264,14 +264,14 @@ static void testPartitionMenus(void) {
     SELECT("Format G drive", HDDFormatMenuDynamic(&drive));
     CHECK(contains(screen, "Confirm format G: drive?") && contains(screen, "[ !! ]") == false && contains(screen, "partition table") == false);
 
-    tsaHarddiskInfo[0].m_enumDriveType = EDT_UNKNOWN; // The only "No": both partitions are active
+    driveInfo[0].isFATX = false; // The only "No": both partitions are active
     CHECK(getPartitionInfoColor("No") == COLOR_RED && getPartitionInfoColor("Active: No") == 0);
-    tsaHarddiskInfo[0].m_enumDriveType = EDT_XBOXFS;
+    driveInfo[0].isFATX = true;
 
     // Without a table in sector 0. Afterwards the menu has F: and G: again.
     hostWriteDisk(0, zeros, sizeof(zeros));
     hostWriteDisk(976773167ULL * 512, zeros, sizeof(zeros));
-    tsaHarddiskInfo[0].m_fHasPartitionTable = 0;
+    driveInfo[0].hasPartitionTable = false;
     clearScreen();
     breakOutOfMenu = 0;
     SELECT("Write partition table", HDDFormatMenuDynamic(&drive));

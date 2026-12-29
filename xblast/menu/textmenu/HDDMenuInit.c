@@ -28,7 +28,7 @@ TEXTMENU* DrivesMenuInit(void) {
 
     for (int i = 0; i < 2; ++i) {
         // If it's not ATAPI, it must be IDE
-        if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi == 0) {
+        if (isHardDrive(i)) {
             TEXTMENUITEM* itemPtr = addMenuItemWithValue(menuPtr, getDriveText(i), HDDOperationsMenuDynamic, i);
             strcpy(itemPtr->szParameter, " HDD");
         }
@@ -51,17 +51,17 @@ void HDDOperationsMenuDynamic(void* drive) {
 
     addMenuItemWithValue(menuPtr, "HDD info", DisplayHDDInfo, nDriveIndex);
     // Drive Security feature supported.
-    if ((tsaHarddiskInfo[nDriveIndex].m_securitySettings & 0x0001) == 0x0001) {
+    if (hasDriveSecurity(nDriveIndex)) {
         addMenuItemWithValue(menuPtr, "Lock/Unlock menu", HDDLockUnlockMenuDynamic, nDriveIndex);
     }
 
-    if (tsaHarddiskInfo[nDriveIndex].m_fHasSMARTcapabilities) {
+    if (driveInfo[nDriveIndex].hasSMART) {
         smartParams             = malloc(sizeof(LockUnlockCommonParams)); // Shared by both entries.
         smartParams->driveIndex = nDriveIndex;
 
         addMenuItem(menuPtr, "Read S.M.A.R.T. values", ReadSMARTValues, smartParams);
 
-        itemPtr = addMenuItem(menuPtr, tsaHarddiskInfo[nDriveIndex].m_fSMARTEnabled ? "Disable" : "Enable", AssertSMARTEnableDisable, smartParams);
+        itemPtr = addMenuItem(menuPtr, driveInfo[nDriveIndex].isSMARTEnabled ? "Disable" : "Enable", AssertSMARTEnableDisable, smartParams);
         strcpy(itemPtr->szParameter, " S.M.A.R.T.");
         smartParams->string1  = itemPtr->szCaption;
         itemPtr->dataPtrAlloc = true; // Signal only once since it's the same struct for both entries.
@@ -109,7 +109,7 @@ static void addExtendedDrives(TEXTMENU* menuPtr, uint8_t drive) {
     XboxPartitionTable table;
     char               caption[20];
 
-    if (tsaHarddiskInfo[drive].m_fHasPartitionTable != 1 || FATXReadPartitionTable(drive, &table) == false) {
+    if (driveInfo[drive].hasPartitionTable == false || FATXReadPartitionTable(drive, &table) == false) {
         return;
     }
     for (int i = FATX_FIRST_EXTENDED_PARTITION; i < XboxPartitionTableEntryCount; i++) {
@@ -123,23 +123,17 @@ static void addExtendedDrives(TEXTMENU* menuPtr, uint8_t drive) {
 static TEXTMENU* newFormatMenu(uint8_t drive) {
     TEXTMENU* menuPtr = newDriveMenu("Partition format menu", drive);
 
-    // MBR contains standard basic partition entries
-    if (tsaHarddiskInfo[drive].m_fHasPartitionTable != -1) {
-        addMenuItemWithValue(menuPtr, "Format C drive", FormatDriveC, drive);
-        addMenuItemWithValue(menuPtr, "Format E drive", FormatDriveE, drive);
-        addExtendedDrives(menuPtr, drive);
-        addMenuItemWithValue(menuPtr, "Format cache drives", FormatCacheDrives, drive);
+    addMenuItemWithValue(menuPtr, "Format C drive", FormatDriveC, drive);
+    addMenuItemWithValue(menuPtr, "Format E drive", FormatDriveE, drive);
+    addExtendedDrives(menuPtr, drive);
+    addMenuItemWithValue(menuPtr, "Format cache drives", FormatCacheDrives, drive);
 
-        // If there's enough sectors to make F and/or G drive(s).
-        if (tsaHarddiskInfo[drive].m_dwCountSectorsTotal >= (SECTOR_EXTEND + SECTORS_SYSTEM)) {
-            addMenuItemWithValue(menuPtr, "Large HDD format", LargeHDDMenuDynamic, drive);
-        }
-        if (FATXIsTableMissing(drive)) {
-            addMenuItemWithValue(menuPtr, "Write partition table", WritePartitionTable, drive);
-        }
-    } else {
-        addMenuItem(menuPtr, "Unsupported partition scheme...", NULL, NULL)->noSelect     = NOSELECTERROR;
-        addMenuItem(menuPtr, "XBlast OS will not format this HDD!", NULL, NULL)->noSelect = NOSELECTERROR;
+    // If there's enough sectors to make F and/or G drive(s).
+    if (driveInfo[drive].sectorCount >= (SECTOR_EXTEND + SECTORS_SYSTEM)) {
+        addMenuItemWithValue(menuPtr, "Large HDD format", LargeHDDMenuDynamic, drive);
+    }
+    if (FATXIsTableMissing(drive)) {
+        addMenuItemWithValue(menuPtr, "Write partition table", WritePartitionTable, drive);
     }
     return menuPtr;
 }
@@ -155,7 +149,7 @@ void HDDFormatMenuDynamic(void* drive) {
 
 void HDDLockUnlockMenuDynamic(void* drive) {
     const uint8_t           nDriveIndex = *(uint8_t*)drive;
-    const char*             action      = (tsaHarddiskInfo[nDriveIndex].m_securitySettings & 0x0002) ? "Unl" : "L"; // Followed by "ock"
+    const char*             action      = hasDrivePassword(nDriveIndex) ? "Unl" : "L"; // Followed by "ock"
     TEXTMENU*               menuPtr     = newDriveMenu("Lock/Unlock menu", nDriveIndex);
     LockUnlockCommonParams* inputParam  = malloc(sizeof(LockUnlockCommonParams)); // Shared by all entries.
     TEXTMENUITEM*           itemPtr;

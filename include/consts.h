@@ -9,8 +9,6 @@
  *
  */
 
-#define I2C_IO_BASE 0xC000
-
 #define SERIAL_PORT 0x3F8
 #define SERIAL_IRQ  4
 

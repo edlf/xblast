@@ -220,9 +220,9 @@ void replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
 
     for (i = 0; i < 2; i++) // Probe 2 possible drives
     {
-        if (tsaHarddiskInfo[i].m_fDriveExists && !tsaHarddiskInfo[i].m_fAtapi) // If there's a HDD plugged on specified port
+        if (isHardDrive(i)) // If there's a HDD plugged on specified port
         {
-            if ((tsaHarddiskInfo[i].m_securitySettings & 0x0002) == 0x0002) // If drive is locked
+            if (hasDrivePassword(i)) // If drive is locked
             {
                 if (UnlockHDD(i, 0, (uint8_t*)&eeprom, true)) // 0 is for silent
                 {

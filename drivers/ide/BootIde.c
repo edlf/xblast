@@ -20,407 +20,354 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 
-////////////////////////////////////
-// IDE types and constants
-#define IDE_SECTOR_SIZE   0x200
+#define IDE_SECTOR_SIZE   512
 #define ATAPI_SECTOR_SIZE 2048
 #define ATAPI_PACKET_SIZE 12
-#define IDE_BASE1         (0x1F0u) /* primary controller */
-#define IDE_BUS_MASTER    (0xff60u)
 
-#define IDE_REG_EXTENDED_OFFSET (0x200u)
+// The registers. The master and the slave share them, IDE_REG_DEVICE says which one has to listen.
+#define IDE_BASE         0x1F0
+#define IDE_REG_DATA     (IDE_BASE + 0) // Word
+#define IDE_REG_ERROR    (IDE_BASE + 1) // When read
+#define IDE_REG_FEATURE  (IDE_BASE + 1) // When written
+#define IDE_REG_COUNT    (IDE_BASE + 2)
+#define IDE_REG_LBA_LOW  (IDE_BASE + 3)
+#define IDE_REG_LBA_MID  (IDE_BASE + 4)
+#define IDE_REG_LBA_HIGH (IDE_BASE + 5)
+#define IDE_REG_DEVICE   (IDE_BASE + 6)
+#define IDE_REG_STATUS   (IDE_BASE + 7) // When read
+#define IDE_REG_COMMAND  (IDE_BASE + 7) // When written
+#define IDE_REG_CONTROL  (IDE_BASE + 0x206)
 
-#define IDE_REG_DATA(base)          ((base) + 0u) /* word register */
-#define IDE_REG_ERROR(base)         ((base) + 1u) // Error register (read-only)
-#define IDE_REG_FEATURE(base)       ((base) + 1u) // Features register (write-only)
-#define IDE_REG_SECTOR_COUNT(base)  ((base) + 2u) // Sector Count register (read-write)
-#define IDE_REG_SECTOR_NUMBER(base) ((base) + 3u) // LBA Low register (read-write)
-#define IDE_REG_CYLINDER_LSB(base)  ((base) + 4u) // LBA Mid register (read-write)
-#define IDE_REG_LBA_MID(base)       ((base) + 4u) // Same as above but easier to remember
-#define IDE_REG_CYLINDER_MSB(base)  ((base) + 5u) // LBA High register (read-write)
-#define IDE_REG_LBA_HIGH(base)      ((base) + 5u) // Same as above but easier to remember
-#define IDE_REG_DRIVEHEAD(base)     ((base) + 6u) // Device control register (read-write)
-#define IDE_REG_STATUS(base)        ((base) + 7u) // Status register (read-only)
-#define IDE_REG_COMMAND(base)       ((base) + 7u) // Command Register(write-only)
-#define IDE_REG_CONTROL(base)       ((base) + IDE_REG_EXTENDED_OFFSET + 6u)
+#define IDE_BUS_MASTER_COMMAND 0xFF60
+#define IDE_BUS_MASTER_STATUS  0xFF62
 
-/*
-Normal command input(sending to ATA device) must send the following registers:
-      -Features
-      -Sector Count
-      -LBA Low
-      -LBA Mid
-      -LBA High
-      -Device
-      -Command
+// IDE_REG_STATUS
+#define IDE_STATUS_ERROR        0x01 // IDE_REG_ERROR says why
+#define IDE_STATUS_DATA_REQUEST 0x08 // Data can be read or written
+#define IDE_STATUS_FAULT        0x20
+#define IDE_STATUS_BUSY         0x80
 
-Command register must be the last one to be sent for the command to execute. It's then a good practice
-to send all the necessary registers in the same order as presented above.
+// IDE_REG_ERROR
+#define IDE_ERROR_ABORTED         0x04 // Mostly because the drive doesn't know the command
+#define ATAPI_ERROR_NEEDS_REQUEST 0x20 // Part of the sense key "unit attention" (6), in the 4 high bits
 
+// IDE_REG_DEVICE
+#define IDE_DEVICE_DEFAULT 0xA0 // Always 1 on old drives. The 4 low bits are the head, or a part of the sector number.
+#define IDE_DEVICE_SLAVE   0x10
+#define IDE_DEVICE_LBA     0x40
 
-Normal command output(receiving from ATA device) will require a read on the following registers
-    -Error
-    -Sector Count
-    -LBA Low
-    -LBA Mid
-    -LBA High
-    -Device
-    -Status
-*/
+// IDE_REG_CONTROL
+#define IDE_CONTROL_NO_INTERRUPTS 0x02
+#define IDE_CONTROL_MANY_HEADS    0x08 // Only old drives care, more than 8 heads
 
-typedef struct {
-    uint8_t  m_bCountSector;
-    uint8_t  m_bSector;
-    uint16_t m_wCylinder;
-    uint8_t  m_bDrivehead;
+// IDE_REG_FEATURE for IDE_CMD_SET_FEATURES, and its values
+#define IDE_FEATURE_TRANSFER_MODE 0x03
+#define TRANSFER_MODE_PIO         0x08 // Followed by the number of the mode, in the 3 low bits
 
-    /* 48-bit LBA */
-    uint8_t  m_bCountSectorExt;
-    uint8_t  m_bSectorExt;
-    uint16_t m_wCylinderExt;
+// Words of the answer to IDENTIFY
+#define IDENTIFY_CYLINDERS          1
+#define IDENTIFY_HEADS              3
+#define IDENTIFY_SECTORS_PER_TRACK  6
+#define IDENTIFY_SERIAL             10
+#define IDENTIFY_FIRMWARE           23
+#define IDENTIFY_MODEL              27
+#define IDENTIFY_MAX_BLOCK          47 // Low byte: most sectors per block that WRITE MULTIPLE can use
+#define IDENTIFY_CAPABILITIES       49
+#define IDENTIFY_BLOCK              59 // Sectors per block now, and IDENTIFY_BLOCK_VALID
+#define IDENTIFY_SECTOR_COUNT       60 // 2 words
+#define IDENTIFY_MIN_PIO_CYCLE      67 // In ns
+#define IDENTIFY_SATA               76
+#define IDENTIFY_FEATURES           82
+#define IDENTIFY_ENABLED_FEATURES   85
+#define IDENTIFY_ENABLED_FEATURES_2 86
+#define IDENTIFY_UDMA               88
+#define IDENTIFY_MASTER_PASSWORD_ID 92
+#define IDENTIFY_CABLE              93
+#define IDENTIFY_SECTOR_COUNT_48    100 // 4 words
+#define IDENTIFY_SECTOR_SIZES       106
+#define IDENTIFY_LOGICAL_SIZE       117 // 2 words. The size is in words too.
+#define IDENTIFY_SECURITY           128 // See DRIVE_SECURITY_...
+#define IDENTIFY_WORDS              256
 
-#define IDE_DH_DEFAULT  (0xA0)
-#define IDE_DH_HEAD(x)  ((x) & 0x0F)
-#define IDE_DH_MASTER   (0x00)
-#define IDE_DH_SLAVE    (0x10)
-#define IDE_DH_DRIVE(x) ((((x) & 1) != 0) ? IDE_DH_SLAVE : IDE_DH_MASTER)
-#define IDE_DH_LBA      (0x40)
-#define IDE_DH_CHS      (0x00)
+#define IDENTIFY_CAPABILITIES_LBA 0x0200
+#define IDENTIFY_BLOCK_VALID      0x0100
+#define IDENTIFY_FEATURES_SMART   0x0001
+#define IDENTIFY_FEATURES_2_LBA48 0x0400
 
-} tsIdeCommandParams;
-
-// How long a drive can take to write its cache or to stop, before the power is cut anyway
-#define IDE_STANDBY_TIMEOUT_TICKS (10 * 3579545u)
-
-// How long a drive can be busy: it may have to spin up first, which can take up to 31 seconds
-#define IDE_BUSY_TIMEOUT_TICKS (31 * 3579545u)
+// ATAPI commands and answers
+#define ATAPI_REQUEST_SENSE  0x03
+#define ATAPI_READ           0x28
+#define SENSE_LENGTH         12 // At least
+#define SENSE_KEY            2  // Position in the answer
+#define SENSE_UNIT_ATTENTION 6  // The drive was reset, or the disc was changed
 
 // How many times a DVD drive can ask for attention
 #define ATAPI_ATTENTION_TRIES 5
 
+// Goes in the LBA mid and high registers of every SMART command, and comes back if the drive is fine.
+#define SMART_SIGNATURE         0xC24F
+#define SMART_FAILURE_PREDICTED 0x2CF4
+
 // The first sector that needs 48 bits
 #define IDE_LBA48_START 0x10000000
 
-// Words of the answer to IDENTIFY
-#define IDE_IDENTIFY_WORDS (IDE_SECTOR_SIZE / 2)
+// How long a drive can take to write its cache or to stop, before the power is cut anyway
+#define IDE_STANDBY_TIMEOUT_TICKS (10 * 1000 * TIMER_TICKS_PER_MS)
 
-// Goes in the cylinder registers of every SMART command, and comes back if the drive is fine.
-#define SMART_SIGNATURE         0xC24F
-#define SMART_FAILURE_PREDICTED 0x2CF4
-#define SMART_RETURN_STATUS     0xDA
+// How long a drive can be busy: it may have to spin up first, which can take up to 31 seconds
+#define IDE_BUSY_TIMEOUT_TICKS (31 * 1000 * TIMER_TICKS_PER_MS)
 
-tsHarddiskInfo tsaHarddiskInfo[2];
+// How many times the status is read before giving up, for a drive that isn't busy but has no data
+#define IDE_DATA_TRIES 0x800000
 
-///////////////////////////////////////////////////////////////////////////////////////////////////
-// Helper routines
-//
-/* -------------------------------------------------------------------------------- */
+// Returned when there's no drive, or if it stopped answering
+#define IDE_NO_ANSWER -1
 
-// Returns -1 if there's no drive, or if it stopped answering
-static int     BootIdeWaitNotBusy(uint32_t uIoBase) {
-    const uint32_t start = IoInputDword(0x8008); // Counts at 3.58 MHz
-    uint8_t        b     = 0x80;                 // Start being busy
-    while ((b & 0x80) && !(b & 0x08)) {          // Device is not ready until bit7(BSY) is cleared and bit3(DRQ) is set.
-        b = IoInputByte(IDE_REG_STATUS(uIoBase));
-        if (b == 0 || (b & 0x20)) { // No device
-            return -1;
+// The command was accepted, but something went wrong with its data. Worth another try.
+#define IDE_DATA_FAILED 2
+
+// What goes in the registers for a command.
+// The drive remembers two values for each of the 16 bits ones, the high byte is written first. Only the commands with
+// a 48 bits sector number use the high bytes.
+typedef struct {
+    uint8_t  feature;
+    uint16_t count;
+    uint16_t lbaLow;
+    uint16_t lbaMid;
+    uint16_t lbaHigh;
+    uint8_t  device;
+} IdeRegisters;
+
+// Data of the security commands
+typedef struct {
+    uint16_t isMaster; // Which password it is
+    uint8_t  password[32];
+    uint16_t masterPasswordId; // Only to set the master password
+    uint8_t  unused[476];
+} __attribute__((packed)) SecurityData;
+
+DriveInfo                 driveInfo[2];
+
+// Returns 0, 1 if the last command failed, or IDE_NO_ANSWER
+static int                waitNotBusy(void) {
+    const uint32_t start = IoInputDword(TIMER_PORT);
+
+    while (true) {
+        const uint8_t status = IoInputByte(IDE_REG_STATUS);
+
+        if (status == 0 || (status & IDE_STATUS_FAULT)) {
+            return IDE_NO_ANSWER;
         }
-        if ((b & 0x80) && IoInputDword(0x8008) - start > IDE_BUSY_TIMEOUT_TICKS) {
+        if ((status & IDE_STATUS_BUSY) == 0 || (status & IDE_STATUS_DATA_REQUEST)) {
+            return status & IDE_STATUS_ERROR;
+        }
+        if (IoInputDword(TIMER_PORT) - start > IDE_BUSY_TIMEOUT_TICKS) {
             debugSPIPrint(DEBUG_IDE_DRIVER, "The drive stays busy, giving up.\n");
-            return -1;
+            return IDE_NO_ANSWER;
         }
     }
-    return b & 0x01; // bit0 == ERR
 }
 
-/* -------------------------------------------------------------------------------- */
+// Returns false if the drive doesn't want to send or receive data
+static bool waitForData(void) {
+    uint8_t status = 0;
 
-static int BootIdeWaitDataReady(uint32_t uIoBase) {
-    int i = 0x800000;
-
-    // Assuming that the while assertion, i decrementing and if condition assertion all
-    // take only a single cycle per operation(very unlikely), it would take around 34ms
-    // for i to reach 0 with a CPU running at 733MHz. So no need for extra smalldelay here.
-    // Since our program is single-threaded anyway, there's not much harm in polling the
-    // HDD's STATUS register until the necessary state is reached.
-    do {
-        if (((IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x88) == 0x08)) { // DRQ bit raised and BSY bit cleared.
-            if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x01) {
-                debugSPIPrint(DEBUG_IDE_DRIVER, "Error bit raised.\n");
-                return 2; // ERR bit raised, return 2.
-            }
-            return 0; // Everything good, move on.
+    for (uint32_t i = 0; i < IDE_DATA_TRIES; i++) {
+        status = IoInputByte(IDE_REG_STATUS);
+        if ((status & (IDE_STATUS_BUSY | IDE_STATUS_DATA_REQUEST)) == IDE_STATUS_DATA_REQUEST) {
+            return (status & IDE_STATUS_ERROR) == 0;
         }
-        i--;
-    } while (i != 0);
-
-    if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x01) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Error bit raised after timed out.\n");
-        return 2; // ERR bit raised.
     }
-    debugSPIPrint(DEBUG_IDE_DRIVER, "Timeout error.\n");
-    return 1; // Timeout error.
+    debugSPIPrint(DEBUG_IDE_DRIVER, "The drive has no data, status %02X\n", status);
+    return false;
 }
 
-/* -------------------------------------------------------------------------------- */
-
-static int BootIdeIssueAtaCommand(uint32_t uIoBase, ide_command_t command, const tsIdeCommandParams* params) {
-    int n = BootIdeWaitNotBusy(uIoBase);
-
-    if (n == -1) { // as our command may be being used to clear the error, not a good policy to check too closely!
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Error on BootIdeIssueAtaCommand wait 1: ret=%d, error %02X\n", n, IoInputByte(IDE_REG_ERROR(uIoBase)));
-        return n;
-    }
-
-    /* 48-bit LBA */
-    /* this won't hurt for non 48-bit LBA commands since we re-write these registers below */
-    IoOutputByte(IDE_REG_SECTOR_COUNT(uIoBase), params->m_bCountSectorExt);
-    IoOutputByte(IDE_REG_SECTOR_NUMBER(uIoBase), params->m_bSectorExt);
-    IoOutputByte(IDE_REG_CYLINDER_LSB(uIoBase), params->m_wCylinderExt & 0xFF);
-    IoOutputByte(IDE_REG_CYLINDER_MSB(uIoBase), (params->m_wCylinderExt >> 8));
-    /* End 48-bit LBA */
-
-    IoOutputByte(IDE_REG_SECTOR_COUNT(uIoBase), params->m_bCountSector);     // Sector count reg
-    IoOutputByte(IDE_REG_SECTOR_NUMBER(uIoBase), params->m_bSector);         // LBA LOW
-    IoOutputByte(IDE_REG_CYLINDER_LSB(uIoBase), params->m_wCylinder & 0xFF); // LBA MID
-    IoOutputByte(IDE_REG_CYLINDER_MSB(uIoBase), (params->m_wCylinder >> 8)); // LBA HIGH
-    IoOutputByte(IDE_REG_DRIVEHEAD(uIoBase), params->m_bDrivehead);          // DEVICE REG
-
-    IoOutputByte(IDE_REG_COMMAND(uIoBase), command); // COMMAND REG
-
-    n = BootIdeWaitNotBusy(uIoBase);
-    if (n) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Error on BootIdeIssueAtaCommand wait 2: ret=%d, error %02X\n", n, IoInputByte(IDE_REG_ERROR(uIoBase)));
-        return n;
-    }
-
-    return 0;
+static bool hasError(void) {
+    return IoInputByte(IDE_REG_STATUS) & IDE_STATUS_ERROR;
 }
 
-/* -------------------------------------------------------------------------------- */
+// Returns 0, 1 if the drive refused the command, or IDE_NO_ANSWER
+static int sendCommand(const ide_command_t command, const IdeRegisters* registers) {
+    int result = waitNotBusy();
 
-static int BootIdeReadData(uint32_t uIoBase, void* buf, size_t size) {
-    uint16_t* ptr = (uint16_t*)buf;
-    if (BootIdeWaitDataReady(uIoBase)) {
+    if (result == IDE_NO_ANSWER) { // An error of the previous command doesn't matter, this one clears it
+        debugSPIPrint(DEBUG_IDE_DRIVER, "No answer before command %02X, error %02X\n", command, IoInputByte(IDE_REG_ERROR));
+        return result;
+    }
+
+    IoOutputByte(IDE_REG_FEATURE, registers->feature);
+
+    IoOutputByte(IDE_REG_COUNT, registers->count >> 8);
+    IoOutputByte(IDE_REG_LBA_LOW, registers->lbaLow >> 8);
+    IoOutputByte(IDE_REG_LBA_MID, registers->lbaMid >> 8);
+    IoOutputByte(IDE_REG_LBA_HIGH, registers->lbaHigh >> 8);
+
+    IoOutputByte(IDE_REG_COUNT, registers->count & 0xff);
+    IoOutputByte(IDE_REG_LBA_LOW, registers->lbaLow & 0xff);
+    IoOutputByte(IDE_REG_LBA_MID, registers->lbaMid & 0xff);
+    IoOutputByte(IDE_REG_LBA_HIGH, registers->lbaHigh & 0xff);
+
+    IoOutputByte(IDE_REG_DEVICE, registers->device);
+    IoOutputByte(IDE_REG_COMMAND, command); // Starts it, has to be the last one
+
+    result = waitNotBusy();
+    if (result != 0) {
+        debugSPIPrint(DEBUG_IDE_DRIVER, "Command %02X failed: %d, error %02X\n", command, result, IoInputByte(IDE_REG_ERROR));
+    }
+    return result;
+}
+
+static void writeWords(const void* buffer, const uint32_t size) {
+    const uint16_t* words = buffer;
+
+    for (uint32_t i = 0; i < size / 2; i++) {
+        IoOutputWord(IDE_REG_DATA, words[i]);
+    }
+}
+
+// Returns 0 if it worked
+static int readData(void* buffer, const uint32_t size) {
+    uint16_t* words = buffer;
+
+    if (waitForData() == false) {
         debugSPIPrint(DEBUG_IDE_DRIVER, "Data not ready..\n");
         return 1;
     }
-
-    while (size > 1) {
-        *ptr++ = IoInputWord(IDE_REG_DATA(uIoBase));
-        size -= 2;
+    for (uint32_t i = 0; i < size / 2; i++) {
+        words[i] = IoInputWord(IDE_REG_DATA);
     }
 
-
-    IoInputByte(IDE_REG_STATUS(uIoBase));
-    if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x01) {
+    IoInputByte(IDE_REG_STATUS); // The drive needs a moment to update it
+    if (hasError()) {
         debugSPIPrint(DEBUG_IDE_DRIVER, "Ended with an error.\n");
-        return 2;
-    }
-    return 0;
-}
-
-/* -------------------------------------------------------------------------------- */
-
-// issues a block of data ATA-style
-
-static int BootIdeWriteData(uint32_t uIoBase, const void* buf, uint32_t size) {
-    const uint16_t* ptr = buf;
-    int             n;
-
-    BootIdeWaitDataReady(uIoBase);
-
-    while (size > 1) {
-        IoOutputWord(IDE_REG_DATA(uIoBase), *ptr);
-        size -= 2;
-        ptr++;
-    }
-
-    n = BootIdeWaitNotBusy(uIoBase);
-    if (n) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Waiting for good status reg returned error : %d\n", n);
-        return n;
-    }
-
-    if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x01) {
-        // ERR flag raised
-        return 2;
-    }
-
-    return 0;
-}
-
-/* -------------------------------------------------------------------------------- */
-
-static int BootIdeWriteAtapiData(uint32_t uIoBase, void* buf, size_t size) {
-    uint16_t* ptr = (uint16_t*)buf;
-    int       n;
-
-    BootIdeWaitDataReady(uIoBase);
-    wait_us_blocking(1);
-
-    IoInputByte(IDE_REG_CYLINDER_LSB(uIoBase));
-    IoInputByte(IDE_REG_CYLINDER_MSB(uIoBase));
-
-    n = IoInputByte(IDE_REG_STATUS(uIoBase));
-    if (n & 1) { // error
         return 1;
     }
-
-    while (size > 1) {
-        IoOutputWord(IDE_REG_DATA(uIoBase), *ptr);
-        size -= 2;
-        ptr++;
-    }
-
-    n = IoInputByte(IDE_REG_STATUS(uIoBase));
-    if (n & 1) { // error
-        return 1;
-    }
-
-    wait_us_blocking(1);
-
-    n = BootIdeWaitNotBusy(uIoBase);
-    if (n) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Waiting for good status reg returned error : %d\n", n);
-        return n;
-    }
-    wait_us_blocking(1);
-
-    if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x01) {
-        return 2;
-    }
-
     return 0;
 }
 
-/* -------------------------------------------------------------------------------- */
+// Returns 0 if it worked
+static int writeData(const void* buffer, const uint32_t size) {
+    waitForData();
+    writeWords(buffer, size);
+    if (waitNotBusy() != 0 || hasError()) {
+        debugSPIPrint(DEBUG_IDE_DRIVER, "The drive didn't accept the data.\n");
+        return 1;
+    }
+    return 0;
+}
 
-// Parameters of a command that isn't about a sector
-static tsIdeCommandParams getCommandParams(const int nDriveIndex) {
-    const tsIdeCommandParams params = {
-        .m_bCountSector = 1,
-        .m_bDrivehead   = IDE_DH_DEFAULT | IDE_DH_HEAD(0) | IDE_DH_CHS | IDE_DH_DRIVE(nDriveIndex),
+static uint8_t getSlaveBit(const int driveId) {
+    return driveId == 1 ? IDE_DEVICE_SLAVE : 0;
+}
+
+// To start with, for any command
+static IdeRegisters getRegisters(const int driveId) {
+    const IdeRegisters registers = {
+        .count  = 1,
+        .device = IDE_DEVICE_DEFAULT | getSlaveBit(driveId),
     };
-    return params;
+    return registers;
 }
 
-// The next commands are for that drive. Returns the parameters to start with.
-static tsIdeCommandParams selectDrive(const int nDriveIndex) {
-    const tsIdeCommandParams params = getCommandParams(nDriveIndex);
+// The status is the one of that drive from now on. Returns the registers to start with.
+static IdeRegisters selectDrive(const int driveId) {
+    const IdeRegisters registers = getRegisters(driveId);
 
-    IoOutputByte(IDE_REG_DRIVEHEAD(tsaHarddiskInfo[nDriveIndex].m_fwPortBase), params.m_bDrivehead);
-    return params;
+    IoOutputByte(IDE_REG_DEVICE, registers.device);
+    wait_us_blocking(1); // The status takes 400ns to be valid
+    return registers;
 }
 
-// Get the answer to IDENTIFY. Returns 0 if it's there.
-static int readIdentifyData(uint32_t uIoBase, uint16_t* drive_info) {
-    BootIdeWaitDataReady(uIoBase);
-    return BootIdeReadData(uIoBase, drive_info, IDE_SECTOR_SIZE);
+// Gets IDENTIFY_WORDS words. Returns 0 if it worked.
+static int identifyDrive(const int driveId, uint16_t* identify) {
+    const IdeRegisters registers = getRegisters(driveId);
+
+    return sendCommand(IDE_CMD_IDENTIFY, &registers) || readData(identify, IDENTIFY_WORDS * 2);
 }
 
-static int identifyDrive(uint32_t uIoBase, const tsIdeCommandParams* params, uint16_t* drive_info) {
-    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_IDENTIFY, params)) {
-        return 1;
-    }
-    return readIdentifyData(uIoBase, drive_info);
-}
+// ATAPI: the commands are packets of 12 bytes, that are sent as the data of another command
 
-/* -------------------------------------------------------------------------------- */
-
-static int BootIdeIssueAtapiPacketCommandAndPacket(const int nDriveIndex, uint8_t* pAtapiCommandPacket12Bytes) {
-    const uint32_t     uIoBase = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    tsIdeCommandParams tsicp   = selectDrive(nDriveIndex);
-
-    tsicp.m_wCylinder          = ATAPI_SECTOR_SIZE;
-    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_ATAPI_PACKET, &tsicp)) { // Waits until it's ready
+static int writePacket(const uint8_t* packet) {
+    waitForData();
+    wait_us_blocking(1);
+    if (hasError()) {
         return 1;
     }
 
-    if (BootIdeWaitNotBusy(uIoBase)) {
+    writeWords(packet, ATAPI_PACKET_SIZE);
+    if (hasError()) {
         return 1;
     }
 
-    if (BootIdeWriteAtapiData(uIoBase, pAtapiCommandPacket12Bytes, ATAPI_PACKET_SIZE)) {
+    wait_us_blocking(1);
+    if (waitNotBusy() != 0) {
+        debugSPIPrint(DEBUG_IDE_DRIVER, "The drive didn't accept the packet.\n");
         return 1;
     }
+    wait_us_blocking(1);
+    return hasError();
+}
 
-    if (pAtapiCommandPacket12Bytes[0] != 0x1e) {
-        if (BootIdeWaitDataReady(uIoBase)) {
-            return 1;
+// Returns the size of the answer that is ready to be read, or 0 if it failed
+static int sendPacket(const int driveId, const uint8_t* packet) {
+    IdeRegisters registers = selectDrive(driveId);
+
+    // The most that the drive can send at a time
+    registers.lbaMid       = ATAPI_SECTOR_SIZE & 0xff;
+    registers.lbaHigh      = ATAPI_SECTOR_SIZE >> 8;
+    if (sendCommand(IDE_CMD_ATAPI_PACKET, &registers) || writePacket(packet) || waitForData() == false) {
+        return 0;
+    }
+    const int low = IoInputByte(IDE_REG_LBA_MID);
+    return low | (IoInputByte(IDE_REG_LBA_HIGH) << 8);
+}
+
+// Asks the drive why it failed, which also clears the error. Returns the size of the answer, or 0 if there's none.
+static int readSense(const int driveId, uint8_t* buffer, const int size) {
+    const uint8_t packet[ATAPI_PACKET_SIZE] = {ATAPI_REQUEST_SENSE, 0, 0, 0, 0xfe}; // The last one is the most it can send
+    int           length                    = sendPacket(driveId, packet);
+
+    if (length > size) {
+        length = size;
+    }
+    if (length > 0) {
+        readData(buffer, length);
+    }
+    return length;
+}
+
+// A drive that was reset refuses everything else until this is done
+static void clearAtapiReset(const int driveId) {
+    uint8_t sense[128];
+
+    sense[SENSE_KEY] = SENSE_UNIT_ATTENTION; // Ask again if the answer can't be read
+    for (int i = 0; i < ATAPI_ATTENTION_TRIES && sense[SENSE_KEY] == SENSE_UNIT_ATTENTION; i++) {
+        if (readSense(driveId, sense, sizeof(sense)) < SENSE_LENGTH) {
+            break;
         }
     }
-    return 0;
 }
 
-// Size of the answer to a packet
-static int getAtapiLength(uint32_t uIoBase) {
-    const int low = IoInputByte(IDE_REG_CYLINDER_LSB(uIoBase));
-    return low | (IoInputByte(IDE_REG_CYLINDER_MSB(uIoBase)) << 8);
-}
+// What the answer to IDENTIFY says
 
-/////////////////////////////////////////////////
-// BootIdeAtapiAdditionalSenseCode
-//
-// returns the ATAPI extra error info block
-
-static int BootIdeAtapiAdditionalSenseCode(const int nDriveIndex, uint8_t* pba, int nLengthMaxReturn) {
-    const uint32_t uIoBase                   = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    uint8_t        packet[ATAPI_PACKET_SIZE] = {0x03, 0, 0, 0, 0xfe}; // REQUEST SENSE
-    int            nReturn;
-
-    if (!tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
-        return 4;
-    }
-
-    if (BootIdeIssueAtapiPacketCommandAndPacket(nDriveIndex, packet)) {
-        return 1;
-    }
-
-    nReturn = getAtapiLength(uIoBase);
-    if (nReturn > nLengthMaxReturn) {
-        nReturn = nLengthMaxReturn;
-    }
-    BootIdeReadData(uIoBase, pba, nReturn);
-
-    return nReturn;
-}
-
-/* -------------------------------------------------------------------------------- */
-
-
-// Word 76: SATA capabilities, unused on IDE drives.
-static bool isSATADrive(const uint16_t* drive_info) {
-    return drive_info[76] != 0x0000 && drive_info[76] != 0xffff;
+// Unused on IDE drives
+static bool isSATADrive(const uint16_t* identify) {
+    return identify[IDENTIFY_SATA] != 0x0000 && identify[IDENTIFY_SATA] != 0xffff;
 }
 
 // Number of conductors of the IDE cable according to one drive: 40, 80 or 0 if the drive can't tell.
-static uint8_t getCableConductors(const uint16_t* drive_info) {
-    // Word 93: bits 15:14 = 01 means the word is valid, bit 13 = 1 means 80-conductor cable detected.
-    if ((drive_info[93] & 0xe000) == 0x6000) {
+static uint8_t getCableConductors(const uint16_t* identify) {
+    // Bits 15:14 = 01 means the word is valid, bit 13 = 1 means 80-conductor cable detected.
+    const uint16_t cable = identify[IDENTIFY_CABLE] & 0xe000;
+
+    if (cable == 0x6000) {
         return 80;
     }
     // A SATA drive behind an adapter isn't connected to the IDE cable, so it can't know that it has 40 conductors.
-    if ((drive_info[93] & 0xe000) == 0x4000 && !isSATADrive(drive_info)) {
+    if (cable == 0x4000 && isSATADrive(identify) == false) {
         return 40;
     }
     return 0;
-}
-
-// Word 106: bits 15:14 = 01 means the word is valid. Drives that don't have it use 512 bytes sectors.
-static void readSectorSizes(tsHarddiskInfo* info, const uint16_t* drive_info) {
-    const uint16_t sizeInfo     = drive_info[106];
-    const bool     isValid      = (sizeInfo & 0xc000) == 0x4000;
-
-    info->m_dwLogicalSectorSize = 512;
-    if (isValid && (sizeInfo & (1 << 12))) { // Logical sectors longer than 512 bytes, words 117-118 have the size in words
-        info->m_dwLogicalSectorSize = (drive_info[117] | ((uint32_t)drive_info[118] << 16)) * 2;
-    }
-
-    info->m_dwPhysicalSectorSize = info->m_dwLogicalSectorSize;
-    if (isValid && (sizeInfo & (1 << 13))) { // 2^(bits 3:0) logical sectors per physical sector
-        info->m_dwPhysicalSectorSize <<= sizeInfo & 0x000f;
-    }
 }
 
 // Both drives share the cable. If they disagree, trust the one that detected 80 conductors, like Linux does.
@@ -428,777 +375,632 @@ static uint8_t getSharedCableConductors(uint8_t master, uint8_t slave) {
     return master > slave ? master : slave;
 }
 
-static void readSecurityState(tsHarddiskInfo* info, const uint16_t* drive_info) {
-    info->m_securitySettings  = drive_info[128];
-    info->m_masterPassSupport = drive_info[92];
-}
+// Bits 15:14 = 01 means the word is valid. Drives that don't have it use 512 bytes sectors.
+static void readSectorSizes(DriveInfo* info, const uint16_t* identify) {
+    const uint16_t sizes    = identify[IDENTIFY_SECTOR_SIZES];
+    const bool     isValid  = (sizes & 0xc000) == 0x4000;
 
-static void readSMARTState(tsHarddiskInfo* info, const uint16_t* drive_info) {
-    info->m_fHasSMARTcapabilities = drive_info[82] & 0x0001;
-    if (info->m_fHasSMARTcapabilities) {
-        // Is S.M.A.R.T. enabled?
-        info->m_fSMARTEnabled          = drive_info[85] & 0x0001;
-        // Bit0 : Support Error Logging.
-        // Bit1 : Support S.M.A.R.T. Self-tests.
-        info->m_SMARTFeaturesSupported = drive_info[84] & 0x0003;
+    info->logicalSectorSize = 512;
+    if (isValid && (sizes & (1 << 12))) { // Logical sectors longer than 512 bytes
+        info->logicalSectorSize = (identify[IDENTIFY_LOGICAL_SIZE] | ((uint32_t)identify[IDENTIFY_LOGICAL_SIZE + 1] << 16)) * 2;
+    }
+
+    info->physicalSectorSize = info->logicalSectorSize;
+    if (isValid && (sizes & (1 << 13))) { // 2^(bits 3:0) logical sectors per physical sector
+        info->physicalSectorSize <<= sizes & 0x000f;
     }
 }
 
-static void readDriveInfo(tsHarddiskInfo* info, const uint16_t* drive_info) {
-    info->m_wCountHeads           = drive_info[3];
-    info->m_wCountCylinders       = drive_info[1];
-    info->m_wCountSectorsPerTrack = drive_info[6];
-    info->m_wAtaRevisionSupported = drive_info[88];
-    info->m_bLbaMode              = (drive_info[49] & 0x200) ? IDE_DH_LBA : IDE_DH_CHS;
-    readSectorSizes(info, drive_info);
-    info->m_fSATA            = isSATADrive(drive_info);
-    info->m_bCableConductors = getCableConductors(drive_info);
-    debugSPIPrint(DEBUG_IDE_DRIVER, "Cable detection: word 93=%04X, word 76=%04X, conductors=%u\n", drive_info[93], drive_info[76], info->m_bCableConductors);
+static void readSecurityState(DriveInfo* info, const uint16_t* identify) {
+    info->securityState    = identify[IDENTIFY_SECURITY];
+    info->masterPasswordId = identify[IDENTIFY_MASTER_PASSWORD_ID];
+}
 
-    /* 48-bit LBA - we should check bits 83 AND 86 to check both
-     * supported AND enabled  - however, some drives do not set
-     * Bit 83. Bit 86 seems to be the accepted way to detect whether
-     * 48-bit LBA is available. */
-    if (drive_info[86] & (1 << 10)) {
-        info->m_dwCountSectorsTotal = *((const uint64_t*)&drive_info[100]);
+static void readSMARTState(DriveInfo* info, const uint16_t* identify) {
+    info->hasSMART       = identify[IDENTIFY_FEATURES] & IDENTIFY_FEATURES_SMART;
+    info->isSMARTEnabled = info->hasSMART && (identify[IDENTIFY_ENABLED_FEATURES] & IDENTIFY_FEATURES_SMART);
+}
+
+static void readDriveInfo(DriveInfo* info, const uint16_t* identify) {
+    info->cylinders       = identify[IDENTIFY_CYLINDERS];
+    info->heads           = identify[IDENTIFY_HEADS];
+    info->sectorsPerTrack = identify[IDENTIFY_SECTORS_PER_TRACK];
+    info->hasLBA          = identify[IDENTIFY_CAPABILITIES] & IDENTIFY_CAPABILITIES_LBA;
+    info->udmaModes       = identify[IDENTIFY_UDMA];
+    info->isSATA          = isSATADrive(identify);
+    info->cableConductors = getCableConductors(identify);
+    debugSPIPrint(DEBUG_IDE_DRIVER, "Cable detection: word 93=%04X, word 76=%04X, conductors=%u\n", identify[IDENTIFY_CABLE], identify[IDENTIFY_SATA], info->cableConductors);
+    readSectorSizes(info, identify);
+
+    // Word 83 says if the drive can use 48 bits, and word 86 if it's enabled. Some drives don't set the first one.
+    if (identify[IDENTIFY_ENABLED_FEATURES_2] & IDENTIFY_FEATURES_2_LBA48) {
+        memcpy(&info->sectorCount, &identify[IDENTIFY_SECTOR_COUNT_48], 8);
     } else {
-        info->m_dwCountSectorsTotal = *((const uint32_t*)&drive_info[60]);
+        info->sectorCount = identify[IDENTIFY_SECTOR_COUNT] | ((uint32_t)identify[IDENTIFY_SECTOR_COUNT + 1] << 16);
     }
 
-    info->s_length = copy_swap_trim(info->m_szSerial, (uint8_t*)&drive_info[10], 20);
-    info->m_length = copy_swap_trim(info->m_szIdentityModelNumber, (uint8_t*)&drive_info[27], 40);
-    copy_swap_trim(info->m_szFirmware, (uint8_t*)&drive_info[23], 8);
+    info->serialLength = copy_swap_trim(info->serial, (uint8_t*)&identify[IDENTIFY_SERIAL], sizeof(info->serial) - 1);
+    info->modelLength  = copy_swap_trim(info->model, (uint8_t*)&identify[IDENTIFY_MODEL], sizeof(info->model) - 1);
+    copy_swap_trim(info->firmware, (uint8_t*)&identify[IDENTIFY_FIRMWARE], sizeof(info->firmware) - 1);
 }
 
-static void printDriveInfo(const int nIndexDrive) {
-    const tsHarddiskInfo* info              = &tsaHarddiskInfo[nIndexDrive];
-    const uint32_t        driveCapacity1024 = ((info->m_dwCountSectorsTotal / 1000) * 512) / 1000;
+static void printDriveInfo(const int driveId) {
+    const DriveInfo* info      = &driveInfo[driveId];
+    const uint32_t   megabytes = ((info->sectorCount / 1000) * 512) / 1000;
 
-    (void)driveCapacity1024; // Without the debug messages
+    (void)megabytes; // Without the debug messages
 
-    debugSPIPrint(DEBUG_IDE_DRIVER, "hd%c: %s\n", nIndexDrive + 'a', info->m_fAtapi ? "ATAPI" : "HDD");
-    debugSPIPrint(DEBUG_IDE_DRIVER, "    %s\n", info->m_szIdentityModelNumber);
-    debugSPIPrint(DEBUG_IDE_DRIVER, "    %s\n", info->m_szSerial);
-    debugSPIPrint(DEBUG_IDE_DRIVER, "    %s\n", info->m_szFirmware);
-    debugSPIPrint(DEBUG_IDE_DRIVER, "    %u.%uGB\n", driveCapacity1024 / 1000, driveCapacity1024 % 1000);
+    debugSPIPrint(DEBUG_IDE_DRIVER, "hd%c: %s\n", driveId + 'a', info->isAtapi ? "ATAPI" : "HDD");
+    debugSPIPrint(DEBUG_IDE_DRIVER, "    %s\n", info->model);
+    debugSPIPrint(DEBUG_IDE_DRIVER, "    %s\n", info->serial);
+    debugSPIPrint(DEBUG_IDE_DRIVER, "    %s\n", info->firmware);
+    debugSPIPrint(DEBUG_IDE_DRIVER, "    %u.%uGB\n", megabytes / 1000, megabytes % 1000);
 }
 
-// Find out if there's a drive, and if it's a hard drive or ATAPI. Returns 0 if its IDENTIFY data is ready to be read.
-static int detectDrive(const int nIndexDrive) {
-    tsHarddiskInfo*          info    = &tsaHarddiskInfo[nIndexDrive];
-    const uint32_t           uIoBase = info->m_fwPortBase;
-    const tsIdeCommandParams tsicp   = getCommandParams(nIndexDrive);
-    const int                n       = BootIdeIssueAtaCommand(uIoBase, IDE_CMD_IDENTIFY, &tsicp);
+// Detection and setup, at boot
 
-    if (n == -1) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "No device at %s position. Halting init.\n", nIndexDrive ? "slave" : "master");
-        return 1;
-    }
-    if (n == 0) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Drive is not ATAPI, so IDE.\n");
-        return 0;
-    }
+// ATAPI drives refuse IDENTIFY, and leave this in the registers
+static bool hasAtapiSignature(void) {
+    const uint8_t mid  = IoInputByte(IDE_REG_LBA_MID);
+    const uint8_t high = IoInputByte(IDE_REG_LBA_HIGH);
 
-    // ATAPI drives refuse the command, and leave a signature
-    const uint8_t cl = IoInputByte(IDE_REG_LBA_MID(uIoBase));
-    const uint8_t ch = IoInputByte(IDE_REG_LBA_HIGH(uIoBase));
-    if (!(cl == 0x14 && ch == 0xEB) && !(cl == 0x69 && ch == 0x96)) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Unknown device at %s position. Halting init.\n", nIndexDrive ? "slave" : "master");
-        return 1;
-    }
-    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_PACKET_IDENTIFY, &tsicp)) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "ATAPI IDENTIFY command returned error. Drive not detected. Halting!\n");
-        return 1;
-    }
-    info->m_fAtapi = true;
-    debugSPIPrint(DEBUG_IDE_DRIVER, "Succesfully identified ATAPI device.\n");
-    return 0;
+    return (mid == 0x14 && high == 0xEB) || (mid == 0x69 && high == 0x96);
 }
 
-// this is the only way to clear the ATAPI ''I have been reset'' error indication
-static void clearAtapiReset(const int nIndexDrive) {
-    uint8_t ba[128];
+// Finds out if there's a drive, and if it's a hard drive or ATAPI. Returns false if there's none that can be used.
+static bool detectDrive(const int driveId, uint16_t* identify) {
+    const IdeRegisters registers = getRegisters(driveId);
+    const int          result    = sendCommand(IDE_CMD_IDENTIFY, &registers);
 
-    ba[2] = 0x06; // Ask again if the answer can't be read
-    for (int i = 0; i < ATAPI_ATTENTION_TRIES && ba[2] == 0x06; i++) {
-        // while bitching that it 'needs attention', give it REQUEST SENSE
-        if (BootIdeAtapiAdditionalSenseCode(nIndexDrive, ba, sizeof(ba)) < 12) {
-            break;
+    if (result == IDE_NO_ANSWER) {
+        debugSPIPrint(DEBUG_IDE_DRIVER, "No device at %s position. Halting init.\n", driveId ? "slave" : "master");
+        return false;
+    }
+    if (result != 0) {
+        if (hasAtapiSignature() == false) {
+            debugSPIPrint(DEBUG_IDE_DRIVER, "Unknown device at %s position. Halting init.\n", driveId ? "slave" : "master");
+            return false;
         }
+        if (sendCommand(IDE_CMD_PACKET_IDENTIFY, &registers)) {
+            debugSPIPrint(DEBUG_IDE_DRIVER, "ATAPI IDENTIFY command returned error. Drive not detected. Halting!\n");
+            return false;
+        }
+        driveInfo[driveId].isAtapi = true;
     }
+    return readData(identify, IDENTIFY_WORDS * 2) == 0;
 }
 
-static void unlockDrive(const int nIndexDrive) {
-    uint8_t userPassword[20];
+static void unlockDrive(const int driveId) {
+    uint8_t password[DRIVE_PASSWORD_LENGTH] = {0};
 
-    memset(userPassword, 0, sizeof(userPassword));
-    CalculateDrivePassword(nIndexDrive, userPassword, (uint8_t*)&eeprom);
+    CalculateDrivePassword(driveId, password, (uint8_t*)&eeprom);
     debugSPIPrint(DEBUG_IDE_DRIVER, "Drive requires SECURITY_UNLOCK\n");
     debugSPIPrint(DEBUG_IDE_DRIVER, "Calculated password: %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X\n",
-                  userPassword[0], userPassword[1], userPassword[2], userPassword[3], userPassword[4], userPassword[5], userPassword[6], userPassword[7],
-                  userPassword[8], userPassword[9], userPassword[10], userPassword[11], userPassword[12], userPassword[13], userPassword[14], userPassword[15],
-                  userPassword[16], userPassword[17], userPassword[18], userPassword[19]);
-    HDD_SECURITY_SendATACommand(nIndexDrive, IDE_CMD_SECURITY_UNLOCK, (char*)userPassword, false);
+                  password[0], password[1], password[2], password[3], password[4], password[5], password[6], password[7],
+                  password[8], password[9], password[10], password[11], password[12], password[13], password[14], password[15],
+                  password[16], password[17], password[18], password[19]);
+    BootIdeSendPassword(driveId, IDE_CMD_SECURITY_UNLOCK, password, false);
 }
 
-static int BootIdeSetTransferMode(const int nIndexDrive, const int nMode) {
-    const uint32_t     uIoBase = tsaHarddiskInfo[nIndexDrive].m_fwPortBase;
-    tsIdeCommandParams tsicp   = selectDrive(nIndexDrive);
+// WRITE MULTIPLE has to be enabled, with the number of sectors per block. Returns false if the drive refuses.
+static bool enableWriteMultiple(const int driveId, const uint8_t sectorsPerBlock) {
+    IdeRegisters registers = selectDrive(driveId);
+    uint16_t     identify[IDENTIFY_WORDS];
 
-    IoOutputByte(IDE_BUS_MASTER + 2, 0x62); // DMA possible for both drives
-
-    IoOutputByte(IDE_REG_CONTROL(uIoBase), 0x08); // enable interrupt
-    IoOutputByte(IDE_REG_FEATURE(uIoBase), 0x01); // enable DMA
-
-    if (BootIdeWaitNotBusy(uIoBase)) {
-        printk("\nBootIdeSetTransferMode:Drive %d: Not Ready\n", nIndexDrive);
-        return 1;
+    registers.count = sectorsPerBlock;
+    if (sendCommand(IDE_CMD_SET_MULTIPLE_MODE, &registers) || identifyDrive(driveId, identify)) {
+        return false;
     }
-
-    tsicp.m_bCountSector = nMode;
-    IoOutputByte(IDE_REG_FEATURE(uIoBase), 3); // set transfer mode subcmd
-    return BootIdeIssueAtaCommand(uIoBase, IDE_CMD_SET_FEATURES, &tsicp);
+    if ((identify[IDENTIFY_BLOCK] & 0x01FF) == (IDENTIFY_BLOCK_VALID | sectorsPerBlock)) {
+        driveInfo[driveId].sectorsPerBlock = sectorsPerBlock;
+    }
+    return true;
 }
 
-// Select the fastest of PIO modes 0 and 1 that the drive can do. minPIOcycle is in ns.
-static void setPIOMode(const int nIndexDrive, uint32_t minPIOcycle) {
-    // Bit3 must be set to 1(0x08) in the transfer mode. Bits 2 to 0 select the PIO mode.
+static void setupWriteMultiple(const int driveId, const uint16_t* identify) {
+    const uint8_t sectorsPerBlock = identify[IDENTIFY_MAX_BLOCK] & 0x00FF;
+
+    debugSPIPrint(DEBUG_IDE_DRIVER, "HDD support multiple sector transfers of %u sectors per command\n", sectorsPerBlock);
+    if ((identify[IDENTIFY_BLOCK] & 0x01FF) == (IDENTIFY_BLOCK_VALID | sectorsPerBlock)) { // Already enabled
+        driveInfo[driveId].sectorsPerBlock = sectorsPerBlock;
+    } else if (enableWriteMultiple(driveId, sectorsPerBlock) == false) {
+        printk("\n\n\n\n\n\n\n\nUnable to change Multimode's sectors per block.");
+        debugSPIPrint(DEBUG_IDE_DRIVER, "Unable to change Multimode's sectors per block.\n");
+        wait_ms(3000);
+    }
+}
+
+// Select the fastest of PIO modes 0 and 1 that the drive can do. minCycle is in ns.
+static void setPIOMode(const int driveId, const uint16_t minCycle) {
     // PCI register 0x58 has the timings of the controller, a byte for each of 4 drives:
     //     Mode 0: active pulse width = 330ns, minimum recovery time = 270ns. Total cycle time = 600ns.
     //     Mode 1: active pulse width = 210ns, minimum recovery time = 180ns. Total cycle time = 383ns.
     // AMD-766 datasheet notes that C1A4C register(0x5C) should be left to default value when using PIO.
-    const int mode   = minPIOcycle <= 383 ? 1 : 0;
-    const int result = BootIdeSetTransferMode(nIndexDrive, 0x08 | mode);
+    const int    mode      = minCycle <= 383 ? 1 : 0;
+    IdeRegisters registers = selectDrive(driveId);
 
-    debugSPIPrint(DEBUG_IDE_DRIVER, "Minimum PIO cycle for HDD is %u. Setting PIO mode %u.\n", minPIOcycle, mode);
+    debugSPIPrint(DEBUG_IDE_DRIVER, "Minimum PIO cycle for HDD is %u. Setting PIO mode %u.\n", minCycle, mode);
+    IoOutputByte(IDE_BUS_MASTER_STATUS, 0x62); // DMA possible for both drives
+    IoOutputByte(IDE_REG_CONTROL, IDE_CONTROL_MANY_HEADS);
+
+    registers.feature = IDE_FEATURE_TRANSFER_MODE;
+    registers.count   = TRANSFER_MODE_PIO | mode;
+    if (sendCommand(IDE_CMD_SET_FEATURES, &registers)) {
+        debugSPIPrint(DEBUG_IDE_DRIVER, "BootIdeSetPIOMode:Drive %d: Cannot set PIO mode.\n", driveId);
+        printk("\nBootIdeSetPIOMode:Drive %d: Cannot set PIO mode.\n", driveId);
+    }
     PciWriteDword(BUS_0, DEV_9, FUNC_0, 0x58, mode == 1 ? 0x65656565 : 0xA8A8A8A8);
-
-    if (result) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "BootIdeSetPIOMode:Drive %d: Cannot set PIO mode.\n", nIndexDrive);
-        printk("\nBootIdeSetPIOMode:Drive %d: Cannot set PIO mode.\n", nIndexDrive);
-    }
 }
 
-static int BootIdeSetMultimodeSectors(const int nIndexDrive, uint8_t nbSectors) {
-    const uint32_t     uIoBase = tsaHarddiskInfo[nIndexDrive].m_fwPortBase;
-    tsIdeCommandParams tsicp   = selectDrive(nIndexDrive);
-    uint16_t           drive_info[IDE_IDENTIFY_WORDS];
+static void initHardDrive(const int driveId, const uint16_t* identify) {
+    DriveInfo* info = &driveInfo[driveId];
 
-    BootIdeWaitNotBusy(uIoBase);
-
-    tsicp.m_bCountSector = nbSectors; // Only relevant register(excluding Command register)
-    if (BootIdeIssueAtaCommand(uIoBase, IDE_CMD_SET_MULTIPLE_MODE, &tsicp)) {
-        return 1;
+    readSecurityState(info, identify);
+    if (isXBE() == false && isDriveLocked(driveId)) {
+        unlockDrive(driveId);
     }
 
-    BootIdeWaitNotBusy(uIoBase);
+    setupWriteMultiple(driveId, identify);
+    setPIOMode(driveId, identify[IDENTIFY_MIN_PIO_CYCLE]);
 
-    if (identifyDrive(uIoBase, &tsicp, drive_info)) { // Check back our change
-        return 1;
-    }
-
-    // bit8 should be 1 if MULTIPLE READ/WRITE commands are enabled.
-    const bool worked                               = (nbSectors + 0x0100) == (drive_info[59] & 0x01FF);
-    tsaHarddiskInfo[nIndexDrive].m_maxBlockTransfer = worked ? nbSectors : 0;
-    return 0; // No error.
-}
-
-static int initHardDrive(const int nIndexDrive, const uint16_t* drive_info) {
-    tsHarddiskInfo* info = &tsaHarddiskInfo[nIndexDrive];
-
-    readSecurityState(info, drive_info);
-    if (isXBE() == false && (info->m_securitySettings & 0x0004)) { // Drive in locked status
-        unlockDrive(nIndexDrive);
-    }
-
-    // Useful for READ/WRITE_MLTIPLE commands
-    info->m_maxBlockTransfer = drive_info[47] & 0x00FF;
-    debugSPIPrint(DEBUG_IDE_DRIVER, "HDD support multiple sector transfers of %u sectors per command\n", info->m_maxBlockTransfer);
-
-    // ATA specs require that we send SET MULTIPLE MOD command at least once to enable MULTIPLE READ/WRITE
-    // commands. We send the SET MULTIPLE MODE command with the default number of sector per block.
-    // But first let's check if we need to.
-    // If bit8 of word 59 is set along with a valid sector/block value, we don't need to send command.
-    if ((info->m_maxBlockTransfer + 0x0100) != (drive_info[59] & 0x01FF)) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Setting HDD Mutimode sectors to maximum sector per transfer.\n");
-        if (BootIdeSetMultimodeSectors(nIndexDrive, info->m_maxBlockTransfer)) {
-            printk("\n\n\n\n\n\n\n\nUnable to change Multimode's sectors per block.");
-            debugSPIPrint(DEBUG_IDE_DRIVER, "Unable to change Multimode's sectors per block.\n");
-            wait_ms(3000);
-            return 1;
-        }
-    }
-
-    setPIOMode(nIndexDrive, drive_info[67]);
-
-    // See what type of partitioning it has.
-    if (!(info->m_securitySettings & 0x0004)) {
+    if (isDriveLocked(driveId) == false) {
         debugSPIPrint(DEBUG_IDE_DRIVER, "HDD is not locked. Looking for an Xbox file system.\n");
-        if (FATXCheckBRFR(nIndexDrive)) {
-            debugSPIPrint(DEBUG_IDE_DRIVER, "Drive is FATX: %u\n", info->m_enumDriveType == EDT_XBOXFS);
-            info->m_fHasPartitionTable = FATXCheckMBR(nIndexDrive);
+        if (FATXCheckBRFR(driveId)) {
+            debugSPIPrint(DEBUG_IDE_DRIVER, "Drive is FATX: %u\n", info->isFATX);
+            info->hasPartitionTable = FATXCheckMBR(driveId);
         }
     }
 
-    readSMARTState(info, drive_info);
-    debugSPIPrint(DEBUG_IDE_DRIVER, "S.M.A.R.T.: supported=%u, enabled=%u, features=%u\n", info->m_fHasSMARTcapabilities, info->m_fSMARTEnabled, info->m_SMARTFeaturesSupported);
-    return 0;
+    readSMARTState(info, identify);
+    debugSPIPrint(DEBUG_IDE_DRIVER, "S.M.A.R.T.: supported=%u, enabled=%u\n", info->hasSMART, info->isSMARTEnabled);
 }
 
-/////////////////////////////////////////////////
-// BootIdeDriveInit
-//
-// Called by BootIdeInit for each drive
-// detects and inits each drive, and the structs containing info about them
+static void initDrive(const int driveId) {
+    DriveInfo* info = &driveInfo[driveId];
+    uint16_t   identify[IDENTIFY_WORDS];
 
-static int BootIdeDriveInit(uint32_t uIoBase, const int nIndexDrive) {
-    tsHarddiskInfo* info = &tsaHarddiskInfo[nIndexDrive];
-    uint16_t        drive_info[IDE_IDENTIFY_WORDS];
-
+    debugSPIPrint(DEBUG_IDE_DRIVER, "IDE init for %s drive\n", driveId ? "Slave" : "Master");
     memset(info, 0, sizeof(*info));
-    info->m_fwPortBase          = uIoBase;
-    info->m_dwCountSectorsTotal = 1;
+    info->sectorCount = 1;
 
-    IoOutputByte(IDE_REG_CONTROL(uIoBase), 0x02); // kill interrupt, only bit1 needs to be set
-    IoOutputByte(IDE_REG_FEATURE(uIoBase), 0x00); // kill DMA
-
-    if (detectDrive(nIndexDrive) || readIdentifyData(uIoBase, drive_info)) {
-        return 1;
+    IoOutputByte(IDE_REG_CONTROL, IDE_CONTROL_NO_INTERRUPTS);
+    if (detectDrive(driveId, identify) == false) {
+        return;
     }
 
     VIDEO_ATTR = COLOR_GRAY;
-    readDriveInfo(info, drive_info);
-    info->m_fDriveExists = 1;
-    printDriveInfo(nIndexDrive);
+    readDriveInfo(info, identify);
+    info->exists = true;
+    printDriveInfo(driveId);
 
-    if (info->m_fAtapi == false) {
-        return initHardDrive(nIndexDrive, drive_info);
-    }
-    if (isXBE() == false) {
+    if (info->isAtapi == false) {
+        initHardDrive(driveId, identify);
+    } else if (isXBE() == false) {
         debugSPIPrint(DEBUG_IDE_DRIVER, "Reset ATAPI device specific requirement from cold boot.\n");
-        clearAtapiReset(nIndexDrive);
+        clearAtapiReset(driveId);
     }
+}
+
+// Fastest mode of the master drive. More than UDMA2 needs 80 conductors.
+static int getBestUDMAMode(const uint8_t conductors) {
+    int mode = 5;
+
+    if (conductors != 80) {
+        return 2;
+    }
+    while (mode > 0 && (driveInfo[0].udmaModes & (1 << mode)) == 0) {
+        mode--;
+    }
+    return mode;
+}
+
+void BootIdeInit(void) {
+    IoOutputByte(IDE_BUS_MASTER_COMMAND, 0x00); // stop bus mastering
+    IoOutputByte(IDE_BUS_MASTER_STATUS, 0x62);  // DMA possible for both drives
+
+    initDrive(0);
+    initDrive(1);
+    if (driveInfo[0].exists) {
+        // Go back to the master. If there's no slave, leaving it selected makes the next command fail.
+        selectDrive(0);
+    }
+
+    const uint8_t conductors     = getSharedCableConductors(driveInfo[0].cableConductors, driveInfo[1].cableConductors);
+    driveInfo[0].cableConductors = conductors;
+    driveInfo[1].cableConductors = conductors;
+    debugSPIPrint(DEBUG_IDE_DRIVER, "IDE cable conductors: %u (0 = unknown)\n", conductors);
+
+    const int udmaMode = getBestUDMAMode(conductors);
+    (void)udmaMode; // Without the debug messages
+    debugSPIPrint(DEBUG_IDE_DRIVER, "IDE init done for both Master and Slave. UDMA%d is possible.\n", udmaMode);
+}
+
+// Passwords
+
+static int sendSecurityCommand(const int driveId, const ide_command_t command, const SecurityData* data) {
+    const IdeRegisters registers = getRegisters(driveId);
+
+    return sendCommand(command, &registers) || writeData(data, sizeof(*data));
+}
+
+static int updateSecurityState(const int driveId) {
+    uint16_t identify[IDENTIFY_WORDS];
+
+    if (identifyDrive(driveId, identify)) {
+        return 1;
+    }
+    readSecurityState(&driveInfo[driveId], identify);
     return 0;
 }
 
-/* -------------------------------------------------------------------------------- */
+// The drive is locked in high security mode, not in maximum security mode. This means that if the normal (user)
+// password gets lost, the master password can still unlock it.
+int BootIdeSetPassword(const int driveId, const uint8_t* password) {
+    SecurityData master = {.isMaster = 1, .password = "TEAMASSEMBLY"};
+    SecurityData user   = {.isMaster = 0};
 
-// Send the data of a security command: which password it is, and the password itself
-static int sendSecurityData(uint32_t uIoBase, const uint8_t* ide_cmd_data) {
-    BootIdeWaitDataReady(uIoBase);
-    BootIdeWriteData(uIoBase, ide_cmd_data, IDE_SECTOR_SIZE);
-    return BootIdeWaitNotBusy(uIoBase);
+    if (driveInfo[driveId].masterPasswordId != 0xFFFF) { // Keep the same one
+        master.masterPasswordId = driveInfo[driveId].masterPasswordId;
+    }
+    memcpy(user.password, password, DRIVE_PASSWORD_LENGTH);
+
+    // The master password first, in case it's needed in an emergency
+    if (sendSecurityCommand(driveId, IDE_CMD_SECURITY_SET_PASSWORD, &master)) {
+        printk("\nSetting Master Password failed.");
+        return 1;
+    }
+    if (sendSecurityCommand(driveId, IDE_CMD_SECURITY_SET_PASSWORD, &user)) {
+        return 1;
+    }
+    return updateSecurityState(driveId);
 }
 
-static int updateSecurityState(const int driveId, const tsIdeCommandParams* params) {
-    uint16_t drive_info[IDE_IDENTIFY_WORDS];
+int BootIdeSendPassword(const int driveId, const ide_command_t command, const void* password, const bool isMaster) {
+    SecurityData data   = {.isMaster = isMaster};
+    uint32_t     length = DRIVE_PASSWORD_LENGTH;
 
-    if (identifyDrive(tsaHarddiskInfo[driveId].m_fwPortBase, params, drive_info)) {
-        return 1;
-    }
-    readSecurityState(&tsaHarddiskInfo[driveId], drive_info);
-    // Success, hopefully.
-    return 0;
-}
-
-int DriveSecurityChange(uint32_t uIoBase, const int driveId, ide_command_t ide_cmd, uint8_t* password) {
-    // Todo: Check drive is in correct state for command desired.
-    const tsIdeCommandParams tsicp = getCommandParams(driveId);
-    uint8_t                  ide_cmd_data[IDE_SECTOR_SIZE];
-
-    if (BootIdeWaitNotBusy(uIoBase)) {
-        return 1;
-    }
-
-    if (ide_cmd == IDE_CMD_SECURITY_SET_PASSWORD) {
-        // Cromwell locks drives in high security mode (NOT maximum security mode).
-        // This means that even if you lose the normal (user) password, you can
-        // unlock them again using the master password set below.
-        // Master password is TEAMASSEMBLY (in ascii, NULL padded)
-
-        // We first lock the drive with the master password
-        // Just in case we ever need to unlock it in an emergency
-        memset(ide_cmd_data, 0x00, sizeof(ide_cmd_data));
-        ide_cmd_data[0] = 0x01; // Master password flag
-        memcpy(&ide_cmd_data[2], "TEAMASSEMBLY", 12);
-
-        // Keep same Master Password Identifier.
-        if (tsaHarddiskInfo[driveId].m_masterPassSupport != 0xFFFF) {
-            memcpy(&ide_cmd_data[34], &tsaHarddiskInfo[driveId].m_masterPassSupport, 2);
-        }
-
-        if (BootIdeIssueAtaCommand(uIoBase, ide_cmd, &tsicp)) {
-            return 1;
-        }
-        if (sendSecurityData(uIoBase, ide_cmd_data)) {
-            printk("\nSetting Master Password failed.");
-            return 1;
+    if (isMaster) {
+        length = strlen(password);
+        if (length > sizeof(data.password)) {
+            length = sizeof(data.password);
         }
     }
+    memcpy(data.password, password, length);
 
-    // Password is only 20 bytes long - the rest is 0-padded.
-    memset(ide_cmd_data, 0x00, sizeof(ide_cmd_data));
-    memcpy(&ide_cmd_data[2], password, 20);
-
-    if (BootIdeIssueAtaCommand(uIoBase, ide_cmd, &tsicp) || sendSecurityData(uIoBase, ide_cmd_data)) {
+    if (sendSecurityCommand(driveId, command, &data)) {
         return 1;
     }
-    return updateSecurityState(driveId, &tsicp);
-}
-
-int HDD_SECURITY_SendATACommand(int nIndexDrive, ide_command_t ATACommand, char* password, bool masterPassword) {
-    const uint32_t           uIoBase        = tsaHarddiskInfo[nIndexDrive].m_fwPortBase;
-    const tsIdeCommandParams tsicp          = getCommandParams(nIndexDrive);
-    uint32_t                 passwordLength = 20;
-    uint8_t                  ide_cmd_data[IDE_SECTOR_SIZE];
-
-    BootIdeWaitNotBusy(uIoBase);
-
-    memset(ide_cmd_data, 0x00, sizeof(ide_cmd_data));
-
-    if (masterPassword && (ATACommand == IDE_CMD_SECURITY_UNLOCK || ATACommand == IDE_CMD_SECURITY_DISABLE)) {
-        debugSPIPrint(DEBUG_IDE_DRIVER, "Setting bit for Master Password usage.\n");
-        ide_cmd_data[0] = 0x01; // Master password flag
-    }
-
-    // Master passwords are text. The user password is a 20 byte hash that can contain zeros.
-    if (masterPassword) {
-        passwordLength = strlen(password);
-        if (passwordLength > 32) {
-            passwordLength = 32;
-        }
-    }
-    memcpy(&ide_cmd_data[2], password, passwordLength);
-
-    if (masterPassword && tsaHarddiskInfo[nIndexDrive].m_masterPassSupport != 0xFFFF && ATACommand == IDE_CMD_SECURITY_SET_PASSWORD) {
-        ide_cmd_data[34] = 1;
-        debugSPIPrint(DEBUG_IDE_DRIVER, "HDD support MasterPassword Index. Setting this to \"1\".\n");
-    }
-
-    if (BootIdeIssueAtaCommand(uIoBase, ATACommand, &tsicp) || sendSecurityData(uIoBase, ide_cmd_data)) {
-        return 1;
-    }
-
-    // check that we are unlocked
     debugSPIPrint(DEBUG_IDE_DRIVER, "Security change command sent. Refreshing drives properties.\n");
-    return updateSecurityState(nIndexDrive, &tsicp);
+    return updateSecurityState(driveId);
 }
 
-// Calculate the hdd password from the EEPROM and the serial / model number. key gets 20 bytes.
+// The EEPROM has a key, and every drive gets another password from it because of its model and serial number
 int CalculateDrivePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr) {
-    uint8_t baKeyFromEEPROM[0x10], baEeprom[0x30];
+    uint8_t eepromKey[16], eepromStart[48];
 
     if (eepromPtr == NULL || key == NULL) {
         return 1;
     }
 
-    memcpy(baEeprom, eepromPtr, sizeof(baEeprom)); // first 0x30 bytes from EEPROM image we picked up earlier
-    if (BootHddKeyGenerateEepromKeyData(baEeprom, baKeyFromEEPROM) == EEPROM_EncryptInvalid) {
-        return 1; // Failed to generate a key
+    memcpy(eepromStart, eepromPtr, sizeof(eepromStart)); // It gets decrypted there
+    if (BootHddKeyGenerateEepromKeyData(eepromStart, eepromKey) == EEPROM_EncryptInvalid) {
+        return 1;
     }
 
-    HMAC_SHA1(key, baKeyFromEEPROM, sizeof(baKeyFromEEPROM),
-              tsaHarddiskInfo[driveId].m_szIdentityModelNumber,
-              tsaHarddiskInfo[driveId].m_length,
-              tsaHarddiskInfo[driveId].m_szSerial,
-              tsaHarddiskInfo[driveId].s_length);
+    HMAC_SHA1(key, eepromKey, sizeof(eepromKey),
+              driveInfo[driveId].model, driveInfo[driveId].modelLength,
+              driveInfo[driveId].serial, driveInfo[driveId].serialLength);
     return 0;
 }
 
+// Reading and writing
 
-/////////////////////////////////////////////////
-// BootIdeInit
-//
-// Called at boot-time to init and detect connected devices
-
-int BootIdeInit(void) {
-    IoOutputByte(IDE_BUS_MASTER + 0, 0x00); // stop bus mastering
-    IoOutputByte(IDE_BUS_MASTER + 2, 0x62); // DMA possible for both drives
-
-    // Init both master and slave
-    debugSPIPrint(DEBUG_IDE_DRIVER, "IDE init for Master drive\n");
-    BootIdeDriveInit(IDE_BASE1, 0);
-    debugSPIPrint(DEBUG_IDE_DRIVER, "IDE init for Slave drive\n");
-    BootIdeDriveInit(IDE_BASE1, 1);
-
-    if (tsaHarddiskInfo[0].m_fDriveExists) {
-        // Go back to the master. If there's no slave, leaving it selected makes the next command fail.
-        selectDrive(0);
-    }
-
-    const uint8_t conductors              = getSharedCableConductors(tsaHarddiskInfo[0].m_bCableConductors, tsaHarddiskInfo[1].m_bCableConductors);
-    tsaHarddiskInfo[0].m_bCableConductors = conductors;
-    tsaHarddiskInfo[1].m_bCableConductors = conductors;
-    debugSPIPrint(DEBUG_IDE_DRIVER, "IDE cable conductors: %u (0 = unknown)\n", conductors);
-
-    // Fastest mode of the master drive. More than UDMA2 needs 80 conductors.
-    int udmaMode = 2;
-    if (conductors == 80) {
-        for (udmaMode = 5; udmaMode > 0 && !(tsaHarddiskInfo[0].m_wAtaRevisionSupported & (1 << udmaMode)); udmaMode--)
-            ;
-    }
-    debugSPIPrint(DEBUG_IDE_DRIVER, "IDE init done for both Master and Slave. UDMA%d is possible.\n", udmaMode);
-    return 0;
+static bool isValidDrive(const int driveId) {
+    return driveId == 0 || driveId == 1;
 }
 
-// Common to all the reads and writes of a hard drive. Fills the registers that say which sector it is.
-static void prepareTransfer(const int nDriveIndex, tsIdeCommandParams* params, const uint64_t block, bool use48bits) {
-    const tsHarddiskInfo* info = &tsaHarddiskInfo[nDriveIndex];
+// Selects a hard drive. Returns the registers that say which sectors it is.
+static IdeRegisters prepareTransfer(const int driveId, const uint64_t sector, const uint32_t count, const bool use48bits) {
+    const DriveInfo* info      = &driveInfo[driveId];
+    IdeRegisters     registers = selectDrive(driveId);
 
-    IoOutputByte(IDE_REG_CONTROL(info->m_fwPortBase), info->m_wCountHeads > 8 ? 0x0a : 0x02);
+    IoOutputByte(IDE_REG_CONTROL, IDE_CONTROL_NO_INTERRUPTS | (info->heads > 8 ? IDE_CONTROL_MANY_HEADS : 0));
 
     if (use48bits) {
-        params->m_wCylinderExt = (block >> 32) & 0xffff; /* 47:32 */
-        params->m_bSectorExt   = (block >> 24) & 0xff;   /* 31:24 */
-        params->m_wCylinder    = (block >> 8) & 0xffff;  /* 23:8 */
-        params->m_bSector      = block & 0xff;           /* 7:0 */
-        params->m_bDrivehead   = IDE_DH_DRIVE(nDriveIndex) | IDE_DH_LBA;
-    } else if (info->m_bLbaMode == IDE_DH_CHS) { // unlikely
-        const uint32_t track = block / info->m_wCountSectorsPerTrack;
+        registers.count   = count;
+        registers.lbaLow  = (sector & 0xff) | ((sector >> 24) & 0xff) << 8;
+        registers.lbaMid  = ((sector >> 8) & 0xff) | ((sector >> 32) & 0xff) << 8;
+        registers.lbaHigh = ((sector >> 16) & 0xff) | ((sector >> 40) & 0xff) << 8;
+        registers.device  = IDE_DEVICE_LBA | getSlaveBit(driveId); // Without the default bits
+        return registers;
+    }
 
-        params->m_bSector    = 1 + (block % info->m_wCountSectorsPerTrack);
-        params->m_wCylinder  = track / info->m_wCountHeads;
-        params->m_bDrivehead = IDE_DH_DEFAULT | IDE_DH_HEAD(track % info->m_wCountHeads) | IDE_DH_DRIVE(nDriveIndex) | IDE_DH_CHS;
+    registers.count = count & 0xff; // 0 = 256 sectors
+    if (info->hasLBA) {
+        registers.lbaLow  = sector & 0xff;
+        registers.lbaMid  = (sector >> 8) & 0xff;
+        registers.lbaHigh = (sector >> 16) & 0xff;
+        registers.device |= IDE_DEVICE_LBA | ((sector >> 24) & 0x0f);
     } else {
-        params->m_bSector    = block & 0xff;            /* lower byte of block (lba) */
-        params->m_wCylinder  = (block >> 8) & 0xffff;   /* middle 2 bytes of block (lba) */
-        params->m_bDrivehead = IDE_DH_DEFAULT |         /* set bits that must be on */
-                               ((block >> 24) & 0x0f) | /* lower nibble of byte 3 of block */
-                               IDE_DH_DRIVE(nDriveIndex) |
-                               IDE_DH_LBA;
+        const uint32_t track    = sector / info->sectorsPerTrack;
+        const uint32_t cylinder = track / info->heads;
+
+        registers.lbaLow        = 1 + sector % info->sectorsPerTrack;
+        registers.lbaMid        = cylinder & 0xff;
+        registers.lbaHigh       = (cylinder >> 8) & 0xff;
+        registers.device |= (track % info->heads) & 0x0f;
     }
+    return registers;
 }
 
-/////////////////////////////////////////////////
-// BootIdeReadSector
-//
-// Read an absolute sector from the device
-// knows if it should use ATA or ATAPI according to HDD or DVD
-// This is the main function for reading things from a drive
+static int readAtapiSector(const int driveId, void* buffer, const uint32_t sector, const int size) {
+    const uint8_t packet[ATAPI_PACKET_SIZE] = {ATAPI_READ, 0, sector >> 24, sector >> 16, sector >> 8, sector, 0, 0, 1}; // 1 sector
+    uint8_t       sense[256];
+    int           length;
 
-#define IDE_READ_DATA_FAILED 2 // The command was accepted but the data didn't come
-
-static int readAtapiSector(const int nDriveIndex, void* pbBuffer, const uint64_t block, int n_bytes) {
-    const uint32_t uIoBase                   = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    uint8_t        packet[ATAPI_PACKET_SIZE] = {0x28, 0, block >> 24, block >> 16, block >> 8, block, 0, 0, 1}; // READ, 1 sector
-    uint8_t        senseData[256];
-    int            nReturn;
-
-    IoInputByte(IDE_REG_STATUS(uIoBase));
-    if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 1) {                                     // sticky error
-        if (IoInputByte(IDE_REG_ERROR(uIoBase)) & 0x20) {                               // needs attention
-            BootIdeAtapiAdditionalSenseCode(nDriveIndex, senseData, sizeof(senseData)); // clears NEED ATTENTION
-        }
-    }
-
-    BootIdeWaitNotBusy(uIoBase);
-
-    if (n_bytes < ATAPI_SECTOR_SIZE || BootIdeIssueAtapiPacketCommandAndPacket(nDriveIndex, packet)) {
+    if (size < ATAPI_SECTOR_SIZE) {
         return 1;
     }
 
-    nReturn = getAtapiLength(uIoBase);
-    if (nReturn > ATAPI_SECTOR_SIZE) {
-        nReturn = ATAPI_SECTOR_SIZE;
+    selectDrive(driveId);
+    if (hasError() && (IoInputByte(IDE_REG_ERROR) & ATAPI_ERROR_NEEDS_REQUEST)) { // Left by the previous command
+        readSense(driveId, sense, sizeof(sense));
     }
-    if (BootIdeReadData(uIoBase, pbBuffer, nReturn) || nReturn < ATAPI_SECTOR_SIZE) { // Error or incomplete sector
-        return IDE_READ_DATA_FAILED;
+
+    length = sendPacket(driveId, packet);
+    if (length == 0) {
+        return 1;
+    }
+    if (length > ATAPI_SECTOR_SIZE) {
+        length = ATAPI_SECTOR_SIZE;
+    }
+    if (readData(buffer, length) || length < ATAPI_SECTOR_SIZE) { // Error or incomplete sector
+        return IDE_DATA_FAILED;
     }
     return 0;
 }
 
-static int BootIdeReadSectorOnce(const int nDriveIndex, void* pbBuffer, const uint64_t block, int byte_offset, int n_bytes) {
-    const bool     use48bits = block >= IDE_LBA48_START;
-    const uint32_t uIoBase   = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    uint8_t        baBufferSector[IDE_SECTOR_SIZE];
+static int readHardDriveSector(const int driveId, void* buffer, const uint64_t sector, const int offset, const int size) {
+    const bool         use48bits = sector >= IDE_LBA48_START;
+    const IdeRegisters registers = prepareTransfer(driveId, sector, 1, use48bits);
+    uint8_t            data[IDE_SECTOR_SIZE];
 
-    if (!tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
+    if (sendCommand(use48bits ? IDE_CMD_READ_EXT : IDE_CMD_READ, &registers)) {
+        return 1;
+    }
+    if (size == IDE_SECTOR_SIZE) {
+        return readData(buffer, IDE_SECTOR_SIZE) ? IDE_DATA_FAILED : 0;
+    }
+    if (readData(data, IDE_SECTOR_SIZE)) {
+        return IDE_DATA_FAILED;
+    }
+    memcpy(buffer, data + offset, size);
+    return 0;
+}
+
+int BootIdeReadSector(const int driveId, void* buffer, const uint64_t sector, int offset, int size) {
+    int status = IDE_DATA_FAILED;
+
+    if (isValidDrive(driveId) == false) {
+        return 1;
+    }
+    if (driveInfo[driveId].exists == false) {
         return 4;
-    }
-
-    tsIdeCommandParams tsicp = selectDrive(nDriveIndex);
-    if (tsaHarddiskInfo[nDriveIndex].m_fAtapi) {
-        return readAtapiSector(nDriveIndex, pbBuffer, block, n_bytes);
-    }
-
-    prepareTransfer(nDriveIndex, &tsicp, block, use48bits);
-    if (BootIdeIssueAtaCommand(uIoBase, use48bits ? IDE_CMD_READ_EXT : IDE_CMD_READ_MULTI_RETRY, &tsicp)) {
-        return 1;
-    }
-
-    if (n_bytes == IDE_SECTOR_SIZE) {
-        return BootIdeReadData(uIoBase, pbBuffer, IDE_SECTOR_SIZE) ? IDE_READ_DATA_FAILED : 0;
-    }
-    if (BootIdeReadData(uIoBase, baBufferSector, IDE_SECTOR_SIZE)) {
-        return IDE_READ_DATA_FAILED;
-    }
-    memcpy(pbBuffer, baBufferSector + byte_offset, n_bytes);
-    return 0;
-}
-
-int BootIdeReadSector(const int nDriveIndex, void* pbBuffer, const uint64_t block, int byte_offset, int n_bytes) {
-    int status = 1;
-
-    if (nDriveIndex < 0 || nDriveIndex >= 2) {
-        return 1;
     }
 
     // The drive won't send the data of a failed command later on, the whole command has to be sent again.
     // Give up at some point, the sector may just be unreadable.
-    for (int attempt = 0; attempt < 5; attempt++) {
-        if (attempt > 0) {
+    for (int i = 0; i < 5 && status == IDE_DATA_FAILED; i++) {
+        if (i > 0) {
             wait_ms(50);
         }
-        status = BootIdeReadSectorOnce(nDriveIndex, pbBuffer, block, byte_offset, n_bytes);
-        if (status != IDE_READ_DATA_FAILED) {
-            break;
+        if (driveInfo[driveId].isAtapi) {
+            status = readAtapiSector(driveId, buffer, sector, size);
+        } else {
+            status = readHardDriveSector(driveId, buffer, sector, offset, size);
         }
     }
     return status;
 }
 
-/* -------------------------------------------------------------------------------- */
+typedef struct {
+    ide_command_t command;
+    bool          use48bits;
+    uint32_t      sectorsPerBlock; // The drive wants the data in blocks
+} WriteMethod;
 
+static int writeOnce(const int driveId, const uint8_t* data, const uint64_t sector, uint32_t count, const WriteMethod* method) {
+    const IdeRegisters registers = prepareTransfer(driveId, sector, count, method->use48bits);
 
-/////////////////////////////////////////////////
-// BootIdeWriteSector
-//
-// !!!!! EXPERIMENTAL
-
-int BootIdeWriteSector(const int nDriveIndex, const void* pbBuffer, const uint64_t block, uint8_t retry) {
-    const bool use48bits = block >= IDE_LBA48_START;
-    int        status;
-
-    if (nDriveIndex < 0 || nDriveIndex >= 2) {
+    if (sendCommand(method->command, &registers)) {
+        printk("\nide error %02X...\n", IoInputByte(IDE_REG_ERROR));
         return 1;
     }
-    if (!tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
-        return 4;
-    }
 
-    const uint32_t     uIoBase = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    tsIdeCommandParams tsicp   = selectDrive(nDriveIndex);
+    while (count > 0) {
+        const uint32_t blockCount = count < method->sectorsPerBlock ? count : method->sectorsPerBlock; // The last one can be shorter
 
-    prepareTransfer(nDriveIndex, &tsicp, block, use48bits);
-    if (BootIdeIssueAtaCommand(uIoBase, use48bits ? IDE_CMD_WRITE_EXT : IDE_CMD_WRITE_MULTI_RETRY, &tsicp)) {
-        printk("ide error %02X...\n", IoInputByte(IDE_REG_ERROR(uIoBase)));
-        return 1;
-    }
-    status = BootIdeWriteData(uIoBase, pbBuffer, IDE_SECTOR_SIZE);
-
-    if (retry > 0) {
-        retry -= 1;
-    }
-
-    if (status && retry) { // Status set to 1 or 2 means error. retry count must not be 0.
-        printk("\nBootIdeWriteSector: write sector failed. %u retry left.", retry);
-        status = BootIdeWriteSector(nDriveIndex, pbBuffer, block, retry); // Retry one more time.
-    }
-    return status;
-}
-
-/* -------------------------------------------------------------------------------- */
-
-
-/////////////////////////////////////////////////
-// BootIdeWriteMultiple
-//
-// Write a block of sector in a single command instead of sector by sector.
-// This command will make the drive generate an IRQ only a the end of the block
-// Hard drives usually allow 16 sectors per blocks.
-//
-// !!!!! EXPERIMENTAL
-// "pbBuffer" must be of size specified by "len"
-// "len" is the size in sectors. For now support up to 256 sectors per issued command. 0 = 256.
-// "StartLBA is the absolute LBA value of the start of the block
-// "retry" is the number of time to try to write in the event the command would fail the first time.
-//             Value of 3 will write once and retry 2 times if previously failed.
-
-int BootIdeWriteMultiple(const int nDriveIndex, const void* pbBuffer, const uint64_t startLBA, uint16_t len, uint8_t retry) {
-    const uint8_t* data         = pbBuffer;
-    uint32_t       remainingLen = (len == 0 || len > 256) ? 256 : len;
-    const bool     use48bits    = startLBA + remainingLen >= IDE_LBA48_START;
-    int            status       = 0;
-
-    if (nDriveIndex < 0 || nDriveIndex >= 2) {
-        printk("\nunknown drive\n");
-        return 1;
-    }
-    if (!tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
-        return 4;
-    }
-
-    const uint32_t uIoBase   = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    const uint32_t blockSize = tsaHarddiskInfo[nDriveIndex].m_maxBlockTransfer;
-    if (blockSize == 0) {
-        // Drive doesn't support WRITE MULTIPLE
-        for (uint32_t i = 0; i < remainingLen && status == 0; i++) {
-            status = BootIdeWriteSector(nDriveIndex, &data[i * IDE_SECTOR_SIZE], startLBA + i, retry);
+        if (writeData(data, blockCount * IDE_SECTOR_SIZE)) {
+            return IDE_DATA_FAILED; // It ends the command, the drive doesn't want the other blocks
         }
-        return status;
-    }
-
-    tsIdeCommandParams tsicp = selectDrive(nDriveIndex);
-    prepareTransfer(nDriveIndex, &tsicp, startLBA, use48bits);
-    tsicp.m_bCountSector = remainingLen & 0xff; // 0 = 256 sectors.
-    if (use48bits) {
-        tsicp.m_bCountSectorExt = remainingLen >> 8; // The count is 16 bits wide here, 0 = 65536 sectors.
-    }
-
-    if (BootIdeIssueAtaCommand(uIoBase, use48bits ? IDE_CMD_WRITE_MULTIPLE_EXT : IDE_CMD_WRITE_MULTIPLE, &tsicp)) {
-        printk("\nide error %02X...\n", IoInputByte(IDE_REG_ERROR(uIoBase)));
-        return 1;
-    }
-
-    // The last block can be a partial one. An error ends the command, the drive doesn't want the other blocks then.
-    while (remainingLen > 0 && status == 0) {
-        const uint32_t count = remainingLen < blockSize ? remainingLen : blockSize;
-
-        status               = BootIdeWriteData(uIoBase, data, count * IDE_SECTOR_SIZE);
-        data += count * IDE_SECTOR_SIZE;
-        remainingLen -= count;
-    }
-
-    if (retry > 0) {
-        retry -= 1;
-    }
-    if (status && retry) { // Status set to 1 or 2 means error. retry count must not be 0.
-        printk("\nBootIdeWriteMultiple: write sector failed. %u retry left.", retry);
-
-        // Retry (partial) block from the sector where it failed.
-        status = BootIdeWriteMultiple(nDriveIndex, pbBuffer, startLBA, len, retry); // Retry one more time.
-    }
-    return status;
-}
-
-static ide_command_t getFlushCommand(const int nDriveIndex) {
-    return tsaHarddiskInfo[nDriveIndex].m_dwCountSectorsTotal >= IDE_LBA48_START ? IDE_CMD_CACHE_FLUSH_EXT : IDE_CMD_CACHE_FLUSH;
-}
-
-// Wait until everything written so far is on the disk, not just in the drive's cache. Returns 0 if it is.
-int BootIdeFlushCache(const int nDriveIndex) {
-    if (nDriveIndex < 0 || nDriveIndex >= 2 || !tsaHarddiskInfo[nDriveIndex].m_fDriveExists) {
-        return 4;
-    }
-
-    const uint32_t           uIoBase = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    const ide_command_t      command = getFlushCommand(nDriveIndex);
-    const tsIdeCommandParams tsicp   = selectDrive(nDriveIndex);
-
-    if (BootIdeIssueAtaCommand(uIoBase, command, &tsicp)) {
-        // Command aborted: the drive is too old to know it. There's nothing more to do then.
-        return (IoInputByte(IDE_REG_ERROR(uIoBase)) & 0x04) ? 0 : 1;
+        data += blockCount * IDE_SECTOR_SIZE;
+        count -= blockCount;
     }
     return 0;
 }
 
-// Like BootIdeWaitNotBusy(), with less patience as the power goes off anyway. Returns false if it stays busy.
-static bool waitUntilIdle(uint32_t uIoBase) {
-    const uint32_t start = IoInputDword(0x8008); // Counts at 3.58 MHz
+static int writeSectors(const int driveId, const void* data, const uint64_t sector, const uint32_t count, const WriteMethod* method, const uint8_t tries) {
+    int triesLeft = tries > 0 ? tries : 1;
+    int status    = IDE_DATA_FAILED;
 
-    wait_us_blocking(1); // The busy bit takes 400ns to be valid after a command or after selecting a drive
-    while (IoInputByte(IDE_REG_STATUS(uIoBase)) & 0x80) {
-        if (IoInputDword(0x8008) - start > IDE_STANDBY_TIMEOUT_TICKS) {
+    while (triesLeft > 0 && status == IDE_DATA_FAILED) {
+        status = writeOnce(driveId, data, sector, count, method);
+        triesLeft--;
+        if (triesLeft > 0 && status == IDE_DATA_FAILED) {
+            printk("\nWriting to the drive failed. %u retry left.", triesLeft);
+        }
+    }
+    return status;
+}
+
+int BootIdeWriteSector(const int driveId, const void* buffer, const uint64_t sector, uint8_t tries) {
+    WriteMethod method = {IDE_CMD_WRITE, false, 1};
+
+    if (isValidDrive(driveId) == false) {
+        return 1;
+    }
+    if (driveInfo[driveId].exists == false) {
+        return 4;
+    }
+
+    if (sector >= IDE_LBA48_START) {
+        method.command   = IDE_CMD_WRITE_EXT;
+        method.use48bits = true;
+    }
+    return writeSectors(driveId, buffer, sector, 1, &method, tries);
+}
+
+int BootIdeWriteMultiple(const int driveId, const void* buffer, const uint64_t sector, uint16_t count, uint8_t tries) {
+    const uint8_t* data   = buffer;
+    WriteMethod    method = {IDE_CMD_WRITE_MULTIPLE, false, 0};
+
+    if (isValidDrive(driveId) == false) {
+        printk("\nunknown drive\n");
+        return 1;
+    }
+    if (driveInfo[driveId].exists == false) {
+        return 4;
+    }
+    if (count == 0 || count > 256) {
+        count = 256;
+    }
+
+    method.sectorsPerBlock = driveInfo[driveId].sectorsPerBlock;
+    if (method.sectorsPerBlock == 0) { // The drive can't do it
+        for (uint32_t i = 0; i < count; i++) {
+            const int status = BootIdeWriteSector(driveId, &data[i * IDE_SECTOR_SIZE], sector + i, tries);
+
+            if (status != 0) {
+                return status;
+            }
+        }
+        return 0;
+    }
+
+    if (sector + count >= IDE_LBA48_START) {
+        method.command   = IDE_CMD_WRITE_MULTIPLE_EXT;
+        method.use48bits = true;
+    }
+    return writeSectors(driveId, data, sector, count, &method, tries);
+}
+
+static ide_command_t getFlushCommand(const int driveId) {
+    return driveInfo[driveId].sectorCount >= IDE_LBA48_START ? IDE_CMD_CACHE_FLUSH_EXT : IDE_CMD_CACHE_FLUSH;
+}
+
+// Wait until everything written so far is on the disk, not just in the drive's cache.
+int BootIdeFlushCache(const int driveId) {
+    if (isValidDrive(driveId) == false || driveInfo[driveId].exists == false) {
+        return 4;
+    }
+
+    const IdeRegisters registers = selectDrive(driveId);
+    if (sendCommand(getFlushCommand(driveId), &registers) == 0) {
+        return 0;
+    }
+    // Aborted: the drive is too old to know the command. There's nothing more to do then.
+    return (IoInputByte(IDE_REG_ERROR) & IDE_ERROR_ABORTED) ? 0 : 1;
+}
+
+// Like waitNotBusy(), with less patience as the power goes off anyway. Returns false if it stays busy.
+static bool waitUntilIdle(void) {
+    const uint32_t start = IoInputDword(TIMER_PORT);
+
+    wait_us_blocking(1); // The status takes 400ns to be valid after a command
+    while (IoInputByte(IDE_REG_STATUS) & IDE_STATUS_BUSY) {
+        if (IoInputDword(TIMER_PORT) - start > IDE_STANDBY_TIMEOUT_TICKS) {
             return false;
         }
     }
     return true;
 }
 
-// Write the caches of the hard drives, park their heads and stop them. Only for right before the power is cut.
+// Returns false if the drive stays busy. Any other error doesn't matter.
+static bool stopDrive(const int driveId) {
+    if (waitUntilIdle() == false) { // It can be the other drive
+        return false;
+    }
+    selectDrive(driveId);
+    if (waitUntilIdle() == false) {
+        return false;
+    }
+    IoOutputByte(IDE_REG_COMMAND, getFlushCommand(driveId));
+    if (waitUntilIdle() == false) {
+        return false;
+    }
+    IoOutputByte(IDE_REG_COMMAND, IDE_CMD_STANDBY_IMMEDIATE);
+    return waitUntilIdle();
+}
+
+// Write the caches of the hard drives, park their heads and stop them.
 // Errors don't matter: old or locked drives can refuse to flush, and the power goes off anyway.
 void BootIdeStandby(void) {
     for (int i = 0; i < 2; i++) {
-        const uint32_t uIoBase = tsaHarddiskInfo[i].m_fwPortBase;
-
-        if (!tsaHarddiskInfo[i].m_fDriveExists || tsaHarddiskInfo[i].m_fAtapi) {
-            continue;
-        }
-        if (!waitUntilIdle(uIoBase)) {
+        if (isHardDrive(i) && stopDrive(i) == false) {
             return; // Both drives share the cable, the other one can't be used either
         }
-        selectDrive(i);
-        if (!waitUntilIdle(uIoBase)) {
-            return;
-        }
-        IoOutputByte(IDE_REG_COMMAND(uIoBase), getFlushCommand(i));
-        if (!waitUntilIdle(uIoBase)) {
-            return;
-        }
-        IoOutputByte(IDE_REG_COMMAND(uIoBase), IDE_CMD_STANDBY_IMMEDIATE);
-        if (!waitUntilIdle(uIoBase)) {
-            return;
-        }
     }
 }
 
-// params must come from selectDrive(). smart_cmd is the SMART subcommand.
-static int issueSMARTCommand(uint32_t uIoBase, uint8_t smart_cmd, tsIdeCommandParams* params) {
-    BootIdeWaitNotBusy(uIoBase);
-    params->m_wCylinder = SMART_SIGNATURE;
-    IoOutputByte(IDE_REG_FEATURE(uIoBase), smart_cmd);
-    return BootIdeIssueAtaCommand(uIoBase, IDE_CMD_SMART, params);
+// S.M.A.R.T.
+
+static int sendSMARTCommand(const int driveId, const SMARTCommand command, const uint8_t lbaLow) {
+    IdeRegisters registers = selectDrive(driveId);
+
+    registers.feature      = command;
+    registers.lbaLow       = lbaLow;
+    registers.lbaMid       = SMART_SIGNATURE & 0xff;
+    registers.lbaHigh      = SMART_SIGNATURE >> 8;
+    return sendCommand(IDE_CMD_SMART, &registers);
 }
 
-// Send SMART commands. Specify input command by smart_cmd.
-// Return true if error.
-bool driveToggleSMARTFeature(int nDriveIndex, uint16_t smart_cmd) {
-    const uint32_t     uIoBase = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    tsIdeCommandParams tsicp   = selectDrive(nDriveIndex);
-    uint16_t           drive_info[IDE_IDENTIFY_WORDS];
+bool driveSetSMART(const int driveId, const bool isEnabled) {
+    uint16_t identify[IDENTIFY_WORDS];
 
-    if (issueSMARTCommand(uIoBase, smart_cmd, &tsicp)) {
-        return true;
+    if (sendSMARTCommand(driveId, isEnabled ? SMART_ENABLE : SMART_DISABLE, 0) || identifyDrive(driveId, identify)) {
+        return false;
     }
-
-    BootIdeWaitNotBusy(uIoBase);
-
-    if (identifyDrive(uIoBase, &tsicp, drive_info)) { // Check back our change
-        return true;
-    }
-    readSMARTState(&tsaHarddiskInfo[nDriveIndex], drive_info);
-    return false;
+    readSMARTState(&driveInfo[driveId], identify); // What the drive made of it
+    return true;
 }
 
-// 0 if the drive is fine, 1 if it's about to fail, -1 if it can't tell.
-int driveSMARTRETURNSTATUS(int nDriveIndex) {
-    const uint32_t     uIoBase = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    tsIdeCommandParams tsicp   = selectDrive(nDriveIndex);
-    uint16_t           w;
+int driveGetSMARTStatus(const int driveId) {
+    uint16_t signature;
 
-    tsicp.m_bSector = 1; // Summary SMART error log
-    if (issueSMARTCommand(uIoBase, SMART_RETURN_STATUS, &tsicp)) {
+    if (sendSMARTCommand(driveId, SMART_RETURN_STATUS, 1)) {
         return -1;
     }
-
-    BootIdeWaitNotBusy(uIoBase);
     wait_us_blocking(1);
+    signature = IoInputByte(IDE_REG_LBA_MID);
+    signature |= IoInputByte(IDE_REG_LBA_HIGH) << 8;
 
-    w = IoInputByte(IDE_REG_CYLINDER_LSB(uIoBase));
-    w |= IoInputByte(IDE_REG_CYLINDER_MSB(uIoBase)) << 8;
-
-    if (IoInputByte(IDE_REG_STATUS(uIoBase)) & 1) { // error
+    if (hasError()) {
         return -1;
     }
-
-    if (w == SMART_SIGNATURE) {
+    if (signature == SMART_SIGNATURE) {
         return 0;
     }
-    if (w == SMART_FAILURE_PREDICTED) { // Threshold exceeded condition.
+    if (signature == SMART_FAILURE_PREDICTED) {
         return 1;
     }
-    printk("\nWeird SMART status : %04X", w);
+    printk("\nWeird SMART status : %04X", signature);
     return -1;
 }
 
-// Read the attribute values (0xD0) or the attribute thresholds (0xD1). buffer must be able to hold 512 bytes.
-bool driveSMARTReadData(const int nDriveIndex, const uint8_t smart_cmd, uint8_t* buffer) {
-    const uint32_t     uIoBase  = tsaHarddiskInfo[nDriveIndex].m_fwPortBase;
-    tsIdeCommandParams tsicp    = selectDrive(nDriveIndex);
-    uint8_t            checksum = 0;
+bool driveSMARTReadData(const int driveId, const SMARTCommand command, uint8_t* buffer) {
+    uint8_t checksum = 0;
 
-    tsicp.m_bSector             = 1; // Some drives want this for the thresholds
-    if (issueSMARTCommand(uIoBase, smart_cmd, &tsicp) || BootIdeReadData(uIoBase, buffer, IDE_SECTOR_SIZE)) {
+    if (sendSMARTCommand(driveId, command, 1) || readData(buffer, IDE_SECTOR_SIZE)) { // Some drives want the 1 for the thresholds
         return false;
     }
 

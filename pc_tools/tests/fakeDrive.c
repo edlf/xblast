@@ -195,7 +195,11 @@ static void runCommand(FakeDrive* drive) {
         }
         break;
     case 0xA0:
-        startData(12, 12, true);
+        if (feature & 1) { // DMA, the driver can't do that
+            fail();
+        } else {
+            startData(12, 12, true);
+        }
         break;
     case 0x20:
     case 0x24:

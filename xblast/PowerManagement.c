@@ -100,7 +100,7 @@ void showStoppingDrive(const char* title) {
     bool hasHardDrive = false;
 
     for (int i = 0; i < 2; i++) {
-        hasHardDrive |= tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi == 0;
+        hasHardDrive |= isHardDrive(i);
     }
     if (hasHardDrive && canPowerDown()) {
         UiHeader(title);

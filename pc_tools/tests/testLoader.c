@@ -18,11 +18,7 @@ static void     outputWord(uint16_t port, uint16_t value);
 #define IoOutputWord outputWord
 #include "boot_rom/2bPicResponseAction.c"
 
-#define TICKS_PER_MS 3580
-#define STATUS_ERROR 0x04
-#define STATUS_DONE  0x10
-#define STATUS_BUSY  0x0800
-#define GIVE_UP_MS   5000 // A stuck bus works again after this, so that waiting without a limit fails the test
+#define GIVE_UP_MS 5000 // A stuck bus works again after this, so that waiting without a limit fails the test
 
 static struct {
     uint32_t ticks;
@@ -38,54 +34,54 @@ static struct {
 
 static void start(void) {
     bus            = (typeof(bus)){0};
-    bus.ticks      = 0xFFFFFFFF - TICKS_PER_MS; // Starts again from 0 during the test
+    bus.ticks      = 0xFFFFFFFF - TIMER_TICKS_PER_MS; // Starts again from 0 during the test
     bus.startTicks = bus.ticks;
 }
 
 static uint32_t elapsedMS(void) {
-    return (bus.ticks - bus.startTicks) / TICKS_PER_MS;
+    return (bus.ticks - bus.startTicks) / TIMER_TICKS_PER_MS;
 }
 
 static uint8_t inputByte(uint16_t port) {
     bus.ticks += 4;
     if (elapsedMS() >= GIVE_UP_MS) {
-        bus.status |= STATUS_DONE;
+        bus.status |= I2C_STATUS_DONE;
     }
-    return (port == I2C_IO_BASE + 0) ? bus.status : 0;
+    return (port == I2C_STATUS) ? bus.status : 0;
 }
 
 static uint16_t inputWord(uint16_t port) {
     bus.ticks += 4;
-    return (port == I2C_IO_BASE + 0 && bus.isBusy && elapsedMS() < GIVE_UP_MS) ? STATUS_BUSY : 0;
+    return (port == I2C_STATUS && bus.isBusy && elapsedMS() < GIVE_UP_MS) ? I2C_STATUS_BUS_BUSY : 0;
 }
 
 static uint32_t inputDword(uint16_t port) {
     bus.ticks += 4;
-    return (port == 0x8008) ? bus.ticks : 0;
+    return (port == TIMER_PORT) ? bus.ticks : 0;
 }
 
 static void outputByte(uint16_t port, uint8_t value) {
     bus.ticks += 4;
     switch (port) {
-    case I2C_IO_BASE + 2:
+    case I2C_CONTROL:
         bus.transferCount++;
         if (bus.stuckLeft > 0) {
             bus.stuckLeft--;
         } else if (bus.errorsLeft > 0) {
             bus.errorsLeft--;
-            bus.status |= STATUS_ERROR;
+            bus.status |= I2C_STATUS_ERROR;
         } else {
             bus.doneCount++;
-            bus.status |= STATUS_DONE;
+            bus.status |= I2C_STATUS_DONE;
         }
         break;
-    case I2C_IO_BASE + 4:
+    case I2C_ADDRESS:
         bus.address = value;
         break;
-    case I2C_IO_BASE + 6:
+    case I2C_DATA:
         bus.data = value;
         break;
-    case I2C_IO_BASE + 8:
+    case I2C_REGISTER:
         bus.reg = value;
         break;
     }
@@ -93,7 +89,7 @@ static void outputByte(uint16_t port, uint8_t value) {
 
 static void outputWord(uint16_t port, uint16_t value) {
     bus.ticks += 4;
-    if (port == I2C_IO_BASE + 0) {
+    if (port == I2C_STATUS) {
         bus.status &= ~value;
     }
 }

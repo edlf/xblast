@@ -6,51 +6,44 @@
  */
 
 #include "2bload.h"
+#include "drivers/pci/i2cRegisters.h"
+#include "lib/time/timeManagement.h"
 #include <stdbool.h>
 
-// ----------------------------  I2C -----------------------------------------------------------
+#define I2C_TRIES 400
 
-// The same limit as in drivers/pci/i2cio.c. The timer counts at 3.58 MHz.
-#define I2C_TIMEOUT_TICKS (50 * 3580)
-
-static bool isTimeout(uint32_t start) {
-    return IoInputDword(0x8008) - start > I2C_TIMEOUT_TICKS;
+static bool isTimeout(uint32_t startTicks) {
+    return IoInputDword(TIMER_PORT) - startTicks > I2C_TIMEOUT_MS * TIMER_TICKS_PER_MS;
 }
 
-// transmit a word, no returned data from I2C device
-
-int I2CTransmitWord(uint8_t bPicAddressI2cFormat, uint16_t wDataToWrite) {
-    int      nRetriesToLive = 400;
-    uint32_t start          = IoInputDword(0x8008);
+// Writes a register of a device: the register is in the high byte, and its value in the low one
+int I2CTransmitWord(uint8_t address, uint16_t registerAndValue) {
+    uint32_t start = IoInputDword(TIMER_PORT);
 
     // Franz's spin while bus busy with any master traffic
-    while (IoInputWord(I2C_IO_BASE + 0) & 0x0800) {
+    while (IoInputWord(I2C_STATUS) & I2C_STATUS_BUS_BUSY) {
         if (isTimeout(start)) {
             return ERR_I2C_ERROR_TIMEOUT;
         }
     }
 
-    while (nRetriesToLive--) {
-        IoOutputByte(I2C_IO_BASE + 4, (bPicAddressI2cFormat << 1) | 0);
+    for (int i = 0; i < I2C_TRIES; i++) {
+        uint8_t status;
 
-        IoOutputByte(I2C_IO_BASE + 8, (uint8_t)(wDataToWrite >> 8));
-        IoOutputByte(I2C_IO_BASE + 6, (uint8_t)wDataToWrite);
-        IoOutputWord(I2C_IO_BASE + 0, 0xffff); // clear down all preexisting errors
-        IoOutputByte(I2C_IO_BASE + 2, 0x1a);
+        IoOutputByte(I2C_ADDRESS, address << 1);
+        IoOutputByte(I2C_REGISTER, registerAndValue >> 8);
+        IoOutputByte(I2C_DATA, registerAndValue & 0xff);
+        IoOutputWord(I2C_STATUS, 0xffff); // clear down all preexisting errors
+        IoOutputByte(I2C_CONTROL, I2C_CONTROL_WRITE | I2C_CONTROL_START | I2C_CONTROL_BYTE);
 
-        {
-            uint8_t b;
-
-            start = IoInputDword(0x8008);
-            while (((b = IoInputByte(I2C_IO_BASE + 0)) & 0x36) == 0) {
-                if (isTimeout(start)) {
-                    return ERR_I2C_ERROR_TIMEOUT;
-                }
+        start = IoInputDword(TIMER_PORT);
+        while (((status = IoInputByte(I2C_STATUS)) & I2C_STATUS_ENDED) == 0) {
+            if (isTimeout(start)) {
+                return ERR_I2C_ERROR_TIMEOUT;
             }
-
-            if (b & 0x10) {
-                return ERR_SUCCESS;
-            }
+        }
+        if (status & I2C_STATUS_DONE) {
+            return ERR_SUCCESS;
         }
     }
     return ERR_I2C_ERROR_BUS;

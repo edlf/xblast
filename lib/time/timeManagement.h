@@ -31,6 +31,9 @@
 
 #include <stdint.h>
 
+#define TIMER_PORT         0x8008 // The one that is called APIC Timer above
+#define TIMER_TICKS_PER_MS 3580
+
 void     wait_ms_blocking(uint32_t ticks);
 void     wait_us_blocking(uint32_t ticks);
 

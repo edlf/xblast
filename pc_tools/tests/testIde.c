@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+// The other tests replace the whole driver. This has its own copy, that talks to the drives of fakeDrive.c
+#define driveInfo ideInfo
+
 #include "BootEEPROM.h"
 #include "BootIde.h"
 #include "fakeDrive.h"
@@ -18,11 +21,10 @@ static void     setPciTimings(uint32_t value) {
 
 // Only the timer is read this way. Every read takes 1 ms.
 static uint32_t inputTicks(uint16_t port) {
-    CHECK(port == 0x8008);
-    return ticks += 3580;
+    CHECK(port == TIMER_PORT);
+    return ticks += TIMER_TICKS_PER_MS;
 }
 
-// The other tests replace the whole driver. This has its own copy, that talks to the drives of fakeDrive.c
 #define IoInputByte                               fakeInputByte
 #define IoInputWord                               fakeInputWord
 #define IoInputDword                              inputTicks
@@ -31,7 +33,6 @@ static uint32_t inputTicks(uint16_t port) {
 #define PciWriteDword(bus, dev, func, reg, value) setPciTimings(value)
 #define wait_ms(ms)
 #define wait_us_blocking(us)
-#define tsaHarddiskInfo      ideInfo
 #define BootIdeReadSector    ideReadSector
 #define BootIdeWriteSector   ideWriteSector
 #define BootIdeWriteMultiple ideWriteMultiple
@@ -53,16 +54,16 @@ static void testDetection(void) {
     startTest("IDE: detection of the drives");
     start();
     BootIdeInit();
-    CHECK(ideInfo[0].m_fDriveExists && ideInfo[0].m_fAtapi == false);
-    CHECK(strcmp((char*)ideInfo[0].m_szIdentityModelNumber, "FAKE HARD DRIVE") == 0);
-    CHECK(strcmp((char*)ideInfo[0].m_szSerial, "HDD-SERIAL") == 0);
-    CHECK(ideInfo[0].m_dwCountSectorsTotal == 0x74700000);
-    CHECK(ideInfo[0].m_bLbaMode == IDE_DH_LBA);
-    CHECK(ideInfo[0].m_maxBlockTransfer == 16);
-    CHECK(ideInfo[0].m_bCableConductors == 80 && ideInfo[1].m_bCableConductors == 80);
-    CHECK(ideInfo[0].m_fHasSMARTcapabilities && ideInfo[0].m_fSMARTEnabled);
+    CHECK(ideInfo[0].exists && ideInfo[0].isAtapi == false);
+    CHECK(strcmp((char*)ideInfo[0].model, "FAKE HARD DRIVE") == 0);
+    CHECK(strcmp((char*)ideInfo[0].serial, "HDD-SERIAL") == 0);
+    CHECK(ideInfo[0].sectorCount == 0x74700000);
+    CHECK(ideInfo[0].hasLBA);
+    CHECK(ideInfo[0].sectorsPerBlock == 16);
+    CHECK(ideInfo[0].cableConductors == 80 && ideInfo[1].cableConductors == 80);
+    CHECK(ideInfo[0].hasSMART && ideInfo[0].isSMARTEnabled);
     CHECK(drives[0].transferMode == 0x09 && pciTimings == 0x65656565);
-    CHECK(ideInfo[1].m_fDriveExists && ideInfo[1].m_fAtapi);
+    CHECK(ideInfo[1].exists && ideInfo[1].isAtapi);
     CHECK(drives[1].needsAttention == false);
 
     start();
@@ -70,7 +71,7 @@ static void testDetection(void) {
     drives[1].exists       = false;
     BootIdeInit();
     CHECK(drives[0].transferMode == 0x08 && pciTimings == 0xA8A8A8A8);
-    CHECK(ideInfo[0].m_fDriveExists && ideInfo[1].m_fDriveExists == false);
+    CHECK(ideInfo[0].exists && ideInfo[1].exists == false);
     CHECK(ideReadSector(0, readBack, 5, 0, 512) == 0); // The master is selected again
     CHECK(ideReadSector(1, readBack, 5, 0, 512) == 4);
     CHECK(ideReadSector(2, readBack, 5, 0, 512) == 1);
@@ -86,24 +87,24 @@ static void testBrokenDVDDrive(void) {
         drives[1].hangingCommand  = hanging[i];
         const uint32_t startTicks = ticks;
         BootIdeInit();
-        CHECK((ticks - startTicks) / 3580 >= 30000 && (ticks - startTicks) / 3580 < 33000);
-        CHECK(ideInfo[0].m_fDriveExists && ideReadSector(0, readBack, 5, 0, 512) == 0);
-        CHECK(ideInfo[1].m_fDriveExists == (hanging[i] == IDE_CMD_ATAPI_PACKET));
+        CHECK((ticks - startTicks) / TIMER_TICKS_PER_MS >= 30000 && (ticks - startTicks) / TIMER_TICKS_PER_MS < 33000);
+        CHECK(ideInfo[0].exists && ideReadSector(0, readBack, 5, 0, 512) == 0);
+        CHECK(ideInfo[1].exists == (hanging[i] == IDE_CMD_ATAPI_PACKET));
     }
 
     start();
     drives[1].isAlwaysAsking  = true;
     const uint32_t startTicks = ticks;
     BootIdeInit();
-    CHECK((ticks - startTicks) / 3580 < 1000);
-    CHECK(ideInfo[1].m_fDriveExists && ideReadSector(0, readBack, 5, 0, 512) == 0);
+    CHECK((ticks - startTicks) / TIMER_TICKS_PER_MS < 1000);
+    CHECK(ideInfo[1].exists && ideReadSector(0, readBack, 5, 0, 512) == 0);
 
     // Without one it doesn't wait at all
     start();
     drives[1].exists            = false;
     const uint32_t withoutDrive = ticks;
     BootIdeInit();
-    CHECK((ticks - withoutDrive) / 3580 < 1000);
+    CHECK((ticks - withoutDrive) / TIMER_TICKS_PER_MS < 1000);
 }
 
 static void testSectors(void) {
@@ -116,7 +117,7 @@ static void testSectors(void) {
     for (int i = 0; i < sizeof(sectors) / sizeof(sectors[0]); i++) {
         CHECK(ideWriteSector(0, &written[i * 512], sectors[i], 1) == 0);
         CHECK(drives[0].lastSector == sectors[i] && drives[0].lastCount == 1);
-        CHECK(drives[0].lastCommand == (sectors[i] >= 0x10000000 ? IDE_CMD_WRITE_EXT : IDE_CMD_WRITE_MULTI_RETRY));
+        CHECK(drives[0].lastCommand == (sectors[i] >= 0x10000000 ? IDE_CMD_WRITE_EXT : IDE_CMD_WRITE));
         CHECK(ideReadSector(0, readBack, sectors[i], 0, 512) == 0);
         CHECK(memcmp(readBack, &written[i * 512], 512) == 0);
         CHECK(ideReadSector(0, readBack, sectors[i], 100, 50) == 0);
@@ -144,9 +145,9 @@ static void testSectors(void) {
     drives[0].identify[47] = 0;
     drives[0].identify[49] = 0;
     BootIdeInit();
-    CHECK(ideInfo[0].m_bLbaMode == IDE_DH_CHS);
+    CHECK(ideInfo[0].hasLBA == false);
     CHECK(ideWriteMultiple(0, written, 123456, 5, 1) == 0);
-    CHECK(drives[0].lastSector == 123460 && drives[0].lastCommand == IDE_CMD_WRITE_MULTI_RETRY);
+    CHECK(drives[0].lastSector == 123460 && drives[0].lastCommand == IDE_CMD_WRITE);
     CHECK(ideReadSector(0, readBack, 123458, 0, 512) == 0 && memcmp(readBack, &written[2 * 512], 512) == 0);
 }
 
@@ -181,11 +182,11 @@ static void testStandby(void) {
         start();
         BootIdeInit();
         drives[0].hangingCommand  = hanging[i];
-        ticks                     = 0xFFFFFFFF - 3580 * 5000;
+        ticks                     = 0xFFFFFFFF - TIMER_TICKS_PER_MS * 5000;
         const uint32_t startTicks = ticks;
         ideStandby();
         CHECK(drives[0].lastCommand == hanging[i]);
-        CHECK((ticks - startTicks) / 3580 >= 9900 && (ticks - startTicks) / 3580 < 11000);
+        CHECK((ticks - startTicks) / TIMER_TICKS_PER_MS >= 9900 && (ticks - startTicks) / TIMER_TICKS_PER_MS < 11000);
     }
 }
 
@@ -212,8 +213,10 @@ static void testErrors(void) {
     start();
     drives[0].refusedCommand = IDE_CMD_SET_MULTIPLE_MODE;
     BootIdeInit();
-    CHECK(ideInfo[0].m_fDriveExists);
+    CHECK(ideInfo[0].exists);
     CHECK(ideWriteSector(0, written, 0x0ABCDEF0, 1) == 0 && drives[0].lastSector == 0x0ABCDEF0);
+    CHECK(ideWriteMultiple(0, written, 1000, 5, 1) == 0 && drives[0].lastSector == 1004); // One by one
+    CHECK(drives[0].transferMode == 0x09 && ideInfo[0].hasSMART);                         // The rest was done too
 }
 
 static void testPasswords(void) {
@@ -223,40 +226,45 @@ static void testPasswords(void) {
     start();
     BootIdeInit();
     CHECK(CalculateDrivePassword(0, password, (uint8_t*)&eeprom) == 0);
-    CHECK(DriveSecurityChange(IDE_BASE1, 0, IDE_CMD_SECURITY_SET_PASSWORD, password) == 0);
-    CHECK(ideInfo[0].m_securitySettings & 0x0002);
+    CHECK(BootIdeSetPassword(0, password) == 0);
+    CHECK(hasDrivePassword(0));
     CHECK(memcmp(drives[0].password, password, 32) == 0);
     CHECK(memcmp(drives[0].masterPassword, "TEAMASSEMBLY\0", 13) == 0);
+
+    // An error before doesn't matter
+    drives[0].failingCommands = 1;
+    CHECK(ideReadSector(0, readBack, 5, 0, 512) != 0);
+    CHECK(BootIdeSetPassword(0, password) == 0);
 
     // After a power off
     drives[0].identify[128] |= 0x0004;
     BootIdeInit();
-    CHECK((ideInfo[0].m_securitySettings & 0x0004) == 0);
+    CHECK(isDriveLocked(0) == false);
 
-    CHECK(HDD_SECURITY_SendATACommand(0, IDE_CMD_SECURITY_DISABLE, "WRONG", true) != 0);
-    CHECK(ideInfo[0].m_securitySettings & 0x0002);
-    CHECK(HDD_SECURITY_SendATACommand(0, IDE_CMD_SECURITY_DISABLE, "TEAMASSEMBLY", true) == 0);
-    CHECK((ideInfo[0].m_securitySettings & 0x0002) == 0);
+    CHECK(BootIdeSendPassword(0, IDE_CMD_SECURITY_DISABLE, "WRONG", true) != 0);
+    CHECK(hasDrivePassword(0));
+    CHECK(BootIdeSendPassword(0, IDE_CMD_SECURITY_DISABLE, "TEAMASSEMBLY", true) == 0);
+    CHECK(hasDrivePassword(0) == false);
 
     // Locked with another EEPROM
     drives[0].identify[128] |= 0x0006;
     drives[0].password[0] ^= 1;
     BootIdeInit();
-    CHECK(ideInfo[0].m_fDriveExists && (ideInfo[0].m_securitySettings & 0x0004));
+    CHECK(ideInfo[0].exists && isDriveLocked(0));
 }
 
 static void testSMART(void) {
     startTest("IDE: S.M.A.R.T.");
     start();
     BootIdeInit();
-    CHECK(driveSMARTRETURNSTATUS(0) == 0);
+    CHECK(driveGetSMARTStatus(0) == 0);
     drives[0].isFailing = true;
-    CHECK(driveSMARTRETURNSTATUS(0) == 1);
-    CHECK(driveToggleSMARTFeature(0, 0xD9) == false && ideInfo[0].m_fSMARTEnabled == false);
-    CHECK(driveToggleSMARTFeature(0, 0xD8) == false && ideInfo[0].m_fSMARTEnabled);
-    CHECK(driveSMARTReadData(0, 0xD0, readBack) && readBack[1] == 7 + 0xD0);
+    CHECK(driveGetSMARTStatus(0) == 1);
+    CHECK(driveSetSMART(0, false) && ideInfo[0].isSMARTEnabled == false);
+    CHECK(driveSetSMART(0, true) && ideInfo[0].isSMARTEnabled);
+    CHECK(driveSMARTReadData(0, SMART_READ_VALUES, readBack) && readBack[1] == 7 + 0xD0);
     drives[0].failingCommands = 1;
-    CHECK(driveSMARTReadData(0, 0xD1, readBack) == false);
+    CHECK(driveSMARTReadData(0, SMART_READ_THRESHOLDS, readBack) == false);
 }
 
 static void testDVD(void) {
@@ -267,6 +275,10 @@ static void testDVD(void) {
     CHECK(ideReadSector(1, readBack, 0x12345, 0, 2048) == 0);
     CHECK(memcmp(readBack, written, 2048) == 0);
     CHECK(ideReadSector(1, readBack, 0x12345, 0, 512) != 0);
+
+    // The registers still have what the other drive got
+    CHECK(driveSMARTReadData(0, SMART_READ_THRESHOLDS, readBack));
+    CHECK(ideReadSector(1, readBack, 0x12345, 0, 2048) == 0);
 
     drives[1].needsAttention = true; // Another disc
     CHECK(ideReadSector(1, readBack, 0x12345, 0, 2048) != 0);

@@ -316,7 +316,7 @@ bool newPostProcessData(const uint8_t* buf, uint32_t size) {
 
 // With the EEPROM that was uploaded. Asks first, and shows the password.
 static void changeDriveLock(const int driveId) {
-    if (tsaHarddiskInfo[driveId].m_securitySettings & 0x0002) { // Already locked
+    if (hasDrivePassword(driveId)) { // Already locked
         UnlockHDD(driveId, true, postProcessBuf, false);
     } else {
         LockHDD(driveId, true, postProcessBuf);

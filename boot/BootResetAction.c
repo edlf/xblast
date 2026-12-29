@@ -299,11 +299,9 @@ static void loadSettingsFromHDD(void) {
     }
 }
 
-static bool isNewDrive(const tsHarddiskInfo* drive) {
-    const bool isLocked = drive->m_securitySettings & 0x0002;
-
-    return drive->m_fDriveExists && drive->m_fAtapi == false && drive->m_dwCountSectorsTotal >= (SECTOR_EXTEND - 1) &&
-           isLocked == false && drive->m_enumDriveType != EDT_XBOXFS;
+static bool isNewDrive(const int driveId) {
+    return isHardDrive(driveId) && driveInfo[driveId].sectorCount >= (SECTOR_EXTEND - 1) &&
+           hasDrivePassword(driveId) == false && driveInfo[driveId].isFATX == false;
 }
 
 // Asks first
@@ -321,12 +319,12 @@ static void formatNewDrive(int driveId) {
         FATXFormatCacheDrives(driveId, 0);
         FATXSetBRFR(driveId);
         // If there's enough sectors to make F and/or G drive(s).
-        if (tsaHarddiskInfo[driveId].m_dwCountSectorsTotal >= (SECTOR_EXTEND + SECTORS_SYSTEM)) {
+        if (driveInfo[driveId].sectorCount >= (SECTOR_EXTEND + SECTORS_SYSTEM)) {
             debugSPIPrint(DEBUG_BOOT_LOG, "Show user extended partitions format options.\n");
             DrawLargeHDDTextMenu(driveId); // Launch LargeHDDMenuInit textmenu.
         }
 
-        if (tsaHarddiskInfo[driveId].m_fHasPartitionTable == 0) {
+        if (driveInfo[driveId].hasPartitionTable == false) {
             FATXSetInitMBR(driveId); // Since I'm such a nice program, I will write the partition table
         }
         debugSPIPrint(DEBUG_BOOT_LOG, "HDD format done.\n");
@@ -431,7 +429,7 @@ void BootResetAction(void) {
     debugSPIPrint(DEBUG_BOOT_LOG, "IDE init done.\n");
 
     // Load settings from the HDD. But first do we have a HDD on Master?
-    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == false) {
+    if (isHardDrive(0)) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Master HDD exist.\n");
         if (areSettingsInFlash() == false) { // Also on the first boot
             loadSettingsFromHDD();
@@ -447,7 +445,7 @@ void BootResetAction(void) {
     videosavepage   = malloc(FB_SIZE);
 
     for (int i = 0; i < 2; i++) {
-        if (isNewDrive(&tsaHarddiskInfo[i])) {
+        if (isNewDrive(i)) {
             formatNewDrive(i);
         }
     }

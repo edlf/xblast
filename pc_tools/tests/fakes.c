@@ -73,9 +73,9 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     fSpecialEdition  = 0;
     start_mode       = isXBE ? XBE : ROM;
 
-    memset(tsaHarddiskInfo, 0, 2 * sizeof(tsHarddiskInfo));
-    tsaHarddiskInfo[0].m_fDriveExists        = 1;
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND;
+    memset(driveInfo, 0, 2 * sizeof(DriveInfo));
+    driveInfo[0].exists      = true;
+    driveInfo[0].sectorCount = SECTOR_EXTEND;
     hostNewDisk();
 
     populateSettingsStructWithDefault(&LPCmodSettings);
@@ -366,14 +366,14 @@ void  assertInitLCD(void) {
 
 // Drive
 
-tsHarddiskInfo tsaHarddiskInfo[2];
+DriveInfo driveInfo[2];
 
-int            BootIdeReadSector(const int drive, void* buffer, const uint64_t sector, int offset, int size) {
+int       BootIdeReadSector(const int drive, void* buffer, const uint64_t sector, int offset, int size) {
     return xbox.diskFails || (xbox.badSector != 0 && sector == xbox.badSector) || hostReadDisk(sector * 512 + offset, buffer, size) == false;
 }
 
 int BootIdeWriteMultiple(const int drive, const void* buffer, const uint64_t sector, uint16_t count, uint8_t retry) {
-    CHECK(sector + count <= tsaHarddiskInfo[drive].m_dwCountSectorsTotal);
+    CHECK(sector + count <= driveInfo[drive].sectorCount);
     xbox.writeCount++;
     if (xbox.writesLeft == 0) {
         hostWriteDisk(sector * 512, buffer, count / 2 * 512); // It stops in the middle

@@ -66,8 +66,8 @@
 #define SMC_SCRATCH_RUN_DASHBOARD  0x08 // Even if there is a disc
 
 // In i2cio.c. The 2BL has its own I2CTransmitWord(), and can't read.
-int               I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
-int               I2CTransmitByteGetReturn(const uint8_t bPicAddressI2cFormat, const uint8_t bDataToWrite);
+int               I2CTransmitWord(const uint8_t address, const uint16_t registerAndValue);
+int               I2CTransmitByteGetReturn(const uint8_t address, const uint8_t deviceRegister);
 
 static inline int smcWrite(const uint8_t smcRegister, const uint8_t value) {
     return I2CTransmitWord(SMC_ADDRESS, smcRegister << 8 | value);

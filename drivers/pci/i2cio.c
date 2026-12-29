@@ -2,45 +2,63 @@
 
 #include "BootIde.h"
 #include "BootInterrupts.h"
-#include "consts.h"
 #include "i2c.h"
+#include "i2cRegisters.h"
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/PowerManagement.h"
 
-// A transfer takes about 1 ms, and the SMBus standard lets a slow device stretch it by 25 ms
-#define I2C_TIMEOUT_TICKS (50 * 3580)
+#define I2C_TRIES 50
 
-// Counts at 3.58 MHz. getUS() uses floats, better avoided here because this also runs in an interrupt.
-static uint32_t getTicks(void) {
-    return IoInputDword(0x8008);
+// getUS() uses floats, better avoided here because this also runs in an interrupt
+static bool isTimeout(uint32_t startTicks) {
+    return IoInputDword(TIMER_PORT) - startTicks > I2C_TIMEOUT_MS * TIMER_TICKS_PER_MS;
 }
 
 // Returns false if other traffic keeps the bus busy for too long
 static bool waitWhileBusy(void) {
-    const uint32_t start = getTicks();
+    const uint32_t start = IoInputDword(TIMER_PORT);
 
-    while (IoInputWord(I2C_IO_BASE + 0) & 0x0800) {
-        if (getTicks() - start > I2C_TIMEOUT_TICKS) {
+    while (IoInputWord(I2C_STATUS) & I2C_STATUS_BUS_BUSY) {
+        if (isTimeout(start)) {
             return false;
         }
     }
     return true;
 }
 
-// Returns the bits that tell how the transfer ended, or 0 if it didn't
-static uint8_t waitForEnd(void) {
-    const uint32_t start = getTicks();
-    uint8_t        status;
+// The address, the register and the data are already set. ERR_I2C_ERROR_BUS is worth another try.
+static int runTransfer(uint8_t control) {
+    uint32_t start;
+    uint8_t  status;
 
-    while ((status = IoInputByte(I2C_IO_BASE + 0) & 0x36) == 0) {
-        if (getTicks() - start > I2C_TIMEOUT_TICKS) {
-            return 0;
+    IoOutputWord(I2C_STATUS, IoInputWord(I2C_STATUS)); // Clears what's left of the previous one
+    IoOutputByte(I2C_CONTROL, I2C_CONTROL_START | control);
+
+    start = IoInputDword(TIMER_PORT);
+    do {
+        status = IoInputByte(I2C_STATUS);
+        if (status & I2C_STATUS_DONE) {
+            return ERR_SUCCESS;
         }
+        if (status & I2C_STATUS_ENDED) {
+            return ERR_I2C_ERROR_BUS;
+        }
+    } while (isTimeout(start) == false);
+    return ERR_I2C_ERROR_TIMEOUT;
+}
+
+static uint8_t getTransferType(uint8_t size) {
+    switch (size) {
+    case 4:
+        return I2C_CONTROL_BLOCK;
+    case 2:
+        return I2C_CONTROL_WORD;
+    default:
+        return I2C_CONTROL_BYTE;
     }
-    return status;
 }
 
 /*
@@ -48,152 +66,87 @@ static uint8_t waitForEnd(void) {
     ReadfromSMBus() by Lehner Franz (franz@caos.at)
 */
 
-int WriteToSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, const uint32_t Data_to_smbus) {
-    int nRetriesToLive = 50;
-
+int WriteToSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data) {
     if (waitWhileBusy() == false) {
         return ERR_I2C_ERROR_TIMEOUT;
     }
 
-    while (nRetriesToLive--) {
+    for (int i = 0; i < I2C_TRIES; i++) {
+        int error;
 
-        uint8_t  b;
-        uint32_t temp;
-
-        IoOutputByte(I2C_IO_BASE + 4, (Address << 1) | 0);
-        IoOutputByte(I2C_IO_BASE + 8, bRegister);
-
-        switch (Size) {
-        case 4:
-            IoOutputByte(I2C_IO_BASE + 9, Data_to_smbus & 0xff);
-            IoOutputByte(I2C_IO_BASE + 9, (Data_to_smbus >> 8) & 0xff);
-            IoOutputByte(I2C_IO_BASE + 9, (Data_to_smbus >> 16) & 0xff);
-            IoOutputByte(I2C_IO_BASE + 9, (Data_to_smbus >> 24) & 0xff);
-            IoOutputWord(I2C_IO_BASE + 6, 4);
-            break;
-        case 2:
-            IoOutputWord(I2C_IO_BASE + 6, Data_to_smbus & 0xffff);
-            break;
-        default: // 1
-            IoOutputWord(I2C_IO_BASE + 6, Data_to_smbus & 0xff);
-            break;
+        IoOutputByte(I2C_ADDRESS, address << 1);
+        IoOutputByte(I2C_REGISTER, deviceRegister);
+        if (size == 4) {
+            IoOutputByte(I2C_BLOCK_DATA, data);
+            IoOutputByte(I2C_BLOCK_DATA, data >> 8);
+            IoOutputByte(I2C_BLOCK_DATA, data >> 16);
+            IoOutputByte(I2C_BLOCK_DATA, data >> 24);
+            IoOutputWord(I2C_DATA, 4);
+        } else {
+            IoOutputWord(I2C_DATA, size == 2 ? data & 0xffff : data & 0xff);
         }
 
-
-        temp = IoInputWord(I2C_IO_BASE + 0);
-        IoOutputWord(I2C_IO_BASE + 0, temp); // clear down all preexisting errors
-
-        switch (Size) {
-        case 4:
-            IoOutputByte(I2C_IO_BASE + 2, 0x1d); // unsigned int modus
-            break;
-        case 2:
-            IoOutputByte(I2C_IO_BASE + 2, 0x1b); // unsigned short modus
-            break;
-        default:                                 // 1
-            IoOutputByte(I2C_IO_BASE + 2, 0x1a); // unsigned char modus
-            break;
+        error = runTransfer(I2C_CONTROL_WRITE | getTransferType(size));
+        if (error != ERR_I2C_ERROR_BUS) {
+            return error;
         }
-
-        b = waitForEnd();
-        if (b == 0) {
-            return ERR_I2C_ERROR_TIMEOUT;
-        }
-
-        if ((b & 0x10) != 0) {
-            return ERR_SUCCESS;
-        }
-
         wait_us_blocking(1);
     }
-
     return ERR_I2C_ERROR_BUS;
 }
 
-int ReadfromSMBus(const uint8_t Address, const uint8_t bRegister, const uint8_t Size, uint32_t* Data_to_smbus) {
-    int nRetriesToLive = 50;
+int ReadfromSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data) {
+    int error = ERR_I2C_ERROR_BUS;
 
     if (waitWhileBusy() == false) {
         return ERR_I2C_ERROR_TIMEOUT;
     }
 
-    while (nRetriesToLive--) {
-        uint8_t b;
-        int     temp;
-
-        IoOutputByte(I2C_IO_BASE + 4, (Address << 1) | 1);
-        IoOutputByte(I2C_IO_BASE + 8, bRegister);
-
-        temp = IoInputWord(I2C_IO_BASE + 0);
-        IoOutputWord(I2C_IO_BASE + 0, temp); // clear down all preexisting errors
-
-        switch (Size) {
-        case 4:
-            IoOutputByte(I2C_IO_BASE + 2, 0x0d); // unsigned int modus ?
-            break;
-        case 2:
-            IoOutputByte(I2C_IO_BASE + 2, 0x0b); // unsigned short modus
-            break;
-        default:
-            IoOutputByte(I2C_IO_BASE + 2, 0x0a); // unsigned char
-            break;
-        }
-
-        b = waitForEnd();
-        if (b == 0) {
-            return ERR_I2C_ERROR_TIMEOUT;
-        }
-
-        if (b & 0x10) {
-            switch (Size) {
-            case 4:
-                IoInputByte(I2C_IO_BASE + 6); // Byte count
-                *Data_to_smbus = IoInputByte(I2C_IO_BASE + 9);
-                *Data_to_smbus |= IoInputByte(I2C_IO_BASE + 9) << 8;
-                *Data_to_smbus |= IoInputByte(I2C_IO_BASE + 9) << 16;
-                *Data_to_smbus |= (uint32_t)IoInputByte(I2C_IO_BASE + 9) << 24;
-                break;
-            case 2:
-                *Data_to_smbus = IoInputWord(I2C_IO_BASE + 6);
-                break;
-            default:
-                *Data_to_smbus = IoInputByte(I2C_IO_BASE + 6);
-                break;
-            }
-
-
-            return ERR_SUCCESS;
-        }
+    for (int i = 0; i < I2C_TRIES && error == ERR_I2C_ERROR_BUS; i++) {
+        IoOutputByte(I2C_ADDRESS, address << 1 | I2C_ADDRESS_READ);
+        IoOutputByte(I2C_REGISTER, deviceRegister);
+        error = runTransfer(getTransferType(size));
+    }
+    if (error != ERR_SUCCESS) {
+        return error;
     }
 
-    return ERR_I2C_ERROR_BUS;
+    switch (size) {
+    case 4:
+        IoInputByte(I2C_DATA); // Number of bytes
+        *data = IoInputByte(I2C_BLOCK_DATA);
+        *data |= IoInputByte(I2C_BLOCK_DATA) << 8;
+        *data |= IoInputByte(I2C_BLOCK_DATA) << 16;
+        *data |= (uint32_t)IoInputByte(I2C_BLOCK_DATA) << 24;
+        break;
+    case 2:
+        *data = IoInputWord(I2C_DATA);
+        break;
+    default:
+        *data = IoInputByte(I2C_DATA);
+        break;
+    }
+    return ERR_SUCCESS;
 }
-
-/* ************************************************************************************************************* */
-
-
-/* --------------------- Normal 8 bit operations -------------------------- */
-
 
 // Returns the byte, or ERR_I2C_ERROR_BUS for any error
-int I2CTransmitByteGetReturn(const uint8_t bPicAddressI2cFormat, const uint8_t bDataToWrite) {
-    uint32_t temp;
-    if (ReadfromSMBus(bPicAddressI2cFormat, bDataToWrite, 1, &temp) != ERR_SUCCESS) {
+int I2CTransmitByteGetReturn(const uint8_t address, const uint8_t deviceRegister) {
+    uint32_t value;
+
+    if (ReadfromSMBus(address, deviceRegister, 1, &value) != ERR_SUCCESS) {
         return ERR_I2C_ERROR_BUS;
     }
-    return temp;
+    return value;
 }
 
-// transmit a word, no returned data from I2C device
-int I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite) {
-    return WriteToSMBus(bPicAddressI2cFormat, (wDataToWrite >> 8) & 0xff, 1, (wDataToWrite & 0xff));
+int I2CWriteBytetoRegister(const uint8_t address, const uint8_t deviceRegister, const uint8_t value) {
+    return WriteToSMBus(address, deviceRegister, 1, value);
 }
 
-int I2CWriteBytetoRegister(const uint8_t bPicAddressI2cFormat, const uint8_t bRegister, const uint8_t wDataToWrite) {
-    return WriteToSMBus(bPicAddressI2cFormat, bRegister, 1, (wDataToWrite & 0xff));
+// The register in the high byte, and its value
+int I2CTransmitWord(const uint8_t address, const uint16_t registerAndValue) {
+    return I2CWriteBytetoRegister(address, registerAndValue >> 8, registerAndValue & 0xff);
 }
-
-// ----------------------------  PIC challenge/response -----------------------------------------------------------
 
 bool smcTryRead(const uint8_t smcRegister, uint8_t* value) {
     uint32_t data;
@@ -205,12 +158,9 @@ bool smcTryRead(const uint8_t smcRegister, uint8_t* value) {
     return true;
 }
 
-int I2cSetFrontpanelLed(const uint8_t b) {
-    smcWrite(SMC_REG_LED_SEQUENCE, b); // sequencing thanks to Jarin the Penguin!
+void I2cSetFrontpanelLed(const uint8_t sequence) {
+    smcWrite(SMC_REG_LED_SEQUENCE, sequence); // sequencing thanks to Jarin the Penguin!
     smcWrite(SMC_REG_LED_MODE, SMC_MODE_CUSTOM);
-
-
-    return ERR_SUCCESS;
 }
 
 // Returns false if it can't be read
@@ -314,38 +264,40 @@ void I2CSetFanSpeed(const uint8_t speed) {
 
 // Return coded Xbox revision. See XboxMotherboardRevision
 // Thanks XBMC team for the code.
-// TODO: switch case for cleaner look?
 uint8_t I2CGetXboxMBRev(void) {
-    uint8_t  result = XboxMotherboardRevision_UNKNOWN;
-    uint32_t unused;
-    uint8_t  character;
-    char     ver[4] = {0};
+    static const struct {
+        char    version[4];
+        uint8_t revision;
+    } versions[] = {
+        {"01D",   XboxMotherboardRevision_DEVKIT},
+        {"D01",   XboxMotherboardRevision_DEVKIT},
+        {"1D0",   XboxMotherboardRevision_DEVKIT},
+        {"0D1",   XboxMotherboardRevision_DEVKIT},
+        {"DBG", XboxMotherboardRevision_DEBUGKIT},
+        {"B11", XboxMotherboardRevision_DEBUGKIT},
+        {"P01",      XboxMotherboardRevision_1_0},
+        {"P05",      XboxMotherboardRevision_1_1},
+        {"P11",      XboxMotherboardRevision_1_2}, // Or 1.4
+        {"1P1",      XboxMotherboardRevision_1_2},
+        {"11P",      XboxMotherboardRevision_1_2},
+        {"P2L",      XboxMotherboardRevision_1_6},
+    };
+    uint8_t revision   = XboxMotherboardRevision_UNKNOWN;
+    char    version[4] = {0};
 
-    smcWrite(SMC_REG_VERSION, 0); // Reset ID counter.
+    smcWrite(SMC_REG_VERSION, 0); // Start with the first character
     for (int i = 0; i < 3; i++) {
-        if (smcTryRead(SMC_REG_VERSION, &character)) {
-            ver[i] = character;
-        }
+        smcTryRead(SMC_REG_VERSION, (uint8_t*)&version[i]);
     }
 
-    if (!strcmp(ver, ("01D")) || !strcmp(ver, ("D01")) || !strcmp(ver, ("1D0")) || !strcmp(ver, ("0D1"))) {
-        result = XboxMotherboardRevision_DEVKIT;
-    } else if (!strcmp(ver, ("DBG")) || !strcmp(ver, ("B11"))) {
-        result = XboxMotherboardRevision_DEBUGKIT;
-    } else if (!strcmp(ver, ("P01"))) {
-        result = XboxMotherboardRevision_1_0;
-    } else if (!strcmp(ver, ("P05"))) {
-        result = XboxMotherboardRevision_1_1;
-    } else if (!strcmp(ver, ("P11")) || !strcmp(ver, ("1P1")) || !strcmp(ver, ("11P"))) {
-        if (ReadfromSMBus(FOCUS_ADDRESS, 0x00, 0, &unused) == 0) {
-            result = XboxMotherboardRevision_1_4;
-        } else {
-            result = XboxMotherboardRevision_1_2;
+    for (int i = 0; i < sizeof(versions) / sizeof(versions[0]); i++) {
+        if (strcmp(version, versions[i].version) == 0) {
+            revision = versions[i].revision;
         }
-    } else if (!strcmp(ver, ("P2L"))) {
-        result = XboxMotherboardRevision_1_6;
-    } else {
-        result = XboxMotherboardRevision_UNKNOWN;
     }
-    return result;
+    // Same SMC, but another video encoder
+    if (revision == XboxMotherboardRevision_1_2 && I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
+        revision = XboxMotherboardRevision_1_4;
+    }
+    return revision;
 }

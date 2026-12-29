@@ -9,7 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define I2C_IO_BASE 0xc000
 ///////////////////////////////
 /* BIOS-wide error codes        all have b31 set  */
 
@@ -56,7 +55,7 @@ void  BootStartBiosLoader(void);
 
 ///////// 2bPicResponseAction.c
 
-int   I2CTransmitWord(const uint8_t bPicAddressI2cFormat, const uint16_t wDataToWrite);
+int   I2CTransmitWord(const uint8_t address, const uint16_t registerAndValue);
 
 void* memcpy(void* __restrict __dest, const void* __restrict __src, size_t __n);
 void* memset(void* __s, int __c, size_t __n);

@@ -110,7 +110,7 @@ void BankSelectDynamic(void* bank) {
     addMenuItem(menuPtr, "HDD/USB", flashFromHDD, NULL);
     addMenuItemWithValue(menuPtr, "Network", enableNetflash, WebServerOps_BIOSFlash);
     for (int i = 0; i < 2; ++i) {
-        if (tsaHarddiskInfo[i].m_fDriveExists && tsaHarddiskInfo[i].m_fAtapi) {
+        if (driveInfo[i].exists && driveInfo[i].isAtapi) {
             addMenuItemWithValue(menuPtr, "CD", flashFromCD, i);
         }
     }

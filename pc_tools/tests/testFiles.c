@@ -183,10 +183,10 @@ static void testScriptMenu(void) {
     CHECK(breakOutOfMenu == 0); // Same entries
     SELECT("Delete script from flash", XBlastScriptMenuDynamic(NULL));
     CHECK(breakOutOfMenu == 1 && contains(menusShown, "Save script to flash;Enable Bank script : ;"));
-    breakOutOfMenu                    = 0;
+    breakOutOfMenu      = 0;
 
     // bank.script is on the master HDD
-    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    driveInfo[0].exists = false;
     clearScreen();
     XBlastScriptMenuDynamic(NULL);
     CHECK(contains(menusShown, "Enable Bank script") == false);

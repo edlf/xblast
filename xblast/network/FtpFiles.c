@@ -21,7 +21,7 @@ static bool              cantCount[MAX_DRIVES]; // Their free space, it failed
 
 void                     ftpOpenDrives(void) {
     ftpCloseDrives();
-    if (tsaHarddiskInfo[0].m_fDriveExists == 0 || tsaHarddiskInfo[0].m_fAtapi) {
+    if (isHardDrive(0) == false) {
         return;
     }
     for (int i = 0; i < HDD_DRIVES; i++) {

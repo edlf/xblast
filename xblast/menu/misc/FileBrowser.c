@@ -301,7 +301,7 @@ static void addHDDDrives(TEXTMENU* menu) {
 static void browseDrives(const char* title) {
     TEXTMENU* menuPtr = newTextMenu(title);
 
-    if (tsaHarddiskInfo[0].m_fDriveExists && tsaHarddiskInfo[0].m_fAtapi == 0) {
+    if (isHardDrive(0)) {
         addHDDDrives(menuPtr);
     }
 

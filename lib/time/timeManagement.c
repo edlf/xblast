@@ -21,7 +21,7 @@ static inline uint32_t getPITCount(void) {
 }
 
 static inline uint32_t getAPICCount(void) {
-    return IoInputDword(0x8008);
+    return IoInputDword(TIMER_PORT);
 }
 
 void wait_us_blocking(uint32_t ticks) {

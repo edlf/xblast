@@ -1073,7 +1073,7 @@ bool FATXSetBRFR(const uint8_t driveId) {
         return false;
     }
 
-    tsaHarddiskInfo[driveId].m_enumDriveType = EDT_XBOXFS;
+    driveInfo[driveId].isFATX = true;
     return true;
 }
 
@@ -1086,7 +1086,7 @@ bool FATXCheckBRFR(const uint8_t driveId) {
     }
 
     if (memcmp(buffer, "BRFR", 4) == 0) {
-        tsaHarddiskInfo[driveId].m_enumDriveType = EDT_XBOXFS;
+        driveInfo[driveId].isFATX = true;
     }
     return true;
 }
@@ -1120,12 +1120,12 @@ static const XboxPartitionTable defaultTable = {
 };
 
 static bool isDriveWith4KSectors(const uint8_t driveId) {
-    return tsaHarddiskInfo[driveId].m_dwPhysicalSectorSize >= 4096;
+    return driveInfo[driveId].physicalSectorSize >= 4096;
 }
 
 // Returns 0 if the drive only has room for the standard partitions
 static uint64_t endTableSector(const uint8_t driveId) {
-    const uint64_t totalSectors = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
+    const uint64_t totalSectors = driveInfo[driveId].sectorCount;
 
     if (totalSectors < SECTOR_EXTEND + SECTORS_PER_4KB) {
         return 0;
@@ -1136,7 +1136,7 @@ static uint64_t endTableSector(const uint8_t driveId) {
 uint64_t FATXGetUsableEnd(const uint8_t driveId) {
     const uint64_t tableSector = endTableSector(driveId);
 
-    return (tableSector != 0 ? tableSector : tsaHarddiskInfo[driveId].m_dwCountSectorsTotal) & ~(uint64_t)(SECTORS_PER_4KB - 1);
+    return (tableSector != 0 ? tableSector : driveInfo[driveId].sectorCount) & ~(uint64_t)(SECTORS_PER_4KB - 1);
 }
 
 static bool hasTableMagic(const XboxPartitionTable* table) {
@@ -1180,7 +1180,7 @@ static bool isTableUsable(const uint8_t driveId, const XboxPartitionTable* table
         if (isEntryInUse(entry) == false) {
             continue;
         }
-        if (end <= start || start < SECTOR_CACHE1 || end > tsaHarddiskInfo[driveId].m_dwCountSectorsTotal) {
+        if (end <= start || start < SECTOR_CACHE1 || end > driveInfo[driveId].sectorCount) {
             return false;
         }
         for (int j = i + 1; j < XboxPartitionTableEntryCount; j++) {
@@ -1213,7 +1213,7 @@ bool FATXIsExtendedPartition(const uint8_t driveId, const XboxPartitionTable* ta
     const XboxPartitionTableEntry* entry = &table->TableEntries[partition];
 
     return partition >= FATX_FIRST_EXTENDED_PARTITION && partition < XboxPartitionTableEntryCount && isEntryInUse(entry) && entrySize(entry) != 0 &&
-           entryStart(entry) >= SECTOR_EXTEND && entryStart(entry) + entrySize(entry) <= tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
+           entryStart(entry) >= SECTOR_EXTEND && entryStart(entry) + entrySize(entry) <= driveInfo[driveId].sectorCount;
 }
 
 char FATXGetExtendedLetter(const uint8_t partition) {
@@ -1260,7 +1260,7 @@ bool FATXSetMBR(const uint8_t driveId, const XboxPartitionTable* p_table) {
         return false;
     }
 
-    tsaHarddiskInfo[driveId].m_fHasPartitionTable = 1;
+    driveInfo[driveId].hasPartitionTable = true;
     return true;
 }
 
@@ -1334,7 +1334,7 @@ static RootContent getRootContent(const uint8_t driveId, const uint64_t start, c
 
 // The end of the last partition. That's where the copy of the table starts, unless a file is in the way.
 static uint64_t findLastEnd(const uint8_t driveId, const uint64_t start) {
-    const uint64_t totalSectors = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
+    const uint64_t totalSectors = driveInfo[driveId].sectorCount;
     const uint64_t usableEnd    = FATXGetUsableEnd(driveId);
     FATXPartition *whole, *usable;
     bool           isUsable = false;
@@ -1381,7 +1381,7 @@ static int rateLayout(const RootContent rootOfF, const bool hasG) {
 
 // Make a table with the F: and G: that are on the drive. Returns false if something can't be read, then one could be missing.
 static bool findPartitions(const uint8_t driveId, XboxPartitionTable* table) {
-    const uint64_t totalSectors = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
+    const uint64_t totalSectors = driveInfo[driveId].sectorCount;
     const uint64_t half         = totalSectors > SECTOR_EXTEND ? (totalSectors - SECTOR_EXTEND) / 2 : 0;
     const uint64_t usableHalf   = totalSectors > SECTOR_EXTEND ? (FATXGetUsableEnd(driveId) - SECTOR_EXTEND) / 2 : 0;
     // F: starts after E:, and G: after F:. These are the sizes of F: in the layouts of this version and older ones, some
@@ -1454,7 +1454,7 @@ static bool findPartitions(const uint8_t driveId, XboxPartitionTable* table) {
 bool FATXIsTableMissing(const uint8_t driveId) {
     XboxPartitionTable table;
 
-    return tsaHarddiskInfo[driveId].m_enumDriveType == EDT_XBOXFS && BootIdeReadSector(driveId, &table, 0, 0, sizeof(table)) == 0 &&
+    return driveInfo[driveId].isFATX && BootIdeReadSector(driveId, &table, 0, 0, sizeof(table)) == 0 &&
            hasTableMagic(&table) == false;
 }
 
@@ -1466,7 +1466,7 @@ bool FATXFindTable(const uint8_t driveId, XboxPartitionTable* table) {
 
 // F or G
 static FATXPartition* openExtendedDrive(const uint8_t driveId, const char letter) {
-    const uint64_t                 totalSectors = tsaHarddiskInfo[driveId].m_dwCountSectorsTotal;
+    const uint64_t                 totalSectors = driveInfo[driveId].sectorCount;
     XboxPartitionTable             table;
     const XboxPartitionTableEntry* entry = &table.TableEntries[FATX_FIRST_EXTENDED_PARTITION + letter - 'F'];
 
@@ -1622,7 +1622,7 @@ static bool formatPartition(const FormatParams* params, const char* lastStep) {
 }
 
 static bool prepareDrive(const uint8_t driveId) {
-    return tsaHarddiskInfo[driveId].m_enumDriveType == EDT_XBOXFS || FATXSetBRFR(driveId);
+    return driveInfo[driveId].isFATX || FATXSetBRFR(driveId);
 }
 
 void FATXFormatCacheDrives(const uint8_t driveId, const bool verbose) {
@@ -1741,7 +1741,7 @@ static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partitio
     XboxPartitionTable       table;
     XboxPartitionTableEntry* entry = &table.TableEntries[partition];
 
-    if (tsaHarddiskInfo[driveId].m_fHasPartitionTable != 1) {
+    if (driveInfo[driveId].hasPartitionTable == false) {
         memcpy(&table, &defaultTable, sizeof(table));
     } else if (FATXReadPartitionTable(driveId, &table) == false) {
         VIDEO_ATTR = COLOR_RED;

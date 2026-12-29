@@ -262,7 +262,7 @@ static void testFormatExtended(void) {
 
         resetXbox(NO_MODCHIP, false);
         fillData(i);
-        tsaHarddiskInfo[0].m_dwCountSectorsTotal = startG + sizes[0];
+        driveInfo[0].sectorCount = startG + sizes[0];
         FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, sizes[i]);
         CHECK(FATXOpenDrive(0, 'G') == NULL);
         FATXFormatExtendedDrive(0, 6, startG, sizes[0]); // Keeps F:
@@ -271,7 +271,7 @@ static void testFormatExtended(void) {
 
         CHECK(sizeof(table) == sizeof(sector)); // It's written as a whole sector
         hostReadDisk(0, &table, sizeof(table));
-        CHECK(FATXCheckMBR(0) && tsaHarddiskInfo[0].m_fHasPartitionTable == 1);
+        CHECK(FATXCheckMBR(0) && driveInfo[0].hasPartitionTable);
         CHECK(table.TableEntries[5].LBAStart == SECTOR_EXTEND && table.TableEntries[5].LBASize == sizes[i]);
         CHECK(table.TableEntries[6].LBAStart == startG && table.TableEntries[6].LBASize == sizes[0]);
     }
@@ -279,7 +279,7 @@ static void testFormatExtended(void) {
     resetXbox(NO_MODCHIP, false);
     FATXFormatExtendedDrive(0, XboxPartitionTableEntryCount, SECTOR_EXTEND, 1000000);
     CHECK(contains(screen, "out of bounds") && contains(screen, "[ ok ]") == false);
-    CHECK(tsaHarddiskInfo[0].m_fHasPartitionTable == 0);
+    CHECK(driveInfo[0].hasPartitionTable == false);
 }
 
 // What the Xbox kernel expects: an entry for each cluster and one more, rounded up to 4KB
@@ -303,7 +303,7 @@ static void testChainMapSizes(void) {
 
         resetXbox(NO_MODCHIP, false);
         fillData(i);
-        tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + drives[i].size + SECTORS_PER_4KB;
+        driveInfo[0].sectorCount = SECTOR_EXTEND + drives[i].size + SECTORS_PER_4KB;
         FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, drives[i].size);
         // The root folder is 0xff, and right after the chain map
         hostReadDisk((uint64_t)SECTOR_EXTEND * 512 + FATX_PARTITION_HEADERSIZE + drives[i].chainMapSize - 1, &root, 1);
@@ -316,9 +316,9 @@ static void testChainMapSizes(void) {
     }
 
     resetXbox(NO_MODCHIP, false);
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + 1000;
+    driveInfo[0].sectorCount = SECTOR_EXTEND + 1000;
     FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, 64);
-    CHECK(contains(screen, "too small") && tsaHarddiskInfo[0].m_fHasPartitionTable == 0);
+    CHECK(contains(screen, "too small") && driveInfo[0].hasPartitionTable == false);
 }
 
 static bool readTable(uint64_t sector, XboxPartitionTable* table) {
@@ -352,9 +352,9 @@ static void testTableCopies(void) {
 
         resetXbox(NO_MODCHIP, false);
         fillData(i);
-        tsaHarddiskInfo[0].m_dwCountSectorsTotal  = SECTOR_EXTEND + drives[i].extraSectors;
-        tsaHarddiskInfo[0].m_dwPhysicalSectorSize = drives[i].physicalSize;
-        usableEnd                                 = FATXGetUsableEnd(0);
+        driveInfo[0].sectorCount        = SECTOR_EXTEND + drives[i].extraSectors;
+        driveInfo[0].physicalSectorSize = drives[i].physicalSize;
+        usableEnd                       = FATXGetUsableEnd(0);
         CHECK(usableEnd <= tableSector && tableSector - usableEnd < SECTORS_PER_4KB && usableEnd % SECTORS_PER_4KB == 0);
 
         CHECK(FATXCheckMBR(0) == false);
@@ -382,7 +382,7 @@ static void testTableCopies(void) {
 
     // A partition that uses the whole drive, from an older version. Its last sector isn't touched.
     resetXbox(NO_MODCHIP, false);
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + 4000000;
+    driveInfo[0].sectorCount = SECTOR_EXTEND + 4000000;
     FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, 4000000);
     CHECK(readTable(0, &start) && readTable(SECTOR_EXTEND + 3999999, &end) == false);
     checkNewPartition(FATXOpenDrive(0, 'F'), 'F');
@@ -394,16 +394,16 @@ static void testTableCopies(void) {
 
     // Sector 0 isn't changed if the other copy can't be written
     resetXbox(NO_MODCHIP, false);
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + 4000000;
-    xbox.writesLeft                          = 0;
+    driveInfo[0].sectorCount = SECTOR_EXTEND + 4000000;
+    xbox.writesLeft          = 0;
     FATXSetInitMBR(0);
-    CHECK(contains(screen, "[ !! ]") && tsaHarddiskInfo[0].m_fHasPartitionTable == 0);
+    CHECK(contains(screen, "[ !! ]") && driveInfo[0].hasPartitionTable == false);
     xbox.writesLeft = -1;
     CHECK(readTable(0, &start) == false);
 
     // More than 32 bits
     resetXbox(NO_MODCHIP, false);
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = 0x180000000ULL;
+    driveInfo[0].sectorCount = 0x180000000ULL;
     FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, FATXGetUsableEnd(0) - SECTOR_EXTEND);
     CHECK(readTable(0, &start) && start.Version == TABLE_VERSION_48BIT);
     CHECK(readTable(0x17fffffffULL, &end) && end.Version == TABLE_VERSION_TITAN && isSameButVersion(&start, &end));
@@ -425,8 +425,8 @@ static void testFormatMenu(void) {
 
         resetXbox(NO_MODCHIP, false);
         fillData(i);
-        tsaHarddiskInfo[0].m_dwCountSectorsTotal  = total;
-        tsaHarddiskInfo[0].m_dwPhysicalSectorSize = physicalSizes[i / 9];
+        driveInfo[0].sectorCount        = total;
+        driveInfo[0].physicalSectorSize = physicalSizes[i / 9];
         FormatDriveFG(&option);
 
         CHECK(contains(screen, "[ !! ]") == false);
@@ -458,7 +458,7 @@ static void testFormatExisting(void) {
     startTest("FATX: format the partitions that are in the table");
     resetXbox(NO_MODCHIP, false);
     fillData(5);
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + 10 * size;
+    driveInfo[0].sectorCount = SECTOR_EXTEND + 10 * size;
     for (int i = FATX_FIRST_EXTENDED_PARTITION; i < XboxPartitionTableEntryCount; i++) {
         FATXFormatExtendedDrive(0, i, SECTOR_EXTEND + (i - FATX_FIRST_EXTENDED_PARTITION) * size, size);
     }
@@ -532,13 +532,13 @@ static void testFormatExisting(void) {
 }
 
 static void eraseTables(void) {
-    const uint64_t total      = tsaHarddiskInfo[0].m_dwCountSectorsTotal;
+    const uint64_t total      = driveInfo[0].sectorCount;
     const uint8_t  zeros[512] = {0};
 
     hostWriteDisk(0, zeros, sizeof(zeros));
     hostWriteDisk((total - 1) * 512, zeros, sizeof(zeros));
     hostWriteDisk(((total & ~7ULL) - 8) * 512, zeros, sizeof(zeros));
-    tsaHarddiskInfo[0].m_fHasPartitionTable = 0;
+    driveInfo[0].hasPartitionTable = false;
 }
 
 static uint64_t startOf(const XboxPartitionTableEntry* entry) {
@@ -567,7 +567,7 @@ static bool hasFile(char drive, char* name) {
 
 // F: with sizeF sectors, up to the end if it's 0. G: starts after the gap. Returns where the last one ends.
 static uint64_t formatLayout(uint64_t sizeF, uint32_t gap, bool isWholeDrive) {
-    const uint64_t end = isWholeDrive ? tsaHarddiskInfo[0].m_dwCountSectorsTotal : FATXGetUsableEnd(0);
+    const uint64_t end = isWholeDrive ? driveInfo[0].sectorCount : FATXGetUsableEnd(0);
 
     FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, sizeF != 0 ? sizeF : end - SECTOR_EXTEND);
     if (sizeF != 0) {
@@ -593,7 +593,7 @@ static void testFindTable(void) {
 
         resetXbox(NO_MODCHIP, false);
         fillData(i);
-        tsaHarddiskInfo[0].m_dwCountSectorsTotal = total;
+        driveInfo[0].sectorCount = total;
         switch (layout) {
         case 1:
             sizeF = isOld ? half : ((FATXGetUsableEnd(0) - SECTOR_EXTEND) / 2) & ~7ULL;
@@ -633,7 +633,7 @@ static void testFindTable(void) {
         clearScreen();
         WritePartitionTable(&drive);
         CHECK(contains(screen, "Write this partition table?") && contains(screen, "[ ok ]") && contains(screen, contents == 0 ? "MB, 1 item" : "MB, empty"));
-        CHECK(readTable(0, &start) && isSameButVersion(&start, &table) && FATXIsTableMissing(0) == false && tsaHarddiskInfo[0].m_fHasPartitionTable == 1);
+        CHECK(readTable(0, &start) && isSameButVersion(&start, &table) && FATXIsTableMissing(0) == false && driveInfo[0].hasPartitionTable);
         CHECK(readTable(total - 1, &end) && isSameButVersion(&end, &table) && end.Version == TABLE_VERSION_TITAN);
         CHECK(hasFile('F', "f.bin") == (contents == 0) && hasFile('G', "g.bin") == (contents < 2 && sizeF != 0));
     }
@@ -649,7 +649,7 @@ static void testWriteTable(void) {
 
     startTest("FATX: write the partition table, or leave the drive as it is");
     resetXbox(NO_MODCHIP, false);
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = total;
+    driveInfo[0].sectorCount = total;
     CHECK(FATXIsTableMissing(0) == false); // Not an Xbox drive
     formatLayout(LBASIZE_137GB, 0, false);
     addFile('G', "g.bin");
@@ -691,7 +691,7 @@ static void testWriteTable(void) {
     // Any sector that tells where F: and G: are can be the bad one
     for (int i = 0; i < 3; i++) {
         resetXbox(NO_MODCHIP, false);
-        tsaHarddiskInfo[0].m_dwCountSectorsTotal = total;
+        driveInfo[0].sectorCount = total;
         formatLayout(i == 2 ? 0 : LBASIZE_137GB, 0, false);
         partition = FATXOpenDrive(0, 'F');
         CHECK(partition != NULL);
@@ -707,7 +707,7 @@ static void testWriteTable(void) {
     // F: goes up to the last sector, and a file is there: only sector 0 is written
     resetXbox(NO_MODCHIP, false);
     for (uint64_t sectors = 4000000; sectors < 4000064; sectors++) {
-        tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + sectors;
+        driveInfo[0].sectorCount = SECTOR_EXTEND + sectors;
         formatLayout(0, 0, true);
         eraseTables();
         partition = FATXOpenDrive(0, 'F');
@@ -744,7 +744,7 @@ static void formatCache(void) {
 }
 
 static void formatF(void) {
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + 16777216;
+    driveInfo[0].sectorCount = SECTOR_EXTEND + 16777216;
     FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, 16777216);
 }
 
@@ -758,8 +758,8 @@ static void testFormatFailures(void) {
             const char* firstWarning;
 
             resetXbox(NO_MODCHIP, false);
-            tsaHarddiskInfo[0].m_enumDriveType = EDT_XBOXFS; // Skips the 1024 writes of the BRFR area
-            xbox.writesLeft                    = writes;
+            driveInfo[0].isFATX = true; // Skips the 1024 writes of the BRFR area
+            xbox.writesLeft     = writes;
             formats[i]();
             if (xbox.writesLeft > 0) {
                 CHECK(contains(screen, "[ !! ]") == false);
@@ -779,7 +779,7 @@ static void testFormatFailures(void) {
         xbox.writesLeft = 10;
         formats[i]();
         CHECK(contains(screen, "[ !! ]") && contains(screen, "[ ok ]") == false);
-        CHECK(tsaHarddiskInfo[0].m_enumDriveType != EDT_XBOXFS);
+        CHECK(driveInfo[0].isFATX == false);
     }
 }
 
@@ -1206,8 +1206,8 @@ static void testExplorer(void) {
     xbox.diskFails = true;
     pressButtons("d");
     CHECK(contains(screen, "No drive connected"));
-    xbox.diskFails                    = false;
-    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    xbox.diskFails      = false;
+    driveInfo[0].exists = false;
     pressButtons("ASrA");
 }
 
@@ -1263,7 +1263,7 @@ static void testNewFiles(void) {
     CloseFATXPartition(partition);
 
     // Until the drive is full
-    tsaHarddiskInfo[0].m_dwCountSectorsTotal = SECTOR_EXTEND + 4000;
+    driveInfo[0].sectorCount = SECTOR_EXTEND + 4000;
     FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, 2000);
     partition = FATXOpenDrive(0, 'F');
     CHECK(partition != NULL && FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", data, 100000));

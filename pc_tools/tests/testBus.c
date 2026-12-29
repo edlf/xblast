@@ -59,11 +59,7 @@ static void countTimeUpdates(void) {
 #include "drivers/pci/i2cio.c"
 #include "drivers/pci/pci.c"
 
-#define TICKS_PER_MS 3580
-#define STATUS_ERROR 0x04
-#define STATUS_DONE  0x10
-#define STATUS_BUSY  0x0800
-#define GIVE_UP_MS   5000 // A stuck bus works again after this, so that waiting without a limit fails the test
+#define GIVE_UP_MS 5000 // A stuck bus works again after this, so that waiting without a limit fails the test
 
 uint32_t xbox_ram;
 
@@ -97,12 +93,12 @@ static struct {
 static void start(void) {
     memset(&bus, 0, sizeof(bus));
     revision       = XboxMotherboardRevision_1_1;
-    bus.ticks      = 0xFFFFFFFF - TICKS_PER_MS; // Starts again from 0 during the test
+    bus.ticks      = 0xFFFFFFFF - TIMER_TICKS_PER_MS; // Starts again from 0 during the test
     bus.startTicks = bus.ticks;
 }
 
 static uint32_t elapsedMS(void) {
-    return (bus.ticks - bus.startTicks) / TICKS_PER_MS;
+    return (bus.ticks - bus.startTicks) / TIMER_TICKS_PER_MS;
 }
 
 static bool hasGivenUp(void) {
@@ -119,7 +115,7 @@ static void transfer(uint8_t command) {
     }
     if (bus.errorsLeft != 0 || (bus.missingAddress != 0 && bus.address >> 1 == bus.missingAddress)) {
         bus.errorsLeft -= bus.errorsLeft > 0;
-        bus.status |= STATUS_ERROR;
+        bus.status |= I2C_STATUS_ERROR;
         return;
     }
     if (isRead) {
@@ -142,20 +138,20 @@ static void transfer(uint8_t command) {
             bus.versionPosition = bus.data[0];
         }
     }
-    bus.status |= STATUS_DONE;
+    bus.status |= I2C_STATUS_DONE;
 }
 
 static uint8_t inputByte(uint16_t port) {
     bus.ticks += 4;
     switch (port) {
-    case I2C_IO_BASE + 0:
+    case I2C_STATUS:
         if (bus.isStuck && hasGivenUp()) {
-            bus.status |= STATUS_DONE;
+            bus.status |= I2C_STATUS_DONE;
         }
         return bus.status;
-    case I2C_IO_BASE + 6:
+    case I2C_DATA:
         return (bus.position == 0 && bus.count == 4 && bus.reg >= 0xC0) ? 4 : bus.data[0];
-    case I2C_IO_BASE + 9:
+    case I2C_BLOCK_DATA:
         return bus.data[bus.position++ & 3];
     case 0x1f7:
         bus.ideStatusReads++;
@@ -166,13 +162,13 @@ static uint8_t inputByte(uint16_t port) {
 
 static uint16_t inputWord(uint16_t port) {
     bus.ticks += 4;
-    if (port == I2C_IO_BASE + 0) {
-        return bus.status | ((bus.isBusy && hasGivenUp() == false) ? STATUS_BUSY : 0);
+    if (port == I2C_STATUS) {
+        return bus.status | ((bus.isBusy && hasGivenUp() == false) ? I2C_STATUS_BUS_BUSY : 0);
     }
     if (port == 0x8000 || port == 0x8020) {
         return port == 0x8000 ? bus.word8000 : bus.word8020;
     }
-    if (port == I2C_IO_BASE + 6) {
+    if (port == I2C_DATA) {
         return bus.data[0] | bus.data[1] << 8;
     }
     if (port >= 0xcfc && port <= 0xcfe) {
@@ -185,23 +181,23 @@ static uint16_t inputWord(uint16_t port) {
 
 static uint32_t inputDword(uint16_t port) {
     bus.ticks += 4;
-    return (port == 0x8008) ? bus.ticks : 0;
+    return (port == TIMER_PORT) ? bus.ticks : 0;
 }
 
 static void outputByte(uint16_t port, uint8_t value) {
     bus.ticks += 4;
     switch (port) {
-    case I2C_IO_BASE + 2:
+    case I2C_CONTROL:
         transfer(value);
         break;
-    case I2C_IO_BASE + 4:
+    case I2C_ADDRESS:
         bus.address  = value;
         bus.position = 0;
         break;
-    case I2C_IO_BASE + 8:
+    case I2C_REGISTER:
         bus.reg = value;
         break;
-    case I2C_IO_BASE + 9:
+    case I2C_BLOCK_DATA:
         bus.data[bus.position++ & 3] = value;
         break;
     case 0x20:
@@ -215,13 +211,13 @@ static void outputByte(uint16_t port, uint8_t value) {
 
 static void outputWord(uint16_t port, uint16_t value) {
     bus.ticks += 4;
-    if (port == I2C_IO_BASE + 0) {
+    if (port == I2C_STATUS) {
         bus.status &= ~value;
     } else if (port == 0x8000) {
         bus.word8000 &= ~value;
     } else if (port == 0x8020) {
         bus.word8020 = value;
-    } else if (port == I2C_IO_BASE + 6 && bus.position == 0) {
+    } else if (port == I2C_DATA && bus.position == 0) {
         bus.data[0] = value;
         bus.data[1] = value >> 8;
     } else if (port >= 0xcfc && port <= 0xcfe) {
@@ -239,7 +235,7 @@ static void outputDword(uint16_t port, uint32_t value) {
 }
 
 void wait_us_blocking(uint32_t us) {
-    bus.ticks += us * TICKS_PER_MS / 1000;
+    bus.ticks += us * TIMER_TICKS_PER_MS / 1000;
 }
 
 static void testTransfers(void) {

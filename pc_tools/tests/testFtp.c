@@ -836,7 +836,7 @@ static void testDriveFailures(void) {
     CHECK(command(client, "RETR /E/a.bin", "226"));
     stop();
 
-    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    driveInfo[0].exists = false;
     CHECK(ftpServerStart());
     client = logIn(0);
     CHECK(download(client, "LIST") && client->receivedLength == 0 && command(client, "CWD /E", "550"));
@@ -999,7 +999,7 @@ static void testUsbDrives(void) {
     }
 
     // Without a hard drive
-    tsaHarddiskInfo[0].m_fDriveExists = 0;
+    driveInfo[0].exists = false;
     restart();
     client = logIn(0);
     plugUsbDrive(USB_FAT32);

@@ -41,7 +41,7 @@ bool hasBankScript(void) {
     FATXFILEINFO   fileinfo;
     FATXPartition* partition;
 
-    if (tsaHarddiskInfo[0].m_fDriveExists == 0 || tsaHarddiskInfo[0].m_fAtapi) {
+    if (isHardDrive(0) == false) {
         return false;
     }
 
