@@ -34,7 +34,8 @@ typedef enum {
 
 void                startNetFlash(WebServerOps flashType);
 void                stopNetwork(void);
-bool                newPostProcessData(WebServerOps op, const uint8_t* buf, uint32_t size);
+// Keeps a copy of the file for netflashPostProcess(). Returns false if it can't.
+bool                newPostProcessData(const uint8_t* buf, uint32_t size);
 bool                netflashPostProcess(void);
 void                run_lwip(void);
 

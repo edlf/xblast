@@ -141,6 +141,11 @@ typedef struct {
     uint32_t       clusterUsed;
     uint32_t       firstCluster, lastCluster; // 0 if there's none
     uint32_t       size;
+
+    // From FATXContinueFile(), 0 for a new file
+    uint32_t       oldSize;
+    uint32_t       oldFirstCluster, oldLastCluster;
+    bool           isInOldCluster; // cluster is still the last one of the old part
 } FATXNewFile;
 
 typedef struct {
@@ -223,10 +228,16 @@ bool           FATXReadNext(FATXPartition* partition, const DirEntry* file, File
 bool           FATXSeek(FATXPartition* partition, const DirEntry* file, FilePosition* position, uint32_t offset);                      // offset is a multiple of 512, or the end
 bool           FATXDelete(FATXPartition* partition, int folderCluster, const DirEntry* file);                                          // Folders have to be empty
 bool           FATXRename(FATXPartition* partition, int folderCluster, const DirEntry* file, const char* newName);                     // Never replaces a file
+bool           FATXSetDate(FATXPartition* partition, int folderCluster, const DirEntry* file, uint16_t date, uint16_t time);           // The same format as in DirEntry
+
+// To another folder of the same drive, or a new name. Never replaces a file. A folder can't be moved into itself or a
+// folder inside it, that has to be checked before.
+bool           FATXMove(FATXPartition* partition, int folderCluster, const DirEntry* file, int newFolderCluster, const char* newName);
 
 // Writing a file without knowing its size. It isn't in the folder until FATXFinishFile(), which replaces the old one.
-// The folder must not be deleted until then. Always call one of the last two after FATXStartFile() returned true.
+// The folder must not be deleted until then. Always call one of the last two after one of the first two returned true.
 bool           FATXStartFile(FATXPartition* partition, int folderCluster, const char* name, FATXNewFile* file);
+bool           FATXContinueFile(FATXPartition* partition, int folderCluster, const DirEntry* existing, FATXNewFile* file); // At its end. The old part never changes.
 bool           FATXAppend(FATXNewFile* file, const uint8_t* data, uint32_t length);
 bool           FATXFinishFile(FATXNewFile* file);
 void           FATXCancelFile(FATXNewFile* file);

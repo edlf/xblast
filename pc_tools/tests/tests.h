@@ -21,6 +21,7 @@ void testFatx(void);
 void testFiles(void);
 void testFlash(void);
 void testFtp(void);
+void testUpload(void);
 void testIconMenu(void);
 void testIde(void);
 void testInterruptStubs(void);

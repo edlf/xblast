@@ -5,6 +5,8 @@ Not released yet
 -Added a file explorer with two panels, to copy, move and delete files on the hard drive and USB drives, one or several at once. Same buttons as UnleashX
 -Added an FTP server for C:, E:, F: and G:, in the main menu. Up to 4 connections at once
 -Files are written and deleted faster on the hard drive
+-Net flash: BIOS names of 19 and 20 characters aren't cut anymore, and stopping it during an upload doesn't hang the console
+-Locking or unlocking the first hard drive from the network asks first and shows the password, like the second one
 -Support for hard drives bigger than 137GB when formatting. The partition table is also saved at the end of the drive, for BIOSes with the Titan patch
 -Added a full RAM test, which includes the RAM that XBlast OS runs from
 -(XBE)Added "Exit XBlast"

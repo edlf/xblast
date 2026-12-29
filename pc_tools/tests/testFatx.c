@@ -23,6 +23,7 @@ static uint64_t firstCluster;
 static uint8_t  used[0x200000 / 8];
 static uint32_t usedCount;
 static bool     isDamaged;
+static bool     hasLongChain;
 
 static uint32_t nextCluster(uint32_t cluster) {
     uint32_t next = 0;
@@ -65,14 +66,22 @@ static void checkFolder(uint32_t cluster) {
                 isDamaged = true;
             } else if (entry.Attrib & FATX_FILEATTR_DIRECTORY) {
                 checkFolder(entry.FirstCluster);
-            } else if (entry.FileSize != 0 && checkChain(entry.FirstCluster) != (entry.FileSize + clusterSize - 1) / clusterSize) {
-                isDamaged = true;
+            } else if (entry.FileSize != 0) {
+                const uint32_t needed = (entry.FileSize + clusterSize - 1) / clusterSize;
+                const uint32_t count  = checkChain(entry.FirstCluster);
+
+                if (count < needed) {
+                    isDamaged = true;
+                } else if (count > needed) {
+                    hasLongChain = true;
+                }
             }
         }
     }
 }
 
-// No damage on E:. Clusters marked as used that aren't part of a file or folder are lost space.
+// No damage on E:. Clusters marked as used that aren't part of a file or folder are lost space. A file can also have more
+// than it needs.
 bool isDriveValid(bool allowLostSpace) {
     static uint32_t chainMap[1024];
     PARTITIONHEADER header;
@@ -84,6 +93,7 @@ bool isDriveValid(bool allowLostSpace) {
     firstCluster = E_START + FATX_PARTITION_HEADERSIZE + ((clusterCount * 4 + 4095) & ~4095);
     usedCount    = 0;
     isDamaged    = header.magic != FATX_PARTITION_MAGIC;
+    hasLongChain = false;
     memset(used, 0, sizeof(used));
     if (isDamaged == false) {
         checkFolder(FATX_ROOT_FAT_CLUSTER);
@@ -94,7 +104,7 @@ bool isDriveValid(bool allowLostSpace) {
     for (int i = 1; i < 1024; i++) {
         marked += chainMap[i] != 0;
     }
-    return isDamaged == false && (allowLostSpace ? marked >= usedCount : marked == usedCount);
+    return isDamaged == false && (allowLostSpace ? marked >= usedCount : marked == usedCount && hasLongChain == false);
 }
 
 static bool writeE(int folder, char* name, uint32_t size) {
@@ -1203,6 +1213,100 @@ static void testNewFiles(void) {
     CloseFATXPartition(partition);
 }
 
+static void testContinuedFiles(void) {
+    static const uint32_t sizes[] = {0, 1, 511, 512, 513, 16383, 16384, 16385, 32768, 50000};
+    static const uint32_t added[] = {0, 1, 511, 16383, 16384, 60000};
+    FATXPartition*        partition;
+    FATXNewFile           files[2];
+    DirEntry              entry;
+
+    startTest("FATX: files continued at their end");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    fillData(4);
+    partition = FATXOpenDrive(0, 'E');
+    for (int i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+        for (int j = 0; j < sizeof(added) / sizeof(added[0]); j++) {
+            CHECK(FATXStartFile(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", &files[0]) && FATXAppend(&files[0], data, sizes[i]) && FATXFinishFile(&files[0]));
+            CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "b.bin", data, 20000)); // Right after it
+            for (int k = 0; k < 2; k++) {
+                CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, k == 0 ? "a.bin" : "b.bin", &entry) == 1);
+                CHECK(FATXContinueFile(partition, FATX_ROOT_FAT_CLUSTER, &entry, &files[k]));
+            }
+            for (uint32_t written = 0; written < added[j]; written += 5000) {
+                const uint32_t length = added[j] - written < 5000 ? added[j] - written : 5000;
+
+                CHECK(FATXAppend(&files[0], &data[sizes[i] + written], length) && FATXAppend(&files[1], &data[20000 + written], length));
+            }
+            CHECK(isFile(partition, "a.bin", sizes[i]) && isFile(partition, "b.bin", 20000)); // Not yet
+            CHECK(FATXFinishFile(&files[0]) && isFile(partition, "a.bin", sizes[i] + added[j]) && isFile(partition, "b.bin", 20000));
+            CHECK(FATXFinishFile(&files[1]) && isFile(partition, "b.bin", 20000 + added[j]) && isDriveValid(false));
+        }
+    }
+
+    // Cancelled, and what can't be continued
+    CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", data, 20000) && FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", &entry) == 1);
+    CHECK(FATXContinueFile(partition, FATX_ROOT_FAT_CLUSTER, &entry, &files[0]) && FATXAppend(&files[0], data, 100000));
+    FATXCancelFile(&files[0]);
+    CHECK(isFile(partition, "a.bin", 20000) && isDriveValid(false));
+    CHECK(FATXContinueFile(partition, FATX_ROOT_FAT_CLUSTER, &entry, &files[0]) && FATXAppend(&files[0], data, 100000));
+    CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", data, 30000) && FATXFinishFile(&files[0]) == false); // Another one now
+    CHECK(isFile(partition, "a.bin", 30000) && isDriveValid(false));
+    CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", &entry) == 1);
+    entry.size = 100000; // More than its clusters
+    CHECK(FATXContinueFile(partition, FATX_ROOT_FAT_CLUSTER, &entry, &files[0]) == false);
+    CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "UDATA", &entry) == 1 && FATXContinueFile(partition, FATX_ROOT_FAT_CLUSTER, &entry, &files[0]) == false);
+    CHECK(isDriveValid(false));
+    CloseFATXPartition(partition);
+}
+
+// Power cuts leave everything in between on the disk
+static void testContinuedFailures(void) {
+    static const uint32_t sizes[]    = {20000, 32768};
+    int                   longChains = 0;
+
+    startTest("FATX: write errors while a file is continued");
+    for (int i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+        bool isWritten = false;
+
+        for (int writes = 0; writes < 100 && isWritten == false; writes++) {
+            FATXPartition* partition;
+            FATXNewFile    file;
+            DirEntry       entry;
+            bool           hadLongChain;
+
+            resetXbox(NO_MODCHIP, false);
+            formatDisk();
+            fillData(3);
+            CHECK(writeE(FATX_ROOT_FAT_CLUSTER, "a.bin", sizes[i]) && writeE(FATX_ROOT_FAT_CLUSTER, "b.bin", 30000));
+            partition = FATXOpenDrive(0, 'E');
+            CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", &entry) == 1 && FATXContinueFile(partition, FATX_ROOT_FAT_CLUSTER, &entry, &file));
+            xbox.writesLeft = writes;
+            if (FATXAppend(&file, &data[sizes[i]], 70000)) {
+                isWritten = FATXFinishFile(&file);
+            } else {
+                FATXCancelFile(&file);
+            }
+            isWritten = isWritten && xbox.writesLeft > 0;
+            CloseFATXPartition(partition); // The drive is off from now on
+            xbox.writesLeft = -1;
+            CHECK(isDriveValid(true) && isSameE("b.bin", 30000));
+            CHECK(isSameE("a.bin", sizes[i] + 70000) || (isWritten == false && isSameE("a.bin", sizes[i])));
+            hadLongChain = hasLongChain;
+            longChains += hadLongChain;
+
+            // It can be continued after that, and nothing more is lost
+            partition = FATXOpenDrive(0, 'E');
+            CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", &entry) == 1 && FATXContinueFile(partition, FATX_ROOT_FAT_CLUSTER, &entry, &file));
+            CHECK(FATXAppend(&file, &data[entry.size], 150000 - entry.size) && FATXFinishFile(&file) && isFile(partition, "a.bin", 150000));
+            CloseFATXPartition(partition);
+            CHECK(isDriveValid(hadLongChain == false) && hasLongChain == false && isSameE("b.bin", 30000));
+        }
+        CHECK(isWritten);
+    }
+    CHECK(longChains > 0); // This was tested too
+}
+
 static void testNewFileFailures(void) {
     bool isWritten = false;
 
@@ -1338,6 +1442,58 @@ static void testSeek(void) {
     CloseFATXPartition(partition);
 }
 
+static void testMove(void) {
+    FATXPartition* partition;
+    DirEntry       file, folder, moved;
+    char           name[30];
+    bool           isMoved = false;
+
+    startTest("FATX: files and folders moved to another folder");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    fillData(8);
+    partition = FATXOpenDrive(0, 'E');
+    CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", data, 50000) && FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "full") != -1);
+    CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", &file) == 1 && FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "full", &folder) == 1);
+    for (int i = 0; i < 16384 / FATX_DIRECTORYENTRY_SIZE; i++) { // The folder needs another cluster for the next one
+        sprintf(name, "%d", i);
+        CHECK(FATXWriteFile(partition, folder.start, name, data, 1));
+    }
+    CHECK(FATXSetDate(partition, FATX_ROOT_FAT_CLUSTER, &file, 0x1234, 0x5678));
+    CHECK(FATXMove(partition, FATX_ROOT_FAT_CLUSTER, &file, folder.start, "5") == false && FATXMove(partition, FATX_ROOT_FAT_CLUSTER, &file, folder.start, "a/b") == false);
+    CHECK(FATXMove(partition, FATX_ROOT_FAT_CLUSTER, &file, folder.start, "b.bin"));
+    CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", &moved) == 0 && isFile(partition, "full/b.bin", 50000));
+    CHECK(FATXFind(partition, folder.start, "b.bin", &moved) == 1 && moved.start == file.start && moved.date == 0x1234 && moved.time == 0x5678);
+    CHECK(FATXMove(partition, FATX_ROOT_FAT_CLUSTER, &file, folder.start, "c.bin") == false); // It's not there anymore
+    CHECK(FATXMove(partition, folder.start, &moved, folder.start, "c.bin") && isFile(partition, "full/c.bin", 50000));
+    CHECK(FATXMove(partition, FATX_ROOT_FAT_CLUSTER, &folder, folder.start, "itself") == false);
+    CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "UDATA", &file) == 1 && FATXMove(partition, FATX_ROOT_FAT_CLUSTER, &folder, file.start, "saves"));
+    CHECK(isFile(partition, "UDATA/saves/c.bin", 50000));
+    CloseFATXPartition(partition);
+    CHECK(isDriveValid(false));
+
+    // The drive stops for good, or works again after one error
+    startTest("FATX: a drive that fails while a file is moved");
+    for (int writes = 0; writes < 20 && isMoved == false; writes++) {
+        bool isOld, isNew;
+
+        resetXbox(NO_MODCHIP, false);
+        formatDisk();
+        partition = FATXOpenDrive(0, 'E');
+        CHECK(FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", data, 50000) && FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "UDATA", &folder) == 1);
+        CHECK(FATXFind(partition, FATX_ROOT_FAT_CLUSTER, "a.bin", &file) == 1);
+        xbox.writesLeft = writes;
+        isMoved         = FATXMove(partition, FATX_ROOT_FAT_CLUSTER, &file, folder.start, "b.bin");
+        xbox.writesLeft = -1;
+        isOld           = isFile(partition, "a.bin", 50000);
+        isNew           = isFile(partition, "UDATA/b.bin", 50000);
+        CHECK(isOld || isNew); // Never lost
+        CHECK(isMoved == (isOld == false));
+        CloseFATXPartition(partition);
+    }
+    CHECK(isMoved && isDriveValid(false));
+}
+
 static void testRename(void) {
     FATXPartition* partition;
     DirEntry       file;
@@ -1383,7 +1539,10 @@ void testFatx(void) {
     testExplorer();
     testNewFiles();
     testNewFileFailures();
+    testContinuedFiles();
+    testContinuedFailures();
     testLongChains();
     testSeek();
     testRename();
+    testMove();
 }

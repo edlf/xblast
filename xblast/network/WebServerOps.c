@@ -17,6 +17,7 @@
 #include "FtpServer.h"
 #include "HDDMenuActions.h"
 #include "MenuActions.h"
+#include "WebUpload.h"
 #include "drivers/usb/sys/xpad.h"
 #include "ethernetif.h"
 #include "httpd.h"
@@ -35,17 +36,19 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdint.h>
 
-bool                 netFlashOver;
+static bool          netFlashOver;
 WebServerOps         currentWebServerOp;
-uint8_t*             postProcessBuf;
-uint32_t             postProcessBufSize;
+static uint8_t*      postProcessBuf;
+static uint32_t      postProcessBufSize;
 
 NetworkState         currentNetworkState = NetworkState_Idle;
 static struct netif* netif               = NULL;
-static int           divisor             = 0;
+static uint32_t      dhcpStartTime;
 static uint32_t      shutdownStartTime;
 static uint32_t      connectionsTop; // Where the number of FTP connections is on the screen
 static int           connectionsShown;
+
+#define DHCP_TIMEOUT_MS 60000
 
 /* Time given to the browser to receive the end of the last page */
 #define SERVER_SHUTDOWN_TIMEOUT_MS 1000
@@ -53,26 +56,7 @@ static int           connectionsShown;
 /* Several clients send at the same time, as much as the network card can keep */
 #define FTP_PACKETS_PER_LOOP 16
 
-void       eth_stop(void);
-
-static int ebd_wait(uint16_t time) {
-    uint32_t        delay_ticks;
-    static uint32_t start_ticks = 0;
-    extern uint32_t currticks(void);
-
-    delay_ticks = time * 3579;
-    if (start_ticks == 0) {
-        start_ticks = currticks();
-    }
-
-    uint32_t ticks = currticks() - start_ticks;
-    if (ticks > delay_ticks) {
-        start_ticks = 0;
-        return 1; // Delay's over
-    }
-
-    return 0; // not finished
-}
+void        eth_stop(void);
 
 static bool quitRequested(void) {
     if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
@@ -95,7 +79,7 @@ static void startFtpServer(void) {
     } else {
         printk("\n\nUnable to start the FTP server.");
     }
-    printk("\n\nPress B or Back to stop (keyboard: Esc).\nFiles that are being received won't be saved.\n\n");
+    printk("\n\nPress B or Back to stop (keyboard: Esc).\nFiles that aren't complete can be continued later.\n\n");
     connectionsTop   = VIDEO_CURSOR_POSY;
     connectionsShown = -1;
 }
@@ -173,6 +157,7 @@ void run_lwip(void) {
             cromwellSuccess();
             printk("\nPress B or Back to cancel (keyboard: Esc).");
             printk("\nAcquiring IP address. ");
+            dhcpStartTime       = sys_now();
             currentNetworkState = NetworkState_DHCPStart;
             debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_DHCPStart\n");
         } else {
@@ -191,22 +176,14 @@ void run_lwip(void) {
             break;
         }
 
-        if (ebd_wait(TCP_TMR_INTERVAL)) {
-            if (divisor++ == 60 * 4) // 1 minute timeout before forfeiting
-            {
-                if (dhcp_supplied_address(netif) == false) {
-                    useStaticAddress();
-                }
-                divisor             = 0;
-                currentNetworkState = NetworkState_ServerInit;
-                cromwellWarning();
-                debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerInit\n");
-            }
-        }
-
         if (dhcp_supplied_address(netif)) {
             currentNetworkState = NetworkState_ServerInit;
             cromwellSuccess();
+            debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerInit\n");
+        } else if (sys_now() - dhcpStartTime > DHCP_TIMEOUT_MS) {
+            useStaticAddress();
+            currentNetworkState = NetworkState_ServerInit;
+            cromwellWarning();
             debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerInit\n");
         }
         break;
@@ -234,8 +211,11 @@ void run_lwip(void) {
         ethernetif_input(netif);
 
         quitRequested();
+        if (webUploadIsOver()) {
+            netFlashOver = true;
+        }
 
-        if (netFlashOver == true) {
+        if (netFlashOver) {
             startServerShutdown();
         } else if (currentWebServerOp == WebServerOps_FTP) {
             updateFtpServer();
@@ -310,18 +290,15 @@ void startNetFlash(WebServerOps flashType) {
     // From udp.c
     udp_pcbs                    = NULL;
 
-    divisor                     = 0;
     currentNetworkState         = NetworkState_Init;
     postProcessBuf              = NULL;
     postProcessBufSize          = 0;
     netFlashOver                = false;
+    webUploadReset();
     debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_Init\n");
 }
 
-bool newPostProcessData(WebServerOps op, const uint8_t* buf, uint32_t size) {
-    // op param will be used in the future
-    // Maybe chain up operations?
-
+bool newPostProcessData(const uint8_t* buf, uint32_t size) {
     // Do not overwrite a pending operation
     if (postProcessBuf != NULL || postProcessBufSize != 0) {
         return false;
@@ -337,52 +314,46 @@ bool newPostProcessData(WebServerOps op, const uint8_t* buf, uint32_t size) {
     return true;
 }
 
-bool netflashPostProcess(void) {
-    extern void ClearScreen(void);
+// With the EEPROM that was uploaded. Asks first, and shows the password.
+static void changeDriveLock(const int driveId) {
+    if (tsaHarddiskInfo[driveId].m_securitySettings & 0x0002) { // Already locked
+        UnlockHDD(driveId, true, postProcessBuf, false);
+    } else {
+        LockHDD(driveId, true, postProcessBuf);
+    }
+}
 
-    if (netFlashOver) {
+bool netflashPostProcess(void) {
+    if (netFlashOver == false) {
+        return false;
+    }
+
+    if (postProcessBuf != NULL) { // Otherwise it was cancelled
         switch (currentWebServerOp) {
         case WebServerOps_BIOSFlash:
-            ClearScreen();
+            BootVideoClearScreen(0, 0xffff);
             FlashFileFromBuffer(postProcessBuf, postProcessBufSize, false);
             break;
         case WebServerOps_EEPROMFlash:
-            ClearScreen();
+            BootVideoClearScreen(0, 0xffff);
             updateEEPROMEditBufferFromInputBuffer(postProcessBuf, postProcessBufSize, true);
             UIFooter();
             break;
         case WebServerOps_HDD0Lock:
-            ClearScreen();
-
-            if ((tsaHarddiskInfo[0].m_securitySettings & 0x0002) == 0x0002) // Drive is already locked
-            {
-                UnlockHDD(0, 0, postProcessBuf, false); // Attempt Unlock only if SECURITY_UNLOCK was successful.
-            } else {
-                LockHDD(0, 0, postProcessBuf);
-            }
+            BootVideoClearScreen(0, 0xffff);
+            changeDriveLock(0);
             break;
         case WebServerOps_HDD1Lock:
-            ClearScreen();
-
-            if ((tsaHarddiskInfo[1].m_securitySettings & 0x0002) == 0x0002) // Drive is already locked
-            {
-                UnlockHDD(1, 1, postProcessBuf, false); // Attempt Unlock only if SECURITY_UNLOCK was successful.
-            } else {
-                LockHDD(1, 1, postProcessBuf);
-            }
-            break;
-        case WebServerOps_NoOp:
+            BootVideoClearScreen(0, 0xffff);
+            changeDriveLock(1);
             break;
         default:
             break;
         }
-
-        free(postProcessBuf);
-        postProcessBuf     = NULL;
-        postProcessBufSize = 0;
-
-        return true;
     }
 
-    return false;
+    free(postProcessBuf);
+    postProcessBuf     = NULL;
+    postProcessBufSize = 0;
+    return true;
 }

@@ -9,7 +9,7 @@ DEPEND := -MMD -MP
 # A folder for each set of options
 BUILD := $(TOPDIR)/output/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
-TESTS := tests fakes fakeDrive fakeFlash testBus testCrypto testEeprom testFatx testFiles testFlash testFtp testIconMenu testIde testInterruptStubs testKeyboard testLcd testLoader testMenus testNetwork testNumbers testScripts testSettings testUnpack testUsb testUsbKeyboard testUsbStorage testXenium
+TESTS := tests fakes fakeDrive fakeFlash testBus testCrypto testEeprom testFatx testFiles testFlash testFtp testIconMenu testIde testInterruptStubs testKeyboard testLcd testLoader testMenus testNetwork testNumbers testScripts testSettings testUnpack testUpload testUsb testUsbKeyboard testUsbStorage testXenium
 
 # The code to test
 FIRMWARE := \
@@ -22,7 +22,7 @@ FIRMWARE := \
 	UncommittedChangesMenuInit VideoMenuInit XBlastScriptMenuInit \
 	DeveloperMenuActions EepromEditMenuActions FlashMenuActions HDDMenuActions MenuActions ModchipMenuActions NetworkMenuActions \
 	SystemMenuActions ToolsMenuActions UncommittedChangesMenuActions VideoMenuActions XBlastScriptMenuActions \
-	FtpServer FtpFiles \
+	FtpServer FtpFiles WebUpload \
 	def inet_chksum init mem memp netif pbuf stats tcp tcp_in tcp_out timeouts udp acd dhcp etharp ethernet icmp ip ip4 ip4_addr ip4_frag raw
 
 vpath %.c $(sort $(dir $(shell find $(addprefix $(TOPDIR)/,drivers fs lib xblast lwip-2.2.1/src/core lwip-2.2.1/src/netif) -name '*.c')))

@@ -203,6 +203,7 @@ OBJECTS-CROM += $(TOPDIR)/output/obj/xblastSettingsImportExport.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/PowerManagement.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/HardwareIdentifier.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/WebServerOps.o
+OBJECTS-CROM += $(TOPDIR)/output/obj/WebUpload.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FtpServer.o
 OBJECTS-CROM += $(TOPDIR)/output/obj/FtpFiles.o
 # RAM test

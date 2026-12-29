@@ -60,6 +60,7 @@ int main(void) {
     testScripts();
     testFlash();
     testFtp();
+    testUpload();
     testIde();
     testKeyboard();
     testLcd();

@@ -188,6 +188,8 @@ static void copyEntry(DirEntry* result, const FATXDIRINFO* info) {
     result->isDirectory = (info->Attrib & FATX_FILEATTR_DIRECTORY) != 0;
     result->start       = info->FirstCluster;
     result->size        = info->FileSize;
+    result->date        = info->UpdateDate;
+    result->time        = info->UpdateTime;
 }
 
 // List the files and folders of a folder, in the order they are on disk. Returns how many, or -1 if it can't be read.
@@ -764,22 +766,32 @@ bool FATXWriteFile(FATXPartition* partition, int folderCluster, const char* name
     return size != 0 && FATXWriteFileFrom(partition, folderCluster, name, &source, size);
 }
 
+// To change the entry of a file or folder that was found before
+static bool searchSameEntry(FATXPartition* partition, const int folderCluster, const DirEntry* file, FolderSearch* search) {
+    if (canWrite(partition) == false || searchFolderToWrite(partition, folderCluster, file->name, search) == false || search->found == false) {
+        return false;
+    }
+    // Otherwise it's another one of the same name
+    return search->entry.FirstCluster == file->start && ((search->entry.Attrib & FATX_FILEATTR_DIRECTORY) != 0) == file->isDirectory;
+}
+
+static bool deleteEntry(FATXPartition* partition, FolderSearch* search) {
+    search->entry.FilenameLength = FATX_DELETED_ENTRY;
+    return writeFolderEntry(partition, search->entryOffset, &search->entry);
+}
+
 bool FATXDelete(FATXPartition* partition, int folderCluster, const DirEntry* file) {
     FolderSearch search;
     DirEntry     content;
 
-    if (canWrite(partition) == false || searchFolderToWrite(partition, folderCluster, file->name, &search) == false || search.found == false) {
+    if (searchSameEntry(partition, folderCluster, file, &search) == false) {
         return false;
-    }
-    if (search.entry.FirstCluster != file->start || ((search.entry.Attrib & FATX_FILEATTR_DIRECTORY) != 0) != file->isDirectory) {
-        return false; // Another one of the same name
     }
     if (file->isDirectory && (file->start <= FATX_ROOT_FAT_CLUSTER || FATXReadDir(partition, file->start, &content, 1) != 0)) {
         return false;
     }
 
-    search.entry.FilenameLength = FATX_DELETED_ENTRY;
-    if (writeFolderEntry(partition, search.entryOffset, &search.entry) == false) {
+    if (deleteEntry(partition, &search) == false) {
         return false;
     }
     // It's gone, whatever happens now.
@@ -790,22 +802,65 @@ bool FATXDelete(FATXPartition* partition, int folderCluster, const DirEntry* fil
     return true;
 }
 
+static void setEntryName(FATXDIRINFO* entry, const char* name) {
+    memset(entry->Filename, 0xff, FATX_FILENAME_MAX);
+    entry->FilenameLength = strlen(name);
+    memcpy(entry->Filename, name, entry->FilenameLength);
+}
+
 bool FATXRename(FATXPartition* partition, int folderCluster, const DirEntry* file, const char* newName) {
     FolderSearch search, existing;
 
-    if (canWriteName(partition, newName) == false || searchFolderToWrite(partition, folderCluster, file->name, &search) == false || search.found == false) {
+    if (canWriteName(partition, newName) == false || searchSameEntry(partition, folderCluster, file, &search) == false) {
         return false;
-    }
-    if (search.entry.FirstCluster != file->start || ((search.entry.Attrib & FATX_FILEATTR_DIRECTORY) != 0) != file->isDirectory) {
-        return false; // Another one of the same name
     }
     if (searchFolder(partition, folderCluster, newName, &existing) == false || (existing.found && existing.entryOffset != search.entryOffset)) {
         return false; // Only itself can have that name, in upper or lower case
     }
+    setEntryName(&search.entry, newName);
+    return writeFolderEntry(partition, search.entryOffset, &search.entry);
+}
 
-    memset(search.entry.Filename, 0xff, FATX_FILENAME_MAX);
-    search.entry.FilenameLength = strlen(newName);
-    memcpy(search.entry.Filename, newName, search.entry.FilenameLength);
+bool FATXMove(FATXPartition* partition, int folderCluster, const DirEntry* file, int newFolderCluster, const char* newName) {
+    FolderSearch search, target;
+    FATXDIRINFO  entry;
+
+    if (newFolderCluster == folderCluster) {
+        return FATXRename(partition, folderCluster, file, newName);
+    }
+    if (canWriteName(partition, newName) == false || (file->isDirectory && newFolderCluster == file->start) ||
+        searchSameEntry(partition, folderCluster, file, &search) == false || searchFolderToWrite(partition, newFolderCluster, newName, &target) == false ||
+        target.found) {
+        return false;
+    }
+
+    // It's in both folders for a moment. The other way around, a power cut would lose the file.
+    entry = search.entry;
+    setEntryName(&entry, newName);
+    if (addFolderEntry(partition, &target, &entry) && deleteEntry(partition, &search)) {
+        return true;
+    }
+
+    // It has to stay in only one of them: deleting it from one would free the clusters of the other.
+    if (searchFolder(partition, newFolderCluster, newName, &target) == false || target.found == false ||
+        searchFolder(partition, folderCluster, file->name, &search) == false) {
+        return false;
+    }
+    if (search.found) {
+        deleteEntry(partition, &target);
+        return false;
+    }
+    return true; // Only the end of it failed
+}
+
+bool FATXSetDate(FATXPartition* partition, int folderCluster, const DirEntry* file, uint16_t date, uint16_t time) {
+    FolderSearch search;
+
+    if (searchSameEntry(partition, folderCluster, file, &search) == false) {
+        return false;
+    }
+    search.entry.UpdateDate = date;
+    search.entry.UpdateTime = time;
     return writeFolderEntry(partition, search.entryOffset, &search.entry);
 }
 
@@ -827,14 +882,57 @@ bool FATXStartFile(FATXPartition* partition, int folderCluster, const char* name
     return true;
 }
 
+// The new clusters aren't chained to the old ones until the end. If it stops before that, the file is as it was.
+bool FATXContinueFile(FATXPartition* partition, int folderCluster, const DirEntry* existing, FATXNewFile* file) {
+    FilePosition end;
+
+    if (existing->isDirectory || FATXStartFile(partition, folderCluster, existing->name, file) == false) {
+        return false;
+    }
+    if (existing->size == 0) {
+        return true; // It doesn't have a cluster
+    }
+    file->clusterUsed = existing->size % partition->clusterSize;
+    if (FATXSeek(partition, existing, &end, existing->size) == false || isCluster(partition, end.cluster) == false ||
+        (file->clusterUsed != 0 && readPartition(partition, clusterOffset(partition, end.cluster), file->cluster, partition->clusterSize) == false)) {
+        FATXCancelFile(file);
+        return false;
+    }
+    file->isInOldCluster  = file->clusterUsed != 0;
+    file->size            = existing->size;
+    file->oldSize         = existing->size;
+    file->oldFirstCluster = existing->start;
+    file->oldLastCluster  = end.cluster;
+    return true;
+}
+
+// The rest of the last cluster of the old part. What's there isn't in the file yet.
+static bool writeOldCluster(FATXNewFile* file) {
+    const FATXPartition* partition = file->partition;
+    const uint32_t       start     = file->oldSize % partition->clusterSize & ~511;
+
+    if (writePartition(partition, clusterOffset(partition, file->oldLastCluster) + start, &file->cluster[start], partition->clusterSize - start) == false) {
+        return false;
+    }
+    file->isInOldCluster = false;
+    file->clusterUsed    = 0;
+    return true;
+}
+
 static bool writeNextCluster(FATXNewFile* file) {
     FATXPartition* partition = file->partition;
-    uint32_t       clusterId = findFreeCluster(partition, file->lastCluster);
+    const uint32_t previous  = file->lastCluster != 0 ? file->lastCluster : file->oldLastCluster;
+    uint32_t       clusterId;
 
-    if (clusterId == 0 && file->lastCluster != 0) {
+    memset(&file->cluster[file->clusterUsed], 0, partition->clusterSize - file->clusterUsed);
+    if (file->isInOldCluster) {
+        return writeOldCluster(file);
+    }
+
+    clusterId = findFreeCluster(partition, previous);
+    if (clusterId == 0 && previous != 0) {
         clusterId = findFreeCluster(partition, 0); // There may be some before it by now
     }
-    memset(&file->cluster[file->clusterUsed], 0, partition->clusterSize - file->clusterUsed);
     if (clusterId == 0 || writePartition(partition, clusterOffset(partition, clusterId), file->cluster, partition->clusterSize) == false ||
         setChainMapEntry(partition, clusterId, FATX_CHAINMAP_END) == false) {
         return false;
@@ -870,6 +968,34 @@ bool FATXAppend(FATXNewFile* file, const uint8_t* data, uint32_t length) {
     return true;
 }
 
+// Adds what's new to the file, once it's on the disk
+static bool extendOldFile(FATXNewFile* file, FolderSearch* search) {
+    FATXPartition* partition = file->partition;
+    int            unused    = -1; // Clusters after the end, from another time that was stopped here
+
+    if (file->firstCluster != 0) {
+        // Until the size is changed too, the file only has too many clusters. That's harmless. If this fails, nobody
+        // knows what's on the disk, so they stay.
+        if (readChainMapEntry(partition, file->oldLastCluster, &unused) == false ||
+            setChainMapEntry(partition, file->oldLastCluster, file->firstCluster) == false || flushPartition(partition) == false) {
+            return false;
+        }
+    }
+    search->entry.FileSize = file->size;
+    if (writeFolderEntry(partition, search->entryOffset, &search->entry) == false) {
+        return false;
+    }
+    if (unused != -1) {
+        freeClusterChain(partition, unused);
+        flushPartition(partition);
+    }
+    return true;
+}
+
+static bool isOldFile(const FATXNewFile* file, const FolderSearch* search) {
+    return search->found && search->entry.FirstCluster == file->oldFirstCluster && search->entry.FileSize == file->oldSize;
+}
+
 // Also cancels it if it fails
 bool FATXFinishFile(FATXNewFile* file) {
     FolderSearch search;
@@ -877,11 +1003,15 @@ bool FATXFinishFile(FATXNewFile* file) {
 
     if ((file->clusterUsed != 0 && writeNextCluster(file) == false) || flushPartition(file->partition) == false ||
         searchFolderToWrite(file->partition, file->folderCluster, file->name, &search) == false ||
-        (search.found && (search.entry.Attrib & FATX_FILEATTR_DIRECTORY))) {
+        (search.found && (search.entry.Attrib & FATX_FILEATTR_DIRECTORY)) || (file->oldSize != 0 && isOldFile(file, &search) == false)) {
         FATXCancelFile(file);
         return false;
     }
-    result = setFileEntry(file->partition, &search, file->name, file->firstCluster, file->size);
+    if (file->oldSize != 0) {
+        result = extendOldFile(file, &search);
+    } else {
+        result = setFileEntry(file->partition, &search, file->name, file->firstCluster, file->size);
+    }
     free(file->cluster);
     memset(file, 0, sizeof(*file));
     return result;

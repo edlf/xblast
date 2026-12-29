@@ -204,6 +204,7 @@ static Client* logIn(const int number) {
 }
 
 static void openData(Client* client) {
+    closeClientConnection(&client->data); // If the last command was refused
     CHECK(command(client, "EPSV", "229"));
     client->receivedLength = 0;
     client->isDataClosed   = false;
@@ -221,7 +222,8 @@ static void startUpload(Client* client, const char* text, const uint8_t* data, c
 }
 
 static bool endUpload(Client* client, const char* code) {
-    for (int i = 0; i < 20000 && client->sendLeft != 0; i++) {
+    // An empty file needs the connection too
+    for (int i = 0; i < 20000 && (client->sendLeft != 0 || (client->data != NULL && client->data->state == SYN_SENT)); i++) {
         run(1);
     }
     closeClientConnection(&client->data);
@@ -336,9 +338,9 @@ static void testFolders(void) {
     CHECK(command(client, "MKD new folder", "257 \"/e/new folder\"") && command(client, "MKD NEW folder", "550"));
     CHECK(upload(client, "STOR new folder/a.bin", content[0], 1000));
     CHECK(command(client, "SIZE new folder/A.bin", "213 1000") && command(client, "SIZE new folder", "550"));
-    CHECK(download(client, "LIST -la new folder") && hasReceivedText(client, "-rw-r--r-- 1 xbox xbox 1000 Jan 01 2002 a.bin\r\n"));
+    CHECK(download(client, "LIST -la new folder") && hasReceivedText(client, "-rw-r--r-- 1 xbox xbox 1000 Feb 02 2002 a.bin\r\n"));
     CHECK(command(client, "RMD new folder", "550")); // Not empty
-    CHECK(command(client, "RNTO x", "503") && command(client, "RNFR new folder/a.bin", "350") && command(client, "RNTO b.bin", "553"));
+    CHECK(command(client, "RNTO x", "503"));
     CHECK(command(client, "RNFR new folder/a.bin", "350") && command(client, "RNTO new folder/b.bin", "250"));
     CHECK(command(client, "CWD ./new folder/../new folder/.", "250") && command(client, "PWD", "257 \"/e/new folder\""));
     CHECK(download(client, "NLST") && hasReceivedText(client, "b.bin\r\n"));
@@ -352,6 +354,178 @@ static void testFolders(void) {
     CHECK(command(client, "RETR /E/none", "550") && command(client, "RETR /E/TDATA", "550"));
     stop();
     CHECK(isDriveValid(false));
+}
+
+static void testMoves(void) {
+    Client *client, *other;
+
+    startTest("FTP: moving files and folders");
+    start();
+    client = logIn(0);
+    other  = logIn(1);
+    CHECK(command(client, "MKD /E/one", "257") && command(client, "MKD /E/one/two", "257") && command(client, "MKD /E/onetwo", "257"));
+    CHECK(upload(client, "STOR /E/a.bin", content[0], 50000) && upload(client, "STOR /E/one/b.bin", content[1], 20000));
+
+    CHECK(command(client, "RNFR /E/a.bin", "350") && command(client, "RNTO /e/ONE/two/c.bin", "250 Moved"));
+    CHECK(command(client, "SIZE /E/a.bin", "550") && download(client, "RETR /E/one/two/c.bin") && hasReceived(client, content[0], 50000));
+    CHECK(command(client, "RNFR /E/one/two/c.bin", "350") && command(client, "RNTO /E/one/b.bin", "553")); // Never replaces a file
+    CHECK(command(client, "RNFR /E/one/two/c.bin", "350") && command(client, "RNTO /E/none/c.bin", "550"));
+    CHECK(command(client, "RNFR /E/one/two/c.bin", "350") && command(client, "RNTO /C/c.bin", "553"));
+    CHECK(command(client, "RNFR /E/one/two/c.bin", "350") && command(client, "RNTO /C", "553"));
+    CHECK(command(client, "RNFR /E/one/two/c.bin", "350") && command(client, "RNTO /", "553"));
+
+    // Folders, with what they have
+    CHECK(command(client, "RNFR /E/one", "350") && command(client, "RNTO /E/ONE/two/one", "553 A folder"));
+    CHECK(command(client, "RNFR /E/one", "350") && command(client, "RNTO /E/one/one", "553 A folder"));
+    CHECK(command(client, "RNFR /E/one", "350") && command(client, "RNTO /E/onetwo/three", "250 Moved")); // Only starts the same
+    CHECK(download(client, "NLST /E/onetwo/three") && hasReceivedText(client, "two\r\nb.bin\r\n") && command(client, "CWD /E/one", "550"));
+    CHECK(download(client, "RETR /E/onetwo/three/two/c.bin") && hasReceived(client, content[0], 50000));
+
+    // While others use them
+    startUpload(other, "STOR /E/onetwo/three/two/d.bin", content[2], 90000);
+    CHECK(command(client, "RNFR /E/onetwo/three/b.bin", "350") && command(client, "RNTO /E/onetwo/three/two/d.bin", "450"));
+    CHECK(command(client, "RNFR /E/onetwo/three/two", "350") && command(client, "RNTO /E/two", "250 Moved"));
+    CHECK(endUpload(other, "226") && download(client, "RETR /E/two/d.bin") && hasReceived(client, content[2], 90000));
+    openData(other);
+    CHECK(command(other, "RETR /E/two/c.bin", "150") && command(client, "RNFR /E/two/c.bin", "450") && endDownload(other));
+    stop();
+    CHECK(isDriveValid(false));
+}
+
+static void testDates(void) {
+    Client* client;
+
+    startTest("FTP: dates");
+    start();
+    client = logIn(0);
+    CHECK(upload(client, "STOR /E/a.bin", content[0], 1000) && command(client, "MKD /E/folder", "257"));
+    CHECK(command(client, "MDTM /E/a.bin", "213 20020202101038"));
+    CHECK(command(client, "MFMT 20260315235958 /E/a.bin", "213 Modify=20260315235958; /E/a.bin") && command(client, "MDTM /E/a.bin", "213 20260315235958"));
+    CHECK(command(client, "MFMT 21271231000001.123 /E/folder", "213 Modify=21271231000001; /E/folder"));
+    CHECK(command(client, "MDTM /E/folder", "213 21271231000000")); // Only even seconds
+    CHECK(command(client, "MFMT 19991231235959 /E/a.bin", "501") && command(client, "MFMT 20261301000000 /E/a.bin", "501"));
+    CHECK(command(client, "MFMT 20260100000000 /E/a.bin", "501") && command(client, "MFMT 2026010124 /E/a.bin", "501"));
+    CHECK(command(client, "MFMT 20260101000000", "501") && command(client, "MFMT", "501") && command(client, "MFMT 20260101000000 /E/none", "550"));
+    CHECK(command(client, "MFMT 20260101000000 /E", "550") && command(client, "MDTM /E", "550") && command(client, "MDTM /E/none", "550"));
+
+    CHECK(command(client, "CWD /E/folder", "250") && upload(client, "STOR b.bin", content[0], 1000) && command(client, "MFMT 20260315235958 b.bin", "213"));
+    CHECK(command(client, "MKD c", "257"));
+    CHECK(download(client, "LIST") && hasReceivedText(client, "-rw-r--r-- 1 xbox xbox 1000 Mar 15 2026 b.bin\r\ndrwxr-xr-x 1 xbox xbox 0 Feb 02 2002 c\r\n"));
+    CHECK(download(client, "MLSD") && hasReceivedText(client, "type=file;size=1000;modify=20260315235958; b.bin\r\ntype=dir;modify=20020202101038; c\r\n"));
+    CHECK(download(client, "MLSD /") && hasReceivedText(client, "type=dir; C\r\ntype=dir; E\r\n"));
+    CHECK(download(client, "LIST /") && hasReceivedText(client, "drwxr-xr-x 1 xbox xbox 0 Jan 01 2000 C\r\ndrwxr-xr-x 1 xbox xbox 0 Jan 01 2000 E\r\n"));
+    openData(client);
+    CHECK(command(client, "MLSD b.bin", "501") && command(client, "MLST b.bin", "250-Found:\r\n type=file;size=1000;modify=20260315235958; b.bin\r\n250 End"));
+    // It moves with the file
+    CHECK(command(client, "RNFR b.bin", "350") && command(client, "RNTO ../b.bin", "250") && command(client, "MDTM ../b.bin", "213 20260315235958"));
+    stop();
+    CHECK(isDriveValid(false));
+}
+
+static void testInterrupted(void) {
+    Client * client, *other;
+    char     text[50];
+    uint32_t size;
+
+    startTest("FTP: interrupted files that are continued");
+    start();
+    other = logIn(1);
+    for (int i = 0; i < 10; i++) {
+        const bool isAppended = i >= 5; // The other way to do it
+
+        client                = logIn(0);
+        startUpload(client, "STOR /E/a.bin", content[i % 4], DATA_SIZE);
+        size = 0;
+        for (int tries = 0; tries < 3; tries++) { // Interrupted three times
+            run(8 + tries);
+            CHECK(client->sendLeft != 0 && command(other, "RNFR /E/a.bin", tries == 0 ? "550" : "450"));
+            client->sendLeft = 0;
+            switch (i % 5) {
+            case 0:
+                CHECK(command(client, "ABOR", "426") && waitReply(client, "226"));
+                break;
+            case 1:
+                tcp_abort(client->data);
+                CHECK(waitReply(client, "426"));
+                break;
+            case 2:
+                closeClientConnection(&client->control);
+                break;
+            case 3:
+                currentTime += 61 * 1000;
+                CHECK(waitReply(client, "426"));
+                break;
+            case 4: // The user leaves the menu
+                ftpServerStop();
+                dropConnections();
+                CHECK(isDriveValid(false) && ftpServerStart());
+                other = logIn(1);
+                break;
+            }
+            closeClientConnection(&client->data);
+            closeClientConnection(&client->control);
+            run(20);
+            CHECK(ftpServerGetConnections() == 1);
+
+            // What's there is right, and there's more each time
+            CHECK(download(other, "RETR /E/a.bin") && other->receivedLength > size && hasReceived(other, content[i % 4], other->receivedLength));
+            size   = other->receivedLength;
+            client = logIn(0);
+            sprintf(text, "REST %u", size);
+            CHECK(isAppended || command(client, text, "350"));
+            startUpload(client, isAppended ? "APPE /E/a.bin" : "STOR /E/a.bin", &content[i % 4][size], DATA_SIZE - size);
+        }
+        CHECK(endUpload(client, "226") && download(other, "RETR /E/a.bin") && hasReceived(other, content[i % 4], DATA_SIZE));
+        CHECK(command(client, "DELE /E/a.bin", "250"));
+        closeClientConnection(&client->control);
+        run(20);
+        CHECK(isDriveValid(false));
+    }
+
+    startTest("FTP: a client that lost the network and is back");
+    client = logIn(0);
+    startUpload(client, "STOR /E/a.bin", content[0], DATA_SIZE);
+    run(8);
+    client->sendLeft = 0;
+    currentTime += 10 * 1000;
+    logIn(2);
+    CHECK(command(&clients[2], "SIZE /E/a.bin", "550") && ftpServerGetConnections() == 3); // It may only be slow
+    closeClientConnection(&clients[2].control);
+    currentTime += 16 * 1000;
+    logIn(2);
+    CHECK(hasReply(client, "421") && ftpServerGetConnections() == 2 && command(&clients[2], "SIZE /E/a.bin", "213"));
+    size = atoi(&clients[2].replies[4]);
+    CHECK(size > 0 && size < DATA_SIZE && upload(&clients[2], "APPE /E/a.bin", &content[0][size], DATA_SIZE - size));
+    CHECK(download(other, "RETR /E/a.bin") && hasReceived(other, content[0], DATA_SIZE));
+    closeClientConnection(&client->data);
+    closeClientConnection(&client->control);
+    closeClientConnection(&clients[2].control);
+    run(20);
+
+    startTest("FTP: files that can't be continued");
+    client = logIn(0);
+    CHECK(upload(client, "APPE /E/new.bin", content[0], 1000) && command(client, "SIZE /E/new.bin", "213 1000")); // Nothing to continue
+    CHECK(upload(client, "APPE /E/new.bin", content[0], 0) && command(client, "SIZE /E/new.bin", "213 1000"));
+    openData(client);
+    CHECK(command(client, "REST 999", "350") && command(client, "STOR /E/new.bin", "554"));
+    CHECK(command(client, "REST 1001", "350") && command(client, "STOR /E/new.bin", "554"));
+    CHECK(command(client, "REST 1000", "350") && command(client, "STOR /E/none.bin", "554") && command(client, "APPE /E/UDATA", "553"));
+    // Nothing was received
+    CHECK(command(client, "STOR /E/empty.bin", "150") && command(client, "ABOR", "426") && command(client, "SIZE /E/empty.bin", "550"));
+    // While others use it
+    openData(other);
+    CHECK(upload(client, "STOR /E/a.bin", content[1], DATA_SIZE) && command(other, "RETR /E/a.bin", "150"));
+    openData(client);
+    CHECK(command(client, "APPE /E/a.bin", "450") && endDownload(other));
+    // The drive fails: the first part is still there
+    startUpload(client, "APPE /E/new.bin", &content[0][1000], 100000);
+    xbox.writesLeft = 2;
+    CHECK(waitReply(client, "452"));
+    xbox.writesLeft  = -1;
+    client->sendLeft = 0;
+    CHECK(download(client, "RETR /E/new.bin") && hasReceived(client, content[0], 1000));
+    stop();
+    CHECK(isDriveValid(true));
 }
 
 static void testTransfers(void) {
@@ -377,7 +551,7 @@ static void testTransfers(void) {
         CHECK(command(client, "REST x", "501") && command(client, "REST 300001", "350"));
         openData(client);
         CHECK(command(client, "RETR /E/a.bin", "550"));
-        CHECK(command(client, "REST 5", "350") && command(client, "STOR /E/a.bin", "504"));
+        CHECK(command(client, "REST 5", "350") && command(client, "STOR /E/a.bin", "554"));
         CHECK(download(client, "RETR /E/a.bin") && client->receivedLength == DATA_SIZE); // REST is only for the next one
         stop();
         CHECK(isDriveValid(false));
@@ -600,7 +774,10 @@ static void testDriveFailures(void) {
 void testFtp(void) {
     testLogin();
     testFolders();
+    testMoves();
+    testDates();
     testTransfers();
+    testInterrupted();
     testSeveralClients();
     testConflicts();
     testLostClients();

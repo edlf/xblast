@@ -12,8 +12,9 @@ Modified files:
 [src/core/timeouts.c]
 sys_timeouts_init() forgets the timers of the previous run, because lwip_init() is called every
 time the network is started.
-[src/apps/http/httpd.c]
-Served page depends on currentWebServerOp, handling of the uploaded files (httpd_post_*) added.
-Compare with the original file to list all changes.
+
+The web server (src/apps/http/httpd.c and fs.c) is the original one. The first page and the uploaded
+files are handled by xblast/network/WebUpload.c, with the functions that lwIP calls for that
+(httpd_post_*, fs_*_custom).
 
 Not included: contrib folder, src/apps/http/fs example pages.

@@ -28,6 +28,7 @@
 #define IDLE_TIMEOUT_MS           (5 * 60 * 1000)
 #define DATA_CONNECT_TIMEOUT_MS   (30 * 1000)
 #define TRANSFER_STALL_TIMEOUT_MS (60 * 1000)
+#define LOST_UPLOAD_TIMEOUT_MS    (15 * 1000) // When the same client is back
 
 // lwIP never gives us more than its receive window before tcp_recved()
 #if BUFFER_SIZE < TCP_WND
@@ -40,6 +41,12 @@ typedef enum {
     TRANSFER_SEND,
     TRANSFER_RECEIVE,
 } Transfer;
+
+typedef enum {
+    LIST_LONG,  // LIST, like ls -l
+    LIST_NAMES, // NLST
+    LIST_FACTS, // MLSD, for programs. The only one that has the time.
+} ListFormat;
 
 // A client that is connected
 typedef struct {
@@ -70,7 +77,7 @@ typedef struct {
     FATXNewFile     newFile;  // TRANSFER_RECEIVE
     DirEntry*       entries;  // TRANSFER_LIST
     int             entryCount, nextEntry;
-    bool            isNameList;
+    ListFormat      listFormat;
 } Session;
 
 static Session*        sessions; // NULL when the server isn't running
@@ -124,9 +131,20 @@ static void closeDataConnection(Session* session) {
     session->bufferEnd       = 0;
 }
 
+// The client can continue it later. An older file with this name may be complete: that one stays instead.
+static bool keepPartialFile(Session* session) {
+    const bool isContinued = session->newFile.oldSize != 0;
+
+    if ((session->file.exists && session->file.entry.size != 0 && isContinued == false) ||
+        FATXAppend(&session->newFile, session->buffer, session->bufferEnd) == false || session->newFile.size == session->newFile.oldSize) {
+        return false;
+    }
+    return FATXFinishFile(&session->newFile);
+}
+
 // message is NULL if the client is gone
 static void endTransfer(Session* session, const char* message) {
-    if (session->newFile.partition != NULL) {
+    if (session->newFile.partition != NULL && keepPartialFile(session) == false) {
         FATXCancelFile(&session->newFile);
     }
     free(session->entries);
@@ -273,7 +291,7 @@ static bool isInUse(const FtpFile* file, const bool onlyReceived) {
     return false;
 }
 
-// A new file isn't in its folder until it's complete, so the folder looks empty.
+// A new file isn't in its folder until the transfer ends, so the folder looks empty.
 static bool isReceivingInto(const FtpFile* folder) {
     for (int i = 0; i < FTP_MAX_SESSIONS; i++) {
         if (sessions[i].transfer == TRANSFER_RECEIVE && sessions[i].file.partition == folder->partition &&
@@ -316,13 +334,75 @@ static void startTransfer(Session* session, const Transfer transfer) {
     reply(session, "150 Ready.");
 }
 
-static uint32_t addListLine(char* line, const DirEntry* entry, const bool isNameList) {
-    if (isNameList) {
-        return sprintf(line, "%s\r\n", entry->name);
+// Dates. The Xbox stores them as UTC, which is also what FTP uses.
+
+static uint32_t getMonth(const DirEntry* entry) {
+    return entry->date >> 5 & 0xf;
+}
+
+// Drives don't have one
+static bool hasDate(const DirEntry* entry) {
+    return getMonth(entry) >= 1 && getMonth(entry) <= 12 && (entry->date & 0x1f) != 0;
+}
+
+// YYYYMMDDHHMMSS
+static uint32_t addDate(char* text, const DirEntry* entry) {
+    return sprintf(text, "%04u%02u%02u%02u%02u%02u", 2000 + (entry->date >> 9), getMonth(entry), entry->date & 0x1f, entry->time >> 11,
+                   entry->time >> 5 & 0x3f, (entry->time & 0x1f) * 2);
+}
+
+static bool readNumber(const char* digits, const int count, const uint32_t min, const uint32_t max, uint32_t* number) {
+    *number = 0;
+    for (int i = 0; i < count; i++) {
+        if (isdigit(digits[i]) == false) {
+            return false;
+        }
+        *number = *number * 10 + digits[i] - '0';
     }
-    // The dates aren't read
-    return sprintf(line, "%s 1 xbox xbox %u Jan 01 2002 %s\r\n", entry->isDirectory ? "drwxr-xr-x" : "-rw-r--r--", entry->isDirectory ? 0 : entry->size,
-                   entry->name);
+    return *number >= min && *number <= max;
+}
+
+// The other way around
+static bool readDate(const char* text, uint16_t* date, uint16_t* time) {
+    uint32_t year, month, day, hours, minutes, seconds;
+
+    if (strlen(text) < 14 || readNumber(text, 4, 2000, 2127, &year) == false || readNumber(&text[4], 2, 1, 12, &month) == false ||
+        readNumber(&text[6], 2, 1, 31, &day) == false || readNumber(&text[8], 2, 0, 23, &hours) == false ||
+        readNumber(&text[10], 2, 0, 59, &minutes) == false || readNumber(&text[12], 2, 0, 59, &seconds) == false) {
+        return false;
+    }
+    *date = (year - 2000) << 9 | month << 5 | day;
+    *time = hours << 11 | minutes << 5 | seconds / 2;
+    return true;
+}
+
+static uint32_t addListLine(char* line, const DirEntry* entry, const ListFormat format) {
+    static const char* const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    uint32_t                 length;
+
+    switch (format) {
+    case LIST_NAMES:
+        return sprintf(line, "%s\r\n", entry->name);
+    case LIST_FACTS:
+        length = sprintf(line, "type=%s;", entry->isDirectory ? "dir" : "file");
+        if (entry->isDirectory == false) {
+            length += sprintf(&line[length], "size=%u;", entry->size);
+        }
+        if (hasDate(entry)) {
+            length += sprintf(&line[length], "modify=");
+            length += addDate(&line[length], entry);
+            length += sprintf(&line[length], ";");
+        }
+        return length + sprintf(&line[length], " %s\r\n", entry->name);
+    default:
+        length = sprintf(line, "%s 1 xbox xbox %u ", entry->isDirectory ? "drwxr-xr-x" : "-rw-r--r--", entry->isDirectory ? 0 : entry->size);
+        if (hasDate(entry)) {
+            length += sprintf(&line[length], "%s %02u %u", months[getMonth(entry) - 1], entry->date & 0x1f, 2000 + (entry->date >> 9));
+        } else {
+            length += sprintf(&line[length], "Jan 01 2000");
+        }
+        return length + sprintf(&line[length], " %s\r\n", entry->name);
+    }
 }
 
 // Gets more to send. Leaves the buffer empty at the end.
@@ -334,7 +414,7 @@ static bool fillBuffer(Session* session) {
         while (session->nextEntry < session->entryCount && session->bufferEnd + LIST_LINE_MAX <= BUFFER_SIZE) {
             char* line = (char*)&session->buffer[session->bufferEnd];
 
-            session->bufferEnd += addListLine(line, &session->entries[session->nextEntry++], session->isNameList);
+            session->bufferEnd += addListLine(line, &session->entries[session->nextEntry++], session->listFormat);
         }
         return true;
     }
@@ -386,6 +466,7 @@ static void receiveMore(Session* session) {
 
         session->bufferEnd    = 0;
         if (FATXAppend(&session->newFile, session->buffer, length) == false) {
+            FATXCancelFile(&session->newFile);
             endTransfer(session, "452 Unable to write this file. The drive may be full.");
             return;
         }
@@ -396,7 +477,7 @@ static void receiveMore(Session* session) {
     }
 
     if (session->isDataLost) {
-        endTransfer(session, "426 Connection lost, the file wasn't saved.");
+        endTransfer(session, "426 Connection lost.");
     } else if (session->isDataEnded) {
         const bool isWritten = FATXFinishFile(&session->newFile);
 
@@ -475,10 +556,24 @@ static void runUSER(Session* session, char* argument) {
     reply(session, "331 Password needed.");
 }
 
+// If the network was cut, nothing tells us. The client connects again to continue its file, that has to be free by then.
+static void endLostUploads(const Session* session) {
+    for (int i = 0; i < FTP_MAX_SESSIONS; i++) {
+        Session* other = &sessions[i];
+
+        if (other != session && other->transfer == TRANSFER_RECEIVE && other->control != NULL && session->control != NULL &&
+            ip_addr_eq(&other->control->remote_ip, &session->control->remote_ip) && sys_now() - other->lastActivity > LOST_UPLOAD_TIMEOUT_MS) {
+            reply(other, "421 Nothing was received for too long.");
+            closeSession(other);
+        }
+    }
+}
+
 static void runPASS(Session* session, char* argument) {
     session->isLoggedIn = session->isUserCorrect && strcmp(argument, FTP_PASSWORD) == 0;
     if (session->isLoggedIn) {
         session->failedLogins = 0;
+        endLostUploads(session);
         reply(session, "230 Logged in.");
         return;
     }
@@ -502,7 +597,7 @@ static void runSYST(Session* session, char* argument) {
 }
 
 static void runFEAT(Session* session, char* argument) {
-    reply(session, "211-Features:\r\n EPSV\r\n PASV\r\n REST STREAM\r\n SIZE\r\n211 End");
+    reply(session, "211-Features:\r\n EPSV\r\n PASV\r\n REST STREAM\r\n SIZE\r\n MDTM\r\n MFMT\r\n MLST type*;size*;modify*;\r\n211 End");
 }
 
 // Everything is sent as it is
@@ -618,12 +713,12 @@ static void runPORT(Session* session, char* argument) {
     reply(session, "200 OK.");
 }
 
-static void sendList(Session* session, char* argument, const bool isNameList) {
+static void sendList(Session* session, char* argument, const ListFormat format) {
     char    path[FTP_PATH_MAX];
     FtpFile file;
 
     // Options for ls, like "-la"
-    while (argument[0] == '-') {
+    while (argument[0] == '-' && format != LIST_FACTS) {
         while (*argument != '\0' && *argument != ' ') {
             argument++;
         }
@@ -633,6 +728,10 @@ static void sendList(Session* session, char* argument, const bool isNameList) {
     }
 
     if (findExisting(session, argument, path, &file) == false || hasDataConnection(session) == false) {
+        return;
+    }
+    if (format == LIST_FACTS && file.entry.isDirectory == false) {
+        reply(session, "501 This isn't a folder.");
         return;
     }
     if (file.entry.isDirectory) {
@@ -649,16 +748,31 @@ static void sendList(Session* session, char* argument, const bool isNameList) {
         return;
     }
     session->nextEntry  = 0;
-    session->isNameList = isNameList;
+    session->listFormat = format;
     startTransfer(session, TRANSFER_LIST);
 }
 
 static void runLIST(Session* session, char* argument) {
-    sendList(session, argument, false);
+    sendList(session, argument, LIST_LONG);
 }
 
 static void runNLST(Session* session, char* argument) {
-    sendList(session, argument, true);
+    sendList(session, argument, LIST_NAMES);
+}
+
+static void runMLSD(Session* session, char* argument) {
+    sendList(session, argument, LIST_FACTS);
+}
+
+// The same, for only one and without a data connection
+static void runMLST(Session* session, char* argument) {
+    char    path[FTP_PATH_MAX], line[LIST_LINE_MAX];
+    FtpFile file;
+
+    if (findExisting(session, argument, path, &file)) {
+        addListLine(line, &file.entry, LIST_FACTS);
+        reply(session, "250-Found:\r\n %s250 End", line);
+    }
 }
 
 static void runSIZE(Session* session, char* argument) {
@@ -667,6 +781,43 @@ static void runSIZE(Session* session, char* argument) {
     if (findRegularFile(session, argument, &file)) {
         reply(session, "213 %u", file.entry.size);
     }
+}
+
+static void runMDTM(Session* session, char* argument) {
+    char    path[FTP_PATH_MAX], date[20];
+    FtpFile file;
+
+    if (findExisting(session, argument, path, &file) == false) {
+        return;
+    }
+    if (hasDate(&file.entry) == false) {
+        reply(session, "550 This doesn't have a date.");
+        return;
+    }
+    addDate(date, &file.entry);
+    reply(session, "213 %s", date);
+}
+
+// Date and path. Clients that keep the dates send it after each file.
+static void runMFMT(Session* session, char* argument) {
+    char     path[FTP_PATH_MAX];
+    char*    name = strchr(argument, ' ');
+    uint16_t date, time;
+    FtpFile  file;
+
+    if (name == NULL || readDate(argument, &date, &time) == false) {
+        reply(session, "501 Wrong date.");
+        return;
+    }
+    if (findExisting(session, name + 1, path, &file) == false) {
+        return;
+    }
+    if (file.folder == 0 || FATXSetDate(file.partition, file.folder, &file.entry, date, time) == false) {
+        reply(session, "550 Unable to change the date.");
+        return;
+    }
+    argument[14] = '\0';
+    reply(session, "213 Modify=%s; %s", argument, path);
 }
 
 static void runREST(Session* session, char* argument) {
@@ -709,16 +860,14 @@ static void runRETR(Session* session, char* argument) {
     }
 }
 
-static void runSTOR(Session* session, char* argument) {
-    char       path[FTP_PATH_MAX];
-    FtpFile    file;
-    const bool isResumed   = session->restartOffset != 0;
+// At the end of the file with APPE, or after REST. Otherwise it's replaced.
+static void receiveFile(Session* session, char* argument, const bool isAppended) {
+    char     path[FTP_PATH_MAX];
+    FtpFile  file;
+    uint32_t offset = session->restartOffset;
+    bool     isStarted;
 
     session->restartOffset = 0;
-    if (isResumed) {
-        reply(session, "504 A file can't be continued, send it from the start.");
-        return;
-    }
     if (findPath(session, argument, path, &file) == false || hasDataConnection(session) == false || isFree(session, &file) == false) {
         return;
     }
@@ -726,12 +875,32 @@ static void runSTOR(Session* session, char* argument) {
         reply(session, "553 A file can't have this name.");
         return;
     }
-    if (FATXStartFile(file.partition, file.folder, file.name, &session->newFile) == false) {
+    if (isAppended) {
+        offset = file.exists ? file.entry.size : 0;
+    }
+    if (offset != 0 && (file.exists == false || offset != file.entry.size)) {
+        reply(session, "554 A file can only be continued at its end.");
+        return;
+    }
+    if (offset != 0) {
+        isStarted = FATXContinueFile(file.partition, file.folder, &file.entry, &session->newFile);
+    } else {
+        isStarted = FATXStartFile(file.partition, file.folder, file.name, &session->newFile);
+    }
+    if (isStarted == false) {
         reply(session, "553 The drive can't be written, or can't have this name: 42 characters or less, without \"*+,/:;<=>?\\|");
         return;
     }
     session->file = file;
     startTransfer(session, TRANSFER_RECEIVE);
+}
+
+static void runSTOR(Session* session, char* argument) {
+    receiveFile(session, argument, false);
+}
+
+static void runAPPE(Session* session, char* argument) {
+    receiveFile(session, argument, true);
 }
 
 static void runDELE(Session* session, char* argument) {
@@ -793,8 +962,16 @@ static void runRNFR(Session* session, char* argument) {
     reply(session, "350 Send the new name.");
 }
 
+// If path is the folder, or in it. Names are the same in upper and lower case.
+static bool isInside(const char* path, const char* folder) {
+    const uint32_t length = strlen(folder);
+
+    return strlen(path) >= length && _strncasecmp(path, folder, length) == 0 && (path[length] == '\0' || path[length] == '/');
+}
+
 static void runRNTO(Session* session, char* argument) {
     char    path[FTP_PATH_MAX], oldPath[FTP_PATH_MAX];
+    bool    isMoved;
     FtpFile oldFile, newFile;
 
     strcpy(oldPath, session->renamedPath);
@@ -808,11 +985,20 @@ static void runRNTO(Session* session, char* argument) {
         isFree(session, &oldFile) == false || isFree(session, &newFile) == false) {
         return;
     }
-    if (newFile.partition != oldFile.partition || newFile.folder != oldFile.folder) {
-        reply(session, "553 It can't be moved to another folder.");
+    if (newFile.partition != oldFile.partition || newFile.folder == 0) {
+        reply(session, "553 It can't be moved to another drive.");
         return;
     }
-    reply(session, FATXRename(oldFile.partition, oldFile.folder, &oldFile.entry, newFile.name) ? "250 Renamed." : "553 Unable to use this name.");
+    isMoved = newFile.folder != oldFile.folder;
+    if (isMoved && isInside(path, oldPath)) {
+        reply(session, "553 A folder can't be moved into itself.");
+        return;
+    }
+    if (FATXMove(oldFile.partition, oldFile.folder, &oldFile.entry, newFile.folder, newFile.name)) {
+        reply(session, isMoved ? "250 Moved." : "250 Renamed.");
+    } else {
+        reply(session, "553 Unable to use this name.");
+    }
 }
 
 static void runABOR(Session* session, char* argument) {
@@ -848,10 +1034,15 @@ static const struct {
     {"PORT",  true, runPORT},
     {"LIST",  true, runLIST},
     {"NLST",  true, runNLST},
+    {"MLSD",  true, runMLSD},
+    {"MLST",  true, runMLST},
+    {"MDTM",  true, runMDTM},
+    {"MFMT",  true, runMFMT},
     {"SIZE",  true, runSIZE},
     {"REST",  true, runREST},
     {"RETR",  true, runRETR},
     {"STOR",  true, runSTOR},
+    {"APPE",  true, runAPPE},
     {"DELE",  true, runDELE},
     { "RMD",  true,  runRMD},
     {"XRMD",  true,  runRMD},

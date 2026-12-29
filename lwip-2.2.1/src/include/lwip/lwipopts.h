@@ -197,6 +197,8 @@ a lot of data that needs to be copied, this should be set high. */
 #define LWIP_HTTPD_MAX_REQUEST_URI_LEN  0
 #define LWIP_HTTPD_SSI_INCLUDE_TAG      0
 #define HTTPD_USE_MEM_POOL              1
+#define MEMP_NUM_PARALLEL_HTTPD_CONNS   1       // Not a limit with MEMP_MEM_MALLOC
+#define LWIP_HTTPD_CUSTOM_FILES         1       // The first page depends on what is flashed, see WebUpload.c
 /* Browsers send 500 to 1000 bytes of headers. The request is dropped without an answer when
    it does not fit. */
 #define LWIP_HTTPD_REQ_QUEUELEN         64

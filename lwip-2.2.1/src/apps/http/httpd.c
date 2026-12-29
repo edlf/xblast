@@ -111,14 +111,6 @@
 #include <string.h> /* memset */
 #include <stdlib.h> /* atoi */
 #include <stdio.h>
-#include <stdbool.h>
-
-#include "xblast/modchip/BootLPCMod.h"
-#include "WebServerOps.h"
-extern bool netFlashOver;
-
-static bool killHttpd = false;
-static u8_t postBuf[1024 * 1024 + 512];
 
 #if LWIP_TCP && LWIP_CALLBACK_API
 
@@ -160,11 +152,11 @@ typedef struct {
 } default_filename;
 
 static const default_filename httpd_default_filenames[] = {
-  /* Indexed by currentWebServerOp */
-  {"/main.html", 0 },
-  {"/mainEEPROM.html", 0 },
-  {"/mainHDDLOCK.html", 0 },
-  {"/mainHDDLOCK.html", 0 }
+  {"/index.shtml", 1 },
+  {"/index.ssi",   1 },
+  {"/index.shtm",  1 },
+  {"/index.html",  0 },
+  {"/index.htm",   0 }
 };
 
 #define NUM_DEFAULT_FILENAMES LWIP_ARRAYSIZE(httpd_default_filenames)
@@ -293,15 +285,9 @@ struct http_state {
   u8_t post_finished;
 #endif /* LWIP_HTTPD_POST_MANUAL_WND */
 #endif /* LWIP_HTTPD_SUPPORT_POST*/
-
-  s8_t boundaryKey[73]; /* "--", up to 70 characters and the terminator */
-
-  u8_t * post_data_start;
-  u32_t post_data_len;
 };
 
 #if HTTPD_USE_MEM_POOL
-#define MEMP_NUM_PARALLEL_HTTPD_CONNS 1
 LWIP_MEMPOOL_DECLARE(HTTPD_STATE,     MEMP_NUM_PARALLEL_HTTPD_CONNS,     sizeof(struct http_state),     "HTTPD_STATE")
 #if LWIP_HTTPD_SSI
 LWIP_MEMPOOL_DECLARE(HTTPD_SSI_STATE, MEMP_NUM_PARALLEL_HTTPD_SSI_CONNS, sizeof(struct http_ssi_state), "HTTPD_SSI_STATE")
@@ -648,11 +634,6 @@ http_close_or_abort_conn(struct altcp_pcb *pcb, struct http_state *hs, u8_t abor
   altcp_sent(pcb, NULL);
   if (hs != NULL) {
     http_state_free(hs);
-  }
-
-  if(killHttpd == true)
-  {
-      netFlashOver = true;
   }
 
   if (abort_conn) {
@@ -2232,7 +2213,7 @@ http_uri_is_ssi(struct fs_file *file, const char *uri)
 static err_t
 http_find_file(struct http_state *hs, const char *uri, int is_09)
 {
-  // size_t loop;
+  size_t loop;
   struct fs_file *file = NULL;
   char *params = NULL;
   err_t err;
@@ -2260,7 +2241,7 @@ http_find_file(struct http_state *hs, const char *uri, int is_09)
 #endif /* LWIP_HTTPD_MAX_REQUEST_URI_LEN */
     /* Try each of the configured default filenames until we find one
        that exists. */
-    //for (loop = 0; loop < NUM_DEFAULT_FILENAMES; loop++) {
+    for (loop = 0; loop < NUM_DEFAULT_FILENAMES; loop++) {
       const char *file_name;
 #if LWIP_HTTPD_MAX_REQUEST_URI_LEN
       if (copy_len > 0) {
@@ -2275,8 +2256,7 @@ http_find_file(struct http_state *hs, const char *uri, int is_09)
       } else
 #endif /* LWIP_HTTPD_MAX_REQUEST_URI_LEN */
       {
-        LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("CurrentWebServerOps=%u\n", currentWebServerOp));
-        file_name = httpd_default_filenames[currentWebServerOp].name;
+        file_name = httpd_default_filenames[loop].name;
       }
       LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Looking for %s...\n", file_name));
       err = fs_open(&hs->file_handle, file_name);
@@ -2287,10 +2267,10 @@ http_find_file(struct http_state *hs, const char *uri, int is_09)
 #if LWIP_HTTPD_SSI
         tag_check = httpd_default_filenames[loop].shtml;
 #endif /* LWIP_HTTPD_SSI */
-       // break;
+        break;
       }
     }
-  //}
+  }
   if (file == NULL) {
     /* No - we've been asked for a specific file. */
     /* First, isolate the base URI (without any parameters) */
@@ -2718,7 +2698,6 @@ httpd_init(void)
 {
   struct altcp_pcb *pcb;
 
-  killHttpd = false;
 #if HTTPD_USE_MEM_POOL
   LWIP_MEMPOOL_INIT(HTTPD_STATE);
 #if LWIP_HTTPD_SSI
@@ -2803,397 +2782,3 @@ http_set_cgi_handlers(const tCGI *cgis, int num_handlers)
 #endif /* LWIP_HTTPD_CGI */
 
 #endif /* LWIP_TCP && LWIP_CALLBACK_API */
-#if LWIP_HTTPD_SUPPORT_POST
-
-/** Called when a POST request has been received. The application can decide
- * whether to accept it or not.
- *
- * @param connection Unique connection identifier, valid until httpd_post_end
- *        is called.
- * @param uri The HTTP header URI receiving the POST request.
- * @param http_request The raw HTTP request (the first packet, normally).
- * @param http_request_len Size of 'http_request'.
- * @param content_len Content-Length from HTTP header.
- * @param response_uri Filename of response file, to be filled when denying the
- *        request
- * @param response_uri_len Size of the 'response_uri' buffer.
- * @param post_auto_wnd Set this to 0 to let the callback code handle window
- *        updates by calling 'httpd_post_data_recved' (to throttle rx speed)
- *        default is 1 (httpd handles window updates automatically)
- * @return ERR_OK: Accept the POST request, data may be passed in
- *         another err_t: Deny the POST request, send back 'bad request'.
- */
-err_t httpd_post_begin(void *connection, const char *uri, const char *http_request,
-                       u16_t http_request_len, int content_len, char *response_uri,
-                       u16_t response_uri_len, u8_t *post_auto_wnd)
-{
-    struct http_state *hs = (struct http_state *)connection;
-
-    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Preparing for incoming POST data\n"));
-
-#define HTTP_HDR_BOUNDARY_MRKR  "boundary="
-    unsigned char keyLength = 0;
-    char boundaryKey[71];
-    bool beginKey = false;
-    u16_t i;
-
-    if(content_len < 0 || (unsigned int)content_len > sizeof(postBuf))
-    {
-        LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("POST data too big: %u bytes\n", content_len));
-        strcpy(response_uri, "/fail.html");
-        return ERR_VAL;
-    }
-
-    for(i = 0; i < http_request_len; i++)
-    {
-        if(beginKey == false)
-        {
-            if(strncmp(http_request + i, "\r\n\r\n", 4) == false)
-            {
-                break;
-            }
-
-            if(strncmp(http_request + i, HTTP_HDR_BOUNDARY_MRKR, strlen(HTTP_HDR_BOUNDARY_MRKR)) == false)
-            {
-                beginKey = true;
-                i += strlen(HTTP_HDR_BOUNDARY_MRKR) - 1;
-            }
-        }
-        else
-        {
-            char temp = http_request[i];
-            if((isdigit(temp) || isalpha(temp) || temp == '-') && keyLength < sizeof(boundaryKey) - 1)
-            {
-                boundaryKey[keyLength++] = http_request[i];
-            }
-            else
-            {
-                break;
-            }
-        }
-    }
-    boundaryKey[keyLength] = '\0';
-
-
-    memset(hs->boundaryKey, 0x00, sizeof(hs->boundaryKey));
-    if(boundaryKey > 0)
-    {
-        strcpy((char*) hs->boundaryKey, "--");
-        strcpy((char*) hs->boundaryKey + strlen("--"), boundaryKey);
-    }
-    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Boundary Key = %s\n", hs->boundaryKey));
-
-    hs->post_data_start = postBuf;
-    hs->post_data_len = 0;
-
-    return ERR_OK;
-}
-
-/** Called for each pbuf of data that has been received for a POST.
- * ATTENTION: The application is responsible for freeing the pbufs passed in!
- *
- * @param connection Unique connection identifier.
- * @param p Received data.
- * @return ERR_OK: Data accepted.
- *         another err_t: Data denied, http_post_get_response_uri will be called.
- */
-err_t httpd_post_receive_data(void *connection, struct pbuf *p)
-{
-    struct http_state *hs = (struct http_state *)connection;
-    struct pbuf *q = p;
-
-    while(q != NULL)
-    {
-      if(q->len > sizeof(postBuf) - hs->post_data_len)
-      {
-          /* More than what Content-Length announced */
-          pbuf_free(p);
-          return ERR_VAL;
-      }
-      MEMCPY(hs->post_data_start + hs->post_data_len, q->payload, q->len);
-      LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Receiving POST data. PBUF contains %u bytes\n", q->len));
-      hs->post_data_len += q->len;
-      q = q->next;
-    }
-
-    pbuf_free(p); // pbuf_free will handle NULL pointers
-
-    return ERR_OK;
-}
-
-/** Called when all data is received or when the connection is closed.
- * The application must return the filename/URI of a file to send in response
- * to this POST request. If the response_uri buffer is untouched, a 404
- * response is returned.
- *
- * @param connection Unique connection identifier.
- * @param response_uri Filename of response file, to be filled when denying the request
- * @param response_uri_len Size of the 'response_uri' buffer.
- */
-void httpd_post_finished(void *connection, char *response_uri, u16_t response_uri_len)
-{
-    struct http_state *hs = (struct http_state *)connection;
-    bool invalidFile = false;
-    unsigned int biosNameSize = 0, biosDataStart = 0, biosDataEnd = 0;
-    char biosName[21];
-    bool boundaryDetected;
-    unsigned int i;
-
-    const char *biosNameMarker = "name=\"biosname\"";
-    const char *biosDataMarker = "name=\"biosbin\"";
-
-    enum BufParseState
-    {
-        BufParseState_WaitForBoundary = 0U,
-        BufParseState_ParseNameField,
-        BufParseState_WaitForBiosNameStart,
-        BufParseState_GetBiosName,
-        BufParseState_WaitForBiosDataStart,
-        BufParseState_GetBiosData
-    };
-
-    u8_t parseState = BufParseState_WaitForBoundary;
-
-    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("POST data received. Processing with %u bytes\n", hs->post_data_len));
-
-    if (hs->post_data_start != NULL)
-    {
-        /* Without a complete body (connection lost) there is nothing to look for */
-        const unsigned int boundaryLength = strlen((char*) hs->boundaryKey);
-        const unsigned int searchLength = (boundaryLength > 0 && hs->post_data_len > boundaryLength) ? hs->post_data_len - boundaryLength : 0;
-
-        for(i = 0; i < searchLength; i++)
-        {
-            boundaryDetected = false;
-            if(strncmp((char*) hs->post_data_start + i, (char*) hs->boundaryKey, strlen((char*) hs->boundaryKey)) == false)
-            {
-                LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Boundary at pos %u\n", i));
-                i += strlen((char*) hs->boundaryKey) - 1;
-                boundaryDetected = true;
-            }
-
-            switch(parseState)
-            {
-            default:
-                /* Fall through */
-            case BufParseState_WaitForBoundary:
-                if(boundaryDetected)
-                {
-                    parseState = BufParseState_ParseNameField;
-                }
-                    break;
-            case BufParseState_ParseNameField:
-
-                if(strncmp((char*) hs->post_data_start + i, biosNameMarker, strlen(biosNameMarker)) == false)
-                {
-                    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Bios Name Marker at pos %u\n", i));
-                    i += strlen(biosNameMarker) - 1;
-                    parseState = BufParseState_WaitForBiosNameStart;
-                }
-                else if(strncmp((char*) hs->post_data_start + i, biosDataMarker, strlen(biosDataMarker)) == false)
-                {
-                    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Bios Data Marker at pos %u\n", i));
-                    i += strlen(biosDataMarker) - 1;
-                    parseState = BufParseState_WaitForBiosDataStart;
-                }
-                //Add other field names parsing here
-                break;
-            case BufParseState_WaitForBiosNameStart:
-                if(strncmp((char*) hs->post_data_start + i, CRLF CRLF, strlen(CRLF CRLF)) == false)
-                {
-                    i += strlen(CRLF CRLF) - 1;
-                    parseState = BufParseState_GetBiosName;
-                }
-                if(boundaryDetected)
-                {
-                    parseState = BufParseState_ParseNameField;
-                }
-                break;
-            case BufParseState_GetBiosName:
-                if(boundaryDetected)
-                 {
-                    if(biosNameSize >= strlen(CRLF) && strncmp((char*) hs->post_data_start + (i - strlen((char*) hs->boundaryKey) - 1), CRLF, strlen(CRLF)) == false)
-                    {
-                        biosNameSize -= strlen(CRLF);
-                    }
-                    biosName[biosNameSize] = '\0';
-                    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Bios Name: %s   size=%u  now at pos %u\n", biosName, biosNameSize, i));
-                    parseState = BufParseState_ParseNameField;
-                 }
-                 else
-                 {
-                     if(biosNameSize < 20)
-                     {
-                         biosName[biosNameSize++] = hs->post_data_start[i];
-                     }
-                 }
-                break;
-            case BufParseState_WaitForBiosDataStart:
-                if(strncmp((char*) hs->post_data_start + i, CRLF CRLF, strlen(CRLF CRLF)) == false)
-                {
-                    i += strlen(CRLF CRLF);
-
-                    parseState = BufParseState_GetBiosData;
-                    biosDataStart = i;
-                    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Bios Data start at pos %u\n", biosDataStart));
-                }
-
-                if(boundaryDetected)
-                {
-                    parseState = BufParseState_ParseNameField;
-                }
-                break;
-            case BufParseState_GetBiosData:
-                if(boundaryDetected)
-                {
-                    biosDataEnd = i - (strlen((char*) hs->boundaryKey) - 1);
-                    if(strncmp((char*) hs->post_data_start + i - strlen((char*) hs->boundaryKey) - 1, CRLF, strlen(CRLF)) == false)
-                    {
-                        biosDataEnd -= strlen(CRLF);
-                    }
-                    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("Bios Data end at pos %u    size=%u\n", biosDataEnd, biosDataEnd - biosDataStart));
-                    parseState = BufParseState_ParseNameField;
-                }
-                break;
-            }
-        }
-
-        unsigned int biosSize = biosDataEnd - biosDataStart;
-
-        switch(currentWebServerOp)
-        {
-        case WebServerOps_BIOSFlash:
-
-            if(biosSize != 256 *1024 && biosSize != 512 * 1024 && biosSize != 1024 *1024)
-            {
-                invalidFile = true;
-                break;
-            }
-
-            newPostProcessData(WebServerOps_BIOSFlash, hs->post_data_start + biosDataStart, biosSize);
-
-            if(biosNameSize > 0)
-            {
-                char *biosNamePtr;
-                switch(currentFlashBank)
-                {
-                case FlashBank_256Bank:
-                    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("256KB Bank new name : %s\n", biosName));
-                    biosNamePtr = LPCmodSettings.OSsettings.biosName256Bank;
-                    break;
-                case FlashBank_SplitTSOP0Bank:
-                case FlashBank_FullTSOPBank:
-                    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("TSOP Full/Split0 Bank new name : %s\n", biosName));
-                    biosNamePtr = LPCmodSettings.OSsettings.biosNameTSOPFullSplit0;
-                    break;
-                case FlashBank_SplitTSOP1Bank:
-                    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("TSOP Split1 Bank new name : %s\n", biosName));
-                    biosNamePtr = LPCmodSettings.OSsettings.biosNameTSOPSplit1;
-                    break;
-                case FlashBank_Xenium256Bank1:
-                case FlashBank_Xenium256Bank2:
-                case FlashBank_Xenium256Bank3:
-                case FlashBank_Xenium256Bank4:
-                case FlashBank_Xenium512Bank1:
-                case FlashBank_Xenium512Bank2:
-                case FlashBank_Xenium1MBBank:
-                    biosNamePtr = NULL; // No custom names
-                    break;
-                default:
-                case FlashBank_512Bank:
-                    LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("512KB Bank new name : %s\n", biosName));
-                    biosNamePtr = LPCmodSettings.OSsettings.biosName512Bank;
-                    break;
-                }
-
-                if(biosNamePtr != NULL)
-                {
-                    strncpy(biosNamePtr, biosName, biosNameSize);
-                    biosNamePtr[biosNameSize] = '\0';
-                }
-            }
-
-            killHttpd = true;
-            break;
-        case WebServerOps_EEPROMFlash:
-            LWIP_DEBUGF(HTTPD_DEBUG | LWIP_DBG_TRACE, ("EEPROMfile size : %s\n", biosSize));
-            if(biosSize != 256)
-            {
-                invalidFile = true;
-                break;
-            }
-            newPostProcessData(WebServerOps_EEPROMFlash, hs->post_data_start + biosDataStart, biosSize);
-            killHttpd = true;
-            break;
-        case WebServerOps_HDD0Lock:
-            if(biosSize != 256)
-            {
-                invalidFile = true;
-                break;
-            }
-
-            newPostProcessData(WebServerOps_HDD0Lock, hs->post_data_start + biosDataStart, biosSize);
-
-            killHttpd = true;
-            break;
-        case WebServerOps_HDD1Lock:
-            if(biosSize != 256)
-            {
-                invalidFile = true;
-                break;
-            }
-
-            newPostProcessData(WebServerOps_HDD1Lock, hs->post_data_start + biosDataStart, biosSize);
-
-            killHttpd = true;
-            break;
-        default:
-            while(1);       //Just hang there.
-            break;
-        }
-        hs->post_data_len = 0;
-
-        switch(currentWebServerOp)
-        {
-        case WebServerOps_BIOSFlash:
-            if(invalidFile == true)
-            {
-                strcpy(response_uri, "/fail.html");
-            }
-            else
-            {
-                strcpy(response_uri, "/ok.html");
-            }
-            break;
-
-        case WebServerOps_EEPROMFlash:
-            if(invalidFile == true)
-            {
-                strcpy(response_uri, "/failEEPROM.html");
-            }
-            else
-            {
-                strcpy(response_uri, "/okEEPROM.html");
-            }
-            break;
-        case WebServerOps_HDD0Lock:
-        case WebServerOps_HDD1Lock:
-            if(invalidFile == true)
-            {
-                strcpy(response_uri, "/failHDDLOCK.html");
-            }
-            else
-            {
-                strcpy(response_uri, "/okHDDLOCK.html");
-            }
-            break;
-        case WebServerOps_NoOp:
-          break;
-        default:
-          break;
-        }
-
-    }
-}
-
-#endif /* LWIP_HTTPD_SUPPORT_POST */
