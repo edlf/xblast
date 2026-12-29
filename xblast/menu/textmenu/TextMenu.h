@@ -65,9 +65,10 @@ typedef struct TEXTMENU {
     int                   visibleCount;
     bool                  smallChars;
     bool                  hideUncommittedChangesLabel;
-    bool                  hasValueColumn; // Draws the values under each other, in square brackets
+    bool                  hasValueColumn; // Draws the values on the right, in square brackets
     bool                  hasBorder;      // As wide as the screen, with room for visibleCount items
     uint32_t              left;           // Where the items start if hasValueColumn is set. Set by TextMenu().
+    uint32_t              width;          // From there to where the values end. Also set by TextMenu().
     // Optional, draws the menu as a table using small characters. Cells are separated by \t in
     // columnTitles and in the items (szCaption followed by szParameter).
     const TEXTMENUCOLUMN* columns;

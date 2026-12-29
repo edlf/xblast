@@ -316,25 +316,13 @@ static uint32_t getTextWidth(const TEXTMENU* menu, const char* format, const cha
     return BootVideoGetStringTotalWidth(text);
 }
 
-// Where the values start, from the left of the menu
-static uint32_t getValueColumn(const TEXTMENU* menu) {
-    uint32_t column = 0;
-
-    for (const TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
-        const uint32_t width = getTextWidth(menu, "%s%s", item->szCaption, "");
-
-        if (item->szParameter[0] != '\0' && width > column) {
-            column = width;
-        }
-    }
-    return column;
+static bool hasBrackets(const TEXTMENU* menu, const TEXTMENUITEM* item) {
+    return menu->hasValueColumn && item->szParameter[0] != '\0';
 }
 
-static uint32_t getItemWidth(const TEXTMENU* menu, const TEXTMENUITEM* item, uint32_t valueColumn) {
-    if (menu->hasValueColumn && item->szParameter[0] != '\0') {
-        return valueColumn + getTextWidth(menu, "%s[%s]", "", item->szParameter);
-    }
-    return getTextWidth(menu, "%s%s", item->szCaption, item->szParameter);
+static uint32_t getItemWidth(const TEXTMENU* menu, const TEXTMENUITEM* item) {
+    // The space of the caption is narrow, so there's another one
+    return getTextWidth(menu, hasBrackets(menu, item) ? "%s [%s]" : "%s%s", item->szCaption, item->szParameter);
 }
 
 // Next to the scroll bar if it would be under it
@@ -356,23 +344,22 @@ static uint32_t getCenteredLeft(const TEXTMENU* menu, uint32_t width) {
     return left + width <= right ? left : right - width;
 }
 
-// With a column of values, the widest item is in the center and the others start where it does. The menu only moves if
-// that item gets wider, or it would jump each time a value is changed.
-static uint32_t getValueMenuLeft(const TEXTMENU* menu) {
-    const uint32_t valueColumn = getValueColumn(menu);
-    uint32_t       width       = 0;
-
+// With a column of values, the widest item is in the center. The others start where it does, and their values end where it
+// does. The menu only gets wider, and only moves if it doesn't fit, or it would jump each time a value is changed.
+static void placeValueMenu(TEXTMENU* menu) {
     for (const TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
-        const uint32_t itemWidth = getItemWidth(menu, item, valueColumn);
+        const uint32_t width = getItemWidth(menu, item);
 
-        if (itemWidth > width) {
-            width = itemWidth;
+        if (width > menu->width) {
+            menu->width = width;
         }
     }
-    if (menu->left != 0 && menu->left + width <= vmode.width - MENU_INDENT + MENU_MARGIN) {
-        return menu->left;
+    if (menu->width > vmode.width - MENU_INDENT) {
+        menu->width = vmode.width - MENU_INDENT; // Only the item that's too long goes further
     }
-    return getCenteredLeft(menu, width);
+    if (menu->left == 0 || menu->left + menu->width > vmode.width - MENU_INDENT + MENU_MARGIN) {
+        menu->left = getCenteredLeft(menu, menu->width);
+    }
 }
 
 // Every item is in the center, except in lists of files and in menus with a column of values
@@ -383,7 +370,7 @@ static uint32_t getItemLeft(const TEXTMENU* menu, const TEXTMENUITEM* item) {
     if (menu->hasValueColumn) {
         return menu->left;
     }
-    return getCenteredLeft(menu, getItemWidth(menu, item, 0));
+    return getCenteredLeft(menu, getItemWidth(menu, item));
 }
 
 static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEXTMENUITEM* selectedItem) {
@@ -401,7 +388,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
 
     const uint32_t top = VIDEO_CURSOR_POSY;
     if (menu->hasValueColumn) {
-        menu->left = getValueMenuLeft(menu);
+        placeValueMenu(menu);
     }
     if (menu->hasBorder) {
         drawMenuBorder(menu, top);
@@ -417,10 +404,12 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
             if (menu->rowHeight > SMALL_LINE_HEIGHT) {
                 VIDEO_CURSOR_POSY += menu->rowHeight - SMALL_LINE_HEIGHT;
             }
-        } else if (menu->hasValueColumn && item->szParameter[0] != '\0') {
+        } else if (hasBrackets(menu, item)) {
             const char* size = menu->smallChars ? "" : "\2";
             printk("%s%s", size, item->szCaption);
-            VIDEO_CURSOR_POSX = menu->left + getValueColumn(menu);
+            if (getItemWidth(menu, item) <= menu->width) {
+                VIDEO_CURSOR_POSX = menu->left + menu->width - getTextWidth(menu, "%s[%s]", "", item->szParameter);
+            }
             printk("%s[%s]\n", size, item->szParameter);
         } else if (menu->smallChars) {
             printk("%s%s\n", item->szCaption, item->szParameter);
@@ -483,7 +472,8 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     }
 
     BootVideoClearScreen(0, 0xffff);
-    menu->left = 0; // It's in the center again each time it's opened
+    menu->left  = 0; // It's in the center again each time it's opened
+    menu->width = 0;
     TextMenuDraw(menu, firstVisible, selected);
     repeat_xpad_stop();
 
