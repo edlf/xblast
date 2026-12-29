@@ -58,7 +58,7 @@ RAM chip bank locations can be found [here](docs/RAM%20locations/Stock%20memory%
 
 ### Full RAM test
 
-Diagnostics menu, `Full RAM test (needs reboot)`. Tests all of the RAM that was detected, including the part Xblast OS runs from. Xblast OS is gone once it starts, so controllers do not work and the only way out is a reboot. Unsaved settings are saved first.
+Diagnostics menu, `Full RAM test (needs reboot to exit)`. Tests all of the RAM that was detected, including the part Xblast OS runs from. Xblast OS is gone once it starts, so controllers do not work and the only way out is a reboot. Unsaved settings are saved first.
 
 It keeps running until stopped, which helps with RAM that only fails now and then. Press eject to reboot or power to turn the console off.
 

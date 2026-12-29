@@ -706,16 +706,22 @@ static void testValueColumn(void) {
     addMenuSetting(menu, "Long name ", "No", NULL, addLetters, NULL);
     addMenuSetting(menu, "Name ", "Letters", NULL, NULL, NULL);
     clearScreen();
-    // The longest name and the longest value aren't on the same line. There's another space before the values, 2 characters here.
-    CHECK(getLeft(menu, "", "Name") == (640 - (13 + 10) * 8) / 2);
+    // Both lines are 16 characters. There's another space before the value.
+    CHECK(getLeft(menu, "", "Name") == (640 - 16 * 8) / 2);
     CHECK(contains(screen, "Without a value\n") && contains(screen, "Long name \2[No]\n") && contains(screen, "Name \2[Letters]\n"));
     CHECK(VIDEO_CURSOR_POSY == 97 + 3 * 32);
-    CHECK(getLeft(menu, "", "Letters") == (640 - (13 + 10) * 8) / 2 + 13 * 8);
+    // The values end at the same place
+    CHECK(getLeft(menu, "", "[Letters]") == (640 + 16 * 8) / 2 - 10 * 8);
+    CHECK(getLeft(menu, "", "[No]") == (640 + 16 * 8) / 2 - 5 * 8);
 
-    // Doesn't move while a value changes, unless it doesn't fit anymore
-    CHECK(getLeft(menu, "dll", "Name") == (640 - (13 + 10) * 8) / 2 && contains(screen, "[Noabcdabcd]"));
-    CHECK(getLeft(menu, "", "Name") == (640 - (13 + 13) * 8) / 2);
-    CHECK(getLeft(menu, "dlllllllll", "Name") < (640 - (13 + 13) * 8) / 2);
+    // The names don't move while a value changes, unless it doesn't fit anymore
+    CHECK(getLeft(menu, "dll", "Name") == (640 - 16 * 8) / 2 && contains(screen, "[Noabcdabcd]"));
+    CHECK(getLeft(menu, "", "Name") == (640 - 24 * 8) / 2);
+    CHECK(getLeft(menu, "", "[Letters]") == (640 + 24 * 8) / 2 - 10 * 8);
+    CHECK(getLeft(menu, "dlllllllll", "Name") < (640 - 24 * 8) / 2);
+
+    // A value that's too long doesn't take the others with it
+    CHECK(getLeft(menu, "dlll", "[Letters]") + 10 * 8 <= 640 - 50);
     freeTextMenuAllocMem(menu);
 }
 

@@ -15,7 +15,7 @@ void SlowReboot(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
         BootStopUSB();
-        showStoppingDrive("Reboot");
+        showStoppingDrive("Power cycle");
         I2CRebootSlow();
     }
 }
@@ -38,7 +38,7 @@ void PowerOff(void* ignored) {
 
 void SlowRebootNoSave(void* ignored) {
     BootStopUSB();
-    showStoppingDrive("Reboot");
+    showStoppingDrive("Power cycle");
     I2CRebootSlow();
 }
 

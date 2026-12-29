@@ -14,11 +14,12 @@ Not released yet
 -(XBE)The file is compressed, a lot smaller
 -Reorganized the menus: boot settings, drives, scripts and diagnostics each have their own. EEPROM is in diagnostics
 -Renamed "Eject CD" and "Inject CD" to "Open tray" and "Close tray"
+-Renamed "Reboot" to "Power cycle" in the power menu
 -Boot settings and the boot and bank script settings are hidden when they can't be used
 -Pressing left on "Eject button boot" goes to the previous bank
 -Holding up or down scrolls through menus
 -Borders around the lists of files, and a title for the file explorer
--The values of the video, network, LCD and boot settings are in a column, in square brackets
+-The values of the video, network, LCD and boot settings are on the right, in square brackets
 -The DVD and game regions are in "Video/Region settings"
 -Titles, menus and the other pages are in the center of the screen, in all video modes
 -Added 720p, fixed a crash with 480p and fixed colors, including with digital HDMI mods

@@ -18,7 +18,7 @@ TEXTMENU* eepromEditMenuDynamic(void) {
     addMenuItemWithValue(menuPtr, "Restore from network", enableNetflash, WebServerOps_EEPROMFlash);
     addMenuItem(menuPtr, "Brute Force Fix EEPROM", bruteForceFixDisplayresult, NULL);
     addMenuItem(menuPtr, "Last resort recovery", LastResortRecovery, NULL);
-    addMenuItem(menuPtr, "Save to EEPROM and reboot", confirmSaveToEEPROMChip, NULL);
+    addMenuItem(menuPtr, "Save to EEPROM and power cycle", confirmSaveToEEPROMChip, NULL);
 
     return menuPtr;
 }

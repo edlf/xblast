@@ -9,7 +9,7 @@ TEXTMENU* DiagnosticsMenuInit(void) {
     TEXTMENU* menuPtr = newTextMenu("Diagnostics");
 
     addMenuItem(menuPtr, "Xbox information", ShowInfo, NULL);
-    addMenuItem(menuPtr, "Full RAM test (needs reboot)", showFullRamTest, NULL);
+    addMenuItem(menuPtr, "Full RAM test (needs reboot to exit)", showFullRamTest, NULL);
     addMenuItem(menuPtr, "128MB RAM test", showMemTest, NULL);
     addMenuItem(menuPtr, "256MB RAM test", showMemTest256, NULL);
     addChildMenu(menuPtr, "EEPROM", EepromMenuInit());

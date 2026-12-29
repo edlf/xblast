@@ -7,12 +7,12 @@
 TEXTMENU* ResetMenuInit(void) {
     TEXTMENU* menuPtr = newTextMenu("Power Menu");
 
-    addMenuItem(menuPtr, "Reboot", SlowReboot, NULL);
+    addMenuItem(menuPtr, "Power cycle", SlowReboot, NULL);
 #ifdef DEV_FEATURES
     addMenuItem(menuPtr, "Reboot (fast)", QuickReboot, NULL);
 #endif
     addMenuItem(menuPtr, "Power off", PowerOff, NULL);
-    addMenuItem(menuPtr, "Reboot without saving", SlowRebootNoSave, NULL);
+    addMenuItem(menuPtr, "Power cycle without saving", SlowRebootNoSave, NULL);
 #ifdef DEV_FEATURES
     addMenuItem(menuPtr, "Reboot without saving (fast)", QuickRebootNoSave, NULL);
 #endif
