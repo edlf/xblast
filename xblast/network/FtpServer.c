@@ -100,7 +100,7 @@ static void            closeConnection(struct tcp_pcb** pcb) {
     *pcb = NULL;
 }
 
-static void reply(Session* session, const char* format, ...) {
+__attribute__((format(printf, 2, 3))) static void reply(Session* session, const char* format, ...) {
     char    text[FTP_PATH_MAX + 200];
     va_list args;
     int     length;
