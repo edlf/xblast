@@ -71,6 +71,7 @@ int main(void) {
     testModchip();
     testNetwork();
     testNumbers();
+    testTime();
     testUnpack();
     testUsb();
     testUsbKeyboard();

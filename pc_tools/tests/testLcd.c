@@ -6,16 +6,16 @@
 
 static void     writePort(uint16_t port, uint8_t value);
 static uint32_t getTime(void);
-static uint32_t getElapsedTime(uint32_t start);
+static uint32_t getSameTime(uint32_t us);
 static void     sendAll(void);
 static void     setPins(void);
 
 // The makefile hides everything defined here from the other tests, they have an empty reloadLCDSettings()
-#define WriteToIO                  writePort
-#define getUS                      getTime
-#define getElapseMicroSecondsSince getElapsedTime
-#define wait_ms(ms)                sendAll()
-#define LPCMod_WriteGenPurposeIOs  setPins
+#define WriteToIO                 writePort
+#define getTimerTicks             getTime
+#define getTicksForUS             getSameTime
+#define wait_ms(ms)               sendAll()
+#define LPCMod_WriteGenPurposeIOs setPins
 #include "xblast/menu/actions/LCDMenuActions.c"
 #include "xblast/menu/textmenu/TextMenu.c"
 #include "xblast/modchip/BootLCD.c"
@@ -39,8 +39,9 @@ static uint32_t getTime(void) {
     return now;
 }
 
-static uint32_t getElapsedTime(uint32_t start) {
-    return now - start;
+// It has 1 tick per us
+static uint32_t getSameTime(uint32_t us) {
+    return us;
 }
 
 static void runCommand(uint8_t command) {

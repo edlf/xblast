@@ -12,7 +12,7 @@
 
 #define I2C_TRIES 50
 
-// getUS() uses floats, better avoided here because this also runs in an interrupt
+// Not with getMS(), which doesn't change during an interrupt. This also runs in one.
 static bool isTimeout(uint32_t startTicks) {
     return IoInputDword(TIMER_PORT) - startTicks > I2C_TIMEOUT_MS * TIMER_TICKS_PER_MS;
 }

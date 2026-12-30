@@ -12,6 +12,7 @@
 #include "consts.h"
 #include "i2c.h"
 #include "ioports.h"
+#include "lib/time/timeManagement.h"
 #include "pci.h"
 #include "string.h"
 #include <stdbool.h>
@@ -87,10 +88,10 @@ static void setupSerialPort(void) {
 
 static void setupTimers(void) {
     IoOutputByte(0x43, 0x36); // Timer 0 (system time): mode 3
-    IoOutputByte(0x40, 0xA9); // 1000.15Hz (1.19318MHz/1193)
-    IoOutputByte(0x40, 0x04);
+    IoOutputByte(0x40, PIT_TICKS_PER_MS & 0xFF);
+    IoOutputByte(0x40, PIT_TICKS_PER_MS >> 8);
     IoOutputByte(0x43, 0x54); // Timer 1 (ISA refresh): mode 2
-    IoOutputByte(0x41, 18);   // 64KHz (1.19318MHz/18)
+    IoOutputByte(0x41, 18);   // 62.5kHz (1.125MHz / 18)
 }
 
 // ISA DMA. There are two controllers with 4 channels each. The ports of the second one are 2 apart.

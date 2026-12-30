@@ -40,19 +40,14 @@ static bool                    isFlashing, isDriveStopped, isMessageShown;
 #include "memory_layout.h"
 static uint16_t idt[256][4]; // Instead of the table of the CPU
 static bool     areInterruptsOn;
-static int      usbEventCount, timeUpdateCount;
+static int      usbEventCount;
 #undef IDT_LOC
 #define IDT_LOC               idt
 #define intel_interrupts_on() (areInterruptsOn = true)
 #define USBGetEvents          countUsbEvents
-#define updateTime            countTimeUpdates
 
 static void countUsbEvents(void) {
     usbEventCount++;
-}
-
-static void countTimeUpdates(void) {
-    timeUpdateCount++;
 }
 
 #include "drivers/pci/BootInterrupts.c"
@@ -491,13 +486,12 @@ static void testInterrupts(void) {
         start();
         isHardwareReady = i >= 16;
         usbEventCount   = 0;
-        timeUpdateCount = 0;
         BIOS_TICK_COUNT = 0;
         bus.word8000    = 0x0105;
         bus.word8020    = 0x0010;
         handleInterrupt(irq);
 
-        CHECK(BIOS_TICK_COUNT == (irq == IRQ_TIMER) && timeUpdateCount == (irq == IRQ_TIMER));
+        CHECK(BIOS_TICK_COUNT == (irq == IRQ_TIMER));
         CHECK(usbEventCount == (isHardwareReady && (irq == 1 || irq == 9)) && bus.ideStatusReads == (isHardwareReady && irq == 14));
         CHECK(bus.word8000 == (irq == 12 ? 0 : 0x0105) && bus.word8020 == (irq == 12 ? 0x0210 : 0x0010) && bus.transferCount == (irq == 12));
         CHECK(bus.picCount[0] == 1 && bus.pic[0][0] == (irq < 8 ? 0x20 : 0x62));

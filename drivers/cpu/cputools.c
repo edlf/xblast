@@ -73,33 +73,24 @@ extern void cache_enable(void) {
                  : "=r"(tmp) : : "memory");
 }
 
-
 // Thanks to anyone involved in XBMC for CPU freq code!
-static double RDTSC(void) {
-    uint32_t a, d;
+static uint64_t getCPUCycles(void) {
+    uint32_t low, high;
 
-    rdtsc(a, d);
-    return (((uint64_t)a) | (((uint64_t)d) << 32));
+    rdtsc(low, high);
+    return (uint64_t)high << 32 | low;
 }
 
+// In MHz
 extern uint32_t getCPUFreq(void) {
-    double   Tcpu_fsb, Tcpu_result, Fcpu;
-    uint32_t Twin_fsb, Twin_result;
-    uint32_t finalResult;
+    const uint64_t startCycles = getCPUCycles();
+    const uint32_t startTicks  = getTimerTicks();
+    uint64_t       cycles;
+    uint32_t       ticks;
 
-    Tcpu_fsb = RDTSC();
-    Twin_fsb = IoInputDword(0x8008);
+    wait_ms(200);
 
-    wait_ms(200); // TODO: check for consistency
-
-    Tcpu_result = RDTSC();
-    Twin_result = IoInputDword(0x8008);
-
-
-    Fcpu        = (Tcpu_result - Tcpu_fsb);
-    Fcpu /= (Twin_result - Twin_fsb);
-    Fcpu *= 3.375;
-    finalResult = Fcpu;
-
-    return finalResult;
+    cycles = getCPUCycles() - startCycles;
+    ticks  = getTimerTicks() - startTicks;
+    return cycles * TIMER_TICKS_PER_MS / ticks / 1000; // Cycles per ms / 1000
 }

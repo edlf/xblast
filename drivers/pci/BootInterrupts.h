@@ -8,7 +8,7 @@
 
 void                     BootInterruptsWriteIdt(void);
 
-extern volatile uint32_t BIOS_TICK_COUNT; // About 1 per ms
+extern volatile uint32_t BIOS_TICK_COUNT; // 1 per ms
 
 typedef enum {
     TRAY_NO_EVENT, // Since we started

@@ -11,128 +11,49 @@
 #include "BootInterrupts.h"
 #include "ioports.h"
 #include "lib/cromwell/cromSystem.h"
-#include <limits.h>
-#include <stdbool.h>
 
-static uint32_t        currentHeldTime_ms = 0;
-
-static inline uint32_t getPITCount(void) {
-    return BIOS_TICK_COUNT;
-}
-
-static inline uint32_t getAPICCount(void) {
+uint32_t getTimerTicks(void) {
     return IoInputDword(TIMER_PORT);
 }
 
-void wait_us_blocking(uint32_t ticks) {
-    /*
-              32 Bit range = 1200 sec ! => 20 min
-            1. sec = 0x369E99
-            1 ms =  3579,545
-
-    */
-    uint32_t COUNT_start;
-    uint32_t temp;
-    uint32_t COUNT_TO;
-    uint32_t HH;
-
-    // Maximum Input range
-    if (ticks > (1200 * 1000)) {
-        ticks = 1200 * 1000;
-    }
-
-    COUNT_TO    = (uint32_t)((float)(ticks * 3.579545));
-    COUNT_start = getAPICCount();
-
-    while (1) {
-        HH   = getAPICCount();
-        temp = HH - COUNT_start;
-
-        // We reached the counter
-        if (temp > COUNT_TO) {
-            break;
-        }
-    };
+uint32_t getTicksForUS(uint32_t us) {
+    return us * TIMER_TICKS_PER_MS / 1000;
 }
 
-void wait_ms_blocking(uint32_t ticks) {
-    /*
-              32 Bit range = 1200 sec ! => 20 min
-            1. sec = 0x369E99
-            1 ms =  3579,545
+static void waitTicks(uint32_t ticks) {
+    const uint32_t start = getTimerTicks();
 
-    */
-    uint32_t COUNT_start;
-    uint32_t temp;
-    uint32_t COUNT_TO;
-    uint32_t HH;
-
-    // Maximum Input range
-    if (ticks > (1200 * 1000)) {
-        ticks = 1200 * 1000;
-    }
-
-    COUNT_TO    = (uint32_t)((float)(ticks * 3579.545));
-    COUNT_start = getAPICCount();
-
-    while (1) {
-        HH   = getAPICCount();
-        temp = HH - COUNT_start;
-
-        // We reached the counter
-        if (temp > COUNT_TO) {
-            break;
-        }
-    };
+    while (getTimerTicks() - start <= ticks)
+        ;
 }
 
-void wait_ms(uint32_t waitTime_ms) {
-    bool           rolloverOccured = false;
-    const uint32_t startTime       = currentHeldTime_ms;
+void wait_us_blocking(uint32_t us) {
+    waitTicks(getTicksForUS(us));
+}
+
+void wait_ms_blocking(uint32_t ms) {
+    waitTicks(ms * TIMER_TICKS_PER_MS);
+}
+
+void wait_ms(uint32_t ms) {
+    const uint32_t start = getMS();
 
     while (cromwellLoop()) {
-        if (currentHeldTime_ms >= (startTime + waitTime_ms)) {
+        if (getElapsedTimeSince(start) >= ms) {
             break;
         }
-
-        if (currentHeldTime_ms == 0 && startTime != 0 && rolloverOccured == false) {
-            rolloverOccured = true;
-            waitTime_ms += (UINT_MAX - startTime);
-        }
     }
-}
-
-void updateTime(void) {
-    currentHeldTime_ms = getPITCount();
 }
 
 uint32_t getMS(void) {
-    return currentHeldTime_ms;
-}
-
-uint32_t getUS(void) {
-    return (uint32_t)((float)(getAPICCount() / 3.579545));
+    return BIOS_TICK_COUNT;
 }
 
 uint32_t getElapsedTimeSince(uint32_t startValue_ms) {
-    return currentHeldTime_ms - startValue_ms;
-}
-
-uint32_t getElapseMicroSecondsSince(uint32_t startValue_us) {
-    uint32_t currentTime = getUS();
-    if (startValue_us > currentTime) // rollover
-    {
-        currentTime += (UINT_MAX - startValue_us);
-        startValue_us = 0;
-    }
-    return currentTime - startValue_us;
+    return getMS() - startValue_ms;
 }
 
 // To accomodate lwip
 uint32_t sys_now(void) {
     return getMS();
-}
-
-uint32_t getRandSeed(void) {
-    return getAPICCount();
 }

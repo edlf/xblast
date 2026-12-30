@@ -160,9 +160,8 @@ static void endInterrupt(const uint32_t irq) {
 
 void handleInterrupt(const uint32_t irq) {
     switch (irq) {
-    case IRQ_TIMER: // 1000.15 Hz
+    case IRQ_TIMER: // Every ms, see setupTimers()
         BIOS_TICK_COUNT++;
-        updateTime();
         break;
 
     case IRQ_USB1:

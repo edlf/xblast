@@ -75,11 +75,11 @@ static void writeNibble(uint8_t nibble, bool isText) {
         WriteToIO(LCD_DATA, value | DISPLAY_E);
         WriteToIO(LCD_DATA, value);
     }
-    lastWriteTime = getUS();
+    lastWriteTime = getTimerTicks();
 }
 
 void updateLCDRingBuffer(void) {
-    if (getElapseMicroSecondsSince(lastWriteTime) < currentOperation.delayInUs) {
+    if (getTimerTicks() - lastWriteTime < getTicksForUS(currentOperation.delayInUs)) {
         return;
     }
 

@@ -6,24 +6,12 @@
  *  Created on: Aug 7, 2016
  *      Author: bennyboy
  *
- *  Handles timers and counters specifically related to the Xbox
- *  Currently, 2 know time sources are handled:
- *  -Programmable Interval Timer (PIT)
- *  -APIC Timer
+ *  The Xbox has the same two timers as a PC, but both run about 6% slower:
  *
- *  PIT is an Intel 8253 compatible timer running at 1.193182 MHz
- *  It is currently set to count up indefinitely and generate
- *  an interrupt on overflow. As in standard x86 arch, it's wired
- *  to INT0 source on PIC1. Cromwell configures timer0's divider to
- *  a value of 1193 to generate an interrupt every ~1ms(1000.15Hz).
- *  Check function "BootPciPeripheralInitialization()".
- *  Value is obtain via global "BIOS_TICK_COUNT" which counts the
- *  number of interrupt since boot.
- *
- *  APIC Timer is standard 24/32 bit counter with a frequency of
- *  3.579545MHz. It does not generate an interrupt.
- *  Actual count value can be read with a DWord IO read at address
- *  0x8008.
+ *  - PIT, 1.125MHz (1.193182MHz on a PC). setupTimers() makes it raise an
+ *    interrupt every ms, which BIOS_TICK_COUNT counts.
+ *  - ACPI timer, 3.375MHz (3.579545MHz on a PC). A 32-bit counter that starts
+ *    again from 0 after 21 minutes. It also works without interrupts.
  */
 
 #ifndef LIB_TIME_TIMEMANAGEMENT_H_
@@ -31,20 +19,22 @@
 
 #include <stdint.h>
 
-#define TIMER_PORT         0x8008 // The one that is called APIC Timer above
-#define TIMER_TICKS_PER_MS 3580
+#define PIT_TICKS_PER_MS   1125
+#define TIMER_PORT         0x8008 // The ACPI timer
+#define TIMER_TICKS_PER_MS 3375
 
-void     wait_ms_blocking(uint32_t ticks);
-void     wait_us_blocking(uint32_t ticks);
+// These also work without interrupts, but nothing else runs in the meantime
+void     wait_ms_blocking(uint32_t ms); // Up to 20 minutes
+void     wait_us_blocking(uint32_t us); // Up to a second
 
-void     wait_ms(uint32_t waitTime_ms);
+// The menus, USB and the network keep working in the meantime
+void     wait_ms(uint32_t ms);
 
-void     updateTime(void);
-
-uint32_t getMS(void);
-uint32_t getUS(void);
+uint32_t getMS(void); // Since XBlast OS was started
 uint32_t getElapsedTimeSince(uint32_t startValue_ms);
-uint32_t getElapseMicroSecondsSince(uint32_t startValue_us);
 
+// For short times. Subtract two of them, that's also right when the timer starts again from 0.
+uint32_t getTimerTicks(void);
+uint32_t getTicksForUS(uint32_t us); // Up to a second
 
 #endif /* LIB_TIME_TIMEMANAGEMENT_H_ */
