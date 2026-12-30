@@ -214,34 +214,24 @@ void prevA19controlModBootValue(void* itemPtr) {
     strcpy(itemPtr, getForcedBankText());
 }
 
+// Drives have to be unlocked with the old HDD key, and locked again with the new one
 void replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
-    uint8_t i, unlockConfirm[2];
-    bool    isConfirmed = true;
+    bool mustLock[2]   = {false, false};
+    bool isStillLocked = false;
+    bool isConfirmed   = true;
 
-    for (i = 0; i < 2; i++) // Probe 2 possible drives
-    {
-        if (isHardDrive(i)) // If there's a HDD plugged on specified port
-        {
-            if (hasDrivePassword(i)) // If drive is locked
-            {
-                if (UnlockHDD(i, 0, (uint8_t*)&eeprom, true)) // 0 is for silent
-                {
-                    unlockConfirm[i] = 255; // error
-                } else {
-                    unlockConfirm[i] = 1; // Everything went well, we'll relock after eeprom write.
-                }
+    for (int i = 0; i < 2; i++) {
+        if (isHardDrive(i) && hasDrivePassword(i)) {
+            if (UnlockHDD(i, false, (uint8_t*)&eeprom)) {
+                mustLock[i] = true;
             } else {
-                unlockConfirm[i] = 0; // Drive not locked, won't relock after eeprom write.
+                isStillLocked = true;
             }
-        } else {
-            unlockConfirm[i] = 0; // Won't relock as no HDD was detected on that port.
         }
-
-        debugSPIPrint(DEBUG_GENERAL_UI, "Drive %u  lock assert result %u\n", i, unlockConfirm[i]);
+        debugSPIPrint(DEBUG_GENERAL_UI, "Drive %u: must be locked again=%u\n", i, mustLock[i]);
     }
 
-    if (unlockConfirm[0] == 255 || unlockConfirm[1] == 255) // error in unlocking one of 2 drives.
-    {
+    if (isStillLocked) {
         isConfirmed = ConfirmDialog("Drive(s) still locked\n\2Continue anyway?");
     }
 
@@ -256,11 +246,10 @@ void replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
         // off at the prompt above would leave drives locked with a key that's stored nowhere.
         assertWriteEEPROM();
 
-        for (i = 0; i < 2; i++) // Probe 2 possible drives
-        {
-            if (unlockConfirm[i] == 1) {
+        for (int i = 0; i < 2; i++) {
+            if (mustLock[i]) {
                 debugSPIPrint(DEBUG_GENERAL_UI, "Relocking drive %u with new HDDKey\n", i);
-                LockHDD(i, 0, (uint8_t*)&eeprom); // 0 is for silent mode.
+                LockHDD(i, false, (uint8_t*)&eeprom);
             }
         }
         SlowReboot(NULL);

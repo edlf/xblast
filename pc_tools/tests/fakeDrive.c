@@ -422,7 +422,10 @@ static void runSecurity(FakeDrive* drive) {
         } else {
             *state |= 0x0002;
         }
-    } else if (memcmp(current, &data[2], 32) != 0) {
+    } else if ((*state & 0x0010) != 0 || memcmp(current, &data[2], 32) != 0) {
+        if (++drive->wrongPasswords == 5) {
+            *state |= 0x0010;
+        }
         fail();
     } else {
         *state &= command == 0xF2 ? ~0x0004 : ~0x0006;

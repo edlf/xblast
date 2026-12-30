@@ -17,66 +17,48 @@
 #include "video.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 
-static bool masterPasswordUnlockSequence(int nIndexDrive);
+// After the drive was locked or unlocked
+static void updateLockText(const LockUnlockCommonParams* params) {
+    const char* action = hasDrivePassword(params->driveIndex) ? "Unl" : "L"; // Followed by "ock"
 
-void        AssertLockUnlock(void* customStructPtr) {
-    LockUnlockCommonParams* tempItemPtr = (LockUnlockCommonParams*)customStructPtr;
-    uint8_t                 nIndexDrive = tempItemPtr->driveIndex;
+    strcpy(params->string1, action);
+    strcpy(params->string2, action);
+}
 
-    if (hasDrivePassword(nIndexDrive)) // Drive is already locked
-    {
-        UnlockHDD(nIndexDrive, 1, (uint8_t*)&eeprom, true); // 1 is for verbose
+void AssertLockUnlock(void* customStructPtr) {
+    const LockUnlockCommonParams* params = customStructPtr;
+
+    if (hasDrivePassword(params->driveIndex)) {
+        UnlockHDD(params->driveIndex, true, (uint8_t*)&eeprom);
     } else {
-        LockHDD(nIndexDrive, 1, (uint8_t*)&eeprom); // 1 is for verbose
+        LockHDD(params->driveIndex, true, (uint8_t*)&eeprom);
     }
-
-    if (hasDrivePassword(nIndexDrive)) {
-        strcpy(tempItemPtr->string1, "Unl");
-        strcpy(tempItemPtr->string2, "Unl");
-
-    } else {
-        strcpy(tempItemPtr->string1, "L");
-        strcpy(tempItemPtr->string2, "L");
-    }
+    updateLockText(params);
 }
 
 void AssertLockUnlockFromNetwork(void* customStructPtr) {
-    LockUnlockCommonParams* tempItemPtr = (LockUnlockCommonParams*)customStructPtr;
-    uint8_t                 nIndexDrive = tempItemPtr->driveIndex;
-    WebServerOps            temp        = WebServerOps_HDD1Lock;
+    const LockUnlockCommonParams* params    = customStructPtr;
+    WebServerOps                  operation = params->driveIndex == 0 ? WebServerOps_HDD0Lock : WebServerOps_HDD1Lock;
 
-    if (nIndexDrive == 0) {
-        temp = WebServerOps_HDD0Lock;
-    }
-
-    enableNetflash((void*)&temp);
-
-    if (hasDrivePassword(nIndexDrive)) {
-        strcpy(tempItemPtr->string1, "Unl");
-        strcpy(tempItemPtr->string2, "Unl");
-
-    } else {
-        strcpy(tempItemPtr->string1, "L");
-        strcpy(tempItemPtr->string2, "L");
-    }
+    enableNetflash(&operation);
+    updateLockText(params);
 }
 
-static void printPassword(const uint8_t password[20]) {
+static void printPassword(const uint8_t password[DRIVE_PASSWORD_LENGTH]) {
     VIDEO_ATTR = COLOR_YELLOW;
-    for (int i = 0; i < 20; i += 5) {
+    for (int i = 0; i < DRIVE_PASSWORD_LENGTH; i += 5) {
         centerScreenPrintk(VIDEO_CURSOR_POSY, "\2%02x %02x %02x %02x %02x\n", password[i], password[i + 1], password[i + 2], password[i + 3], password[i + 4]);
     }
 }
 
-static bool lockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
-    uint8_t password[20];
+bool LockHDD(int driveId, bool verbose, uint8_t* eepromPtr) {
+    uint8_t password[DRIVE_PASSWORD_LENGTH];
 
-    if (eepromPtr == NULL) {
-        printk("\n\n\n\n\n");
-        goto endExec;
+    if (verbose && ConfirmDialog("Confirm Lock HDD?") == false) {
+        return false;
     }
 
-    if (CalculateDrivePassword(nIndexDrive, password, eepromPtr)) {
+    if (CalculateDrivePassword(driveId, password, eepromPtr)) {
         printk("Unable to calculate drive password - eeprom corrupt?");
         UIFooter();
         return false;
@@ -93,8 +75,7 @@ static bool lockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
         dots();
     }
 
-    if (BootIdeSetPassword(nIndexDrive, password)) {
-    endExec:
+    if (BootIdeSetPassword(driveId, password)) {
         centerScreenPrintk(VIDEO_CURSOR_POSY, "\nLocking drive failed");
         cromwellError();
         UIFooter();
@@ -105,150 +86,106 @@ static bool lockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
         centerScreenPrintk(VIDEO_CURSOR_POSY, "\nMake a note of the password above.");
         UIFooter();
     }
-
     return true;
 }
 
-bool LockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr) {
-    if (verbose == false || ConfirmDialog("Confirm Lock HDD?")) {
-        return lockDrive(nIndexDrive, verbose, eepromPtr);
-    }
-    return false;
-}
-
-static int unlockDrive(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool internalEEPROM) {
-    uint8_t userPassword[21];
-    int     result = -1; // Start assuming not good.
-    int     i;
-
-    if (eepromPtr == NULL) {
-        printk("\n\n\n\n\nSecurity disable failed. No EEPROM data supplied!");
-        goto endExec;
+// Unlocks the drive if it's still locked, and removes its password
+static bool removePassword(int driveId, const uint8_t password[DRIVE_PASSWORD_LENGTH]) {
+    if (isDriveLocked(driveId) && BootIdeSendPassword(driveId, IDE_CMD_SECURITY_UNLOCK, password, false)) {
+        printk("\n\nUnlock drive failed. Supplied EEPROM is not good!");
+        return false;
     }
 
-    memset(userPassword, 0, sizeof(userPassword));
-    if (CalculateDrivePassword(nIndexDrive, userPassword, eepromPtr)) {
-        printk("\n\n\n\n\nUnable to calculate drive password - eeprom corrupt?");
-        // The master password sequence below doesn't depend on it.
-        if (!internalEEPROM || isDriveLocked(nIndexDrive) == false) {
-            goto endExec;
-        }
-    }
-    userPassword[20] = '\0';
-
-    // HDD security has been disable (ie already have access?)
-    if (isDriveLocked(nIndexDrive)) {
-        // Do not try Master password unlock if eeprom pointer isn't pointing to internal eeprom image.
-        if (internalEEPROM) {
-            printk("\n\nSomething's wrong with the drive!\nJumping to Master Password Unlock sequence.");
-
-            if (masterPasswordUnlockSequence(nIndexDrive)) {
-                result  = 0; // Sucess
-                verbose = true;
-            } else {
-                result = -1;
-            }
-
-            goto endExec;
-        } else {
-            if (BootIdeSendPassword(nIndexDrive, IDE_CMD_SECURITY_UNLOCK, userPassword, false)) {
-                printk("\n\nUnlock drive failed. Supplied EEPROM is not good!");
-                result = -1;
-
-                goto endExec;
-            }
-        }
-    }
-
-
-    if (BootIdeSendPassword(nIndexDrive, IDE_CMD_SECURITY_DISABLE, userPassword, false)) {
+    if (BootIdeSendPassword(driveId, IDE_CMD_SECURITY_DISABLE, password, false)) {
         printk("\n\nUnlock drive failed.");
         printk("\nPassword used was:");
-
-        for (i = 0; i < 20; i++) {
-            printk(" %02X", userPassword[i]);
+        for (int i = 0; i < DRIVE_PASSWORD_LENGTH; i++) {
+            printk(" %02X", password[i]);
         }
-        result = -1;
-
-        goto endExec;
-    } else {
-        result = 0;
+        return false;
     }
-
-    if (result == 0) {
-        // It can be read now
-        if (FATXCheckBRFR(nIndexDrive)) {
-            driveInfo[nIndexDrive].hasPartitionTable = FATXCheckMBR(nIndexDrive);
-        }
-        if (verbose) {
-            centerScreenPrintk(VIDEO_CURSOR_POSY, "\n\n\nThis drive is now unlocked.");
-        }
-    }
-
-endExec:
-    if (verbose) {
-        UIFooter();
-    }
-
-    return result;
+    return true;
 }
 
-// Returns 0 if it worked
-int UnlockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool internalEEPROM) {
-    if (isDriveLockedOut(nIndexDrive)) // Unlock attempt counter expired
-    {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\n\n\n\n\n\2Drive is now locked out.\n\2Reboot system to reset\n\2HDD unlock capabilities.");
-        UIFooter();
-        return -1;
-    }
+// Same, with the known master passwords
+static bool removePasswordWithMaster(int driveId) {
+    static const char* const passwords[] = {
+        "TEAMASSEMBLY",
+        "XBOXSCENE",
+        "Seagate                         ",
+        "WDCWDCWDCWDCWDCWDCWDCWDCWDCWDCW", // WDCWDCWDCWDCWDCWDCWDCWDCWDCWDCWD might also be valid. From personal experience WDCWDCWDCWDCWDCWDCWDCWDCWDCWDCW is more common.
+    };
 
-    if (verbose == false || ConfirmDialog("Confirm Unlock HDD?")) {
-        return unlockDrive(nIndexDrive, verbose, eepromPtr, internalEEPROM);
-    }
-    return -1;
-}
-
-static bool masterPasswordUnlockSequence(int nIndexDrive) {
-    uint8_t     i;
-    const char* MasterPasswordList[] =
-        {
-            "TEAMASSEMBLY",
-            "XBOXSCENE",
-            "Seagate                         ",
-            "WDCWDCWDCWDCWDCWDCWDCWDCWDCWDCW" // WDCWDCWDCWDCWDCWDCWDCWDCWDCWDCWD might also be valid. From personal experience WDCWDCWDCWDCWDCWDCWDCWDCWDCWDCW is more common.
-        };
     printk("\nTrying Master Password unlock.");
-
-    for (i = 0; i < 4; i++) {
-        if (isDriveLockedOut(nIndexDrive) == false) // Drive is not locked out.
-        {
-            if (BootIdeSendPassword(nIndexDrive, IDE_CMD_SECURITY_UNLOCK, MasterPasswordList[i], true)) {
-                printk("\nMaster Password(%s) Unlock failed...", MasterPasswordList[i]);
-            } else {
-                BootIdeSendPassword(nIndexDrive, IDE_CMD_SECURITY_DISABLE, MasterPasswordList[i], true);
-                printk("\nUnlock Using Master Password %s successful.\n", MasterPasswordList[i]);
-
-                return true;
-            }
-        } else {
+    for (int i = 0; i < sizeof(passwords) / sizeof(passwords[0]); i++) {
+        if (isDriveLockedOut(driveId)) {
             printk("\nDrive is locked out. No further unlock attempts possible.\nPower cycle console to reset HDD state.\n");
             break;
         }
+        if (BootIdeSendPassword(driveId, IDE_CMD_SECURITY_UNLOCK, passwords[i], true) == 0) {
+            BootIdeSendPassword(driveId, IDE_CMD_SECURITY_DISABLE, passwords[i], true);
+            printk("\nUnlock Using Master Password %s successful.\n", passwords[i]);
+            return true;
+        }
+        printk("\nMaster Password(%s) Unlock failed...", passwords[i]);
     }
 
     printk("\nMaster Password Unlock failed.\nNo suitable password found.\n");
     return false;
 }
 
+bool UnlockHDD(int driveId, bool verbose, uint8_t* eepromPtr) {
+    uint8_t password[DRIVE_PASSWORD_LENGTH];
+    bool    hasPassword, needsMaster;
+    bool    isUnlocked = false;
+
+    if (isDriveLockedOut(driveId)) { // Too many wrong passwords
+        centerScreenPrintk(VIDEO_CURSOR_POSY, "\n\n\n\n\n\2Drive is now locked out.\n\2Reboot system to reset\n\2HDD unlock capabilities.");
+        UIFooter();
+        return false;
+    }
+
+    if (verbose && ConfirmDialog("Confirm Unlock HDD?") == false) {
+        return false;
+    }
+
+    hasPassword = CalculateDrivePassword(driveId, password, eepromPtr) == 0;
+    if (hasPassword == false) {
+        printk("\n\n\n\n\nUnable to calculate drive password - eeprom corrupt?");
+    }
+
+    // The password from the EEPROM of the console was already tried when it started
+    needsMaster = isDriveLocked(driveId) && eepromPtr == (uint8_t*)&eeprom;
+    if (needsMaster) {
+        printk("\n\nSomething's wrong with the drive!\nJumping to Master Password Unlock sequence.");
+        isUnlocked = removePasswordWithMaster(driveId);
+    } else if (hasPassword) {
+        isUnlocked = removePassword(driveId, password);
+    }
+
+    if (isUnlocked && FATXCheckBRFR(driveId)) { // It can be read now
+        driveInfo[driveId].hasPartitionTable = FATXCheckMBR(driveId);
+    }
+
+    if (isUnlocked && needsMaster) {
+        UIFooter(); // Always, to show which password it was
+    } else if (verbose) {
+        if (isUnlocked) {
+            centerScreenPrintk(VIDEO_CURSOR_POSY, "\n\n\nThis drive is now unlocked.");
+        }
+        UIFooter();
+    }
+    return isUnlocked;
+}
 
 void DisplayHDDPassword(void* customString) {
-    uint8_t nIndexDrive = ((LockUnlockCommonParams*)customString)->driveIndex;
-    uint8_t password[20];
+    const uint8_t driveId = ((LockUnlockCommonParams*)customString)->driveIndex;
+    uint8_t       password[DRIVE_PASSWORD_LENGTH];
 
-    UiHeader(nIndexDrive ? "HDD password : Slave" : "HDD password : Master");
+    UiHeader(driveId == 0 ? "HDD password : Master" : "HDD password : Slave");
     VIDEO_ATTR = COLOR_WHITE;
 
-    if (CalculateDrivePassword(nIndexDrive, password, (uint8_t*)&eeprom)) {
+    if (CalculateDrivePassword(driveId, password, (uint8_t*)&eeprom)) {
         centerScreenPrintk(VIDEO_CURSOR_POSY, "\nUnable to calculate drive password - eeprom corrupt?");
     } else {
         centerScreenPrintk(VIDEO_CURSOR_POSY, "\nThe normal password (user password) for this\nXbox/Drive combination is as follows:\n\n");

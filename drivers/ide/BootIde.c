@@ -739,6 +739,7 @@ int BootIdeSendPassword(const int driveId, const ide_command_t command, const vo
     memcpy(data.password, password, length);
 
     if (sendSecurityCommand(driveId, command, &data)) {
+        updateSecurityState(driveId); // After too many wrong passwords, the drive is locked out
         return 1;
     }
     debugSPIPrint(DEBUG_IDE_DRIVER, "Security change command sent. Refreshing drives properties.\n");

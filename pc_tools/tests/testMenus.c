@@ -532,6 +532,79 @@ static void testSMBusAddress(void) {
     CHECK(isSMBusValue("dYYYYYYYY", "Register: ", "0x80"));
 }
 
+// A drive that only knows this password
+static const char* rightPassword;
+static int         attemptsLeft;
+
+int                CalculateDrivePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr) {
+    memcpy(key, "12345678901234567890", DRIVE_PASSWORD_LENGTH);
+    return EepromSanityCheck((EEPROMDATA*)eepromPtr) == EEPROM_EncryptInvalid;
+}
+
+int BootIdeSetPassword(const int driveId, const uint8_t* password) {
+    driveInfo[driveId].securityState |= DRIVE_SECURITY_ENABLED;
+    return 0;
+}
+
+int BootIdeSendPassword(const int driveId, const ide_command_t command, const void* password, const bool isMaster) {
+    CHECK(attemptsLeft > 0);
+    if (rightPassword == NULL || strncmp(password, rightPassword, strlen(rightPassword)) != 0) {
+        if (--attemptsLeft == 0) {
+            driveInfo[driveId].securityState |= DRIVE_SECURITY_LOCKED_OUT;
+        }
+        return 1;
+    }
+    driveInfo[driveId].securityState &= ~DRIVE_SECURITY_LOCKED;
+    if (command == IDE_CMD_SECURITY_DISABLE) {
+        driveInfo[driveId].securityState &= ~DRIVE_SECURITY_ENABLED;
+    }
+    return 0;
+}
+
+static bool unlock(uint16_t state, const char* password, int attempts, uint8_t* eepromPtr) {
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    FATXSetInitMBR(0);
+    driveInfo[0].securityState     = state;
+    driveInfo[0].isFATX            = false;
+    driveInfo[0].hasPartitionTable = false;
+    rightPassword                  = password;
+    attemptsLeft                   = attempts;
+    clearScreen();
+    return UnlockHDD(0, true, eepromPtr);
+}
+
+static void testUnlock(void) {
+    const uint16_t password = DRIVE_SECURITY_SUPPORTED | DRIVE_SECURITY_ENABLED;
+    const uint16_t locked   = password | DRIVE_SECURITY_LOCKED;
+    uint8_t* const own      = (uint8_t*)&eeprom;
+    EEPROMDATA     other;
+
+    startTest("Menus: locking and unlocking a hard drive");
+    CHECK(unlock(password, "1234", 1, own) && hasDrivePassword(0) == false);
+    CHECK(contains(screen, "This drive is now unlocked.") && driveInfo[0].hasPartitionTable);
+    CHECK(LockHDD(0, true, own) && hasDrivePassword(0) && contains(screen, "Make a note of the password above."));
+
+    // With a master password, the partitions can be used too
+    CHECK(unlock(locked, "XBOXSCENE", 5, own) && hasDrivePassword(0) == false);
+    CHECK(contains(screen, "Unlock Using Master Password XBOXSCENE successful.") && driveInfo[0].hasPartitionTable);
+
+    CHECK(unlock(locked, NULL, 5, own) == false && contains(screen, "No suitable password found."));
+    CHECK(isDriveLocked(0) && driveInfo[0].hasPartitionTable == false);
+    // It has to stop
+    CHECK(unlock(locked, NULL, 2, own) == false && contains(screen, "Drive is locked out."));
+    CHECK(UnlockHDD(0, true, own) == false && contains(screen, "Drive is now locked out."));
+
+    // The EEPROM of another console, from the network. The master passwords aren't tried.
+    memcpy(&other, &eeprom, sizeof(other));
+    CHECK(unlock(locked, "1234", 1, (uint8_t*)&other) && driveInfo[0].hasPartitionTable);
+    CHECK(unlock(locked, "TEAMASSEMBLY", 1, (uint8_t*)&other) == false && contains(screen, "Supplied EEPROM is not good!"));
+
+    memset(&other, 0xFF, sizeof(other));
+    CHECK(unlock(locked, "1234", 1, (uint8_t*)&other) == false && contains(screen, "eeprom corrupt?") && attemptsLeft == 1);
+    CHECK(unlock(password, "1234", 1, (uint8_t*)&other) == false && LockHDD(0, false, (uint8_t*)&other) == false);
+}
+
 static void testStaticAddresses(void) {
     static const struct {
         void (*edit)(void*);
@@ -923,7 +996,7 @@ static bool lockDriveC(void) {
 }
 
 static bool unlockDriveC(void) {
-    return UnlockHDD(0, true, (uint8_t*)&eeprom, true) == 0;
+    return UnlockHDD(0, true, (uint8_t*)&eeprom);
 }
 
 #ifdef DEV_FEATURES
@@ -1204,6 +1277,7 @@ void testMenus(void) {
     testSMBusCount();
     testSMBusAddress();
     testSMBusRead();
+    testUnlock();
     testStaticAddresses();
     testMenuButtons();
     testMenuScrolling();

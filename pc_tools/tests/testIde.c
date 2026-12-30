@@ -51,6 +51,13 @@ static uint32_t inputTicks(uint16_t port) {
 #define BootIdeWriteMultiplePIO ideWritePIO
 #define BootIdeFlushCache       ideFlushCache
 #define BootIdeStandby          ideStandby
+
+// Used in BootIde.c before they're defined there
+int ideCalculatePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr);
+int ideSendPassword(const int driveId, const ide_command_t command, const void* password, const bool isMaster);
+#define CalculateDrivePassword ideCalculatePassword
+#define BootIdeSetPassword     ideSetPassword
+#define BootIdeSendPassword    ideSendPassword
 #include "drivers/ide/BootIde.c"
 
 static uint8_t written[256 * 512], readBack[2048];
@@ -274,6 +281,14 @@ static void testPasswords(void) {
     drives[0].password[0] ^= 1;
     BootIdeInit();
     CHECK(ideInfo[0].exists && isDriveLocked(0));
+
+    // Starting took one attempt, and each drive allows 5
+    drives[0].wrongPasswords = 1;
+    for (int i = 0; i < 4; i++) {
+        CHECK(isDriveLockedOut(0) == false);
+        CHECK(BootIdeSendPassword(0, IDE_CMD_SECURITY_UNLOCK, "WRONG", true) != 0);
+    }
+    CHECK(isDriveLockedOut(0) && isDriveLocked(0));
 }
 
 static void testSMART(void) {

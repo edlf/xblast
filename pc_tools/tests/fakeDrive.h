@@ -15,6 +15,7 @@ typedef struct {
     uint16_t identify[256];
     uint8_t  password[32];
     uint8_t  masterPassword[32];
+    int      wrongPasswords;  // It's locked out after 5
     bool     isHoldingCable;  // The slave, until its first command. The master detects 40 conductors then.
     int      failingCommands; // The next commands that are refused
     uint8_t  refusedCommand;  // Always, if not 0

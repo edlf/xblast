@@ -14,14 +14,16 @@ extern bool partitionsReplaced; // By FormatDriveFG() or WritePartitionTable()
 
 typedef struct {
     uint8_t driveIndex;
-    char*   string1;
+    char*   string1; // Texts in the menu that change with the state of the drive
     char*   string2;
 } LockUnlockCommonParams;
 
 void AssertLockUnlock(void* customStructPtr);
 void AssertLockUnlockFromNetwork(void* customStructPtr);
-bool LockHDD(int nIndexDrive, bool verbos, uint8_t* eepromPtr);
-int  UnlockHDD(int nIndexDrive, bool verbose, uint8_t* eepromPtr, bool internalEEPROM);
+// With the password that belongs to that EEPROM. Verbose asks first and shows the result, otherwise only problems are
+// shown. They return true if it worked.
+bool LockHDD(int driveId, bool verbose, uint8_t* eepromPtr);
+bool UnlockHDD(int driveId, bool verbose, uint8_t* eepromPtr);
 
 void DisplayHDDPassword(void* customString);
 
