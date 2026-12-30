@@ -81,6 +81,10 @@ static void testDetection(void) {
         {MODCHIP_ID_V1_PRE_EDITION, false, MODCHIP_ID_V1_TSOP,    "FF=0 ",        "Unsupported modchip"},
         {            MODCHIP_ID_XT,  true,      MODCHIP_ID_XT, "F70F=87 ",             "Aladdin XBlast"},
         {            MODCHIP_ID_XT, false, MODCHIP_ID_XT_TSOP,    "FF=0 ",        "Unsupported modchip"},
+        {           MODCHIP_ID_XX1, false,     MODCHIP_ID_XX1,         "",              "SmartXX V1/V2"},
+        {           MODCHIP_ID_XX2, false,     MODCHIP_ID_XX2,         "",              "SmartXX V1/V2"},
+        {         MODCHIP_ID_XXOPX, false,   MODCHIP_ID_XXOPX,         "",             "SmartXX LT OPX"},
+        {           MODCHIP_ID_XX3, false,     MODCHIP_ID_XX3,         "",                 "SmartXX V3"},
         {                     0xFF, false,                  0,         "",        "Unsupported modchip"},
         {                     0xFF,  true,                  0,         "",        "Unsupported modchip"},
     };
@@ -94,6 +98,8 @@ static void testDetection(void) {
         CHECK((fSpecialEdition != 0) == (consoles[i].id == MODCHIP_ID_V1_PRE_EDITION));
         CHECK(currentFlashBank == FlashBank_OSBank && TSOPRecoveryMode == isXBlastCompatible());
         CHECK(GenPurposeIOs.A19BufEn == isPureXBlast()); // Only read from these
+        CHECK(isLCDSupported() == (isPureXBlast() || strncmp(consoles[i].name, "SmartXX", 7) == 0));
+        CHECK(isLCDContrastSupport() == (isLCDSupported() && consoles[i].id != MODCHIP_ID_XXOPX));
     }
 
     modchip.x3Reply = 0x12;

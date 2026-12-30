@@ -68,6 +68,13 @@ static bool identifyXenium(void) {
     return true;
 }
 
+static bool isSmartXX(uint16_t id) {
+    return id == MODCHIP_ID_XX1 ||
+           id == MODCHIP_ID_XX2 ||
+           id == MODCHIP_ID_XXOPX ||
+           id == MODCHIP_ID_XX3;
+}
+
 // It has no ID, but something answers at address 0x51 of the SMBus. By my own experimentation, that address isn't used
 // by the Xbox: offset 0 will return either 0xff or an error. Any other value will be assumed coming from the (encrypted?)
 // X3 eeprom.
@@ -106,9 +113,15 @@ void identifyModchipHardware(void) {
     } else if (id == MODCHIP_ID_XT) {
         fHasHardware = isModchipFlash ? MODCHIP_ID_XT : MODCHIP_ID_XT_TSOP;
     } else {
-        fHasHardware     = isXecuter3Found() ? MODCHIP_ID_X3 : MODCHIP_ID_UNKNOWN;
+        if (isSmartXX(id)) {
+            fHasHardware = id;
+        } else if (isXecuter3Found()) {
+            fHasHardware = MODCHIP_ID_X3;
+        } else {
+            fHasHardware = MODCHIP_ID_UNKNOWN;
+        }
         TSOPRecoveryMode = 0; // Whatever happens, it's not possible to recover TSOP on other modchips.
-        debugSPIPrint(DEBUG_HW_ID, "No XBlast OS compatible hardware found. Xecuter 3: %u\n", isXecuter3());
+        debugSPIPrint(DEBUG_HW_ID, "No XBlast detected. fHasHardware=0x%04X\n", fHasHardware);
         return;
     }
 
@@ -169,11 +182,8 @@ bool isPureXBlast(void) {
 
 bool isLCDSupported(void) {
     return isPureXBlast() ||
-           fHasHardware == MODCHIP_ID_XX1 ||
-           fHasHardware == MODCHIP_ID_XX2 ||
-           fHasHardware == MODCHIP_ID_XXOPX ||
-           fHasHardware == MODCHIP_ID_XX3 ||
-           fHasHardware == MODCHIP_ID_X3;
+           isSmartXX(fHasHardware) ||
+           isXecuter3();
 }
 
 bool isXecuter3(void) {
