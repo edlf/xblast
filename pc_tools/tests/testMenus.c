@@ -123,7 +123,7 @@ static void testHardwareEntries(void) {
     startTest("Menus: entries that depend on the hardware");
     resetXbox(MODCHIP_ID_V1, false);
     showAllMenus();
-    CHECK(contains(menusShown, "<Boot settings>") && contains(menusShown, "<TSOP>") && contains(menusShown, "<BIOS names>") && contains(menusShown, "<Select flash bank>"));
+    CHECK(contains(menusShown, "<Boot settings>") && contains(menusShown, "<TSOP>") && contains(menusShown, "<BIOS names>") && contains(menusShown, "<Select XBlast Lite V1 flash bank>"));
     CHECK(contains(menusShown, "Save EEPROM to modchip;Restore EEPROM from modchip;"));
     CHECK(contains(menusShown, "<Flash menu : 256KB bank>HDD/USB;") && contains(menusShown, "Dump BIOS to HDD/USB;Erase bank;<Flash menu : OS bank>"));
     CHECK(contains(menusShown, "Exit XBlast") == false);

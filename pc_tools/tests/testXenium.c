@@ -267,7 +267,7 @@ static void testXeniumMenus(void) {
     startTest("Xenium: menus");
     startXenium(1, false);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<Select flash bank>256KB bank 1;256KB bank 2;256KB bank 3;256KB bank 4;512KB bank 1;512KB bank 2;1MB bank;Main bank, in use;Recovery bank;"));
+    CHECK(contains(menusShown, "<Select Xenium flash bank>256KB bank 1;256KB bank 2;256KB bank 3;256KB bank 4;512KB bank 1;512KB bank 2;1MB bank;Main bank, in use;Recovery bank;"));
     CHECK(contains(menusShown, "Boot settings;") && contains(menusShown, "LCD settings;") == false);
     SELECT("Flash menu|512KB bank 2", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "<Flash menu : 512KB bank 2>") && currentFlashBank == FlashBank_Xenium512Bank2);
@@ -287,7 +287,7 @@ static void testXeniumMenus(void) {
     // Only what can be flashed
     startXenium(5, false);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<Select flash bank>256KB bank 1;256KB bank 2;256KB bank 3, in use;256KB bank 4;512KB bank 1;Main bank;Recovery bank;"));
+    CHECK(contains(menusShown, "<Select Xenium flash bank>256KB bank 1;256KB bank 2;256KB bank 3, in use;256KB bank 4;512KB bank 1;Main bank;Recovery bank;"));
     startXenium(5, true);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "256KB bank 3;") && contains(menusShown, "1MB bank;Main bank;Recovery bank;") && contains(menusShown, "in use") == false);

@@ -25,7 +25,10 @@ static void addBank(TEXTMENU* menuPtr, FlashBank bank, bool isInUse) {
 }
 
 TEXTMENU* BankSelectMenuInit(void) {
-    TEXTMENU* menuPtr = newTextMenu("Select flash bank");
+    TEXTMENU* menuPtr = newTextMenu("");
+
+    // The full name of the Pre-Edition doesn't fit
+    sprintf(menuPtr->caption, "Select %s flash bank", isPreEdition() ? "XBlast Lite V1" : getModchipName());
 
     if (hasUserBanks()) {
         const FlashBank mainBank     = isModxo() ? FlashBank_ModxoMain : FlashBank_XeniumMain;

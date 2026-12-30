@@ -12,6 +12,7 @@ Not released yet
 -Xenium: the main menu shows the bank that XBlast OS was started from, if it is a user bank
 -Xenium: XBlast OS can be flashed to the main and recovery banks, from the flash menu. Settings are saved in the main bank, but never in the recovery bank
 -Xenium: the flash menu shows the name of the bank in use
+-The list of banks to flash has the name of the modchip in its title
 -Xenium: updating the list of PrometheOS after a flash tries again if the chip isn't ready yet, and says what is wrong if it fails
 -Flashing stops with an error when the chip can't be erased or written, instead of trying forever
 -Net flash: the name that was typed also goes in the list of PrometheOS. If there is none, the BIOS gets the name of its file

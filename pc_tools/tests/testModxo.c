@@ -326,14 +326,14 @@ static void testModxoMenus(void) {
     startTest("Modxo: menus");
     startModxo(0x01, 2 * MB, false);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<Select flash bank>256KB bank 1;256KB bank 2;256KB bank 3;256KB bank 4;512KB bank 1;512KB bank 2;1MB bank 1;Main bank, in use;"));
+    CHECK(contains(menusShown, "<Select Modxo flash bank>256KB bank 1;256KB bank 2;256KB bank 3;256KB bank 4;512KB bank 1;512KB bank 2;1MB bank 1;Main bank, in use;"));
     CHECK(contains(menusShown, "Recovery bank") == false && contains(menusShown, "Boot settings;"));
     SELECT("Flash menu|512KB bank 2", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "<Flash menu : 512KB bank 2>") && contains(menusShown, "Erase bank") && currentFlashBank == MODXO_512KB_BANK(2));
 
     startModxo(0x05, 2 * MB, false);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<Select flash bank>256KB bank 1;256KB bank 2, in use;256KB bank 3;256KB bank 4;512KB bank 2;Main bank;"));
+    CHECK(contains(menusShown, "<Select Modxo flash bank>256KB bank 1;256KB bank 2, in use;256KB bank 3;256KB bank 4;512KB bank 2;Main bank;"));
     SELECT("Flash menu|Main bank", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "<Flash menu : Main bank>") && contains(menusShown, "Erase bank") == false && currentFlashBank == FlashBank_ModxoMain);
     startModxo(0x05, 2 * MB, true);
