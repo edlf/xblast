@@ -172,6 +172,31 @@ static void testLoadedValues(void) {
     CHECK(countChanges() == 0);
 }
 
+static void testIPAddresses(void) {
+    static const char* const wrong[] = {"300.1.1.1", "1.1.1.256", "1.2.3.4294967297", ".1.2.3", "1.2.3", "1.2.3.", "1.2.3.4.", "1.2.3.4.5",
+                                        "1..2.3", "1.2.3.x", "1.2.3.4 ", "-1.2.3.4", "...", ".", ""};
+    const uint8_t*           address = LPCmodSettings.OSsettings.staticIP;
+    char                     line[60];
+
+    startTest("xblast.cfg: IP addresses");
+    resetXbox(MODCHIP_ID_V1, false);
+    formatDisk();
+
+    CHECK(loadText("staticip=0.0.0.0\n") && memcmp(address, "\0\0\0\0", 4) == 0);
+    CHECK(loadText("staticip=255.255.255.255\n") && memcmp(address, "\xFF\xFF\xFF\xFF", 4) == 0);
+    CHECK(loadText("staticip=010.020.030.040\n") && memcmp(address, "\x0A\x14\x1E\x28", 4) == 0);
+
+    // The current one stays
+    for (int i = 0; i < sizeof(wrong) / sizeof(wrong[0]); i++) {
+        sprintf(line, "staticip=%s\n", wrong[i]);
+        CHECK(loadText(line));
+        if (countChanges() != 0) {
+            print("  \"%s\" is accepted\n", wrong[i]);
+            CHECK(false);
+        }
+    }
+}
+
 static void testLEDColors(void) {
     static const struct {
         const char* text;
@@ -343,6 +368,7 @@ void testSettings(void) {
     testShownSettings();
     testLoadedFiles();
     testLoadedValues();
+    testIPAddresses();
     testLEDColors();
     testLoadedLines();
     testFanLimits();

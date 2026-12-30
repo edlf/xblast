@@ -106,7 +106,7 @@ static void loadSetting(_LPCmodSettings* settings, int setting, char* text) {
         loadNumber(value, text);
         break;
     case SettingKind_IPAddress:
-        assertCorrectIPString(value, text);
+        readIPAddress(value, text);
         break;
     case SettingKind_Text:
         loadText(value, text);

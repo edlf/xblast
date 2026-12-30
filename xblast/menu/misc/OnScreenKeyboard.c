@@ -2,7 +2,6 @@
 
 #include "OnScreenKeyboard.h"
 #include "BootVideo.h"
-#include "NetworkMenuActions.h"
 #include "drivers/usb/sys/usbkey.h"
 #include "drivers/usb/sys/xpad.h"
 #include "lib/cromwell/cromString.h"
@@ -114,7 +113,7 @@ static void addIPCharacter(char* string, uint8_t maxLength, char character) {
         return;
     }
     addCharacter(string, maxLength, character);
-    if (myAtoi(number) > 255) {
+    if (atoi(number) > 255) {
         strcpy(number, "255");
     }
     if (dots < 3 && (digits == 2 || strcmp(number, "0") == 0)) {

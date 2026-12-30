@@ -38,47 +38,32 @@ static void editAddress(uint8_t address[4], char* itemStr) {
 
     sprintf(text, "%u.%u.%u.%u", address[0], address[1], address[2], address[3]);
     OnScreenKeyboard(text, sizeof(text) - 1, 3, IP_KEYPAD);
-    if (assertCorrectIPString(address, text)) {
+    if (readIPAddress(address, text)) {
         sprintf(itemStr, "%u.%u.%u.%u", address[0], address[1], address[2], address[3]);
     }
 }
 
-uint16_t myAtoi(char* str) {
-    uint8_t  i;
-    uint16_t res = 0;
+bool readIPAddress(uint8_t address[4], const char* text) {
+    uint8_t numbers[4];
 
-    for (i = 0; str[i] != '\0' && str[i] != '.'; ++i) { // Will stop converting if it hit a '.' or the end of the string.
-        res = res * 10 + str[i] - '0';
-    }
+    for (int i = 0; i < 4; i++) {
+        const char end    = i < 3 ? '.' : '\0'; // What comes after this number
+        int        number = 0;
+        int        digits = 0;
 
-    return res;
-}
-
-bool assertCorrectIPString(uint8_t* out, char* in) {
-    uint8_t byteOffset = 0, cursorPos = 0, tempAddr[4], countDots = 0, lastDotPos;
-    bool    result = false; // Assume not OK.
-    while (in[cursorPos] != '\0') {
-        if (byteOffset >= 4 && in[cursorPos] == '.') { // Too many fields
+        while (text[digits] >= '0' && text[digits] <= '9') {
+            number = number * 10 + text[digits] - '0';
+            if (number > 255) {
+                return false;
+            }
+            digits++;
+        }
+        if (digits == 0 || text[digits] != end) {
             return false;
         }
-
-        if (cursorPos == 0 && in[cursorPos] != '.') { // First byte doesn't have a '.' in before.
-            tempAddr[byteOffset++] = (uint8_t)myAtoi(in);
-        } else if (in[cursorPos] == '.' && in[cursorPos + 1] != '.' && in[cursorPos + 1] != '\0') { // Others do.
-            tempAddr[byteOffset++] = (uint8_t)myAtoi(&in[cursorPos + 1]);
-            countDots += 1;
-            lastDotPos = cursorPos;
-        }
-        cursorPos += 1; // First character cannot be a '.'
+        numbers[i] = number;
+        text += digits + 1;
     }
-    if (countDots == 3 && in[lastDotPos + 1] != '\0') {
-        out[0] = tempAddr[0];
-        out[1] = tempAddr[1];
-        out[2] = tempAddr[2];
-        out[3] = tempAddr[3];
-        result = true;
-    } else {
-        result = false;
-    }
-    return result;
+    memcpy(address, numbers, sizeof(numbers));
+    return true;
 }
