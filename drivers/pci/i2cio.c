@@ -199,10 +199,20 @@ bool I2CGetCPUTemperature(int* temperature) {
 }
 
 // Whether the Xbox kernel shows its animation after the next reset
-void smcSkipBootAnimation(const bool skip) {
+// The other bits stay as they are
+static void setScratchBit(uint8_t bit, bool isSet) {
     const uint8_t scratch = smcRead(SMC_REG_SCRATCH);
 
-    smcWrite(SMC_REG_SCRATCH, skip ? scratch | SMC_SCRATCH_SKIP_ANIMATION : scratch & ~SMC_SCRATCH_SKIP_ANIMATION);
+    smcWrite(SMC_REG_SCRATCH, isSet ? scratch | bit : scratch & ~bit);
+}
+
+void smcSkipBootAnimation(const bool skip) {
+    setScratchBit(SMC_SCRATCH_SKIP_ANIMATION, skip);
+}
+
+// For the BIOS that starts after the next reset
+void smcSetSafeMode(bool isSafeMode) {
+    setScratchBit(SMC_SCRATCH_SAFE_MODE, isSafeMode);
 }
 
 // The power stays on, so the hard drive keeps spinning

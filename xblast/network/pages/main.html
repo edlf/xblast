@@ -7,11 +7,26 @@
     {bank}
     <p><b>WARNING!</b> The file you upload replaces what is in this bank. To flash another one, choose it on the console first.</p>
     <form id="biosup" method="post" enctype="multipart/form-data" accept-charset=ASCII>
-      BIOS name, max 20 characters. Leave it empty to use the name of the file:<br>
-      <input type="text" name="biosname"><br>
+      <!-- The name has to be sent before the file -->
+      BIOS name, max 20 characters. Choosing a file fills it in, and you can change it:<br>
+      <input type="text" id="name" name="biosname" size="24" maxlength="20"><br>
       Select BIOS File:<br>
-      <input type="file" id="file" name="biosbin">
+      <input type="file" id="file" name="biosbin" onchange="useFileName()">
       <input type="submit" value="Upload and Flash">
     </form>
+    <script>
+      var lastName = "";
+
+      // Without the extension. A name that was typed stays.
+      function useFileName() {
+        var name = document.getElementById("name");
+        var files = document.getElementById("file").files;
+
+        if (files.length > 0 && (name.value == "" || name.value == lastName)) {
+          lastName = files[0].name.replace(/(.)[.][^.]*$/, "$1").replace(/[^ -~]|["\\]/g, "_").substring(0, 20);
+          name.value = lastName;
+        }
+      }
+    </script>
   </body>
 </html>

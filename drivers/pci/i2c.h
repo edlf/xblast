@@ -46,5 +46,6 @@ uint8_t I2CGetFanSpeed(void);
 void    I2CSetFanSpeed(uint8_t speed);
 uint8_t I2CGetXboxMBRev(void);
 void    smcSkipBootAnimation(bool skip);
+void    smcSetSafeMode(bool isSafeMode);
 
 #endif /* INCLUDE_I2C_H_ */

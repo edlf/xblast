@@ -358,6 +358,15 @@ static void testSMC(void) {
     bus.registers[0x1B] = 0x0F;
     smcSkipBootAnimation(false);
     CHECK(writtenToSMC(0x1B) == 0x0B);
+
+    // Neither do they with safe mode, and it isn't lost when the animation is chosen after it
+    smcSetSafeMode(true);
+    CHECK(writtenToSMC(0x1B) == 0x2F);
+    bus.registers[0x1B] = 0x2F;
+    smcSkipBootAnimation(false);
+    CHECK(writtenToSMC(0x1B) == 0x2B);
+    smcSetSafeMode(false);
+    CHECK(writtenToSMC(0x1B) == 0x0F);
 }
 
 // Returns true if the power goes off

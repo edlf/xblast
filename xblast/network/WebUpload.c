@@ -156,7 +156,7 @@ static void describeBank(char* text) {
 
 // The page itself is the same for all the banks
 static void addBankToPage(struct fs_file* file) {
-    static char    page[2000]; // The web server reads it later
+    static char    page[3000]; // The web server reads it later. If the page is too big, the bank isn't shown.
     const uint8_t* start = (const uint8_t*)file->data;
     const uint8_t* end   = start + file->len;
     const uint8_t* mark  = findText(start, end, BANK_MARK);

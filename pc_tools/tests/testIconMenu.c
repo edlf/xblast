@@ -23,16 +23,20 @@
 #include "xblast/modchip/BootLCD.h"
 #include <stdarg.h>
 
+#define PROMPT_TOP (vmode.ymargin + 116)
+
 static char        icons[200];  // "[" and "]" around the selected one. If there are more: index of the first one, "/" and how many.
 static char        prompt[100]; // Above the icons
+static char        hint[100];   // Below it
 static char        texts[500];  // Next to the icons: "text at position;", from the top of the icon
 static char        lcdLines[4][30];
 static char        opened[100];  // Everything that was opened, and when
-static const char* presses;      // One for each step: u, d, A, S (start), or a space for none
+static const char* presses;      // One for each step: u, d, A, X, S (start), or a space for none
 static uint32_t    menuTime;     // In ms
 static uint32_t    stepTime;     // Added for each step
 static uint32_t    iconPosition; // Top of the last one
 static bool        isScreenSaved;
+static bool        isSafeModeSet;
 static uint8_t     themeFromMenu; // Chosen while the menu was open
 static uint32_t    headersDrawn;
 static intptr_t    afterMenu[5];
@@ -48,7 +52,8 @@ static void        nextStep(void) {
 bool isButtonPressed(uint8_t button) {
     const char key = presses[-1];
 
-    return (button == TRIGGER_XPAD_PAD_UP && key == 'u') || (button == TRIGGER_XPAD_PAD_DOWN && key == 'd') || (button == TRIGGER_XPAD_KEY_A && key == 'A');
+    return (button == TRIGGER_XPAD_PAD_UP && key == 'u') || (button == TRIGGER_XPAD_PAD_DOWN && key == 'd') || (button == TRIGGER_XPAD_KEY_A && key == 'A') ||
+           (button == TRIGGER_XPAD_KEY_X && key == 'X');
 }
 
 bool isStatePressed(uint8_t state) {
@@ -63,7 +68,7 @@ static void drawFakeIcon(IconPicture picture, int left, int top, uint8_t opacity
     static const char names[] = {[ICON_MENU] = 'M', [ICON_TSOP] = 'T', [ICON_BANK_256KB] = '2', [ICON_BANK_512KB] = '5', [ICON_BANK_1MB] = '1'};
 
     CHECK(left >= 0 && left + ICON_WIDTH <= vmode.width);
-    CHECK(top >= 0 && top + ICON_HEIGHT <= vmode.height - 30); // Above the last text
+    CHECK(top >= 0 && top + ICON_HEIGHT <= vmode.height - 54); // Above the last texts
     sprintf(&icons[strlen(icons)], opacity == 0xff ? "[%c]" : "%c", names[picture]);
     iconPosition = top;
 }
@@ -80,7 +85,7 @@ static void printText(const char* format, ...) {
 }
 
 static void drawFakeScrollBar(uint32_t left, uint32_t top, uint32_t height, uint32_t first, uint32_t visibleCount, uint32_t count) {
-    CHECK(left + SCROLL_BAR_WIDTH <= vmode.width && top + height <= vmode.height - 30);
+    CHECK(left + SCROLL_BAR_WIDTH <= vmode.width && top + height <= vmode.height - 54);
     if (count > visibleCount) {
         sprintf(&icons[strlen(icons)], "%u/%u ", first, count);
     }
@@ -93,11 +98,13 @@ static void printPrompt(int y, const char* format, ...) {
     if (y == vmode.height - 30) {
         icons[0]  = '\0';
         prompt[0] = '\0';
+        hint[0]   = '\0';
         texts[0]  = '\0';
         return;
     }
+    CHECK(y == PROMPT_TOP || y == vmode.height - 54);
     va_start(arguments, format);
-    vsprintf(prompt, format, arguments);
+    vsprintf(y == PROMPT_TOP ? prompt : hint, format, arguments);
     va_end(arguments);
 }
 
@@ -127,12 +134,16 @@ void restoreScreen(void) {
 
 // Neither of them boots, as if the settings couldn't be saved
 static void openBank(void* bank) {
-    sprintf(&opened[strlen(opened)], "%02X at %u;", *(uint8_t*)bank, menuTime);
+    sprintf(&opened[strlen(opened)], "%02X%s at %u;", *(uint8_t*)bank, isSafeModeSet ? " safe" : "", menuTime);
 }
 
 static void openMenu(void* menu) {
     sprintf(&opened[strlen(opened)], "Menu at %u;", menuTime);
     LPCmodSettings.OSsettings.theme = themeFromMenu;
+}
+
+static void setFakeSafeMode(bool isSafeMode) {
+    isSafeModeSet = isSafeMode;
 }
 
 static void drawFakeHeader(void) {
@@ -157,6 +168,7 @@ static _xLCD menuLCD;
 #define assertBankScriptExecBankBoot openBank
 #define assertBankScriptExecTSOPBoot openBank
 #define AdvancedMenu                 openMenu
+#define smcSetSafeMode               setFakeSafeMode
 #include "xblast/menu/iconmenu/IconMenu.c"
 #include "xblast/menu/iconmenu/IconMenuInit.c"
 #undef printk
@@ -407,6 +419,30 @@ static void testCountdown(void) {
     freeIcons();
 }
 
+static void testSafeMode(void) {
+    startTest("Icon menu: safe mode");
+    startMenu(MODCHIP_ID_V1, BNK512, 0);
+    runMenu("X", 1);
+    CHECK(strcmp(opened, "84 safe at 5001;") == 0 && isSafeModeSet == false);
+    runMenu("dXAX", 1); // Only the ones with X
+    CHECK(strcmp(opened, "86 safe at 5002;86 at 5003;86 safe at 5004;") == 0);
+    CHECK(contains(hint, "X: boot in safe mode"));
+
+    // The menu has no safe mode
+    runMenu("uX", 1);
+    CHECK(strcmp(opened, "") == 0 && hint[0] == '\0');
+    runMenu("uXA", 1);
+    CHECK(strcmp(opened, "Menu at 5003;") == 0);
+
+    // Not after the countdown, except with X
+    startMenu(MODCHIP_ID_V1, BNK256, 3);
+    runMenu("     ", 1000);
+    CHECK(strcmp(opened, "86 at 8000;") == 0);
+    runMenu(" X      ", 1000);
+    CHECK(strcmp(opened, "86 safe at 7000;") == 0);
+    freeIcons();
+}
+
 void testIconMenu(void) {
     testErasedBank();
     testSelection();
@@ -414,4 +450,5 @@ void testIconMenu(void) {
     testLongList();
     testTheme();
     testCountdown();
+    testSafeMode();
 }

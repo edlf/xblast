@@ -13,6 +13,7 @@
 #include "config.h"
 #include "drivers/usb/sys/xpad.h"
 #include "gitHash.h"
+#include "i2c.h"
 #include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
@@ -28,11 +29,12 @@
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
+#define HINT_TOP     (vmode.height - 54) // Above the version
 #define LIST_TOP     (ICON_MENU_TOP + 44)
-#define LIST_HEIGHT  (vmode.height - 38 - LIST_TOP) // Up to the text at the bottom
-#define CAPTION_GAP  12                             // Next to the icon
-#define SMALL_LETTER 16                             // Height in pixels
-#define LINE_HEIGHT  20                             // Of the two next to an icon
+#define LIST_HEIGHT  (HINT_TOP - 4 - LIST_TOP)
+#define CAPTION_GAP  12 // Next to the icon
+#define SMALL_LETTER 16 // Height in pixels
+#define LINE_HEIGHT  20 // Of the two next to an icon
 
 // Opacity
 #define NOT_SELECTED 0x30
@@ -259,6 +261,10 @@ static void drawMenu(void) {
     } else {
         centerScreenPrintk(ICON_MENU_TOP, "\2Please select from menu \2");
     }
+    if (selectedIcon != advancedMenuIcon) {
+        textColor = getTheme()->dimText;
+        centerScreenPrintk(HINT_TOP, "A: boot   X: boot in safe mode");
+    }
     showOnLCD();
 }
 
@@ -278,7 +284,8 @@ static bool isCountdownAllowed(void) {
     return true;
 }
 
-static void openSelectedIcon(void) {
+// Safe mode is only for banks
+static void openSelectedIcon(bool isSafeMode) {
     restoreScreen();
     // For what the bank script prints
     textLeftMargin = MAIN_MENU_MARGIN;
@@ -287,8 +294,10 @@ static void openSelectedIcon(void) {
 
     if (selectedIcon != advancedMenuIcon) {
         showBootOnLCD();
+        smcSetSafeMode(isSafeMode);
     }
     selectedIcon->action(selectedIcon->actionData);
+    smcSetSafeMode(false); // The bank couldn't be booted
 }
 
 void IconMenu(void) {
@@ -304,7 +313,7 @@ void IconMenu(void) {
     startTime = getMS();
 
     while (true) {
-        bool isChanged = false, isOpened = false;
+        bool isChanged = false, isOpened = false, isSafeMode = false;
 
         runBackgroundTasks();
 
@@ -320,6 +329,9 @@ void IconMenu(void) {
         }
         if (isAcceptPressed()) {
             isOpened = true;
+        } else if (isXPressed() && selectedIcon != advancedMenuIcon) {
+            isOpened   = true;
+            isSafeMode = true;
         }
 
         if (isCountingDown) {
@@ -337,7 +349,7 @@ void IconMenu(void) {
 
         if (isOpened) {
             isCountingDown = false;
-            openSelectedIcon(); // Only returns from the menu, or if the bank couldn't be booted
+            openSelectedIcon(isSafeMode); // Only returns from the menu, or if the bank couldn't be booted
             if (getTheme() != shownTheme) {
                 shownTheme = getTheme();
                 printMainMenuHeader();

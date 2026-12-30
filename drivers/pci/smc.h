@@ -64,6 +64,7 @@
 // SMC_REG_SCRATCH
 #define SMC_SCRATCH_SKIP_ANIMATION 0x04
 #define SMC_SCRATCH_RUN_DASHBOARD  0x08 // Even if there is a disc
+#define SMC_SCRATCH_SAFE_MODE      0x20 // From PrometheOS. The BIOS that starts next has to support it, the stock one doesn't.
 
 // In i2cio.c. The 2BL has its own I2CTransmitWord(), and can't read.
 int               I2CTransmitWord(const uint8_t address, const uint16_t registerAndValue);
