@@ -13,9 +13,9 @@
 #include <stddef.h>
 
 static void printInfoLabel(const char* label) {
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
     printk("\n%s: ", label);
-    textColor = COLOR_DARK_YELLOW;
+    textColor = getTheme()->value;
 }
 
 // On one line, there's no room for more of them at 480 lines
@@ -25,14 +25,14 @@ static void printCPUIdentification(void) {
     printInfoLabel("CPUID");
     printk("0x%03X", getCPUSignature());
 
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
     printk("  Platform: ");
-    textColor = COLOR_DARK_YELLOW;
+    textColor = getTheme()->value;
     printk("0x%02X", getCPUPlatformMask());
 
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
     printk("  Microcode: ");
-    textColor = COLOR_DARK_YELLOW;
+    textColor = getTheme()->value;
     if (microcodeRevision == 0) {
         printk("none");
     } else {

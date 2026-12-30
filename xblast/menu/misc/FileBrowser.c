@@ -339,7 +339,7 @@ static bool waitForDisc(const int cdromId, ISODisc* disc, int attempts) {
 }
 
 static bool checkDisc(const int cdromId, ISODisc* disc, int attempts) {
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
     printk("\nChecking disc");
     dots();
     return waitForDisc(cdromId, disc, attempts);
@@ -351,7 +351,7 @@ static bool askForDisc(void) {
     // Need to send ATA eject command.
     smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
     printWarningMark();
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     printk("\nPlease insert a data disc, then press 'A' (keyboard: Enter).\nPress 'B' to cancel (keyboard: Esc).\n");
     inputLED();
 

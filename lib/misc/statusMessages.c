@@ -34,30 +34,30 @@ void dots(void) {
 }
 
 void printErrorMark(void) {
-    textColor = COLOR_LIGHT_GRAY;
+    textColor = getTheme()->dimText;
     printk("\t[ ");
-    textColor = COLOR_RED;
+    textColor = getTheme()->bad;
     printk("!!");
-    textColor = COLOR_LIGHT_GRAY;
+    textColor = getTheme()->dimText;
     printk(" ]");
     errorLED();
 }
 
 void printWarningMark(void) {
-    textColor = COLOR_LIGHT_GRAY;
+    textColor = getTheme()->dimText;
     printk("\t[ ");
-    textColor = COLOR_ORANGE;
+    textColor = getTheme()->warning;
     printk("!!");
-    textColor = COLOR_LIGHT_GRAY;
+    textColor = getTheme()->dimText;
     printk(" ]\n");
     errorLED();
 }
 
 void printSuccessMark(void) {
-    textColor = COLOR_LIGHT_GRAY;
+    textColor = getTheme()->dimText;
     printk("\t[ ");
-    textColor = COLOR_GREEN;
+    textColor = getTheme()->good;
     printk("ok");
-    textColor = COLOR_LIGHT_GRAY;
+    textColor = getTheme()->dimText;
     printk(" ]\n");
 }

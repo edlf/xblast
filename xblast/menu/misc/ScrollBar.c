@@ -22,9 +22,9 @@ void drawScrollBar(uint32_t left, uint32_t top, uint32_t height, uint32_t first,
     thumbBottom = thumbTop + thumbHeight;
 
     // Each pixel only once, or it would flicker
-    BootVideoFillRectangle(left, top, SCROLL_BAR_WIDTH, thumbTop - top, COLOR_SCROLL_TRACK);
-    BootVideoFillRectangle(left, thumbTop, SCROLL_BAR_WIDTH, thumbHeight, COLOR_LIGHT_GRAY);
-    BootVideoFillRectangle(left, thumbBottom, SCROLL_BAR_WIDTH, top + height - thumbBottom, COLOR_SCROLL_TRACK);
+    BootVideoFillRectangle(left, top, SCROLL_BAR_WIDTH, thumbTop - top, getTheme()->border);
+    BootVideoFillRectangle(left, thumbTop, SCROLL_BAR_WIDTH, thumbHeight, getTheme()->dimText);
+    BootVideoFillRectangle(left, thumbBottom, SCROLL_BAR_WIDTH, top + height - thumbBottom, getTheme()->border);
 }
 
 // 2 lines thick so it doesn't flicker on interlaced TVs

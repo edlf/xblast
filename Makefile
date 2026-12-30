@@ -95,7 +95,7 @@ OBJECTS-ROMBOOT = $(addprefix $(TOPDIR)/output/obj/, \
 
 OBJECTS-CROM = $(addprefix $(TOPDIR)/output/obj/, \
 	Boot.o BootStartup.o BootResetAction.o i2cio.o pci.o PciSetup.o BootVgaInitialization.o VideoInitialization.o \
-	conexant.o focus.o xcalibur.o BootIde.o BootHddKey.o rc4.o sha1.o BootVideoHelpers.o print.o string.o \
+	conexant.o focus.o xcalibur.o BootIde.o BootHddKey.o rc4.o sha1.o BootVideoHelpers.o Theme.o print.o string.o \
 	sortHelpers.o rand.o vsprintf.o timeManagement.o statusMessages.o LED.o IconMenu.o IconMenuInit.o TextMenu.o \
 	TextMenuInit.o BankSelectMenuInit.o VideoMenuInit.o ResetMenuInit.o HDDMenuInit.o LEDMenuInit.o \
 	SystemMenuInit.o EepromMenuInit.o DiagnosticsMenuInit.o DeveloperMenuInit.o ModchipMenuInit.o \

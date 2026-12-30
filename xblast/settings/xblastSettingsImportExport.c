@@ -93,6 +93,14 @@ static void loadLCDType(uint8_t* setting, const char* text) {
     }
 }
 
+static void loadTheme(uint8_t* setting, const char* text) {
+    for (int theme = 0; theme < THEME_COUNT; theme++) {
+        if (strcmp(text, getThemeName(theme)) == 0) {
+            *setting = theme;
+        }
+    }
+}
+
 static void loadText(char* setting, const char* text) {
     strncpy(setting, text, SETTING_TEXT_LENGTH);
     setting[SETTING_TEXT_LENGTH] = '\0';
@@ -119,6 +127,9 @@ static void loadSetting(_LPCmodSettings* settings, int setting, char* text) {
         break;
     case SettingKind_LCDType:
         loadLCDType(value, text);
+        break;
+    case SettingKind_Theme:
+        loadTheme(value, text);
         break;
     }
 }
@@ -230,6 +241,9 @@ bool getCFGLine(_LPCmodSettings* settings, int setting, char line[CFG_LINE_SIZE]
         break;
     case SettingKind_LCDType:
         valueName = getLCDTypeName(value[0]);
+        break;
+    case SettingKind_Theme:
+        valueName = getThemeName(value[0]);
         break;
     default:
         valueName = NULL;

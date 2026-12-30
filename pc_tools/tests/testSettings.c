@@ -6,6 +6,7 @@
 #include "LEDMenuActions.h"
 #include "SystemMenuActions.h"
 #include "damage.h"
+#include "drivers/video/Theme.h"
 #include "fakes.h"
 #include "lpcmod_v1.h"
 #include "string.h"
@@ -267,18 +268,36 @@ static void testFanLimits(void) {
     CHECK(xbox.fanSpeed == 10);
 }
 
-static void testBackgroundColor(void) {
-    static const uint8_t loaded[] = {0, 1, 0, 0}; // The last two aren't colors
-    char                 text[30];
+static void testTheme(void) {
+    char text[30];
 
-    startTest("Settings: a background color that doesn't exist becomes blue");
-    resetXbox(MODCHIP_ID_V1_PRE_EDITION, false);
+    startTest("Settings: themes");
+    resetXbox(MODCHIP_ID_V1, false);
+    populateSettingsStructWithDefault(&LPCmodSettings);
+    CHECK(strcmp(getTheme()->name, "Graphite") == 0);
     formatDisk();
-    for (int i = 0; i < sizeof(loaded); i++) {
-        sprintf(text, "bgcolor=%u\n", i == 3 ? 255 : i);
-        CHECK(loadText(text));
-        CHECK(LPCmodSettings.OSsettings.backgroundColorPreset == loaded[i]);
+    for (int i = 0; i < THEME_COUNT; i++) {
+        sprintf(text, "colortheme=%s\n", getThemeName(i));
+        CHECK(loadText(text) && LPCmodSettings.OSsettings.theme == i);
     }
+
+    // The menu goes around at both ends
+    LPCmodSettings.OSsettings.theme = 0;
+    previousTheme(text);
+    CHECK(LPCmodSettings.OSsettings.theme == THEME_COUNT - 1 && strcmp(text, "Solarized") == 0);
+    nextTheme(text);
+    CHECK(LPCmodSettings.OSsettings.theme == 0 && strcmp(text, "Graphite") == 0);
+    nextTheme(text);
+    CHECK(LPCmodSettings.OSsettings.theme == 1 && strcmp(text, "Purple") == 0);
+
+    // Keeps the current one, also with the setting of older versions
+    LPCmodSettingsOrigFromFlash.OSsettings.theme = 1;
+    CHECK(loadText("colortheme=Something\n") && LPCmodSettings.OSsettings.theme == 1);
+    CHECK(loadText("bgcolor=0\n") && LPCmodSettings.OSsettings.theme == 1);
+
+    LPCmodSettings.OSsettings.theme = 0xFF;
+    validateSettings(&LPCmodSettings);
+    CHECK(LPCmodSettings.OSsettings.theme == 0);
 }
 
 static void testFanSpeedOfSMC(void) {
@@ -416,7 +435,7 @@ void testSettings(void) {
     testLEDColors();
     testLoadedLines();
     testFanLimits();
-    testBackgroundColor();
+    testTheme();
     testFanSpeedOfSMC();
     testLongNames();
     testChangeList();

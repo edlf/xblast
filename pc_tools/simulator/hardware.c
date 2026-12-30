@@ -3,6 +3,7 @@
 // The hardware of the Xbox and of the modchips, as far as XBlast OS needs it to show its menus. Everything above it is
 // the real firmware, see boot/BootResetAction.c for how it starts.
 
+#include "BiosIdentifier.h"
 #include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "BootIde.h"
@@ -11,9 +12,11 @@
 #include "FlashLowLevel.h"
 #include "Heap.h"
 #include "MenuActions.h"
+#include "OSImage.h"
 #include "PciSetup.h"
 #include "RamTestMenuActions.h"
 #include "boot.h"
+#include "config.h"
 #include "drivers/ethernet/forcedeth.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "drivers/usb/sys/usbstorage.h"
@@ -307,6 +310,16 @@ static void writeModchip(uint16_t port, uint8_t value) {
     }
 }
 
+// The end of an XBlast OS image, or the settings couldn't be saved. The rest isn't needed, it's not started from there.
+static void addBiosIdentifier(void) {
+    const struct BiosIdentifier id    = {.HeaderVersion = CurrentHeaderVersion, .Option1 = Option1_SaveSettingsLocationBit, .Name = PROG_NAME};
+    uint8_t*                    saved = &flashMemory[getAddress(OS_IMAGE_SIZE - sizeof(id))];
+
+    if (saved[0] == 0xFF) { // Not on a chip that was used before
+        memcpy(saved, &id, sizeof(id));
+    }
+}
+
 static void initFlash(void) {
     if (shared->modchip == MODCHIP_ID_XENIUM) {
         resetXeniumFlash(XENIUM_USER_BANK);
@@ -323,6 +336,9 @@ static void initFlash(void) {
     }
     memset(flashMemory, 0xFF, sizeof(flashMemory));
     pcLoad(getFlashName(), flashMemory, flash.size);
+    if (shared->isXBE == false) {
+        addBiosIdentifier();
+    }
 }
 
 // ---- I/O ports ----

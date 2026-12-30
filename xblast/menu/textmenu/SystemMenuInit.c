@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "BootEEPROM.h"
+#include "BootVideo.h"
 #include "MenuInits.h"
 #include "SystemMenuActions.h"
 #include "ToolsMenuActions.h"
@@ -22,10 +23,7 @@ static TEXTMENU* newSystemMenu(void) {
     sprintf(value, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
     addMenuSlider(menuPtr, "Fan speed : ", value, decrementFanSpeed, incrementFanSpeed);
     addMenuToggle(menuPtr, "Use UDMA for hard drives : ", LPCmodSettings.OSsettings.useUDMA, toggleUDMA);
-    if (isPreEdition()) {
-        bgColorString(value);
-        addMenuSetting(menuPtr, "Background color : ", value, NULL, toggleBGColor, toggleBGColor);
-    }
+    addMenuSetting(menuPtr, "Theme : ", getTheme()->name, nextTheme, previousTheme, nextTheme);
 #ifdef DEV_FEATURES
     addMenuItem(menuPtr, "Save C:\\XBlast\\xblast.cfg", saveXBlastcfg, NULL);
 #endif

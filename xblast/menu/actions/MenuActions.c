@@ -67,8 +67,8 @@ uint32_t getNextChoice(const uint32_t* choices, int count, uint32_t current, int
     return choices[0];
 }
 
-void drawTitle(const char* title, uint32_t color) {
-    textColor = color;
+void drawTitle(const char* title) {
+    textColor = getTheme()->title;
     centerScreenPrintk(TITLE_TOP, "\2%s", title);
 
     textLeftMargin = PAGE_MARGIN;
@@ -78,25 +78,22 @@ void drawTitle(const char* title, uint32_t color) {
 
 void UiHeader(const char* title) {
     BootVideoClearScreen(0, 0xffff);
-    drawTitle(title, COLOR_YELLOW);
+    drawTitle(title);
 }
 
 // 0 if it's not one of the TEXT_ colors
 static uint32_t getTextColor(char character) {
-    static const struct {
-        const char* code;
-        uint32_t    color;
-    } colors[] = {
-        { TEXT_WHITE,  COLOR_WHITE},
-        {TEXT_ORANGE, COLOR_ORANGE},
-        { TEXT_GREEN,  COLOR_GREEN},
-        {   TEXT_RED,    COLOR_RED},
-    };
-
-    for (int i = 0; i < sizeof(colors) / sizeof(colors[0]); i++) {
-        if (colors[i].code[0] == character) {
-            return colors[i].color;
-        }
+    if (character == TEXT_WHITE[0]) {
+        return getTheme()->text;
+    }
+    if (character == TEXT_ORANGE[0]) {
+        return getTheme()->warning;
+    }
+    if (character == TEXT_GREEN[0]) {
+        return getTheme()->good;
+    }
+    if (character == TEXT_RED[0]) {
+        return getTheme()->bad;
     }
     return 0;
 }
@@ -149,7 +146,7 @@ void UIFooterWithUpdates(void (*update)(void* context), void* context) {
     if (top < textY + LINE_HEIGHT) {
         top = textY + LINE_HEIGHT;
     }
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
     centerScreenPrintk(top, "Press Button 'B' or 'Back' to return (keyboard: Esc).");
     while (true) {
         runBackgroundTasks();

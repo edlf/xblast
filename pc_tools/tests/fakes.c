@@ -18,6 +18,7 @@
 #include "video.h"
 #include "xblast/menu/misc/OnScreenKeyboard.h"
 #include "xblast/menu/misc/ProgressBar.h"
+#include "xblast/menu/misc/ScrollBar.h"
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/settings/xblastSettings.h"
@@ -344,7 +345,7 @@ uint32_t  scrollBarsDrawn;
 
 void      BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, uint32_t height, uint32_t color) {
     CHECK(left + width <= vmode.width && top + height <= vmode.height);
-    if (color == COLOR_LIGHT_GRAY) {
+    if (width == SCROLL_BAR_WIDTH && color == getTheme()->dimText) {
         scrollThumb = (Rectangle){left, top, width, height};
         scrollBarsDrawn++;
     }

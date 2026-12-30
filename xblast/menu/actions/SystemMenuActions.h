@@ -3,8 +3,8 @@
 #ifndef _SYSTEMMENUACTIONS_H_
 #define _SYSTEMMENUACTIONS_H_
 
-void toggleBGColor(void* itemStr);
-void bgColorString(char* stringOut);
+void nextTheme(void* itemStr);
+void previousTheme(void* itemStr);
 
 void incrementFanSpeed(void* itemStr);
 void decrementFanSpeed(void* itemStr);

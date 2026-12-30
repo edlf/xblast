@@ -41,7 +41,7 @@ void toggleHDDLockFromNetwork(void* lockEntries) {
 }
 
 static void printPassword(const uint8_t password[DRIVE_PASSWORD_LENGTH]) {
-    textColor = COLOR_YELLOW;
+    textColor = getTheme()->selected;
     for (int i = 0; i < DRIVE_PASSWORD_LENGTH; i += 5) {
         centerScreenPrintk(textY, "\2%02x %02x %02x %02x %02x\n", password[i], password[i + 1], password[i + 2], password[i + 3], password[i + 4]);
     }
@@ -66,7 +66,7 @@ bool LockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
                                   "The normal password (user password) the drive is\nbeing locked with is as follows:\n\n");
         printPassword(password);
 
-        textColor = COLOR_WHITE;
+        textColor = getTheme()->text;
         centerScreenPrintk(textY, "\nLocking drive");
         dots();
     }
@@ -179,7 +179,7 @@ void DisplayHDDPassword(void* drive) {
     uint8_t       password[DRIVE_PASSWORD_LENGTH];
 
     showDriveHeader("HDD password", driveId);
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
 
     if (CalculateDrivePassword(driveId, password, &eeprom)) {
         centerScreenPrintk(textY, "\nThe normal password (user password) for this\nXbox/Drive combination is as follows:\n\n");

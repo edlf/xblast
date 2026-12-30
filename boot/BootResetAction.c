@@ -46,38 +46,39 @@ volatile VideoMode vmode;
 // For the icon menu
 static void        checkXeniumBanks(void) {
     saveScreen();
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     centerScreenPrintk(ICON_MENU_TOP, "\2Checking banks...\2"); // Where the icon menu has its own text
     Flash_freeFlashFSM();                                       // Nothing is being flashed at this point, and the check is skipped if it looks like it
     XeniumBanks_scan();
     restoreScreen();
 }
 
-static void printMainMenuHeader(void) {
+void printMainMenuHeader(void) {
     char first[100], second[100];
 
     BootVideoClearScreen(0, 0xffff);
 
     textLeftMargin = MAIN_MENU_MARGIN;
+    textColor      = getTheme()->text;
     centerScreenPrintk(vmode.ymargin + 32, "\2" PROG_NAME " (%s) Zee's Mod", isXBE() ? "XBE" : "ROM");
 
     textY = vmode.ymargin + 64;
 #ifdef DEV_FEATURES
     sprintf(first, "Modchip: %s    ID: 0x%04x   Pre-Edition: %s", getModchipName(), getModchipId(), isPreEdition() ? "yes" : "no");
-    centerScreenPrintTwoColors(first, COLOR_GREEN, "", COLOR_GREEN);
+    centerScreenPrintTwoColors(first, getTheme()->good, "", getTheme()->good);
     Flash_ReadDeviceInfo();
     sprintf(first, "Developer build, flash manID= %x  devID= %x", flashDevice.type.manufacturerId, flashDevice.type.deviceId);
-    centerScreenPrintTwoColors(first, COLOR_GRAY, "", COLOR_GRAY);
+    centerScreenPrintTwoColors(first, getTheme()->dimText, "", getTheme()->dimText);
 #else
-    centerScreenPrintTwoColors("Modchip: ", COLOR_GREEN, getModchipName(), isPreEdition() ? COLOR_YELLOW : COLOR_GREEN);
+    centerScreenPrintTwoColors("Modchip: ", getTheme()->good, getModchipName(), isPreEdition() ? getTheme()->selected : getTheme()->good);
 #endif
 
     sprintf(first, "Xbox revision: %s ", getMotherboardRevisionString());
     sprintf(second, "  CPU: %uMHz   RAM: %dMiB", getCPUSPeedInMHz(), xbox_ram);
-    centerScreenPrintTwoColors(first, COLOR_GREEN, second, xbox_ram > 64 ? COLOR_GREEN : COLOR_ORANGE);
+    centerScreenPrintTwoColors(first, getTheme()->good, second, xbox_ram > 64 ? getTheme()->good : getTheme()->warning);
 
     textX     = vmode.xmargin + textLeftMargin;
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
 }
 
 // What the hardware registers contain. Most of them can't be read back.
@@ -264,6 +265,7 @@ static void loadSettingsFromHDD(void) {
         return;
     }
     importNewSettingsFromCFGLoad(&settings);
+    printMainMenuHeader(); // With the theme of the file
     disableMissingScripts();
     // That's what is saved. Only what the user changes from now on is uncommitted.
     memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(LPCmodSettings));
@@ -311,18 +313,12 @@ static void formatNewDrive(int driveId) {
     restoreScreen();
 }
 
-static void showMainMenuHeader(void) {
-    BootVideoUpdateBackgroundColor();
-    debugSPIPrint(DEBUG_BOOT_LOG, "Print Main Menu header.\n");
-    printMainMenuHeader();
-}
-
 // Until there's a screen
 static void initTextPosition(void) {
     textX     = 10;
     textY     = 140;
     avPack    = 0xff;
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
 }
 
 // Returns true if the console was turned on with the eject button
@@ -416,7 +412,8 @@ void BootResetAction(void) {
         runBootActions(isEjectPressed);
     }
 
-    showMainMenuHeader();
+    debugSPIPrint(DEBUG_BOOT_LOG, "Print Main Menu header.\n");
+    printMainMenuHeader();
     initMACAddress();
     initDrives();
 

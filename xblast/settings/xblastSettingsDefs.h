@@ -36,7 +36,8 @@ typedef enum {
     SettingKind_Text,      // SETTING_TEXT_SIZE bytes
     SettingKind_Bank,      // The others are 1 byte, with a name for each value
     SettingKind_LEDColor,
-    SettingKind_LCDType
+    SettingKind_LCDType,
+    SettingKind_Theme
 } SettingKind;
 
 #define SETTING_TEXT_LENGTH 20

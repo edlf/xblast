@@ -43,7 +43,7 @@ void DisplayHDDInfo(void* drive) {
     end += sprintf(end, "\nLock Status : %s ", hasDrivePassword(driveId) ? "Locked" : "Unlocked");
 
     showDriveHeader("HDD info", driveId);
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     printCenteredBlock(text);
     UIFooter();
 }
@@ -113,7 +113,7 @@ static void countFreeSpace(void* context) {
         sprintf(freeSpace, result == 1 ? "%uMB" : "?", (uint32_t)(size >> 20));
         addPartitionDetails(text, partition->entry, freeSpace);
         BootVideoClearScreen(top, top + 16);
-        textColor = COLOR_WHITE;
+        textColor = getTheme()->text;
         textX     = page->left;
         textY     = top;
         BootVideoChunkedPrint(text);
@@ -178,7 +178,7 @@ void DisplayPartitionInfo(void* drive) {
     }
 
     showDriveHeader("Partition info", driveId);
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     page.top  = textY;
     printCenteredBlock(text);
     page.left = vmode.xmargin + textLeftMargin;

@@ -35,11 +35,6 @@
 #define LINE_HEIGHT 16
 #define SIZE_COLUMN 70
 
-#define COLOR_SELECTED COLOR_YELLOW
-#define COLOR_NORMAL   COLOR_WHITE
-#define COLOR_INACTIVE COLOR_DARK_GRAY
-#define COLOR_MARKED   COLOR_ORANGE
-#define COLOR_HELP     COLOR_GRAY
 
 typedef struct {
     Drive*    drive;               // NULL when the drives are listed
@@ -300,8 +295,8 @@ static void drawPanel(Panel* panel) {
     char           text[DIRENTRY_NAME_MAX + 10], name[DIRENTRY_NAME_MAX + 5];
 
     getPath(panel, text, panelWidth);
-    drawAt(panelLeft, PATH_TOP, panel == active ? COLOR_SELECTED : COLOR_INACTIVE, text);
-    drawBorder(panelLeft, LIST_TOP - margin, panelWidth, rows * LINE_HEIGHT + 2 * margin, panel == active ? COLOR_SELECTED : COLOR_BORDER);
+    drawAt(panelLeft, PATH_TOP, panel == active ? getTheme()->selected : getTheme()->dimText, text);
+    drawBorder(panelLeft, LIST_TOP - margin, panelWidth, rows * LINE_HEIGHT + 2 * margin, panel == active ? getTheme()->selected : getTheme()->border);
 
     if (panel->selected < panel->firstVisible) {
         panel->firstVisible = panel->selected;
@@ -309,7 +304,7 @@ static void drawPanel(Panel* panel) {
         panel->firstVisible = panel->selected - rows + 1;
     }
     if (panel->count == 0) {
-        drawAt(left, LIST_TOP, COLOR_INACTIVE, panel->drive == NULL ? "No drive connected" : "Empty folder");
+        drawAt(left, LIST_TOP, getTheme()->dimText, panel->drive == NULL ? "No drive connected" : "Empty folder");
     }
 
     if (panel->count > rows) {
@@ -321,12 +316,12 @@ static void drawPanel(Panel* panel) {
     for (int i = panel->firstVisible; i < panel->count && i < panel->firstVisible + rows; i++) {
         const DirEntry* entry = &panel->entries[i];
         const uint32_t  y     = LIST_TOP + (i - panel->firstVisible) * LINE_HEIGHT;
-        uint32_t        color = panel->isMarked[i] ? COLOR_MARKED : COLOR_NORMAL;
+        uint32_t        color = panel->isMarked[i] ? getTheme()->warning : getTheme()->text;
 
         if (panel != active) {
-            color = COLOR_INACTIVE;
+            color = getTheme()->dimText;
         } else if (i == panel->selected) {
-            color = COLOR_SELECTED;
+            color = getTheme()->selected;
         }
         // Also with something else than the color, for the one with the cursor
         sprintf(name, entry->isDirectory && panel->drive != NULL ? "%s[%s]" : "%s%s", panel->isMarked[i] ? "* " : "", entry->name);
@@ -341,14 +336,14 @@ static void drawPanel(Panel* panel) {
 
 static void draw(void) {
     BootVideoClearScreen(0, 0xffff);
-    drawTitle(TITLE, COLOR_YELLOW);
+    drawTitle(TITLE);
     drawPanel(&panels[0]);
     drawPanel(&panels[1]);
     if (active->markedCount > 0) {
-        textColor = COLOR_MARKED;
+        textColor = getTheme()->warning;
         centerScreenPrintk(vmode.height - COUNT_TOP, "%d selected", active->markedCount);
     }
-    textColor = COLOR_HELP;
+    textColor = getTheme()->dimText;
     centerScreenPrintk(vmode.height - HELP_TOP, "A: open  X: select  Black: invert  Start: options  B: up  LT/RT: panel  Back: exit");
 }
 
@@ -374,7 +369,7 @@ static bool showProgress(const char* name, uint64_t done, uint64_t total) {
     }
     if (progress.isShown == false || strcmp(text, progress.name) != 0) {
         BootVideoClearScreen(progress.nameTop, progress.nameTop + LINE_HEIGHT);
-        textColor = COLOR_SELECTED;
+        textColor = getTheme()->selected;
         centerScreenPrintk(progress.nameTop, "%s", text);
         strcpy(progress.name, text);
     }

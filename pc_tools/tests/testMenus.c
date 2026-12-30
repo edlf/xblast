@@ -283,7 +283,7 @@ static void testPartitionMenus(void) {
     resetXbox(NO_MODCHIP, false);
     driveInfo[0].sectorCount = 976773168;
     driveInfo[0].isFATX      = true;
-    CHECK(getPartitionInfoColor("Yes") == COLOR_GREEN);
+    CHECK(getPartitionInfoColor("Yes") == getTheme()->good);
     HDDFormatMenuDynamic(&drive);
     CHECK(contains(menusShown, standard));
 
@@ -298,7 +298,7 @@ static void testPartitionMenus(void) {
     CHECK(contains(screen, "Confirm format G: drive?") && contains(screen, "[ !! ]") == false && contains(screen, "partition table") == false);
 
     driveInfo[0].isFATX = false; // The only "No": both partitions are active
-    CHECK(getPartitionInfoColor("No") == COLOR_RED && getPartitionInfoColor("Active: No") == 0);
+    CHECK(getPartitionInfoColor("No") == getTheme()->bad && getPartitionInfoColor("Active: No") == 0);
     driveInfo[0].isFATX = true;
 
     // Without a table in sector 0. Afterwards the menu has F: and G: again.
@@ -322,12 +322,12 @@ static void testPartitionMenus(void) {
     HDDFormatMenuDynamic(&drive);
     CHECK(contains(menusShown, "Format F drive;Format cache drives;"));
 
-    CHECK(getPartitionInfoColor("Active: No") == COLOR_WHITE); // G:
-    CHECK(getPartitionInfoColor("05: XBOX EXTRA F") == COLOR_ORANGE && getPartitionInfoColor("Active: Yes") == COLOR_WHITE);
+    CHECK(getPartitionInfoColor("Active: No") == getTheme()->text); // G:
+    CHECK(getPartitionInfoColor("05: XBOX EXTRA F") == getTheme()->warning && getPartitionInfoColor("Active: Yes") == getTheme()->text);
     CHECK(getPartitionInfoColor("07:") == 0);
     FATXFormatExtendedDrive(0, 7, SECTOR_EXTEND + 1000000, 1000000);
     clearScreen();
-    CHECK(getPartitionInfoColor("07: Drive H") == COLOR_ORANGE);
+    CHECK(getPartitionInfoColor("07: Drive H") == getTheme()->warning);
     for (const char* text = screen; *text != '\0'; text++) {
         CHECK(*text >= ' ' || *text == '\n' || *text == '\2');
     }
@@ -561,11 +561,11 @@ static void testDeveloperPages(void) {
     CHECK(isSMBusCount("ur", "0x02") && isSMBusCount("dddur", "0x02"));
     CHECK(isSMBusValue("dddr", "Address: ", "0x01"));
 
-    CHECK(getSendColor(LPCIOWrite, "") == COLOR_WHITE && getSendColor(LPCIOWrite, "u") == COLOR_YELLOW);
-    CHECK(getSendColor(LPCIOWrite, "dd") == COLOR_YELLOW);
-    CHECK(getSendColor(LPCIOWrite, "dddr") == COLOR_WHITE && contains(screen, "Address: 0x0100"));
-    CHECK(getSendColor(LPCIORead, "") == COLOR_WHITE && getSendColor(LPCIORead, "u") == COLOR_YELLOW);
-    CHECK(getSendColor(LPCIORead, "d") == COLOR_YELLOW && getSendColor(LPCIORead, "dd") == COLOR_WHITE);
+    CHECK(getSendColor(LPCIOWrite, "") == getTheme()->text && getSendColor(LPCIOWrite, "u") == getTheme()->selected);
+    CHECK(getSendColor(LPCIOWrite, "dd") == getTheme()->selected);
+    CHECK(getSendColor(LPCIOWrite, "dddr") == getTheme()->text && contains(screen, "Address: 0x0100"));
+    CHECK(getSendColor(LPCIORead, "") == getTheme()->text && getSendColor(LPCIORead, "u") == getTheme()->selected);
+    CHECK(getSendColor(LPCIORead, "d") == getTheme()->selected && getSendColor(LPCIORead, "dd") == getTheme()->text);
 }
 
 static void testSMBusAddress(void) {
@@ -960,7 +960,7 @@ static void testTable(void) {
     menu->tableWidth   = 100;
     menu->columnTitles = "Name\tValue";
     menu->status       = "All fine";
-    menu->statusColor  = COLOR_GREEN;
+    menu->statusColor  = getTheme()->good;
     for (int i = 1; i <= 30; i++) {
         sprintf(text, "row%02d\t%d", i, i);
         addMenuItem(menu, text, NULL, NULL);
@@ -971,8 +971,8 @@ static void testTable(void) {
         }
     }
     useTableHeight(menu);
-    CHECK(getRowTop(menu, "All fine") == 85 && watchedColor == COLOR_GREEN);
-    CHECK(getRowTop(menu, "Status: ") == 85 && watchedColor == COLOR_WHITE && watchedLeft == (640 - 16 * 8) / 2);
+    CHECK(getRowTop(menu, "All fine") == 85 && watchedColor == getTheme()->good);
+    CHECK(getRowTop(menu, "Status: ") == 85 && watchedColor == getTheme()->text && watchedLeft == (640 - 16 * 8) / 2);
     CHECK(menu->visibleCount == 19 && getRowTop(menu, "row19") == 129 + 18 * 16);
     vmode.height = 720;
     useTableHeight(menu);

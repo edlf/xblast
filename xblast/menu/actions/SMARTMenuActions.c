@@ -24,13 +24,13 @@ void toggleSMART(void* smartEntry) {
 static const char* getSMARTStatus(uint8_t driveId, uint32_t* color) {
     switch (driveGetSMARTStatus(driveId)) {
     case 0:
-        *color = COLOR_GREEN;
+        *color = getTheme()->good;
         return "OK";
     case 1:
-        *color = COLOR_LIGHT_RED;
+        *color = getTheme()->bad;
         return "NOK";
     default:
-        *color = COLOR_GRAY;
+        *color = getTheme()->dimText;
         return "Unknown";
     }
 }
@@ -127,11 +127,11 @@ static const TEXTMENUCOLUMN smartColumns[] = {
 // status is NULL if S.M.A.R.T. isn't enabled
 static void showSMARTProblem(const char* status, uint32_t statusColor) {
     UiHeader("Read S.M.A.R.T. values");
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     if (status != NULL) {
         printk("\n");
-        centerScreenPrintTwoColors("Status: ", COLOR_WHITE, status, statusColor);
-        textColor = COLOR_WHITE;
+        centerScreenPrintTwoColors("Status: ", getTheme()->text, status, statusColor);
+        textColor = getTheme()->text;
         centerScreenPrintk(textY, "Unable to read S.M.A.R.T. values.");
     } else {
         centerScreenPrintk(textY, "\nS.M.A.R.T. not enabled.\nPlease enable S.M.A.R.T. to use this feature.");
@@ -179,7 +179,7 @@ void ReadSMARTValues(void* drive) {
     const SMARTAttribute* attributes  = (const SMARTAttribute*)&values[2]; // After the version number
     const SMARTThreshold* thresholds  = (const SMARTThreshold*)&limits[2];
     const char*           status      = NULL;
-    uint32_t              statusColor = COLOR_WHITE;
+    uint32_t              statusColor = getTheme()->text;
     TEXTMENU*             menu;
 
     if (driveInfo[driveId].isSMARTEnabled) {

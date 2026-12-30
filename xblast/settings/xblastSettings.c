@@ -11,6 +11,7 @@
 #include "LEDMenuActions.h"
 #include "config.h"
 #include "drivers/usb/sys/xpad.h"
+#include "drivers/video/Theme.h"
 #include "i2c.h"
 #include "lpcmod_v1.h"
 #include "string.h"
@@ -64,10 +65,10 @@ void populateSettingsStructWithDefault(_LPCmodSettings* settings) {
 #else
     os->enableVGA = 0;
 #endif
-    os->backgroundColorPreset = isPreEdition() ? 1 : 0; // Purple or blue
-    os->enableNetwork         = 1;
-    os->useDHCP               = 1;
-    os->useUDMA               = 1;
+    os->theme         = 0;
+    os->enableNetwork = 1;
+    os->useDHCP       = 1;
+    os->useUDMA       = 1;
     setIPAddress(os->staticIP, 192, 168, 0, 250);
     setIPAddress(os->staticGateway, 192, 168, 0, 1);
     setIPAddress(os->staticMask, 255, 255, 255, 0);
@@ -108,8 +109,8 @@ void validateSettings(_LPCmodSettings* settings) {
     if (settings->OSsettings.useUDMA > 1) { // 0xFF if saved by a version that didn't have this setting
         settings->OSsettings.useUDMA = 1;
     }
-    if (settings->OSsettings.backgroundColorPreset > 1) {
-        settings->OSsettings.backgroundColorPreset = 0; // Blue
+    if (settings->OSsettings.theme >= THEME_COUNT) {
+        settings->OSsettings.theme = 0;
     }
 }
 

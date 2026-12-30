@@ -22,7 +22,7 @@ FIRMWARE := \
 	UncommittedChangesMenuInit VideoMenuInit XBlastScriptMenuInit \
 	DeveloperMenuActions EepromEditMenuActions FlashMenuActions MenuActions ModchipMenuActions NetworkMenuActions \
 	SystemMenuActions ToolsMenuActions UncommittedChangesMenuActions VideoMenuActions XBlastScriptMenuActions \
-	HDDInfoMenuActions HDDLockMenuActions HDDFormatMenuActions HDDSpeedTest SMARTMenuActions \
+	HDDInfoMenuActions HDDLockMenuActions HDDFormatMenuActions HDDSpeedTest SMARTMenuActions Theme \
 	FtpServer FtpFiles WebUpload \
 	def inet_chksum init mem memp netif pbuf stats tcp tcp_in tcp_out timeouts udp acd dhcp etharp ethernet icmp ip ip4 ip4_addr ip4_frag raw
 

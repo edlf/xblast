@@ -649,7 +649,7 @@ static void initDrive(const int driveId) {
         return;
     }
 
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
     readDriveInfo(info, identify);
     info->exists = true;
     printDriveInfo(driveId);

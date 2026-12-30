@@ -53,7 +53,7 @@ static void showWarning(void) {
     }
 
     UiHeader(title);
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     printk("\nWARNING!\n");
     printk("Do not turn off your console during this process!\n");
     if (mustRestart) {
@@ -72,7 +72,7 @@ static void drawFlashProgress(FlashProgress progress) {
     uint32_t color = COLOR_PURPLE;
 
     if (progress.currentFlashOp == FlashOp_EraseInProgress) {
-        color = COLOR_BRIGHT_YELLOW;
+        color = COLOR_YELLOW;
     } else if (progress.currentFlashOp == FlashOp_WriteInProgress) {
         color = COLOR_GREEN;
     } else if (progress.isFinalCheck) {
@@ -96,12 +96,12 @@ static void restart(void) {
 
 static void showSuccess(void) {
     UiHeader(isErasing ? "Erasing success..." : "Flashing success...");
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     printk("\n");
     printSuccessMark();
     printk("\n%s successful", isErasing ? "Erasing" : "Flashing");
     if (isXenium() && XeniumBanks_isSaveFailed()) {
-        textColor = COLOR_YELLOW;
+        textColor = getTheme()->warning;
         printk("\n\nUnable to update the list of PrometheOS.");
     }
 
@@ -153,7 +153,7 @@ static void showError(FlashErrorcodes error) {
 
     debugSPIPrint(DEBUG_FLASH_UI, "!!Flash update sequence error!! errorCode=%u\n", error);
     UiHeader(isErasing ? "Erasing failed..." : "Flashing failed...");
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     printk("\n");
 
     if (text == NULL || isFlashDamaged(error) || error == FlashErrorcodes_FlashContentError) {
@@ -242,14 +242,14 @@ void EraseUserBank(FlashBank bank) {
 }
 
 static void printLabel(const char* label) {
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
     printk("\n%s : ", label);
-    textColor = COLOR_DARK_YELLOW;
+    textColor = getTheme()->value;
 }
 
 void BootShowFlashDevice(void) {
     if (Flash_ReadDeviceInfo() == false) {
-        textColor = COLOR_GRAY;
+        textColor = getTheme()->dimText;
         printk("\nNo valid Flash device Detected");
         return;
     }

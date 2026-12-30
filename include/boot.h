@@ -16,4 +16,7 @@ extern uint32_t xbox_ram; // In MB
 
 void            BootResetAction(void);
 
+// Clears the screen and shows what's above the icon menu
+void            printMainMenuHeader(void);
+
 #endif // _Boot_H_

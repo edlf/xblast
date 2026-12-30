@@ -9,6 +9,7 @@
 
 #include "xblastSettingsChangeTracker.h"
 #include "BootEEPROM.h"
+#include "drivers/video/Theme.h"
 #include "stdlib.h"
 #include "string.h"
 #include "xblastSettings.h"
@@ -52,6 +53,9 @@ static void getSettingText(int setting, const uint8_t* value, char* text) {
         break;
     case SettingKind_LCDType:
         sprintf(text, "\"%s\"", getLCDTypeName(value[0]));
+        break;
+    case SettingKind_Theme:
+        sprintf(text, "\"%s\"", getThemeName(value[0]));
         break;
     }
 }

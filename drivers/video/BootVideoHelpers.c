@@ -12,15 +12,11 @@
 #include "memory_layout.h"
 #include "string.h"
 #include "video.h"
-#include "xblast/HardwareIdentifier.h"
-#include "xblast/settings/xblastSettingsDefs.h"
 #include <stddef.h>
 #include <stdlib.h>
 
 #define TOGGLE_BIG_LETTERS '\2' // In a text. Big letters are twice the size, until the next one or the end of the line.
 #define TAB_WIDTH          32
-
-static uint32_t  backgroundColor = COLOR_BLACK; // Until the first BootVideoUpdateBackgroundColor()
 
 static uint32_t* getPixel(uint32_t x, uint32_t y) {
     return (uint32_t*)FB_START + vmode.width * y + x;
@@ -124,22 +120,17 @@ void BootVideoChunkedPrint(const char* text) {
 // ----------------------------------------------------------------------------
 // The background and icons
 
-void BootVideoUpdateBackgroundColor(void) {
-    if (isPreEdition() && LPCmodSettings.OSsettings.backgroundColorPreset == 1) {
-        backgroundColor = COLOR_BACKGROUND_PURPLE;
-    } else {
-        backgroundColor = COLOR_BACKGROUND_BLUE;
+// 0 if it's transparent
+static uint32_t getIconColor(char symbol) {
+    if (symbol == ICON_SELECTED_SYMBOL) {
+        return getTheme()->selected;
     }
-}
-
-// NULL if it's transparent
-static const IconColor* getIconColor(char symbol) {
     for (int i = 0; i < sizeof(defaultIconColors) / sizeof(defaultIconColors[0]); i++) {
         if (defaultIconColors[i].symbol == symbol) {
-            return &defaultIconColors[i];
+            return defaultIconColors[i].color;
         }
     }
-    return NULL;
+    return 0;
 }
 
 static uint32_t mixColors(uint8_t front, uint8_t back, uint8_t opacity) {
@@ -147,19 +138,20 @@ static uint32_t mixColors(uint8_t front, uint8_t back, uint8_t opacity) {
 }
 
 void BootVideoDrawIcon(IconPicture picture, int left, int top, uint8_t opacity) {
-    uint32_t* line = getPixel(left, top);
+    const uint32_t background = getTheme()->background;
+    uint32_t*      line       = getPixel(left, top);
 
     for (int y = 0; y < ICON_HEIGHT; y++) {
         const char* symbols = defaultIcons[picture][y * DEFAULT_ICON_SIZE / ICON_HEIGHT];
 
         for (int x = 0; x < ICON_WIDTH; x++) {
-            const IconColor* color = getIconColor(symbols[x * DEFAULT_ICON_SIZE / ICON_WIDTH]);
+            const uint32_t color = getIconColor(symbols[x * DEFAULT_ICON_SIZE / ICON_WIDTH]);
 
-            if (color != NULL) {
+            if (color != 0) {
                 line[x] = 0xff000000 |
-                          mixColors(color->red, backgroundColor >> 16, opacity) << 16 |
-                          mixColors(color->green, backgroundColor >> 8, opacity) << 8 |
-                          mixColors(color->blue, backgroundColor, opacity);
+                          mixColors(color >> 16, background >> 16, opacity) << 16 |
+                          mixColors(color >> 8, background >> 8, opacity) << 8 |
+                          mixColors(color, background, opacity);
             }
         }
         line += vmode.width;
@@ -175,7 +167,7 @@ void BootVideoClearScreen(int startLine, int endLine) {
         endLine = vmode.height;
     }
     if (startLine < endLine) {
-        BootVideoFillRectangle(0, startLine, vmode.width, endLine - startLine, backgroundColor);
+        BootVideoFillRectangle(0, startLine, vmode.width, endLine - startLine, getTheme()->background);
     }
 }
 
@@ -194,7 +186,6 @@ void BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, uint32_
 // Copy of the screen
 
 static uint32_t* savedScreen; // NULL if there wasn't enough memory
-static uint32_t  savedBackgroundColor;
 
 void             initSavedScreen(void) {
     savedScreen = malloc(FB_SIZE);
@@ -205,25 +196,12 @@ void saveScreen(void) {
         return;
     }
     memcpy(savedScreen, (void*)FB_START, FB_SIZE);
-    savedBackgroundColor = backgroundColor;
-}
-
-static void updateSavedBackground(void) {
-    for (uint32_t i = 0; i < FB_SIZE / sizeof(uint32_t); i++) {
-        if (savedScreen[i] == savedBackgroundColor) {
-            savedScreen[i] = backgroundColor;
-        }
-    }
-    savedBackgroundColor = backgroundColor;
 }
 
 void restoreScreen(void) {
     if (savedScreen == NULL) {
         BootVideoClearScreen(0, 0xffff);
         return;
-    }
-    if (savedBackgroundColor != backgroundColor) {
-        updateSavedBackground();
     }
     memcpy((void*)FB_START, savedScreen, FB_SIZE);
 }

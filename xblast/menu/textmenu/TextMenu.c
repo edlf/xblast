@@ -200,17 +200,17 @@ static void drawTableRow(const TEXTMENU* menu, const char* text) {
 static void drawTableHeader(const TEXTMENU* menu) {
     const uint32_t left = (vmode.width - menu->tableWidth) / 2;
 
-    textColor           = COLOR_GRAY;
+    textColor           = getTheme()->dimText;
     drawTableRow(menu, menu->columnTitles);
 
     // 2 lines thick so it doesn't flicker on interlaced TVs
-    BootVideoFillRectangle(left, textY, menu->tableWidth, 2, COLOR_GRAY);
+    BootVideoFillRectangle(left, textY, menu->tableWidth, 2, getTheme()->dimText);
     textY += TABLE_LINE_HEIGHT;
 }
 
 static void drawTableStatus(const TEXTMENU* menu) {
     textY = STATUS_TOP;
-    centerScreenPrintTwoColors("Status: ", COLOR_WHITE, menu->status, menu->statusColor);
+    centerScreenPrintTwoColors("Status: ", getTheme()->text, menu->status, menu->statusColor);
     textY = STATUS_TOP + STATUS_HEIGHT;
 }
 
@@ -224,7 +224,7 @@ static void drawUncommittedChanges(void) {
     const uint8_t count = countUncommittedChanges();
 
     if (count > 0) {
-        textColor = COLOR_GRAY;
+        textColor = getTheme()->dimText;
         centerScreenPrintk(vmode.height - 30, "Uncommitted changes: %u", count);
     }
 }
@@ -270,12 +270,12 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
 
 static uint32_t getItemColor(const TEXTMENUITEM* item, bool isSelected) {
     if (isSelected) {
-        return item->isWarning ? COLOR_ORANGE : COLOR_YELLOW; // Orange so that a warning still stands out, or yellow
+        return item->isWarning ? getTheme()->warning : getTheme()->selected; // A warning still stands out
     }
     if (item->isWarning) {
-        return COLOR_LIGHT_RED;
+        return getTheme()->bad;
     }
-    return COLOR_WHITE;
+    return getTheme()->text;
 }
 
 static int getVisibleCount(const TEXTMENU* menu) {
@@ -307,7 +307,7 @@ static void drawMenuBorder(const TEXTMENU* menu, uint32_t top) {
     const uint32_t gap  = BORDER_WIDTH + BORDER_GAP;
     const uint32_t left = MENU_MARGIN - gap;
 
-    drawBorder(left, top - gap, vmode.width - 2 * left, getVisibleCount(menu) * LINE_HEIGHT + 2 * gap, COLOR_BORDER);
+    drawBorder(left, top - gap, vmode.width - 2 * left, getVisibleCount(menu) * LINE_HEIGHT + 2 * gap, getTheme()->border);
 }
 
 static uint32_t getTextWidth(const TEXTMENU* menu, const char* format, const char* caption, const char* value) {
@@ -378,7 +378,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
     const int     visibleCount = getVisibleCount(menu);
     TEXTMENUITEM* item         = firstVisibleMenuItem;
 
-    drawTitle(menu->caption, COLOR_YELLOW);
+    drawTitle(menu->caption);
 
     if (menu->status != NULL) {
         drawTableStatus(menu);
@@ -455,7 +455,7 @@ static TEXTMENUITEM* getLastItem(TEXTMENUITEM* item) {
 
 static void clearMenu(void) {
     BootVideoClearScreen(0, 0xffff);
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
 }
 
 // Did a function set the 'Quit the menu' flag?
@@ -471,7 +471,7 @@ static bool runSideAction(void (*action)(void*), void* data) {
     if (action == NULL) {
         return false;
     }
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     action(data);
     clearMenu();
     return mustClose();

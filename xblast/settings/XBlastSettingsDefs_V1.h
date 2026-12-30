@@ -22,12 +22,12 @@ typedef struct {
     uint8_t fanSpeed;         // Why not
     uint8_t bootTimeout;
     uint8_t LEDColor;
-    uint8_t TSOPcontrol;   // variable contains the following settings: bit0=active
-    uint8_t TSOPhide;      // Hide boot from TSOP option in icon menu when set.
-    uint8_t runBankScript; // Will execute script at BIOS bank boot.
-    uint8_t runBootScript; // Will execute script at OS boot.
-    uint8_t enableVGA;     // Display as per Frosty's VGA settings.
-    uint8_t backgroundColorPreset;
+    uint8_t TSOPcontrol;                // variable contains the following settings: bit0=active
+    uint8_t TSOPhide;                   // Hide boot from TSOP option in icon menu when set.
+    uint8_t runBankScript;              // Will execute script at BIOS bank boot.
+    uint8_t runBootScript;              // Will execute script at OS boot.
+    uint8_t enableVGA;                  // Display as per Frosty's VGA settings.
+    uint8_t theme;                      // See Theme.c
     char    biosName512Bank[21];        // 512KB bank name. 20 characters max to properly display on LCD.
     char    biosName256Bank[21];        // 256KB bank name
     char    biosNameTSOPFullSplit0[21]; // Reserved for future use.

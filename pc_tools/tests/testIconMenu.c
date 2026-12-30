@@ -32,7 +32,8 @@ static uint32_t    menuTime;     // In ms
 static uint32_t    stepTime;     // Added for each step
 static uint32_t    iconPosition; // Top of the last one
 static bool        isScreenSaved;
-static uint8_t     shownColor; // Of the background
+static uint8_t     themeFromMenu; // Chosen while the menu was open
+static uint32_t    headersDrawn;
 static intptr_t    afterMenu[5];
 
 static void        nextStep(void) {
@@ -115,28 +116,29 @@ static void openBank(void* bank) {
 
 static void openMenu(void* menu) {
     sprintf(&opened[strlen(opened)], "Menu at %u;", menuTime);
-    LPCmodSettings.OSsettings.backgroundColorPreset ^= 1; // As if the settings were loaded from a file
+    LPCmodSettings.OSsettings.theme = themeFromMenu;
 }
 
-static void updateColor(void) {
-    shownColor = LPCmodSettings.OSsettings.backgroundColorPreset;
+static void drawFakeHeader(void) {
+    isScreenSaved = false;
+    headersDrawn++;
 }
 
 static _xLCD menuLCD;
 
-#define runBackgroundTasks             nextStep
-#define BootVideoUpdateBackgroundColor updateColor
-#define getMS                          getMenuTime
-#define BootVideoDrawIcon              drawFakeIcon
-#define drawScrollBar                  drawFakeScrollBar
-#define centerScreenPrintk             printPrompt
-#define xLCD                           menuLCD
-#define WriteLCDLine                   printMenuLCD
-#define WriteLCDClearLine              clearMenuLCD
-#define WriteLCDCommand                sendLCDCommand
-#define assertBankScriptExecBankBoot   openBank
-#define assertBankScriptExecTSOPBoot   openBank
-#define AdvancedMenu                   openMenu
+#define runBackgroundTasks           nextStep
+#define printMainMenuHeader          drawFakeHeader
+#define getMS                        getMenuTime
+#define BootVideoDrawIcon            drawFakeIcon
+#define drawScrollBar                drawFakeScrollBar
+#define centerScreenPrintk           printPrompt
+#define xLCD                         menuLCD
+#define WriteLCDLine                 printMenuLCD
+#define WriteLCDClearLine            clearMenuLCD
+#define WriteLCDCommand              sendLCDCommand
+#define assertBankScriptExecBankBoot openBank
+#define assertBankScriptExecTSOPBoot openBank
+#define AdvancedMenu                 openMenu
 #include "xblast/menu/iconmenu/IconMenu.c"
 #include "xblast/menu/iconmenu/IconMenuInit.c"
 
@@ -303,14 +305,15 @@ static void testLongList(void) {
     vmode.height = 480;
 }
 
-static void testBackgroundColor(void) {
-    startTest("Icon menu: a background color that was changed in the menu");
+static void testTheme(void) {
+    startTest("Icon menu: a theme that was changed in the menu");
     startMenu(MODCHIP_ID_V1, BNK512, 0);
-    for (int i = 0; i < 2; i++) {
-        LPCmodSettings.OSsettings.backgroundColorPreset = i;
-        shownColor                                      = i;
-        CHECK(strcmp(runMenu("dddA", 0), "52T[M]") == 0 && shownColor == 1 - i);
-    }
+    headersDrawn  = 0;
+    themeFromMenu = 0;
+    CHECK(strcmp(runMenu("dddA", 0), "52T[M]") == 0 && headersDrawn == 0);
+    themeFromMenu = 3;
+    CHECK(strcmp(runMenu("dddAA", 0), "52T[M]") == 0 && headersDrawn == 1); // Not again the second time
+    themeFromMenu = 0;
 }
 
 static void testCountdown(void) {
@@ -354,6 +357,6 @@ void testIconMenu(void) {
     testErasedBank();
     testSelection();
     testLongList();
-    testBackgroundColor();
+    testTheme();
     testCountdown();
 }

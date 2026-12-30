@@ -288,7 +288,7 @@ void TestHDDSpeed(void* drive) {
         hasWrites = ConfirmDialog("Also test writes, on the cache drive Z:?");
     }
     showDriveHeader("HDD speed test", driveId);
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     if (canUDMA == false) {
         printk("\nThis drive can't do UDMA2 or faster.");
     } else {

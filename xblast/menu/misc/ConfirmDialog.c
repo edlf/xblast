@@ -16,9 +16,9 @@ bool ConfirmDialog(char* question) {
     bool     isConfirmed = false;
 
     BootVideoClearScreen(0, 0xffff);
-    textColor = COLOR_LIGHT_RED;
+    textColor = getTheme()->bad;
     yPos      = centerScreenPrintk(yPos, "\2%s\n", question);
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     yPos      = centerScreenPrintk(yPos, "Hold Start to confirm (keyboard: F1, remote: Play)\n");
     centerScreenPrintk(yPos, "Press Back to cancel (keyboard: Esc)");
 

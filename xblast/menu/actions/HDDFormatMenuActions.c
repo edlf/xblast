@@ -153,7 +153,7 @@ void WritePartitionTable(void* drive) {
     }
 
     UiHeader("Write partition table");
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     if (isRead == false) {
         printk("\n\n\nUnable to read the drive, nothing was written.");
         printWarningMark();

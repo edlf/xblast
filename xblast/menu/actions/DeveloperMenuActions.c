@@ -60,12 +60,12 @@ static PageButton waitForButton(void) {
 
 static void startPage(const char* title) {
     BootVideoClearScreen(0, 0xffff);
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     UiHeader(title);
 }
 
 static void setLineColor(bool isSelected) {
-    textColor = isSelected ? COLOR_YELLOW : COLOR_WHITE;
+    textColor = isSelected ? getTheme()->selected : getTheme()->text;
 }
 
 typedef enum {
@@ -147,7 +147,7 @@ void LPCIORead(void* ignored) {
         printk("\n\n\2Address: 0x%04X", address);
         setLineColor(isSendSelected);
         printk("\n\n\2Send");
-        textColor = COLOR_WHITE;
+        textColor = getTheme()->text;
         printk("\n\n\n\n\n\2Data: 0x%02X", data);
 
         switch (waitForButton()) {
@@ -206,7 +206,7 @@ static void drawSMBusPage(const SMBusPage* page) {
     printk("\n\n\2Register: 0x%02X", page->firstRegister);
     setLineColor(page->line == SMBusLine_Count);
     printk("\n\n\2Count: 0x%02X", page->count);
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     printk("\n\n\2Press A or Enter to execute.");
 
     if (page->hasResult == false) {
@@ -220,7 +220,7 @@ static void drawSMBusPage(const SMBusPage* page) {
         }
         printk("\n\n\n\n\n\2Data: \2%s", text);
     } else {
-        textColor = COLOR_RED;
+        textColor = getTheme()->bad;
         printk("\n\n\n\n\n\2Data: i2c %s error!", page->error == ERR_I2C_ERROR_BUS ? "bus" : "timeout");
     }
 }
@@ -309,7 +309,7 @@ void settingsPrintData(void* ignored) {
     bool           hasRoom      = false; // Next to the last one
 
     UiHeader("Persistent settings");
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
 
     for (int i = 0; i < SETTING_COUNT; i++) {
         char line[CFG_LINE_SIZE];
@@ -352,7 +352,7 @@ void printBiosIdentifier(void* ignored) {
 
 void printXeniumBanks(void* ignored) {
     UiHeader("Xenium banks");
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
 #ifdef DEV_FEATURES
     XeniumBanks_print();
 #endif

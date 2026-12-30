@@ -2,38 +2,28 @@
 
 #include "SystemMenuActions.h"
 #include "BootEEPROM.h"
+#include "BootVideo.h"
 #include "MenuActions.h"
 #include "TextMenu.h"
 #include "i2c.h"
 #include "lib/misc/print.h"
 #include "string.h"
-#include "video.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-void toggleBGColor(void* itemStr) {
-    if (LPCmodSettings.OSsettings.backgroundColorPreset == 0) {
-        LPCmodSettings.OSsettings.backgroundColorPreset = 1;
-    } else {
-        LPCmodSettings.OSsettings.backgroundColorPreset = 0;
-    }
+static void changeTheme(int direction, char* text) {
+    uint8_t* theme = &LPCmodSettings.OSsettings.theme;
 
-    BootVideoUpdateBackgroundColor();
-    // Screen will be refreched in TextMenu main routine.
-    bgColorString((char*)itemStr);
+    *theme         = (*theme + direction + THEME_COUNT) % THEME_COUNT;
+    strcpy(text, getTheme()->name);
 }
 
-void bgColorString(char* stringOut) {
-    // String enum for BACKGROUND COLOR
-    static const char* const BackgroundColor[] = {
-        "Blue",
-        "Purple"};
+void nextTheme(void* itemStr) {
+    changeTheme(1, itemStr);
+}
 
-    if (stringOut == NULL) {
-        return;
-    }
-
-    strcpy(stringOut, BackgroundColor[LPCmodSettings.OSsettings.backgroundColorPreset]);
+void previousTheme(void* itemStr) {
+    changeTheme(-1, itemStr);
 }
 
 static void updateFanSpeed(char* text) {

@@ -12,17 +12,18 @@
 #define DEFAULT_ICON_SIZE 32
 
 typedef struct {
-    char    symbol;
-    uint8_t red, green, blue;
+    char     symbol;
+    uint32_t color; // 0xff, then red, green and blue
 } IconColor;
 
+#define ICON_SELECTED_SYMBOL 'S' // Highlighted menu row, in the color of the theme
+
 static const IconColor defaultIconColors[] = {
-    {'B', 0x78, 0xb4, 0xeb}, // Highlighted menu row
-    {'G', 0xd6, 0xdc, 0xe4}, // Menu frame
-    {'P', 0xa0, 0xaa, 0xb6}, // Chip pins, menu rows
-    {'K', 0x12, 0x16, 0x1e}, // Chip and menu body
-    {'X', 0x7c, 0xc8, 0x3c}, // Xbox green
-    {'W', 0xff, 0xff, 0xff}, // Chip text, highlighted menu text
+    {'G', 0xffd6dce4}, // Menu frame
+    {'P', 0xffa0aab6}, // Chip pins, menu rows
+    {'K', 0xff12161e}, // Chip and menu body
+    {'X', 0xff7cc83c}, // Xbox green
+    {'W', 0xffffffff}, // Chip text, highlighted menu text
 };
 
 // clang-format off
@@ -38,12 +39,12 @@ static const char defaultIcons[ICON_COUNT][DEFAULT_ICON_SIZE][DEFAULT_ICON_SIZE 
         ".....GGKKPPPPPPPPPPPPPPKKGG.....",
         ".....GGKKPPPPPPPPPPPPPPKKGG.....",
         ".....GGKKKKKKKKKKKKKKKKKKGG.....",
-        ".....GGBBBBBBBBBBBBBBBBBBGG.....",
-        ".....GGBBBBBBBBBBBBBBBBBBGG.....",
-        ".....GGBBWWWWWWWWWWWWWWBBGG.....",
-        ".....GGBBWWWWWWWWWWWWWWBBGG.....",
-        ".....GGBBBBBBBBBBBBBBBBBBGG.....",
-        ".....GGBBBBBBBBBBBBBBBBBBGG.....",
+        ".....GGSSSSSSSSSSSSSSSSSSGG.....",
+        ".....GGSSSSSSSSSSSSSSSSSSGG.....",
+        ".....GGSSWWWWWWWWWWWWWWSSGG.....",
+        ".....GGSSWWWWWWWWWWWWWWSSGG.....",
+        ".....GGSSSSSSSSSSSSSSSSSSGG.....",
+        ".....GGSSSSSSSSSSSSSSSSSSGG.....",
         ".....GGKKKKKKKKKKKKKKKKKKGG.....",
         ".....GGKKPPPPPPPPPPPPPPKKGG.....",
         ".....GGKKPPPPPPPPPPPPPPKKGG.....",

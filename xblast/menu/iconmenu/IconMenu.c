@@ -9,6 +9,7 @@
 
 #include "IconMenu.h"
 #include "BootVideo.h"
+#include "boot.h"
 #include "config.h"
 #include "drivers/usb/sys/xpad.h"
 #include "gitHash.h"
@@ -151,7 +152,7 @@ static void drawIcon(const ICON* icon, int left, int top) {
     const bool isSelected = icon == selectedIcon;
 
     BootVideoDrawIcon(icon->picture, left, top, isSelected ? SELECTED : NOT_SELECTED);
-    textColor = isSelected ? COLOR_WHITE : COLOR_GRAY;
+    textColor = isSelected ? getTheme()->text : getTheme()->dimText;
     textX     = left + ICON_WIDTH + CAPTION_GAP;
     textY     = top + (ICON_HEIGHT - SMALL_LETTER) / 2;
     printk("%s", icon->caption);
@@ -188,7 +189,7 @@ static void drawIcons(void) {
 static void drawFooter(void) {
     const uint8_t uncommittedChanges = countUncommittedChanges();
 
-    textColor                        = COLOR_GRAY;
+    textColor                        = getTheme()->dimText;
     if (uncommittedChanges > 0) {
         centerScreenPrintk(vmode.height - 30, "v" VERSION GIT_HASH "   Uncommitted changes: %u", uncommittedChanges);
     } else {
@@ -236,7 +237,7 @@ static void drawMenu(void) {
 
     drawFooter();
     drawIcons();
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     if (isCountingDown) {
         centerScreenPrintk(ICON_MENU_TOP, "\2Please select from menu \2 (%u)", secondsLeft);
     } else {
@@ -276,6 +277,7 @@ static void openSelectedIcon(void) {
 
 void IconMenu(void) {
     const uint32_t countdownTime = LPCmodSettings.OSsettings.bootTimeout * 1000;
+    const Theme*   shownTheme    = getTheme();
     uint32_t       startTime;
 
     saveScreen(); // Without the menu
@@ -323,8 +325,12 @@ void IconMenu(void) {
 
         if (isOpened) {
             isCountingDown = false;
-            openSelectedIcon();               // Only returns from the menu, or if the bank couldn't be booted
-            BootVideoUpdateBackgroundColor(); // It can be changed in the menu
+            openSelectedIcon(); // Only returns from the menu, or if the bank couldn't be booted
+            if (getTheme() != shownTheme) {
+                shownTheme = getTheme();
+                printMainMenuHeader();
+                saveScreen();
+            }
             isChanged = true;
         }
         if (isChanged) {

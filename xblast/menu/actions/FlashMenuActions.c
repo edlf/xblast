@@ -145,7 +145,7 @@ void dumpBank(void* bank) {
 
     busyLED();
     UiHeader("Dump BIOS");
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
     printk("\nReading flash...");
     size = readBank(source, &data);
     initialSetLED(LPCmodSettings.OSsettings.LEDColor);
@@ -169,7 +169,7 @@ void eraseBank(void* bank) {
 static void runServer(const WebServerOps operation) {
     BootVideoClearScreen(0, 0xffff);
     printk("\n\nStarting network interface.");
-    textColor = COLOR_GRAY;
+    textColor = getTheme()->dimText;
 
     if (eth_start()) {
         printSuccessMark();

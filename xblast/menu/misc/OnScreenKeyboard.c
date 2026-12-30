@@ -51,7 +51,7 @@ static const Keyboard keyboards[] = {
 static void drawKeyboard(const Editor* editor) {
     BootVideoClearScreen(0, 0xffff);
 
-    textColor = COLOR_WHITE;
+    textColor = getTheme()->text;
     if (editor->kbType == FULL_KEYBOARD) {
         centerScreenPrintk(56, "Back=Cancel   Start=Confirm   B=Backspace   X=Space   Y=Shift");
     } else {
@@ -59,7 +59,7 @@ static void drawKeyboard(const Editor* editor) {
     }
     centerScreenPrintk(72, "Keyboard: type the text   Esc=Cancel   Enter=Confirm");
 
-    textColor = COLOR_ORANGE;
+    textColor = getTheme()->warning;
     if (editor->maxLength <= BIG_TEXT_LENGTH) {
         centerScreenPrintk(TEXT_TOP, "\2%s", editor->string);
     } else {
@@ -73,7 +73,7 @@ static void drawKeyboard(const Editor* editor) {
         for (int x = 0; x < columns; x++) {
             const int middle = vmode.width / 2 + (2 * x - (columns - 1)) * COLUMN_WIDTH / 2;
 
-            textColor        = (x == editor->x && y == editor->y) ? COLOR_YELLOW : COLOR_WHITE;
+            textColor        = (x == editor->x && y == editor->y) ? getTheme()->selected : getTheme()->text;
             centerPrintK(middle, KEYS_TOP + y * ROW_HEIGHT, "\2%c", editor->keys[y][x]);
         }
     }

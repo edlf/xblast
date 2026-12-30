@@ -27,7 +27,7 @@ uint32_t getNextChoice(const uint32_t* choices, int count, uint32_t current, int
 #define TITLE_HEIGHT 52 // With the space under it
 
 // Then moves the cursor to the first line under it
-void drawTitle(const char* title, uint32_t color);
+void drawTitle(const char* title);
 
 // Clears the screen first
 void UiHeader(const char* title);

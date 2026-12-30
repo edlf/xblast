@@ -30,13 +30,9 @@ void        BootVideoClearScreen(int startLine, int endLine);
 void        BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, uint32_t height, uint32_t color);
 
 // Keeps a copy of the whole screen, to show it again later. There's only one copy.
-// It's restored with the current background color.
 void        initSavedScreen(void); // Once, after initHeap()
 void        saveScreen(void);
 void        restoreScreen(void);
-
-// The background color of the settings, used from the next time that the screen is cleared or restored
-void        BootVideoUpdateBackgroundColor(void);
 
 // Opacity from 0 (invisible) to 255
 void        BootVideoDrawIcon(IconPicture picture, int left, int top, uint8_t opacity);
