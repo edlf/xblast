@@ -340,6 +340,20 @@ static void testScreen(void) {
     __real_FlashFileFromBuffer(image, 256 * KB, true);
     CHECK(contains(screen, "Cannot write to device.") && isOnlyChange(0, 0));
 
+    // In parts as big as the file
+    for (int i = 0; i < 256 * KB; i++) {
+        image[256 * KB + i] = i * 5;
+    }
+    currentFlashBank = FlashBank_Xenium1MBBank;
+    for (int size = 256 * KB; size <= 1024 * KB; size *= 2) {
+        clearScreen();
+        __real_FlashFileFromBuffer(image, size, true);
+        CHECK(contains(screen, "Flashing successful") && memcmp(flashMemory, image, size) == 0);
+        CHECK(contains(screen, "This bank is flashed in 4 parts of 256KB.") == (size == 256 * KB));
+        CHECK(contains(screen, "This bank is flashed in 2 parts of 512KB.") == (size == 512 * KB));
+        CHECK(contains(screen, " parts of ") == (size != 1024 * KB));
+    }
+
     formatDisk();
     for (int i = 0; i < BANK_COUNT; i++) {
         FlashBank bank = banks[i].bank;
@@ -914,7 +928,7 @@ static void testPrometheOSSave(void) {
             fillBlocks(isBig ? "AbCd" : "ABCD");
             savePrometheOS(format->minor, format->size, isBig ? "2020" : "1111");
             UserBanks_scan();
-            UserBanks_setNextName("Evox M8+ v1.6.bin");
+            UserBanks_setNextNameFromFile("Evox M8+ v1.6.bin");
             flashEraseCount = 0;
             if (isReal) {
                 CHECK(flashBank(banks[bank].bank, 256 * KB) == FlashErrorcodes_NoError);
@@ -1071,7 +1085,7 @@ static void testPrometheOSSave(void) {
     SELECT("E:|[XBlast]|[bios]|256_1_1.bin", flashFromHDD(NULL));
     CHECK(contains(screen, "Flashing successful") && contains(screen, "Unable") == false);
     CHECK(isNamed(FlashBank_Xenium512Bank2, "256_1_1") && isListValid(&listFormats[3], "1120"));
-    __real_FlashFileFromBuffer(image, 256 * KB, true); // Without a file, as from the network
+    __real_FlashFileFromBuffer(image, 256 * KB, true); // Without a file
     CHECK(isNamed(FlashBank_Xenium512Bank2, "BIOS"));
 }
 

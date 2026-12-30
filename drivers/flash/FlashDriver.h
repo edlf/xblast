@@ -52,8 +52,9 @@ FlashErrorcodes       Flash_checkTSOPBanks(FlashBank target, bool* verified);
 
 FlashProgress         Flash_getProgress(void);
 
-// How many parts of 256KB the current job has
+// How many parts a write job has. Each one is as big as the image, or 256KB when erasing.
 uint32_t              Flash_getPartCount(void);
+uint32_t              Flash_getPartSize(void);
 
 // Fills flashDevice. Returns false if no known chip is found, or during a job.
 bool                  Flash_ReadDeviceInfo(void);

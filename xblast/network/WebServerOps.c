@@ -33,6 +33,7 @@
 #include "stdlib.h"
 #include "string.h"
 #include "video.h"
+#include "xblast/modchip/UserBanks.h"
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdint.h>
@@ -308,6 +309,7 @@ static void useUploadedFile(void) {
     switch (currentWebServerOp) {
     case WebServerOps_BIOSFlash:
         FlashFileFromBuffer(postProcessBuf, postProcessBufSize, false);
+        UserBanks_setNextName(NULL);
         break;
     case WebServerOps_EEPROMFlash:
         loadEEPROMImage(postProcessBuf, postProcessBufSize, true);

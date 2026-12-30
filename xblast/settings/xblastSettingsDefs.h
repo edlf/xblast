@@ -13,9 +13,12 @@
 // Values of lcdType
 #define LCDTYPE_HD44780 0x0u
 #define LCDTYPE_KS0073  0x1u
+#define LCDTYPE_US2066  0x2u // Only on a Modxo
+#define LCDTYPE_COUNT   3
 
 #define HDD4780_DEFAULT_NBLINES  4
 #define HDD4780_DEFAULT_LINELGTH 20
+#define DEFAULT_LCD_ADDRESS      0x27
 
 #include "XBlastSettingsDefs_V1.h"
 
@@ -37,6 +40,7 @@ typedef enum {
     SettingKind_Bank,      // The others are 1 byte, with a name for each value
     SettingKind_LEDColor,
     SettingKind_LCDType,
+    SettingKind_Hex, // Written in hexadecimal
     SettingKind_Theme
 } SettingKind;
 
@@ -49,7 +53,7 @@ typedef struct {
     uint32_t    offset; // In _LPCmodSettings
 } SettingInfo;
 
-#define SETTING_COUNT 37
+#define SETTING_COUNT 38
 
 // In the order they are saved and shown. To add a setting: a line there, one more in SETTING_COUNT, and its default value.
 extern const SettingInfo settingInfos[SETTING_COUNT];

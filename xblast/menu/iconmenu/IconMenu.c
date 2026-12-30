@@ -53,22 +53,27 @@ ICON*           advancedMenuIcon;
 static bool     isCountingDown;
 static uint32_t secondsLeft;
 
+// NULL if there are none
+static ICON*    getLastIcon(void) {
+    ICON* icon = firstIcon;
+
+    while (icon != NULL && icon->nextIcon != NULL) {
+        icon = icon->nextIcon;
+    }
+    return icon;
+}
+
 // They are shown in the order they are added
-static void     addIcon(ICON* icon) {
-    ICON* lastIcon     = firstIcon;
+static void addIcon(ICON* icon) {
+    ICON* lastIcon     = getLastIcon();
 
-    icon->previousIcon = NULL;
-    icon->nextIcon     = NULL;
-    if (firstIcon == NULL) {
-        firstIcon = icon;
-        return;
-    }
-
-    while (lastIcon->nextIcon != NULL) {
-        lastIcon = lastIcon->nextIcon;
-    }
-    lastIcon->nextIcon = icon;
     icon->previousIcon = lastIcon;
+    icon->nextIcon     = NULL;
+    if (lastIcon == NULL) {
+        firstIcon = icon;
+    } else {
+        lastIcon->nextIcon = icon;
+    }
 }
 
 // The name is the one from the settings, empty if there is none
@@ -238,6 +243,7 @@ static void showBootOnLCD(void) {
         }
         WriteLCDClearLine(2); // Countdown
     }
+    finishLCDText();
 }
 
 static void drawMenu(void) {
@@ -302,17 +308,13 @@ void IconMenu(void) {
 
         runBackgroundTasks();
 
-        // Up and down stop the countdown, even at the end of the list
+        // They go around at the ends of the list, and stop the countdown
         if (isDownPressed()) {
-            if (selectedIcon->nextIcon != NULL) {
-                selectedIcon = selectedIcon->nextIcon;
-            }
+            selectedIcon   = selectedIcon->nextIcon != NULL ? selectedIcon->nextIcon : firstIcon;
             isCountingDown = false;
             isChanged      = true;
         } else if (isUpPressed()) {
-            if (selectedIcon->previousIcon != NULL) {
-                selectedIcon = selectedIcon->previousIcon;
-            }
+            selectedIcon   = selectedIcon->previousIcon != NULL ? selectedIcon->previousIcon : getLastIcon();
             isCountingDown = false;
             isChanged      = true;
         }

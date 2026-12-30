@@ -11,6 +11,7 @@
 #include "lib/time/timeManagement.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModxoLCD.h"
 
 // XBlast and SmartXX: everything is in LCD_DATA
 #define DISPLAY_RS 0x02 // Text, instead of a command
@@ -27,26 +28,27 @@ typedef struct {
     uint16_t delayInUs;
 } Operation;
 
-typedef enum {
-    Step_NextOperation,
-    Step_WriteHighNibble,
-    Step_WriteLowNibble
-} Step;
-
 static Operation operations[MAX_OPERATIONS];
 static uint32_t  firstOperation;
 static uint32_t  operationCount;
 
 static Operation currentOperation;
-static Step      step;
-static uint32_t  lastWriteTime; // In us
+static int       writesDone; // Of the current operation
+static int       writeCount;
 
+static uint32_t  lastWriteTime; // In ticks
+static uint32_t  waitTime;      // After it, in us
+
+// What was already sent still needs its time
 void             LCDRingBufferInit(void) {
-    firstOperation             = 0;
-    operationCount             = 0;
-    step                       = Step_NextOperation;
-    lastWriteTime              = 0;
-    currentOperation.delayInUs = 0;
+    firstOperation = 0;
+    operationCount = 0;
+    writesDone     = 0;
+    writeCount     = 0;
+}
+
+bool isLCDRingBufferBusy(void) {
+    return operationCount > 0 || writesDone < writeCount;
 }
 
 void putInLCDRingBuffer(uint8_t data, bool isText, uint16_t delay) {
@@ -58,7 +60,7 @@ void putInLCDRingBuffer(uint8_t data, bool isText, uint16_t delay) {
     operationCount++;
 }
 
-// These displays get 4 bits at a time
+// These displays get 4 bits at a time. The ones of a Modxo are in ModxoLCD.c.
 static void writeNibble(uint8_t nibble, bool isText) {
     if (isXecuter3()) {
         const uint8_t command = isText ? X3_DISPLAY_RS : 0;
@@ -75,30 +77,42 @@ static void writeNibble(uint8_t nibble, bool isText) {
         WriteToIO(LCD_DATA, value | DISPLAY_E);
         WriteToIO(LCD_DATA, value);
     }
+}
+
+static void startNextOperation(void) {
+    currentOperation = operations[firstOperation];
+    firstOperation   = (firstOperation + 1) % MAX_OPERATIONS;
+    operationCount--;
+
+    writesDone = 0;
+    writeCount = isModxo() ? ModxoLCD_getWriteCount() : 2;
+}
+
+static void doNextWrite(void) {
+    const uint8_t data   = currentOperation.data;
+    const bool    isText = currentOperation.isText;
+
+    if (isModxo()) {
+        waitTime = MODXO_LCD_WRITE_TIME;
+        if (ModxoLCD_write(data, isText, writesDone)) {
+            waitTime += currentOperation.delayInUs;
+        }
+    } else {
+        writeNibble(writesDone == 0 ? data >> 4 : data & 0x0F, isText);
+        waitTime = currentOperation.delayInUs;
+    }
     lastWriteTime = getTimerTicks();
+    writesDone++;
 }
 
 void updateLCDRingBuffer(void) {
-    if (getTimerTicks() - lastWriteTime < getTicksForUS(currentOperation.delayInUs)) {
+    if (isLCDRingBufferBusy() == false || getTimerTicks() - lastWriteTime < getTicksForUS(waitTime)) {
         return;
     }
 
-    switch (step) {
-    case Step_NextOperation:
-        if (operationCount > 0) {
-            currentOperation = operations[firstOperation];
-            firstOperation   = (firstOperation + 1) % MAX_OPERATIONS;
-            operationCount--;
-            step = Step_WriteHighNibble;
-        }
-        break;
-    case Step_WriteHighNibble:
-        writeNibble(currentOperation.data >> 4, currentOperation.isText);
-        step = Step_WriteLowNibble;
-        break;
-    case Step_WriteLowNibble:
-        writeNibble(currentOperation.data & 0x0F, currentOperation.isText);
-        step = Step_NextOperation;
-        break;
+    if (writesDone < writeCount) {
+        doNextWrite();
+    } else {
+        startNextOperation();
     }
 }

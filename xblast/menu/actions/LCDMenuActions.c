@@ -4,8 +4,10 @@
 #include "TextMenu.h"
 #include "lpcmod_v1.h"
 #include "string.h"
+#include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/OnScreenKeyboard.h"
 #include "xblast/modchip/BootLCD.h"
+#include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
 void LCDToggleEN5V(void* itemStr) {
@@ -15,10 +17,37 @@ void LCDToggleEN5V(void* itemStr) {
 }
 
 void LCDChangeLCDType(void* itemStr) {
-    LPCmodSettings.LCDsettings.lcdType = LPCmodSettings.LCDsettings.lcdType ? LCDTYPE_HD44780 : LCDTYPE_KS0073;
-    BootLCDSwitchType();
-    initialLCDPrint();
-    strcpy(itemStr, LPCmodSettings.LCDsettings.lcdType ? "KS0073" : "HD44780");
+    uint8_t type = LPCmodSettings.LCDsettings.lcdType + 1;
+
+    if (type == LCDTYPE_US2066 && isModxo() == false) {
+        type++;
+    }
+    if (type >= LCDTYPE_COUNT) {
+        type = LCDTYPE_HD44780;
+    }
+    LPCmodSettings.LCDsettings.lcdType = type;
+    reloadLCDSettings();
+    strcpy(itemStr, getLCDTypeName(type));
+}
+
+// Goes over the ones that no display has
+static void changeAddress(char* text, int step) {
+    for (int address = LPCmodSettings.LCDsettings.i2cAddress + step; address >= 0 && address <= 0xFF; address += step) {
+        if (isLCDAddress(address)) {
+            LPCmodSettings.LCDsettings.i2cAddress = address;
+            reloadLCDSettings();
+            break;
+        }
+    }
+    sprintf(text, "0x%02X", LPCmodSettings.LCDsettings.i2cAddress);
+}
+
+void LCDDecreaseAddress(void* itemStr) {
+    changeAddress(itemStr, -1);
+}
+
+void LCDIncreaseAddress(void* itemStr) {
+    changeAddress(itemStr, 1);
 }
 
 static void updateBacklight(char* text) {

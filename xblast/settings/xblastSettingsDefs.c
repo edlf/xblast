@@ -44,6 +44,7 @@ const SettingInfo settingInfos[] = {
     {            "altbank=",      SettingKind_Bank, offsetof(_LPCmodSettings,                OSsettings.altBank)},
     {           "ledcolor=",  SettingKind_LEDColor, offsetof(_LPCmodSettings,               OSsettings.LEDColor)},
     {            "lcdtype=",   SettingKind_LCDType, offsetof(_LPCmodSettings,               LCDsettings.lcdType)},
+    {         "lcdaddress=",       SettingKind_Hex, offsetof(_LPCmodSettings,            LCDsettings.i2cAddress)},
 };
 
 void* getSetting(_LPCmodSettings* settings, int setting) {

@@ -39,6 +39,9 @@ static void getSettingText(int setting, const uint8_t* value, char* text) {
     case SettingKind_Number:
         sprintf(text, "%u", value[0]);
         break;
+    case SettingKind_Hex:
+        sprintf(text, "0x%02X", value[0]);
+        break;
     case SettingKind_IPAddress:
         sprintf(text, "\"%u.%u.%u.%u\"", value[0], value[1], value[2], value[3]);
         break;

@@ -107,6 +107,9 @@
 #define MODXO_WRITE     0xDEAEu // Write: the sector in the bank. Read: not 0 until it's done.
 #define MODXO_ID        0xDEADu // Read only
 #define MODXO_ID_VALUE  0xAFu
+// Write only, the modchip can hang if they are read. See ModxoLCD.c.
+#define MODXO_LCD_COMMAND 0xDEA8u // For the modchip itself
+#define MODXO_LCD_DATA    0xDEA9u // Goes to the display
 
 // ---- Which modchip it is ----
 

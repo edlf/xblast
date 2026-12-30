@@ -202,7 +202,8 @@ bool isPreEdition(void) {
 bool isLCDSupported(void) {
     return isPureXBlast() ||
            isSmartXX(modchipId) ||
-           isXecuter3();
+           isXecuter3() ||
+           isModxo();
 }
 
 bool isXecuter3(void) {

@@ -229,10 +229,10 @@ static void drawUncommittedChanges(void) {
     }
 }
 
-// The value goes on its own line if the caption has a ':', except in the first characters: "F: drive" stays complete.
+// The value goes on its own line. What's after a ':' in the caption isn't shown, except in the first characters: "F: drive" stays complete.
 static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
-    const char* caption  = selectedItem->caption;
-    bool        hasValue = false;
+    const char* caption = selectedItem->caption;
+    bool        isOver  = false;
 
     if (xLCD.enable == 0 || LPCmodSettings.LCDsettings.customTextBoot != 0) {
         return;
@@ -241,17 +241,17 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     char line[xLCD.LineSize + 1];
     line[xLCD.LineSize] = '\0';
     memset(line, ' ', xLCD.LineSize);
-    for (int i = 0; caption[i] != '\0' && hasValue == false; i++) {
+    for (int i = 0; caption[i] != '\0' && isOver == false; i++) {
         if (i < xLCD.LineSize) {
             line[i] = caption[i] == '\t' ? ' ' : caption[i];
         }
-        hasValue = caption[i] == ':' && i >= 7;
+        isOver = caption[i] == ':' && i >= 7;
     }
 
     WriteLCDLine(1, JUSTIFYLEFT, menu->caption);
     if (LPCmodSettings.LCDsettings.nbLines >= 4) {
         WriteLCDLine(2, JUSTIFYLEFT, line);
-        if (hasValue) {
+        if (selectedItem->value[0] != '\0') {
             int length = strlen(selectedItem->value);
 
             if (length > xLCD.LineSize) {

@@ -30,7 +30,7 @@ static bool isBiosSize(const uint32_t size) {
 
 static void flashLoadedFile(uint8_t* buffer, const uint32_t size, const char* name) {
 #ifdef FLASH
-    UserBanks_setNextName(name);
+    UserBanks_setNextNameFromFile(name);
     FlashFileFromBuffer(buffer, size, 1); // 1 to display confirmDialog
     UserBanks_setNextName(NULL);
 #endif

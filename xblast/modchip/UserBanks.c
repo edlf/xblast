@@ -66,31 +66,39 @@ void UserBanks_addToList(int bank, const char* name) {
     }
 }
 
-void UserBanks_setNextName(const char* fileName) {
-    uint32_t length = 0;
-
-    if (fileName == NULL || fileName[0] == '\0') {
-        fileName = "BIOS";
-    }
-    for (uint32_t i = 1; fileName[i] != '\0'; i++) {
-        if (fileName[i] == '.') {
-            length = i;
-        }
-    }
-    if (length == 0) {
-        length = strlen(fileName);
-    }
+static void setNextName(const char* name, uint32_t length) {
     if (length > NEXT_NAME_SIZE) {
         length = NEXT_NAME_SIZE;
     }
-
     for (uint32_t i = 0; i < length; i++) {
-        const char c = fileName[i];
+        const char c = name[i];
 
         // The web page of PrometheOS doesn't expect quotes and backslashes
         nextName[i]  = (c >= ' ' && c <= '~' && c != '"' && c != '\\') ? c : '_';
     }
     nextName[length] = '\0';
+}
+
+void UserBanks_setNextName(const char* name) {
+    if (name == NULL || name[0] == '\0') {
+        name = "BIOS";
+    }
+    setNextName(name, strlen(name));
+}
+
+void UserBanks_setNextNameFromFile(const char* fileName) {
+    uint32_t length = strlen(fileName);
+
+    for (uint32_t i = 1; fileName[i - 1] != '\0'; i++) {
+        if (fileName[i] == '.') {
+            length = i;
+        }
+    }
+    if (length == 0) {
+        UserBanks_setNextName(NULL);
+    } else {
+        setNextName(fileName, length);
+    }
 }
 
 const char* UserBanks_getNextName(void) {

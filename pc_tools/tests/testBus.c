@@ -291,7 +291,7 @@ static void testTemperatures(void) {
     revision            = XboxMotherboardRevision_1_6;
     bus.registers[0xC1] = 0xFFFF3780; // 55.5 degrees
     CHECK(I2CGetCPUTemperature(&temperature) && temperature == 55);
-    CHECK(I2CGetBoardTemperature(&temperature) && temperature == 32);
+    CHECK(I2CGetBoardTemperature(&temperature) && temperature == 40);
 
     for (int i = 0; i < 4; i++) {
         start();

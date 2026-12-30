@@ -114,6 +114,9 @@ static void sendLCDCommand(uint8_t command) {
     memset(lcdLines, 0, sizeof(lcdLines));
 }
 
+static void sendLCDText(void) {
+}
+
 void saveScreen(void) {
     isScreenSaved = true;
 }
@@ -150,6 +153,7 @@ static _xLCD menuLCD;
 #define WriteLCDLine                 printMenuLCD
 #define WriteLCDClearLine            clearMenuLCD
 #define WriteLCDCommand              sendLCDCommand
+#define finishLCDText                sendLCDText
 #define assertBankScriptExecBankBoot openBank
 #define assertBankScriptExecTSOPBoot openBank
 #define AdvancedMenu                 openMenu
@@ -280,11 +284,12 @@ static void testSelection(void) {
     startTest("Icon menu: selection");
     startMenu(MODCHIP_ID_V1, BNK512, 0);
     CHECK(strcmp(runMenu("", 0), "[5]2TM") == 0);
-    CHECK(strcmp(runMenu("u", 0), "[5]2TM") == 0); // Already the first one
+    CHECK(strcmp(runMenu("u", 0), "52T[M]") == 0); // Around to the last one
     CHECK(strcmp(runMenu("d", 0), "5[2]TM") == 0);
     CHECK(strcmp(runMenu("dd", 0), "52[T]M") == 0);
     CHECK(strcmp(runMenu("ddd", 0), "52T[M]") == 0 && iconPosition == 160 + 3 * ICON_HEIGHT);
-    CHECK(strcmp(runMenu("dddd", 0), "52T[M]") == 0);
+    CHECK(strcmp(runMenu("dddd", 0), "[5]2TM") == 0);
+    CHECK(strcmp(runMenu("uuuuu", 0), "52T[M]") == 0);
     CHECK(strcmp(runMenu("dddu", 0), "52[T]M") == 0);
     CHECK(strcmp(opened, "") == 0 && strcmp(prompt, "\2Please select from menu \2") == 0);
 
@@ -303,6 +308,10 @@ static void testSelection(void) {
     CHECK(strcmp(runMenu("", 0), "[5]2M") == 0);
     startMenu(NO_MODCHIP, BNK512, 0);
     CHECK(strcmp(runMenu("", 0), "[T]M") == 0 && iconPosition == 160 + ICON_HEIGHT && prompt[0] != '\0');
+
+    // Only the menu
+    LPCmodSettings.OSsettings.TSOPhide = 1;
+    CHECK(strcmp(runMenu("dud", 0), "[M]") == 0);
 }
 
 static void testText(void) {
@@ -340,6 +349,7 @@ static void testLongList(void) {
     CHECK(strcmp(runMenu("ddd", 0), "1/5 2T[T]M") == 0);
     CHECK(strcmp(runMenu("dddd", 0), "1/5 2TT[M]") == 0);
     CHECK(strcmp(runMenu("dddduuuu", 0), "0/5 [5]2TT") == 0);
+    CHECK(strcmp(runMenu("u", 0), "1/5 2TT[M]") == 0 && strcmp(runMenu("ud", 0), "0/5 [5]2TT") == 0);
 
     // They fit on a bigger one
     vmode.width  = 1280;
@@ -376,7 +386,7 @@ static void testCountdown(void) {
     runMenu(" A        ", 1000);
     CHECK(strcmp(opened, "86 at 7000;") == 0);
 
-    // Up and down stop it, also if there is nothing there
+    // Up and down stop it
     runMenu("u         ", 1000);
     CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false && strcmp(lcdLines[1], "512KB bank") == 0 && lcdLines[2][0] == '\0');
     LPCmodSettings.OSsettings.activeBank = BNK512;

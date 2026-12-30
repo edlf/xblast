@@ -131,7 +131,7 @@ There are no controllers, USB drives, discs, RAM tests or network connections, a
 
 This project is available in both "BIOS" and "XBE"(Xbox executable) form. The features for the 2 versions are not all the same. Generally speaking, the XBE version contains fewer features.
 
-Also note that this software can detect if a firmware replacement device is inserted onto the LPC port. Certain options specifically related to XBlast Mod will not be available if the proper hardware is not detected. However, HD44780 LCD output is supported on the whole range of SmartXX devices and on Xecuter 3(CE). The flash banks of Xenium, OpenXenium and Modxo modchips are supported too, see below.
+Also note that this software can detect if a firmware replacement device is inserted onto the LPC port. Certain options specifically related to XBlast Mod will not be available if the proper hardware is not detected. However, HD44780 LCD output is supported on the whole range of SmartXX devices, on Xecuter 3(CE) and on Modxo. The flash banks of Xenium, OpenXenium and Modxo modchips are supported too, see below.
 
 Notable features available on both versions are:
 
@@ -147,7 +147,7 @@ Notable features available on both versions are:
 * Support for Xbox memory units and USB drives. Supports FATX, FAT32/16/12 and exFAT (MBR/GPT/no partition table)
 * Access the HDD and USB drives over FTP. It only runs while its screen is open, and uses the usual user name and password (`xbox` and `xbox`). FTP isn't encrypted, only use it on a network you trust. Up to 4 connections at once, for clients that browse and transfer several files at the same time.
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
-* LCD output supported on all SmartXX/Xecuter3 and XBlast mod
+* LCD output supported on all SmartXX/Xecuter3, XBlast mod and Modxo
 
 Notable features only available in BIOS version
 
@@ -186,6 +186,14 @@ Notable features on Modxo
 * The list of banks of PrometheOS (1.4 to 1.6) is used and updated as on a Xenium. Without it, the boot menu shows the banks that seem to have a complete BIOS
 * Boot the onboard BIOS. The modchip is off until the console is turned off and on again
 * From the main bank, settings are saved in flash. From a user bank, it's the same as on a Xenium
+* LCD with I2C, see below
 
-The BIOS version can be flashed to the main bank, which starts when the console is turned on, over USB (at 0x40000) or from the flash menu. It then starts instead of PrometheOS or your BIOS. XBlast OS writes nothing else out of the user banks, except for the list of banks of PrometheOS. The first 256KB of the flash chip, where the firmware of the modchip is, are never written: if something goes wrong, another BIOS can be flashed over USB. The LCD and the RGB LEDs of the modchip aren't supported yet. This was written from the source code of Modxo and only tested with a fake one so far.
+The BIOS version can be flashed to the main bank, which starts when the console is turned on, over USB (at 0x40000) or from the flash menu. It then starts instead of PrometheOS or your BIOS. XBlast OS writes nothing else out of the user banks, except for the list of banks of PrometheOS. The first 256KB of the flash chip, where the firmware of the modchip is, are never written: if something goes wrong, another BIOS can be flashed over USB. The RGB LEDs of the modchip aren't supported yet. This was written from the source code of Modxo and only tested with a fake one so far.
+
+To use an LCD on a Modxo, choose its type and its I2C address in the LCD settings, then enable it:
+
+* HD44780 or KS0073: a display with an I2C adapter (PCF8574 or PCF8574A) on its back, nearly always at 0x27 or 0x3F. PrometheOS calls it LCDXXXX. Its backlight can only be on (from 1%) or off, and its contrast is set with the screw of the adapter
+* US2066: an OLED display with 4 lines of 20 characters, at 0x3C or 0x3D. PrometheOS calls it HD44780. It has a contrast (try 80%), but no backlight
+
+There is no message when nothing is connected at that address, the modchip doesn't tell. Displays connected with SPI aren't supported.
 

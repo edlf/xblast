@@ -8,11 +8,16 @@ Not released yet
 -Fixed the last sector before the 137GB limit, which many drives refused to read. With "F: = 120GB, G: takes the rest" it is the first one of G:
 -Modxo: boot, flash, save and erase its banks. XBlast OS can be flashed to the main bank too
 -Modxo: the list of banks of PrometheOS is used, and updated with what XBlast OS flashes and erases
+-Modxo: an LCD connected with I2C can be used, with "lcdaddress" as its address. "lcdtype" can also be US2066, for OLED displays
 -Xenium: the main menu shows the bank that XBlast OS was started from, if it is a user bank
 -Xenium: XBlast OS can be flashed to the main and recovery banks, from the flash menu. Settings are saved in the main bank, but never in the recovery bank
 -Xenium: the flash menu shows the name of the bank in use
 -Xenium: updating the list of PrometheOS after a flash tries again if the chip isn't ready yet, and says what is wrong if it fails
 -Flashing stops with an error when the chip can't be erased or written, instead of trying forever
+-Net flash: the name that was typed also goes in the list of PrometheOS. If there is none, the BIOS gets the name of its file
+-Net flash: the web page shows the bank that is flashed, its size and the sizes of the files that fit, instead of the banks of an XBlast mod
+-A BIOS that is smaller than its bank is flashed in parts of its own size: a 512KB file goes in a 1MB bank in 2 parts of 512KB, instead of 4 of 256KB
+-The LCD shows the name of the BIOS for the banks of a Modxo, and gets all of its text before a bank boots
 -Net flash: BIOS names of 19 and 20 characters aren't cut anymore, and stopping it during an upload doesn't hang the console
 -Locking or unlocking the first hard drive from the network asks first and shows the password, like the second one
 -Support for hard drives bigger than 137GB when formatting. The partition table is also saved at the end of the drive, for BIOSes with the Titan patch
@@ -20,7 +25,7 @@ Not released yet
 -(XBE)Added "Exit XBlast"
 -Added support for USB keyboards and the DVD remote
 -Text can be typed with a USB keyboard
--Up and down go around at the ends of the menus and the file explorer. Not in the icon menu, and not while the button is held down
+-Up and down go around at the ends of the menus, the icon menu and the file explorer, but not while the button is held down
 -Added color themes for all modchips, in the system settings: Graphite (the default), Purple, Blue, Slate, Xbox green, Nord, Dracula, Midnight, Gruvbox and Solarized. It's "colortheme" in xblast.cfg, with the name of the theme. It replaces "bgcolor" and the background color of the Pre-Edition
 -Titles have another color than the selected line
 -The icon menu is vertical: up and down choose the icon, and each one has the name of its BIOS next to it, with the bank below
@@ -35,6 +40,7 @@ Not released yet
 -Saving the settings again after it failed clears the screen first
 -Wrong IP addresses in xblast.cfg are ignored, some were saved as another address
 -SmartXX modchips are detected again, and their LCD works again
+-LCD: the values in the network, LCD and other settings are shown
 -LCD: changing its type in the menu works right away, and all of its settings in xblast.cfg are used
 -LCD: fixed garbled text when a script turned it on again
 -Fixed the clock, which was 6% too slow. The speed test of the hard drive showed too much because of that

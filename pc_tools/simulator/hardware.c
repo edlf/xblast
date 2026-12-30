@@ -292,6 +292,12 @@ static uint8_t readModchip(uint16_t port) {
     return 0xFF;
 }
 
+static void writeLCD(uint16_t port, uint8_t value) {
+    fakeLcdTime  = pcGetTime();
+    lcdWriteTime = getMS();
+    fakeLcdWrite(port, value);
+}
+
 static void writeModchip(uint16_t port, uint8_t value) {
     if (shared->modchip == MODCHIP_ID_XENIUM) {
         if (port == XENIUM_LED || port == XENIUM_CONTROL) {
@@ -302,13 +308,13 @@ static void writeModchip(uint16_t port, uint8_t value) {
     if (shared->modchip == MODCHIP_ID_MODXO) {
         if (port >= MODXO_BANK && port <= MODXO_WRITE) {
             writeUserBankModchip(port, value);
+        } else if (port == MODXO_LCD_COMMAND || port == MODXO_LCD_DATA) {
+            writeLCD(port, value);
         }
         return;
     }
     if (port == LCD_DATA || port == X3_DISP_O_DAT || port == X3_DISP_O_CMD) {
-        fakeLcdTime  = pcGetTime();
-        lcdWriteTime = getMS();
-        fakeLcdWrite(port, value);
+        writeLCD(port, value);
     }
     if (isXBlastModchip() == false) {
         return;

@@ -81,7 +81,7 @@ static void testDetection(void) {
     startModxo(0x01, 2 * MB, false);
     CHECK(strcmp(getModchipName(), "Modxo") == 0 && isXenium() == false);
     CHECK(Flash_ReadDeviceInfo() && flashDevice.type.size == 2 * MB && isOnlyChange(0, 0));
-    CHECK(isXBlastCompatible() == false && isLCDSupported() == false && isXecuter3() == false);
+    CHECK(isXBlastCompatible() == false && isLCDSupported() && isXecuter3() == false);
 
     CHECK(isDetectedWith(0x43, 4 * MB, false));
     CHECK(isDetectedWith(0x01, 2 * MB, true) == false); // The bank register does nothing
@@ -497,7 +497,7 @@ static void testPrometheOS(void) {
 
         savePrometheOS(6, 1553, "1111111111111111");
         UserBanks_scan();
-        UserBanks_setNextName("Evox M8+ v1.6.bin");
+        UserBanks_setNextNameFromFile("Evox M8+ v1.6.bin");
         CHECK(flashBank(bank->bank, 256 * KB) == FlashErrorcodes_NoError && UserBanks_isSaveFailed() == false && getBankListProblem() == NULL);
         CHECK(modxoBank == 0x01 && isBankAndListChange(bank->start, bank->size));
         strcpy(slots, "1111111111111111");

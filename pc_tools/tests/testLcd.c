@@ -9,6 +9,7 @@ static uint32_t getTime(void);
 static uint32_t getSameTime(uint32_t us);
 static void     sendAll(void);
 static void     setPins(void);
+static void     passTime(void);
 
 // The makefile hides everything defined here from the other tests, they have an empty reloadLCDSettings()
 #define WriteToIO                 fakeLcdWrite
@@ -16,10 +17,12 @@ static void     setPins(void);
 #define getTicksForUS             getSameTime
 #define wait_ms(ms)               sendAll()
 #define LPCMod_WriteGenPurposeIOs setPins
+#define runBackgroundTasks        passTime
 #include "xblast/menu/actions/LCDMenuActions.c"
 #include "xblast/menu/textmenu/TextMenu.c"
 #include "xblast/modchip/BootLCD.c"
 #include "xblast/modchip/LCDRingBuffer.c"
+#include "xblast/modchip/ModxoLCD.c"
 
 static uint32_t getTime(void) {
     return fakeLcdTime;
@@ -34,16 +37,23 @@ static void setPins(void) {
     CHECK(isPureXBlast() || GenPurposeIOs.EN_5V == 0);
 }
 
-static void sendAll(void) {
-    for (int i = 0; i < 100000; i++) {
-        fakeLcdTime += 5;
-        updateLCDRingBuffer();
-    }
-    CHECK(operationCount == 0 && step == Step_NextOperation);
+static void passTime(void) {
+    fakeLcdTime += 5;
+    updateLCDRingBuffer();
 }
 
-static void startLCD(uint16_t modchip, int count, int length) {
+static void sendAll(void) {
+    for (int i = 0; i < 1000000 && isLCDRingBufferBusy(); i++) {
+        passTime();
+    }
+    CHECK(isLCDRingBufferBusy() == false);
+    fakeLcdTime += 10000;
+}
+
+static void startLCDType(uint16_t modchip, int count, int length, uint8_t type, uint8_t address) {
     resetXbox(modchip, false);
+    LPCmodSettings.LCDsettings.lcdType    = type;
+    LPCmodSettings.LCDsettings.i2cAddress = address;
     LPCmodSettings.LCDsettings.nbLines    = count;
     LPCmodSettings.LCDsettings.lineLength = length;
     LPCmodSettings.LCDsettings.enable5V   = 1;
@@ -51,9 +61,13 @@ static void startLCD(uint16_t modchip, int count, int length) {
     BootLCDInit();
     assertInitLCD();
     sendAll();
-    CHECK(fakeLcd.is4Bit && fakeLcd.hasHighNibble == false && fakeLcd.isExtended == false && fakeLcd.earlyCount == 0);
+    CHECK((fakeLcd.is4Bit || type == LCDTYPE_US2066) && fakeLcd.isOff == false && fakeLcd.hasHighNibble == false && fakeLcd.isExtended == false && fakeLcd.earlyCount == 0);
     CHECK(strncmp(&fakeLcd.memory[(length - 13 > 0) ? (length - 13) / 2 : 0], "XBlast mod V1", length < 13 ? length : 13) == 0);
     memset(fakeLcd.memory, 0, sizeof(fakeLcd.memory));
+}
+
+static void startLCD(uint16_t modchip, int count, int length) {
+    startLCDType(modchip, count, length, LCDTYPE_HD44780, FAKE_ADAPTER_ADDRESS);
 }
 
 static const char* getLine(int line) {
@@ -110,6 +124,19 @@ static void testMenuEntry(void) {
     sendAll();
     CHECK(strcmp(getLine(2), "Static IP :         ") == 0 && strcmp(getLine(3), "     192.168.100.123") == 0);
 
+    // In a menu with a column of values
+    strcpy(item.caption, "LCD type ");
+    strcpy(item.value, "US2066");
+    textMenuLCDPrint(&menu, &item);
+    sendAll();
+    CHECK(strcmp(getLine(2), "LCD type            ") == 0 && strcmp(getLine(3), "              US2066") == 0);
+    item.value[0] = '\0';
+    textMenuLCDPrint(&menu, &item);
+    sendAll();
+    CHECK(strcmp(getLine(3), "                    ") == 0);
+    strcpy(item.caption, "Static IP : ");
+    strcpy(item.value, "192.168.100.123");
+
     // Doesn't fit
     startLCD(MODCHIP_ID_V1, 4, 8);
     textMenuLCDPrint(&menu, &item);
@@ -118,13 +145,120 @@ static void testMenuEntry(void) {
 }
 
 static void testModchips(void) {
-    static const uint16_t modchips[] = {MODCHIP_ID_V1, MODCHIP_ID_XX1, MODCHIP_ID_XXOPX, MODCHIP_ID_X3};
+    static const uint16_t modchips[] = {MODCHIP_ID_V1, MODCHIP_ID_XX1, MODCHIP_ID_XXOPX, MODCHIP_ID_X3, MODCHIP_ID_MODXO};
 
     startTest("LCD: every modchip");
     for (int i = 0; i < sizeof(modchips) / sizeof(modchips[0]); i++) {
         startLCD(modchips[i], 4, 20);
         CHECK(prints(JUSTIFYLEFT, "0123456789 abcXYZ~", "0123456789 abcXYZ~  "));
     }
+}
+
+static void testModxoDisplays(void) {
+    static const struct {
+        uint8_t type, address;
+    } displays[] = {
+        {LCDTYPE_HD44780, FAKE_ADAPTER_ADDRESS},
+        { LCDTYPE_KS0073, FAKE_ADAPTER_ADDRESS},
+        { LCDTYPE_US2066,  FAKE_US2066_ADDRESS},
+    };
+
+    startTest("LCD: displays of a Modxo");
+    for (int i = 0; i < sizeof(displays) / sizeof(displays[0]); i++) {
+        const bool isOled = displays[i].type == LCDTYPE_US2066;
+
+        startLCDType(MODCHIP_ID_MODXO, 4, 20, displays[i].type, displays[i].address);
+        CHECK(fakeLcd.isBacklightOn == (isOled == false) && fakeLcd.contrast == (isOled ? 20 * 255 / 100 : 0));
+        CHECK(xLCD.LineStart[1] == (displays[i].type == LCDTYPE_HD44780 ? 0x40 : 0x20));
+        for (int line = 0; line < 4; line++) {
+            WriteLCDLine(line, CENTERSTRING, "0123 abcXYZ~");
+        }
+        setLCDContrast(80);
+        WriteLCDLine(1, JUSTIFYLEFT, "Next");
+        finishLCDText();
+        CHECK(strcmp(getLine(0), "    0123 abcXYZ~    ") == 0 && strcmp(getLine(3), getLine(0)) == 0);
+        CHECK(strcmp(getLine(1), "Next                ") == 0 && fakeLcd.earlyCount == 0);
+        CHECK(fakeLcd.contrast == (isOled ? 204 : 0));
+
+        setLCDBacklight(0);
+        sendAll();
+        CHECK(fakeLcd.isBacklightOn == false);
+        setLCDBacklight(1);
+        sendAll();
+        CHECK(fakeLcd.isBacklightOn == (isOled == false) && fakeLcd.earlyCount == 0);
+
+        // Whatever is still waiting, or only half sent
+        for (int steps = 0; steps < 200; steps += 3) {
+            WriteLCDLine(1, JUSTIFYLEFT, "Text");
+            for (int j = 0; j < steps; j++) {
+                fakeLcdTime += 100;
+                updateLCDRingBuffer();
+            }
+            reloadLCDSettings();
+            sendAll();
+            CHECK(prints(JUSTIFYLEFT, "Again", "Again               "));
+
+            WriteLCDLine(1, JUSTIFYLEFT, "Text");
+            for (int j = 0; j < steps; j++) {
+                fakeLcdTime += 100;
+                updateLCDRingBuffer();
+            }
+            LPCmodSettings.LCDsettings.enable5V = 0;
+            assertInitLCD();
+            sendAll();
+            CHECK(fakeLcd.isOff && fakeLcd.isBacklightOn == false && xLCD.enable == 0);
+            LPCmodSettings.LCDsettings.enable5V = 1;
+            assertInitLCD();
+            sendAll();
+            CHECK(prints(JUSTIFYLEFT, "On", "On                  ") && fakeLcd.isOff == false);
+        }
+    }
+
+    // Nobody answers
+    startLCD(MODCHIP_ID_MODXO, 4, 20);
+    LPCmodSettings.LCDsettings.i2cAddress = 0x20;
+    reloadLCDSettings();
+    memset(fakeLcd.memory, 0, sizeof(fakeLcd.memory));
+    CHECK(prints(JUSTIFYLEFT, "Text", ""));
+}
+
+static void testModxoMenu(void) {
+    char value[20];
+
+    startTest("LCD: type and address in the menu, with a Modxo");
+    startLCD(MODCHIP_ID_MODXO, 4, 20);
+    for (int address = 0x28 + 0x10; address <= 0x3F; address++) {
+        LCDIncreaseAddress(value);
+        CHECK(strtol(value, NULL, 0) == address && LPCmodSettings.LCDsettings.i2cAddress == address);
+    }
+    LCDIncreaseAddress(value);
+    CHECK(strcmp(value, "0x3F") == 0);
+    for (int i = 0; i < 20; i++) {
+        LCDDecreaseAddress(value);
+        CHECK(isLCDAddress(LPCmodSettings.LCDsettings.i2cAddress));
+    }
+    CHECK(strcmp(value, "0x20") == 0);
+
+    LCDChangeLCDType(value);
+    CHECK(strcmp(value, "KS0073") == 0);
+    LCDChangeLCDType(value);
+    CHECK(strcmp(value, "US2066") == 0);
+    LPCmodSettings.LCDsettings.i2cAddress = FAKE_US2066_ADDRESS - 1;
+    resetFakeLcd();
+    LCDIncreaseAddress(value);
+    sendAll();
+    CHECK(strcmp(value, "0x3C") == 0 && strcmp(getLine(0), "   XBlast mod V1    ") == 0 && fakeLcd.earlyCount == 0);
+    LCDChangeLCDType(value);
+    CHECK(strcmp(value, "HD44780") == 0);
+
+    // Off: it only changes the settings
+    startLCD(MODCHIP_ID_MODXO, 4, 20);
+    LPCmodSettings.LCDsettings.enable5V = 0;
+    assertInitLCD();
+    sendAll();
+    LCDChangeLCDType(value);
+    LCDIncreaseAddress(value);
+    CHECK(isLCDRingBufferBusy() == false && xLCD.enable == 0 && LPCmodSettings.LCDsettings.lcdType == LCDTYPE_KS0073);
 }
 
 static void testFullQueue(void) {
@@ -142,7 +276,7 @@ static void testFullQueue(void) {
     assertInitLCD();
     WriteLCDLine(0, JUSTIFYLEFT, "Text");
     WriteLCDCommand(DISP_CLEAR);
-    CHECK(operationCount == 0 && xLCD.enable == 0);
+    CHECK(isLCDRingBufferBusy() == false && xLCD.enable == 0);
 }
 
 static void testNewSettings(void) {
@@ -170,7 +304,6 @@ static void testNewSettings(void) {
             CHECK(LPCmodSettings.LCDsettings.lineLength == HDD4780_DEFAULT_LINELGTH);
         }
         resetFakeLcd();
-        fakeLcd.is4Bit                            = wasOn;
         LPCmodSettings.LCDsettings.enable5V       = 1;
         LPCmodSettings.LCDsettings.nbLines        = 2;
         LPCmodSettings.LCDsettings.lineLength     = 16;
@@ -219,6 +352,8 @@ void testLcd(void) {
     testCustomText();
     testMenuEntry();
     testModchips();
+    testModxoDisplays();
+    testModxoMenu();
     testFullQueue();
     testNewSettings();
     testTurnedOnAgain();

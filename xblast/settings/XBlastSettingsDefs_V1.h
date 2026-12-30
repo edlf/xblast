@@ -45,7 +45,7 @@ typedef struct {
 
 typedef struct {
     uint8_t enable5V;            // Flag to indicate if +5V rail should be enabled(for LCD power)
-    uint8_t lcdType;             // HD44780, KS0073 only for now
+    uint8_t lcdType;             // See xblastSettingsDefs.h
     uint8_t nbLines;             // User puts 4, means 2 lines from HD44780 POV
     uint8_t lineLength;          // Should be 16 or 20 most of the time.
     uint8_t backlight;           // 7-bit value
@@ -57,7 +57,8 @@ typedef struct {
     char    customString1[21];   // 20 characters max to properly display on LCD.
     char    customString2[21];
     char    customString3[21];
-    uint8_t reserved[163];
+    uint8_t i2cAddress; // Only on a Modxo
+    uint8_t reserved[162];
 } __attribute__((packed)) _LCDsettings_V1; // For a total of 256 bytes
 
 typedef uint8_t           _SettingsVersion;

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "BootLPCMod.h"
+#include "FlashDriver.h"
 #include "WebServerOps.h"
 #include "WebUpload.h"
+#include "fakeFlash.h"
 #include "fakes.h"
 #include "httpd.h"
 #include "lwip/apps/fs.h"
@@ -10,6 +12,8 @@
 #include "lwip/timeouts.h"
 #include "string.h"
 #include "tests.h"
+#include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/UserBanks.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,7 +46,12 @@ bool            newPostProcessData(const uint8_t* buffer, uint32_t size) {
 }
 
 err_t fs_open(struct fs_file* page, const char* name) {
+    static const char text[] = "<body>{bank}</body>";
+
     strcpy(openedPage, name);
+    page->data  = text;
+    page->len   = strlen(text);
+    page->index = page->len;
     return ERR_OK;
 }
 
@@ -164,7 +173,15 @@ static void testSizes(void) {
     addEnd();
     strcpy(LPCmodSettings.OSsettings.biosName512Bank, "old");
     currentFlashBank = FlashBank_512Bank;
-    CHECK(upload("/ok.html") && isReceived(256 * 1024) && strcmp(LPCmodSettings.OSsettings.biosName512Bank, "old") == 0);
+    CHECK(upload("/ok.html") && isReceived(256 * 1024) && strcmp(LPCmodSettings.OSsettings.biosName512Bank, "biosname") == 0);
+}
+
+static bool uploadNamed(const char* typed, const char* fileName, const char* result) {
+    start(WebServerOps_BIOSFlash);
+    addName(typed);
+    addFile(fileName, 256 * 1024);
+    addEnd();
+    return upload("/ok.html") && isReceived(256 * 1024) && strcmp(UserBanks_getNextName(), result) == 0;
 }
 
 static void testNames(void) {
@@ -190,7 +207,7 @@ static void testNames(void) {
         addEnd();
         CHECK(upload("/ok.html") && isReceived(256 * 1024));
         text[kept] = '\0';
-        CHECK(strcmp(LPCmodSettings.OSsettings.biosName256Bank, length == 0 ? "old" : text) == 0);
+        CHECK(strcmp(LPCmodSettings.OSsettings.biosName256Bank, length == 0 ? "bios" : text) == 0);
     }
 
     // The name isn't changed without a new BIOS
@@ -201,7 +218,7 @@ static void testNames(void) {
     addEnd();
     CHECK(upload("/fail.html") && strcmp(LPCmodSettings.OSsettings.biosName256Bank, "old") == 0);
 
-    // The banks of a Xenium don't have one
+    // The settings only have the names of these banks
     start(WebServerOps_BIOSFlash);
     currentFlashBank = FlashBank_Xenium256Bank2;
     strcpy(LPCmodSettings.OSsettings.biosName512Bank, "old");
@@ -209,7 +226,42 @@ static void testNames(void) {
     addFile("bios.bin", 256 * 1024);
     addEnd();
     CHECK(upload("/ok.html") && strcmp(LPCmodSettings.OSsettings.biosName256Bank, "old") == 0 && strcmp(LPCmodSettings.OSsettings.biosName512Bank, "old") == 0);
+    CHECK(strcmp(UserBanks_getNextName(), "new") == 0); // For the list of PrometheOS
+    currentFlashBank = FlashBank_OSBank;
+    CHECK(uploadNamed("name", "xblast.bin", "name") && strcmp(LPCmodSettings.OSsettings.biosName512Bank, "old") == 0);
     currentFlashBank = FlashBank_512Bank;
+}
+
+static void testFileNames(void) {
+    static const char* const names[][3] = {
+        // Typed, name of the file, result
+        {           "",                               "Evox M8+ v1.6.bin",                           "Evox M8+ v1.6"},
+        {           "",                                            "BIOS",                                    "BIOS"},
+        {           "",                                     ".hidden.bin",                                 ".hidden"},
+        {           "",                        "a\\b\xC3\xA9\x01\x7F.bin",                                 "a_b____"},
+        {           "", "1234567890123456789012345678901234567890123.bin", "123456789012345678901234567890123456789"},
+        {    "My BIOS",                                       "other.bin",                                 "My BIOS"},
+        {"iND 5004.67",                                       "other.bin",                             "iND 5004.67"},
+        {    "a\"b\\c",                                       "other.bin",                                   "a_b_c"},
+        {           "",                                                "",                                    "BIOS"},
+    };
+
+    startTest("Net flash: a BIOS gets the name of its file, if none was typed");
+    currentFlashBank = FlashBank_512Bank;
+    for (int i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        strcpy(LPCmodSettings.OSsettings.biosName512Bank, "BIOS");
+        CHECK(uploadNamed(names[i][0], names[i][1], names[i][2]));
+        CHECK(strncmp(LPCmodSettings.OSsettings.biosName512Bank, names[i][2], 20) == 0 && LPCmodSettings.OSsettings.biosName512Bank[20] == '\0');
+    }
+
+    // Without the name of the file
+    start(WebServerOps_BIOSFlash);
+    addText("--" KEY "\r\nContent-Disposition: form-data; name=\"biosbin\"\r\n\r\n");
+    add(file, 256 * 1024);
+    addText("\r\n");
+    addEnd();
+    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "old");
+    CHECK(upload("/ok.html") && strcmp(UserBanks_getNextName(), "BIOS") == 0 && strcmp(LPCmodSettings.OSsettings.biosName512Bank, "old") == 0);
 }
 
 static void testBadUploads(void) {
@@ -281,6 +333,48 @@ static void testBadUploads(void) {
     CHECK(begin(&first, good[0], formLength) == false && answer[0] == '\0');
 }
 
+static bool isBankShown(const char* expected) {
+    struct fs_file page;
+    char           text[400];
+
+    start(WebServerOps_BIOSFlash);
+    CHECK(fs_open_custom(&page, "/index.html") && page.index == page.len && page.len < sizeof(text));
+    memcpy(text, page.data, page.len);
+    text[page.len] = '\0';
+    return strcmp(text, expected) == 0;
+}
+
+static void testShownBank(void) {
+    startTest("Net flash: the first page shows the bank and its size");
+    resetXbox(MODCHIP_ID_V1, false);
+    currentFlashBank = FlashBank_256Bank;
+    CHECK(isBankShown("<body>Bank to flash: <b>256KB bank</b><br>Size: <b>256KB</b><br>Size of the file: <b>256KB</b></body>"));
+    currentFlashBank = FlashBank_512Bank;
+    CHECK(isBankShown("<body>Bank to flash: <b>512KB bank</b><br>Size: <b>512KB</b><br>Size of the file: <b>256KB</b> or <b>512KB</b>. A smaller file is repeated to fill the bank.</body>"));
+    currentFlashBank = FlashBank_OSBank;
+    CHECK(isBankShown("<body>Bank to flash: <b>XBlast OS</b><br>Size: <b>256KB</b><br>Size of the file: <b>256KB</b>. Only XBlast OS can be flashed there.</body>"));
+
+    resetXbox(NO_MODCHIP, false);
+    resetXeniumFlash(1);
+    Flash_Init();
+    identifyModchipHardware();
+    currentFlashBank = FlashBank_Xenium1MBBank;
+    CHECK(isBankShown("<body>Bank to flash: <b>1MB bank</b><br>Size: <b>1024KB</b><br>Size of the file: <b>256KB</b>, <b>512KB</b> or <b>1024KB</b>. A smaller file is repeated to fill the bank.</body>"));
+    currentFlashBank = FlashBank_XeniumRecovery;
+    CHECK(isBankShown("<body>Bank to flash: <b>Recovery bank</b><br>Size: <b>256KB</b><br>Size of the file: <b>256KB</b>. Only XBlast OS can be flashed there.</body>"));
+
+    // The TSOP, or a modchip that we don't know
+    resetXbox(NO_MODCHIP, false);
+    resetFlash();
+    Flash_Init();
+    currentFlashBank = FlashBank_NoBank;
+    CHECK(isBankShown("<body>Bank to flash: <b>Active bank</b><br>Size: <b>1024KB</b><br>Size of the file: <b>256KB</b>, <b>512KB</b> or <b>1024KB</b>. A smaller file is repeated to fill the bank.</body>"));
+    flash.isWriteProtected = true;
+    CHECK(isBankShown("<body>Bank to flash: <b>Active bank</b><br>Its size is unknown.</body>"));
+    flash.isWriteProtected = false;
+    currentFlashBank       = FlashBank_512Bank;
+}
+
 static void testPages(void) {
     static const char* const pages[] = {"/main.html", "/mainEEPROM.html", "/mainHDDLOCK.html", "/mainHDDLOCK.html"};
     struct fs_file           page;
@@ -317,6 +411,8 @@ void testUpload(void) {
     }
     testSizes();
     testNames();
+    testFileNames();
     testBadUploads();
     testPages();
+    testShownBank();
 }

@@ -6,26 +6,21 @@
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static const char* getLCDTypeText(void) {
-    switch (LPCmodSettings.LCDsettings.lcdType) {
-    case LCDTYPE_HD44780:
-        return "HD44780";
-    case LCDTYPE_KS0073:
-        return "KS0073";
-    default:
-        return "Unknown";
-    }
-}
-
 TEXTMENU* LCDMenuInit(void) {
-    TEXTMENU* menuPtr = newTextMenu("LCD settings");
-    char      value[20];
+    TEXTMENU*   menuPtr  = newTextMenu("LCD settings");
+    const char* typeName = getLCDTypeName(LPCmodSettings.LCDsettings.lcdType);
+    char        value[20];
 
     menuPtr->hasValueColumn = true;
     addMenuToggle(menuPtr, "Enable LCD ", LPCmodSettings.LCDsettings.enable5V, LCDToggleEN5V);
-    addMenuSetting(menuPtr, "LCD type ", getLCDTypeText(), LCDChangeLCDType, LCDChangeLCDType, LCDChangeLCDType);
+    addMenuSetting(menuPtr, "LCD type ", typeName != NULL ? typeName : "Unknown", LCDChangeLCDType, LCDChangeLCDType, LCDChangeLCDType);
+    if (isModxo()) {
+        sprintf(value, "0x%02X", LPCmodSettings.LCDsettings.i2cAddress);
+        addMenuSetting(menuPtr, "I2C address ", value, NULL, LCDDecreaseAddress, LCDIncreaseAddress);
+    }
 
     sprintf(value, "%u", LPCmodSettings.LCDsettings.nbLines);
     addMenuSetting(menuPtr, "Number of lines ", value, NULL, LCDDecreaseNbLines, LCDIncreaseNbLines);

@@ -474,6 +474,54 @@ static void testProgressBar(void) {
     }
 }
 
+// The parts are as big as the file. The part that isn't being flashed has the old or the new BIOS.
+static void testPartSize(void) {
+    static const struct {
+        uint32_t size;
+        int      partCount;
+    } files[] = {
+        { 256 * KB, 4},
+        { 512 * KB, 2},
+        {1024 * KB, 1},
+    };
+
+    startTest("Flash: parts as big as the file");
+    for (int i = 0; i < 3; i++) {
+        const uint32_t size          = files[i].size;
+        int            maxUnfinished = 0;
+        FlashProgress  progress;
+
+        resetWithFlash(NO_MODCHIP);
+        makeOSImage(150 * KB);
+        for (uint32_t j = 256 * KB; j < size; j++) {
+            image[j] = j * 5 + j / (256 * KB);
+        }
+        image[0] = 0x09; // Start of a real BIOS
+        image[3] = 0xFF;
+        memcpy(before, flashMemory, sizeof(before));
+
+        progress = Flash_SimpleBIOSBankFlash(image, size);
+        CHECK(Flash_getPartCount() == files[i].partCount && Flash_getPartSize() == size);
+        for (int step = 0; progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error; step++) {
+            Flash_executeFlashFSM();
+            progress = Flash_getProgress();
+            CHECK(progress.progressInPercent <= 100);
+            if (step % 4096 == 0) {
+                int unfinished = 0;
+
+                for (uint32_t start = 0; start < FLASH_SIZE; start += size) {
+                    unfinished += memcmp(&flashMemory[start], &before[start], size) != 0 && memcmp(&flashMemory[start], image, size) != 0;
+                }
+                maxUnfinished = unfinished > maxUnfinished ? unfinished : maxUnfinished;
+            }
+        }
+        CHECK(finish() == FlashErrorcodes_NoError && maxUnfinished == 1);
+        for (uint32_t start = 0; start < FLASH_SIZE; start += size) {
+            CHECK(memcmp(&flashMemory[start], image, size) == 0);
+        }
+    }
+}
+
 static void reset28xxx(void) {
     resetWithFlash(MODCHIP_ID_V1);
     flash.is28xxx = true;
@@ -677,6 +725,7 @@ void testFlash(void) {
     testErrorScreen();
     testCancel();
     testProgressBar();
+    testPartSize();
     test28xxx();
     testOSUpdate();
     testSaveSettings();

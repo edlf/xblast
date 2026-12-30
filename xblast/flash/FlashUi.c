@@ -63,7 +63,7 @@ static void showWarning(void) {
         printk("turned flashing amber (oxox)\n");
     }
     if (partCount > 1) {
-        printk("\nThis bank is %s in %u parts of 256KB.\n", isErasing ? "erased" : "flashed", partCount);
+        printk("\nThis bank is %s in %u parts of %uKB.\n", isErasing ? "erased" : "flashed", partCount, Flash_getPartSize() / 1024);
     }
 }
 

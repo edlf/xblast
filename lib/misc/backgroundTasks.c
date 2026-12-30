@@ -11,7 +11,6 @@
 #include "WebServerOps.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
-#include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/LCDRingBuffer.h"
 
 void runBackgroundTasks(void) {
@@ -21,9 +20,7 @@ void runBackgroundTasks(void) {
         run_lwip();
     }
 
-    if (xLCD.enable) {
-        updateLCDRingBuffer();
-    }
+    updateLCDRingBuffer();
 
     USBPoll();
 }

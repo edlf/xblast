@@ -25,8 +25,9 @@ void        UserBanks_scan(void);
 // and then goes back to the bank we were started from.
 void        UserBanks_setContent(FlashBank bank, bool hasBIOS);
 
-// For the BIOS that is about to be flashed. The extension is removed. NULL if there is no file.
-void        UserBanks_setNextName(const char* fileName);
+// For the BIOS that is about to be flashed. NULL if it has none. What the lists can't have becomes "_", and it's cut if it's too long.
+void        UserBanks_setNextName(const char* name);
+void        UserBanks_setNextNameFromFile(const char* fileName); // Without the extension
 const char* UserBanks_getNextName(void);
 
 // If the list of PrometheOS couldn't be updated by the last UserBanks_setContent()

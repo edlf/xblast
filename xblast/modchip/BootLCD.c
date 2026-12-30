@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "BootLCD.h"
+#include "lib/misc/backgroundTasks.h"
 #include "lib/time/timeManagement.h"
 #include "lpcmod_v1.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/LCDRingBuffer.h"
+#include "xblast/modchip/ModxoLCD.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
 // In us
@@ -40,6 +42,7 @@ void BootLCDSwitchType(void) {
 
     switch (LPCmodSettings.LCDsettings.lcdType) {
     case LCDTYPE_KS0073:
+    case LCDTYPE_US2066:
         xLCD.LineStart[0] = 0x00;
         xLCD.LineStart[1] = 0x20; // Check the datasheet if you don't believe me.
         xLCD.LineStart[2] = 0x40;
@@ -66,15 +69,28 @@ static uint8_t convertPercent(uint8_t percent) {
 }
 
 void setLCDContrast(uint8_t value) {
-    WriteToIO(LCD_CT, convertPercent(value));
+    if (isModxo()) {
+        ModxoLCD_setContrast(value);
+    } else {
+        WriteToIO(LCD_CT, convertPercent(value));
+    }
 }
 
 void setLCDBacklight(uint8_t value) {
     if (isXecuter3()) {
         WriteToIO(X3_DISP_O_LIGHT, (uint8_t)(2.55 * (double)value));
+    } else if (isModxo()) {
+        ModxoLCD_setBacklight(value);
     } else {
         WriteToIO(LCD_BL, convertPercent(value));
     }
+}
+
+// It gets 4 bits at a time, but starts in 8-bit mode: each half is a whole command until the 4-bit mode is on.
+// Also works if it's already on, or if only the first half of something was sent.
+static void start4BitMode(void) {
+    putInLCDRingBuffer(0x33, false, 4100); // 8-bit mode, twice
+    putInLCDRingBuffer(0x32, false, 100);  // 8-bit mode, then 4-bit mode
 }
 
 static void WriteLCDInit(void) {
@@ -84,12 +100,15 @@ static void WriteLCDInit(void) {
         WriteToIO(X3_DISP_O_CMD, 0);
         WriteToIO(X3_DISP_O_DIR_DAT, 0xFF);
         WriteToIO(X3_DISP_O_DIR_CMD, 0x07);
+    } else if (isModxo()) {
+        ModxoLCD_init();
+        if (LPCmodSettings.LCDsettings.lcdType == LCDTYPE_US2066) {
+            ModxoLCD_startUS2066();
+            return;
+        }
     }
 
-    // It gets 4 bits at a time, but starts in 8-bit mode: each half is a whole command until the 4-bit mode is on.
-    putInLCDRingBuffer(0x33, false, 4100); // 8-bit mode, twice
-    putInLCDRingBuffer(0x32, false, 100);  // 8-bit mode, then 4-bit mode
-
+    start4BitMode();
     WriteLCDCommand(DISP_FUNCTION_SET | DISP_N_FLAG | DISP_RE_FLAG); // The next two are extended commands
     WriteLCDCommand(DISP_SEGRAM_SET);
     WriteLCDCommand(DISP_EXT_CONTROL | DISP_NW_FLAG);
@@ -100,6 +119,7 @@ static void WriteLCDInit(void) {
     WriteLCDCommand(DISP_HOME);
 }
 
+// Also starts it again if it was already on
 static void turnOn(void) {
     BootLCDSwitchType();
     LCDRingBufferInit();
@@ -108,18 +128,27 @@ static void turnOn(void) {
     }
     xLCD.enable = 1;
 
+    wait_ms(10); // Wait a precautionary 10ms before initializing the LCD to let power stabilize.
+    WriteLCDInit();
     if (isLCDContrastSupport()) {
         setLCDContrast(LPCmodSettings.LCDsettings.contrast);
     }
     setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
-    wait_ms(10); // Wait a precautionary 10ms before initializing the LCD to let power stabilize.
-    WriteLCDInit();
     initialLCDPrint();
 }
 
 static void turnOff(void) {
-    xLCD.enable = 0;
     LCDRingBufferInit();
+    if (isModxo()) {
+        if (xLCD.enable) { // Nothing can cut its power
+            setLCDBacklight(0);
+            start4BitMode();
+            WriteLCDCommand(DISP_CONTROL); // Display off
+        }
+        xLCD.enable = 0;
+        return;
+    }
+    xLCD.enable = 0;
     toggleEN5V(0);
     setLCDContrast(0);
     setLCDBacklight(0);
@@ -135,16 +164,15 @@ void assertInitLCD(void) {
 }
 
 void reloadLCDSettings(void) {
-    const bool wasOn = xLCD.enable;
-
     assertInitLCD();
-    if (wasOn && xLCD.enable) {
-        BootLCDSwitchType();
-        if (isLCDContrastSupport()) {
-            setLCDContrast(LPCmodSettings.LCDsettings.contrast);
-        }
-        setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
-        initialLCDPrint();
+    if (xLCD.enable) {
+        turnOn();
+    }
+}
+
+void finishLCDText(void) {
+    while (isLCDRingBufferBusy()) {
+        runBackgroundTasks();
     }
 }
 

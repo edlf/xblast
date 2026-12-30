@@ -5,27 +5,41 @@
 
 #include "WebUpload.h"
 #include "BootLPCMod.h"
+#include "FlashDriver.h"
+#include "FlashLowLevel.h"
 #include "WebServerOps.h"
 #include "httpd.h"
 #include "lwip/apps/fs.h"
 #include "lwip/priv/tcp_priv.h"
+#include "stdio.h"
 #include "string.h"
+#include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/UserBanks.h"
 #include "xblast/modchip/xblastDebug.h"
+#include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdint.h>
 
 #define MAX_BODY_SIZE  (1024 * 1024 + 512) // The biggest BIOS and the rest of the form
 #define BOUNDARY_MAX   70
-#define BIOS_NAME_MAX  20
+#define NAME_MAX       255 // Typed, or of the file
 #define HEADERS_END    "\r\n\r\n"
 #define BOUNDARY_START "\r\n--"
+#define BANK_MARK      "{bank}" // Where the page has the description of the bank
 
 typedef struct {
     const char* form;
     const char* success;
     const char* failure;
 } Pages;
+
+// A field of the form
+typedef struct {
+    const uint8_t* headers;
+    const uint8_t* content;
+    uint32_t       size; // Of the content
+} Field;
 
 static uint8_t      body[MAX_BODY_SIZE];
 static uint32_t     bodyLength;
@@ -70,13 +84,6 @@ bool webUploadIsOver(void) {
     return true;
 }
 
-// The first page. The web server looks for a few names, this is the one that every browser understands.
-int fs_open_custom(struct fs_file* file, const char* name) {
-    const Pages* pages = getPages();
-
-    return pages != NULL && strcmp(name, "/index.html") == 0 && fs_open(file, pages->form) == ERR_OK;
-}
-
 void fs_close_custom(struct fs_file* file) {
 }
 
@@ -107,6 +114,81 @@ static const uint8_t* findText(const uint8_t* start, const uint8_t* end, const c
     return NULL;
 }
 
+static const char* getFlashedBankName(void) {
+    if (hasUserBanks()) {
+        return getModchipBankName(currentFlashBank);
+    }
+    if ((isXBlastCompatible() || isXBlastOnTSOP()) && getBankName(currentFlashBank) != NULL) {
+        return getBankName(currentFlashBank);
+    }
+    return "Active bank";
+}
+
+// 0 if it's unknown
+static uint32_t getFlashedBankSize(void) {
+    const uint32_t size = getModchipBankSize(currentFlashBank);
+
+    if (size == 0 && Flash_ReadDeviceInfo()) {
+        return flashDevice.type.size;
+    }
+    return size;
+}
+
+static void describeBank(char* text) {
+    const uint32_t size = getFlashedBankSize();
+
+    text += sprintf(text, "Bank to flash: <b>%s</b><br>", getFlashedBankName());
+    if (size == 0) {
+        sprintf(text, "Its size is unknown.");
+        return;
+    }
+    text += sprintf(text, "Size: <b>%uKB</b><br>Size of the file: ", size / 1024);
+    if (currentFlashBank == FlashBank_OSBank || isSystemBank(currentFlashBank)) {
+        sprintf(text, "<b>256KB</b>. Only XBlast OS can be flashed there.");
+    } else if (size == 256 * 1024) {
+        sprintf(text, "<b>256KB</b>");
+    } else if (size == 512 * 1024) {
+        sprintf(text, "<b>256KB</b> or <b>512KB</b>. A smaller file is repeated to fill the bank.");
+    } else {
+        sprintf(text, "<b>256KB</b>, <b>512KB</b> or <b>1024KB</b>. A smaller file is repeated to fill the bank.");
+    }
+}
+
+// The page itself is the same for all the banks
+static void addBankToPage(struct fs_file* file) {
+    static char    page[2000]; // The web server reads it later
+    const uint8_t* start = (const uint8_t*)file->data;
+    const uint8_t* end   = start + file->len;
+    const uint8_t* mark  = findText(start, end, BANK_MARK);
+    char           description[250];
+
+    if (mark == NULL || file->len + sizeof(description) > sizeof(page)) {
+        return;
+    }
+    describeBank(description);
+    memcpy(page, start, mark - start);
+    strcpy(&page[mark - start], description);
+    file->len = mark - start + strlen(description);
+    mark += strlen(BANK_MARK);
+    memcpy(&page[file->len], mark, end - mark);
+    file->len += end - mark;
+    file->index = file->len;
+    file->data  = page;
+}
+
+// The first page. The web server looks for a few names, this is the one that every browser understands.
+int fs_open_custom(struct fs_file* file, const char* name) {
+    const Pages* pages = getPages();
+
+    if (pages == NULL || strcmp(name, "/index.html") != 0 || fs_open(file, pages->form) != ERR_OK) {
+        return false;
+    }
+    if (currentWebServerOp == WebServerOps_BIOSFlash) {
+        addBankToPage(file);
+    }
+    return true;
+}
+
 static bool readBoundary(const char* headers, const uint16_t length) {
     static const char name[] = "boundary=";
     const uint8_t*    end    = (const uint8_t*)headers + length;
@@ -130,8 +212,8 @@ static bool readBoundary(const char* headers, const uint16_t length) {
     return count > 0;
 }
 
-// header is what tells this field from the others. Returns NULL if it isn't there, or not entirely.
-static const uint8_t* findField(const char* header, uint32_t* size) {
+// header is what tells this field from the others. Returns false if it isn't there, or not entirely.
+static bool findField(const char* header, Field* found) {
     const uint8_t* end   = body + bodyLength;
     const uint8_t* field = findText(body, end, boundary + strlen("\r\n")); // There is no new line before the first one
 
@@ -140,17 +222,17 @@ static const uint8_t* findField(const char* header, uint32_t* size) {
         const uint8_t* next;
 
         if (content == NULL) {
-            return NULL; // This is the end of the form
+            return false; // This is the end of the form
         }
         content += strlen(HEADERS_END);
         next = findText(content, end, boundary);
         if (next != NULL && findText(field, content, header) != NULL) {
-            *size = next - content;
-            return content;
+            *found = (Field){field, content, next - content};
+            return true;
         }
         field = next;
     }
-    return NULL;
+    return false;
 }
 
 static bool isGoodSize(const uint32_t size) {
@@ -160,13 +242,11 @@ static bool isGoodSize(const uint32_t size) {
     return size == 256; // EEPROM
 }
 
-// Returns NULL if the bank has no name
-static char* getBankName(void) {
-    if (findUserBank(currentFlashBank) != NULL || isSystemBank(currentFlashBank)) {
-        return NULL;
-    }
-
+// In the settings. Returns NULL if the bank has no name there.
+static char* getSavedName(void) {
     switch (currentFlashBank) {
+    case FlashBank_512Bank:
+        return LPCmodSettings.OSsettings.biosName512Bank;
     case FlashBank_256Bank:
         return LPCmodSettings.OSsettings.biosName256Bank;
     case FlashBank_SplitTSOP0Bank:
@@ -175,35 +255,67 @@ static char* getBankName(void) {
     case FlashBank_SplitTSOP1Bank:
         return LPCmodSettings.OSsettings.biosNameTSOPSplit1;
     default:
-        return LPCmodSettings.OSsettings.biosName512Bank;
+        return NULL;
     }
 }
 
-static void saveBiosName(void) {
-    char*          bankName = getBankName();
-    uint32_t       size     = 0;
-    const uint8_t* name     = findField("; name=\"biosname\"", &size);
+static void copyText(char text[NAME_MAX + 1], const uint8_t* start, uint32_t length) {
+    if (length > NAME_MAX) {
+        length = NAME_MAX;
+    }
+    memcpy(text, start, length);
+    text[length] = '\0';
+}
 
-    if (name == NULL || size == 0 || bankName == NULL) {
-        return; // Keep the old one
+// Empty if the browser didn't send it
+static void readFileName(char name[NAME_MAX + 1], const Field* file) {
+    static const char header[] = "; filename=\"";
+    const uint8_t*    start    = findText(file->headers, file->content, header);
+    const uint8_t*    end;
+
+    name[0] = '\0';
+    if (start == NULL) {
+        return;
     }
-    if (size > BIOS_NAME_MAX) {
-        size = BIOS_NAME_MAX;
+    start += strlen(header);
+    end = findText(start, file->content, "\"");
+    if (end != NULL) {
+        copyText(name, start, end - start);
     }
-    memcpy(bankName, name, size);
-    bankName[size] = '\0';
+}
+
+// The one that was typed, or else the name of the file. The settings have the names of some banks, the modchip the others.
+static void saveBiosName(const Field* file) {
+    char  name[NAME_MAX + 1] = "";
+    char* bankName           = getSavedName();
+    Field typed;
+
+    if (findField("; name=\"biosname\"", &typed)) {
+        copyText(name, typed.content, typed.size);
+    }
+    if (name[0] != '\0') {
+        UserBanks_setNextName(name);
+    } else {
+        readFileName(name, file);
+        UserBanks_setNextNameFromFile(name);
+    }
+
+    if (bankName != NULL && name[0] != '\0') {
+        strncpy(bankName, UserBanks_getNextName(), SETTING_TEXT_LENGTH);
+        bankName[SETTING_TEXT_LENGTH] = '\0';
+    }
 }
 
 static bool acceptFile(void) {
-    uint32_t       size = 0;
-    const uint8_t* file = findField("; name=\"biosbin\"", &size);
+    Field      file;
+    const bool isFound = findField("; name=\"biosbin\"", &file);
 
-    debugSPIPrint(DEBUG_LWIP, "Received %u bytes. Size of the file: %u\n", bodyLength, size);
-    if (file == NULL || isGoodSize(size) == false || newPostProcessData(file, size) == false) {
+    debugSPIPrint(DEBUG_LWIP, "Received %u bytes. Size of the file: %u\n", bodyLength, isFound ? file.size : 0);
+    if (isFound == false || isGoodSize(file.size) == false || newPostProcessData(file.content, file.size) == false) {
         return false;
     }
     if (currentWebServerOp == WebServerOps_BIOSFlash) {
-        saveBiosName();
+        saveBiosName(&file);
     }
     return true;
 }

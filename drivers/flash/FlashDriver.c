@@ -22,14 +22,13 @@
 #include "xblast/settings/xblastSettings.h"
 
 // A job goes through these, one byte for each call of Flash_executeFlashFSM():
-//   Write a BIOS:   erase, write and verify each part of 256KB, then verify everything once more
+//   Write a BIOS:   erase, write and verify each part, then verify everything once more
 //   Erase a bank:   same, but there is nothing to write
 //   Read a BIOS:    read
 //   Write settings: read the block they are in, change them, then erase, write and verify this block
 
 #define KB 1024
 
-#define PART_SIZE   (256 * KB)
 #define SECTOR_SIZE (4 * KB)
 
 // In the recovery bank of a Xenium, see keepRecoveryData()
@@ -65,7 +64,8 @@ static bool            isErasing;       // Same, but leaves it empty
 static bool            readSizeIsGuess; // Unknown flash device. Mirrored copies are removed once read.
 
 // How far it is
-static uint32_t        partSize; // One part is erased, written and verified before the next one
+static uint32_t        imageSize = 256 * KB; // Of the BIOS. When it's repeated, each copy is a part.
+static uint32_t        partSize;             // One part is erased, written and verified before the next one
 static uint32_t        currentPart;
 static uint32_t        partStart, partEnd; // In biosBuffer
 static uint32_t        position;           // Same, the next byte
@@ -222,9 +222,10 @@ static bool isBusy(FlashErrorcodes errorCode) {
 }
 
 static void start(void) {
-    partSize  = PART_SIZE;
-    isWaiting = false; // An aborted job can leave it on
+    partSize  = sizeof(biosBuffer); // Settings are in a single part
+    isWaiting = false;              // An aborted job can leave it on
     if (currentFlashTask == FlashTask_WriteBios) {
+        partSize = imageSize;
         startPart(0);
         currentFlashOp = FlashOp_EraseInProgress;
     } else {
@@ -497,7 +498,11 @@ FlashProgress Flash_getProgress(void) {
 }
 
 uint32_t Flash_getPartCount(void) {
-    return (biosBufferSize + PART_SIZE - 1) / PART_SIZE;
+    return biosBufferSize / imageSize;
+}
+
+uint32_t Flash_getPartSize(void) {
+    return imageSize;
 }
 
 // Starting a job
@@ -577,6 +582,7 @@ static FlashErrorcodes prepareWrite(const uint8_t* image, uint32_t size, FlashBa
             memcpy(biosBuffer + i, image, size);
         }
     }
+    imageSize        = size;
     biosBufferSize   = bankSize;
     bufferStart      = 0;
     writtenBank      = bank;

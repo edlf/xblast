@@ -19,5 +19,6 @@ void putInLCDRingBuffer(uint8_t data, bool isText, uint16_t delay);
 
 void LCDRingBufferInit(void);
 void updateLCDRingBuffer(void); // Does one step, if the display is ready
+bool isLCDRingBufferBusy(void); // If there is something left to send
 
 #endif /* LIB_LPCMOD_LCDRINGBUFFER_H_ */

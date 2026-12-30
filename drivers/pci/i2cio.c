@@ -170,9 +170,7 @@ bool I2CGetBoardTemperature(int* temperature) {
     if (smcTryRead(SMC_REG_BOARD_TEMP, &value) == false) {
         return false;
     }
-    if (getMotherboardRevision() == XboxMotherboardRevision_1_6) {
-        value = value * 4 / 5; // Might be unnecessary.
-    }
+
     *temperature = value;
     return true;
 }

@@ -18,6 +18,7 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/UserBanks.h"
 
 #include "xblastSettingsDefs.h"
 
@@ -71,6 +72,7 @@ void populateSettingsStructWithDefault(_LPCmodSettings* settings) {
     lcd->lineLength          = HDD4780_DEFAULT_LINELGTH;
     lcd->backlight           = 50;
     lcd->contrast            = 20;
+    lcd->i2cAddress          = DEFAULT_LCD_ADDRESS;
     lcd->displayMsgBoot      = 0;
     lcd->customTextBoot      = 0;
     lcd->displayBIOSNameBoot = 0;
@@ -95,6 +97,9 @@ void validateSettings(_LPCmodSettings* settings) {
     if (settings->OSsettings.theme >= THEME_COUNT) {
         settings->OSsettings.theme = 0;
     }
+    if (isLCDAddress(settings->LCDsettings.i2cAddress) == false) { // Same as for UDMA
+        settings->LCDsettings.i2cAddress = DEFAULT_LCD_ADDRESS;
+    }
 }
 
 const char* LPCMod_LCDBankString(uint8_t bankID) {
@@ -116,7 +121,10 @@ const char* LPCMod_LCDBankString(uint8_t bankID) {
         name = LPCmodSettings.OSsettings.biosNameTSOPSplit1;
         break;
     default:
-        return findUserBank(bankID) != NULL ? findUserBank(bankID)->name : "Menu";
+        if (findUserBank(bankID) == NULL) {
+            return "Menu";
+        }
+        return UserBanks_getName(bankID) != NULL ? UserBanks_getName(bankID) : getBankName(bankID);
     }
 
     return (name[0] != '\0') ? name : getBankName(bankID);
@@ -164,9 +172,16 @@ const char* getLCDTypeName(uint8_t type) {
         return "HD44780";
     case LCDTYPE_KS0073:
         return "KS0073";
+    case LCDTYPE_US2066:
+        return "US2066";
     default:
         return NULL;
     }
+}
+
+// The ones of the PCF8574 and the PCF8574A. The displays that don't need these are at 0x3C or 0x3D.
+bool isLCDAddress(uint8_t address) {
+    return (address >= 0x20 && address <= 0x27) || (address >= 0x38 && address <= 0x3F);
 }
 
 uint8_t limitFanSpeed(uint8_t speed) {

@@ -56,13 +56,15 @@ void  BootLCDInit(void);
 void  BootLCDSwitchType(void);
 void  BootLCDUpdateLinesOwnership(uint8_t line, uint8_t fromScript);
 
+// In percent
 void  setLCDContrast(uint8_t value);
 void  setLCDBacklight(uint8_t value);
 
 char* getLCDCustomString(uint8_t line);
 
 void  assertInitLCD(void);     // Turns it on or off, if that setting has changed
-void  reloadLCDSettings(void); // Same, when all the other settings can be different too
+void  reloadLCDSettings(void); // Same, when any other setting can be different too
+void  finishLCDText(void);     // Waits until the display has everything. It takes up to half a second.
 void  initialLCDPrint(void);
 
 // These do nothing when the LCD is off

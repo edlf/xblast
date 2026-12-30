@@ -16,7 +16,7 @@ static TEXTMENU* newSystemMenu(void) {
 
     addChildMenu(menuPtr, "Video/Region settings", VideoMenuInit());
     addChildMenu(menuPtr, "Network settings", NetworkMenuInit());
-    if (isLCDSupported()) { // LCD is supported on SmartXX & X3 chips.
+    if (isLCDSupported()) {
         addChildMenu(menuPtr, "LCD settings", LCDMenuInit());
     }
     addChildMenu(menuPtr, "LED", LEDMenuInit());

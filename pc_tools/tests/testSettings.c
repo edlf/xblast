@@ -57,6 +57,7 @@ static void testSaveAndLoad(void) {
     LPCmodSettings.OSsettings.staticIP[3]   = 77;
     LPCmodSettings.OSsettings.staticDNS2[0] = 8;
     LPCmodSettings.LCDsettings.lcdType      = LCDTYPE_KS0073;
+    LPCmodSettings.LCDsettings.i2cAddress   = 0x3F;
     strcpy(LPCmodSettings.OSsettings.biosName512Bank, "My BIOS");
     strcpy(LPCmodSettings.LCDsettings.customString3, "12345678901234567890");
     memcpy(&saved, &LPCmodSettings, sizeof(saved));
@@ -95,7 +96,7 @@ static void testShownSettings(void) {
     CHECK(contains(screen, "\nstaticip=192.168.0.77staticgateway="));
     CHECK(contains(screen, "512kbname=My BIOS\n256kbname="));
     CHECK(contains(screen, "activebank=BNK256\naltbank=BNKXENIUM256_3"));
-    CHECK(contains(screen, "ledcolor=Orange") && contains(screen, "\nlcdtype=Error!"));
+    CHECK(contains(screen, "ledcolor=Orange") && contains(screen, "\nlcdtype=Error!lcdaddress=0x27"));
 
     // The longest texts still fit on the screen
     for (int i = 0; i < SETTING_COUNT; i++) {
@@ -106,7 +107,7 @@ static void testShownSettings(void) {
         }
     }
     clearScreen();
-    watchedText = "lcdtype="; // The last one
+    watchedText = "lcdaddress="; // The last one
     settingsPrintData(NULL);
     watchedText = NULL;
     CHECK(watchedTop != 0 && watchedTop + 16 <= 480 - 44); // The footer starts there
@@ -160,6 +161,7 @@ static void testLoadedValues(void) {
     LPCmodSettingsOrigFromFlash.OSsettings.useUDMA = 0xFF; // Saved by an older version
     CHECK(loadText("fanspeed=20\n") && loaded->OSsettings.useUDMA == 1);
     LPCmodSettingsOrigFromFlash.OSsettings.useUDMA = 1;
+    CHECK(loadText("lcdaddress=0x28\n") && loaded->LCDsettings.i2cAddress == 0x27); // No display can have it
 
     CHECK(loadText("fanspeed=0x20\nboottimeout=300\ncontrast=\nbacklight=-5\nusedhcp=maybe\n"));
     CHECK(loaded->OSsettings.fanSpeed == 32 && loaded->OSsettings.bootTimeout == 300 - 256);
@@ -175,6 +177,8 @@ static void testLoadedValues(void) {
 
     CHECK(loadText("activebank=BNK256\naltbank=BNK512\nlcdtype=KS0073\n"));
     CHECK(loaded->OSsettings.activeBank == BNK256 && loaded->OSsettings.altBank == BNK512 && loaded->LCDsettings.lcdType == LCDTYPE_KS0073);
+    CHECK(loadText("lcdtype=US2066\nlcdaddress=0x3C\n"));
+    CHECK(loaded->LCDsettings.lcdType == LCDTYPE_US2066 && loaded->LCDsettings.i2cAddress == 0x3C);
     CHECK(loadText("activebank=BNK\naltbank=bnk512\nlcdtype=KS\nledcolor=Blue\n"));
     CHECK(countChanges() == 0);
 }

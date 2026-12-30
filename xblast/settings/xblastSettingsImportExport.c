@@ -84,7 +84,7 @@ static void loadLEDColor(uint8_t* setting, const char* text) {
 }
 
 static void loadLCDType(uint8_t* setting, const char* text) {
-    for (int type = LCDTYPE_HD44780; type <= LCDTYPE_KS0073; type++) {
+    for (int type = LCDTYPE_HD44780; type < LCDTYPE_COUNT; type++) {
         if (strcmp(text, getLCDTypeName(type)) == 0) {
             *setting = type;
         }
@@ -109,6 +109,7 @@ static void loadSetting(_LPCmodSettings* settings, int setting, char* text) {
 
     switch (settingInfos[setting].kind) {
     case SettingKind_Number:
+    case SettingKind_Hex:
         loadNumber(value, text);
         break;
     case SettingKind_IPAddress:
@@ -224,6 +225,9 @@ bool getCFGLine(_LPCmodSettings* settings, int setting, char line[CFG_LINE_SIZE]
     switch (settingInfos[setting].kind) {
     case SettingKind_Number:
         sprintf(line, "%s%u", name, value[0]);
+        return true;
+    case SettingKind_Hex:
+        sprintf(line, "%s0x%02X", name, value[0]);
         return true;
     case SettingKind_IPAddress:
         sprintf(line, "%s%u.%u.%u.%u", name, value[0], value[1], value[2], value[3]);

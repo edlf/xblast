@@ -26,6 +26,7 @@ const char* LPCMod_LCDBankString(uint8_t bankID);
 const char* getBankName(uint8_t bank);
 const char* getLEDColorName(uint8_t color);
 const char* getLCDTypeName(uint8_t type);
+bool        isLCDAddress(uint8_t address); // If an I2C display can have it
 
 bool        emergencyRecoverSettings(void);
 
