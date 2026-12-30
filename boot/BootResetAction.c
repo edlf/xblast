@@ -41,28 +41,22 @@
 #include "xblast/settings/xblastSettingsImportExport.h"
 #include <stdlib.h>
 
-int                nTempCursorMbrX, nTempCursorMbrY; // Where the text of the icon menu continues
-
 volatile VideoMode vmode;
 
-void               ClearScreen(void) {
-    BootVideoClearScreen(0, 0xffff);
-}
-
-// For the icon menu. videosavepage must be allocated.
-static void checkXeniumBanks(void) {
-    memcpy(videosavepage, (void*)FB_START, FB_SIZE);
+// For the icon menu
+static void        checkXeniumBanks(void) {
+    saveScreen();
     VIDEO_ATTR = COLOR_WHITE;
     centerScreenPrintk(vmode.height - 180, "\2Checking banks...\2"); // Where the icon menu has its own text
     Flash_freeFlashFSM();                                            // Nothing is being flashed at this point, and the check is skipped if it looks like it
     XeniumBanks_scan();
-    memcpy((void*)FB_START, videosavepage, FB_SIZE);
+    restoreScreen();
 }
 
 static void printMainMenuHeader(void) {
     char first[100], second[100];
 
-    ClearScreen();
+    BootVideoClearScreen(0, 0xffff);
 
     VIDEO_LEFT_MARGIN = MAIN_MENU_MARGIN;
     centerScreenPrintk(vmode.ymargin + 32, "\2" PROG_NAME " (%s) Zee's Mod", isXBE() ? "XBE" : "ROM");
@@ -295,8 +289,7 @@ static void formatNewDrive(int driveId) {
     char question[50];
 
     debugSPIPrint(DEBUG_BOOT_LOG, "No FATX detected on %s HDD.\n", driveId ? "Slave" : "Master");
-    // We save the complete framebuffer to memory (we restore at exit)
-    memcpy(videosavepage, (void*)FB_START, FB_SIZE);
+    saveScreen();
     sprintf(question, "Format new drive (%s)?", driveId ? "slave" : "master");
     if (ConfirmDialog(question)) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Formatting base partitions.\n");
@@ -315,49 +308,36 @@ static void formatNewDrive(int driveId) {
         }
         debugSPIPrint(DEBUG_BOOT_LOG, "HDD format done.\n");
     }
-    memcpy((void*)FB_START, videosavepage, FB_SIZE);
+    restoreScreen();
 }
 
-static void showIconMenu(void) {
-    IconMenuInit();
-    debugSPIPrint(DEBUG_BOOT_LOG, "Starting IconMenu.\n");
-    while (IconMenu()) {
-        ClearScreen();
-        printMainMenuHeader();
-    }
-    // Good practice.
-    IconMenuFree();
-    free(videosavepage);
+static void showMainMenuHeader(void) {
+    BootVideoUpdateBackgroundColor();
+    debugSPIPrint(DEBUG_BOOT_LOG, "Print Main Menu header.\n");
+    printMainMenuHeader();
 }
 
-// Never returns. Restarting XBlast OS from the menu also calls this, nothing can be expected to be 0.
-void BootResetAction(void) {
-    bool isEjectPressed, isFirstBoot;
-
-    initRegisterCopies();
-    readImageHeader();
-
+// Until there's a screen
+static void initTextPosition(void) {
     VIDEO_CURSOR_POSX = 10;
     VIDEO_CURSOR_POSY = 140;
     VIDEO_AV_MODE     = 0xff;
     VIDEO_ATTR        = COLOR_WHITE;
-    isHardwareReady   = false;
+}
 
-    initHeap();
-
-    BootInterruptsWriteIdt();
-    BootPciPeripheralInitialization();
+// Returns true if the console was turned on with the eject button
+static bool wasEjectPressed(void) {
+    bool isPressed;
 
     smcWrite(SMC_REG_RESET_ON_EJECT, SMC_RESET_ON_EJECT_DISABLED);
-    isEjectPressed = smcRead(SMC_REG_TRAY_STATE) & 0x01;
-    if (isEjectPressed) {
+    isPressed = smcRead(SMC_REG_TRAY_STATE) & 0x01;
+    if (isPressed) {
         closeTray();
     }
+    return isPressed;
+}
 
-    /* Here, the interrupts are Switched on now */
-    enableInterrupts();
-    isHardwareReady = true;
-
+static void initDevices(void) {
     BootStartUSB();
     debugSPIPrint(DEBUG_BOOT_LOG, "USB init done.\n");
 
@@ -369,44 +349,20 @@ void BootResetAction(void) {
 
     smcRead(SMC_REG_INTERRUPT_REASON);     // dummy Query IRQ
     smcWrite(SMC_REG_INTERRUPT_ENABLE, 1); // Enable PIC interrupts. Cannot be deactivated once set.
+}
 
-    if (isEjectPressed == false && isXBE() == false) {
-        setLED("rrrr"); // Signal the user to press Eject button to avoid Quickboot.
-    }
-    wait_us_blocking(760000);
-
-    isFirstBoot = loadSettingsFromFlash() == false;
-
+static void updateMicrocode(void) {
     cache_disable();
     display_cpuid_update_microcode();
     cache_enable();
+}
 
-    identifyXboxHardware();
-    initEEPROM();
-    smcWrite(SMC_REG_SCRATCH, SMC_SCRATCH_SKIP_ANIMATION);
-
-    settingsTrackerInit();
-
+static void initScreen(void) {
     memset((void*)FB_START, 0x00, FB_SIZE);
     initVideo();
+}
 
-    if (isTSOPSplitCapable() == false) {
-        // Make sure to not show split TSOP options. Useful if modchip was moved from 1 console to another.
-        setTSOPControl(0);
-    }
-
-    if (isFirstBoot) {
-        debugSPIPrint(DEBUG_BOOT_LOG, "First boot so no script or bank loading before going to OS at least once.\n");
-    } else {
-        runBootActions(isEjectPressed);
-    }
-
-    BootVideoUpdateBackgroundColor();
-    debugSPIPrint(DEBUG_BOOT_LOG, "Print Main Menu header.\n");
-    printMainMenuHeader();
-
-    initMACAddress();
-
+static void initDrives(void) {
     debugSPIPrint(DEBUG_BOOT_LOG, "Starting IDE init.\n");
     BootIdeInit();
     debugSPIPrint(DEBUG_BOOT_LOG, "IDE init done.\n");
@@ -418,28 +374,63 @@ void BootResetAction(void) {
             loadSettingsFromHDD();
         }
     }
+}
 
-    VIDEO_CURSOR_POSX = vmode.xmargin;
-    VIDEO_CURSOR_POSY = vmode.ymargin;
-    printk("\n\n\n\n");
-    nTempCursorMbrX = VIDEO_CURSOR_POSX;
-    nTempCursorMbrY = VIDEO_CURSOR_POSY;
+// Never returns. Restarting XBlast OS from the menu also calls this, nothing can be expected to be 0.
+void BootResetAction(void) {
+    bool isEjectPressed, isFirstBoot;
 
-    videosavepage   = malloc(FB_SIZE);
+    initRegisterCopies();
+    readImageHeader();
+    initTextPosition();
+    isHardwareReady = false;
 
+    initHeap();
+    BootInterruptsWriteIdt();
+    BootPciPeripheralInitialization();
+    isEjectPressed = wasEjectPressed();
+    enableInterrupts();
+    isHardwareReady = true;
+
+    initDevices();
+    if (isEjectPressed == false && isXBE() == false) {
+        setLED("rrrr"); // Signal the user to press Eject button to avoid Quickboot.
+    }
+    wait_us_blocking(760000);
+    isFirstBoot = loadSettingsFromFlash() == false;
+
+    updateMicrocode();
+    identifyXboxHardware();
+    initEEPROM();
+    smcWrite(SMC_REG_SCRATCH, SMC_SCRATCH_SKIP_ANIMATION);
+    settingsTrackerInit();
+    initScreen();
+
+    if (isTSOPSplitCapable() == false) {
+        // Make sure to not show split TSOP options. Useful if modchip was moved from 1 console to another.
+        setTSOPControl(0);
+    }
+    if (isFirstBoot) {
+        debugSPIPrint(DEBUG_BOOT_LOG, "First boot so no script or bank loading before going to OS at least once.\n");
+    } else {
+        runBootActions(isEjectPressed);
+    }
+
+    showMainMenuHeader();
+    initMACAddress();
+    initDrives();
+
+    initSavedScreen();
     for (int i = 0; i < 2; i++) {
         if (isNewDrive(i)) {
             formatNewDrive(i);
         }
     }
-
     if (isXenium()) {
         checkXeniumBanks();
     }
 
-    showIconMenu();
-
-    // Should never come back here.
-    while (1)
-        ;
+    IconMenuInit();
+    debugSPIPrint(DEBUG_BOOT_LOG, "Starting IconMenu.\n");
+    IconMenu();
 }

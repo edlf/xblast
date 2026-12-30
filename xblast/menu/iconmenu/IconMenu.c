@@ -15,7 +15,6 @@
 #include "lib/cromwell/cromString.h"
 #include "lib/cromwell/cromSystem.h"
 #include "lib/time/timeManagement.h"
-#include "memory_layout.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
@@ -33,8 +32,6 @@
 // Opacity
 #define NOT_SELECTED 0x30
 #define SELECTED     0xff
-
-extern int      nTempCursorMbrX, nTempCursorMbrY;
 
 static ICON*    firstIcon;
 ICON*           selectedIcon;
@@ -230,14 +227,8 @@ static void showBootOnLCD(void) {
     }
 }
 
-// Back to what was there before the menu was drawn.
-// TODO: this still has the old background color if it was changed in the menu.
-static void restoreScreen(void) {
-    memcpy((void*)FB_START, videosavepage, FB_SIZE);
-}
-
 static void drawMenu(void) {
-    restoreScreen();
+    restoreScreen(); // TODO: this still has the old background color if it was changed in the menu.
     listIcons();
     checkSelectedIcon();
 
@@ -270,9 +261,10 @@ static bool isCountdownAllowed(void) {
 
 static void openSelectedIcon(void) {
     restoreScreen();
+    // For what the bank script prints
     VIDEO_LEFT_MARGIN = MAIN_MENU_MARGIN;
-    VIDEO_CURSOR_POSX = nTempCursorMbrX;
-    VIDEO_CURSOR_POSY = nTempCursorMbrY;
+    VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
+    VIDEO_CURSOR_POSY = vmode.ymargin + 64;
 
     if (selectedIcon != advancedMenuIcon) {
         showBootOnLCD();
@@ -280,11 +272,11 @@ static void openSelectedIcon(void) {
     selectedIcon->functionPtr(selectedIcon->functionDataPtr);
 }
 
-bool IconMenu(void) {
+void IconMenu(void) {
     const uint32_t countdownTime = LPCmodSettings.OSsettings.bootTimeout * 1000;
     uint32_t       startTime;
 
-    memcpy(videosavepage, (void*)FB_START, FB_SIZE);
+    saveScreen(); // Without the menu
 
     isCountingDown = isCountdownAllowed();
     secondsLeft    = LPCmodSettings.OSsettings.bootTimeout;
@@ -334,5 +326,4 @@ bool IconMenu(void) {
             drawMenu();
         }
     }
-    return true; // BootResetAction() would open it again
 }

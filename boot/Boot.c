@@ -15,5 +15,3 @@ volatile uint32_t VIDEO_ATTR;
 volatile uint32_t BIOS_TICK_COUNT;
 
 uint8_t           VIDEO_AV_MODE;
-
-uint8_t*          videosavepage;

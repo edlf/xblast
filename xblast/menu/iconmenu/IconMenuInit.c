@@ -53,24 +53,3 @@ void IconMenuInit(void) {
     advancedMenuIcon->functionPtr     = AdvancedMenu;
     advancedMenuIcon->functionDataPtr = TextMenuInit();
 }
-
-static void freeIcon(ICON** icon) {
-    free(*icon);
-    *icon = NULL;
-}
-
-void IconMenuFree(void) {
-    if (advancedMenuIcon != NULL) {
-        freeTextMenuAllocMem(advancedMenuIcon->functionDataPtr);
-    }
-    freeIcon(&advancedMenuIcon);
-    freeIcon(&icon512BankIcon);
-    freeIcon(&icon256BankIcon);
-    freeIcon(&iconSplitTSOPBank0Icon);
-    freeIcon(&iconSplitTSOPBank1Icon);
-    freeIcon(&iconFullTSOPBankIcon);
-    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        freeIcon(&iconXeniumBankIcons[i]);
-    }
-    selectedIcon = NULL;
-}

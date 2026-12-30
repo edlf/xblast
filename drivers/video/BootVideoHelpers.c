@@ -10,10 +10,12 @@
 #include "fontvga.h"
 #include "lpcmod_v1.h"
 #include "memory_layout.h"
+#include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stddef.h>
+#include <stdlib.h>
 
 #define TOGGLE_BIG_LETTERS '\2' // In a text. Big letters are twice the size, until the next one or the end of the line.
 #define TAB_WIDTH          32
@@ -186,4 +188,21 @@ void BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, uint32_
         }
         line += vmode.width;
     }
+}
+
+// ----------------------------------------------------------------------------
+// Copy of the screen
+
+static uint8_t* savedScreen;
+
+void            initSavedScreen(void) {
+    savedScreen = malloc(FB_SIZE);
+}
+
+void saveScreen(void) {
+    memcpy(savedScreen, (void*)FB_START, FB_SIZE);
+}
+
+void restoreScreen(void) {
+    memcpy((void*)FB_START, savedScreen, FB_SIZE);
 }

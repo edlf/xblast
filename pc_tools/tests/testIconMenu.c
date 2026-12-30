@@ -30,9 +30,7 @@ static const char* presses;      // One for each step: l, r, A, S (start), or a 
 static uint32_t    menuTime;     // In ms
 static uint32_t    stepTime;     // Added for each step
 static uint32_t    iconPosition; // Of the last one
-static uint8_t     fakeScreen[4], savedScreen[4];
-
-int                nTempCursorMbrX, nTempCursorMbrY;
+static bool        isScreenSaved;
 
 static uint8_t     nextStep(void) {
     menuTime += stepTime;
@@ -93,6 +91,14 @@ static void sendLCDCommand(uint8_t command) {
     memset(lcdLines, 0, sizeof(lcdLines));
 }
 
+void saveScreen(void) {
+    isScreenSaved = true;
+}
+
+void restoreScreen(void) {
+    CHECK(isScreenSaved);
+}
+
 // Neither of them boots, as if the settings couldn't be saved
 static void openBank(void* bank) {
     sprintf(&opened[strlen(opened)], "%02X at %u;", *(uint8_t*)bank, menuTime);
@@ -104,11 +110,6 @@ static void openMenu(void* menu) {
 
 static _xLCD menuLCD;
 
-#undef FB_START
-#undef FB_SIZE
-#define FB_START                     fakeScreen
-#define FB_SIZE                      sizeof(fakeScreen)
-#define videosavepage                savedScreen
 #define cromwellLoop                 nextStep
 #define getMS                        getMenuTime
 #define BootVideoDrawIcon            drawFakeIcon
@@ -124,6 +125,27 @@ static _xLCD menuLCD;
 #include "xblast/menu/iconmenu/IconMenuInit.c"
 
 #define KB 1024
+
+static void freeIcon(ICON** icon) {
+    free(*icon);
+    *icon = NULL;
+}
+
+static void freeIcons(void) {
+    if (advancedMenuIcon != NULL) {
+        freeTextMenuAllocMem(advancedMenuIcon->functionDataPtr);
+    }
+    freeIcon(&advancedMenuIcon);
+    freeIcon(&icon512BankIcon);
+    freeIcon(&icon256BankIcon);
+    freeIcon(&iconSplitTSOPBank0Icon);
+    freeIcon(&iconSplitTSOPBank1Icon);
+    freeIcon(&iconFullTSOPBankIcon);
+    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+        freeIcon(&iconXeniumBankIcons[i]);
+    }
+    selectedIcon = NULL;
+}
 
 static const char* getIcons(void) {
     static char text[1000];
@@ -151,7 +173,7 @@ static void startOS(void) {
         }
     }
     XeniumBanks_scan();
-    IconMenuFree(); // The ones of the previous start
+    freeIcons(); // The ones of the previous start
     IconMenuInit();
 }
 
@@ -189,19 +211,20 @@ static void testErasedBank(void) {
             startOS();
         }
     }
-    IconMenuFree();
+    freeIcons();
 }
 
 // Returns the icons that are shown at the end
 static const char* runMenu(const char* steps, uint32_t time) {
     memset(lcdLines, 0, sizeof(lcdLines));
-    opened[0] = '\0';
-    presses   = steps;
-    stepTime  = time;
-    menuTime  = 5000;
-    IconMenuFree();
+    opened[0]     = '\0';
+    presses       = steps;
+    isScreenSaved = false;
+    stepTime      = time;
+    menuTime      = 5000;
+    freeIcons();
     IconMenuInit();
-    CHECK(IconMenu());
+    IconMenu();
     return icons;
 }
 
@@ -277,7 +300,7 @@ static void testCountdown(void) {
     LPCmodSettings.OSsettings.TSOPhide = 0;
     runMenu("          ", 1000);
     CHECK(strcmp(opened, "00 at 8000;") == 0);
-    IconMenuFree();
+    freeIcons();
 }
 
 void testIconMenu(void) {

@@ -28,7 +28,7 @@ extern ICON* iconSplitTSOPBank0Icon;
 extern ICON* iconSplitTSOPBank1Icon;
 extern ICON* advancedMenuIcon;
 
-// This draws and handles input for the main menu
-bool         IconMenu(void);
+// The main menu, on top of what's on the screen. Never returns, except in the tests.
+void         IconMenu(void);
 
 #endif

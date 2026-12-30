@@ -59,9 +59,6 @@ extern volatile uint32_t  VIDEO_ATTR; // One of the colors below
 #define MAIN_MENU_MARGIN 55
 extern volatile uint32_t VIDEO_LEFT_MARGIN;
 
-// Global for convenience.
-extern uint8_t*          videosavepage;
-
 // Sets up the GPU and the video encoder for the cable that is plugged in
 void                     initVideo(void);
 
