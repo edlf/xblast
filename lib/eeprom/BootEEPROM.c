@@ -161,15 +161,13 @@ static void cryptData(DecryptedEEPROM* data, EEPROM_EncryptVersion version) {
     uint8_t    key[sizeof(data->hash)];
     RC4Context rc4;
 
-    HMAC_hdd_calculation(version, key, data->hash, sizeof(data->hash), NULL);
+    hashWithEEPROMKey(version, data->hash, sizeof(data->hash), key);
     RC4Init(&rc4, key, sizeof(key));
     RC4Crypt(&rc4, data->confounder, sizeof(*data) - sizeof(data->hash));
 }
 
 static void calculateHash(uint8_t* hash, const DecryptedEEPROM* decrypted, EEPROM_EncryptVersion version) {
-    HMAC_hdd_calculation(version, hash,
-                         decrypted->confounder, sizeof(decrypted->confounder),
-                         decrypted->HDDKey, sizeof(decrypted->HDDKey) + sizeof(decrypted->gameRegion), NULL);
+    hashWithEEPROMKey(version, decrypted->confounder, sizeof(*decrypted) - sizeof(decrypted->hash), hash);
 }
 
 // Each version has another key. The hash is only right with the one it was encrypted with.

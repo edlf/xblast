@@ -469,6 +469,19 @@ static void readSMARTState(DriveInfo* info, const uint16_t* identify) {
     info->isSMARTEnabled = info->hasSMART && (identify[IDENTIFY_ENABLED_FEATURES] & IDENTIFY_FEATURES_SMART);
 }
 
+// Each word has two characters, the first one is in the high byte. Returns the length, without the spaces at the end.
+static uint8_t readText(uint8_t* text, const uint16_t* words, int length) {
+    for (int i = 0; i < length; i += 2) {
+        text[i]     = words[i / 2] >> 8;
+        text[i + 1] = words[i / 2];
+    }
+    while (length > 0 && text[length - 1] == ' ') {
+        length--;
+    }
+    text[length] = '\0';
+    return length;
+}
+
 static void readDriveInfo(DriveInfo* info, const uint16_t* identify) {
     info->cylinders       = identify[IDENTIFY_CYLINDERS];
     info->heads           = identify[IDENTIFY_HEADS];
@@ -487,9 +500,9 @@ static void readDriveInfo(DriveInfo* info, const uint16_t* identify) {
         info->sectorCount = identify[IDENTIFY_SECTOR_COUNT] | ((uint32_t)identify[IDENTIFY_SECTOR_COUNT + 1] << 16);
     }
 
-    info->serialLength = copy_swap_trim(info->serial, (uint8_t*)&identify[IDENTIFY_SERIAL], sizeof(info->serial) - 1);
-    info->modelLength  = copy_swap_trim(info->model, (uint8_t*)&identify[IDENTIFY_MODEL], sizeof(info->model) - 1);
-    copy_swap_trim(info->firmware, (uint8_t*)&identify[IDENTIFY_FIRMWARE], sizeof(info->firmware) - 1);
+    info->serialLength = readText(info->serial, &identify[IDENTIFY_SERIAL], sizeof(info->serial) - 1);
+    info->modelLength  = readText(info->model, &identify[IDENTIFY_MODEL], sizeof(info->model) - 1);
+    readText(info->firmware, &identify[IDENTIFY_FIRMWARE], sizeof(info->firmware) - 1);
 }
 
 static void printDriveInfo(const int driveId) {
@@ -748,19 +761,18 @@ int BootIdeSendPassword(const int driveId, const ide_command_t command, const vo
 
 // The EEPROM has a key, and every drive gets another password from it because of its model and serial number
 int CalculateDrivePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr) {
-    uint8_t eepromKey[16];
+    const DriveInfo* info = &driveInfo[driveId];
+    DecryptedEEPROM  decrypted;
 
     if (eepromPtr == NULL || key == NULL) {
         return 1;
     }
 
-    if (BootHddKeyGenerateEepromKeyData((const EEPROMDATA*)eepromPtr, eepromKey) == EEPROM_EncryptInvalid) {
+    if (decryptEEPROMData((const EEPROMDATA*)eepromPtr, &decrypted) == EEPROM_EncryptInvalid) {
         return 1;
     }
 
-    HMAC_SHA1(key, eepromKey, sizeof(eepromKey),
-              driveInfo[driveId].model, driveInfo[driveId].modelLength,
-              driveInfo[driveId].serial, driveInfo[driveId].serialLength);
+    hashWithKey(decrypted.HDDKey, sizeof(decrypted.HDDKey), info->model, info->modelLength, info->serial, info->serialLength, key);
     return 0;
 }
 

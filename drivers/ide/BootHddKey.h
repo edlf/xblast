@@ -11,15 +11,13 @@
 #define DRIVERS_IDE_BOOTHDDKEY_H_
 
 #include "BootEEPROM.h"
+#include "sha1.h"
 #include <stdint.h>
 
-void     HMAC_hdd_calculation(int version, uint8_t* HMAC_result, ...);
-// key gets the 16 bytes of the EEPROM. Returns EEPROM_EncryptInvalid if it can't be decrypted.
-uint32_t BootHddKeyGenerateEepromKeyData(const EEPROMDATA* eepromPtr, uint8_t* key);
-int      copy_swap_trim(uint8_t* dst, uint8_t* src, int len);
-void     HMAC_SHA1(uint8_t* result,
-                   uint8_t* key, int key_length,
-                   uint8_t* text1, int text1_length,
-                   uint8_t* text2, int text2_length);
+// Each EEPROM version has another key
+void hashWithEEPROMKey(EEPROM_EncryptVersion version, const uint8_t* data, uint32_t size, uint8_t result[SHA1HashSize]);
+// Two texts, one after the other. The key can have up to SHA1BlockSize bytes.
+void hashWithKey(const uint8_t* key, uint32_t keySize, const uint8_t* first, uint32_t firstSize, const uint8_t* second, uint32_t secondSize,
+                 uint8_t result[SHA1HashSize]);
 
 #endif /* DRIVERS_IDE_BOOTHDDKEY_H_ */

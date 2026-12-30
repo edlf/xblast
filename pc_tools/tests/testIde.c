@@ -77,6 +77,7 @@ static void testDetection(void) {
     CHECK(ideInfo[0].exists && ideInfo[0].isAtapi == false);
     CHECK(strcmp((char*)ideInfo[0].model, "FAKE HARD DRIVE") == 0);
     CHECK(strcmp((char*)ideInfo[0].serial, "HDD-SERIAL") == 0);
+    CHECK(ideInfo[0].modelLength == 15 && ideInfo[0].serialLength == 10);
     CHECK(ideInfo[0].sectorCount == 0x74700000);
     CHECK(ideInfo[0].hasLBA);
     CHECK(ideInfo[0].sectorsPerBlock == 16);

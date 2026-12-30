@@ -1,167 +1,89 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+// HMAC-SHA-1, as described in FIPS 198-1: a hash that can only be calculated with the key.
+// It's a hash of the key and the data (the inner one), and then a hash of the key and that result (the outer one).
+// The key fills a whole block in both of them, each time changed with another value.
+
 #include "BootHddKey.h"
-#include "BootEEPROM.h"
-#include "lib/cromwell/cromString.h"
 #include "sha1.h"
 #include "string.h"
-#include <stdarg.h>
 
-int copy_swap_trim(uint8_t* dst, uint8_t* src, int len) {
-    uint8_t tmp;
-    int     i;
-    for (i = 0; i < len; i += 2) {
-        tmp        = src[i]; // allow swap in place
-        dst[i]     = src[i + 1];
-        dst[i + 1] = tmp;
-    }
+#define INNER_VALUE 0x36
+#define OUTER_VALUE 0x5C
 
-    --dst;
-    for (i = len; i > 0; --i) {
-        if (dst[i] != ' ') {
-            dst[i + 1] = 0;
-            break;
-        }
-    }
-    return i;
-}
+#define FIRST_VERSION 9 // Nothing uses this one
 
-static void HMAC1hddReset(int version, SHA1Context* context) {
+// Not the keys of the EEPROM themselves, but what the hashes are after the block with the key
+typedef struct {
+    uint32_t inner[SHA1HashSize / 4];
+    uint32_t outer[SHA1HashSize / 4];
+} HashesAfterKey;
+
+// clang-format off
+static const HashesAfterKey eepromKeys[] = {
+    [9 - FIRST_VERSION] = {
+        .inner = {0x85F9E51A, 0xE04613D2, 0x6D86A50C, 0x77C32E3C, 0x4BD717A4},
+        .outer = {0x5D7A9C6B, 0xE1922BEB, 0xB82CCDBC, 0x3137AB34, 0x486B52B3},
+    },
+    [EEPROM_EncryptV1_0 - FIRST_VERSION] = {
+        .inner = {0x72127625, 0x336472B9, 0xBE609BEA, 0xF55E226B, 0x99958DAC},
+        .outer = {0x76441D41, 0x4DE82659, 0x2E8EF85E, 0xB256FACA, 0xC4FE2DE8},
+    },
+    [EEPROM_EncryptV1_1 - FIRST_VERSION] = {
+        .inner = {0x39B06E79, 0xC9BD25E8, 0xDBC6B498, 0x40B4389D, 0x86BBD7ED},
+        .outer = {0x9B49BED3, 0x84B430FC, 0x6B8749CD, 0xEBFE5FE5, 0xD96E7393},
+    },
+    [EEPROM_EncryptV1_6 - FIRST_VERSION] = {
+        .inner = {0x8058763A, 0xF97D4E0E, 0x865A9762, 0x8A3D920D, 0x08995B2C},
+        .outer = {0x01075307, 0xA2F1E037, 0x1186EEEA, 0x88DA9992, 0x168A5609},
+    },
+};
+// clang-format on
+
+static void startAfterKey(SHA1Context* context, const uint32_t* hashAfterKey) {
     SHA1Reset(context);
-    switch (version) {
-    case 9:
-        context->hash[0] = 0x85F9E51A;
-        context->hash[1] = 0xE04613D2;
-        context->hash[2] = 0x6D86A50C;
-        context->hash[3] = 0x77C32E3C;
-        context->hash[4] = 0x4BD717A4;
-        break;
-    case 10:
-        context->hash[0] = 0x72127625;
-        context->hash[1] = 0x336472B9;
-        context->hash[2] = 0xBE609BEA;
-        context->hash[3] = 0xF55E226B;
-        context->hash[4] = 0x99958DAC;
-        break;
-    case 11:
-        context->hash[0] = 0x39B06E79;
-        context->hash[1] = 0xC9BD25E8;
-        context->hash[2] = 0xDBC6B498;
-        context->hash[3] = 0x40B4389D;
-        context->hash[4] = 0x86BBD7ED;
-        break;
-    case 12:
-        context->hash[0] = 0x8058763a;
-        context->hash[1] = 0xf97d4e0e;
-        context->hash[2] = 0x865a9762;
-        context->hash[3] = 0x8a3d920d;
-        context->hash[4] = 0x08995b2c;
-        break;
+    for (int i = 0; i < SHA1HashSize / 4; i++) {
+        context->hash[i] = hashAfterKey[i];
     }
-    context->size = SHA1BlockSize; // The block with the key is already part of these values
+    context->size = SHA1BlockSize;
 }
 
-static void HMAC2hddReset(int version, SHA1Context* context) {
-    SHA1Reset(context);
-    switch (version) {
-    case 9:
-        context->hash[0] = 0x5D7A9C6B;
-        context->hash[1] = 0xE1922BEB;
-        context->hash[2] = 0xB82CCDBC;
-        context->hash[3] = 0x3137AB34;
-        context->hash[4] = 0x486B52B3;
-        break;
-    case 10:
-        context->hash[0] = 0x76441D41;
-        context->hash[1] = 0x4DE82659;
-        context->hash[2] = 0x2E8EF85E;
-        context->hash[3] = 0xB256FACA;
-        context->hash[4] = 0xC4FE2DE8;
-        break;
-    case 11:
-        context->hash[0] = 0x9B49BED3;
-        context->hash[1] = 0x84B430FC;
-        context->hash[2] = 0x6B8749CD;
-        context->hash[3] = 0xEBFE5FE5;
-        context->hash[4] = 0xD96E7393;
-        break;
-    case 12:
-        context->hash[0] = 0x01075307;
-        context->hash[1] = 0xa2f1e037;
-        context->hash[2] = 0x1186eeea;
-        context->hash[3] = 0x88da9992;
-        context->hash[4] = 0x168a5609;
-        break;
-    }
-    context->size = SHA1BlockSize; // The block with the key is already part of these values
-}
+void hashWithEEPROMKey(EEPROM_EncryptVersion version, const uint8_t* data, uint32_t size, uint8_t result[SHA1HashSize]) {
+    const HashesAfterKey* key = &eepromKeys[version - FIRST_VERSION];
+    SHA1Context           context;
+    uint8_t               innerHash[SHA1HashSize];
 
-void HMAC_SHA1(uint8_t* result,
-               uint8_t* key, int key_length,
-               uint8_t* text1, int text1_length,
-               uint8_t* text2, int text2_length) {
-    uint8_t            state1[0x40];
-    uint8_t            state2[0x40 + 0x14];
-    int                i;
-    struct SHA1Context context;
+    startAfterKey(&context, key->inner);
+    SHA1Input(&context, data, size);
+    SHA1Result(&context, innerHash);
 
-    for (i = 0x40 - 1; i >= key_length; --i) {
-        state1[i] = 0x36;
-    }
-    for (; i >= 0; --i) {
-        state1[i] = key[i] ^ 0x36;
-    }
-
-    SHA1Reset(&context);
-    SHA1Input(&context, state1, 0x40);
-    SHA1Input(&context, text1, text1_length);
-    SHA1Input(&context, text2, text2_length);
-    SHA1Result(&context, &state2[0x40]);
-
-    for (i = 0x40 - 1; i >= key_length; --i) {
-        state2[i] = 0x5C;
-    }
-    for (; i >= 0; --i) {
-        state2[i] = key[i] ^ 0x5C;
-    }
-
-    SHA1Reset(&context);
-    SHA1Input(&context, state2, 0x40 + 0x14);
+    startAfterKey(&context, key->outer);
+    SHA1Input(&context, innerHash, sizeof(innerHash));
     SHA1Result(&context, result);
 }
 
+static void startWithKey(SHA1Context* context, const uint8_t* key, uint32_t keySize, uint8_t value) {
+    uint8_t block[SHA1BlockSize] = {0};
 
-void HMAC_hdd_calculation(int version, uint8_t* HMAC_result, ...) {
-    va_list            args;
-    struct SHA1Context context;
-    uint8_t            firstHash[SHA1HashSize];
-
-    va_start(args, HMAC_result);
-
-    HMAC1hddReset(version, &context);
-    while (1) {
-        uint8_t* buffer = va_arg(args, uint8_t*);
-        int      length;
-
-        if (buffer == NULL) {
-            break;
-        }
-        length = va_arg(args, int);
-        SHA1Input(&context, buffer, length);
+    memcpy(block, key, keySize);
+    for (int i = 0; i < sizeof(block); i++) {
+        block[i] ^= value;
     }
-    va_end(args);
-
-    SHA1Result(&context, firstHash);
-    HMAC2hddReset(version, &context);
-    SHA1Input(&context, firstHash, sizeof(firstHash));
-    SHA1Result(&context, HMAC_result);
+    SHA1Reset(context);
+    SHA1Input(context, block, sizeof(block));
 }
 
+void hashWithKey(const uint8_t* key, uint32_t keySize, const uint8_t* first, uint32_t firstSize, const uint8_t* second, uint32_t secondSize,
+                 uint8_t result[SHA1HashSize]) {
+    SHA1Context context;
+    uint8_t     innerHash[SHA1HashSize];
 
-uint32_t BootHddKeyGenerateEepromKeyData(const EEPROMDATA* eepromPtr, uint8_t* key) {
-    DecryptedEEPROM             decrypted;
-    const EEPROM_EncryptVersion version = decryptEEPROMData(eepromPtr, &decrypted);
+    startWithKey(&context, key, keySize, INNER_VALUE);
+    SHA1Input(&context, first, firstSize);
+    SHA1Input(&context, second, secondSize);
+    SHA1Result(&context, innerHash);
 
-    memcpy(key, decrypted.HDDKey, sizeof(decrypted.HDDKey));
-    return version;
+    startWithKey(&context, key, keySize, OUTER_VALUE);
+    SHA1Input(&context, innerHash, sizeof(innerHash));
+    SHA1Result(&context, result);
 }
