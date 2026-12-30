@@ -46,7 +46,7 @@ volatile VideoMode vmode;
 // For the icon menu
 static void        checkXeniumBanks(void) {
     saveScreen();
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     centerScreenPrintk(vmode.height - 180, "\2Checking banks...\2"); // Where the icon menu has its own text
     Flash_freeFlashFSM();                                            // Nothing is being flashed at this point, and the check is skipped if it looks like it
     XeniumBanks_scan();
@@ -58,10 +58,10 @@ static void printMainMenuHeader(void) {
 
     BootVideoClearScreen(0, 0xffff);
 
-    VIDEO_LEFT_MARGIN = MAIN_MENU_MARGIN;
+    textLeftMargin = MAIN_MENU_MARGIN;
     centerScreenPrintk(vmode.ymargin + 32, "\2" PROG_NAME " (%s) Zee's Mod", isXBE() ? "XBE" : "ROM");
 
-    VIDEO_CURSOR_POSY = vmode.ymargin + 64;
+    textY = vmode.ymargin + 64;
 #ifdef DEV_FEATURES
     sprintf(first, "Modchip: %s    ID: 0x%04x   Pre-Edition: %s", getModchipName(), getModchipId(), isPreEdition() ? "yes" : "no");
     centerScreenPrintTwoColors(first, COLOR_GREEN, "", COLOR_GREEN);
@@ -76,8 +76,8 @@ static void printMainMenuHeader(void) {
     sprintf(second, "  CPU: %uMHz   RAM: %dMiB", getCPUSPeedInMHz(), xbox_ram);
     centerScreenPrintTwoColors(first, COLOR_GREEN, second, xbox_ram > 64 ? COLOR_GREEN : COLOR_ORANGE);
 
-    VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
-    VIDEO_ATTR        = COLOR_WHITE;
+    textX     = vmode.xmargin + textLeftMargin;
+    textColor = COLOR_WHITE;
 }
 
 // What the hardware registers contain. Most of them can't be read back.
@@ -319,10 +319,10 @@ static void showMainMenuHeader(void) {
 
 // Until there's a screen
 static void initTextPosition(void) {
-    VIDEO_CURSOR_POSX = 10;
-    VIDEO_CURSOR_POSY = 140;
-    VIDEO_AV_MODE     = 0xff;
-    VIDEO_ATTR        = COLOR_WHITE;
+    textX     = 10;
+    textY     = 140;
+    avPack    = 0xff;
+    textColor = COLOR_WHITE;
 }
 
 // Returns true if the console was turned on with the eject button

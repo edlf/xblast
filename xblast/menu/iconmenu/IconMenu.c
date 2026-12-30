@@ -174,7 +174,7 @@ static void drawIcons(void) {
     center = middle - (count - 1) * ICON_DISTANCE / 2;
     for (int i = 0; i < count; i++) {
         if (icon == selectedIcon) {
-            VIDEO_ATTR = COLOR_WHITE;
+            textColor = COLOR_WHITE;
             centerPrintK(center, vmode.height - 60, "%s", icon->caption);
         }
         drawIcon(icon->picture, center, top, icon == selectedIcon ? SELECTED : NOT_SELECTED);
@@ -186,7 +186,7 @@ static void drawIcons(void) {
 static void drawFooter(void) {
     const uint8_t uncommittedChanges = countUncommittedChanges();
 
-    VIDEO_ATTR                       = COLOR_GRAY;
+    textColor                        = COLOR_GRAY;
     if (uncommittedChanges > 0) {
         centerScreenPrintk(vmode.height - 30, "v" VERSION GIT_HASH "   Uncommitted changes: %u", uncommittedChanges);
     } else {
@@ -234,7 +234,7 @@ static void drawMenu(void) {
 
     drawFooter();
     drawIcons();
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     if (isCountingDown) {
         centerScreenPrintk(vmode.height - 250, "\2Please select from menu \2 (%u)", secondsLeft);
     } else {
@@ -262,9 +262,9 @@ static bool isCountdownAllowed(void) {
 static void openSelectedIcon(void) {
     restoreScreen();
     // For what the bank script prints
-    VIDEO_LEFT_MARGIN = MAIN_MENU_MARGIN;
-    VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
-    VIDEO_CURSOR_POSY = vmode.ymargin + 64;
+    textLeftMargin = MAIN_MENU_MARGIN;
+    textX          = vmode.xmargin + textLeftMargin;
+    textY          = vmode.ymargin + 64;
 
     if (selectedIcon != advancedMenuIcon) {
         showBootOnLCD();

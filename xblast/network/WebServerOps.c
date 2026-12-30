@@ -78,7 +78,7 @@ static void startFtpServer(void) {
         printk("\n\nUnable to start the FTP server.");
     }
     printk("\n\nPress B or Back to stop (keyboard: Esc).\nFiles that aren't complete can be continued later.\n\n");
-    connectionsTop   = VIDEO_CURSOR_POSY;
+    connectionsTop   = textY;
     connectionsShown = -1;
 }
 
@@ -91,8 +91,8 @@ static void updateFtpServer(void) {
     if (ftpServerGetConnections() != connectionsShown) {
         connectionsShown = ftpServerGetConnections();
         BootVideoClearScreen(connectionsTop, connectionsTop + 16);
-        VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
-        VIDEO_CURSOR_POSY = connectionsTop;
+        textX = vmode.xmargin + textLeftMargin;
+        textY = connectionsTop;
         printk("Connections: %d", connectionsShown);
     }
 }

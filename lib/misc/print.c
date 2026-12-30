@@ -39,19 +39,19 @@ static char* findNextLine(char* text) {
 
 // x is the middle of each line. Returns where the next text goes.
 static uint32_t printCentered(int x, int y, char* text) {
-    VIDEO_CURSOR_POSY = y;
+    textY = y;
 
     while (*text != '\0') {
         char*      nextLine       = findNextLine(text);
         const char firstCharacter = *nextLine;
 
         *nextLine                 = '\0'; // Only this line
-        VIDEO_CURSOR_POSX         = x - BootVideoGetStringTotalWidth(text) / 2;
+        textX                     = x - BootVideoGetStringTotalWidth(text) / 2;
         BootVideoChunkedPrint(text);
         *nextLine = firstCharacter;
         text      = nextLine;
     }
-    return VIDEO_CURSOR_POSY;
+    return textY;
 }
 
 uint32_t centerPrintK(int x, int y, const char* format, ...) {
@@ -75,9 +75,9 @@ uint32_t centerScreenPrintk(int y, const char* format, ...) {
 }
 
 void centerScreenPrintTwoColors(const char* first, uint32_t firstColor, const char* second, uint32_t secondColor) {
-    VIDEO_CURSOR_POSX = (vmode.width - BootVideoGetStringTotalWidth(first) - BootVideoGetStringTotalWidth(second)) / 2;
-    VIDEO_ATTR        = firstColor;
+    textX     = (vmode.width - BootVideoGetStringTotalWidth(first) - BootVideoGetStringTotalWidth(second)) / 2;
+    textColor = firstColor;
     printk("%s", first);
-    VIDEO_ATTR = secondColor;
+    textColor = secondColor;
     printk("%s\n", second);
 }

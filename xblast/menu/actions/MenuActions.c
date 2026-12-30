@@ -68,12 +68,12 @@ uint32_t getNextChoice(const uint32_t* choices, int count, uint32_t current, int
 }
 
 void drawTitle(const char* title, uint32_t color) {
-    VIDEO_ATTR = color;
+    textColor = color;
     centerScreenPrintk(TITLE_TOP, "\2%s", title);
 
-    VIDEO_LEFT_MARGIN = PAGE_MARGIN;
-    VIDEO_CURSOR_POSX = vmode.xmargin + PAGE_MARGIN;
-    VIDEO_CURSOR_POSY = TITLE_TOP + TITLE_HEIGHT;
+    textLeftMargin = PAGE_MARGIN;
+    textX          = vmode.xmargin + PAGE_MARGIN;
+    textY          = TITLE_TOP + TITLE_HEIGHT;
 }
 
 void UiHeader(const char* title) {
@@ -122,15 +122,15 @@ void printCenteredBlock(const char* text) {
     }
 
     const uint32_t left = width < vmode.width - 2 * vmode.xmargin ? (vmode.width - width) / 2 : vmode.xmargin;
-    VIDEO_LEFT_MARGIN   = left - vmode.xmargin;
-    VIDEO_CURSOR_POSX   = left;
+    textLeftMargin      = left - vmode.xmargin;
+    textX               = left;
 
     // Up to the next color each time
     while (*text != '\0') {
         const uint32_t color = getTextColor(*text);
 
         if (color != 0) {
-            VIDEO_ATTR = color;
+            textColor = color;
             text++;
             continue;
         }
@@ -146,10 +146,10 @@ void printCenteredBlock(const char* text) {
 void UIFooterWithUpdates(void (*update)(void* context), void* context) {
     uint32_t top = vmode.height - FOOTER_TOP;
 
-    if (top < VIDEO_CURSOR_POSY + LINE_HEIGHT) {
-        top = VIDEO_CURSOR_POSY + LINE_HEIGHT;
+    if (top < textY + LINE_HEIGHT) {
+        top = textY + LINE_HEIGHT;
     }
-    VIDEO_ATTR = COLOR_GRAY;
+    textColor = COLOR_GRAY;
     centerScreenPrintk(top, "Press Button 'B' or 'Back' to return (keyboard: Esc).");
     while (true) {
         runBackgroundTasks();

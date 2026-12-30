@@ -436,13 +436,13 @@ static void testTrayEvents(void) {
     CHECK(getTrayAfter(0x00) == TRAY_NO_EVENT && getTrayAfter(0x02) == TRAY_CLOSED && getTrayAfter(0x40) == TRAY_CLOSING);
     CHECK(getTrayAfter(0x42) == TRAY_CLOSING && getTrayAfter(0x06) == TRAY_OPEN_OR_OPENING); // The last one counts
     CHECK(getTrayAfter(0x60) == TRAY_OPEN_OR_OPENING);                                       // The button opens it again
-    VIDEO_AV_MODE = 6;
+    avPack = 6;
     getTrayAfter(0x10);
-    CHECK(VIDEO_AV_MODE == 0xff);
-    VIDEO_AV_MODE                  = 6;
+    CHECK(avPack == 0xff);
+    avPack                         = 6;
     bus.registers[SMC_REG_AV_PACK] = 6;
     getTrayAfter(0x08); // The same cable
-    CHECK(VIDEO_AV_MODE == 6);
+    CHECK(avPack == 6);
     bus.errorsLeft = -1;
     CHECK(getTrayAfter(0x02) == TRAY_NO_EVENT);
 }
@@ -455,10 +455,10 @@ static uint32_t getVector(int vector) {
 static void testInterruptTable(void) {
     startTest("Interrupts: the table of the CPU, and the interrupt controllers");
     start();
-    trayState       = TRAY_CLOSED;
-    BIOS_TICK_COUNT = 5;
+    trayState = TRAY_CLOSED;
+    msCount   = 5;
     BootInterruptsWriteIdt();
-    CHECK(areInterruptsOn && trayState == TRAY_NO_EVENT && BIOS_TICK_COUNT == 0);
+    CHECK(areInterruptsOn && trayState == TRAY_NO_EVENT && msCount == 0);
     for (int i = 0; i < 256; i++) {
         uint32_t expected = (uint32_t)ignoredInterruptStub;
 
@@ -486,12 +486,12 @@ static void testInterrupts(void) {
         start();
         isHardwareReady = i >= 16;
         usbEventCount   = 0;
-        BIOS_TICK_COUNT = 0;
+        msCount         = 0;
         bus.word8000    = 0x0105;
         bus.word8020    = 0x0010;
         handleInterrupt(irq);
 
-        CHECK(BIOS_TICK_COUNT == (irq == IRQ_TIMER));
+        CHECK(msCount == (irq == IRQ_TIMER));
         CHECK(usbEventCount == (isHardwareReady && (irq == 1 || irq == 9)) && bus.ideStatusReads == (isHardwareReady && irq == 14));
         CHECK(bus.word8000 == (irq == 12 ? 0 : 0x0105) && bus.word8020 == (irq == 12 ? 0x0210 : 0x0010) && bus.transferCount == (irq == 12));
         CHECK(bus.picCount[0] == 1 && bus.pic[0][0] == (irq < 8 ? 0x20 : 0x62));

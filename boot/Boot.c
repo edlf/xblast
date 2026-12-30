@@ -8,10 +8,10 @@ uint32_t          xbox_ram;
 
 uint32_t          video_encoder;
 
-volatile uint32_t VIDEO_CURSOR_POSX;
-volatile uint32_t VIDEO_CURSOR_POSY;
-volatile uint32_t VIDEO_LEFT_MARGIN;
-volatile uint32_t VIDEO_ATTR;
-volatile uint32_t BIOS_TICK_COUNT;
+volatile uint32_t textX;
+volatile uint32_t textY;
+volatile uint32_t textLeftMargin;
+volatile uint32_t textColor;
+volatile uint32_t msCount;
 
-uint8_t           VIDEO_AV_MODE;
+uint8_t           avPack;

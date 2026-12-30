@@ -24,12 +24,12 @@ typedef struct {
 
 extern volatile VideoMode vmode; // The current one, initVideo() sets it
 extern uint32_t           video_encoder;
-extern uint8_t            VIDEO_AV_MODE;
+extern uint8_t            avPack; // The cable that is plugged in, one of the values of SMC_REG_AV_PACK. 0xff is unknown.
 
 // Where and how text is printed. The position is in pixels.
-extern volatile uint32_t  VIDEO_CURSOR_POSX;
-extern volatile uint32_t  VIDEO_CURSOR_POSY;
-extern volatile uint32_t  VIDEO_ATTR; // One of the colors below
+extern volatile uint32_t  textX;
+extern volatile uint32_t  textY;
+extern volatile uint32_t  textColor; // One of the colors below
 
 // For text and progress bars: 0xff, then red, green and blue
 #define COLOR_WHITE         0xffffffff
@@ -57,7 +57,7 @@ extern volatile uint32_t  VIDEO_ATTR; // One of the colors below
 #define PAGE_WIDTH       400 // Of most text, that's what is in the center. Longer lines continue on the right.
 #define PAGE_MARGIN      ((vmode.width - PAGE_WIDTH) / 2 - vmode.xmargin)
 #define MAIN_MENU_MARGIN 55
-extern volatile uint32_t VIDEO_LEFT_MARGIN;
+extern volatile uint32_t textLeftMargin;
 
 // Sets up the GPU and the video encoder for the cable that is plugged in
 void                     initVideo(void);

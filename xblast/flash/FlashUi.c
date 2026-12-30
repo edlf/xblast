@@ -53,7 +53,7 @@ static void showWarning(void) {
     }
 
     UiHeader(title);
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     printk("\nWARNING!\n");
     printk("Do not turn off your console during this process!\n");
     if (mustRestart) {
@@ -96,12 +96,12 @@ static void restart(void) {
 
 static void showSuccess(void) {
     UiHeader(isErasing ? "Erasing success..." : "Flashing success...");
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     printk("\n");
     printSuccessMark();
     printk("\n%s successful", isErasing ? "Erasing" : "Flashing");
     if (isXenium() && XeniumBanks_isSaveFailed()) {
-        VIDEO_ATTR = COLOR_YELLOW;
+        textColor = COLOR_YELLOW;
         printk("\n\nUnable to update the list of PrometheOS.");
     }
 
@@ -153,7 +153,7 @@ static void showError(FlashErrorcodes error) {
 
     debugSPIPrint(DEBUG_FLASH_UI, "!!Flash update sequence error!! errorCode=%u\n", error);
     UiHeader(isErasing ? "Erasing failed..." : "Flashing failed...");
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     printk("\n");
 
     if (text == NULL || isFlashDamaged(error) || error == FlashErrorcodes_FlashContentError) {
@@ -242,14 +242,14 @@ void EraseUserBank(FlashBank bank) {
 }
 
 static void printLabel(const char* label) {
-    VIDEO_ATTR = COLOR_GRAY;
+    textColor = COLOR_GRAY;
     printk("\n%s : ", label);
-    VIDEO_ATTR = COLOR_DARK_YELLOW;
+    textColor = COLOR_DARK_YELLOW;
 }
 
 void BootShowFlashDevice(void) {
     if (Flash_ReadDeviceInfo() == false) {
-        VIDEO_ATTR = COLOR_GRAY;
+        textColor = COLOR_GRAY;
         printk("\nNo valid Flash device Detected");
         return;
     }

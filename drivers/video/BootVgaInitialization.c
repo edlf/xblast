@@ -402,7 +402,7 @@ void initVideo(void) {
     if (isFrostySupport() == false) {
         LPCmodSettings.OSsettings.enableVGA = 0;
     }
-    VIDEO_AV_MODE             = smcRead(SMC_REG_AV_PACK);
+    avPack                    = smcRead(SMC_REG_AV_PACK);
 
     const xbox_av_type avType = getAvType();
     const bool         isHDTV = avType == AV_HDTV;

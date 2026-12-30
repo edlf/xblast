@@ -17,7 +17,7 @@ static uint32_t readTimer(uint16_t port) {
 
 // The main loop. Interrupts go on in the meantime.
 static void passTime(void) {
-    BIOS_TICK_COUNT++;
+    msCount++;
 }
 
 // The makefile hides everything defined here from the other tests, they have their own clock
@@ -49,12 +49,12 @@ static void testWaiting(void) {
             CHECK(getDuration(starts[i]) >= ms * 1000 && getDuration(starts[i]) <= ms * 1000 + 1);
         }
 
-        BIOS_TICK_COUNT = starts[i];
+        msCount = starts[i];
         wait_ms(200);
-        CHECK(BIOS_TICK_COUNT - starts[i] == 200 && getElapsedTimeSince(starts[i]) == 200);
+        CHECK(msCount - starts[i] == 200 && getElapsedTimeSince(starts[i]) == 200);
     }
     CHECK(getTicksForUS(1000000) == 3375000 && getTicksForUS(65535) == 221180);
-    BIOS_TICK_COUNT = 0;
+    msCount = 0;
 }
 
 static void testRandom(void) {

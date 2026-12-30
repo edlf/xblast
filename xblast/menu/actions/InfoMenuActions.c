@@ -13,9 +13,9 @@
 #include <stddef.h>
 
 static void printInfoLabel(const char* label) {
-    VIDEO_ATTR = COLOR_GRAY;
+    textColor = COLOR_GRAY;
     printk("\n%s: ", label);
-    VIDEO_ATTR = COLOR_DARK_YELLOW;
+    textColor = COLOR_DARK_YELLOW;
 }
 
 // On one line, there's no room for more of them at 480 lines
@@ -25,14 +25,14 @@ static void printCPUIdentification(void) {
     printInfoLabel("CPUID");
     printk("0x%03X", getCPUSignature());
 
-    VIDEO_ATTR = COLOR_GRAY;
+    textColor = COLOR_GRAY;
     printk("  Platform: ");
-    VIDEO_ATTR = COLOR_DARK_YELLOW;
+    textColor = COLOR_DARK_YELLOW;
     printk("0x%02X", getCPUPlatformMask());
 
-    VIDEO_ATTR = COLOR_GRAY;
+    textColor = COLOR_GRAY;
     printk("  Microcode: ");
-    VIDEO_ATTR = COLOR_DARK_YELLOW;
+    textColor = COLOR_DARK_YELLOW;
     if (microcodeRevision == 0) {
         printk("none");
     } else {

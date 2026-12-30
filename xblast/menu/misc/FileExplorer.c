@@ -222,9 +222,9 @@ static bool leaveFolder(void) {
 // Drawing
 
 static void drawAt(const uint32_t x, const uint32_t y, const uint32_t color, const char* text) {
-    VIDEO_CURSOR_POSX = x;
-    VIDEO_CURSOR_POSY = y;
-    VIDEO_ATTR        = color;
+    textX     = x;
+    textY     = y;
+    textColor = color;
     printk("%s", text);
 }
 
@@ -345,10 +345,10 @@ static void draw(void) {
     drawPanel(&panels[0]);
     drawPanel(&panels[1]);
     if (active->markedCount > 0) {
-        VIDEO_ATTR = COLOR_MARKED;
+        textColor = COLOR_MARKED;
         centerScreenPrintk(vmode.height - COUNT_TOP, "%d selected", active->markedCount);
     }
-    VIDEO_ATTR = COLOR_HELP;
+    textColor = COLOR_HELP;
     centerScreenPrintk(vmode.height - HELP_TOP, "A: open  X: select  Black: invert  Start: options  B: up  LT/RT: panel  Back: exit");
 }
 
@@ -369,12 +369,12 @@ static bool showProgress(const char* name, uint64_t done, uint64_t total) {
     if (progress.isShown == false) {
         UiHeader(progress.title);
         printk("\n");
-        progress.nameTop = VIDEO_CURSOR_POSY;
+        progress.nameTop = textY;
         centerScreenPrintk(progress.nameTop + 2 * LINE_HEIGHT, "Press Button 'B' to cancel.");
     }
     if (progress.isShown == false || strcmp(text, progress.name) != 0) {
         BootVideoClearScreen(progress.nameTop, progress.nameTop + LINE_HEIGHT);
-        VIDEO_ATTR = COLOR_SELECTED;
+        textColor = COLOR_SELECTED;
         centerScreenPrintk(progress.nameTop, "%s", text);
         strcpy(progress.name, text);
     }

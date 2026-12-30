@@ -167,7 +167,7 @@ void setFittingCaption(char* caption, const char* text, uint32_t indent) {
 
 // Draw one line of a table, text gets split at each tab
 static void drawTableRow(const TEXTMENU* menu, const char* text) {
-    const uint32_t posY = VIDEO_CURSOR_POSY;
+    const uint32_t posY = textY;
 
     for (uint32_t i = 0; i < menu->columnCount; i++) {
         char           cell[MENUCAPTIONSIZE + 1];
@@ -180,10 +180,10 @@ static void drawTableRow(const TEXTMENU* menu, const char* text) {
             }
             text++;
         }
-        cell[length]      = '\0';
+        cell[length] = '\0';
 
-        VIDEO_CURSOR_POSX = left - (menu->columns[i].rightAligned ? BootVideoGetStringTotalWidth(cell) : 0);
-        VIDEO_CURSOR_POSY = posY;
+        textX        = left - (menu->columns[i].rightAligned ? BootVideoGetStringTotalWidth(cell) : 0);
+        textY        = posY;
         printk("%s", cell);
 
         if (*text == '\0') {
@@ -192,26 +192,26 @@ static void drawTableRow(const TEXTMENU* menu, const char* text) {
         text++; // Skip the tab
     }
 
-    VIDEO_CURSOR_POSX = vmode.xmargin + PAGE_MARGIN;
-    VIDEO_CURSOR_POSY = posY + SMALL_LINE_HEIGHT;
+    textX = vmode.xmargin + PAGE_MARGIN;
+    textY = posY + SMALL_LINE_HEIGHT;
 }
 
 // Column titles with a line under them
 static void drawTableHeader(const TEXTMENU* menu) {
     const uint32_t left = (vmode.width - menu->tableWidth) / 2;
 
-    VIDEO_ATTR          = COLOR_GRAY;
+    textColor           = COLOR_GRAY;
     drawTableRow(menu, menu->columnTitles);
 
     // 2 lines thick so it doesn't flicker on interlaced TVs
-    BootVideoFillRectangle(left, VIDEO_CURSOR_POSY, menu->tableWidth, 2, COLOR_GRAY);
-    VIDEO_CURSOR_POSY += TABLE_LINE_HEIGHT;
+    BootVideoFillRectangle(left, textY, menu->tableWidth, 2, COLOR_GRAY);
+    textY += TABLE_LINE_HEIGHT;
 }
 
 static void drawTableStatus(const TEXTMENU* menu) {
-    VIDEO_CURSOR_POSY = STATUS_TOP;
+    textY = STATUS_TOP;
     centerScreenPrintTwoColors("Status: ", COLOR_WHITE, menu->status, menu->statusColor);
-    VIDEO_CURSOR_POSY = STATUS_TOP + STATUS_HEIGHT;
+    textY = STATUS_TOP + STATUS_HEIGHT;
 }
 
 void useTableHeight(TEXTMENU* menu) {
@@ -224,7 +224,7 @@ static void drawUncommittedChanges(void) {
     const uint8_t count = countUncommittedChanges();
 
     if (count > 0) {
-        VIDEO_ATTR = COLOR_GRAY;
+        textColor = COLOR_GRAY;
         centerScreenPrintk(vmode.height - 30, "Uncommitted changes: %u", count);
     }
 }
@@ -300,7 +300,7 @@ static void drawMenuScrollBar(const TEXTMENU* menu, const TEXTMENUITEM* firstVis
     if (menu->columns != NULL) {
         left = (vmode.width + menu->tableWidth) / 2 + 2 * SCROLL_BAR_GAP;
     }
-    drawScrollBar(left, top, VIDEO_CURSOR_POSY - top, first, getVisibleCount(menu), count);
+    drawScrollBar(left, top, textY - top, first, getVisibleCount(menu), count);
 }
 
 static void drawMenuBorder(const TEXTMENU* menu, uint32_t top) {
@@ -387,7 +387,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
         drawTableHeader(menu);
     }
 
-    const uint32_t top = VIDEO_CURSOR_POSY;
+    const uint32_t top = textY;
     if (menu->hasValueColumn) {
         placeValueMenu(menu);
     }
@@ -395,9 +395,9 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
         drawMenuBorder(menu, top);
     }
     for (int i = 0; i < visibleCount && item != NULL; i++) {
-        VIDEO_ATTR        = getItemColor(item, item == selectedItem);
-        VIDEO_CURSOR_POSX = getItemLeft(menu, item);
-        VIDEO_LEFT_MARGIN = VIDEO_CURSOR_POSX - vmode.xmargin;
+        textColor      = getItemColor(item, item == selectedItem);
+        textX          = getItemLeft(menu, item);
+        textLeftMargin = textX - vmode.xmargin;
         if (menu->columns != NULL) {
             char row[2 * MENUCAPTIONSIZE + 1];
             sprintf(row, "%s%s", item->caption, item->value);
@@ -406,7 +406,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
             const char* size = menu->smallChars ? "" : "\2";
             printk("%s%s", size, item->caption);
             if (getItemWidth(menu, item) <= menu->width) {
-                VIDEO_CURSOR_POSX = menu->left + menu->width - getTextWidth(menu, "%s[%s]", "", item->value);
+                textX = menu->left + menu->width - getTextWidth(menu, "%s[%s]", "", item->value);
             }
             printk("%s[%s]\n", size, item->value);
         } else if (menu->smallChars) {
@@ -417,7 +417,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
         item = item->nextMenuItem;
     }
 
-    VIDEO_LEFT_MARGIN = PAGE_MARGIN; // For what the items open
+    textLeftMargin = PAGE_MARGIN; // For what the items open
 
     drawMenuScrollBar(menu, firstVisibleMenuItem, top);
 
@@ -459,7 +459,7 @@ static TEXTMENUITEM* getLastSelectable(TEXTMENUITEM* item) {
 
 static void clearMenu(void) {
     BootVideoClearScreen(0, 0xffff);
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
 }
 
 // Did a function set the 'Quit the menu' flag?
@@ -475,7 +475,7 @@ static bool runSideAction(void (*action)(void*), void* data) {
     if (action == NULL) {
         return false;
     }
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     action(data);
     clearMenu();
     return mustClose();

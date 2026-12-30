@@ -21,7 +21,7 @@ typedef enum {
     ICON_COUNT
 } IconPicture;
 
-// Prints at the cursor, with the color of VIDEO_ATTR. A \2 in the text switches between small and big letters.
+// Prints at the cursor, with the color of textColor. A \2 in the text switches between small and big letters.
 void        BootVideoChunkedPrint(const char* text);
 // In pixels
 uint32_t    BootVideoGetStringTotalWidth(const char* text);

@@ -84,8 +84,8 @@ static void setupInterruptControllers(void) {
 }
 
 void BootInterruptsWriteIdt(void) {
-    BIOS_TICK_COUNT = 0;
-    trayState       = TRAY_NO_EVENT;
+    msCount   = 0;
+    trayState = TRAY_NO_EVENT;
 
     for (int i = 0; i < 256; i++) {
         setVector(i, ignoredInterruptStub);
@@ -104,10 +104,10 @@ void BootInterruptsWriteIdt(void) {
 static void updateAVMode(void) {
     const uint8_t mode = smcRead(SMC_REG_AV_PACK);
 
-    if (VIDEO_AV_MODE != mode) {
-        VIDEO_AV_MODE = 0xff;
+    if (avPack != mode) {
+        avPack = 0xff;
         wait_ms_blocking(30);
-        VIDEO_AV_MODE = mode;
+        avPack = mode;
         initVideo();
         wait_ms_blocking(200);
         initVideo();
@@ -138,7 +138,7 @@ static void handleSmcEvents(void) {
         updateAVMode();
     }
     if (events & SMC_EVENT_AV_CABLE_REMOVED) {
-        VIDEO_AV_MODE = 0xff;
+        avPack = 0xff;
     }
     if (events & SMC_EVENT_EJECT_BUTTON) {
         trayState = TRAY_OPEN_OR_OPENING;
@@ -161,7 +161,7 @@ static void endInterrupt(const uint32_t irq) {
 void handleInterrupt(const uint32_t irq) {
     switch (irq) {
     case IRQ_TIMER: // Every ms, see setupTimers()
-        BIOS_TICK_COUNT++;
+        msCount++;
         break;
 
     case IRQ_USB1:

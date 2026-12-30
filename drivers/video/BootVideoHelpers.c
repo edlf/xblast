@@ -65,12 +65,12 @@ uint32_t BootVideoGetStringTotalWidth(const char* text) {
 
 static void drawGlyph(const FontGlyph* glyph, bool isBig) {
     const uint32_t scale = isBig ? 2 : 1;
-    uint32_t*      line  = getPixel(VIDEO_CURSOR_POSX, VIDEO_CURSOR_POSY);
+    uint32_t*      line  = getPixel(textX, textY);
 
     for (uint32_t y = 0; y < FONT_HEIGHT * scale; y++) {
         for (uint32_t x = 0; x < glyph->width * scale; x++) {
             if (glyph->rows[y / scale] & (0x80 >> (x / scale))) {
-                line[x] = VIDEO_ATTR;
+                line[x] = textColor;
             }
         }
         line += vmode.width;
@@ -78,7 +78,7 @@ static void drawGlyph(const FontGlyph* glyph, bool isBig) {
 }
 
 static uint32_t getLineStart(void) {
-    return vmode.xmargin + VIDEO_LEFT_MARGIN;
+    return vmode.xmargin + textLeftMargin;
 }
 
 static void printCharacter(char character, bool isBig) {
@@ -86,18 +86,18 @@ static void printCharacter(char character, bool isBig) {
 
     if (character == '\t') {
         // From where lines start. That's a tab stop too, so a status that has its own line starts there.
-        VIDEO_CURSOR_POSX += -(VIDEO_CURSOR_POSX - getLineStart()) % TAB_WIDTH;
+        textX += -(textX - getLineStart()) % TAB_WIDTH;
         return;
     }
     if (glyph != NULL) {
         drawGlyph(glyph, isBig);
     }
-    VIDEO_CURSOR_POSX += getCharacterWidth(character, isBig);
+    textX += getCharacterWidth(character, isBig);
 }
 
 static void startNewLine(bool hadBigLetters) {
-    VIDEO_CURSOR_POSX = getLineStart();
-    VIDEO_CURSOR_POSY += hadBigLetters ? FONT_HEIGHT * 2 : FONT_HEIGHT;
+    textX = getLineStart();
+    textY += hadBigLetters ? FONT_HEIGHT * 2 : FONT_HEIGHT;
 }
 
 void BootVideoChunkedPrint(const char* text) {
@@ -116,7 +116,7 @@ void BootVideoChunkedPrint(const char* text) {
             printCharacter(*text, isBig);
         }
     }
-    if (VIDEO_CURSOR_POSX > vmode.width - vmode.xmargin) {
+    if (textX > vmode.width - vmode.xmargin) {
         startNewLine(hasBigLetters);
     }
 }
@@ -167,9 +167,9 @@ void BootVideoDrawIcon(IconPicture picture, int left, int top, uint8_t opacity) 
 }
 
 void BootVideoClearScreen(int nStartLine, int nEndLine) {
-    VIDEO_LEFT_MARGIN = PAGE_MARGIN;
-    VIDEO_CURSOR_POSX = getLineStart();
-    VIDEO_CURSOR_POSY = vmode.ymargin;
+    textLeftMargin = PAGE_MARGIN;
+    textX          = getLineStart();
+    textY          = vmode.ymargin;
 
     if (nEndLine > vmode.height) {
         nEndLine = vmode.height;

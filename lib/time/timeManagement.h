@@ -9,7 +9,7 @@
  *  The Xbox has the same two timers as a PC, but both run about 6% slower:
  *
  *  - PIT, 1.125MHz (1.193182MHz on a PC). setupTimers() makes it raise an
- *    interrupt every ms, which BIOS_TICK_COUNT counts.
+ *    interrupt every ms, which msCount counts.
  *  - ACPI timer, 3.375MHz (3.579545MHz on a PC). A 32-bit counter that starts
  *    again from 0 after 21 minutes. It also works without interrupts.
  */

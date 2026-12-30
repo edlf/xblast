@@ -35,7 +35,7 @@ static int         printKeyboard(const char* format, ...) {
     va_start(args, format);
     vsprintf(text, format, args);
     va_end(args);
-    if (VIDEO_ATTR == COLOR_YELLOW && text[0] == '\2') {
+    if (textColor == COLOR_YELLOW && text[0] == '\2') {
         selectedKey = text[1];
     }
     return 0;

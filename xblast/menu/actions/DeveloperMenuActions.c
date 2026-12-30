@@ -60,12 +60,12 @@ static PageButton waitForButton(void) {
 
 static void startPage(const char* title) {
     BootVideoClearScreen(0, 0xffff);
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     UiHeader(title);
 }
 
 static void setLineColor(bool isSelected) {
-    VIDEO_ATTR = isSelected ? COLOR_YELLOW : COLOR_WHITE;
+    textColor = isSelected ? COLOR_YELLOW : COLOR_WHITE;
 }
 
 typedef enum {
@@ -147,7 +147,7 @@ void LPCIORead(void* ignored) {
         printk("\n\n\2Address: 0x%04X", address);
         setLineColor(isSendSelected);
         printk("\n\n\2Send");
-        VIDEO_ATTR = COLOR_WHITE;
+        textColor = COLOR_WHITE;
         printk("\n\n\n\n\n\2Data: 0x%02X", data);
 
         switch (waitForButton()) {
@@ -206,7 +206,7 @@ static void drawSMBusPage(const SMBusPage* page) {
     printk("\n\n\2Register: 0x%02X", page->firstRegister);
     setLineColor(page->line == SMBusLine_Count);
     printk("\n\n\2Count: 0x%02X", page->count);
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     printk("\n\n\2Press A or Enter to execute.");
 
     if (page->hasResult == false) {
@@ -220,7 +220,7 @@ static void drawSMBusPage(const SMBusPage* page) {
         }
         printk("\n\n\n\n\n\2Data: \2%s", text);
     } else {
-        VIDEO_ATTR = COLOR_RED;
+        textColor = COLOR_RED;
         printk("\n\n\n\n\n\2Data: i2c %s error!", page->error == ERR_I2C_ERROR_BUS ? "bus" : "timeout");
     }
 }
@@ -309,15 +309,15 @@ void settingsPrintData(void* ignored) {
     bool           hasRoom      = false; // Next to the last one
 
     UiHeader("Persistent settings");
-    VIDEO_ATTR = COLOR_GRAY;
+    textColor = COLOR_GRAY;
 
     for (int i = 0; i < SETTING_COUNT; i++) {
         char line[CFG_LINE_SIZE];
 
         getCFGLine(&LPCmodSettings, i, line);
-        if (hasRoom && VIDEO_CURSOR_POSX < secondColumn && secondColumn + BootVideoGetStringTotalWidth(line) <= vmode.width - vmode.xmargin) {
-            VIDEO_CURSOR_POSX = secondColumn;
-            hasRoom           = false;
+        if (hasRoom && textX < secondColumn && secondColumn + BootVideoGetStringTotalWidth(line) <= vmode.width - vmode.xmargin) {
+            textX   = secondColumn;
+            hasRoom = false;
         } else {
             printk("\n");
             hasRoom = true;
@@ -352,7 +352,7 @@ void printBiosIdentifier(void* ignored) {
 
 void printXeniumBanks(void* ignored) {
     UiHeader("Xenium banks");
-    VIDEO_ATTR = COLOR_GRAY;
+    textColor = COLOR_GRAY;
 #ifdef DEV_FEATURES
     XeniumBanks_print();
 #endif

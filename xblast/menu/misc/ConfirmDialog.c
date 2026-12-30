@@ -16,10 +16,10 @@ bool ConfirmDialog(char* question) {
     bool     isConfirmed = false;
 
     BootVideoClearScreen(0, 0xffff);
-    VIDEO_ATTR = COLOR_LIGHT_RED;
-    yPos       = centerScreenPrintk(yPos, "\2%s\n", question);
-    VIDEO_ATTR = COLOR_WHITE;
-    yPos       = centerScreenPrintk(yPos, "Hold Start to confirm (keyboard: F1, remote: Play)\n");
+    textColor = COLOR_LIGHT_RED;
+    yPos      = centerScreenPrintk(yPos, "\2%s\n", question);
+    textColor = COLOR_WHITE;
+    yPos      = centerScreenPrintk(yPos, "Hold Start to confirm (keyboard: F1, remote: Play)\n");
     centerScreenPrintk(yPos, "Press Back to cancel (keyboard: Esc)");
 
     while (true) {

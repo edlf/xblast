@@ -41,9 +41,9 @@ void toggleHDDLockFromNetwork(void* lockEntries) {
 }
 
 static void printPassword(const uint8_t password[DRIVE_PASSWORD_LENGTH]) {
-    VIDEO_ATTR = COLOR_YELLOW;
+    textColor = COLOR_YELLOW;
     for (int i = 0; i < DRIVE_PASSWORD_LENGTH; i += 5) {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\2%02x %02x %02x %02x %02x\n", password[i], password[i + 1], password[i + 2], password[i + 3], password[i + 4]);
+        centerScreenPrintk(textY, "\2%02x %02x %02x %02x %02x\n", password[i], password[i + 1], password[i + 2], password[i + 3], password[i + 4]);
     }
 }
 
@@ -61,25 +61,25 @@ bool LockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
     }
 
     if (verbose) {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\n\n\nXBlast OS locks drives with a master password of\n\n\"\2TEAMASSEMBLY\2\"\n\n"
-                                              "Please remember this as it could save your drive!\n\n"
-                                              "The normal password (user password) the drive is\nbeing locked with is as follows:\n\n");
+        centerScreenPrintk(textY, "\n\n\nXBlast OS locks drives with a master password of\n\n\"\2TEAMASSEMBLY\2\"\n\n"
+                                  "Please remember this as it could save your drive!\n\n"
+                                  "The normal password (user password) the drive is\nbeing locked with is as follows:\n\n");
         printPassword(password);
 
-        VIDEO_ATTR = COLOR_WHITE;
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\nLocking drive");
+        textColor = COLOR_WHITE;
+        centerScreenPrintk(textY, "\nLocking drive");
         dots();
     }
 
     if (BootIdeSetPassword(driveId, password)) {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\nLocking drive failed");
+        centerScreenPrintk(textY, "\nLocking drive failed");
         printErrorMark();
         UIFooter();
         return false;
     }
 
     if (verbose) {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\nMake a note of the password above.");
+        centerScreenPrintk(textY, "\nMake a note of the password above.");
         UIFooter();
     }
     return true;
@@ -136,7 +136,7 @@ bool UnlockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
     bool    isUnlocked = false;
 
     if (isDriveLockedOut(driveId)) { // Too many wrong passwords
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\n\n\n\n\n\2Drive is now locked out.\n\2Reboot system to reset\n\2HDD unlock capabilities.");
+        centerScreenPrintk(textY, "\n\n\n\n\n\2Drive is now locked out.\n\2Reboot system to reset\n\2HDD unlock capabilities.");
         UIFooter();
         return false;
     }
@@ -167,7 +167,7 @@ bool UnlockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
         UIFooter(); // Always, to show which password it was
     } else if (verbose) {
         if (isUnlocked) {
-            centerScreenPrintk(VIDEO_CURSOR_POSY, "\n\n\nThis drive is now unlocked.");
+            centerScreenPrintk(textY, "\n\n\nThis drive is now unlocked.");
         }
         UIFooter();
     }
@@ -179,13 +179,13 @@ void DisplayHDDPassword(void* drive) {
     uint8_t       password[DRIVE_PASSWORD_LENGTH];
 
     showDriveHeader("HDD password", driveId);
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
 
     if (CalculateDrivePassword(driveId, password, &eeprom)) {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\nThe normal password (user password) for this\nXbox/Drive combination is as follows:\n\n");
+        centerScreenPrintk(textY, "\nThe normal password (user password) for this\nXbox/Drive combination is as follows:\n\n");
         printPassword(password);
     } else {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\nUnable to calculate drive password - eeprom corrupt?");
+        centerScreenPrintk(textY, "\nUnable to calculate drive password - eeprom corrupt?");
     }
     UIFooter();
 }

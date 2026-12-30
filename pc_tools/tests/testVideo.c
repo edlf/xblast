@@ -39,7 +39,7 @@ static void testSavedScreen(void) {
     initSavedScreen();
     setColor(0);
     BootVideoClearScreen(0, 0xffff);
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     BootVideoChunkedPrint("\2XBlast OS\2\nModchip");
     BootVideoDrawIcon(ICON_MENU, 100, 100, 0xff);
     memcpy(shown, framebuffer, FB_SIZE);

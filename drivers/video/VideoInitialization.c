@@ -25,7 +25,7 @@ xbox_tv_encoding detectVideoStandard(void) {
 
 // The connector has three pins that tell what cable it is. Each one is a bit, which is 0 when the cable connects it.
 xbox_av_type getAvType(void) {
-    switch (VIDEO_AV_MODE) {
+    switch (avPack) {
     case 0:
         return AV_SCART_RGB;
     case 1:

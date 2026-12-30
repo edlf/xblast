@@ -45,7 +45,7 @@ typedef struct {
 // From the EEPROM: NTSC or PAL
 xbox_tv_encoding detectVideoStandard(void);
 
-// The cable that is plugged in, according to VIDEO_AV_MODE
+// The cable that is plugged in, according to avPack
 xbox_av_type     getAvType(void);
 
 void             setGPUMode(const GPUMode* mode);

@@ -934,12 +934,12 @@ static void testCenteredText(void) {
     CHECK(watchedLeft == (640 - 8 * 8) / 2);
 
     // The footer is at the bottom, or under what's there
-    watchedText       = "to return";
-    buttons           = "";
-    VIDEO_CURSOR_POSY = 100;
+    watchedText = "to return";
+    buttons     = "";
+    textY       = 100;
     UIFooter();
     CHECK(watchedTop == 480 - 44);
-    VIDEO_CURSOR_POSY = 430;
+    textY = 430;
     UIFooter();
     CHECK(watchedTop == 446);
     buttons     = NULL;

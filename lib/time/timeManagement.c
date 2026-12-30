@@ -47,7 +47,7 @@ void wait_ms(uint32_t ms) {
 }
 
 uint32_t getMS(void) {
-    return BIOS_TICK_COUNT;
+    return msCount;
 }
 
 uint32_t getElapsedTimeSince(uint32_t startValue_ms) {

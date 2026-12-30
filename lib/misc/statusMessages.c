@@ -33,30 +33,30 @@ void dots(void) {
 }
 
 void printErrorMark(void) {
-    VIDEO_ATTR = COLOR_LIGHT_GRAY;
+    textColor = COLOR_LIGHT_GRAY;
     printk("\t[ ");
-    VIDEO_ATTR = COLOR_RED;
+    textColor = COLOR_RED;
     printk("!!");
-    VIDEO_ATTR = COLOR_LIGHT_GRAY;
+    textColor = COLOR_LIGHT_GRAY;
     printk(" ]");
     errorLED();
 }
 
 void printWarningMark(void) {
-    VIDEO_ATTR = COLOR_LIGHT_GRAY;
+    textColor = COLOR_LIGHT_GRAY;
     printk("\t[ ");
-    VIDEO_ATTR = COLOR_ORANGE;
+    textColor = COLOR_ORANGE;
     printk("!!");
-    VIDEO_ATTR = COLOR_LIGHT_GRAY;
+    textColor = COLOR_LIGHT_GRAY;
     printk(" ]\n");
     errorLED();
 }
 
 void printSuccessMark(void) {
-    VIDEO_ATTR = COLOR_LIGHT_GRAY;
+    textColor = COLOR_LIGHT_GRAY;
     printk("\t[ ");
-    VIDEO_ATTR = COLOR_GREEN;
+    textColor = COLOR_GREEN;
     printk("ok");
-    VIDEO_ATTR = COLOR_LIGHT_GRAY;
+    textColor = COLOR_LIGHT_GRAY;
     printk(" ]\n");
 }

@@ -127,14 +127,14 @@ static const TEXTMENUCOLUMN smartColumns[] = {
 // status is NULL if S.M.A.R.T. isn't enabled
 static void showSMARTProblem(const char* status, uint32_t statusColor) {
     UiHeader("Read S.M.A.R.T. values");
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     if (status != NULL) {
         printk("\n");
         centerScreenPrintTwoColors("Status: ", COLOR_WHITE, status, statusColor);
-        VIDEO_ATTR = COLOR_WHITE;
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "Unable to read S.M.A.R.T. values.");
+        textColor = COLOR_WHITE;
+        centerScreenPrintk(textY, "Unable to read S.M.A.R.T. values.");
     } else {
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\nS.M.A.R.T. not enabled.\nPlease enable S.M.A.R.T. to use this feature.");
+        centerScreenPrintk(textY, "\nS.M.A.R.T. not enabled.\nPlease enable S.M.A.R.T. to use this feature.");
     }
     UIFooter();
 }

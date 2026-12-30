@@ -43,7 +43,7 @@ void DisplayHDDInfo(void* drive) {
     end += sprintf(end, "\nLock Status : %s ", hasDrivePassword(driveId) ? "Locked" : "Unlocked");
 
     showDriveHeader("HDD info", driveId);
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     printCenteredBlock(text);
     UIFooter();
 }
@@ -113,9 +113,9 @@ static void countFreeSpace(void* context) {
         sprintf(freeSpace, result == 1 ? "%uMB" : "?", (uint32_t)(size >> 20));
         addPartitionDetails(text, partition->entry, freeSpace);
         BootVideoClearScreen(top, top + 16);
-        VIDEO_ATTR        = COLOR_WHITE;
-        VIDEO_CURSOR_POSX = page->left;
-        VIDEO_CURSOR_POSY = top;
+        textColor = COLOR_WHITE;
+        textX     = page->left;
+        textY     = top;
         BootVideoChunkedPrint(text);
         return;
     }
@@ -178,10 +178,10 @@ void DisplayPartitionInfo(void* drive) {
     }
 
     showDriveHeader("Partition info", driveId);
-    VIDEO_ATTR = COLOR_WHITE;
-    page.top   = VIDEO_CURSOR_POSY;
+    textColor = COLOR_WHITE;
+    page.top  = textY;
     printCenteredBlock(text);
-    page.left = vmode.xmargin + VIDEO_LEFT_MARGIN;
+    page.left = vmode.xmargin + textLeftMargin;
     UIFooterWithUpdates(countFreeSpace, &page);
     for (int i = 0; i < page.count; i++) {
         CloseFATXPartition(page.partitions[i].fatx);

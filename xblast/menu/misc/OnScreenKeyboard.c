@@ -51,7 +51,7 @@ static const Keyboard keyboards[] = {
 static void drawKeyboard(const Editor* editor) {
     BootVideoClearScreen(0, 0xffff);
 
-    VIDEO_ATTR = COLOR_WHITE;
+    textColor = COLOR_WHITE;
     if (editor->kbType == FULL_KEYBOARD) {
         centerScreenPrintk(56, "Back=Cancel   Start=Confirm   B=Backspace   X=Space   Y=Shift");
     } else {
@@ -59,7 +59,7 @@ static void drawKeyboard(const Editor* editor) {
     }
     centerScreenPrintk(72, "Keyboard: type the text   Esc=Cancel   Enter=Confirm");
 
-    VIDEO_ATTR = COLOR_ORANGE;
+    textColor = COLOR_ORANGE;
     if (editor->maxLength <= BIG_TEXT_LENGTH) {
         centerScreenPrintk(TEXT_TOP, "\2%s", editor->string);
     } else {
@@ -73,7 +73,7 @@ static void drawKeyboard(const Editor* editor) {
         for (int x = 0; x < columns; x++) {
             const int middle = vmode.width / 2 + (2 * x - (columns - 1)) * COLUMN_WIDTH / 2;
 
-            VIDEO_ATTR       = (x == editor->x && y == editor->y) ? COLOR_YELLOW : COLOR_WHITE;
+            textColor        = (x == editor->x && y == editor->y) ? COLOR_YELLOW : COLOR_WHITE;
             centerPrintK(middle, KEYS_TOP + y * ROW_HEIGHT, "\2%c", editor->keys[y][x]);
         }
     }
@@ -273,7 +273,7 @@ bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbT
     }
 
     BootVideoClearScreen(0, 0xffff);
-    VIDEO_CURSOR_POSX = 0;
-    VIDEO_CURSOR_POSY = 0;
+    textX = 0;
+    textY = 0;
     return accepted;
 }

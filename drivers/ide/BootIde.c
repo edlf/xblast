@@ -649,7 +649,7 @@ static void initDrive(const int driveId) {
         return;
     }
 
-    VIDEO_ATTR = COLOR_GRAY;
+    textColor = COLOR_GRAY;
     readDriveInfo(info, identify);
     info->exists = true;
     printDriveInfo(driveId);

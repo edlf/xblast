@@ -1739,7 +1739,7 @@ void FATXFormatCacheDrives(const uint8_t driveId, const bool verbose) {
         {SECTOR_CACHE3, "Z:"},
     };
 
-    VIDEO_ATTR = COLOR_LIGHT_GRAY;
+    textColor = COLOR_LIGHT_GRAY;
 
     if (prepareDrive(driveId) == false) {
         return;
@@ -1848,7 +1848,7 @@ static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partitio
     if (driveInfo[driveId].hasPartitionTable == false) {
         memcpy(&table, &defaultTable, sizeof(table));
     } else if (FATXReadPartitionTable(driveId, &table) == false) {
-        VIDEO_ATTR = COLOR_RED;
+        textColor = COLOR_RED;
         printk("\n\1                Unable to read Partition Table sector");
         printWarningMark();
         return false;
@@ -1887,20 +1887,20 @@ static void formatExtendedDrive(const uint8_t driveId, const uint8_t partition, 
     };
 
     if (partition >= XboxPartitionTableEntryCount) {
-        VIDEO_ATTR = COLOR_RED;
+        textColor = COLOR_RED;
         printk("\n\1                Partition index out of bounds");
         printWarningMark();
         return;
     }
 
     if (firstClusterSector(&params) - lbaStart + params.clearSize > lbaSize) {
-        VIDEO_ATTR = COLOR_RED;
+        textColor = COLOR_RED;
         printk("\n\1                Partition is too small");
         printWarningMark();
         return;
     }
 
-    VIDEO_ATTR = COLOR_LIGHT_GRAY;
+    textColor = COLOR_LIGHT_GRAY;
 
     if (prepareDrive(driveId) && (isInTable || setPartitionTableEntry(driveId, partition, lbaStart, lbaSize)) && formatPartition(&params, "Finalizing.")) {
         endStep(&params);
@@ -1915,7 +1915,7 @@ void FATXFormatExistingDrive(const uint8_t driveId, const uint8_t partition) {
     XboxPartitionTable table;
 
     if (FATXReadPartitionTable(driveId, &table) == false || FATXIsExtendedPartition(driveId, &table, partition) == false) {
-        VIDEO_ATTR = COLOR_RED;
+        textColor = COLOR_RED;
         printk("\n\1                Partition not found");
         printWarningMark();
         return;

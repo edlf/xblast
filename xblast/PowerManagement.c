@@ -104,7 +104,7 @@ void showStoppingDrive(const char* title) {
     }
     if (hasHardDrive && canPowerDown()) {
         UiHeader(title);
-        VIDEO_ATTR = COLOR_WHITE;
-        centerScreenPrintk(VIDEO_CURSOR_POSY, "\nStopping the hard drive...");
+        textColor = COLOR_WHITE;
+        centerScreenPrintk(textY, "\nStopping the hard drive...");
     }
 }

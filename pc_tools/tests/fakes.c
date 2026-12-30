@@ -40,9 +40,9 @@ static uint32_t   loopsWithoutButton;
 char              editedText[64];
 
 // From Boot.c
-uint8_t           VIDEO_AV_MODE;
+uint8_t           avPack;
 uint8_t*          videosavepage;
-volatile uint32_t BIOS_TICK_COUNT;
+volatile uint32_t msCount;
 
 void (*onMenu)(TEXTMENU* menu);
 
@@ -198,8 +198,8 @@ void* __wrap_calloc(size_t count, size_t size) {
 
 // Screen and controller
 
-volatile uint32_t  VIDEO_ATTR;
-volatile uint32_t  VIDEO_CURSOR_POSX, VIDEO_CURSOR_POSY, VIDEO_LEFT_MARGIN;
+volatile uint32_t  textColor;
+volatile uint32_t  textX, textY, textLeftMargin;
 volatile VideoMode vmode = {.width = 640, .height = 480};
 
 const char*        watchedText;
@@ -207,14 +207,14 @@ uint32_t           watchedLeft, watchedTop, watchedColor;
 
 static void        printText(const char* text) {
     if (watchedText != NULL && strstr(text, watchedText) != NULL) {
-        watchedLeft  = VIDEO_CURSOR_POSX;
-        watchedTop   = VIDEO_CURSOR_POSY;
-        watchedColor = VIDEO_ATTR;
+        watchedLeft  = textX;
+        watchedTop   = textY;
+        watchedColor = textColor;
     }
     append(screen, sizeof(screen), text);
     for (const char* line = text; (line = strchr(line, '\n')) != NULL; line++) {
-        VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
-        VIDEO_CURSOR_POSY += text[0] == '\2' ? 32 : 16; // Big or small characters
+        textX = vmode.xmargin + textLeftMargin;
+        textY += text[0] == '\2' ? 32 : 16; // Big or small characters
     }
 }
 
@@ -334,9 +334,9 @@ void LPCMod_ReadIO(void) {
 }
 
 void BootVideoClearScreen(int start, int end) {
-    VIDEO_LEFT_MARGIN = PAGE_MARGIN;
-    VIDEO_CURSOR_POSX = vmode.xmargin + VIDEO_LEFT_MARGIN;
-    VIDEO_CURSOR_POSY = vmode.ymargin;
+    textLeftMargin = PAGE_MARGIN;
+    textX          = vmode.xmargin + textLeftMargin;
+    textY          = vmode.ymargin;
 }
 
 Rectangle scrollThumb;
