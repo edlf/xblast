@@ -1,439 +1,224 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+// Puts XBlast OS, compressed with gzip, in the image for the flash and in the XBE.
+
 #include <errno.h>
-#include <stdio.h>
-
-#include <fcntl.h>
-#include <sys/ioctl.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>
-
-#include <string.h>
-
-#include "md5.h"
-#include "sha1.h"
 #include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "../../include/BiosIdentifier.h"
 #include "../../include/config.h"
 #include "gitHash.h"
+#include "md5.h"
+#include "sha1.h"
 #include "xbe-header.h"
 
+#define KB 1024
 
-#define debug
+// The image for the flash:
+//   0                       Boot loader
+//   BL_END_ADDR             HashedSize of the OS, then the OS
+//   ROM_SIZE - ROM_RESERVED Free, for the settings
+//   0x3FDFC                 CRC32, added by crcbin
+//   At the very end         BiosIdentifier
+#define ROM_SIZE            (256 * KB)
+#define ROM_RESERVED        (4 * KB)
+#define ROM_OS_START        (BL_END_ADDR + sizeof(HashedSize))
+#define ROM_MAX_OS_SIZE     (ROM_SIZE - ROM_RESERVED - ROM_OS_START)
+#define LOADER_START_OFFSET 0x40 // _start_checksum in 2bBootStartup.S
 
-static const char* MagicBiosHeaderValue = "AUTO";
+// The XBE: headers, then its only section. That one has the code of xbeboot.S, and the OS.
+#define XBE_OS_SIZE_OFFSET 0x1084 // cromwellsize in xbeboot.S
+#define XBE_OS_START       0x3000 // cromwellstart in xbeboot.S
+#define XBE_MAX_OS_SIZE    (1024 * KB)
+#define XBE_PADDING        32
 
-struct Checksumstruct {
-    uint8_t  SHAresult[20];
-    uint32_t Size_ramcopy;
-} Checksumstruct;
-
+// The boot loader checks these before it runs the code or the OS
 typedef struct {
-    uint8_t  SHAresult[20];
-    uint32_t compressed_image_size; // 20
-} CromwellChecksumStruct;
+    uint8_t  hash[SHA1HashSize];
+    uint32_t size;
+} HashedSize;
 
-void showUsage(const char* progname);
+static void fail(const char* format, ...) {
+    va_list arguments;
 
-void shax(uint8_t* result, uint8_t* data, uint32_t len) {
-    struct SHA1Context context;
-    SHA1Reset(&context);
-    SHA1Input(&context, (uint8_t*)&len, 4);
-    SHA1Input(&context, data, len);
-    SHA1Result(&context, result);
+    va_start(arguments, format);
+    vfprintf(stderr, format, arguments);
+    va_end(arguments);
+    fprintf(stderr, "\nAborting\n");
+    exit(EXIT_FAILURE);
 }
 
+// The buffer has maxSize bytes, with zeros after the file
+static uint8_t* readFile(const char* name, uint32_t maxSize, uint32_t* size) {
+    uint8_t* buffer = calloc(1, maxSize);
+    FILE*    file   = fopen(name, "rb");
 
-void writeBiosIdentifier(uint8_t* cromimage, int biosSize) {
-    struct BiosIdentifier* BiosHeader = (struct BiosIdentifier*)&cromimage[256 * 1024 - sizeof(struct BiosIdentifier)];
-    MD5_CTX                hashcontext;
-    uint32_t               md5Size = biosSize;
-    uint8_t                digest[16];
-    char                   temp[33];
-    memcpy(BiosHeader->Magic, MagicBiosHeaderValue, 4);
-    BiosHeader->HeaderVersion = CurrentHeaderVersion;
-    BiosHeader->BiosSize      = biosSize;
-    snprintf(BiosHeader->Name, sizeof(BiosHeader->Name), "%s %s", PROG_NAME, VERSION GIT_HASH);
+    if (buffer == NULL) {
+        fail("Not enough memory");
+    }
+    if (file == NULL) {
+        fail("Unable to open %s : %s", name, strerror(errno));
+    }
+    *size = fread(buffer, 1, maxSize, file);
+    if (ferror(file)) {
+        fail("Unable to read %s : %s", name, strerror(errno));
+    }
+    if (fgetc(file) != EOF) {
+        fail("%s is too big. Maximum size allowed: %u bytes", name, maxSize);
+    }
+    fclose(file);
+    return buffer;
+}
+
+static void writeFile(const char* name, const uint8_t* data, uint32_t size) {
+    FILE* file = fopen(name, "wb");
+
+    if (file == NULL) {
+        fail("Unable to open %s : %s", name, strerror(errno));
+    }
+    if (fwrite(data, 1, size, file) != size || fclose(file) != 0) {
+        fail("Unable to write %s : %s", name, strerror(errno));
+    }
+    printf("File created             : %s\n\n", name);
+}
+
+static void printHash(const uint8_t* hash, int size) {
+    for (int i = 0; i < size; i++) {
+        printf("%02X", hash[i]);
+    }
     printf("\n");
+}
 
-    BiosHeader->XboxVersion = BiosID_Version10 |
-                              BiosID_Version11 |
-                              BiosID_Version12 |
-                              BiosID_Version13 |
-                              BiosID_Version14 |
-                              BiosID_Version15 |
-                              BiosID_Version16 |
-                              BiosID_Version17;
+// The size is already there. It includes the HashedSize itself.
+static void addLoaderHash(uint8_t* rom) {
+    HashedSize  loader;
+    SHA1Context context;
+    uint32_t    start;
 
-    BiosHeader->VideoEncoder = BiosID_VideoEncoder_Conexant |
-                               BiosID_VideoEncoder_Focus |
-                               BiosID_VideoEncoder_Xcalibur;
-
-    BiosHeader->Option1 = Option1_SaveSettingsLocationBit;
-
-    if (BiosHeader->HeaderVersion == HeaderVersionV2) {
-        md5Size = BiosHeader->BiosSize;
-    } else if (BiosHeader->HeaderVersion == HeaderVersionV1) {
-        md5Size = 256 * 1024 - 0x1000;
-    } else {
-        printf("Invalid BiosIdentifier Header version. Aborting.\n");
-        return;
+    memcpy(&start, &rom[LOADER_START_OFFSET], sizeof(start));
+    memset(&rom[LOADER_START_OFFSET], 0, sizeof(start)); // Only needed here
+    if (start > BL_END_ADDR - sizeof(loader)) {
+        fail("The boot loader has a wrong start address: 0x%X", start);
     }
 
+    memcpy(&loader, &rom[start], sizeof(loader));
+    if (loader.size < sizeof(loader) || loader.size > BL_END_ADDR - start) {
+        fail("The boot loader doesn't fit. Total size required: %u bytes, maximum size allowed: %u bytes", start + loader.size, BL_END_ADDR);
+    }
 
-    MD5_Init(&hashcontext);
-    MD5_Update(&hashcontext, cromimage, md5Size);
-    MD5_Final(BiosHeader->MD5Hash, &hashcontext);
+    SHA1Reset(&context);
+    SHA1Input(&context, &rom[start + sizeof(loader)], loader.size - sizeof(loader));
+    SHA1Result(&context, loader.hash);
+    memcpy(&rom[start], &loader, sizeof(loader));
 
-    memcpy(temp, BiosHeader->Magic, 4);
-    temp[4] = '\0';
-    printf("BiosIdentifier content\n");
-    printf("Magic:          %s\n", temp);
-    printf("HeaderVersion:  %u\n", BiosHeader->HeaderVersion);
-    printf("XboxVersion:    %u\n", BiosHeader->XboxVersion);
-    printf("VideoEncoder:   %u\n", BiosHeader->VideoEncoder);
-    printf("Option1:        %u\n", BiosHeader->Option1);
-    printf("Option2:        %u\n", BiosHeader->Option2);
-    printf("Option3:        %u\n", BiosHeader->Option3);
-    printf("BiosSize:       %u\n", BiosHeader->BiosSize);
-    memcpy(temp, BiosHeader->Name, 32);
-    temp[32] = '\0';
-    printf("Name:           %s\n", BiosHeader->Name);
-    printf("MD5Hash:        %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X\n", BiosHeader->MD5Hash[0], BiosHeader->MD5Hash[1], BiosHeader->MD5Hash[2], BiosHeader->MD5Hash[3], BiosHeader->MD5Hash[4], BiosHeader->MD5Hash[5], BiosHeader->MD5Hash[6], BiosHeader->MD5Hash[7], BiosHeader->MD5Hash[8], BiosHeader->MD5Hash[9], BiosHeader->MD5Hash[10], BiosHeader->MD5Hash[11], BiosHeader->MD5Hash[12], BiosHeader->MD5Hash[13], BiosHeader->MD5Hash[14], BiosHeader->MD5Hash[15]);
-
-    printf("\nMD5 hash calculated on buffer size : 0x%X bytes\n\n", md5Size);
+    printf("Boot loader start        : 0x%X\n", start);
+    printf("Boot loader size         : %u bytes\n", loader.size);
 }
 
-int xberepair(uint8_t* xbeimage,
-              uint8_t* cromimage) {
-    FILE*        f;
-    uint32_t     xbesize;
-    uint32_t     a;
-    uint8_t      sha_Message_Digest[SHA1HashSize];
-    uint8_t*     crom;
-    uint8_t*     xbe;
-    uint32_t     romsize = 0;
-    struct stat  fileinfo;
-    int          unused;
+static void addOS(uint8_t* rom, const uint8_t* os, uint32_t size) {
+    HashedSize  header = {.size = size};
+    SHA1Context context;
 
-    XBE_HEADER*  header;
-    XBE_SECTION* sechdr;
+    SHA1Reset(&context);
+    SHA1Input(&context, os, size);
+    SHA1Result(&context, header.hash);
 
-    crom = malloc(1024 * 1024);
-    xbe  = malloc(1024 * 1024 + 0x3000);
+    memcpy(&rom[BL_END_ADDR], &header, sizeof(header));
+    memcpy(&rom[ROM_OS_START], os, size);
+    memset(&rom[ROM_OS_START + size], 0xFF, ROM_SIZE - ROM_OS_START - size); // Like erased flash
+
+    printf("Compressed OS start      : 0x%zX\n", ROM_OS_START);
+    printf("Compressed OS size       : %u bytes\n", size);
+    printf("Maximum size             : %zu bytes, %.2f%% used\n", ROM_MAX_OS_SIZE, 100.0 * size / ROM_MAX_OS_SIZE);
+}
+
+// XBlast OS finds its settings with this one, and only accepts updates that have it
+static void addBiosIdentifier(uint8_t* rom, uint32_t biosSize) {
+    struct BiosIdentifier* id = (struct BiosIdentifier*)&rom[ROM_SIZE - sizeof(struct BiosIdentifier)];
+    MD5_CTX                context;
+
+    memset(id, 0, sizeof(*id));
+    memcpy(id->Magic, "AUTO", sizeof(id->Magic));
+    id->HeaderVersion = CurrentHeaderVersion;
+    id->XboxVersion   = BiosID_Version10 | BiosID_Version11 | BiosID_Version12 | BiosID_Version13 |
+                      BiosID_Version14 | BiosID_Version15 | BiosID_Version16 | BiosID_Version17;
+    id->VideoEncoder = BiosID_VideoEncoder_Conexant | BiosID_VideoEncoder_Focus | BiosID_VideoEncoder_Xcalibur;
+    id->Option1      = Option1_SaveSettingsLocationBit;
+    id->BiosSize     = biosSize;
+    snprintf(id->Name, sizeof(id->Name), "%s %s", PROG_NAME, VERSION GIT_HASH);
+
+    MD5_Init(&context);
+    MD5_Update(&context, rom, biosSize);
+    MD5_Final(id->MD5Hash, &context);
+
+    printf("Name                     : %s\n", id->Name);
+    printf("BIOS size                : %u bytes\n", id->BiosSize);
+    printf("MD5 hash                 : ");
+    printHash(id->MD5Hash, sizeof(id->MD5Hash));
+}
+
+static void makeROM(const char* loaderName, const char* osName, const char* romName) {
+    uint32_t loaderSize, osSize;
+    uint8_t* rom = readFile(loaderName, ROM_SIZE, &loaderSize);
+    uint8_t* os  = readFile(osName, ROM_MAX_OS_SIZE, &osSize);
+
+    printf("ROM Mode\n");
+    addLoaderHash(rom);
+    addOS(rom, os, osSize);
+    addBiosIdentifier(rom, ROM_OS_START + osSize);
+    writeFile(romName, rom, ROM_SIZE);
+
+    free(os);
+    free(rom);
+}
+
+// The kernel of the Xbox checks it. The size of the section is hashed too.
+static void hashSection(XBE_SECTION* section, const uint8_t* xbe) {
+    SHA1Context context;
+
+    SHA1Reset(&context);
+    SHA1Input(&context, (const uint8_t*)&section->FileSize, sizeof(section->FileSize));
+    SHA1Input(&context, &xbe[section->FileAddress], section->FileSize);
+    SHA1Result(&context, (uint8_t*)section->ShaHash);
+}
+
+static void makeXBE(const char* xbeName, const char* osName) {
+    uint32_t     loaderSize, osSize, xbeSize;
+    uint8_t*     xbe     = readFile(xbeName, XBE_OS_START + XBE_MAX_OS_SIZE + XBE_PADDING, &loaderSize);
+    uint8_t*     os      = readFile(osName, XBE_MAX_OS_SIZE, &osSize);
+    XBE_HEADER*  header  = (XBE_HEADER*)xbe;
+    XBE_SECTION* section = (XBE_SECTION*)&xbe[header->Sections - header->BaseAddress];
 
     printf("XBE Mode\n");
 
-    f = fopen(cromimage, "r");
-    if (f == NULL) {
-        fprintf(stderr, "Unable to open cromwell image file %s : %s \nAborting\n", cromimage, strerror(errno));
-        return 1;
-    }
+    memcpy(&xbe[XBE_OS_START], os, osSize);
+    memcpy(&xbe[XBE_OS_SIZE_OFFSET], &osSize, sizeof(osSize));
+    xbeSize              = XBE_OS_START + osSize / 16 * 16 + XBE_PADDING;
 
-    fstat(fileno(f), &fileinfo);
-    romsize = fileinfo.st_size;
-    if (romsize > 0x100000) {
-        printf("Romsize too big, increase the static variables everywhere");
-        return 1;
-    }
+    header->ImageSize    = xbeSize;
+    section->FileSize    = xbeSize - section->FileAddress;
+    section->VirtualSize = section->FileSize;
+    hashSection(section, xbe);
 
+    printf("Size of all headers      : 0x%08X\n", header->HeaderSize);
+    printf("Size of entire image     : 0x%08X\n", header->ImageSize);
+    printf("Virtual address          : 0x%08X\n", section->VirtualAddress);
+    printf("Virtual size             : 0x%08X\n", section->VirtualSize);
+    printf("File address             : 0x%08X\n", section->FileAddress);
+    printf("File size                : 0x%08X\n", section->FileSize);
+    printf("Section hash             : ");
+    printHash((const uint8_t*)section->ShaHash, sizeof(section->ShaHash));
+    writeFile(xbeName, xbe, xbeSize);
 
-    fseek(f, 0, SEEK_SET);
-    unused = fread(crom, 1, romsize, f);
-    fclose(f);
-
-    f = fopen(xbeimage, "r");
-    if (f == NULL) {
-        fprintf(stderr, "Unable to open xbe destination file %s : %s \nAborting\n", xbeimage, strerror(errno));
-        return 1;
-    }
-
-    fstat(fileno(f), &fileinfo);
-    xbesize = fileinfo.st_size;
-
-
-    fseek(f, 0, SEEK_SET);
-
-    memset(xbe, 0x00, sizeof(xbe));
-    unused = fread(xbe, 1, xbesize, f);
-    fclose(f);
-
-    // We copy the ROM image now into the Thing. It's compressed, unpack.c in the XBE takes care of that.
-    memcpy(&xbe[0x3000], crom, romsize);
-    memcpy(&xbe[0x1084], &romsize, 4); // We dump the ROM Size into the Image
-
-    romsize             = (romsize & 0xfffffff0) + 32; // We fill it up with "spaces"
-
-    header              = (XBE_HEADER*)xbe;
-    // This selects the First Section, we only have one
-    sechdr              = (XBE_SECTION*)(((char*)xbe) + (uint32_t)header->Sections - (uint32_t)header->BaseAddress);
-
-    // Correcting overall size now
-    xbesize             = 0x3000 + romsize;
-    header->ImageSize   = xbesize;
-
-    // printf("%08x",sechdr->FileSize);
-    sechdr->FileSize    = 0x2000 + romsize;
-    sechdr->VirtualSize = 0x2000 + romsize;
-
-    // printf("Sections: %d\n",header->NumSections);
-
-    shax(&sha_Message_Digest[0], ((uint8_t*)xbe) + (int32_t)sechdr->FileAddress, sechdr->FileSize);
-    memcpy(&sechdr->ShaHash[0], &sha_Message_Digest[0], 20);
-
-#ifdef debug
-    printf("Size of all headers:     : 0x%08X\n", (uint32_t)header->HeaderSize);
-
-    printf("Size of entire image     : 0x%08X\n", (uint32_t)header->ImageSize);
-    printf("Virtual address          : 0x%08X\n", (uint32_t)sechdr->VirtualAddress);
-    printf("Virtual size             : 0x%08X\n", (uint32_t)sechdr->VirtualSize);
-    printf("File address             : 0x%08X\n", (uint32_t)sechdr->FileAddress);
-    printf("File size                : 0x%08X\n", (uint32_t)sechdr->FileSize);
-
-    printf("Section 0 Hash XBE       : ");
-
-    for (a = 0; a < SHA1HashSize; a++) {
-        printf("%02x", sha_Message_Digest[a]);
-    }
-
-    printf("\n");
-#endif
-
-    // Write back the Image to Disk
-    f = fopen(xbeimage, "w");
-    if (f == NULL) {
-        fprintf(stderr, "Unable to open xbe destination file %s : %s \nAborting\n", xbeimage, strerror(errno));
-        return 1;
-    }
-
-    fwrite(xbe, 1, xbesize, f);
-    fclose(f);
-
-    printf("XRomwell File Created    : %s\n\n", xbeimage);
-
-    return 0;
+    free(os);
+    free(xbe);
 }
 
-
-int romcopy(uint8_t* blbinname, uint8_t* cromimage, uint8_t* binname256) {
-
-    static uint8_t        SHA1_result[SHA1HashSize];
-    struct SHA1Context    context;
-    FILE*                 f;
-    uint8_t*              loaderimage;
-    uint8_t*              flash256;
-    uint8_t*              crom;
-    uint32_t              freeflashspace = 252 * 1024; // Reserve last 4KB of flash space for persistent settings.
-    uint32_t              romsize        = 0;
-    uint32_t              a              = 0;
-    struct Checksumstruct bootloaderstruct;
-    uint32_t              bootloaderpos;
-    uint32_t              temp;
-    struct stat           fileinfo;
-    int                   unused;
-    const uint32_t        compressed_image_start = BL_END_ADDR + 0x18;
-
-    loaderimage                                  = malloc(256 * 1024);
-    flash256                                     = malloc(256 * 1024);
-    crom                                         = malloc(256 * 1024);
-
-    memset(flash256, 0x00, 256 * 1024);
-    memset(crom, 0x00, 256 * 1024);
-    memset(loaderimage, 0x00, 256 * 1024);
-
-    printf("ROM Mode\n");
-
-    f = fopen(blbinname, "r"); // 2bl
-    if (f == NULL) {
-        fprintf(stderr, "Unable to open blimage file %s : %s \nAborting\n", blbinname, strerror(errno));
-        return 1;
-    }
-
-    unused = fread(loaderimage, 1, 256 * 1024, f); // 2bl into loaderimage buff;
-    fclose(f);
-
-
-    f = fopen(cromimage, "r"); // Cromwell gzip
-    if (f == NULL) {
-        fprintf(stderr, "Unable to open cromwell image file %s : %s \nAborting\n", cromimage, strerror(errno));
-        return 1;
-    }
-
-    fstat(fileno(f), &fileinfo);
-    romsize = fileinfo.st_size;
-
-    // Before it's read, the buffer isn't bigger than the flash
-    freeflashspace -= compressed_image_start;
-    // compressed crom image too big for available flash space
-    // This condition is valid for 256KB image of XBlast OS as the
-    // last 4 KB of flash space is reserved for settings, CRC and header information
-    // Specifically for XBlast OS, it is forbidden to generate an image of
-    // total size bigger than 252KB + 4KB.
-    // Fail bin generation if size condition cannot be met.
-    if (freeflashspace < romsize) {
-        printf("!!!!!!!!WARNING!!!!!!!!\n");
-        printf("Compressed image cannot fit in specified maximum file size.\n");
-        printf("Image generation was aborted.\n");
-        printf("Total size required            : %08x (%d Byte)\n", romsize, romsize);
-        printf("Maximum size allowed           : %08x (%d Byte)\n\n", freeflashspace, freeflashspace);
-
-        return 1;
-    }
-
-    fseek(f, 0, SEEK_SET);
-    unused = fread(crom, 1, romsize, f); // Cromwell gzip
-    fclose(f);
-
-    // Ok, we have loaded both images, we can continue
-
-    // this is very nasty, but simple , we Dump a GDT to the TOP rom
-    // XXX: necessary? MCPX supposedly replace top 512 bytes with its own bootsect. Might free up some space.
-    memset(&loaderimage[0x3fe00], 0x90, 512);
-    memset(&loaderimage[0x3ffd0], 0x00, 32);
-    loaderimage[0x3ffcf] = 0xfc;
-    loaderimage[0x3ffd0] = 0xea;
-    loaderimage[0x3ffd2] = 0x10;
-    loaderimage[0x3ffd3] = 0xfc;
-    loaderimage[0x3ffd4] = 0xff;
-    loaderimage[0x3ffd5] = 0x08;
-    loaderimage[0x3ffd7] = 0x90;
-
-    loaderimage[0x3ffe0] = 0xff;
-    loaderimage[0x3ffe1] = 0xff;
-    loaderimage[0x3ffe5] = 0x9b;
-    loaderimage[0x3ffe6] = 0xcf;
-    loaderimage[0x3ffe8] = 0xff;
-    loaderimage[0x3ffe9] = 0xff;
-    loaderimage[0x3ffed] = 0x93;
-    loaderimage[0x3ffee] = 0xcf;
-
-    loaderimage[0x3fff4] = 0x18;
-    loaderimage[0x3fff5] = 0x00;
-    loaderimage[0x3fff6] = 0xd8;
-    loaderimage[0x3fff7] = 0xff;
-    loaderimage[0x3fff8] = 0xff;
-    loaderimage[0x3fff9] = 0xff;
-
-    // We have dumped the GDT now, we continue
-
-    memcpy(&bootloaderpos, &loaderimage[0x40], 4); // This can be found in the 2bBootStartup.S
-    memset(&loaderimage[0x40], 0x0, 4);            // We do not need this helper sum anymore
-    memcpy(&bootloaderstruct.Size_ramcopy, &loaderimage[bootloaderpos + 20], sizeof(uint32_t));
-
-    SHA1Reset(&context);
-    SHA1Input(&context, &loaderimage[bootloaderpos + sizeof(struct Checksumstruct)], bootloaderstruct.Size_ramcopy - sizeof(struct Checksumstruct));
-    SHA1Result(&context, SHA1_result);
-    memcpy(&bootloaderstruct.SHAresult, SHA1_result, 20);
-    memcpy(&loaderimage[bootloaderpos], &bootloaderstruct, sizeof(struct Checksumstruct));
-
-    memcpy(flash256, loaderimage, 256 * 1024);
-    // memcpy(flash1024,loaderimage,256*1024);
-
-    if (bootloaderpos + bootloaderstruct.Size_ramcopy > BL_END_ADDR) {
-        printf("!!!!!!!!WARNING!!!!!!!!\n");
-        printf("2bl image cannot fit in specified maximum file size.\n");
-        printf("Image generation was aborted.\n");
-        printf("Total size required            : %08x (%d Byte)\n", bootloaderpos + bootloaderstruct.Size_ramcopy, bootloaderpos + bootloaderstruct.Size_ramcopy);
-        printf("Maximum size allowed           : %08x (%d Byte)\n\n", BL_END_ADDR, BL_END_ADDR);
-
-        return 1;
-    }
-    temp = BL_END_ADDR;
-
-    CromwellChecksumStruct cromwellChecksumStruct;
-
-    // We add additional 0x100 byts for some space
-    // temp = temp + 0x100;      //Why?
-
-    cromwellChecksumStruct.compressed_image_size = romsize;
-
-    memcpy(&flash256[bootloaderpos], &bootloaderstruct, sizeof(struct Checksumstruct));
-    memcpy(&flash256[temp], &cromwellChecksumStruct, sizeof(CromwellChecksumStruct));
-    // bootloaderstruct.Biossize_type = 1; // Means it is a 1MB Image
-    // memcpy(&flash1024[bootloaderpos],&bootloaderstruct,sizeof(struct Checksumstruct));
-
-#ifdef debug
-    printf("BootLoaderPos            : %08x\n", bootloaderpos);
-    printf("Size2blRamcopy           : %08x\n", bootloaderstruct.Size_ramcopy);
-    printf("ROM Image Start          : %08x\n", compressed_image_start);
-    printf("ROM Image Size           : %08x (%d Byte)\n", romsize, romsize);
-    printf("ROM compressed image size: %08x (%d Byte)\n", cromwellChecksumStruct.compressed_image_size, cromwellChecksumStruct.compressed_image_size);
-    printf("Available space in ROM   : %08x (%d Byte)\n", freeflashspace, freeflashspace);
-    printf("Percentage of ROM used   : %2.2f \n", (float)cromwellChecksumStruct.compressed_image_size / freeflashspace * 100);
-#endif
-
-    // We have calculated the size of the kompressed image and where it can start (where the 2bl ends)
-
-
-    // Ok, the 2BL loader is ready, we now go to the "Kernel"
-    memset(&flash256[compressed_image_start + romsize], 0xff, 256 * 1024 - (compressed_image_start + romsize) - 512);
-    // The first 20 bytes of the compressed image are the checksum
-    memcpy(&flash256[compressed_image_start], &crom[0], romsize);
-    SHA1Reset(&context);
-    SHA1Input(&context, &flash256[compressed_image_start], romsize);
-    SHA1Result(&context, SHA1_result);
-    memcpy(&flash256[temp], SHA1_result, 20);
-
-
-#ifdef debug
-// printf("ROM Hash 1MB             : ");
-// for(a=0; a<SHA1HashSize; a++) {
-//     printf("%02X",SHA1_result[a]);
-// }
-//       printf("\n");
-#endif
-
-    // Apply the SmartXX bios identifier data
-    // V2 for now
-    writeBiosIdentifier(flash256, compressed_image_start + cromwellChecksumStruct.compressed_image_size);
-    // Write the 256 /1024 Kbyte Image Back
-    f = fopen(binname256, "w");
-    fwrite(flash256, 1, 256 * 1024, f);
-    fclose(f);
-
-#ifdef debug
-    printf("Binary 256k File Created : %s\n\n", binname256);
-#endif
-    return 0;
-}
-
-
-int main(int argc, const char* argv[]) {
-    printf("ImageBLD Hasher by XBL Project (c) hamtitampti\n");
-
-    if (argc < 3) {
-        showUsage(argv[0]);
-        exit(EXIT_FAILURE);
-    }
-
-    if (!strcmp(argv[1], "-xbe")) {
-        if (argc != 4) {
-            showUsage(argv[0]);
-            exit(EXIT_FAILURE);
-        }
-        if (xberepair((uint8_t*)argv[2], (uint8_t*)argv[3])) {
-            exit(EXIT_FAILURE);
-        }
-    } else if (!strcmp(argv[1], "-rom")) {
-        if (argc != 5) {
-            showUsage(argv[0]);
-            exit(EXIT_FAILURE);
-        }
-        if (romcopy((uint8_t*)argv[2], (uint8_t*)argv[3], (uint8_t*)argv[4])) {
-            exit(EXIT_FAILURE);
-        }
-    } else {
-        showUsage(argv[0]);
-        exit(EXIT_FAILURE);
-    }
-
-    exit(EXIT_SUCCESS);
-}
-
-void showUsage(const char* progname) {
+static void showUsage(const char* progname) {
     printf("Usage:\n");
     printf("%s -xbe xbename romname\n", progname);
     printf("\tGenerates Xbox .xbe executable xbename from the rom image romname\n\n");
@@ -441,4 +226,18 @@ void showUsage(const char* progname) {
     printf("%s -rom blname romname image256name\n", progname);
     printf("\tGenerates the 256KB Xbox bios image image256name, from the\n");
     printf("\tbootloader image blname, and the rom image romname\n\n");
+}
+
+int main(int argc, const char* argv[]) {
+    printf("ImageBLD Hasher by XBL Project (c) hamtitampti\n");
+
+    if (argc == 4 && strcmp(argv[1], "-xbe") == 0) {
+        makeXBE(argv[2], argv[3]);
+    } else if (argc == 5 && strcmp(argv[1], "-rom") == 0) {
+        makeROM(argv[2], argv[3], argv[4]);
+    } else {
+        showUsage(argv[0]);
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
 }
