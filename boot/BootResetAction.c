@@ -69,12 +69,10 @@ static void printMainMenuHeader(void) {
 
     VIDEO_CURSOR_POSY = vmode.ymargin + 64;
 #ifdef DEV_FEATURES
-    const OBJECT_FLASH* bootFlash = NULL;
-
     sprintf(first, "Modchip: %s    fHasHardware: 0x%04x   fSpecialEdition: %02x", getModchipName(), fHasHardware, fSpecialEdition);
     centerScreenPrintTwoColors(first, COLOR_GREEN, "", COLOR_GREEN);
-    Flash_ReadDeviceInfo(&bootFlash);
-    sprintf(first, "Developer build, flash manID= %x  devID= %x", bootFlash->flashType.m_bManufacturerId, bootFlash->flashType.m_bDeviceId);
+    Flash_ReadDeviceInfo();
+    sprintf(first, "Developer build, flash manID= %x  devID= %x", flashDevice.type.manufacturerId, flashDevice.type.deviceId);
     centerScreenPrintTwoColors(first, COLOR_GRAY, "", COLOR_GRAY);
 #else
     centerScreenPrintTwoColors("Modchip: ", COLOR_GREEN, getModchipName(), fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION ? COLOR_YELLOW : COLOR_GREEN);

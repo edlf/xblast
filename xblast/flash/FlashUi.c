@@ -107,19 +107,12 @@ static void drawFlashProgress(FlashProgress progress) {
 }
 
 void BootShowFlashDevice(void) {
-    const OBJECT_FLASH* of = NULL;
-
-    FlashProgress       progress;
-    progress = Flash_getProgress();
-
-    if (progress.currentFlashOp != FlashOp_Idle) {
+    if (Flash_getProgress().currentFlashOp != FlashOp_Idle) {
         VIDEO_ATTR = COLOR_GRAY;
         printk("\nFlash is unavailable.");
     }
 
-    progress = Flash_ReadDeviceInfo(&of);
-
-    if (progress.currentFlashOp == FlashOp_Error) {
+    if (Flash_ReadDeviceInfo() == false) {
         VIDEO_ATTR = COLOR_GRAY;
         printk("\nNo valid Flash device Detected");
         return;
@@ -128,21 +121,19 @@ void BootShowFlashDevice(void) {
     VIDEO_ATTR = COLOR_GRAY;
     printk("\nManufacturer ID : ");
     VIDEO_ATTR = COLOR_DARK_YELLOW;
-    printk("%02X", of->flashType.m_bManufacturerId);
+    printk("%02X", flashDevice.type.manufacturerId);
     VIDEO_ATTR = COLOR_GRAY;
     printk("\nDevice ID : ");
     VIDEO_ATTR = COLOR_DARK_YELLOW;
-    printk("%02X", of->flashType.m_bDeviceId);
+    printk("%02X", flashDevice.type.deviceId);
     VIDEO_ATTR = COLOR_GRAY;
     printk("\nName : ");
     VIDEO_ATTR = COLOR_DARK_YELLOW;
-    printk("%s", of->flashType.m_szFlashDescription);
+    printk("%s", flashDevice.type.name);
     VIDEO_ATTR = COLOR_GRAY;
     printk("\nTotal size : ");
     VIDEO_ATTR = COLOR_DARK_YELLOW;
-    printk("%u KB", of->flashType.m_dwLengthInBytes / 1024);
-
-    return;
+    printk("%u KB", flashDevice.type.size / 1024);
 }
 
 static bool FlashPrintResult(void) {
@@ -234,8 +225,8 @@ static bool FlashPrintResult(void) {
             cromwellWarning();
         }
         printk("\n%s", string);
-        if (isCritical && flashDevice.m_szAdditionalErrorInfo[0] != '\0') { // What the chip reported
-            printk("\n%s", flashDevice.m_szAdditionalErrorInfo);
+        if (isCritical && flashDevice.problem[0] != '\0') { // What the chip reported
+            printk("\n%s", flashDevice.problem);
         }
     }
 
@@ -337,12 +328,12 @@ static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
 
         if (currentFlashBank == FlashBank_OSBank) {
             if (askConfirm == false || ConfirmDialog("Confirm update XBlast OS?")) {
-                flashProgress = Flash_XBlastOSBankFlash(data, size, 0, false);
+                flashProgress = Flash_XBlastOSBankFlash(data, size, false);
 
                 if (flashProgress.flashErrorCode == FlashErrorcodes_DowngradeWarning) {
                     if (ConfirmDialog("Downgrade XBlast OS version?")) {
                         Flash_freeFlashFSM();
-                        flashProgress = Flash_XBlastOSBankFlash(data, size, 0, true);
+                        flashProgress = Flash_XBlastOSBankFlash(data, size, true);
                     } else {
                         Flash_forceUserAbort();
                     }
@@ -376,7 +367,7 @@ static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
 
             if (askConfirm == false || ConfirmDialog(stringTemp)) {
                 switchOSBank(currentFlashBank); // Goes back to the OS bank once done
-                flashProgress = Flash_XBlastUserBankFlash(data, size, 0, currentFlashBank);
+                flashProgress = Flash_XBlastUserBankFlash(data, size, currentFlashBank);
             } else {
                 Flash_forceUserAbort();
             }
@@ -388,7 +379,7 @@ static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
         // This can be the TSOP. Always ask, a failed flash could leave the console unable to boot.
         if (ConfirmDialog("Confirm flash active bank?")) {
             mustRestart   = true;
-            flashProgress = Flash_SimpleBIOSBankFlash(data, size, 0);
+            flashProgress = Flash_SimpleBIOSBankFlash(data, size);
         } else {
             Flash_forceUserAbort();
         }
@@ -427,7 +418,7 @@ static void setTSOPJob(const uint8_t* data, uint32_t size) {
         } else {
             driveTSOPBank(target);
         }
-        Flash_XBlastUserBankFlash(data, size, 0, target);
+        Flash_XBlastUserBankFlash(data, size, target);
     } else {
         Flash_forceUserAbort();
     }
@@ -449,6 +440,17 @@ static void blockExecuteFlashJob(void) {
 
     switchOSBank(FlashBank_OSBank);
 }
+
+#ifdef DEV_FEATURES
+static void printDriverState(void) {
+    printk("\n\nBiosBufferSize : %u", getBiosBufferSize());
+    printk("\nStartingOffset : %u", getStartingOffset());
+    printk("\nCurrentAddr : %u", getCurrentAddr());
+    printk("\nEraseSequenceMethod : %u", getEraseSequenceMethod());
+    printk("\nEraseTries : %u", getEraseTries());
+    UIFooter();
+}
+#endif
 
 static bool executeFlashDriverUI(void) {
     bool          resultSuccess = true;
@@ -527,22 +529,12 @@ static bool executeFlashDriverUI(void) {
 
         if (flashProgress.currentFlashOp == FlashOp_Completed) {
 #ifdef DEV_FEATURES
-            printk("\n\n\nBiosBufferSize : %u", getBiosBufferSize());
-            printk("\nStartingOffset : %u", getStartingOffset());
-            printk("\nCurrentAddr : %u", getCurrentAddr());
-            printk("\nEraseSequenceMethod : %u", getEraseSequenceMethod());
-            printk("\nFirstEraseTry : %u", getFirstEraseTry());
-            UIFooter();
+            printDriverState();
 #endif
             Flash_freeFlashFSM();
         } else if (flashProgress.currentFlashOp == FlashOp_Error) {
 #ifdef DEV_FEATURES
-            printk("\n\nBiosBufferSize : %u", getBiosBufferSize());
-            printk("\nStartingOffset : %u", getStartingOffset());
-            printk("\nCurrentAddr : %u", getCurrentAddr());
-            printk("\nEraseSequenceMethod : %u", getEraseSequenceMethod());
-            printk("\nFirstEraseTry : %u", getFirstEraseTry());
-            UIFooter();
+            printDriverState();
 #endif
             printk("\n\n\n\n\n\2Save Settings to flash failed...\n\2\n");
             VIDEO_ATTR    = COLOR_WHITE;

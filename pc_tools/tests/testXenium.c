@@ -94,7 +94,7 @@ static FlashErrorcodes finish(void) {
 static FlashErrorcodes flashBank(FlashBank bank, uint32_t size) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(bank);
-    Flash_XBlastUserBankFlash(image, size, 0, bank);
+    Flash_XBlastUserBankFlash(image, size, bank);
     return finish();
 }
 
@@ -108,7 +108,7 @@ static void testDetection(void) {
     startTest("Xenium: detection");
     startXenium(1, false);
     CHECK(strcmp(getModchipName(), "Xenium") == 0);
-    CHECK(flashDevice.flashType.m_dwLengthInBytes == XENIUM_FLASH_SIZE);
+    CHECK(flashDevice.type.size == XENIUM_FLASH_SIZE);
     CHECK(isXBlastCompatible() == false && isLCDSupported() == false && isXecuter3() == false);
 
     // Doesn't answer to the commands of other chips
@@ -155,7 +155,7 @@ static void testProtection(void) {
         // The bank of a BIOS that started the XBE
         startXenium(bootBank, true);
         CHECK(flashBank(FlashBank_OSBank, 256 * KB) == FlashErrorcodes_WriteProtect);
-        Flash_XBlastOSBankFlash(image, 256 * KB, 0, false);
+        Flash_XBlastOSBankFlash(image, 256 * KB, false);
         CHECK(finish() == FlashErrorcodes_WriteProtect);
         Flash_SaveXBlastOSSettings();
         CHECK(finish() == FlashErrorcodes_WriteProtect);
@@ -177,7 +177,7 @@ static void testProtection(void) {
     // The bank to flash wasn't selected
     startXenium(1, false);
     memcpy(before, flashMemory, sizeof(before));
-    Flash_XBlastUserBankFlash(image, 256 * KB, 0, FlashBank_Xenium256Bank1);
+    Flash_XBlastUserBankFlash(image, 256 * KB, FlashBank_Xenium256Bank1);
     CHECK(finish() == FlashErrorcodes_WriteProtect);
     CHECK(isOnlyChange(0, 0));
 
@@ -185,7 +185,7 @@ static void testProtection(void) {
     startXenium(1, false);
     flash.sectorErase = false;
     CHECK(flashBank(FlashBank_Xenium1MBBank, 256 * KB) == FlashErrorcodes_FailedErase);
-    FlashLowLevel_InititiateChipErase();
+    FlashLowLevel_EraseChip();
     CHECK(isOnlyChange(0, 0));
 }
 
@@ -206,7 +206,7 @@ static void testOSBank(void) {
         memcpy(&defaults, &LPCmodSettings, sizeof(defaults));
         LPCmodSettings.OSsettings.fanSpeed = 44;
         memcpy(before, flashMemory, sizeof(before));
-        Flash_XBlastOSBankFlash(image, 256 * KB, 0, false);
+        Flash_XBlastOSBankFlash(image, 256 * KB, false);
         CHECK(finish() == FlashErrorcodes_NoError);
         // All the copies are updated, the console starts from the last one
         for (uint32_t done = 0; done < size; done += 256 * KB) {
@@ -236,7 +236,7 @@ static void testOSBank(void) {
     makeOSImage();
     startXenium(1, false);
     LPCmodSettings.OSsettings.fanSpeed = 44;
-    Flash_XBlastOSBankFlash(image, 256 * KB, 0, false);
+    Flash_XBlastOSBankFlash(image, 256 * KB, false);
     CHECK(finish() == FlashErrorcodes_NoError);
     memcpy(image, &flashMemory[0x180000], 256 * KB);
     startXenium(3, false);

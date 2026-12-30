@@ -42,9 +42,11 @@ static const char*             xbox_mb_rev[8] =
         "1.6/1.6b",
         "Unknown"};
 
-static bool identifyXenium(void) {
-    const OBJECT_FLASH* bootFlash = NULL;
+static bool isFlashFound(uint8_t manufacturerId, uint8_t deviceId) {
+    return Flash_ReadDeviceInfo() && flashDevice.type.manufacturerId == manufacturerId && flashDevice.type.deviceId == deviceId;
+}
 
+static bool identifyXenium(void) {
     if (Xenium_isDetected() == false) {
         return false;
     }
@@ -53,8 +55,7 @@ static bool identifyXenium(void) {
 
     // Nothing else answers there, but make sure before using its registers.
     FlashLowLevel_SetByteMode(true);
-    Flash_ReadDeviceInfo(&bootFlash);
-    if (bootFlash == NULL || bootFlash->flashType.m_bManufacturerId != 0x01 || bootFlash->flashType.m_bDeviceId != 0xc4) {
+    if (isFlashFound(0x01, 0xC4) == false) {
         debugSPIPrint(DEBUG_HW_ID, "Looks like a Xenium, but its flash chip was NOT detected.\n");
         FlashLowLevel_SetByteMode(false);
         return false;
@@ -68,9 +69,10 @@ static bool identifyXenium(void) {
 }
 
 void identifyModchipHardware(void) {
-    const OBJECT_FLASH* bootFlash = NULL;
-    fSpecialEdition               = 0;
-    currentFlashBank              = FlashBank_OSBank; // Until one is selected in the flash menu
+    bool isModchipFlash;
+
+    fSpecialEdition  = 0;
+    currentFlashBank = FlashBank_OSBank; // Until one is selected in the flash menu
 
     if (identifyXenium()) {
         return;
@@ -79,9 +81,9 @@ void identifyModchipHardware(void) {
     // Check which flash chip is detected by system.
     // Has to be done before fHasHardware is set. Otherwise the modchip's OS bank gets selected even if we booted
     // from TSOP, and the state of the A19 line is lost.
-    Flash_ReadDeviceInfo(&bootFlash);
+    isModchipFlash = isFlashFound(0xBF, 0x5B); // SST49LF080A
 
-    fHasHardware = LPCMod_HW_rev(); // Will output 0xff if no supported modchip detected.
+    fHasHardware   = LPCMod_HW_rev(); // Will output 0xff if no supported modchip detected.
 
     if (fHasHardware == 0xff) {
         fHasHardware = MODCHIP_ID_UNKNOWN;
@@ -100,11 +102,11 @@ void identifyModchipHardware(void) {
         fHasHardware    = MODCHIP_ID_V1;
     nextStepXBLASTV1:
 
-        if (bootFlash != NULL && bootFlash->flashType.m_bManufacturerId == 0xbf && bootFlash->flashType.m_bDeviceId == 0x5b) { // If we detected a SST49LF080A
+        if (isModchipFlash) {
             debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 flash chip detected. We booted from LPC indeed.\n");
             // Make sure we'll be reading from OS Bank
             switchOSBank(FlashBank_OSBank);
-        } else { // SST49LF080A flash chip was NOT detected.
+        } else {
             debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 flash chip NOT detected. Assuming we booted from TSOP\n");
             fHasHardware = MODCHIP_ID_V1_TSOP;
             WriteToIO(XODUS_CONTROL, RELEASED0); // Make sure D0/A15 is not grounded.
@@ -117,11 +119,11 @@ void identifyModchipHardware(void) {
     case MODCHIP_ID_XT:
         debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast detected on LPC bus.\n");
 
-        if (bootFlash != NULL && bootFlash->flashType.m_bManufacturerId == 0xbf && bootFlash->flashType.m_bDeviceId == 0x5b) { // If we detected a SST49LF080A
+        if (isModchipFlash) {
             debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast flash chip detected. We booted from LPC indeed.\n");
             // Make sure we'll be reading from OS Bank
             switchOSBank(FlashBank_OSBank);
-        } else { // SST49LF080A flash chip was NOT detected.
+        } else {
             debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast flash chip NOT detected. Assuming we booted from TSOP\n");
             fHasHardware = MODCHIP_ID_XT_TSOP;
             WriteToIO(XODUS_CONTROL, RELEASED0); // Make sure D0/A15 is not grounded.

@@ -3,6 +3,7 @@
 #include "BiosIdentifier.h"
 #include "BootFATX.h"
 #include "FlashDriver.h"
+#include "FlashLowLevel.h"
 #include "FlashMenuActions.h"
 #include "FlashUi.h"
 #include "config.h"
@@ -65,14 +66,14 @@ static FlashErrorcodes finish(void) {
 static FlashErrorcodes flashOS(void) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(FlashBank_OSBank);
-    Flash_XBlastOSBankFlash(image, 256 * KB, 0, false);
+    Flash_XBlastOSBankFlash(image, 256 * KB, false);
     return finish();
 }
 
 static FlashErrorcodes flashBank(FlashBank bank, uint32_t size) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(bank);
-    Flash_XBlastUserBankFlash(image, size, 0, bank);
+    Flash_XBlastUserBankFlash(image, size, bank);
     return finish();
 }
 
@@ -183,7 +184,7 @@ static void testEraseMethods(void) {
     flash.sectorErase = false;
     flash.blockErase  = false;
     memcpy(before, flashMemory, sizeof(before));
-    Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    Flash_SimpleBIOSBankFlash(image, 256 * KB);
     CHECK(finish() == FlashErrorcodes_NoError);
     CHECK(memcmp(flashMemory, image, 256 * KB) == 0 && memcmp(&flashMemory[768 * KB], image, 256 * KB) == 0);
 }
@@ -209,7 +210,7 @@ static void testPowerCut(void) {
     memcpy(oldBios, flashMemory, sizeof(oldBios));
     makeOSImage(150 * KB);
 
-    progress = Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    progress = Flash_SimpleBIOSBankFlash(image, 256 * KB);
     for (; progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error; steps++) {
         Flash_executeFlashFSM();
         progress = Flash_getProgress();
@@ -245,7 +246,7 @@ static void testPowerCut(void) {
         flashMemory[i] = oldBios[i % (256 * KB)];
     }
     flash.brokenByte = 300 * KB;
-    Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    Flash_SimpleBIOSBankFlash(image, 256 * KB);
     CHECK(finish() == FlashErrorcodes_FailedVerify);
     CHECK(canBoot(oldBios));
 
@@ -254,7 +255,7 @@ static void testPowerCut(void) {
     flash.sectorErase = false;
     flash.blockErase  = false;
     memset(&flashMemory[256 * KB], 0xFF, 512 * KB);
-    Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    Flash_SimpleBIOSBankFlash(image, 256 * KB);
     CHECK(finish() == FlashErrorcodes_NoError);
     CHECK(flashEraseCount == 1);
     for (int part = 0; part < 4; part++) {
@@ -276,7 +277,7 @@ static void testFlashFailures(void) {
 
     resetWithFlash(MODCHIP_ID_X3);
     flash.isWriteProtected = true;
-    Flash_SimpleBIOSBankFlash(image, 256 * KB, 0);
+    Flash_SimpleBIOSBankFlash(image, 256 * KB);
     CHECK(finish() == FlashErrorcodes_WriteProtect);
 }
 
@@ -284,6 +285,54 @@ static void flashOnScreen(void) {
     clearScreen();
     currentFlashBank = FlashBank_256Bank;
     __real_FlashFileFromBuffer(image, 256 * KB, true);
+}
+
+static void testBrokenChip(void) {
+    startTest("Flash: gives up when a chip can't be erased or written");
+    for (int i = 0; i < 2; i++) {
+        resetWithFlash(MODCHIP_ID_V1);
+        makeOSImage(150 * KB);
+        flash.readTime  = 1;
+        flash.staysBusy = i == 1;
+        flash.stuckByte = BANK256_START + 5000;
+        flashOnScreen();
+        CHECK(contains(screen, "Erasing failed, please reflash."));
+        CHECK(flashEraseCount == (i == 0 ? 7 : 2)); // The first sector, the second one, then 5 tries for this byte
+        CHECK(isUnchanged(BANK512_START, 512 * KB) && isUnchanged(BANKOS_START, 256 * KB));
+        CHECK(FlashLowLevel_ReadByte(0) == flashMemory[BANKOS_START]);
+
+        // The next try is fine
+        flash.stuckByte = -1;
+        CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_NoError);
+        CHECK(memcmp(&flashMemory[BANK256_START], image, 256 * KB) == 0);
+    }
+
+    resetWithFlash(MODCHIP_ID_V1);
+    flash.readTime   = 1;
+    flash.staysBusy  = true;
+    flash.brokenByte = BANK256_START + 1000;
+    flashOnScreen();
+    CHECK(contains(screen, "Programming failed, please reflash."));
+
+    LPCmodSettings.OSsettings.fanSpeed = 44;
+    flash.brokenByte                   = -1;
+    CHECK(flashOS() == FlashErrorcodes_NoError);
+    flash.stuckByte = BANKOS_START + 192 * KB;
+    Flash_SaveXBlastOSSettings();
+    CHECK(finish() == FlashErrorcodes_NoError); // Nothing to erase
+    LPCmodSettings.OSsettings.fanSpeed = 99;
+    Flash_SaveXBlastOSSettings();
+    CHECK(finish() == FlashErrorcodes_FailedErase);
+
+    // The time a job was aborted for doesn't count
+    resetWithFlash(MODCHIP_ID_V1);
+    switchOSBank(FlashBank_256Bank);
+    Flash_XBlastUserBankFlash(image, 256 * KB, FlashBank_256Bank);
+    Flash_executeFlashFSM();
+    Flash_executeFlashFSM();
+    Flash_freeFlashFSM();
+    fakeTime += 1000 * 1000;
+    CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_NoError);
 }
 
 static void testErrorScreen(void) {
@@ -490,6 +539,12 @@ static void testOSUpdate(void) {
     memset(&LPCmodSettings, 0, sizeof(LPCmodSettings));
     CHECK(bootReadXBlastOSSettings());
     CHECK(memcmp(&saved, &LPCmodSettings, sizeof(saved)) == 0);
+
+    // The BIOS can't be larger than the file
+    makeOSImage(150 * KB);
+    ((struct BiosIdentifier*)&image[256 * KB - sizeof(struct BiosIdentifier)])->BiosSize = 0xFFFFFFF0;
+    CHECK(flashOS() == FlashErrorcodes_InvalidUpdateFile);
+    CHECK(isUnchanged(0, FLASH_SIZE));
 }
 
 static void testSaveSettings(void) {
@@ -599,6 +654,7 @@ void testFlash(void) {
     testEraseMethods();
     testPowerCut();
     testFlashFailures();
+    testBrokenChip();
     testErrorScreen();
     testCancel();
     testProgressBar();

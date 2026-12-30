@@ -13,22 +13,28 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct {
-    uint8_t  m_bManufacturerId;
-    uint8_t  m_bDeviceId;
-    char     m_szFlashDescription[32];
-    uint32_t m_dwLengthInBytes;
-    uint8_t  m_support4KBErase; // Bit 0 set when sector erase supported. Bit 1 set for 28xxx devices
-} KNOWN_FLASH_TYPE;
+// What a chip understands, see FlashLowLevel.c
+typedef enum {
+    FLASH_29XXX,     // Erased in blocks of 64KB
+    FLASH_29XXX_4KB, // Same commands, but can also be erased in sectors of 4KB
+    FLASH_28XXX      // Other commands. Erased in blocks of 64KB.
+} FlashKind;
 
 typedef struct {
-    volatile uint8_t* volatile m_pbMemoryMappedStartAddress; // fill on entry
-    KNOWN_FLASH_TYPE flashType;
-    char             m_szAdditionalErrorInfo[256];
-    bool             m_fIsBelievedCapableOfWriteAndErase;
-} OBJECT_FLASH;
+    uint8_t   manufacturerId;
+    uint8_t   deviceId;
+    char      name[32];
+    uint32_t  size; // In bytes
+    FlashKind kind;
+} FlashType;
 
-extern OBJECT_FLASH flashDevice;
+typedef struct {
+    FlashType type;
+    char      problem[256]; // What the chip reported, or an empty text
+} FlashDevice;
+
+// The last one that was found
+extern FlashDevice flashDevice;
 
 typedef enum {
     FlashOp_Idle,

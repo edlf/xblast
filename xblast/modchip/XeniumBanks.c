@@ -151,14 +151,14 @@ static bool waitForFlash(void) {
 
 // Same as what PrometheOS does. Only this sector is erased, not what is next to it.
 static bool writePrometheOS(void) {
-    FlashLowLevel_InititiateSectorErase(PROMETHEOS_OFFSET);
+    FlashLowLevel_EraseSector(PROMETHEOS_OFFSET);
     if (waitForFlash() == false) {
         return false;
     }
 
     for (uint32_t i = 0; i < PROMETHEOS_SECTOR_SIZE; i++) {
         if (prometheOS[i] != 0xFF) {
-            FlashLowLevel_WriteByte(prometheOS[i], PROMETHEOS_OFFSET + i);
+            FlashLowLevel_WriteByte(PROMETHEOS_OFFSET + i, prometheOS[i]);
             if (waitForFlash() == false) {
                 return false;
             }

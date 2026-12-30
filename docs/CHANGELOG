@@ -6,6 +6,7 @@ Not released yet
 -Added an FTP server for C:, E:, F:, G: and USB drives, in the main menu. Up to 4 connections at once
 -Hard drives are read and written with UDMA2. It can be turned off in the system settings.
 -Fixed the last sector before the 137GB limit, which many drives refused to read. With "F: = 120GB, G: takes the rest" it is the first one of G:
+-Flashing stops with an error when the chip can't be erased or written, instead of trying forever
 -Net flash: BIOS names of 19 and 20 characters aren't cut anymore, and stopping it during an upload doesn't hang the console
 -Locking or unlocking the first hard drive from the network asks first and shows the password, like the second one
 -Support for hard drives bigger than 137GB when formatting. The partition table is also saved at the end of the drive, for BIOSes with the Titan patch

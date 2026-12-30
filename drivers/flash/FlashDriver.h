@@ -19,8 +19,7 @@ typedef enum {
     FlashTask_NoTask,
     FlashTask_WriteBios,
     FlashTask_ReadBios,
-    FlashTask_WriteSettings,
-    FlashTask_ReadSettings
+    FlashTask_WriteSettings
 } FlashTask;
 
 typedef struct
@@ -36,7 +35,7 @@ typedef struct
 // Call at system init
 void                  Flash_Init(void);
 
-// Call perpetually
+// Does the next step of the job. Call it until the job is completed or in error.
 void                  Flash_executeFlashFSM(void);
 
 // Call once operation is over
@@ -56,24 +55,25 @@ FlashProgress         Flash_getProgress(void);
 // How many parts of 256KB the current job has
 uint32_t              Flash_getPartCount(void);
 
-// Read flash device info. Returns immediately
-FlashProgress         Flash_ReadDeviceInfo(const OBJECT_FLASH** const output);
+// Fills flashDevice. Returns false if no known chip is found, or during a job.
+bool                  Flash_ReadDeviceInfo(void);
 
 // Initiates a read operation of the bank, that must already be selected. Call regularly after to get operation state
 FlashProgress         Flash_ReadBIOSBank(FlashBank bank);
 // Call once read is over, before Flash_freeFlashFSM(). The buffer stays valid until the next flash operation.
 uint32_t              getBiosBuffer(const uint8_t** const output);
 
-// Write calls
-FlashProgress         Flash_XBlastOSBankFlash(const uint8_t* inBuf, uint32_t size, uint32_t offset, bool overrideChecks);
-FlashProgress         Flash_XBlastUserBankFlash(const uint8_t* inBuf, uint32_t size, uint32_t offset, FlashBank bank);
-FlashProgress         Flash_SimpleBIOSBankFlash(const uint8_t* inBuf, uint32_t size, uint32_t offset);
+// Write calls. An image that's too small for its bank gets repeated.
+FlashProgress         Flash_XBlastOSBankFlash(const uint8_t* image, uint32_t size, bool skipChecks); // Keeps the settings
+FlashProgress         Flash_XBlastUserBankFlash(const uint8_t* image, uint32_t size, FlashBank bank);
+FlashProgress         Flash_SimpleBIOSBankFlash(const uint8_t* image, uint32_t size); // The whole chip
 
 // If Flash_eraseUserBank() accepts it. Never the bank of XBlast OS, or the TSOP: the console needs one to start.
 bool                  Flash_canEraseBank(FlashBank bank);
 // Same as a write call, but leaves the bank empty.
 FlashProgress         Flash_eraseUserBank(FlashBank bank);
 
+// Into LPCmodSettings. Returns false if there are none, it has the default ones then.
 bool                  bootReadXBlastOSSettings(void);
 
 FlashProgress         Flash_SaveXBlastOSSettings(void);
@@ -85,7 +85,7 @@ uint32_t getBiosBufferSize(void);
 uint32_t getStartingOffset(void);
 uint32_t getCurrentAddr(void);
 uint32_t getEraseSequenceMethod(void);
-bool     getFirstEraseTry(void);
+uint32_t getEraseTries(void);
 #endif
 
 #endif /* FLASHDRIVER_H_ */

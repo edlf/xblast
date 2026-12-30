@@ -8,310 +8,237 @@
  */
 
 #include "FlashLowLevel.h"
-#include "FlashHelpers.h"
 #include "flashtypes.h"
-#include "memory_layout.h"
 #include "string.h"
 #include "xblast/modchip/xblastDebug.h"
 
-// Variables
-static bool    is28xxxProtocol;
-static bool    isByteMode; // 16-bit chip on a 8-bit bus. Its registers are twice as far.
-static bool    firstBusyRead;
-static uint8_t lastStatusRegisterState;
+// 29xxx chips. Two writes unlock the chip before each command.
 
-// Internal functions
-static bool    _28xxxDeviceIsBusy(void);
-static bool    _29xxxDeviceIsBusy(void);
-static void    _ResetFlashICStateMachine(void);
-static void    _28xxxResetFlashICStateMachine(void);
-static void    _29xxxResetFlashICStateMachine(void);
+#define CMD_29XXX_ERASE        0x80 // Followed by one of the next three
+#define CMD_29XXX_ERASE_CHIP   0x10
+#define CMD_29XXX_ERASE_SECTOR 0x30
+#define CMD_29XXX_ERASE_BLOCK  0x50
+#define CMD_29XXX_READ_ID      0x90
+#define CMD_29XXX_WRITE        0xA0
+#define CMD_29XXX_RESET        0xF0
 
-static void    _ReadDeviceIDBytes(KNOWN_FLASH_TYPE* output);
-static void    _28xxxReadDeviceID(KNOWN_FLASH_TYPE* output);
-static void    _29xxxReadDeviceID(KNOWN_FLASH_TYPE* output);
+#define STATUS_29XXX_TOGGLE 0x40 // Changes on each read while the chip is busy
 
-static void    _28xxxReadLocks(void);
-static bool    _MatchDevice(const KNOWN_FLASH_TYPE* output);
+// 28xxx chips
 
-static void    _28xxxWriteBytes(uint8_t byte, uint32_t addr);
-static void    _29xxxWriteBytes(uint8_t byte, uint32_t addr);
+#define CMD_28XXX_ERASE         0x20
+#define CMD_28XXX_CONFIRM_ERASE 0xD0
+#define CMD_28XXX_WRITE         0x40
+#define CMD_28XXX_CLEAR_STATUS  0x50
+#define CMD_28XXX_READ_STATUS   0x70
+#define CMD_28XXX_READ_ID       0x90
+#define CMD_28XXX_RESET         0xFF
 
-static void    _28xxxSectorErase(uint32_t addr);
-static void    _29xxxSectorErase(uint32_t addr);
-static void    _28xxxBlockErase(uint32_t addr);
-static void    _29xxxBlockErase(uint32_t addr);
-static void    _29xxxChipErase(void);
-static void    _29xxxCommonEraseSequence(void);
-static void    _29xxxUnlock(void);
-static void    _29xxxSendCommand(uint8_t command);
+#define STATUS_28XXX_LOCKED   0x02
+#define STATUS_28XXX_NO_VPP   0x08
+#define STATUS_28XXX_PROBLEMS 0x7E // Any of them, with the two above
+#define STATUS_28XXX_READY    0x80
 
-static void    FlashLowLevel_RawWrite(int addr, int val);
-static void    FlashLowLevel_RawWrite(int addr, int val) {
-    debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "W %04X=%02X\n", addr, val);
-    FlashLowLevel_BusWrite(addr, val);
+FlashDevice    flashDevice;
+
+static bool    is28xxx;       // The commands to use
+static bool    isByteMode;    // 16-bit chip on a 8-bit bus. Its registers are twice as far.
+static bool    isFirstStatus; // 29xxx: two reads are needed to see if the status changes
+static uint8_t lastStatus;
+
+static void    writeBus(uint32_t address, uint8_t byte) {
+    debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "W %04X=%02X\n", address, byte);
+    FlashLowLevel_BusWrite(address, byte);
+}
+
+static void unlock29xxx(void) {
+    writeBus(isByteMode ? 0xAAAA : 0x5555, 0xAA);
+    writeBus(isByteMode ? 0x5555 : 0x2AAA, 0x55);
+}
+
+static void send29xxx(uint8_t command) {
+    unlock29xxx();
+    writeBus(isByteMode ? 0xAAAA : 0x5555, command);
+}
+
+// The write after this one says what to erase
+static void startErase29xxx(void) {
+    send29xxx(CMD_29XXX_ERASE);
+    unlock29xxx();
+}
+
+static void send28xxx(uint8_t command) {
+    writeBus(0x5555, command);
+}
+
+static void eraseBlock28xxx(uint32_t address) {
+    send28xxx(CMD_28XXX_CLEAR_STATUS);
+    writeBus(address, CMD_28XXX_ERASE);
+    writeBus(address, CMD_28XXX_CONFIRM_ERASE);
 }
 
 void FlashLowLevel_Init(void) {
-    is28xxxProtocol = false;
-    isByteMode      = false;
-    memset(&flashDevice, 0x00, sizeof(flashDevice));
-    flashDevice.m_pbMemoryMappedStartAddress = (uint8_t*)LPCFlashadress;
-    debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Setting LPC address to 0x%08X\n", LPCFlashadress);
+    is28xxx    = false;
+    isByteMode = false;
+    memset(&flashDevice, 0, sizeof(flashDevice));
 }
 
 void FlashLowLevel_SetByteMode(bool enable) {
     isByteMode = enable;
 }
 
-bool FlashLowLevel_ReadDevice(void) {
-    KNOWN_FLASH_TYPE flashRead;
-    bool             retry = true;
+void FlashLowLevel_Reset(void) {
+    if (is28xxx) {
+        send28xxx(CMD_28XXX_RESET);
+    } else {
+        send29xxx(CMD_29XXX_RESET);
+    }
+    isFirstStatus = true;
+}
 
-    firstBusyRead          = true;
+static void readID(uint8_t* manufacturerId, uint8_t* deviceId) {
+    FlashLowLevel_Reset();
+    if (is28xxx) {
+        send28xxx(CMD_28XXX_READ_ID);
+        *manufacturerId = FlashLowLevel_ReadByte(0);
+        send28xxx(CMD_28XXX_READ_ID);
+        *deviceId = FlashLowLevel_ReadByte(1);
+    } else {
+        send29xxx(CMD_29XXX_READ_ID);
+        *manufacturerId = FlashLowLevel_ReadByte(0);
+        *deviceId       = FlashLowLevel_ReadByte(isByteMode ? 2 : 1);
+        writeBus(0x5555, CMD_29XXX_RESET);
+    }
+}
 
-    while (1) {
-        _ResetFlashICStateMachine();
-        _ReadDeviceIDBytes(&flashRead);
-
-        debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Read device ID. manf=0x%02X  dev=0x%02X\n", flashRead.m_bManufacturerId, flashRead.m_bDeviceId);
-
-        if (_MatchDevice(&flashRead)) {
-            // Found Device.
-            debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "m_support4KBErase = %d\n", flashDevice.flashType.m_support4KBErase);
-            if (flashDevice.flashType.m_support4KBErase & 2) {
-                debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "confirm m_support4KBErase = %d\n", flashDevice.flashType.m_support4KBErase);
-                is28xxxProtocol = true; // 28xxx may not be detected depending on the device (for example Sharp LH28F008SCT)
-                _28xxxReadLocks();
-                _28xxxResetFlashICStateMachine(); // 29xxx init could leave it in a weird state
-            }
-            debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Found matching device: %s\n", flashDevice.flashType.m_szFlashDescription);
-            debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Additional info: %s\n", flashDevice.m_szAdditionalErrorInfo);
-            debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Can Erase/Write: %s\n", flashDevice.m_fIsBelievedCapableOfWriteAndErase ? "Yes" : "No");
+// Fills flashDevice
+static bool findType(uint8_t manufacturerId, uint8_t deviceId) {
+    for (uint32_t i = 0; i < sizeof(flashTypes) / sizeof(flashTypes[0]); i++) {
+        if (flashTypes[i].manufacturerId == manufacturerId && flashTypes[i].deviceId == deviceId) {
+            flashDevice.type       = flashTypes[i];
+            flashDevice.problem[0] = '\0';
             return true;
         }
-
-        if (retry == true) {
-            // Device not found, try other method.
-            is28xxxProtocol = !is28xxxProtocol;
-            debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "is28xxxProtocol: %s\n", is28xxxProtocol ? "true" : "false");
-            retry = false;
-        } else {
-            // Tried both method. No device found.
-            debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Device not found...\n");
-            // It can still be read. Leave ID mode, and don't keep the 28xxx protocol: on a write protected chip,
-            // the status it reads is BIOS data and the device could look busy forever.
-            is28xxxProtocol = false;
-            _29xxxResetFlashICStateMachine();
-            _28xxxResetFlashICStateMachine();
-            return false;
-        }
     }
+    return false;
+}
+
+static void readLocks28xxx(void) {
+    uint32_t length;
+
+    send28xxx(CMD_28XXX_READ_ID);
+    if (FlashLowLevel_ReadByte(3) == 0) { // Master lock
+        return;
+    }
+
+    length = sprintf(flashDevice.problem, "Master Lock SET  Block(64KB) Locks: ");
+    for (uint32_t block = 0; block < flashDevice.type.size; block += 64 * 1024) {
+        send28xxx(CMD_28XXX_READ_ID);
+        length += sprintf(&flashDevice.problem[length], "%u", FlashLowLevel_ReadByte(block + 2) & 1);
+    }
+    send28xxx(CMD_28XXX_CLEAR_STATUS);
+}
+
+bool FlashLowLevel_ReadDevice(void) {
+    uint8_t manufacturerId, deviceId;
+
+    // With both kinds of commands, first the one that is used now
+    for (int i = 0; i < 2; i++) {
+        readID(&manufacturerId, &deviceId);
+        debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "is28xxx=%u  manufacturer=0x%02X  device=0x%02X\n", is28xxx, manufacturerId, deviceId);
+
+        if (findType(manufacturerId, deviceId)) {
+            if (flashDevice.type.kind == FLASH_28XXX) {
+                is28xxx = true; // Some also answer to the 29xxx command (for example Sharp LH28F008SCT)
+                readLocks28xxx();
+                send28xxx(CMD_28XXX_RESET);
+            }
+            debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Found %s. %s\n", flashDevice.type.name, flashDevice.problem);
+            return true;
+        }
+        is28xxx = is28xxx == false;
+    }
+
+    debugSPIPrint(DEBUG_FLASH_LOWLEVEL, "Device not found...\n");
+    // It can still be read. Leave ID mode, and don't use the 28xxx commands: on a write protected chip, the status
+    // they read is BIOS data and the device could look busy forever.
+    is28xxx = false;
+    send29xxx(CMD_29XXX_RESET);
+    send28xxx(CMD_28XXX_RESET);
+    return false;
+}
+
+static bool isBusy28xxx(void) {
+    send28xxx(CMD_28XXX_READ_STATUS);
+    lastStatus = FlashLowLevel_ReadByte(0);
+    if ((lastStatus & STATUS_28XXX_READY) == 0) {
+        return true;
+    }
+
+    send28xxx(CMD_28XXX_CLEAR_STATUS);
+    send28xxx(CMD_28XXX_RESET);
+
+    if (lastStatus & STATUS_28XXX_NO_VPP) {
+        strcpy(flashDevice.problem, "This chip requires +5V on pin 11 (Vpp).");
+    } else if ((lastStatus & STATUS_28XXX_LOCKED) && flashDevice.problem[0] != '\0') {
+        // Keep the details of the locks
+    } else if (lastStatus & STATUS_28XXX_PROBLEMS) {
+        sprintf(flashDevice.problem, "Chip status: 0x%02X", lastStatus);
+    }
+    return false;
+}
+
+static bool isBusy29xxx(void) {
+    const uint8_t previousStatus = lastStatus;
+
+    lastStatus                   = FlashLowLevel_ReadByte(0);
+    if (isFirstStatus || (previousStatus & STATUS_29XXX_TOGGLE) != (lastStatus & STATUS_29XXX_TOGGLE)) {
+        isFirstStatus = false;
+        return true;
+    }
+
+    isFirstStatus = true;
+    return false;
 }
 
 bool FlashLowLevel_DeviceIsBusy(void) {
-    if (is28xxxProtocol) {
-        return _28xxxDeviceIsBusy();
-    }
-
-    return _29xxxDeviceIsBusy();
+    return is28xxx ? isBusy28xxx() : isBusy29xxx();
 }
 
-static bool _28xxxDeviceIsBusy(void) {
-    FlashLowLevel_RawWrite(0x5555, 0x70);
-    lastStatusRegisterState = FlashLowLevel_ReadByte(0);
-
-    if ((lastStatusRegisterState & 0x80) == 0) {
-        // Device is busy
-        return true;
-    }
-
-    FlashLowLevel_RawWrite(0x5555, 0x50); // Clear status register
-    FlashLowLevel_RawWrite(0x5555, 0xff); // Reset
-
-    if (lastStatusRegisterState & 0x7e) {
-        flashDevice.m_fIsBelievedCapableOfWriteAndErase = false;
-        if (lastStatusRegisterState & 0x08) {
-            strcpy(flashDevice.m_szAdditionalErrorInfo, "This chip requires +5V on pin 11 (Vpp).");
-        } else if ((lastStatusRegisterState & 0x02) == 0 || flashDevice.m_szAdditionalErrorInfo[0] == '\0') { // For a locked block, keep the lock details
-            sprintf(flashDevice.m_szAdditionalErrorInfo, "Chip status: 0x%02X", lastStatusRegisterState);
-        }
-    }
-
-    return false;
-}
-
-static bool _29xxxDeviceIsBusy(void) {
-    uint8_t oldStatusByteValue = lastStatusRegisterState;
-    lastStatusRegisterState    = FlashLowLevel_ReadByte(0);
-
-    if (firstBusyRead || ((oldStatusByteValue & 0x40) != (lastStatusRegisterState & 0x40))) {
-        firstBusyRead = false;
-        return true;
-    }
-
-    firstBusyRead = true;
-    return false;
-}
-
-static void _ResetFlashICStateMachine(void) {
-    if (is28xxxProtocol) {
-        _28xxxResetFlashICStateMachine();
+void FlashLowLevel_WriteByte(uint32_t address, uint8_t byte) {
+    if (is28xxx) {
+        writeBus(address, CMD_28XXX_WRITE);
     } else {
-        _29xxxResetFlashICStateMachine();
+        send29xxx(CMD_29XXX_WRITE);
     }
+    writeBus(address, byte);
 }
 
-static void _28xxxResetFlashICStateMachine(void) {
-    FlashLowLevel_RawWrite(0x5555, 0xff);
-}
-
-static void _29xxxUnlock(void) {
-    FlashLowLevel_RawWrite(isByteMode ? 0xaaaa : 0x5555, 0xaa);
-    FlashLowLevel_RawWrite(isByteMode ? 0x5555 : 0x2aaa, 0x55);
-}
-
-static void _29xxxSendCommand(uint8_t command) {
-    _29xxxUnlock();
-    FlashLowLevel_RawWrite(isByteMode ? 0xaaaa : 0x5555, command);
-}
-
-static void _29xxxResetFlashICStateMachine(void) {
-    _29xxxSendCommand(0xf0);
-}
-
-static void _ReadDeviceIDBytes(KNOWN_FLASH_TYPE* output) {
-    if (is28xxxProtocol) {
-        _28xxxReadDeviceID(output);
+void FlashLowLevel_EraseSector(uint32_t address) {
+    if (is28xxx) {
+        eraseBlock28xxx(address); // They have no smaller sectors
     } else {
-        _29xxxReadDeviceID(output);
+        startErase29xxx();
+        writeBus(address, CMD_29XXX_ERASE_SECTOR);
     }
 }
-static void _28xxxReadDeviceID(KNOWN_FLASH_TYPE* output) {
-    FlashLowLevel_RawWrite(0x5555, 0x90);
-    output->m_bManufacturerId = FlashLowLevel_ReadByte(0);
-    FlashLowLevel_RawWrite(0x5555, 0x90);
-    output->m_bDeviceId = FlashLowLevel_ReadByte(1);
-}
 
-static void _29xxxReadDeviceID(KNOWN_FLASH_TYPE* output) {
-    _29xxxSendCommand(0x90);
-    output->m_bManufacturerId = FlashLowLevel_ReadByte(0);
-    output->m_bDeviceId       = FlashLowLevel_ReadByte(isByteMode ? 2 : 1);
-    FlashLowLevel_RawWrite(0x5555, 0xf0);
-}
-
-static void _28xxxReadLocks(void) {
-    uint32_t length;
-
-    FlashLowLevel_RawWrite(0x5555, 0x90);
-    if (FlashLowLevel_ReadByte(0x03) == 0) { // Master Lock Configuration Code
-        return;
-    }
-
-    flashDevice.m_fIsBelievedCapableOfWriteAndErase = false;
-    length                                          = sprintf(flashDevice.m_szAdditionalErrorInfo, "Master Lock SET  Block(64KB) Locks: ");
-    for (uint32_t block = 0; block < flashDevice.flashType.m_dwLengthInBytes; block += 0x10000) {
-        FlashLowLevel_RawWrite(0x5555, 0x90);
-        length += sprintf(&flashDevice.m_szAdditionalErrorInfo[length], "%u", FlashLowLevel_ReadByte(block | 0x0002) & 1);
-    }
-    FlashLowLevel_RawWrite(0x5555, 0x50);
-}
-
-static bool _MatchDevice(const KNOWN_FLASH_TYPE* output) {
-    uint32_t i = 0;
-
-    while (aknownflashtypesDefault[i].m_bDeviceId != 0) {
-        if (aknownflashtypesDefault[i].m_bManufacturerId == output->m_bManufacturerId &&
-            aknownflashtypesDefault[i].m_bDeviceId == output->m_bDeviceId) {
-            flashDevice.flashType                           = aknownflashtypesDefault[i];
-            flashDevice.m_szAdditionalErrorInfo[0]          = '\0';
-            flashDevice.m_fIsBelievedCapableOfWriteAndErase = true;
-
-            return true;
-        }
-
-        i++;
-    }
-
-    return false;
-}
-
-void FlashLowLevel_WriteByte(uint8_t byte, uint32_t addr) {
-    if (is28xxxProtocol) {
-        _28xxxWriteBytes(byte, addr);
+void FlashLowLevel_EraseBlock(uint32_t address) {
+    if (is28xxx) {
+        eraseBlock28xxx(address);
     } else {
-        _29xxxWriteBytes(byte, addr);
+        startErase29xxx();
+        writeBus(address, CMD_29XXX_ERASE_BLOCK);
     }
 }
 
-static void _28xxxWriteBytes(uint8_t byte, uint32_t addr) {
-    FlashLowLevel_RawWrite(addr, 0x40);
-    FlashLowLevel_RawWrite(addr, byte);
-}
-
-static void _29xxxWriteBytes(uint8_t byte, uint32_t addr) {
-    _29xxxSendCommand(0xa0);
-    FlashLowLevel_RawWrite(addr, byte);
-}
-
-void FlashLowLevel_InititiateSectorErase(uint32_t addr) // 4KB
-{
-    if (is28xxxProtocol) {
-        _28xxxSectorErase(addr);
-    } else {
-        _29xxxSectorErase(addr);
+void FlashLowLevel_EraseChip(void) {
+    if (is28xxx) {
+        return; // They have no such command
     }
-}
-
-static void _28xxxSectorErase(uint32_t addr) {
-    _28xxxBlockErase(addr); // Sector erase not supported
-}
-
-static void _29xxxSectorErase(uint32_t addr) {
-    _29xxxCommonEraseSequence();
-    FlashLowLevel_RawWrite(addr, 0x30);
-}
-
-void FlashLowLevel_InititiateBlockErase(uint32_t addr) // 64KB
-{
-    if (is28xxxProtocol) {
-        _28xxxBlockErase(addr);
-    } else {
-        _29xxxBlockErase(addr);
-    }
-}
-
-static void _28xxxBlockErase(uint32_t addr) {
-    FlashLowLevel_RawWrite(0x5555, 0x50); // Clear status register
-    FlashLowLevel_RawWrite(addr, 0x20);
-    FlashLowLevel_RawWrite(addr, 0xd0);
-}
-
-static void _29xxxBlockErase(uint32_t addr) {
-    _29xxxCommonEraseSequence();
-    FlashLowLevel_RawWrite(addr, 0x50);
-}
-
-void FlashLowLevel_InititiateChipErase(void) {
-    if (is28xxxProtocol) {
-        // 28xxx does not support chip erase
-        return;
-    }
-
-    _29xxxChipErase();
-}
-
-static void _29xxxChipErase(void) {
     if (isByteMode) {
         return; // Only the Xenium needs this mode. Never erase XeniumOS and its recovery.
     }
-
-    _29xxxCommonEraseSequence();
-    FlashLowLevel_RawWrite(0x5555, 0x10);
-}
-
-static void _29xxxCommonEraseSequence(void) {
-    _29xxxSendCommand(0x80);
-    _29xxxUnlock();
+    startErase29xxx();
+    writeBus(0x5555, CMD_29XXX_ERASE_CHIP);
 }

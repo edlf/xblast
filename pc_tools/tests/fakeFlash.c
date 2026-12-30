@@ -4,6 +4,7 @@
 
 #include "fakeFlash.h"
 #include "FlashLowLevel.h"
+#include "fakes.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
@@ -19,6 +20,7 @@ uint32_t        flashReadCount;
 
 static uint32_t bankStart;
 static uint32_t busyReads;
+static bool     hasFailed; // flash.staysBusy
 static bool     isLeavingRecovery;
 static bool     isBankUnreadable; // Xenium: after the ID of the chip was read, as on a 1.6
 
@@ -42,10 +44,12 @@ void            resetFlash(void) {
     flash.chipErase   = true;
     flash.sectorSize  = 4 * 1024;
     flash.brokenByte  = -1;
+    flash.stuckByte   = -1;
     flashEraseCount   = 0;
 
     bankStart         = 0;
     busyReads         = 0;
+    hasFailed         = false;
     isLeavingRecovery = false;
     isBankUnreadable  = false;
     readMode          = ReadMode_Data;
@@ -144,7 +148,12 @@ static void erase(uint32_t address, uint32_t size) {
         size = address < 0x1F8000 ? 32 * 1024 : address < 0x1FC000 ? 8 * 1024
                                                                    : 16 * 1024;
     }
-    memset(&flashMemory[address & ~(size - 1)], 0xFF, size);
+    address &= ~(size - 1);
+    memset(&flashMemory[address], 0xFF, size);
+    if (flash.stuckByte >= address && flash.stuckByte < address + size) {
+        flashMemory[flash.stuckByte] = 0;
+        hasFailed                    = flash.staysBusy;
+    }
     flashEraseCount++;
     busyReads = 10;
 }
@@ -182,6 +191,8 @@ static void write29xxx(uint32_t address, uint8_t byte) {
         command = 0;
         if (address != flash.brokenByte) {
             program(address, byte);
+        } else {
+            hasFailed = flash.staysBusy;
         }
     } else if (byte == 0xF0) {
         readMode   = ReadMode_Data;
@@ -258,6 +269,11 @@ void FlashLowLevel_BusWrite(uint32_t address, uint8_t byte) {
     if (flash.isWriteProtected) {
         return;
     }
+    if (hasFailed) {
+        hasFailed = byte != 0xF0;
+        busyReads = 0;
+        return;
+    }
     if (busyReads != 0) {
         if (flash.is28xxx == false || byte != 0x70) {
             CHECK(false); // Real chips ignore it
@@ -273,6 +289,11 @@ void FlashLowLevel_BusWrite(uint32_t address, uint8_t byte) {
 
 uint8_t FlashLowLevel_ReadByte(uint32_t address) {
     flashReadCount++;
+    fakeTime += flash.readTime;
+    if (hasFailed) {
+        status ^= 0x40;
+        return status;
+    }
     if (busyReads != 0) {
         busyReads--;
         if (flash.is28xxx) {
