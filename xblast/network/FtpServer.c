@@ -665,7 +665,9 @@ static void runCWD(Session* session, char* argument) {
 }
 
 static void runCDUP(Session* session, char* argument) {
-    runCWD(session, "..");
+    char parent[] = ".."; // Not a fixed text, a command can change its argument like MFMT does
+
+    runCWD(session, parent);
 }
 
 // Returns the port, or 0 if it fails

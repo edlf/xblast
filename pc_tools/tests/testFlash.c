@@ -661,7 +661,7 @@ static void testSaveSettings(void) {
     CHECK(isUnchanged(0, FLASH_SIZE));
 }
 
-static bool isDumped(char* name, const uint8_t* content, uint32_t size) {
+static bool isDumped(const char* name, const uint8_t* content, uint32_t size) {
     FATXPartition* partition = FATXOpenDrive(0, 'E');
     FATXFILEINFO   file;
     bool           same = false;

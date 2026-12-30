@@ -55,7 +55,7 @@ static uint64_t getExtendedSize(uint8_t driveId) {
 }
 
 // G: gets the sectors that F: doesn't use. If there are none, there's only F:.
-static void formatExtendedDrives(uint8_t driveId, uint64_t sizeF, char* question) {
+static void formatExtendedDrives(uint8_t driveId, uint64_t sizeF, const char* question) {
     const uint64_t startG = SECTOR_EXTEND + sizeF;
     const uint64_t sizeG  = getExtendedSize(driveId) - sizeF;
 

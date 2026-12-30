@@ -32,7 +32,7 @@ static Drive                    browsedDrive;
 static ISODisc*                 browsedDisc; // NULL if it's a drive
 static char                     browsedPath[256];
 
-static char*                    getTitle(void) {
+static const char*              getTitle(void) {
     return browsedType != NULL ? browsedType->title : browsedFolderType->title;
 }
 

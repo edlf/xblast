@@ -334,7 +334,7 @@ static void testTurnedOnAgain(void) {
 }
 
 void testLcd(void) {
-    static char* const texts[4] = {"First", "Second", "Third", "Fourth"};
+    static const char* const texts[4] = {"First", "Second", "Third", "Fourth"};
 
     startTest("LCD: number of lines");
     for (int count = 1; count <= 4; count++) {

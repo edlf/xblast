@@ -173,7 +173,7 @@ static void sendTextSPI(const char* text) {
     }
 }
 
-void printTextSPI(const char* functionName, char* buffer, ...) {
+void printTextSPI(const char* functionName, const char* buffer, ...) {
     char    text[300];
     va_list args;
 

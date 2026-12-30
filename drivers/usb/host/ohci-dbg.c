@@ -11,8 +11,8 @@
 #ifdef SPITRACE
 
 static void ohci_dump_intr_mask(
-    char*    label,
-    uint32_t mask) {
+    const char* label,
+    uint32_t    mask) {
     usbprintk("%s 0x%08x%s%s%s%s%s%s%s%s%s\n",
               label,
               mask,
@@ -28,14 +28,14 @@ static void ohci_dump_intr_mask(
 }
 
 static void maybe_print_eds(
-    char*    label,
-    uint32_t value) {
+    const char* label,
+    uint32_t    value) {
     if (value) {
         usbprintk("%s %08x\n", label, value);
     }
 }
 
-static char* hcfs2string(int state) {
+static const char* hcfs2string(int state) {
     switch (state) {
     case OHCI_USB_RESET:
         return "reset";

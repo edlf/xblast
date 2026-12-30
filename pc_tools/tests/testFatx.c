@@ -126,7 +126,7 @@ uint64_t countFreeSpace(char letter) {
     return size;
 }
 
-static bool writeE(int folder, char* name, uint32_t size) {
+static bool writeE(int folder, const char* name, uint32_t size) {
     FATXPartition* partition = FATXOpenDrive(0, 'E');
     const bool     written   = FATXWriteFile(partition, folder, name, data, size);
 
@@ -134,7 +134,7 @@ static bool writeE(int folder, char* name, uint32_t size) {
     return written;
 }
 
-static bool isSameE(char* name, uint32_t size) {
+static bool isSameE(const char* name, uint32_t size) {
     FATXPartition* partition = FATXOpenDrive(0, 'E');
     FATXFILEINFO   file;
     bool           same = false;
@@ -566,14 +566,14 @@ static uint64_t endOf(const XboxPartitionTableEntry* entry) {
     return startOf(entry) + (((uint64_t)entry->LBASize_high << 32) | entry->LBASize);
 }
 
-static void addFile(char drive, char* name) {
+static void addFile(char drive, const char* name) {
     FATXPartition* partition = FATXOpenDrive(0, drive);
 
     CHECK(partition != NULL && FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, name, data, 50000));
     CloseFATXPartition(partition);
 }
 
-static bool hasFile(char drive, char* name) {
+static bool hasFile(char drive, const char* name) {
     FATXPartition* partition = FATXOpenDrive(0, drive);
     DirEntry       file;
     const bool     isFound = partition != NULL && FATXFind(partition, FATX_ROOT_FAT_CLUSTER, name, &file) == 1;
@@ -961,7 +961,7 @@ static void testFailures(void) {
     CHECK(false); // Never worked
 }
 
-static bool isSame(char drive, char* name, uint32_t size) {
+static bool isSame(char drive, const char* name, uint32_t size) {
     FATXPartition* partition = FATXOpenDrive(0, drive);
     FATXFILEINFO   file;
     bool           same = false;

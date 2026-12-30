@@ -17,7 +17,7 @@
 
 static uint8_t big[1024 * 1024];
 
-static void    writeFile(char drive, char* folder, char* name, const void* data, uint32_t size) {
+static void    writeFile(char drive, const char* folder, const char* name, const void* data, uint32_t size) {
     FATXPartition* partition = FATXOpenDrive(0, drive);
     int            cluster   = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
 

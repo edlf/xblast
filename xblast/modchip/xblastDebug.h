@@ -27,7 +27,7 @@
 #define DEBUG_MISC           0
 #define DEBUG_USB            0 // Also the descriptors of each device and the state of the controller
 
-extern void printTextSPI(const char* functionName, char* buffer, ...) __attribute__((format(printf, 2, 3)));
+extern void printTextSPI(const char* functionName, const char* buffer, ...) __attribute__((format(printf, 2, 3)));
 #define debugSPIPrint(activate, ...)               \
     do {                                           \
         if (activate) {                            \

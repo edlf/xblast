@@ -17,8 +17,8 @@ typedef struct {
 
 // What to look for, and what to do with it
 typedef struct {
-    char* title;     // For error messages
-    char* emptyText; // Shown for a folder without folders or matching files
+    const char* title;     // For error messages
+    const char* emptyText; // Shown for a folder without folders or matching files
     bool (*isMatchingSize)(uint32_t size);
     // Called with the content of the selected file. Has to free the buffer.
     void (*useFile)(uint8_t* buffer, uint32_t size, const char* name);
@@ -26,8 +26,8 @@ typedef struct {
 
 // To select a folder instead of a file
 typedef struct {
-    char* title;       // Of the list of drives, and for error messages
-    char* defaultText; // Entry for the usual folder, in the root of each drive
+    const char* title;       // Of the list of drives, and for error messages
+    const char* defaultText; // Entry for the usual folder, in the root of each drive
     // Called with the selected folder, or with the root if isDefault is set. Returns true to close the browser.
     bool (*useFolder)(const BrowsedFolder* folder, bool isDefault);
 } FolderBrowserType;

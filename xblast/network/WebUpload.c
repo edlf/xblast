@@ -49,18 +49,18 @@ static bool         isAccepted;
 
 // Returns NULL if it was cancelled
 static const Pages* getPages(void) {
-    static const Pages bios    = {"/main.html", "/ok.html", "/fail.html"};
-    static const Pages eeprom  = {"/mainEEPROM.html", "/okEEPROM.html", "/failEEPROM.html"};
-    static const Pages hddLock = {"/mainHDDLOCK.html", "/okHDDLOCK.html", "/failHDDLOCK.html"};
+    static const Pages biosPages    = {"/main.html", "/ok.html", "/fail.html"};
+    static const Pages eepromPages  = {"/mainEEPROM.html", "/okEEPROM.html", "/failEEPROM.html"};
+    static const Pages hddLockPages = {"/mainHDDLOCK.html", "/okHDDLOCK.html", "/failHDDLOCK.html"};
 
     switch (currentWebServerOp) {
     case WebServerOps_BIOSFlash:
-        return &bios;
+        return &biosPages;
     case WebServerOps_EEPROMFlash:
-        return &eeprom;
+        return &eepromPages;
     case WebServerOps_HDD0Lock:
     case WebServerOps_HDD1Lock:
-        return &hddLock;
+        return &hddLockPages;
     default:
         return NULL;
     }

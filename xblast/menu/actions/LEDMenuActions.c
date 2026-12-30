@@ -7,7 +7,7 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stddef.h>
 
-static void setLEDColor(char* pattern, uint8_t color) {
+static void setLEDColor(const char* pattern, uint8_t color) {
     setLED(pattern);
     if (isXenium()) {
         Xenium_setLED(color);

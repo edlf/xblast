@@ -12,7 +12,7 @@
 
 // What's being saved. The menu functions don't have room for it.
 static struct {
-    char*          folder;
+    const char*    folder;
     const char*    name;
     const uint8_t* data;
     uint32_t       size;
@@ -71,7 +71,7 @@ static bool saveToFolder(const BrowsedFolder* selected, const bool isDefault) {
     return isWritten; // Or select another folder
 }
 
-void saveDump(char* folder, const char* name, const uint8_t* data, const uint32_t size) {
+void saveDump(const char* folder, const char* name, const uint8_t* data, const uint32_t size) {
     char                    defaultText[MENUCAPTIONSIZE + 1];
     const FolderBrowserType browser = {
         .title       = "Save to",

@@ -725,7 +725,7 @@ void runXBlastOS(void) {
 
 #ifdef SPITRACE
 // The messages of the developer version. They would go to the pins of the modchip.
-void __wrap_printTextSPI(const char* functionName, char* buffer, ...) {
+void __wrap_printTextSPI(const char* functionName, const char* buffer, ...) {
     char    text[400];
     int     length = sprintf(text, "[%s] ", functionName);
     va_list args;

@@ -6,7 +6,7 @@ include $(TOPDIR)/Rules.make
 
 # The standalone tester is a separate, position independent program embedded in ramtestBlob.o
 STANDALONE        := $(TOPDIR)/output/obj/ramtestStandalone
-STANDALONE_CFLAGS := -Os -march=pentium3 -mno-mmx -mno-sse -mno-80387 -m32 -Werror -Wall -Wstrict-prototypes \
+STANDALONE_CFLAGS := -Os -march=pentium3 -mno-mmx -mno-sse -mno-80387 -m32 -Werror -Wall -Wstrict-prototypes -Wwrite-strings \
 	-ffreestanding -fPIE -fno-stack-protector -fno-asynchronous-unwind-tables -fcf-protection=none -fomit-frame-pointer \
 	-U_FORTIFY_SOURCE -I$(TOPDIR)/lib/misc -I$(TOPDIR)/drivers/pci
 STANDALONE_SRC    := ramtestStandaloneStart.S ramtestStandalone.c ramtestEngine.c

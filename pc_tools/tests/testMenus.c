@@ -36,8 +36,8 @@ void HDDLockUnlockMenuDynamic(void* drive);
 
 // The original. The other tests only look at the entries.
 void __real_TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem);
-bool __real_ConfirmDialog(char* question);
-bool __real_ConfirmDialogOnce(char* question);
+bool __real_ConfirmDialog(const char* question);
+bool __real_ConfirmDialogOnce(const char* question);
 
 // Entries that open another menu
 static void (*const openers[])(void*) = {
@@ -714,8 +714,9 @@ static void        logAction(void* action) {
 
 // Entries a to l. The second one also uses the other buttons, the third one does nothing.
 static TEXTMENU* newButtonsMenu(void) {
-    TEXTMENU* menu = newTextMenu("Buttons");
-    char      caption[20];
+    static char left[] = "l", right[] = "r", leftTrigger[] = "<", rightTrigger[] = ">"; // For logAction()
+    TEXTMENU*   menu = newTextMenu("Buttons");
+    char        caption[20];
 
     for (int i = 0; i < 12; i++) {
         sprintf(caption, "Entry %c.", 'a' + i);
@@ -723,13 +724,13 @@ static TEXTMENU* newButtonsMenu(void) {
 
         if (i == 1) {
             item->leftAction         = logAction;
-            item->leftData           = "l";
+            item->leftData           = left;
             item->rightAction        = logAction;
-            item->rightData          = "r";
+            item->rightData          = right;
             item->leftTriggerAction  = logAction;
-            item->leftTriggerData    = "<";
+            item->leftTriggerData    = leftTrigger;
             item->rightTriggerAction = logAction;
-            item->rightTriggerData   = ">";
+            item->rightTriggerData   = rightTrigger;
         } else if (i == 2) {
             item->action = NULL;
         }
@@ -1010,7 +1011,7 @@ static void testValueColumn(void) {
 }
 
 // Back is pressed after the buttons
-static bool isConfirmed(bool (*dialog)(char*), char* question, const char* pressed) {
+static bool isConfirmed(bool (*dialog)(const char*), const char* question, const char* pressed) {
     bool result;
 
     clearScreen();

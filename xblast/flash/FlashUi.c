@@ -414,7 +414,7 @@ static void startOSUpdate(const uint8_t* data, uint32_t size, bool askConfirm) {
 
 // The main or recovery bank of a Xenium or a Modxo. Always ask, the console needs one of them to start.
 static void startSystemBankFlash(const uint8_t* data, uint32_t size) {
-    char* question = "Flash XBlast OS to the main bank?\n\2It will start instead of\n\2XeniumOS or PrometheOS!";
+    const char* question = "Flash XBlast OS to the main bank?\n\2It will start instead of\n\2XeniumOS or PrometheOS!";
 
     if (currentFlashBank == FlashBank_ModxoMain) {
         question = "Flash XBlast OS to the main bank?\n\2It will start instead of\n\2PrometheOS or your BIOS!";
@@ -456,9 +456,9 @@ static void startUserBankFlash(const uint8_t* data, uint32_t size, bool askConfi
 
 // Running from TSOP with a XBlast mod installed. Always ask for confirmation.
 static void startTSOPFlash(const uint8_t* data, uint32_t size) {
-    FlashBank target   = FlashBank_FullTSOPBank;
-    char*     question = "Confirm TSOP (whole)?";
-    bool      verified = true;
+    FlashBank   target   = FlashBank_FullTSOPBank;
+    const char* question = "Confirm TSOP (whole)?";
+    bool        verified = true;
 
     if (xblastSettings.OSsettings.TSOPcontrol) {
         target = currentFlashBank;

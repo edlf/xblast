@@ -230,13 +230,13 @@ int __wrap_printk(const char* format, ...) {
     return 0;
 }
 
-bool __wrap_ConfirmDialog(char* title) {
+bool __wrap_ConfirmDialog(const char* title) {
     CHECK(strlen(title) < 300);
     append(screen, sizeof(screen), title);
     return isDialogRefused == false;
 }
 
-bool __wrap_ConfirmDialogOnce(char* title) {
+bool __wrap_ConfirmDialogOnce(const char* title) {
     return __wrap_ConfirmDialog(title);
 }
 
@@ -320,7 +320,7 @@ void     runBackgroundTasks(void) {
 }
 
 // Debug builds
-void printTextSPI(const char* functionName, char* buffer, ...) {
+void printTextSPI(const char* functionName, const char* buffer, ...) {
 }
 
 // The same half of the TSOP stays visible

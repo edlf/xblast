@@ -11,7 +11,7 @@
 
 char lastConfirmedQuestion[100];
 
-bool ConfirmDialog(char* question) {
+bool ConfirmDialog(const char* question) {
     uint32_t yPos        = 120;
     bool     isConfirmed = false;
 
@@ -39,7 +39,7 @@ bool ConfirmDialog(char* question) {
     return isConfirmed;
 }
 
-bool ConfirmDialogOnce(char* question) {
+bool ConfirmDialogOnce(const char* question) {
     if (strncmp(question, lastConfirmedQuestion, sizeof(lastConfirmedQuestion) - 1) == 0) {
         return true;
     }
