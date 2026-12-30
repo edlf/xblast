@@ -1,344 +1,180 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
-/*
- *  linux/lib/vsprintf.c
- *
- *  Copyright (C) 1991, 1992  Linus Torvalds
- */
-
-/* vsprintf.c -- Lars Wirzenius & Linus Torvalds. */
-/*
- * Wirzenius wrote this portably, Torvalds fucked it up :-)
- */
+// Started from linux/lib/vsprintf.c, Copyright (C) 1991, 1992 Linus Torvalds
+// Written by Lars Wirzenius & Linus Torvalds
+//
+// Only knows what XBlast OS and lwIP use:
+//   %d %i    number, can be negative
+//   %u       number
+//   %x %X    hexadecimal number, small or capital letters
+//   %p       address
+//   %c %s    character, string
+//   %%       %
+// After the % there can be a width: "%4u" has spaces in front, "%04u" has zeros. "%.20s" prints 20 characters at most,
+// "%.*s" takes this number from the arguments. h (16 bits) and l can be in front of the letter of a number.
 
 #include "stdio.h"
 #include "stdlib.h"
 #include "string.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-static int skip_atoi(const char** s) {
-    int i = 0;
+#define MAX_DIGITS 10 // Of a 32-bit number
 
-    while (is_digit(**s)) {
-        i = i * 10 + *((*s)++) - '0';
+typedef struct {
+    bool fillWithZeros; // Up to the width, instead of spaces
+    int  width;         // The result has at least this many characters
+    int  maxLength;     // Of a string
+    char letter;
+} Format;
+
+static int readNumber(const char** text) {
+    int number = 0;
+
+    while (isdigit(**text)) {
+        number = number * 10 + **text - '0';
+        (*text)++;
     }
-    return i;
+    return number;
 }
 
-#define ZEROPAD 1  /* pad with zero */
-#define SIGN    2  /* unsigned/signed long */
-#define PLUS    4  /* show plus */
-#define SPACE   8  /* space if plus */
-#define LEFT    16 /* left justified */
-#define SPECIAL 32 /* 0x */
-#define LARGE   64 /* use 'ABCDEF' instead of 'abcdef' */
+// The next three return where the next character goes
 
-#define ETH_ALEN 6
+static char* addFilling(char* out, char character, int count) {
+    for (int i = 0; i < count; i++) {
+        *out++ = character;
+    }
+    return out;
+}
 
-#define do_div(n, base) ({ \
-int __res; \
-__res = ((unsigned long) n) % (uint32_t) base; \
-n = ((unsigned long) n) / (uint32_t) base; \
-__res; })
+static char* addString(char* out, const Format* format, const char* text) {
+    int length = 0;
 
-static char* number(char* str, long num, int base, int size, int precision, int type) {
-    char        c, sign, tmp[66];
-    const char* digits = "0123456789abcdefghijklmnopqrstuvwxyz";
-    int         i;
+    if (text == NULL) {
+        text = "<NULL>";
+    }
+    while (length < format->maxLength && text[length] != '\0') {
+        length++;
+    }
 
-    if (type & LARGE) {
-        digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    out = addFilling(out, ' ', format->width - length);
+    memcpy(out, text, length);
+    return out + length;
+}
+
+static char* addNumber(char* out, const Format* format, uint32_t number, uint32_t base, bool isNegative) {
+    const char* digits = format->letter == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
+    char        text[MAX_DIGITS];
+    int         length = 0;
+    int         missing;
+
+    // The last digit comes first
+    do {
+        text[length++] = digits[number % base];
+        number /= base;
+    } while (number != 0);
+
+    missing = format->width - length;
+    if (isNegative) {
+        missing--;
     }
-    if (type & LEFT) {
-        type &= ~ZEROPAD;
+
+    if (format->fillWithZeros == false) {
+        out = addFilling(out, ' ', missing);
     }
-    if (base < 2 || base > 36) {
-        return 0;
+    if (isNegative) {
+        *out++ = '-';
     }
-    c    = (type & ZEROPAD) ? '0' : ' ';
-    sign = 0;
-    if (type & SIGN) {
-        if (num < 0) {
-            sign = '-';
-            num  = -num;
-            size--;
-        } else if (type & PLUS) {
-            sign = '+';
-            size--;
-        } else if (type & SPACE) {
-            sign = ' ';
-            size--;
-        }
+    if (format->fillWithZeros) {
+        out = addFilling(out, '0', missing);
     }
-    if (type & SPECIAL) {
-        if (base == 16) {
-            size -= 2;
-        } else if (base == 8) {
-            size--;
-        }
+    while (length > 0) {
+        *out++ = text[--length];
     }
-    i = 0;
-    if (num == 0) {
-        tmp[i++] = '0';
-    } else {
-        while (num != 0) {
-            tmp[i++] = digits[do_div(num, base)];
-        }
-    }
-    if (i > precision) {
-        precision = i;
-    }
-    size -= precision;
-    if (!(type & (ZEROPAD + LEFT))) {
-        while (size-- > 0) {
-            *str++ = ' ';
-        }
-    }
-    if (sign) {
-        *str++ = sign;
-    }
-    if (type & SPECIAL) {
-        if (base == 8) {
-            *str++ = '0';
-        } else if (base == 16) {
-            *str++ = '0';
-            *str++ = digits[33];
-        }
-    }
-    if (!(type & LEFT)) {
-        while (size-- > 0) {
-            *str++ = c;
-        }
-    }
-    while (i < precision--) {
-        *str++ = '0';
-    }
-    while (i-- > 0) {
-        *str++ = tmp[i];
-    }
-    while (size-- > 0) {
-        *str++ = ' ';
-    }
-    return str;
+    return out;
 }
 
 int vsprintf(char* buf, const char* fmt, va_list args) {
-    int           len;
-    unsigned long num;
-    int           i, base;
-    char*         str;
-    const char*   s;
+    char* out = buf;
 
-    int           flags; /* flags to number() */
+    while (*fmt != '\0') {
+        const char* start   = fmt;
+        Format      format  = {.maxLength = INT32_MAX};
+        bool        is16Bit = false;
 
-    int           field_width; /* width of output field */
-    int           precision;   /* min. # of digits for integers; max
-                        number of chars for from string */
-    int           qualifier;   /* 'h', 'l', or 'L' for integer fields */
-
-
-    for (str = buf; *fmt; ++fmt) {
         if (*fmt != '%') {
-            *str++ = *fmt;
+            *out++ = *fmt++;
             continue;
         }
+        fmt++;
 
-        /* process flags */
-        flags = 0;
-    repeat:
-        ++fmt; /* this also skips first '%' */
-        switch (*fmt) {
-        case '-':
-            flags |= LEFT;
-            goto repeat;
-        case '+':
-            flags |= PLUS;
-            goto repeat;
-        case ' ':
-            flags |= SPACE;
-            goto repeat;
-        case '#':
-            flags |= SPECIAL;
-            goto repeat;
-        case '0':
-            flags |= ZEROPAD;
-            goto repeat;
+        format.fillWithZeros = *fmt == '0';
+        format.width         = readNumber(&fmt);
+        if (fmt[0] == '.' && fmt[1] == '*') {
+            format.maxLength = va_arg(args, int);
+            fmt += 2;
+        } else if (*fmt == '.') {
+            fmt++;
+            format.maxLength = readNumber(&fmt);
+        }
+        if (*fmt == 'h') {
+            is16Bit = true;
+            fmt++;
+        } else if (*fmt == 'l') { // The same size as without it
+            fmt++;
         }
 
-        /* get field width */
-        field_width = -1;
-        if (is_digit(*fmt)) {
-            field_width = skip_atoi(&fmt);
-        } else if (*fmt == '*') {
-            ++fmt;
-            /* it's the next argument */
-            field_width = va_arg(args, int);
-            if (field_width < 0) {
-                field_width = -field_width;
-                flags |= LEFT;
-            }
-        }
-
-        /* get the precision */
-        precision = -1;
-        if (*fmt == '.') {
-            ++fmt;
-            if (is_digit(*fmt)) {
-                precision = skip_atoi(&fmt);
-            } else if (*fmt == '*') {
-                ++fmt;
-                /* it's the next argument */
-                precision = va_arg(args, int);
-            }
-            if (precision < 0) {
-                precision = 0;
-            }
-        }
-
-        /* get the conversion qualifier */
-        qualifier = -1;
-        if (*fmt == 'h' || *fmt == 'l' || *fmt == 'L') {
-            qualifier = *fmt;
-            ++fmt;
-        }
-
-
-        /* default base */
-        base = 10;
-
-        switch (*fmt) {
-        case 'c':
-            if (!(flags & LEFT)) {
-                while (--field_width > 0) {
-                    *str++ = ' ';
-                }
-            }
-            *str++ = (uint8_t)va_arg(args, int);
-            while (--field_width > 0) {
-                *str++ = ' ';
-            }
-            continue;
-
-        case 's':
-
-            s = va_arg(args, char*);
-
-            if (!s) {
-                s = "<NULL>";
-            }
-
-            // len = strnlen(s, precision);
-            {
-                len = 0;
-                while ((s[len] != '\0') && ((uint32_t)len < (uint32_t)precision)) {
-                    len++;
-                }
-            }
-
-            if (!(flags & LEFT)) {
-                while (len < field_width--) {
-                    *str++ = ' ';
-                }
-            }
-            for (i = 0; i < len; ++i) {
-                *str++ = *s++;
-            }
-            while (len < field_width--) {
-                *str++ = ' ';
-            }
-            continue;
-
-        case 'p':
-            if (field_width == -1) {
-                field_width = 2 * sizeof(void*);
-                flags |= ZEROPAD;
-            }
-            str = number(str,
-                         (unsigned long)va_arg(args, void*), 16,
-                         field_width, precision, flags);
-            continue;
-
-
-        case 'n':
-            if (qualifier == 'l') {
-                long* ip = va_arg(args, long*);
-                *ip      = (str - buf);
-            } else {
-                int* ip = va_arg(args, int*);
-                *ip     = (str - buf);
-            }
-            continue;
-
-        case '%':
-            *str++ = '%';
-            continue;
-
-        /* integer number formats - set up the flags and "break" */
-        case 'o':
-            base = 8;
-            break;
-
-        case 'X':
-            flags |= LARGE;
-        case 'x':
-            base = 16;
-            break;
-
+        format.letter = *fmt++;
+        switch (format.letter) {
         case 'd':
-        case 'i':
-            flags |= SIGN;
-        case 'u':
-            break;
-        case '@': {
-            uint8_t* r;
-            union {
-                unsigned long l;
-                uint8_t       c[4];
-            } u;
-            u.l = va_arg(args, unsigned long);
-            for (r = &u.c[0]; r < &u.c[4]; ++r) {
-                str += sprintf(str, "%d.", *r);
-            }
-            --str;
-            continue;
-        }
-        case '!': {
-            uint8_t* r;
-            uint8_t* p = va_arg(args, uint8_t*);
-            for (r = p + ETH_ALEN; p < r; ++p) {
-                str += sprintf(str, "%02hX:", *p);
-            }
-            --str;
-            continue;
-        }
-        default:
+        case 'i': {
+            int32_t number = va_arg(args, int32_t);
 
-            *str++ = '%';
-            if (*fmt) {
-                *str++ = *fmt;
+            if (is16Bit) {
+                number = (int16_t)number;
+            }
+            if (number < 0) {
+                out = addNumber(out, &format, 0 - (uint32_t)number, 10, true);
             } else {
-                --fmt;
+                out = addNumber(out, &format, number, 10, false);
             }
-            continue;
+            break;
         }
+        case 'u':
+        case 'x':
+        case 'X': {
+            uint32_t number = va_arg(args, uint32_t);
 
-        if (qualifier == 'l') {
-            num = va_arg(args, unsigned long);
-        } else if (qualifier == 'h') {
-            num = (uint16_t)va_arg(args, int);
-            if (flags & SIGN) {
-                num = (int16_t)num;
+            if (is16Bit) {
+                number = (uint16_t)number;
             }
-        } else if (flags & SIGN) {
-            num = va_arg(args, int);
-        } else {
-            num = va_arg(args, uint32_t);
+            out = addNumber(out, &format, number, format.letter == 'u' ? 10 : 16, false);
+            break;
         }
-        str = number(str, num, base, field_width, precision, flags);
+        case 'p':
+            format.fillWithZeros = true;
+            format.width         = 8;
+            out                  = addNumber(out, &format, (uint32_t)va_arg(args, void*), 16, false);
+            break;
+        case 'c':
+            out    = addFilling(out, ' ', format.width - 1);
+            *out++ = (char)va_arg(args, int);
+            break;
+        case 's':
+            out = addString(out, &format, va_arg(args, const char*));
+            break;
+        case '%':
+            *out++ = '%';
+            break;
+        default: // Not known, so it's shown as it is
+            *out++ = '%';
+            fmt    = start + 1;
+            break;
+        }
     }
-    *str = '\0';
-    return str - buf;
+    *out = '\0';
+    return out - buf;
 }
 
 int sprintf(char* buf, const char* fmt, ...) {

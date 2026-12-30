@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "lib/misc/sortHelpers.h"
+#include "stdio.h"
 #include "stdlib.h"
+#include "string.h"
 #include "tests.h"
 
 static void testReading(void) {
@@ -63,7 +65,43 @@ static void testSorting(void) {
     CHECK(compareFileNames("20261228120000", "20261228120001") < 0); // Doesn't fit in 32 bits
 }
 
+static bool isPrinted(const char* expected, const char* format, ...) {
+    char    text[200];
+    int     length;
+    va_list args;
+
+    memset(text, 'x', sizeof(text));
+    va_start(args, format);
+    length = vsprintf(text, format, args);
+    va_end(args);
+    return length == strlen(expected) && strcmp(text, expected) == 0;
+}
+
+static void testPrinting(void) {
+    char text[8];
+
+    startTest("Numbers: printed as text");
+    CHECK(isPrinted("0 -5 2147483647 -2147483648", "%d %i %d %d", 0, -5, INT32_MAX, INT32_MIN));
+    CHECK(isPrinted("4294967295 ffffffff ABCDEF", "%u %x %X", UINT32_MAX, UINT32_MAX, 0xABCDEF));
+    CHECK(isPrinted("65535 -1 1f 7", "%hu %hd %hx %lu", 0x1FFFF, 0xFFFF, 0x3001F, 7UL));
+    CHECK(isPrinted("   7 0007  -7 -007 12345", "%4u %04u %3d %04d %2u", 7, 7, -7, -7, 12345));
+    CHECK(isPrinted("0A 000000ff 0000000000ff", "%02X %08x %012x", 10, 255, 255));
+    CHECK(isPrinted("000000000 0000c000", "%09u %p", 0, (void*)0xC000));
+
+    startTest("Numbers: text in text");
+    CHECK(isPrinted("", ""));
+    CHECK(isPrinted("a  b 100%", "%c%3c 100%%", 'a', 'b'));
+    CHECK(isPrinted("[text] [  text] [text]", "[%s] [%6s] [%2s]", "text", "text", "text"));
+    CHECK(isPrinted("[te] [  te] [tex] [] []", "[%.2s] [%4.2s] [%.*s] [%.*s] [%.s]", "text", "text", 3, "text", -1, "text", "text"));
+    CHECK(isPrinted("<NULL>", "%s", NULL));
+    CHECK(isPrinted("50% %q %-3d 1 %", "50% %q %-3d %d %", 1)); // Not known
+
+    CHECK(snprintf(text, sizeof(text), "%s", "1234567") == 7 && strcmp(text, "1234567") == 0);
+    CHECK(snprintf(text, sizeof(text), "%s", "123456789") == 9 && strcmp(text, "1234567") == 0);
+}
+
 void testNumbers(void) {
     testReading();
+    testPrinting();
     testSorting();
 }
