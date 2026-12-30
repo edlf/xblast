@@ -84,7 +84,6 @@ bool FATOpenUSBDrive(const uint32_t usbDrive, const USB_STORAGE_INFO* info, FATV
 int  FATGetFreeSpace(FATVolume* volume, uint32_t maxLength, uint64_t* size);
 
 int  FATReadDir(FATVolume* volume, const DirEntry* folder, DirEntry* entries, int maxEntries);
-bool FATReadFile(FATVolume* volume, const DirEntry* file, uint8_t* buffer);
 bool FATReadNext(FATVolume* volume, const DirEntry* file, FilePosition* position, uint8_t* buffer, uint32_t length);
 bool FATSeek(FATVolume* volume, const DirEntry* file, FilePosition* position, uint32_t offset);
 

@@ -34,7 +34,7 @@ const char* UsbStorageGetName(uint32_t drive);
  *   -ESTALE     not opened, or the card was changed since. Open it again.
  *   -EROFS      write protected
  *   -EBUSY      the USB code is already in use, or the drive isn't ready
- *   -EINVAL     sectors outside of the drive
+ *   -EINVAL     outside of the drive
  *   -EOPNOTSUPP not a drive that can be used
  *   -EIO        anything else
  */
@@ -43,9 +43,7 @@ const char* UsbStorageGetName(uint32_t drive);
 int         UsbStorageOpen(uint32_t drive, USB_STORAGE_INFO* info);
 /* False once it was unplugged or its card was changed, even if there is another one by now. */
 bool        UsbStorageIsOpen(uint32_t drive);
-int         UsbStorageRead(uint32_t drive, uint64_t sector, uint32_t count, void* buffer);
-int         UsbStorageWrite(uint32_t drive, uint64_t sector, uint32_t count, const void* buffer);
-/* Any part of the drive, in bytes. For what doesn't care about the size of the sectors. */
+/* Any part of the drive. offset and length are in bytes. */
 int         UsbStorageReadBytes(uint32_t drive, uint64_t offset, uint32_t length, void* buffer);
 int         UsbStorageWriteBytes(uint32_t drive, uint64_t offset, uint32_t length, const void* buffer);
 /* Call it after the last write. Drives are allowed to keep data in a cache. */

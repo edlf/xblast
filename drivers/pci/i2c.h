@@ -30,10 +30,9 @@ enum {
 };
 
 // The size is 1, 2 or 4 bytes. They return one of the error codes above.
+// I2CTransmitWord() and I2CTransmitByteGetReturn() are in smc.h.
 int     WriteToSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data);
 int     ReadfromSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data);
-int     I2CTransmitByteGetReturn(const uint8_t address, const uint8_t deviceRegister);
-int     I2CTransmitWord(const uint8_t address, const uint16_t registerAndValue);
 int     I2CWriteBytetoRegister(const uint8_t address, const uint8_t deviceRegister, const uint8_t value);
 
 void    I2cSetFrontpanelLed(const uint8_t sequence);

@@ -34,7 +34,7 @@ static bool fail(const char* error, const char* name) {
     return false;
 }
 
-static bool showProgress(const char* name) {
+static bool reportProgress(const char* name) {
     return operation.showProgress(name, operation.done, operation.total);
 }
 
@@ -91,7 +91,7 @@ static bool checkTree(const DirEntry* file, const int depth) {
     int       count;
     bool      result = true;
 
-    if (showProgress(file->name) == false) {
+    if (reportProgress(file->name) == false) {
         return fail("Cancelled.", file->name);
     }
     if (file->isDirectory == false) {
@@ -133,7 +133,7 @@ static bool startOperation(const Drive* drive, const DirEntry* files, const int 
 static bool readNext(void* context, uint8_t* buffer, uint32_t length) {
     FileReader* reader = context;
 
-    if (showProgress(reader->file->name) == false) {
+    if (reportProgress(reader->file->name) == false) {
         reader->isCancelled = true;
         return false;
     }
@@ -167,7 +167,7 @@ static bool copyTree(const DirEntry* file, const Drive* to, const DirEntry* toFo
     if (file->isDirectory == false) {
         return copyOneFile(file, to, toFolder);
     }
-    if (showProgress(file->name) == false) {
+    if (reportProgress(file->name) == false) {
         return fail("Cancelled. This one wasn't copied:", file->name);
     }
     if (driveMakeFolder(to, toFolder, file->name, &newFolder) == false) {
@@ -223,7 +223,7 @@ static bool deleteTree(const DirEntry* parent, const DirEntry* file) {
     int          count;
     bool         result = true;
 
-    if (showProgress(file->name) == false) {
+    if (reportProgress(file->name) == false) {
         return fail("Cancelled. This one wasn't deleted:", file->name);
     }
     if (file->isDirectory) {

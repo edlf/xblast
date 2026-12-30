@@ -5,6 +5,7 @@
  * Copyright (C) Thomas "ShALLaX" Pedley (gentoox@shallax.com)
  */
 
+#include "statusMessages.h"
 #include "BootVideo.h"
 #include "LED.h"
 #include "lib/misc/print.h"

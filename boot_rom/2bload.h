@@ -29,7 +29,7 @@ static inline void __attribute__((noreturn)) startOS(void) {
 
 void  BootStartBiosLoader(void) __attribute__((noreturn));
 
-///////// 2bPicResponseAction.c has its own I2CTransmitWord(), see i2c.h
+///////// 2bPicResponseAction.c has its own I2CTransmitWord(), see smc.h
 
 ///////// 2bBootLibrary.c
 

@@ -7,6 +7,7 @@
  *      Author: cromwelldev
  */
 
+#include "backgroundTasks.h"
 #include "WebServerOps.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"

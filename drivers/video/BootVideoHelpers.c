@@ -166,16 +166,16 @@ void BootVideoDrawIcon(IconPicture picture, int left, int top, uint8_t opacity) 
     }
 }
 
-void BootVideoClearScreen(int nStartLine, int nEndLine) {
+void BootVideoClearScreen(int startLine, int endLine) {
     textLeftMargin = PAGE_MARGIN;
     textX          = getLineStart();
     textY          = vmode.ymargin;
 
-    if (nEndLine > vmode.height) {
-        nEndLine = vmode.height;
+    if (endLine > vmode.height) {
+        endLine = vmode.height;
     }
-    if (nStartLine < nEndLine) {
-        BootVideoFillRectangle(0, nStartLine, vmode.width, nEndLine - nStartLine, backgroundColor);
+    if (startLine < endLine) {
+        BootVideoFillRectangle(0, startLine, vmode.width, endLine - startLine, backgroundColor);
     }
 }
 

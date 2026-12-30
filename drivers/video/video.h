@@ -25,8 +25,8 @@ typedef enum {
 void        BootVideoChunkedPrint(const char* text);
 // In pixels
 uint32_t    BootVideoGetStringTotalWidth(const char* text);
-// Up to the line before nEndLine, or the end of the screen
-void        BootVideoClearScreen(int nStartLine, int nEndLine);
+// Up to the line before endLine, or the end of the screen
+void        BootVideoClearScreen(int startLine, int endLine);
 
 // In pixels, has to be inside of the screen
 void        BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, uint32_t height, uint32_t color);

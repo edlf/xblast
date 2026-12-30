@@ -530,13 +530,6 @@ bool FATSeek(FATVolume* volume, const DirEntry* file, FilePosition* position, ui
     return fatIsCluster(volume, cluster);
 }
 
-// Read a whole file. buffer must be able to hold file->size bytes.
-bool FATReadFile(FATVolume* volume, const DirEntry* file, uint8_t* buffer) {
-    FilePosition position = {0};
-
-    return FATReadNext(volume, file, &position, buffer, file->size);
-}
-
 // Writing
 //
 // Every change reaches the drive in an order that unplugging it can't break: the data, then the table, then the folder

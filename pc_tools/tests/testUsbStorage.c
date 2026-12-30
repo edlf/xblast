@@ -424,9 +424,24 @@ static void newDrive(uint8_t subClass) {
     endpoints[1].bmAttributes       = USB_ENDPOINT_XFER_BULK;
 }
 
+static int readSectors(uint64_t sector, uint32_t count, void* buffer) {
+    return UsbStorageReadBytes(0, sector * drive.sectorSize, count * drive.sectorSize, buffer);
+}
+
+static int writeSectors(uint64_t sector, uint32_t count, const void* buffer) {
+    return UsbStorageWriteBytes(0, sector * drive.sectorSize, count * drive.sectorSize, buffer);
+}
+
+// The whole file
+static bool readFile(FATVolume* volume, const DirEntry* file, uint8_t* buffer) {
+    FilePosition position = {0};
+
+    return FATReadNext(volume, file, &position, buffer, file->size);
+}
+
 static bool canRead(uint32_t sector, uint32_t count) {
     memset(data, 0xEE, sizeof(data));
-    return UsbStorageRead(0, sector, count, data) == 0 &&
+    return readSectors(sector, count, data) == 0 &&
            memcmp(data, &expected[sector * drive.sectorSize], count * drive.sectorSize) == 0;
 }
 
@@ -441,7 +456,7 @@ static void testUse(void) {
     CHECK(plug(0) == 0);
     CHECK(drive.transfers == 0); // Nothing that could hold up the boot
     CHECK(UsbStorageIsAttached(0) && !UsbStorageIsAttached(1) && !UsbStorageIsAttached(USB_STORAGE_MAX_DRIVES));
-    CHECK(UsbStorageRead(0, 0, 1, data) == -ESTALE);
+    CHECK(readSectors(0, 1, data) == -ESTALE);
     CHECK(UsbStorageOpen(0, &info) == 0);
     CHECK(info.sectorSize == 512 && info.sectorCount == SECTOR_COUNT && !info.isMemoryUnit);
     CHECK(strcmp(info.name, "ACME Stick? 2000") == 0);
@@ -450,12 +465,12 @@ static void testUse(void) {
     CHECK(canRead(7, 129));
     CHECK(canRead(0, SECTOR_COUNT));
     CHECK(drive.longest == 65536);
-    CHECK(UsbStorageRead(0, SECTOR_COUNT - 1, 2, data) == -EINVAL);
-    CHECK(UsbStorageRead(0, SECTOR_COUNT + 1, 1, data) == -EINVAL);
-    CHECK(UsbStorageRead(0, 1, 0xFFFFFFFF, data) == -EINVAL);
+    CHECK(readSectors(SECTOR_COUNT - 1, 2, data) == -EINVAL);
+    CHECK(readSectors(SECTOR_COUNT + 1, 1, data) == -EINVAL);
+    CHECK(readSectors(1, 0xFFFFFFFF, data) == -EINVAL);
 
     memset(&expected[100 * 512], 0x77, 300 * 512);
-    CHECK(UsbStorageWrite(0, 100, 300, &expected[100 * 512]) == 0);
+    CHECK(writeSectors(100, 300, &expected[100 * 512]) == 0);
     CHECK(memcmp(drive.disk, expected, sizeof(expected)) == 0);
     CHECK(UsbStorageFlush(0) == 0 && drive.flushes == 1);
     drive.noFlush = true;
@@ -478,10 +493,10 @@ static void testUse(void) {
     CHECK(UsbStorageWriteBytes(0, sizeof(expected) - 1, 2, data) == -EINVAL && memcmp(drive.disk, expected, sizeof(expected)) == 0);
 
     isStopped = true;
-    CHECK(UsbStorageRead(0, 0, 1, data) == -EBUSY);
+    CHECK(readSectors(0, 1, data) == -EBUSY);
     isStopped = false;
     unplug(0);
-    CHECK(!UsbStorageIsAttached(0) && UsbStorageRead(0, 0, 1, data) == -ENODEV);
+    CHECK(!UsbStorageIsAttached(0) && readSectors(0, 1, data) == -ENODEV);
 }
 
 static void testBigDrives(void) {
@@ -504,24 +519,24 @@ static void testBigDrives(void) {
         CHECK(UsbStorageOpen(0, &info) == 0 && info.sectorCount == first + count && info.sectorSize == size);
 
         // Only what's past the limit needs the other commands.
-        CHECK(UsbStorageRead(0, first, 40, data) == 0 && memcmp(data, &expected[10 * size], 40 * size) == 0);
+        CHECK(readSectors(first, 40, data) == 0 && memcmp(data, &expected[10 * size], 40 * size) == 0);
         CHECK(drive.commands[0x28] != 0 && drive.commands[0x88] == 0);
-        CHECK(UsbStorageRead(0, limit - 1, 1, data) == 0 && drive.commands[0x88] == 0);
-        CHECK(UsbStorageRead(0, limit, 1, data) == 0 && drive.commands[0x88] == 1 && memcmp(data, &expected[50 * size], size) == 0);
-        CHECK(UsbStorageRead(0, limit - 1, 2, data) == 0 && drive.commands[0x88] == 2 && memcmp(data, &expected[49 * size], 2 * size) == 0);
-        CHECK(UsbStorageRead(0, first, count, data) == 0 && memcmp(data, &expected[10 * size], count * size) == 0);
-        CHECK(UsbStorageRead(0, 2, 5, data) == 0 && memcmp(data, &expected[2 * size], 5 * size) == 0);
+        CHECK(readSectors(limit - 1, 1, data) == 0 && drive.commands[0x88] == 0);
+        CHECK(readSectors(limit, 1, data) == 0 && drive.commands[0x88] == 1 && memcmp(data, &expected[50 * size], size) == 0);
+        CHECK(readSectors(limit - 1, 2, data) == 0 && drive.commands[0x88] == 2 && memcmp(data, &expected[49 * size], 2 * size) == 0);
+        CHECK(readSectors(first, count, data) == 0 && memcmp(data, &expected[10 * size], count * size) == 0);
+        CHECK(readSectors(2, 5, data) == 0 && memcmp(data, &expected[2 * size], 5 * size) == 0);
 
         memset(data, 0x55, sizeof(data));
         memset(&expected[45 * size], 0x55, 20 * size);
-        CHECK(UsbStorageWrite(0, first + 35, 20, data) == 0);
+        CHECK(writeSectors(first + 35, 20, data) == 0);
         memset(&expected[70 * size + 100], 0x55, 2 * size);
         CHECK(UsbStorageWriteBytes(0, (first + 60) * size + 100, 2 * size, data) == 0);
         CHECK(memcmp(drive.disk, expected, sizeof(expected)) == 0);
         CHECK(UsbStorageReadBytes(0, limit * size - 3, 7, data) == 0 && memcmp(data, &expected[50 * size - 3], 7) == 0);
 
-        CHECK(UsbStorageRead(0, first + count, 1, data) == -EINVAL && UsbStorageRead(0, first + count - 1, 2, data) == -EINVAL);
-        CHECK(UsbStorageRead(0, NO_SECTOR, 1, data) == -EINVAL && UsbStorageRead(0, NO_SECTOR, 2, data) == -EINVAL);
+        CHECK(readSectors(first + count, 1, data) == -EINVAL && readSectors(first + count - 1, 2, data) == -EINVAL);
+        CHECK(readSectors(NO_SECTOR, 1, data) == -EINVAL && readSectors(NO_SECTOR, 2, data) == -EINVAL);
         CHECK(UsbStorageWriteBytes(0, info.sectorCount * size - 1, 2, data) == -EINVAL && UsbStorageReadBytes(0, NO_SECTOR, 2, data) == -EINVAL);
         CHECK(memcmp(drive.disk, expected, sizeof(expected)) == 0 && drive.gapUses == 0);
         unplug(0);
@@ -549,18 +564,18 @@ static void testRefusals(void) {
     CHECK(UsbStorageOpen(0, &info) == 0);
 
     drive.writeProtected = true;
-    CHECK(UsbStorageWrite(0, 0, 1, data) == -EROFS);
+    CHECK(writeSectors(0, 1, data) == -EROFS);
     drive.badSector = 200;
-    CHECK(UsbStorageRead(0, 150, 100, data) == -EIO);
+    CHECK(readSectors(150, 100, data) == -EIO);
     CHECK(canRead(300, 10));
 
     // A reset doesn't matter, but another card isn't the one that was opened
     drive.attentions = 0x9;
     CHECK(canRead(0, 10));
     drive.attentions = 0x8;
-    CHECK(UsbStorageRead(0, 0, 10, data) == -ESTALE);
-    CHECK(UsbStorageRead(0, 0, 10, data) == -ESTALE);
-    CHECK(UsbStorageWrite(0, 0, 10, data) == -ESTALE);
+    CHECK(readSectors(0, 10, data) == -ESTALE);
+    CHECK(readSectors(0, 10, data) == -ESTALE);
+    CHECK(writeSectors(0, 10, data) == -ESTALE);
     CHECK(UsbStorageOpen(0, &info) == 0 && canRead(0, 10));
 
     drive.notReady = 1000000;
@@ -568,7 +583,7 @@ static void testRefusals(void) {
     drive.notReady = 0;
 
     drive.type     = 5; // CD-ROM
-    CHECK(UsbStorageOpen(0, &info) == -EOPNOTSUPP && UsbStorageRead(0, 0, 1, data) == -ESTALE);
+    CHECK(UsbStorageOpen(0, &info) == -EOPNOTSUPP && readSectors(0, 1, data) == -ESTALE);
     drive.type       = 0;
     drive.sectorSize = 520;
     CHECK(UsbStorageOpen(0, &info) == -EOPNOTSUPP);
@@ -602,7 +617,7 @@ static void testFaults(void) {
         drive.faultCount = 1;
         if (fault == FAULT_STATUS_RESIDUE) {
             // Not everything was written, even though the drive took it all
-            CHECK(UsbStorageWrite(0, 0, 10, expected) == -EIO);
+            CHECK(writeSectors(0, 10, expected) == -EIO);
         } else {
             CHECK(canRead(10, 200));
         }
@@ -610,7 +625,7 @@ static void testFaults(void) {
 
         // It has to end if the drive keeps doing it
         drive.faultCount = 1000;
-        CHECK(UsbStorageRead(0, 0, 1, data) == -EIO);
+        CHECK(readSectors(0, 1, data) == -EIO);
         CHECK(drive.faultCount > 990);
         drive.faultCount = 0;
         drive.halted[0] = drive.halted[1] = false;
@@ -623,14 +638,14 @@ static void testFaults(void) {
     plug(0);
     CHECK(UsbStorageOpen(0, &info) == 0);
     drive.unplugged = true;
-    CHECK(UsbStorageRead(0, 0, 1, data) == -ENODEV);
+    CHECK(readSectors(0, 1, data) == -ENODEV);
     drive.transfers = 0;
-    CHECK(UsbStorageRead(0, 0, 1, data) == -ENODEV && UsbStorageOpen(0, &info) == -ENODEV);
+    CHECK(readSectors(0, 1, data) == -ENODEV && UsbStorageOpen(0, &info) == -ENODEV);
     CHECK(drive.transfers == 0); // Each one could take many seconds
     unplug(0);
     drive.unplugged = false;
     plug(0);
-    CHECK(UsbStorageRead(0, 0, 1, data) == -ESTALE);
+    CHECK(readSectors(0, 1, data) == -ESTALE);
     CHECK(UsbStorageOpen(0, &info) == 0 && canRead(0, 10));
     unplug(0);
 }
@@ -651,11 +666,11 @@ static void testMemoryUnit(void) {
     CHECK(UsbStorageReadBytes(0, 512, 512, data) == 0 && memcmp(data, &expected[512], 512) == 0);
     CHECK(UsbStorageReadBytes(0, 5000, 100000, data) == 0 && memcmp(data, &expected[5000], 100000) == 0);
     memset(&expected[5 * 4096], 0x33, 20 * 4096);
-    CHECK(UsbStorageWrite(0, 5, 20, &expected[5 * 4096]) == 0);
+    CHECK(writeSectors(5, 20, &expected[5 * 4096]) == 0);
     CHECK(memcmp(drive.disk, expected, sizeof(expected)) == 0);
     CHECK(UsbStorageFlush(0) == 0);
     drive.badSector = 1;
-    CHECK(UsbStorageRead(0, 0, 4, data) == -EIO);
+    CHECK(readSectors(0, 4, data) == -EIO);
 
     // The original software doesn't send anything else
     for (int i = 0; i < 256; i++) {
@@ -1324,10 +1339,10 @@ static void testFAT(void) {
         if (volume.isExFAT) {
             CHECK(count == 5 && findEntry(entries, count, "euro?.bin") && findEntry(entries, count, cut));
             file = findEntry(entries, count, "one piece.script");
-            CHECK(file != NULL && file->isContiguous && FATReadFile(&volume, file, data) && memcmp(data, script, sizeof(script) - 1) == 0);
+            CHECK(file != NULL && file->isContiguous && readFile(&volume, file, data) && memcmp(data, script, sizeof(script) - 1) == 0);
             file = findEntry(entries, count, "partly written.script");
             memset(data, 0xEE, sizeof(data));
-            CHECK(file != NULL && FATReadFile(&volume, file, data) && memcmp(data, script, 10000) == 0);
+            CHECK(file != NULL && readFile(&volume, file, data) && memcmp(data, script, 10000) == 0);
             CHECK(data[10000] == 0 && data[sizeof(script) - 2] == 0 && data[sizeof(script) - 1] == 0xEE);
         } else {
             CHECK(count == 7 && findEntry(entries, count, "SHORT.BIN") && findEntry(entries, count, "lower.bin") && findEntry(entries, count, "mixed.BIN"));
@@ -1353,20 +1368,20 @@ static void testFAT(void) {
             other      = *file;
             other.size = size;
             memset(data, 0xEE, sizeof(data));
-            CHECK(FATReadFile(&volume, &other, data) && memcmp(data, script, size) == 0 && data[size] == 0xEE);
+            CHECK(readFile(&volume, &other, data) && memcmp(data, script, size) == 0 && data[size] == 0xEE);
         }
 
         // Longer than its chain
         other      = *file;
         other.size = (sizeof(script) / fat.clusterSize + 1) * fat.clusterSize + 1;
-        CHECK(FATReadFile(&volume, &other, data) == false);
+        CHECK(readFile(&volume, &other, data) == false);
         other.size  = 1;
         other.start = 0;
-        CHECK(FATReadFile(&volume, &other, data) == false);
+        CHECK(readFile(&volume, &other, data) == false);
         other.start = fat.clusterCount + 2;
-        CHECK(FATReadFile(&volume, &other, data) == false && FATReadDir(&volume, &other, entries, 400) == -1);
+        CHECK(readFile(&volume, &other, data) == false && FATReadDir(&volume, &other, entries, 400) == -1);
         other.start = fat.clusterCount + 1; // The last one
-        CHECK(FATReadFile(&volume, &other, data));
+        CHECK(readFile(&volume, &other, data));
         CHECK(drive.writes == 0);
 
         CHECK(drive.gapUses == 0);
@@ -1374,7 +1389,7 @@ static void testFAT(void) {
         // Another drive in the same place
         unplug(0);
         plug(0);
-        CHECK(FATReadDir(&volume, &volume.root, entries, 400) == -1 && FATReadFile(&volume, &other, data) == false);
+        CHECK(FATReadDir(&volume, &volume.root, entries, 400) == -1 && readFile(&volume, &other, data) == false);
         unplug(0);
     }
 }
@@ -1419,7 +1434,7 @@ static bool isOldFileFine(FATVolume* volume) {
 
     memset(data, 0xEE, sizeof(data));
     return FATFind(volume, &volume->root, "A FOLDER", &file) == 1 && FATFind(volume, &file, "my script, the last one.script", &file) == 1 &&
-           FATReadFile(volume, &file, data) && memcmp(data, script, sizeof(script) - 1) == 0;
+           readFile(volume, &file, data) && memcmp(data, script, sizeof(script) - 1) == 0;
 }
 
 static bool areTablesFine(void) {
@@ -1457,7 +1472,7 @@ static void testWriting(void) {
         for (int j = 1; j <= count; j++) {
             sprintf(name, "eeprom_%d.bin", j);
             CHECK(findDump(&volume, name, &file) && strcmp(file.name, name) == 0 && file.size == 256);
-            CHECK(FATReadFile(&volume, &file, data) && memcmp(data, &origEeprom, 256) == 0);
+            CHECK(readFile(&volume, &file, data) && memcmp(data, &origEeprom, 256) == 0);
         }
 
         // Names
@@ -1492,7 +1507,7 @@ static void testWriting(void) {
         }
         for (int j = 0; j < count; j++) {
             sprintf(name, "%d.bin", j);
-            CHECK(FATFind(&volume, &other, name, &file) == 1 && file.size == 300000 + j && FATReadFile(&volume, &file, data) && memcmp(data, expected, file.size) == 0);
+            CHECK(FATFind(&volume, &other, name, &file) == 1 && file.size == 300000 + j && readFile(&volume, &file, data) && memcmp(data, expected, file.size) == 0);
         }
         CHECK((fat.clusterCount - countUsedClusters()) * fat.clusterSize < 300000 + count + fat.clusterSize);
         CHECK(isOldFileFine(&volume) && areTablesFine() && findDump(&volume, "eeprom_1.bin", &file));
@@ -1535,7 +1550,7 @@ static void testWriting(void) {
         CHECK(contains(screen, "Saved to \"usb0:\\eeprom_1.bin\""));
         CHECK(openFAT(&volume) && isOldFileFine(&volume) && areTablesFine());
         CHECK(FATFind(&volume, &volume.root, "A folder", &folder) == 1 && FATFind(&volume, &folder, "eeprom_1.bin", &file) == 1 && file.size == 256);
-        CHECK(FATFind(&volume, &volume.root, "eeprom_1.bin", &file) == 1 && FATReadFile(&volume, &file, data) && memcmp(data, &origEeprom, 256) == 0);
+        CHECK(FATFind(&volume, &volume.root, "eeprom_1.bin", &file) == 1 && readFile(&volume, &file, data) && memcmp(data, &origEeprom, 256) == 0);
         CHECK(FATFind(&volume, &volume.root, "XBlast", &file) == 0);
         unplug(0);
     }
@@ -1597,7 +1612,7 @@ static void testUnpluggedWhileWriting(void) {
             plug(0);
             CHECK(openFAT(&volume) && isOldFileFine(&volume));
             isFound = findDump(&volume, "eeprom_1.bin", &file);
-            CHECK(isFound == false || (file.size == 20000 && FATReadFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0));
+            CHECK(isFound == false || (file.size == 20000 && readFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0));
             CHECK(drive.gapUses == 0 && (contains(screen, "Success.") == false || isFound));
             found += isFound;
 
@@ -1605,7 +1620,7 @@ static void testUnpluggedWhileWriting(void) {
             SELECT("usb0:|Save in \\XBlast\\eeproms", saveDump("eeproms", "eeprom", expected, 20000));
             CHECK(contains(screen, isFound ? "eeprom_2.bin" : "eeprom_1.bin"));
             CHECK(openFAT(&volume) && isOldFileFine(&volume) && findDump(&volume, isFound ? "eeprom_2.bin" : "eeprom_1.bin", &file));
-            CHECK(FATReadFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0);
+            CHECK(readFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0);
             unplug(0);
             if (isDone) {
                 break;
@@ -1619,7 +1634,7 @@ static bool hasCopy(FATVolume* volume) {
     DirEntry folder, inside, file;
 
     return FATFind(volume, &volume->root, "src", &folder) == 1 && FATFind(volume, &folder, "empty", &file) == 1 && file.size == 0 && file.start == 0 &&
-           FATFind(volume, &folder, "a long name.bin", &file) == 1 && file.size == 200000 && FATReadFile(volume, &file, data) && memcmp(data, expected, 200000) == 0 &&
+           FATFind(volume, &folder, "a long name.bin", &file) == 1 && file.size == 200000 && readFile(volume, &file, data) && memcmp(data, expected, 200000) == 0 &&
            FATFind(volume, &folder, "sub", &inside) == 1 && FATFind(volume, &inside, "small.bin", &file) == 1 && file.size == 5;
 }
 
@@ -1773,7 +1788,7 @@ static void testUnpluggedWhileDeleting(void) {
             plug(0);
             CHECK(openFAT(&volume) && isOldFileFine(&volume));
             if (FATFind(&volume, &volume.root, "delete me, please.bin", &file) == 1) {
-                CHECK(isDeleted == false && file.size == 20000 && FATReadFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0);
+                CHECK(isDeleted == false && file.size == 20000 && readFile(&volume, &file, data) && memcmp(data, expected, 20000) == 0);
                 CHECK(FATDelete(&volume, &volume.root, &file) && countUsedClusters() == used);
                 kept++;
             }
@@ -1950,7 +1965,7 @@ static void testDamagedFAT(void) {
             for (int j = 0; j < count; j++) {
                 CHECK(strlen(entries[j].name) <= DIRENTRY_NAME_MAX);
                 if (entries[j].size <= sizeof(data)) {
-                    FATReadFile(&volume, &entries[j], data);
+                    readFile(&volume, &entries[j], data);
                 }
             }
             FATWriteFile(&volume, &volume.root, "damaged file.bin", expected, 5000);
@@ -2087,7 +2102,7 @@ static bool isSame(FATVolume* volume, const DirEntry* folder, const char* name, 
     DirEntry file;
 
     memset(data, 0xEE, sizeof(data));
-    return FATFind(volume, folder, name, &file) == 1 && file.isDirectory == false && file.size == size && FATReadFile(volume, &file, data) && memcmp(data, from, size) == 0;
+    return FATFind(volume, folder, name, &file) == 1 && file.isDirectory == false && file.size == size && readFile(volume, &file, data) && memcmp(data, from, size) == 0;
 }
 
 static bool appendAll(FATNewFile* file, const uint8_t* from, uint32_t size) {

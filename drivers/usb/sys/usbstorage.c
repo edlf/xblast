@@ -621,30 +621,6 @@ int UsbStorageOpen(uint32_t drive, USB_STORAGE_INFO* info) {
     return result;
 }
 
-static int usb_stor_transfer(uint32_t drive, uint64_t sector, uint32_t count,
-                             void* buffer, bool is_write) {
-    struct us_data* us;
-    uint8_t         mask;
-    int             result = usb_stor_lock(drive, &us, &mask);
-
-    if (result) {
-        return result;
-    }
-
-    result = us->opened ? usb_stor_read_write(us, sector, count, buffer, is_write) : -ESTALE;
-
-    USBUnlock(mask);
-    return result;
-}
-
-int UsbStorageRead(uint32_t drive, uint64_t sector, uint32_t count, void* buffer) {
-    return usb_stor_transfer(drive, sector, count, buffer, false);
-}
-
-int UsbStorageWrite(uint32_t drive, uint64_t sector, uint32_t count, const void* buffer) {
-    return usb_stor_transfer(drive, sector, count, (void*)buffer, true);
-}
-
 static int usb_stor_access_bytes(uint32_t drive, uint64_t offset, uint32_t length,
                                  void* buffer, bool is_write) {
     struct us_data* us;
