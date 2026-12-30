@@ -59,6 +59,7 @@ void     testUnpack(void);
 void     testUsb(void);
 void     testUsbKeyboard(void);
 void     testUsbStorage(void);
+void     testVideo(void);
 void     testWebServer(void);
 void     testXenium(void);
 

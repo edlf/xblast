@@ -193,16 +193,30 @@ void BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, uint32_
 // ----------------------------------------------------------------------------
 // Copy of the screen
 
-static uint8_t* savedScreen;
+static uint32_t* savedScreen;
+static uint32_t  savedBackgroundColor;
 
-void            initSavedScreen(void) {
+void             initSavedScreen(void) {
     savedScreen = malloc(FB_SIZE);
 }
 
 void saveScreen(void) {
     memcpy(savedScreen, (void*)FB_START, FB_SIZE);
+    savedBackgroundColor = backgroundColor;
+}
+
+static void updateSavedBackground(void) {
+    for (uint32_t i = 0; i < FB_SIZE / sizeof(uint32_t); i++) {
+        if (savedScreen[i] == savedBackgroundColor) {
+            savedScreen[i] = backgroundColor;
+        }
+    }
+    savedBackgroundColor = backgroundColor;
 }
 
 void restoreScreen(void) {
+    if (savedBackgroundColor != backgroundColor) {
+        updateSavedBackground();
+    }
     memcpy((void*)FB_START, savedScreen, FB_SIZE);
 }

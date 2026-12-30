@@ -23,6 +23,7 @@ Not released yet
 -After too many wrong passwords, it says that the hard drive is locked out
 -Saving the settings again after it failed clears the screen first
 -Wrong IP addresses in xblast.cfg are ignored, some were saved as another address
+-(Pre-Edition)A new background color is also used in the icon menu without restarting
 -(Pre-Edition)A "bgcolor" in xblast.cfg that doesn't exist is blue now, it could crash the system settings
 -SmartXX modchips are detected again, and their LCD works again
 -LCD: changing its type in the menu works right away, and all of its settings in xblast.cfg are used

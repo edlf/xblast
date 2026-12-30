@@ -228,7 +228,7 @@ static void showBootOnLCD(void) {
 }
 
 static void drawMenu(void) {
-    restoreScreen(); // TODO: this still has the old background color if it was changed in the menu.
+    restoreScreen();
     listIcons();
     checkSelectedIcon();
 
@@ -319,7 +319,8 @@ void IconMenu(void) {
 
         if (isOpened) {
             isCountingDown = false;
-            openSelectedIcon(); // Only returns from the menu, or if the bank couldn't be booted
+            openSelectedIcon();               // Only returns from the menu, or if the bank couldn't be booted
+            BootVideoUpdateBackgroundColor(); // It can be changed in the menu
             isChanged = true;
         }
         if (isChanged) {

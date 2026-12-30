@@ -31,6 +31,7 @@ static uint32_t    menuTime;     // In ms
 static uint32_t    stepTime;     // Added for each step
 static uint32_t    iconPosition; // Of the last one
 static bool        isScreenSaved;
+static uint8_t     shownColor; // Of the background
 
 static uint8_t     nextStep(void) {
     menuTime += stepTime;
@@ -106,21 +107,27 @@ static void openBank(void* bank) {
 
 static void openMenu(void* menu) {
     sprintf(&opened[strlen(opened)], "Menu at %u;", menuTime);
+    LPCmodSettings.OSsettings.backgroundColorPreset ^= 1; // As if the settings were loaded from a file
+}
+
+static void updateColor(void) {
+    shownColor = LPCmodSettings.OSsettings.backgroundColorPreset;
 }
 
 static _xLCD menuLCD;
 
-#define cromwellLoop                 nextStep
-#define getMS                        getMenuTime
-#define BootVideoDrawIcon            drawFakeIcon
-#define centerScreenPrintk           printPrompt
-#define xLCD                         menuLCD
-#define WriteLCDLine                 printMenuLCD
-#define WriteLCDClearLine            clearMenuLCD
-#define WriteLCDCommand              sendLCDCommand
-#define assertBankScriptExecBankBoot openBank
-#define assertBankScriptExecTSOPBoot openBank
-#define AdvancedMenu                 openMenu
+#define cromwellLoop                   nextStep
+#define BootVideoUpdateBackgroundColor updateColor
+#define getMS                          getMenuTime
+#define BootVideoDrawIcon              drawFakeIcon
+#define centerScreenPrintk             printPrompt
+#define xLCD                           menuLCD
+#define WriteLCDLine                   printMenuLCD
+#define WriteLCDClearLine              clearMenuLCD
+#define WriteLCDCommand                sendLCDCommand
+#define assertBankScriptExecBankBoot   openBank
+#define assertBankScriptExecTSOPBoot   openBank
+#define AdvancedMenu                   openMenu
 #include "xblast/menu/iconmenu/IconMenu.c"
 #include "xblast/menu/iconmenu/IconMenuInit.c"
 
@@ -266,6 +273,16 @@ static void testSelection(void) {
     CHECK(strcmp(runMenu("", 0), "[T]M") == 0 && iconPosition == vmode.width / 2 + 70 && prompt[0] != '\0');
 }
 
+static void testBackgroundColor(void) {
+    startTest("Icon menu: a background color that was changed in the menu");
+    startMenu(MODCHIP_ID_V1, BNK512, 0);
+    for (int i = 0; i < 2; i++) {
+        LPCmodSettings.OSsettings.backgroundColorPreset = i;
+        shownColor                                      = i;
+        CHECK(strcmp(runMenu("rrrA", 0), "<2T[M]") == 0 && shownColor == 1 - i);
+    }
+}
+
 static void testCountdown(void) {
     startTest("Icon menu: countdown");
     startMenu(MODCHIP_ID_V1, BNK256, 3);
@@ -306,5 +323,6 @@ static void testCountdown(void) {
 void testIconMenu(void) {
     testErasedBank();
     testSelection();
+    testBackgroundColor();
     testCountdown();
 }
