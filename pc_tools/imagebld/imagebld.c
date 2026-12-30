@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Puts XBlast OS, compressed with gzip, in the image for the flash and in the XBE.
+// Puts XBlast OS, compressed with LZMA, in the image for the flash and in the XBE.
 
 #include <errno.h>
 #include <stdarg.h>

@@ -65,7 +65,7 @@ NtAllocateVirtualMemory:
 cromwellstart:
     .long 0x3000 // Start of the ROM image
 cromwellsize:
-    .long 0x00060000 // Size  of the ROM image, compressed with gzip   (this Value will be overwritten by Imagebld)
+    .long 0x00060000 // Size  of the ROM image, compressed with LZMA   (this Value will be overwritten by Imagebld)
 
     .org 0x1100
 entry: // this should be 0x11100
@@ -144,7 +144,7 @@ _start:
     push    dword ptr [cromwellsize]
     push    offset kernel
     cld
-    call    unpackGzip
+    call    unpackLZMA
     add     esp, 16
 
     pop     ecx

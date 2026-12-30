@@ -67,7 +67,7 @@ static bool loadOS(void) {
         memcpy((void*)COMPRESSED_OS, flash + sizeof(os), os.size);
         if (isHashRight(os.hash, (uint8_t*)COMPRESSED_OS, os.size)) {
             memset((void*)CODE_LOC_START, 0, OS_MEMORY_SIZE);
-            if (unpackGzip((uint8_t*)COMPRESSED_OS, os.size, (uint8_t*)CODE_LOC_START, OS_MEMORY_SIZE) != 0) {
+            if (unpackLZMA((uint8_t*)COMPRESSED_OS, os.size, (uint8_t*)CODE_LOC_START, OS_MEMORY_SIZE) != 0) {
                 return true;
             }
         }

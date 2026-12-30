@@ -46,7 +46,7 @@ static void     endLoader(void) __attribute__((noreturn));
 #define COMPRESSED_OS  (uint32_t)compressedOS
 #define NV_PCRTC_START pictureStart
 #define _size_code_2bl loaderCopy[LOADER_SIZE]
-#define unpackGzip     unpack
+#define unpackLZMA     unpack
 #define startOS        endLoader
 #include "boot_rom/2bBootStartBios.c"
 

@@ -242,14 +242,17 @@ SCRIPTCHECKER := pc_tools/scriptChecker/scriptChecker.c pc_tools/scriptChecker/f
 scriptchecker:
 	gcc -g -Wall -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined -DSCRIPTCHECKER -Ipc_tools/scriptChecker -idirafter include -idirafter xblast/modchip -o bin/scriptChecker $(SCRIPTCHECKER)
 
-# -n: without the time, so the same code always gives the same file
-output/obj/c.gz: output/obj/image-crom.bin
-	gzip -9n < $< > $@
+# The end of a gzip file is the CRC32 and the size of the original.
+# unpack.c only works with these filters, lc=0, lp=0 and pb=0. The other options only change how small it gets.
+output/obj/c.lzma: output/obj/image-crom.bin Makefile
+	xz --format=raw --x86 --lzma1=preset=9e,dict=4MiB,lc=0,lp=0,pb=0,mf=bt2,nice=273 --stdout $< > $@.tmp
+	gzip -n < $< | tail -c 8 >> $@.tmp
+	mv $@.tmp $@
 
 # Only finished files go to output/ itself
-output/XBlast\ OS.xbe: output/obj/xbeboot.bin output/obj/c.gz bin/imagebld
+output/XBlast\ OS.xbe: output/obj/xbeboot.bin output/obj/c.lzma bin/imagebld
 	cp output/obj/xbeboot.bin output/obj/xbeboot.xbe
-	bin/imagebld -xbe output/obj/xbeboot.xbe output/obj/c.gz
+	bin/imagebld -xbe output/obj/xbeboot.xbe output/obj/c.lzma
 	mv output/obj/xbeboot.xbe "$@"
 
 # xbedump writes to out.xbe in the current folder
@@ -257,7 +260,7 @@ output/XBlast\ OS\ habibi.xbe: output/XBlast\ OS.xbe bin/xbedump
 	cd output/obj && ../../bin/xbedump "../../$<" -habibi
 	mv output/obj/out.xbe "$@"
 
-output/XBlast\ OS.bin: output/obj/2blimage.bin output/obj/c.gz bin/imagebld bin/crcbin
-	bin/imagebld -rom output/obj/2blimage.bin output/obj/c.gz output/obj/XBlast\ OS.bin
+output/XBlast\ OS.bin: output/obj/2blimage.bin output/obj/c.lzma bin/imagebld bin/crcbin
+	bin/imagebld -rom output/obj/2blimage.bin output/obj/c.lzma output/obj/XBlast\ OS.bin
 	bin/crcbin output/obj/XBlast\ OS.bin output/obj/XBlast\ OS.bin
 	mv output/obj/XBlast\ OS.bin "$@"
