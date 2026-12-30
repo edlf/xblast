@@ -6,11 +6,11 @@
 
 #include "ramtestStandalone.h"
 #include "fontvga.h"
+#include "i2cRegisters.h"
 #include "ramtestEngine.h"
 
 #define HOLD_MS 2000 // Way past the 64ms in which RAM has to be refreshed
 
-#define SMBUS_IO           0xC000
 #define SMBUS_TIMEOUT      100000
 #define SMC_ADDRESS        0x10
 #define SMC_RESET          0x02
@@ -128,34 +128,38 @@ static inline uint64_t readTsc(void) {
 }
 
 // Every wait has a limit, a problem on the bus should not stop the RAM test
-static bool smcTransfer(uint8_t command, bool read, uint8_t* value) {
+static bool smcTransfer(uint8_t command, bool isRead, uint8_t* value) {
     for (uint32_t retry = 0; retry < 5; retry++) {
         uint32_t timeout = SMBUS_TIMEOUT;
         uint8_t  status;
 
-        while ((inWord(SMBUS_IO) & 0x0800) && --timeout)
+        while ((inWord(I2C_STATUS) & I2C_STATUS_BUS_BUSY) && --timeout)
             ; // Busy with another master
 
-        outByte(SMBUS_IO + 4, (SMC_ADDRESS << 1) | read);
-        outByte(SMBUS_IO + 8, command);
-        if (!read) {
-            outWord(SMBUS_IO + 6, *value);
+        outByte(I2C_ADDRESS, (SMC_ADDRESS << 1) | (isRead ? I2C_ADDRESS_READ : 0));
+        outByte(I2C_REGISTER, command);
+        if (isRead == false) {
+            outWord(I2C_DATA, *value);
         }
-        outWord(SMBUS_IO, inWord(SMBUS_IO)); // Clear old errors
-        outByte(SMBUS_IO + 2, 0x0A);
+        outWord(I2C_STATUS, inWord(I2C_STATUS)); // Clear old errors
+        outByte(I2C_CONTROL, I2C_CONTROL_START | I2C_CONTROL_BYTE);
 
         do {
-            status = inByte(SMBUS_IO);
-        } while ((status & 0x36) == 0 && timeout && --timeout);
+            status = inByte(I2C_STATUS);
+        } while ((status & I2C_STATUS_ENDED) == 0 && timeout && --timeout);
 
-        if (timeout && (status & 0x36) == 0x10) {
-            if (read) {
-                *value = inByte(SMBUS_IO + 6);
+        if (timeout && (status & I2C_STATUS_ENDED) == I2C_STATUS_DONE) {
+            if (isRead) {
+                *value = inByte(I2C_DATA);
             }
             return true;
         }
     }
     return false;
+}
+
+static bool smcRead(uint8_t command, uint8_t* value) {
+    return smcTransfer(command, true, value);
 }
 
 static void smcWrite(uint8_t command, uint8_t value) {
@@ -174,7 +178,7 @@ static void setLed(uint8_t states) {
 static void pollButtons(void) {
     uint8_t reason;
 
-    if (smcTransfer(SMC_INTERRUPT, true, &reason)) {
+    if (smcRead(SMC_INTERRUPT, &reason)) {
         if (reason & (SMC_INT_POWER | SMC_INT_EJECT)) {
             smcWrite(SMC_RESET, (reason & SMC_INT_POWER) ? SMC_RESET_POWEROFF : SMC_RESET_REBOOT);
             while (1)
@@ -210,37 +214,43 @@ static void clearRow(uint32_t row) {
     fillRect(leftX(), rowY(row), rightX(), rowY(row + 1), COLOR_BACKGROUND);
 }
 
-// Returns where the next character goes
-static uint32_t drawText(uint32_t x, uint32_t row, uint32_t color, const char* text) {
-    uint32_t top = rowY(row);
+static bool isInFont(char character) {
+    return character >= FONT_FIRST_CHAR && character <= FONT_LAST_CHAR;
+}
 
-    for (; *text; text++) {
-        const FontGlyph* glyph;
-        if (*text < FONT_FIRST_CHAR || *text > FONT_LAST_CHAR) {
-            x += SPACE_WIDTH;
-            continue;
-        }
-        glyph = &fontGlyphs[*text - FONT_FIRST_CHAR];
-        for (uint32_t y = 0; y < FONT_HEIGHT && top + y < state.params.fbHeight; y++) {
-            volatile uint32_t* line = (volatile uint32_t*)(state.params.fbPixels + (top + y) * state.params.fbStride);
-            for (uint32_t i = 0; i < glyph->width && x + i < state.params.fbWidth; i++) {
-                if (glyph->rows[y] & (0x80 >> i)) {
-                    line[x + i] = color;
-                }
-            }
-        }
-        x += glyph->width;
-    }
-    return x;
+static uint32_t getCharWidth(char character) {
+    return isInFont(character) ? fontGlyphs[character - FONT_FIRST_CHAR].width : SPACE_WIDTH;
 }
 
 static uint32_t getTextWidth(const char* text) {
     uint32_t width = 0;
 
     for (; *text; text++) {
-        width += *text < FONT_FIRST_CHAR || *text > FONT_LAST_CHAR ? SPACE_WIDTH : fontGlyphs[*text - FONT_FIRST_CHAR].width;
+        width += getCharWidth(*text);
     }
     return width;
+}
+
+static void drawGlyph(uint32_t x, uint32_t top, uint32_t color, const FontGlyph* glyph) {
+    for (uint32_t y = 0; y < FONT_HEIGHT && top + y < state.params.fbHeight; y++) {
+        volatile uint32_t* line = (volatile uint32_t*)(state.params.fbPixels + (top + y) * state.params.fbStride);
+        for (uint32_t i = 0; i < glyph->width && x + i < state.params.fbWidth; i++) {
+            if (glyph->rows[y] & (0x80 >> i)) {
+                line[x + i] = color;
+            }
+        }
+    }
+}
+
+// Returns where the next character goes
+static uint32_t drawText(uint32_t x, uint32_t row, uint32_t color, const char* text) {
+    for (; *text; text++) {
+        if (isInFont(*text)) {
+            drawGlyph(x, rowY(row), color, &fontGlyphs[*text - FONT_FIRST_CHAR]);
+        }
+        x += getCharWidth(*text);
+    }
+    return x;
 }
 
 static void drawCentered(uint32_t row, uint32_t color, const char* text) {

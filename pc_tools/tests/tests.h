@@ -53,6 +53,7 @@ void     testMenus(void);
 void     testModchip(void);
 void     testNetwork(void);
 void     testNumbers(void);
+void     testRamTest(void);
 void     testScripts(void);
 void     testSettings(void);
 void     testSpi(void);

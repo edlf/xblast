@@ -8,10 +8,10 @@ include $(TOPDIR)/Rules.make
 STANDALONE        := $(TOPDIR)/output/obj/ramtestStandalone
 STANDALONE_CFLAGS := -Os -march=pentium3 -mno-mmx -mno-sse -mno-80387 -m32 -Werror -Wall -Wstrict-prototypes \
 	-ffreestanding -fPIE -fno-stack-protector -fno-asynchronous-unwind-tables -fcf-protection=none -fomit-frame-pointer \
-	-U_FORTIFY_SOURCE -I$(TOPDIR)/lib/misc
+	-U_FORTIFY_SOURCE -I$(TOPDIR)/lib/misc -I$(TOPDIR)/drivers/pci
 STANDALONE_SRC    := ramtestStandaloneStart.S ramtestStandalone.c ramtestEngine.c
 STANDALONE_OBJ    := $(addprefix $(TOPDIR)/output/obj/standalone_, $(addsuffix .o, $(basename $(STANDALONE_SRC))))
-STANDALONE_DEPS   := Makefile $(TOPDIR)/output/obj/flags $(wildcard *.h) $(TOPDIR)/lib/misc/fontvga.h
+STANDALONE_DEPS   := Makefile $(TOPDIR)/output/obj/flags $(wildcard *.h) $(TOPDIR)/lib/misc/fontvga.h $(TOPDIR)/drivers/pci/i2cRegisters.h
 
 $(TOPDIR)/output/obj/standalone_%.o: %.c $(STANDALONE_DEPS)
 	$(CC) $(STANDALONE_CFLAGS) -o $@ -c $<

@@ -73,6 +73,7 @@ int main(void) {
     testModchip();
     testNetwork();
     testNumbers();
+    testRamTest();
     testTime();
     testUnpack();
     testUsb();

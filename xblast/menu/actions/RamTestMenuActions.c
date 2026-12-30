@@ -150,24 +150,30 @@ void showMemTest256(void* ignored) {
     UIFooter();
 }
 
-// First block without errors, looking up from start or down from end. Returns 0 if there is none.
-static uint32_t findGoodBlock(uint32_t start, uint32_t end, bool fromEnd) {
-    while (start < end) {
-        RamRange      range;
-        RamTestResult result;
+static bool isGoodBlock(uint32_t start) {
+    const RamRange range = {start, start + RAMTEST_BLOCK_SIZE};
+    RamTestResult  result;
 
-        range.start = fromEnd ? end - RAMTEST_BLOCK_SIZE : start;
-        range.end   = range.start + RAMTEST_BLOCK_SIZE;
-        memset(&result, 0, sizeof(result));
-        ramtestRun(&range, 1, RAMTEST_ALL_CHIPS, 0, &result);
-        if (result.errors == 0) {
-            return range.start;
+    memset(&result, 0, sizeof(result));
+    ramtestRun(&range, 1, RAMTEST_ALL_CHIPS, 0, &result);
+    return result.errors == 0;
+}
+
+// These two return 0 if there is none
+
+static uint32_t findFirstGoodBlock(uint32_t start, uint32_t end) {
+    for (uint32_t block = start; block < end; block += RAMTEST_BLOCK_SIZE) {
+        if (isGoodBlock(block)) {
+            return block;
         }
+    }
+    return 0;
+}
 
-        if (fromEnd) {
-            end -= RAMTEST_BLOCK_SIZE;
-        } else {
-            start += RAMTEST_BLOCK_SIZE;
+static uint32_t findLastGoodBlock(uint32_t start, uint32_t end) {
+    for (uint32_t blockEnd = end; blockEnd > start; blockEnd -= RAMTEST_BLOCK_SIZE) {
+        if (isGoodBlock(blockEnd - RAMTEST_BLOCK_SIZE)) {
+            return blockEnd - RAMTEST_BLOCK_SIZE;
         }
     }
     return 0;
@@ -188,8 +194,8 @@ static void startFullRamTest(void) {
     uint32_t      block, fbStart;
 
     drawProgress      = false;
-    block             = findGoodBlock(FREE_RAM_START, FREE_RAM_END, false);
-    params.otherBlock = block ? findGoodBlock(block + RAMTEST_BLOCK_SIZE, FREE_RAM_END, true) : 0;
+    block             = findFirstGoodBlock(FREE_RAM_START, FREE_RAM_END);
+    params.otherBlock = block ? findLastGoodBlock(block + RAMTEST_BLOCK_SIZE, FREE_RAM_END) : 0;
     if (params.otherBlock == 0) {
         UiHeader("Full RAM test");
         printk("\nToo many errors, no good RAM to run the test from.");
