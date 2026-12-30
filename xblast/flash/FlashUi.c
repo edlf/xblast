@@ -27,25 +27,176 @@
 #include "xblast/modchip/Xenium.h"
 #include "xblast/modchip/XeniumBanks.h"
 
-static void    setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm);
-static void    setTSOPJob(const uint8_t* data, uint32_t size);
-static bool    FlashPrintResult(void);
-static void    blockExecuteFlashJob(void);
-static bool    executeFlashDriverUI(void);
+static bool mustRestart = false; // After the job, if it worked
+static bool isErasing   = false; // Instead of flashing
 
-static bool    mustRestart     = false;
-static bool    isErasing       = false; // Instead of flashing
-static uint8_t previousPercent = 0;
+static bool isJobRunning(FlashProgress progress) {
+    return progress.currentFlashOp != FlashOp_Idle &&
+           progress.currentFlashOp != FlashOp_Completed &&
+           progress.currentFlashOp != FlashOp_Error;
+}
 
-// Selects which function should be called for flashing.
-void           FlashFileFromBuffer(uint8_t* fileBuf, uint32_t fileSize, bool askConfirm) {
-    debugSPIPrint(DEBUG_FLASH_UI, "New image to flash. size=%u\n", fileSize);
+static FlashProgress doNextStep(void) {
+    cromwellLoop();
+    Flash_executeFlashFSM();
+    return Flash_getProgress();
+}
 
-    if (Flash_getProgress().currentFlashOp == FlashOp_Idle) {
-        setBiosJob(fileBuf, fileSize, askConfirm);
+static void showWarning(void) {
+    const uint32_t partCount = Flash_getPartCount();
+    const char*    title     = "Updating BIOS bank...";
+
+    if (isErasing) {
+        title = "Erasing bank...";
+    } else if (mustRestart) {
+        title = (isXBlastOnLPC() || isXenium()) ? "Updating XBlast OS..." : "Updating flash bank...";
     }
 
-    blockExecuteFlashJob();
+    UiHeader(title);
+    VIDEO_ATTR = COLOR_WHITE;
+    printk("\nWARNING!\n");
+    printk("Do not turn off your console during this process!\n");
+    if (mustRestart) {
+        printk("Your console should automatically reboot when this\n");
+        printk("is done.  However, if it does not, please manually\n");
+        printk("do so by pressing the power button once the LED has\n");
+        printk("turned flashing amber (oxox)\n");
+    }
+    if (partCount > 1) {
+        printk("\nThis bank is %s in %u parts of 256KB.\n", isErasing ? "erased" : "flashed", partCount);
+    }
+}
+
+// What's verified stays purple while the next part is flashed. Then the final check fills it with blue.
+static void drawFlashProgress(FlashProgress progress) {
+    uint32_t color = COLOR_PURPLE;
+
+    if (progress.currentFlashOp == FlashOp_EraseInProgress) {
+        color = COLOR_BRIGHT_YELLOW;
+    } else if (progress.currentFlashOp == FlashOp_WriteInProgress) {
+        color = COLOR_GREEN;
+    } else if (progress.isFinalCheck) {
+        color = COLOR_BLUE;
+    }
+
+    DisplayTwoColorProgressBar(progress.verifiedInPercent, progress.progressInPercent, 100, COLOR_PURPLE, color);
+}
+
+#ifndef DEV_FEATURES
+static void restart(void) {
+    debugSPIPrint(DEBUG_FLASH_UI, "Flash update sequence restart system\n");
+    inputLED();
+    Flash_freeFlashFSM();
+    printk("\n\nStopping the hard drive...");
+    I2CRebootSlow();
+    while (1)
+        ;
+}
+#endif
+
+static void showSuccess(void) {
+    UiHeader(isErasing ? "Erasing success..." : "Flashing success...");
+    VIDEO_ATTR = COLOR_WHITE;
+    printk("\n");
+    cromwellSuccess();
+    printk("\n%s successful", isErasing ? "Erasing" : "Flashing");
+    if (isXenium() && XeniumBanks_isSaveFailed()) {
+        VIDEO_ATTR = COLOR_YELLOW;
+        printk("\n\nUnable to update the list of PrometheOS.");
+    }
+
+#ifndef DEV_FEATURES
+    if (mustRestart) {
+        restart();
+    }
+#endif
+    FlashFooter();
+}
+
+// The flash can be damaged by these. Nothing was changed by the other ones.
+static bool isFlashDamaged(FlashErrorcodes error) {
+    return error == FlashErrorcodes_FailedErase || error == FlashErrorcodes_FailedProgram || error == FlashErrorcodes_FailedVerify;
+}
+
+// NULL if it should never be shown
+static const char* getErrorText(FlashErrorcodes error) {
+    switch (error) {
+    case FlashErrorcodes_UserAbort:
+        return "Flashing aborted.";
+    case FlashErrorcodes_MD5Mismatch:
+        return "MD5 mismatch.";
+    case FlashErrorcodes_InvalidUpdateFile:
+        return "Invalid XBlast OS update file.";
+    case FlashErrorcodes_UnknownFlash:
+        return "Unknown flash device.\nWrite-Protect is enabled?";
+    case FlashErrorcodes_WriteProtect:
+        return "Cannot write to device.";
+    case FlashErrorcodes_FileSizeError:
+        return "File size error.";
+    case FlashErrorcodes_FailedErase:
+        return "Erasing failed, please reflash.";
+    case FlashErrorcodes_FailedProgram:
+        return "Programming failed, please reflash.";
+    case FlashErrorcodes_FailedVerify:
+        return "Verification failed, please reflash.";
+    case FlashErrorcodes_FlashContentError:
+        return "Active flash bank does not contain XBlast OS image.\nNot saving.";
+    case FlashErrorcodes_BankSwitchFailed:
+        return "Cannot switch TSOP banks. Nothing was flashed.";
+    default:
+        return NULL;
+    }
+}
+
+static void showError(FlashErrorcodes error) {
+    const char* text = getErrorText(error);
+
+    debugSPIPrint(DEBUG_FLASH_UI, "!!Flash update sequence error!! errorCode=%u\n", error);
+    UiHeader(isErasing ? "Erasing failed..." : "Flashing failed...");
+    VIDEO_ATTR = COLOR_WHITE;
+    printk("\n");
+
+    if (text == NULL || isFlashDamaged(error) || error == FlashErrorcodes_FlashContentError) {
+        cromwellError();
+    } else {
+        cromwellWarning();
+    }
+
+    if (text == NULL) {
+        printk("\nUnknown error! Congrats, you're not supposed to be here. code = %d\n", error);
+    } else {
+        printk("\n%s", text);
+    }
+    if (isFlashDamaged(error) && flashDevice.problem[0] != '\0') { // What the chip reported
+        printk("\n%s", flashDevice.problem);
+    }
+
+    FlashFooter();
+}
+
+// Until the job that was just started is over. Shows the progress and the result.
+static void runFlashJob(void) {
+    FlashProgress progress        = Flash_getProgress();
+    uint8_t       previousPercent = 0;
+
+    if (isJobRunning(progress)) { // Otherwise it couldn't start
+        showWarning();
+    }
+    while (isJobRunning(progress)) {
+        progress = doNextStep();
+        if (isJobRunning(progress) && progress.progressInPercent != previousPercent) {
+            previousPercent = progress.progressInPercent;
+            drawFlashProgress(progress);
+        }
+    }
+
+    if (progress.currentFlashOp == FlashOp_Completed) {
+        showSuccess();
+    } else {
+        showError(progress.flashErrorCode);
+    }
+    Flash_freeFlashFSM();
+    switchOSBank(FlashBank_OSBank);
 }
 
 static bool isBootBankErased(FlashBank erasedBank, uint8_t bootBank) {
@@ -85,159 +236,91 @@ void EraseUserBank(FlashBank bank) {
         isErasing   = true;
         switchOSBank(bank); // Goes back to the OS bank once done
         Flash_eraseUserBank(bank);
-        blockExecuteFlashJob();
+        runFlashJob();
         isErasing = false;
     }
 }
 
-
-// What's verified stays purple while the next part is flashed. Then the final check fills it with blue.
-static void drawFlashProgress(FlashProgress progress) {
-    uint32_t color = COLOR_PURPLE;
-
-    if (progress.currentFlashOp == FlashOp_EraseInProgress) {
-        color = COLOR_BRIGHT_YELLOW;
-    } else if (progress.currentFlashOp == FlashOp_WriteInProgress) {
-        color = COLOR_GREEN;
-    } else if (progress.isFinalCheck) {
-        color = COLOR_BLUE;
-    }
-
-    DisplayTwoColorProgressBar(progress.verifiedInPercent, progress.progressInPercent, 100, COLOR_PURPLE, color);
+static void printLabel(const char* label) {
+    VIDEO_ATTR = COLOR_GRAY;
+    printk("\n%s : ", label);
+    VIDEO_ATTR = COLOR_DARK_YELLOW;
 }
 
 void BootShowFlashDevice(void) {
-    if (Flash_getProgress().currentFlashOp != FlashOp_Idle) {
-        VIDEO_ATTR = COLOR_GRAY;
-        printk("\nFlash is unavailable.");
-    }
-
     if (Flash_ReadDeviceInfo() == false) {
         VIDEO_ATTR = COLOR_GRAY;
         printk("\nNo valid Flash device Detected");
         return;
     }
 
-    VIDEO_ATTR = COLOR_GRAY;
-    printk("\nManufacturer ID : ");
-    VIDEO_ATTR = COLOR_DARK_YELLOW;
+    printLabel("Manufacturer ID");
     printk("%02X", flashDevice.type.manufacturerId);
-    VIDEO_ATTR = COLOR_GRAY;
-    printk("\nDevice ID : ");
-    VIDEO_ATTR = COLOR_DARK_YELLOW;
+    printLabel("Device ID");
     printk("%02X", flashDevice.type.deviceId);
-    VIDEO_ATTR = COLOR_GRAY;
-    printk("\nName : ");
-    VIDEO_ATTR = COLOR_DARK_YELLOW;
+    printLabel("Name");
     printk("%s", flashDevice.type.name);
-    VIDEO_ATTR = COLOR_GRAY;
-    printk("\nTotal size : ");
-    VIDEO_ATTR = COLOR_DARK_YELLOW;
+    printLabel("Total size");
     printk("%u KB", flashDevice.type.size / 1024);
 }
 
-static bool FlashPrintResult(void) {
-    bool            isError    = false;
-    bool            isCritical = false;
-    char            string[100];
-
-    FlashErrorcodes res = Flash_getProgress().flashErrorCode;
-
-    if (res == FlashErrorcodes_NoError) {
-        UiHeader(isErasing ? "Erasing success..." : "Flashing success...");
-        VIDEO_ATTR = COLOR_WHITE;
-        printk("\n");
-        cromwellSuccess();
-        printk("\n%s successful", isErasing ? "Erasing" : "Flashing");
-        if (isXenium() && XeniumBanks_isSaveFailed()) {
-            VIDEO_ATTR = COLOR_YELLOW;
-            printk("\n\nUnable to update the list of PrometheOS.");
-        }
-
-#ifndef DEV_FEATURES
-        if (mustRestart == true) // Only restart if there were no errors
-        {
-            debugSPIPrint(DEBUG_FLASH_UI, "Flash update sequence restart system\n");
-            // Set LED to oxox.
-            inputLED();
-            Flash_freeFlashFSM();
-            printk("\n\nStopping the hard drive...");
-            I2CRebootSlow();
-            while (1)
-                ;
-        }
+#ifdef DEV_FEATURES
+static void printDriverState(void) {
+    printk("\n\nBiosBufferSize : %u", getBiosBufferSize());
+    printk("\nStartingOffset : %u", getStartingOffset());
+    printk("\nCurrentAddr : %u", getCurrentAddr());
+    printk("\nEraseSequenceMethod : %u", getEraseSequenceMethod());
+    printk("\nEraseTries : %u", getEraseTries());
+    UIFooter();
+}
 #endif
-    } else {
-        UiHeader(isErasing ? "Erasing failed..." : "Flashing failed...");
-        VIDEO_ATTR = COLOR_WHITE;
-        printk("\n");
-        switch (res) {
-        case FlashErrorcodes_UserAbort:
-            strcpy(string, "Flashing aborted.");
-            break;
-        case FlashErrorcodes_MD5Mismatch:
-            strcpy(string, "MD5 mismatch.");
-            break;
-        case FlashErrorcodes_InvalidUpdateFile:
-            strcpy(string, "Invalid XBlast OS update file.");
-            break;
-        case FlashErrorcodes_UnknownFlash:
-            strcpy(string, "Unknown flash device.\nWrite-Protect is enabled?");
-            break;
-        case FlashErrorcodes_WriteProtect:
-            strcpy(string, "Cannot write to device.");
-            break;
-        case FlashErrorcodes_FileSizeError:
-            strcpy(string, "File size error.");
-            break;
-        case FlashErrorcodes_FailedErase:
-            strcpy(string, "Erasing failed, please reflash.");
-            isError    = true;
-            isCritical = true;
-            break;
-        case FlashErrorcodes_FailedProgram:
-            strcpy(string, "Programming failed, please reflash.");
-            isError    = true;
-            isCritical = true;
-            break;
-        case FlashErrorcodes_FailedVerify:
-            strcpy(string, "Verification failed, please reflash.");
-            isError    = true;
-            isCritical = true;
-            break;
-        case FlashErrorcodes_FlashContentError:
-            strcpy(string, "Active flash bank does not contain XBlast OS image.\nNot saving.");
-            isError = true;
-            break;
-        case FlashErrorcodes_BankSwitchFailed:
-            strcpy(string, "Cannot switch TSOP banks. Nothing was flashed.");
-            break;
-        case FlashErrorcodes_UndefinedError:
-        default:
-            sprintf(string, "Unknown error! Congrats, you're not supposed to be here. code = %d\n", res);
-            isError = true;
-            break;
-        }
 
-        if (isError == true) {
-            cromwellError();
-        } else {
-            cromwellWarning();
+static void showSettingsStep(FlashOp step) {
+    if (step == FlashOp_EraseInProgress) {
+        printk("\n\nErasing\n");
+    } else if (step == FlashOp_WriteInProgress) {
+        printk("\n\nWriting\n");
+    } else if (step == FlashOp_VerifyInProgress) {
+        printk("\n\nVerifying\n");
+    }
+}
+
+// Same as runFlashJob(). Returns false if the console shouldn't be restarted or turned off now.
+static bool runSettingsJob(void) {
+    FlashProgress progress    = Flash_getProgress();
+    FlashProgress previous    = progress;
+    bool          canContinue = true;
+
+    BootVideoClearScreen(0, 0xffff);
+    printk("\n\nSaving Settings to flash.");
+    printk("\nDo not manually power off your Xbox.");
+    printk("\n\n");
+
+    while (isJobRunning(progress)) {
+        progress = doNextStep();
+        if (progress.progressInPercent != previous.progressInPercent) {
+            printk(".");
         }
-        printk("\n%s", string);
-        if (isCritical && flashDevice.problem[0] != '\0') { // What the chip reported
-            printk("\n%s", flashDevice.problem);
+        if (progress.currentFlashOp != previous.currentFlashOp) {
+            showSettingsStep(progress.currentFlashOp);
         }
+        previous = progress;
     }
 
-    FlashFooter();
-
-    return isCritical;
+#ifdef DEV_FEATURES
+    printDriverState();
+#endif
+    if (progress.currentFlashOp == FlashOp_Error) {
+        printk("\n\n\n\n\n\2Save Settings to flash failed...\n\2\n");
+        showError(progress.flashErrorCode);
+        // Never with a damaged flash, the console may not start again
+        canContinue = isFlashDamaged(progress.flashErrorCode) == false && ConfirmDialog("Settings not saved.\n\2Continue anyway?");
+    }
+    Flash_freeFlashFSM();
+    return canContinue;
 }
 
 bool SaveXBlastOSSettings(void) {
-    bool resultSuccess = false;
-
     if (memcmp(&LPCmodSettings, &LPCmodSettingsOrigFromFlash, sizeof(_LPCmodSettings)) == 0) {
         debugSPIPrint(DEBUG_FLASH_UI, "No setting changed since last boot. Skipping save to flash.\n");
         return true;
@@ -259,135 +342,101 @@ bool SaveXBlastOSSettings(void) {
     }
 
     switchOSBank(FlashBank_OSBank);
-
-    FlashProgress flashProgress = Flash_SaveXBlastOSSettings();
-
-    while (cromwellLoop()) {
-        flashProgress = Flash_getProgress();
-
-        if (flashProgress.currentFlashOp == FlashOp_Idle) {
-            break;
-        }
-        resultSuccess = executeFlashDriverUI();
-        Flash_executeFlashFSM();
-    }
-
-    return resultSuccess;
+    Flash_SaveXBlastOSSettings();
+    return runSettingsJob();
 }
 
-static void setBiosJob(const uint8_t* data, uint32_t size, bool askConfirm) {
-    FlashProgress flashProgress;
-    flashProgress.flashErrorCode = FlashErrorcodes_UserAbort;
-    flashProgress.currentFlashOp = FlashOp_Error;
-    char* stringTemp;
-    char  xeniumQuestion[40];
+// Shows what's wrong with it. The user can still flash it. Returns false if they don't.
+static bool isBiosAccepted(const uint8_t* data) {
+    bool isValid = true;
 
-    mustRestart = false;
-
-    // Check bios data for obvious issues
-    bool pass   = true;
     printk("\n\n\n\n");
     if ((data[0] & 1) == 0) {
         printk("\nERROR: This BIOS will not work on a TSOP chip!");
-        pass = false;
+        isValid = false;
     }
     if ((data[0] & 0xFE) == 0) {
         printk("\nERROR: This BIOS has an invalid MCPX init table pointer!");
-        pass = false;
+        isValid = false;
     }
     if (data[3] != 0xFF) {
         printk("\nERROR: This BIOS has an invalid MCPX init table pointer (2)!");
-        pass = false;
+        isValid = false;
     }
-    if (pass == false) {
-        printk("\n");
-        printk("\nFirst 16 bytes of the BIOS image:");
-        for (int i = 0; i < 16; i++) {
-            if ((i % 8) == 0) {
-                printk("\n");
-            }
-            printk("%02X ", data[i]);
-        }
-
-        printk("\n");
-        printk("\nPress X, Y, and A to ignore and continue (NOT RECOMMENDED).");
-        printk("\nPress B to quit (keyboard: Esc).");
-        while (cromwellLoop()) {
-            if (XPAD_current.keys[0] /*A key*/ && XPAD_current.keys[2] /*X key*/ && XPAD_current.keys[3] /*Y key*/) {
-                break; // Continue with flashing
-            }
-            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
-                Flash_forceUserAbort();
-                return;
-            }
-        }
+    if (isValid) {
+        return true;
     }
 
-    if (isXBlastOnLPC() || isXenium()) {
-        const XeniumBank* xeniumBank = getXeniumBank(currentFlashBank);
-
-        if (currentFlashBank == FlashBank_OSBank) {
-            if (askConfirm == false || ConfirmDialog("Confirm update XBlast OS?")) {
-                flashProgress = Flash_XBlastOSBankFlash(data, size, false);
-
-                if (flashProgress.flashErrorCode == FlashErrorcodes_DowngradeWarning) {
-                    if (ConfirmDialog("Downgrade XBlast OS version?")) {
-                        Flash_freeFlashFSM();
-                        flashProgress = Flash_XBlastOSBankFlash(data, size, true);
-                    } else {
-                        Flash_forceUserAbort();
-                    }
-                }
-
-                if (flashProgress.currentFlashOp == FlashOp_PendingOp) {
-                    mustRestart = true;
-                }
-            } else {
-                Flash_forceUserAbort();
-            }
-        } else {
-            if (currentFlashBank == FlashBank_512Bank) {
-                stringTemp = "Confirm flash bank0(512KB)?";
-            } else if (currentFlashBank == FlashBank_256Bank) {
-                stringTemp = "Confirm flash bank1(256KB)?";
-            } else if (currentFlashBank == FlashBank_SplitTSOP0Bank) {
-                stringTemp = "Confirm TSOP bank0(512KB)?";
-            } else if (currentFlashBank == FlashBank_SplitTSOP1Bank) {
-                stringTemp = "Confirm TSOP bank1(512KB)?";
-            } else if (currentFlashBank == FlashBank_FullTSOPBank) {
-                stringTemp = "Confirm TSOP (whole)?";
-            } else if (xeniumBank != NULL) {
-                sprintf(xeniumQuestion, "Confirm flash %s?", xeniumBank->name);
-                stringTemp = xeniumQuestion;
-            }
-            // The case below shouldn't happen.
-            else {
-                stringTemp = "Confirm flash bank?";
-            }
-
-            if (askConfirm == false || ConfirmDialog(stringTemp)) {
-                switchOSBank(currentFlashBank); // Goes back to the OS bank once done
-                flashProgress = Flash_XBlastUserBankFlash(data, size, currentFlashBank);
-            } else {
-                Flash_forceUserAbort();
-            }
+    printk("\n");
+    printk("\nFirst 16 bytes of the BIOS image:");
+    for (int i = 0; i < 16; i++) {
+        if ((i % 8) == 0) {
+            printk("\n");
         }
-    } else if (isXBlastOnTSOP()) {
-        setTSOPJob(data, size);
-    } else // If no XBlast mod
-    {
-        // This can be the TSOP. Always ask, a failed flash could leave the console unable to boot.
-        if (ConfirmDialog("Confirm flash active bank?")) {
-            mustRestart   = true;
-            flashProgress = Flash_SimpleBIOSBankFlash(data, size);
+        printk("%02X ", data[i]);
+    }
+
+    printk("\n");
+    printk("\nPress X, Y, and A to ignore and continue (NOT RECOMMENDED).");
+    printk("\nPress B to quit (keyboard: Esc).");
+    while (cromwellLoop()) {
+        if (XPAD_current.keys[0] /*A key*/ && XPAD_current.keys[2] /*X key*/ && XPAD_current.keys[3] /*Y key*/) {
+            return true;
+        }
+        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) || risefall_xpad_STATE(XPAD_STATE_BACK)) {
+            break;
+        }
+    }
+    return false;
+}
+
+// The jobs below are only started if the user agrees. Otherwise it's an error, that runFlashJob() shows.
+
+static void startOSUpdate(const uint8_t* data, uint32_t size, bool askConfirm) {
+    if (askConfirm && ConfirmDialog("Confirm update XBlast OS?") == false) {
+        Flash_forceUserAbort();
+        return;
+    }
+
+    mustRestart = true;
+    if (Flash_XBlastOSBankFlash(data, size, false).flashErrorCode == FlashErrorcodes_DowngradeWarning) {
+        if (ConfirmDialog("Downgrade XBlast OS version?")) {
+            Flash_freeFlashFSM();
+            Flash_XBlastOSBankFlash(data, size, true);
         } else {
             Flash_forceUserAbort();
         }
     }
 }
 
+static void startUserBankFlash(const uint8_t* data, uint32_t size, bool askConfirm) {
+    const XeniumBank* xeniumBank   = getXeniumBank(currentFlashBank);
+    char              question[40] = "Confirm flash bank?"; // Shouldn't happen
+
+    if (currentFlashBank == FlashBank_512Bank) {
+        strcpy(question, "Confirm flash bank0(512KB)?");
+    } else if (currentFlashBank == FlashBank_256Bank) {
+        strcpy(question, "Confirm flash bank1(256KB)?");
+    } else if (currentFlashBank == FlashBank_SplitTSOP0Bank) {
+        strcpy(question, "Confirm TSOP bank0(512KB)?");
+    } else if (currentFlashBank == FlashBank_SplitTSOP1Bank) {
+        strcpy(question, "Confirm TSOP bank1(512KB)?");
+    } else if (currentFlashBank == FlashBank_FullTSOPBank) {
+        strcpy(question, "Confirm TSOP (whole)?");
+    } else if (xeniumBank != NULL) {
+        sprintf(question, "Confirm flash %s?", xeniumBank->name);
+    }
+
+    if (askConfirm && ConfirmDialog(question) == false) {
+        Flash_forceUserAbort();
+        return;
+    }
+    switchOSBank(currentFlashBank); // Goes back to the OS bank once done
+    Flash_XBlastUserBankFlash(data, size, currentFlashBank);
+}
+
 // Running from TSOP with a XBlast mod installed. Always ask for confirmation.
-static void setTSOPJob(const uint8_t* data, uint32_t size) {
+static void startTSOPFlash(const uint8_t* data, uint32_t size) {
     FlashBank target   = FlashBank_FullTSOPBank;
     char*     question = "Confirm TSOP (whole)?";
     bool      verified = true;
@@ -424,131 +473,35 @@ static void setTSOPJob(const uint8_t* data, uint32_t size) {
     }
 }
 
-static void blockExecuteFlashJob(void) {
-    FlashProgress flashProgress = Flash_getProgress();
+// No XBlast mod. This can be the TSOP. Always ask, a failed flash could leave the console unable to boot.
+static void startActiveBankFlash(const uint8_t* data, uint32_t size) {
+    if (ConfirmDialog("Confirm flash active bank?") == false) {
+        Flash_forceUserAbort();
+        return;
+    }
+    mustRestart = true;
+    Flash_SimpleBIOSBankFlash(data, size);
+}
 
-    while (cromwellLoop()) {
-        flashProgress = Flash_getProgress();
-
-        if (flashProgress.currentFlashOp == FlashOp_Idle) {
-            break;
-        }
-
-        executeFlashDriverUI();
-        Flash_executeFlashFSM();
+void FlashFileFromBuffer(uint8_t* fileBuf, uint32_t fileSize, bool askConfirm) {
+    debugSPIPrint(DEBUG_FLASH_UI, "New image to flash. size=%u\n", fileSize);
+    if (Flash_getProgress().currentFlashOp != FlashOp_Idle) {
+        return;
     }
 
-    switchOSBank(FlashBank_OSBank);
-}
-
-#ifdef DEV_FEATURES
-static void printDriverState(void) {
-    printk("\n\nBiosBufferSize : %u", getBiosBufferSize());
-    printk("\nStartingOffset : %u", getStartingOffset());
-    printk("\nCurrentAddr : %u", getCurrentAddr());
-    printk("\nEraseSequenceMethod : %u", getEraseSequenceMethod());
-    printk("\nEraseTries : %u", getEraseTries());
-    UIFooter();
-}
-#endif
-
-static bool executeFlashDriverUI(void) {
-    bool          resultSuccess = true;
-    FlashProgress flashProgress = Flash_getProgress();
-
-    switch (flashProgress.currentFlashTask) {
-    case FlashTask_WriteBios:
-        if (flashProgress.currentFlashOp == FlashOp_PendingOp) {
-            debugSPIPrint(DEBUG_FLASH_UI, "Flash update sequence pending op\n");
-
-            if (mustRestart) {
-                UiHeader((isXBlastOnLPC() || isXenium()) ? "Updating XBlast OS..." : "Updating flash bank...");
-                VIDEO_ATTR = COLOR_WHITE;
-                printk("\nWARNING!\n");
-                printk("Do not turn off your console during this process!\n");
-                printk("Your console should automatically reboot when this\n");
-                printk("is done.  However, if it does not, please manually\n");
-                printk("do so by pressing the power button once the LED has\n");
-                printk("turned flashing amber (oxox)\n");
-            } else {
-                UiHeader(isErasing ? "Erasing bank..." : "Updating BIOS bank...");
-                VIDEO_ATTR = COLOR_WHITE;
-                printk("\nWARNING!\n");
-                printk("Do not turn off your console during this process!\n");
-            }
-            if (Flash_getPartCount() > 1) {
-                printk("\nThis bank is %s in %u parts of 256KB.\n", isErasing ? "erased" : "flashed", Flash_getPartCount());
-            }
-        } else if (flashProgress.currentFlashOp == FlashOp_Completed) {
-            debugSPIPrint(DEBUG_FLASH_UI, "Flash update sequence completed\n");
-            FlashPrintResult();
-            Flash_freeFlashFSM();
-        } else if (flashProgress.currentFlashOp == FlashOp_Error) {
-            debugSPIPrint(DEBUG_FLASH_UI, "!!Flash update sequence error!! errorCode=%u\n", flashProgress.flashErrorCode);
-            FlashPrintResult();
-            Flash_freeFlashFSM();
+    mustRestart = false;
+    if (isBiosAccepted(fileBuf) == false) {
+        Flash_forceUserAbort();
+    } else if (isXBlastOnLPC() || isXenium()) {
+        if (currentFlashBank == FlashBank_OSBank) {
+            startOSUpdate(fileBuf, fileSize, askConfirm);
         } else {
-            if (previousPercent != flashProgress.progressInPercent) {
-                previousPercent = flashProgress.progressInPercent;
-                drawFlashProgress(flashProgress);
-            }
+            startUserBankFlash(fileBuf, fileSize, askConfirm);
         }
-        break;
-    case FlashTask_WriteSettings: {
-        static char    previousPercent = -1;
-        static FlashOp previousFlashOp = FlashOp_PendingOp;
-
-        if (previousPercent == -1) {
-            BootVideoClearScreen(0, 0xffff);
-            printk("\n\nSaving Settings to flash.");
-            printk("\nDo not manually power off your Xbox.");
-            printk("\n\n");
-            previousPercent = 0;
-        }
-        if (previousPercent != flashProgress.progressInPercent) {
-            previousPercent = flashProgress.progressInPercent;
-            printk(".");
-        }
-
-        if (previousFlashOp != flashProgress.currentFlashOp) {
-            previousFlashOp = flashProgress.currentFlashOp;
-            switch (flashProgress.currentFlashOp) {
-            case FlashOp_EraseInProgress:
-                printk("\n\nErasing\n");
-                break;
-            case FlashOp_WriteInProgress:
-                printk("\n\nWriting\n");
-                break;
-            case FlashOp_VerifyInProgress:
-                printk("\n\nVerifying\n");
-                break;
-            default:
-                break;
-            }
-        }
-
-        if (flashProgress.currentFlashOp == FlashOp_Completed) {
-#ifdef DEV_FEATURES
-            printDriverState();
-#endif
-            Flash_freeFlashFSM();
-        } else if (flashProgress.currentFlashOp == FlashOp_Error) {
-#ifdef DEV_FEATURES
-            printDriverState();
-#endif
-            printk("\n\n\n\n\n\2Save Settings to flash failed...\n\2\n");
-            VIDEO_ATTR    = COLOR_WHITE;
-            resultSuccess = FlashPrintResult() == false;
-
-            if (resultSuccess) {
-                resultSuccess = ConfirmDialog("Settings not saved.\n\2Continue anyway?");
-            }
-            Flash_freeFlashFSM();
-        }
-    } break;
-    default:
-        break;
+    } else if (isXBlastOnTSOP()) {
+        startTSOPFlash(fileBuf, fileSize);
+    } else {
+        startActiveBankFlash(fileBuf, fileSize);
     }
-
-    return resultSuccess;
+    runFlashJob();
 }

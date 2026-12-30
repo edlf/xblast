@@ -21,6 +21,7 @@ Not released yet
 -"Last resort recovery" shows if it worked
 -A hard drive that was unlocked with a master password can be used without restarting
 -After too many wrong passwords, it says that the hard drive is locked out
+-Saving the settings again after it failed clears the screen first
 -(XBE)The file is compressed, a lot smaller
 -Reorganized the menus: boot settings, drives, scripts and diagnostics each have their own. EEPROM is in diagnostics
 -Renamed "Eject CD" and "Inject CD" to "Open tray" and "Close tray"

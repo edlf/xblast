@@ -358,6 +358,7 @@ static void testErrorScreen(void) {
     clearScreen();
     CHECK(SaveXBlastOSSettings() == false);
     CHECK(contains(screen, "Erasing failed") && contains(screen, "+5V on pin 11"));
+    CHECK(contains(screen, "Saving Settings to flash.")); // Not only the first time
 
     // Not the previous error
     flash.hasNoVpp   = false;
