@@ -3,6 +3,7 @@
 #include "BootEEPROM.h"
 #include "EEPROMStrings.h"
 #include "EepromEditMenuActions.h"
+#include "SystemMenuActions.h"
 #include "ToolsMenuActions.h"
 #include "fakes.h"
 #include "string.h"
@@ -316,6 +317,71 @@ static void testRefusedEdits(void) {
     editeeprom = NULL;
 }
 
+static void testDamagedRegion(void) {
+    EEPROMDATA damaged, edited;
+    char       text[20] = "";
+
+    startTest("EEPROM: the game region of a damaged one can't be changed");
+    resetXbox(NO_MODCHIP, false);
+    memcpy(&eeprom, getRecoveryImage(), sizeof(eeprom));
+    eeprom.HDDKkey[2] ^= 1;
+    memcpy(&damaged, &eeprom, sizeof(damaged));
+
+    CHECK(getGameRegionValue(&eeprom) == EEPROM_XBERegionInvalid);
+    CHECK(setGameRegionValue(EEPROM_XBERegionJapan) == false);
+    incrementGameRegion(text);
+    CHECK(contains(screen, "The EEPROM is damaged") && strcmp(text, "Unknown/Error") == 0);
+    clearScreen();
+    decrementGameRegion(text);
+    CHECK(contains(screen, "The EEPROM is damaged") && strcmp(text, "Unknown/Error") == 0);
+    CHECK(memcmp(&eeprom, &damaged, sizeof(eeprom)) == 0);
+
+    // So this still works
+    editeeprom = &edited;
+    memcpy(&edited, &eeprom, sizeof(edited));
+    bruteForceFixDisplayresult(NULL);
+    CHECK(contains(screen, "Successfully fixed") && memcmp(&edited, getRecoveryImage(), sizeof(edited)) == 0);
+    editeeprom = NULL;
+}
+
+static void testRegions(void) {
+    static const char* const names[] = {"NTSC-J", "PAL", "NTSC-U"};
+    char                     text[20];
+
+    startTest("EEPROM: changing the game region");
+    resetXbox(NO_MODCHIP, false);
+    memcpy(&eeprom, getRecoveryImage(), sizeof(eeprom));
+    CHECK(setGameRegionValue(EEPROM_XBERegionNorthAmerica));
+    for (int i = 0; i < 3; i++) {
+        incrementGameRegion(text);
+        CHECK(strcmp(text, names[i]) == 0 && EepromSanityCheck(&eeprom) != EEPROM_EncryptInvalid);
+    }
+    for (int i = 1; i >= -1; i--) {
+        decrementGameRegion(text);
+        CHECK(strcmp(text, names[(i + 3) % 3]) == 0 && EepromSanityCheck(&eeprom) != EEPROM_EncryptInvalid);
+    }
+    CHECK(contains(screen, "damaged") == false);
+}
+
+static void testLastResort(void) {
+    EEPROMDATA edited;
+
+    startTest("EEPROM editor: last resort recovery shows if it worked");
+    resetXbox(NO_MODCHIP, false);
+    memset(&edited, 0xFF, sizeof(edited));
+    editeeprom = &edited;
+    LastResortRecovery(NULL);
+    CHECK(contains(screen, "Last resort recovery") && contains(screen, "successfully loaded") && contains(screen, "Press "));
+    CHECK(EepromSanityCheck(&edited) != EEPROM_EncryptInvalid);
+
+    memset(&edited, 0xFF, sizeof(edited));
+    xbox.revision = XboxMotherboardRevision_UNKNOWN;
+    clearScreen();
+    LastResortRecovery(NULL);
+    CHECK(contains(screen, "Error!") && contains(screen, "Press ") && edited.SerialNumber[0] == 0xFF);
+    editeeprom = NULL;
+}
+
 void testEeprom(void) {
     testSingleChanges();
     testAllChanges();
@@ -324,4 +390,7 @@ void testEeprom(void) {
     testEditors();
     testHDDKeyEditor();
     testRefusedEdits();
+    testDamagedRegion();
+    testRegions();
+    testLastResort();
 }

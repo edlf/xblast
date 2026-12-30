@@ -102,7 +102,7 @@ int getGameRegionValue(EEPROMDATA* eepromPtr) {
 
     version             = decryptEEPROMData((uint8_t*)eepromPtr, baEepromDataLocalCopy);
 
-    if (version > EEPROM_EncryptV1_6) {
+    if (version == EEPROM_EncryptInvalid) {
         result = EEPROM_XBERegionInvalid;
     } else {
         memcpy(&gameRegion, &baEepromDataLocalCopy[28 + 16], 4);
@@ -119,25 +119,19 @@ int getGameRegionValue(EEPROMDATA* eepromPtr) {
     return result;
 }
 
-int setGameRegionValue(uint8_t value) {
-    uint8_t  baEepromDataLocalCopy[0x30];
-    int      version    = 0;
-    uint32_t gameRegion = value;
+// Returns false if the EEPROM can't be decrypted. It isn't changed then: with new data in it, it couldn't be repaired anymore.
+bool setGameRegionValue(EEPROM_XBERegion region) {
+    uint8_t                     decrypted[0x30];
+    const uint32_t              newRegion = region;
+    const EEPROM_EncryptVersion version   = decryptEEPROMData((uint8_t*)&eeprom, decrypted);
 
-    version             = decryptEEPROMData((uint8_t*)&eeprom, baEepromDataLocalCopy);
-
-    // error, let's not do something stupid here. Leave with dignity.
-    if (version > EEPROM_EncryptV1_6) {
-        return -1;
+    if (version == EEPROM_EncryptInvalid) {
+        return false;
     }
 
-    // else we know the version
-    memcpy(&baEepromDataLocalCopy[28 + 16], &gameRegion, 4);
-
-    encryptEEPROMData(baEepromDataLocalCopy, &eeprom, version);
-
-    // Everything went well, return new gameRegion.
-    return gameRegion;
+    memcpy(&decrypted[offsetof(EEPROMDATA, XBERegion)], &newRegion, sizeof(newRegion));
+    encryptEEPROMData(decrypted, &eeprom, version);
+    return true;
 }
 
 EEPROM_EncryptVersion EepromSanityCheck(EEPROMDATA* eepromPtr) {

@@ -129,7 +129,7 @@ int xberepair(uint8_t* xbeimage,
 
     f = fopen(cromimage, "r");
     if (f == NULL) {
-        fprintf(stderr, "Unable to open cromwell image file %s : %s \nAborting\n", xbeimage, strerror(errno));
+        fprintf(stderr, "Unable to open cromwell image file %s : %s \nAborting\n", cromimage, strerror(errno));
         return 1;
     }
 
@@ -265,6 +265,24 @@ int romcopy(uint8_t* blbinname, uint8_t* cromimage, uint8_t* binname256) {
     fstat(fileno(f), &fileinfo);
     romsize = fileinfo.st_size;
 
+    // Before it's read, the buffer isn't bigger than the flash
+    freeflashspace -= compressed_image_start;
+    // compressed crom image too big for available flash space
+    // This condition is valid for 256KB image of XBlast OS as the
+    // last 4 KB of flash space is reserved for settings, CRC and header information
+    // Specifically for XBlast OS, it is forbidden to generate an image of
+    // total size bigger than 252KB + 4KB.
+    // Fail bin generation if size condition cannot be met.
+    if (freeflashspace < romsize) {
+        printf("!!!!!!!!WARNING!!!!!!!!\n");
+        printf("Compressed image cannot fit in specified maximum file size.\n");
+        printf("Image generation was aborted.\n");
+        printf("Total size required            : %08x (%d Byte)\n", romsize, romsize);
+        printf("Maximum size allowed           : %08x (%d Byte)\n\n", freeflashspace, freeflashspace);
+
+        return 1;
+    }
+
     fseek(f, 0, SEEK_SET);
     unused = fread(crom, 1, romsize, f); // Cromwell gzip
     fclose(f);
@@ -331,24 +349,6 @@ int romcopy(uint8_t* blbinname, uint8_t* cromimage, uint8_t* binname256) {
     // temp = temp + 0x100;      //Why?
 
     cromwellChecksumStruct.compressed_image_size = romsize;
-    // freeflashspace = freeflashspace - 512; // We decrement the TOP ROM
-    //  We have no TOP ROM anymore
-    freeflashspace                               = freeflashspace - compressed_image_start;
-    // compressed crom image too big for available flash space
-    // This condition is valid for 256KB image of XBlast OS as the
-    // last 4 KB of flash space is reserved for settings, CRC and header information
-    // Specifically for XBlast OS, it is forbidden to generate an image of
-    // total size bigger than 252KB + 4KB.
-    // Fail bin generation if size condition cannot be met.
-    if (freeflashspace < romsize) {
-        printf("!!!!!!!!WARNING!!!!!!!!\n");
-        printf("Compressed image cannot fit in specified maximum file size.\n");
-        printf("Image generation was aborted.\n");
-        printf("Total size required            : %08x (%d Byte)\n", cromwellChecksumStruct.compressed_image_size, cromwellChecksumStruct.compressed_image_size);
-        printf("Maximum size allowed           : %08x (%d Byte)\n\n", freeflashspace, freeflashspace);
-
-        return 1;
-    }
 
     memcpy(&flash256[bootloaderpos], &bootloaderstruct, sizeof(struct Checksumstruct));
     memcpy(&flash256[temp], &cromwellChecksumStruct, sizeof(CromwellChecksumStruct));

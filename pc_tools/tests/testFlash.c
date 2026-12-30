@@ -2,6 +2,7 @@
 
 #include "BiosIdentifier.h"
 #include "BootFATX.h"
+#include "DeveloperMenuActions.h"
 #include "FlashDriver.h"
 #include "FlashLowLevel.h"
 #include "FlashMenuActions.h"
@@ -648,6 +649,22 @@ static void testDump(void) {
     CHECK(isDumped("\\XBlast\\bios\\bios_1.bin", flashMemory, 256 * KB));
 }
 
+static void testBiosIdentifier(void) {
+    struct BiosIdentifier* id;
+
+    startTest("Developer tools: BIOS identifier");
+    resetWithFlash(MODCHIP_ID_V1);
+    id = (struct BiosIdentifier*)&flashMemory[BANKOS_START + 256 * KB - sizeof(struct BiosIdentifier)];
+    memset(id, 'x', sizeof(*id)); // The texts aren't terminated
+    memcpy(id->Magic, "AUTO", 4);
+    memcpy(id->Name, "12345678901234567890123456789012", 32);
+    id->VideoEncoder = 5;
+    id->BiosSize     = 123456;
+    printBiosIdentifier(NULL);
+    CHECK(contains(screen, "Magic : AUTO\n") && contains(screen, "Video Encoder : 05\n"));
+    CHECK(contains(screen, "Bios Size : 123456\n") && contains(screen, "Name : 12345678901234567890123456789012\n"));
+}
+
 void testFlash(void) {
     testUserBanks();
     testEraseBank();
@@ -662,4 +679,5 @@ void testFlash(void) {
     testOSUpdate();
     testSaveSettings();
     testDump();
+    testBiosIdentifier();
 }

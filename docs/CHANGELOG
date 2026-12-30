@@ -17,6 +17,8 @@ Not released yet
 -The on-screen keyboard is QWERTY
 -Added editing of the serial number, HDD key and online key in the EEPROM
 -Fixed the EEPROM checksum after editing the MAC address
+-Changing the game region doesn't change a damaged EEPROM anymore, which made it impossible to repair
+-"Last resort recovery" shows if it worked
 -(XBE)The file is compressed, a lot smaller
 -Reorganized the menus: boot settings, drives, scripts and diagnostics each have their own. EEPROM is in diagnostics
 -Renamed "Eject CD" and "Inject CD" to "Open tray" and "Close tray"

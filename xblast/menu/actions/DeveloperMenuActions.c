@@ -312,16 +312,16 @@ void printBiosIdentifier(void* ignored) {
 
     struct BiosIdentifier biosID = getBiosIdentifierFromFlash();
 
-    printk("\n\nMagic : %s", biosID.Magic);
+    printk("\n\nMagic : %.4s", biosID.Magic);
     printk("\nHeader Version : %u", biosID.HeaderVersion);
     printk("\nXbox Version : %02X", biosID.XboxVersion);
-    printk("\nXbox Version : %02X", biosID.VideoEncoder);
+    printk("\nVideo Encoder : %02X", biosID.VideoEncoder);
     printk("\nHeader Patch : %02X", biosID.HeaderPatch);
     printk("\nOption1 : %02X", biosID.Option1);
     printk("\nOption2 : %02X", biosID.Option2);
     printk("\nOption3 : %02X", biosID.Option3);
     printk("\nBios Size : %u", biosID.BiosSize);
-    printk("\nBios Size : %s", biosID.Name);
+    printk("\nName : %.32s", biosID.Name);
     printk("\nMD5 :");
     for (i = 0; i < 16; i++) {
         printk(" %02X", biosID.MD5Hash[i]);

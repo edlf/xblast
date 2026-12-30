@@ -2,8 +2,10 @@
 
 #include "SystemMenuActions.h"
 #include "BootEEPROM.h"
+#include "MenuActions.h"
 #include "TextMenu.h"
 #include "i2c.h"
+#include "lib/cromwell/cromString.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
@@ -61,43 +63,44 @@ void decrementFanSpeed(void* itemStr) {
     I2CSetFanSpeed(LPCmodSettings.OSsettings.fanSpeed); // Send new speed to PIC
 }
 
-void incrementGameRegion(void* itemStr) {
+static void changeGameRegion(char* itemStr, EEPROM_XBERegion region) {
+    if (setGameRegionValue(region) == false) {
+        UiHeader("Game region not changed");
+        printk("\nThe EEPROM is damaged. Restore or fix it first.");
+        UIFooter();
+    }
+    strcpy(itemStr, getGameRegionText(getGameRegionValue(&eeprom)));
+}
 
+void incrementGameRegion(void* itemStr) {
     if (ConfirmDialogOnce("Confirm change Game region?")) {
-        int gameRegion = getGameRegionValue(&eeprom);
-        switch (gameRegion) {
+        switch (getGameRegionValue(&eeprom)) {
         case EEPROM_XBERegionNorthAmerica:
-            gameRegion = setGameRegionValue(EEPROM_XBERegionJapan);
+            changeGameRegion(itemStr, EEPROM_XBERegionJapan);
             break;
         case EEPROM_XBERegionJapan:
-            gameRegion = setGameRegionValue(EEPROM_XBERegionEuropeAustralia);
+            changeGameRegion(itemStr, EEPROM_XBERegionEuropeAustralia);
             break;
-        case EEPROM_XBERegionEuropeAustralia:
         default:
-            gameRegion = setGameRegionValue(EEPROM_XBERegionNorthAmerica);
+            changeGameRegion(itemStr, EEPROM_XBERegionNorthAmerica);
             break;
         }
-        strcpy(itemStr, getGameRegionText(gameRegion));
     }
 }
 
 void decrementGameRegion(void* itemStr) {
-
     if (ConfirmDialogOnce("Confirm change Game region?")) {
-        int gameRegion = getGameRegionValue(&eeprom);
-        switch (gameRegion) {
+        switch (getGameRegionValue(&eeprom)) {
         case EEPROM_XBERegionNorthAmerica:
-            gameRegion = setGameRegionValue(EEPROM_XBERegionEuropeAustralia);
+            changeGameRegion(itemStr, EEPROM_XBERegionEuropeAustralia);
             break;
         case EEPROM_XBERegionEuropeAustralia:
-            gameRegion = setGameRegionValue(EEPROM_XBERegionJapan);
+            changeGameRegion(itemStr, EEPROM_XBERegionJapan);
             break;
-        case EEPROM_XBERegionJapan:
         default:
-            gameRegion = setGameRegionValue(EEPROM_XBERegionNorthAmerica);
+            changeGameRegion(itemStr, EEPROM_XBERegionNorthAmerica);
             break;
         }
-        strcpy(itemStr, getGameRegionText(gameRegion));
     }
 }
 

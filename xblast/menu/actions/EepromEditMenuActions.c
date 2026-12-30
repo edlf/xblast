@@ -69,7 +69,9 @@ void LastResortRecovery(void* ignored) {
     if (ConfirmDialog("Overwrite EEPROM with generic image?")) {
         const EEPROMDATA* data = getRecoveryImage();
 
+        UiHeader("Last resort recovery");
         updateEEPROMEditBufferFromInputBuffer((uint8_t*)data, sizeof(EEPROMDATA), true);
+        UIFooter();
     }
 }
 

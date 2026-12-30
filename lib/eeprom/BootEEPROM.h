@@ -162,7 +162,7 @@ void                    revertEEPROMItem(EEPROMModItem item);
 
 void                    assertWriteEEPROM(void);
 int                     getGameRegionValue(EEPROMDATA* eepromPtr);
-int                     setGameRegionValue(uint8_t value);
+bool                    setGameRegionValue(EEPROM_XBERegion region);
 
 const char*             getGameRegionText(EEPROM_XBERegion gameRegion);
 const char*             getDVDRegionText(EEPROM_DVDRegion dvdRegion);
