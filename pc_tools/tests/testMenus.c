@@ -546,6 +546,28 @@ static void testSMBusRead(void) {
     failingRegister = 0;
 }
 
+static uint32_t getSendColor(void (*page)(void*), const char* pressed) {
+    clearScreen();
+    watchedText = "Send";
+    buttons     = pressed;
+    page(NULL);
+    buttons     = NULL;
+    watchedText = NULL;
+    return watchedColor;
+}
+
+static void testDeveloperPages(void) {
+    startTest("Developer tools: up and down go around");
+    CHECK(isSMBusCount("ur", "0x02") && isSMBusCount("dddur", "0x02"));
+    CHECK(isSMBusValue("dddr", "Address: ", "0x01"));
+
+    CHECK(getSendColor(LPCIOWrite, "") == COLOR_WHITE && getSendColor(LPCIOWrite, "u") == COLOR_YELLOW);
+    CHECK(getSendColor(LPCIOWrite, "dd") == COLOR_YELLOW);
+    CHECK(getSendColor(LPCIOWrite, "dddr") == COLOR_WHITE && contains(screen, "Address: 0x0100"));
+    CHECK(getSendColor(LPCIORead, "") == COLOR_WHITE && getSendColor(LPCIORead, "u") == COLOR_YELLOW);
+    CHECK(getSendColor(LPCIORead, "d") == COLOR_YELLOW && getSendColor(LPCIORead, "dd") == COLOR_WHITE);
+}
+
 static void testSMBusAddress(void) {
     startTest("Menus: addresses to read from the SMBus stay valid");
     resetXbox(NO_MODCHIP, false);
@@ -742,11 +764,15 @@ static void testMenuButtons(void) {
 
     CHECK(isMenuDoing(menu, "A", "a"));
     CHECK(isMenuDoing(menu, "SdSuA", "aba"));
-    CHECK(isMenuDoing(menu, "uuA", "a"));             // Already at the top
-    CHECK(isMenuDoing(menu, "ddddddddddddddA", "l")); // Or at the bottom
+    CHECK(isMenuDoing(menu, "uAuAdAdA", "lkla")); // Around, in both directions
+    CHECK(isMenuDoing(menu, "dddddddddddAdAdA", "lab"));
+    areButtonsHeld = true; // Stops at the ends
+    CHECK(isMenuDoing(menu, "uuA", "a"));
+    CHECK(isMenuDoing(menu, "ddddddddddddddA", "l"));
+    areButtonsHeld = false;
     CHECK(isMenuDoing(menu, "dl<r>A", "l<r>b"));
     CHECK(isMenuDoing(menu, "eAhAeuAhdA", "lakb")); // End and Home
-    CHECK(isMenuDoing(menu, "hAeedA", "al"));
+    CHECK(isMenuDoing(menu, "hAeeAdA", "ala"));
     CHECK(isMenuDoing(menu, "lr<>A", "a"));    // These do nothing here
     CHECK(isMenuDoing(menu, "ddASlrdA", "d")); // Same with A
     CHECK(isMenuDoing(menu, "dAB A", "b"));
@@ -781,7 +807,7 @@ static void testMenuScrolling(void) {
     CHECK(contains(screen, "Entry a.") && contains(screen, "Entry j.") && contains(screen, "Entry k.") == false);
     CHECK(isMenuDoing(menu, "ddddddddddA", "k"));
     CHECK(contains(screen, "Entry a.") == false && contains(screen, "Entry b.") && contains(screen, "Entry k.") && contains(screen, "Entry l.") == false);
-    CHECK(isMenuDoing(menu, "dddddddddddddA", "l"));
+    CHECK(isMenuDoing(menu, "dddddddddddA", "l"));
     CHECK(contains(screen, "Entry b.") == false && contains(screen, "Entry c.") && contains(screen, "Entry l."));
     CHECK(isMenuDoing(menu, "ddddddddddduuuuuuuuuuA", "b"));
     CHECK(contains(screen, "Entry a.") == false && contains(screen, "Entry b.") && contains(screen, "Entry k."));
@@ -791,12 +817,18 @@ static void testMenuScrolling(void) {
     CHECK(isMenuDoing(menu, "ehA", "a"));
     CHECK(contains(screen, "Entry a.") && contains(screen, "Entry j.") && contains(screen, "Entry k.") == false);
 
+    CHECK(isMenuDoing(menu, "uA", "l"));
+    CHECK(contains(screen, "Entry b.") == false && contains(screen, "Entry c.") && contains(screen, "Entry l."));
+    CHECK(isMenuDoing(menu, "udA", "a"));
+    CHECK(contains(screen, "Entry a.") && contains(screen, "Entry j.") && contains(screen, "Entry k.") == false);
+
     menu->visibleCount = 3;
     CHECK(isMenuDoing(menu, "dddA", "d"));
     CHECK(contains(screen, "Entry a.") == false && contains(screen, "Entry b.") && contains(screen, "Entry d.") && contains(screen, "Entry e.") == false);
 
     menu->firstMenuItem->nextMenuItem->nextMenuItem->noSelect = NOSELECTERROR;
-    CHECK(isMenuDoing(menu, "ddddA", "b")); // Can't go past it
+    CHECK(isMenuDoing(menu, "dAdAdA", "bab")); // Can't go past it
+    CHECK(isMenuDoing(menu, "uA", "b"));
     CHECK(isMenuDoing(menu, "eA", "b"));
     CHECK(contains(screen, "Entry a.") && contains(screen, "Entry c.") && contains(screen, "Entry d.") == false);
     freeTextMenuAllocMem(menu);
@@ -1308,6 +1340,7 @@ void testMenus(void) {
     testBanks();
     testToggles();
     testSMBusCount();
+    testDeveloperPages();
     testSMBusAddress();
     testSMBusRead();
     testUnlock();

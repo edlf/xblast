@@ -285,6 +285,12 @@ bool isButtonPressedOrRepeated(uint8_t button) {
     return isButtonPressed(button);
 }
 
+bool areButtonsHeld;
+
+bool isButtonRepeated(void) {
+    return areButtonsHeld;
+}
+
 void stopButtonRepeat(void) {
 }
 

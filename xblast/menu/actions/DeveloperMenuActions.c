@@ -124,14 +124,10 @@ void LPCIOWrite(void* ignored) {
             page.address -= 0x1000;
             break;
         case PageButton_Down:
-            if (page.line < LPCLine_Send) {
-                page.line++;
-            }
+            page.line = page.line == LPCLine_Send ? LPCLine_Address : page.line + 1;
             break;
         case PageButton_Up:
-            if (page.line > LPCLine_Address) {
-                page.line--;
-            }
+            page.line = page.line == LPCLine_Address ? LPCLine_Send : page.line - 1;
             break;
         case PageButton_Back:
             return;
@@ -174,10 +170,8 @@ void LPCIORead(void* ignored) {
             address -= 0x1000;
             break;
         case PageButton_Down:
-            isSendSelected = true;
-            break;
         case PageButton_Up:
-            isSendSelected = false;
+            isSendSelected = isSendSelected == false;
             break;
         case PageButton_Back:
             return;
@@ -285,14 +279,10 @@ void SMBusRead(void* ignored) {
             changeSMBusLine(&page, -bigStep);
             break;
         case PageButton_Down:
-            if (page.line < SMBusLine_Count) {
-                page.line++;
-            }
+            page.line = page.line == SMBusLine_Count ? SMBusLine_Address : page.line + 1;
             break;
         case PageButton_Up:
-            if (page.line > SMBusLine_Address) {
-                page.line--;
-            }
+            page.line = page.line == SMBusLine_Address ? SMBusLine_Count : page.line - 1;
             break;
         case PageButton_Back:
             return;

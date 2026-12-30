@@ -69,6 +69,8 @@ bool               isButtonPressed(uint8_t button);
 bool               isStatePressed(uint8_t state);
 // Same as isButtonPressed, but true again at regular intervals while a direction is held
 bool               isButtonPressedOrRepeated(uint8_t button);
+// After one of those was true: is the button held down, instead of just pressed? Lists don't go around at the end then.
+bool               isButtonRepeated(void);
 // The button has to be pressed again before it repeats. Call it when changing screen.
 void               stopButtonRepeat(void);
 // Forgets what was pressed

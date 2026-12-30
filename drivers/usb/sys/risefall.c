@@ -244,6 +244,10 @@ bool isButtonPressedOrRepeated(uint8_t button) {
     return true;
 }
 
+bool isButtonRepeated(void) {
+    return repeat_wait == REPEAT_INTERVAL_MS;
+}
+
 void stopButtonRepeat(void) {
     repeat_button = REPEAT_NO_BUTTON;
 }

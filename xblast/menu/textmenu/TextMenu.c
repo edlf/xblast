@@ -449,6 +449,13 @@ static bool canMoveDown(const TEXTMENUITEM* item) {
     return item->nextMenuItem != NULL && item->nextMenuItem->noSelect == 0;
 }
 
+static TEXTMENUITEM* getLastSelectable(TEXTMENUITEM* item) {
+    while (canMoveDown(item)) {
+        item = item->nextMenuItem;
+    }
+    return item;
+}
+
 static void clearMenu(void) {
     BootVideoClearScreen(0, 0xffff);
     VIDEO_ATTR = COLOR_WHITE;
@@ -490,31 +497,39 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
 
     while (cromwellLoop()) {
         if (isUpPressedOrRepeated()) {
-            if (selected->previousMenuItem == NULL) {
+            if (selected->previousMenuItem != NULL) {
+                if (selected == firstVisible) {
+                    firstVisible = selected->previousMenuItem;
+                    BootVideoClearScreen(0, 0xffff);
+                }
+                selected = selected->previousMenuItem;
+            } else if (isButtonRepeated()) {
                 continue;
-            }
-            if (selected == firstVisible) {
-                firstVisible = selected->previousMenuItem;
+            } else { // Around to the last one
+                selected     = getLastSelectable(selected);
+                firstVisible = getFirstVisible(menu, selected);
                 BootVideoClearScreen(0, 0xffff);
             }
-            selected = selected->previousMenuItem;
         } else if (isDownPressedOrRepeated()) {
-            if (canMoveDown(selected) == false) {
+            if (canMoveDown(selected)) {
+                if (selected == getLastVisible(menu, firstVisible)) {
+                    firstVisible = firstVisible->nextMenuItem;
+                    BootVideoClearScreen(0, 0xffff);
+                }
+                selected = selected->nextMenuItem;
+            } else if (isButtonRepeated()) {
                 continue;
-            }
-            if (selected == getLastVisible(menu, firstVisible)) {
-                firstVisible = firstVisible->nextMenuItem;
+            } else { // Around to the first one
+                selected     = menu->firstMenuItem;
+                firstVisible = selected;
                 BootVideoClearScreen(0, 0xffff);
             }
-            selected = selected->nextMenuItem;
         } else if (isHomePressed()) {
             selected     = menu->firstMenuItem;
             firstVisible = selected;
             BootVideoClearScreen(0, 0xffff);
         } else if (isEndPressed()) {
-            while (canMoveDown(selected)) {
-                selected = selected->nextMenuItem;
-            }
+            selected     = getLastSelectable(selected);
             firstVisible = getFirstVisible(menu, selected);
             BootVideoClearScreen(0, 0xffff);
         } else if (isAcceptPressed()) {

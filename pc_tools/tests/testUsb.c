@@ -1633,9 +1633,11 @@ static void testLeftStick(void) {
         CHECK(isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_UP) == 0 && isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_DOWN) == 0);
         XPAD_current.stick_left_y = sign * 32767;
         CHECK(isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_UP) == (sign == 1) && isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_DOWN) == (sign == -1));
+        CHECK(isButtonRepeated() == false);
         CHECK(isButtonPressedOrRepeated(button) == 0);
         now += 500 * 1000;
         CHECK(isButtonPressedOrRepeated(button) == 1 && isButtonPressedOrRepeated(button) == 0);
+        CHECK(isButtonRepeated());
         XPAD_current.stick_left_y = 0;
         now += 500 * 1000;
         CHECK(isButtonPressedOrRepeated(button) == 0);

@@ -525,6 +525,23 @@ static void select(const int index) {
     }
 }
 
+// These go around at the ends of the list, but not while the button is held down.
+static void selectPrevious(void) {
+    if (active->selected > 0) {
+        select(active->selected - 1);
+    } else if (isButtonRepeated() == false) {
+        select(active->count - 1);
+    }
+}
+
+static void selectNext(void) {
+    if (active->selected < active->count - 1) {
+        select(active->selected + 1);
+    } else if (isButtonRepeated() == false) {
+        select(0);
+    }
+}
+
 // Goes to the next one, to mark several in a row.
 static void toggleMark(void) {
     bool* isMarked = &active->isMarked[active->selected];
@@ -573,9 +590,9 @@ static void explore(void) {
 
     while (cromwellLoop()) {
         if (isUpPressedOrRepeated()) {
-            select(active->selected - 1);
+            selectPrevious();
         } else if (isDownPressedOrRepeated()) {
-            select(active->selected + 1);
+            selectNext();
         } else if (isStickUpPressedOrRepeated()) { // Before the triggers, Page Up is both
             select(active->selected - getVisibleCount());
         } else if (isStickDownPressedOrRepeated()) {

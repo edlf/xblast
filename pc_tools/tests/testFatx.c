@@ -1145,6 +1145,25 @@ static void testExplorer(void) {
     SELECT("Move to the other panel", pressButtons("rAldAddAdS"));
     CHECK(contains(menusShown, "<big.bin>") && isSame('C', "big.bin", 150000) && isSameE("\\src\\big.bin", 150000) == false && isDriveValid(false));
 
+    startTest("File explorer: up and down go around");
+    fillE();
+    isDialogRefused = true;
+    SELECT("Delete", pressButtons("dAuS"));
+    CHECK(contains(menusShown, "<UDATA>Delete;"));
+    SELECT("Delete", pressButtons("dAudS"));
+    CHECK(contains(menusShown, "<CACHE>Delete;"));
+    SELECT("Delete", pressButtons("dAddddS"));
+    CHECK(contains(menusShown, "<CACHE>Delete;"));
+    areButtonsHeld = true; // Stops at the ends
+    SELECT("Delete", pressButtons("dAuS"));
+    CHECK(contains(menusShown, "<CACHE>Delete;"));
+    SELECT("Delete", pressButtons("dAddddS"));
+    CHECK(contains(menusShown, "<UDATA>Delete;"));
+    areButtonsHeld  = false;
+    isDialogRefused = false;
+    pressButtons("Audu"); // Nothing to select in an empty folder
+    CHECK(contains(screen, "Empty folder"));
+
     startTest("File explorer: several files at once");
     fillE();
     // sub and big.bin, but not empty. The last X is for empty again.

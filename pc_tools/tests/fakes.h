@@ -66,6 +66,7 @@ extern char        editedText[64]; // What it was before
 // What gets pressed on the controller: A, B, X, Y, u, d, l, r for the directions, < and > for the triggers. Back is
 // pressed after the last one. Without it, every button is always pressed.
 extern const char* buttons;
+extern bool        areButtonsHeld; // As if each one was a repeat
 
 // Selects entries in the menus that get opened by call: "E:|[XBlast]|file.bin". Fails if one isn't found.
 #define SELECT(path, call)  \

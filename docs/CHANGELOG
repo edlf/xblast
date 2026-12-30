@@ -14,6 +14,7 @@ Not released yet
 -(XBE)Added "Exit XBlast"
 -Added support for USB keyboards and the DVD remote
 -Text can be typed with a USB keyboard
+-Up and down go around at the ends of the menus and the file explorer. Not in the icon menu, and not while the button is held down
 -The on-screen keyboard is QWERTY
 -Added editing of the serial number, HDD key and online key in the EEPROM
 -Fixed the EEPROM checksum after editing the MAC address
