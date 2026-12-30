@@ -5,7 +5,6 @@
 #include "ModchipRegisters.h"
 #include "ResetMenuActions.h"
 #include "config.h"
-#include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/FileExplorer.h"
 #include "xblast/modchip/ModchipBanks.h"

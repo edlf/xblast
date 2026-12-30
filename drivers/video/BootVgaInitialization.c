@@ -22,7 +22,6 @@
 #include "lib/time/timeManagement.h"
 #include "memory_layout.h"
 #include "smc.h"
-#include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/xblastDebug.h"

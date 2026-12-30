@@ -9,8 +9,6 @@
 #include "lib/misc/print.h"
 #include "statusMessages.h"
 #include "stdlib.h"
-#include "string.h"
-#include "video.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 
 // In the partition table

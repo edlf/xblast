@@ -10,8 +10,6 @@
 #include "WebServerOps.h"
 #include "lib/misc/print.h"
 #include "statusMessages.h"
-#include "string.h"
-#include "video.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 
 void updateLockEntries(const LockEntries* entries) {

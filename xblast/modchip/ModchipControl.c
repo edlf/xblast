@@ -10,7 +10,6 @@
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
 #include "stdio.h"
-#include "string.h"
 #include "xblast/HardwareIdentifier.h"
 
 uint8_t          x00FFLPCRegister;
@@ -22,7 +21,7 @@ FlashBank        currentFlashBank; // Bank selected in the flash menu. Not alway
 static FlashBank TSOPBootBank = FlashBank_NoBank;
 uint8_t          A19controlModBoot;
 
-_GenPurposeIOs   GenPurposeIOs;
+ModchipPins      GenPurposeIOs;
 
 void             readModchipPins(void) {
     uint8_t value = 0;

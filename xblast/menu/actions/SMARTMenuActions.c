@@ -8,7 +8,6 @@
 #include "TextMenu.h"
 #include "lib/misc/print.h"
 #include "string.h"
-#include "video.h"
 
 void updateSMARTEntry(const SMARTEntry* entry) {
     sprintf(entry->text, "%s S.M.A.R.T.", driveInfo[entry->driveId].isSMARTEnabled ? "Disable" : "Enable");

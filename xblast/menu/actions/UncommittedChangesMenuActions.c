@@ -10,7 +10,6 @@
 #include "UncommittedChangesMenuActions.h"
 #include "BootEEPROM.h"
 #include "misc/ConfirmDialog.h"
-#include "stdlib.h"
 #include "string.h"
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"

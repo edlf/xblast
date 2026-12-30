@@ -14,9 +14,9 @@
 #define COMMAND_TIME 1700 // Arbitrary but safe.
 #define DATA_TIME    50
 
-_xLCD xLCD;
+LCDState xLCD;
 
-void  BootLCDInit(void) {
+void     BootLCDInit(void) {
     xLCD.enable = 0; // Set it unintialized for now.
     for (int line = 0; line < 4; line++) {
         BootLCDUpdateLinesOwnership(line, SYSTEM_OWNER);

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 /*
- * Helpers.h
+ * FlashHelpers.h
  *
  *  Created on: Jul 3, 2017
  *      Author: cromwelldev
  */
 
-#ifndef HELPERS_H_
-#define HELPERS_H_
+#ifndef FLASHHELPERS_H_
+#define FLASHHELPERS_H_
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -66,4 +66,4 @@ typedef enum {
 } FlashErrorcodes;
 
 
-#endif /* HELPERS_H_ */
+#endif /* FLASHHELPERS_H_ */

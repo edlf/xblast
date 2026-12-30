@@ -4,7 +4,6 @@
 #include "ModchipMenuActions.h"
 #include "ModchipRegisters.h"
 #include "ToolsMenuActions.h"
-#include "config.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/ModchipBanks.h"

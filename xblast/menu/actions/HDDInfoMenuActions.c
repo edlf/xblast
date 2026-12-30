@@ -5,7 +5,6 @@
 #include "BootIde.h"
 #include "BootVideo.h"
 #include "MenuActions.h"
-#include "lib/misc/print.h"
 #include "string.h"
 #include "video.h"
 

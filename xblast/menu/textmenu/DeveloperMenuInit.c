@@ -2,7 +2,6 @@
 
 #include "DeveloperMenuActions.h"
 #include "MenuInits.h"
-#include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/ModchipBanks.h"
 

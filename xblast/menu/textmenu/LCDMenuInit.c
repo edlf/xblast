@@ -3,7 +3,6 @@
 #include "LCDMenuActions.h"
 #include "MenuInits.h"
 #include "ModchipRegisters.h"
-#include "config.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettings.h"

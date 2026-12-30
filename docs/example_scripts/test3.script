@@ -26,8 +26,9 @@ ENDIF
 #Set fan to 50%
 FAN(50)
 
-#Set GPO 0 to 0 (0 volts)
-GPO(0, 0)
+#Set GPO 0 to 0 (0 volts). The first number chooses the pins: 1 is GPO 0, 2 is GPO 1, 4 is GPO 2 and 8 is GPO 3. Add them to change several.
+#The second one has the same numbers, for the pins that go to 1. GPO(3, 2) sets GPO 0 to 0 and GPO 1 to 1.
+GPO(1, 0)
 
 lcdPrintLine = 0
 lcdLineLength = 20

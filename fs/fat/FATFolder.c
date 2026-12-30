@@ -4,7 +4,6 @@
 
 #include "FATInternal.h"
 #include "sortHelpers.h"
-#include "stdlib.h"
 #include "string.h"
 
 #define FAT_MAX_FOLDER_SIZE (65536 * FAT_ENTRY_SIZE)

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "BootIde.h"
-#include "FlashDriver.h"
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
 #include "ModchipRegisters.h"

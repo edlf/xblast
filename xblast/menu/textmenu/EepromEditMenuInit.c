@@ -4,7 +4,6 @@
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
 #include "WebServerOps.h"
-#include "string.h"
 
 TEXTMENU* eepromEditMenuDynamic(void) {
     TEXTMENU* menuPtr = newTextMenu("Edit EEPROM content");

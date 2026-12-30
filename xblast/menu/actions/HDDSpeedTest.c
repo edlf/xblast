@@ -10,7 +10,6 @@
 #include "lib/time/timeManagement.h"
 #include "stdlib.h"
 #include "string.h"
-#include "video.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 
 // Speed test of UDMA2 to 5, first reading, then writing if the user wants to. The data is compared with PIO, that's slow

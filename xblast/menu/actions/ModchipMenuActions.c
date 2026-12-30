@@ -6,7 +6,6 @@
 #include "ResetMenuActions.h"
 #include "TextMenu.h"
 #include "string.h"
-#include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/menu/misc/OnScreenKeyboard.h"
 #include "xblast/modchip/BootLCD.h"

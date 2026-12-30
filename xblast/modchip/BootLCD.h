@@ -6,15 +6,15 @@
 #include "stdbool.h"
 #include <stdint.h>
 
-typedef struct _xLCD {
+typedef struct {
     int     enable;
     int     LineSize;
     int     nbLines;
     uint8_t LineStart[4]; // Address of its first character
     uint8_t LineOwner[4];
-} __attribute__((packed)) _xLCD; // Will be know as xLCD from now on.
+} __attribute__((packed)) LCDState;
 
-extern _xLCD              xLCD;
+extern LCDState           xLCD;
 
 // Commands
 #define DISP_CLEAR          0x01 // cmd: clear display command

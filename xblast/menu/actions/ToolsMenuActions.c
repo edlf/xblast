@@ -7,7 +7,6 @@
 #include "MenuActions.h"
 #include "MenuInits.h"
 #include "ModchipRegisters.h"
-#include "NetworkMenuActions.h"
 #include "ResetMenuActions.h"
 #include "lib/misc/print.h"
 #include "string.h"

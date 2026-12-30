@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "USBDrives.h"
-#include "BootVideo.h"
 #include "MenuActions.h"
 #include "ScrollBar.h"
 #include "drivers/usb/core/errno.h"

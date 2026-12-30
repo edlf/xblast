@@ -13,7 +13,6 @@
 #include "BiosIdentifier.h"
 #include "FlashHelpers.h"
 #include "ModchipRegisters.h"
-#include "xblast/settings/xblastSettingsDefs.h"
 
 typedef enum {
     FlashTask_NoTask,

@@ -4,7 +4,6 @@
 #include "BootVideo.h"
 #include "FlashDriver.h"
 #include "MenuActions.h"
-#include "ModchipRegisters.h"
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
 #include "lib/misc/backgroundTasks.h"

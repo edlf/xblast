@@ -26,7 +26,7 @@ static int         searchedKeys;
 static bool        drawing;
 static char        selectedKey;
 static char        lcdText[32];
-static _xLCD       keyboardLCD;
+static LCDState    keyboardLCD;
 
 static int         printKeyboard(const char* format, ...) {
     char    text[256];

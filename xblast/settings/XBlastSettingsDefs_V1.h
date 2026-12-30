@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 /*
- * XBlastSettingsDefs_v1.h
+ * XBlastSettingsDefs_V1.h
  *
  *  Created on: Dec 9, 2016
  *      Author: cromwelldev

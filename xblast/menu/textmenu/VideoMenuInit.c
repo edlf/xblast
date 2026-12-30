@@ -3,7 +3,6 @@
 #include "MenuInits.h"
 #include "SystemMenuActions.h"
 #include "VideoMenuActions.h"
-#include "string.h"
 #include "xblast/HardwareIdentifier.h"
 
 TEXTMENU* VideoMenuInit(void) {

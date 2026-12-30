@@ -14,7 +14,6 @@
  */
 
 #include "xpad.h"
-#include "config.h"
 #include "drivers/usb/core/usb.h"
 #include "string.h"
 #include <stdbool.h>

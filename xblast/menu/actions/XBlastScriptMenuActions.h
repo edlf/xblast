@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#ifndef _RUNSCRIPTMENUACTIONS_H_
-#define _RUNSCRIPTMENUACTIONS_H_
+#ifndef _XBLASTSCRIPTMENUACTIONS_H_
+#define _XBLASTSCRIPTMENUACTIONS_H_
 
 #include "BootFATX.h"
 #include <stdbool.h>

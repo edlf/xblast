@@ -5,7 +5,6 @@
 #include "drivers/usb/sys/xpad.h"
 #include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
-#include "string.h"
 #include "video.h"
 #include "xblast/modchip/xblastDebug.h"
 #include <stddef.h>

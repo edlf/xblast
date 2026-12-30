@@ -3,7 +3,6 @@
 #ifndef _MODCHIPMENUACTIONS_H_
 #define _MODCHIPMENUACTIONS_H_
 
-#include "MenuInits.h"
 
 #define BIOSNAMEMAXLENGTH 20
 

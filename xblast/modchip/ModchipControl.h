@@ -18,7 +18,7 @@ extern FlashBank currentFlashBank;
 extern uint8_t   A19controlModBoot;
 
 // The pins of an XBlast Lite, and what it controls
-typedef struct __attribute__((packed)) _GenPurposeIOs {
+typedef struct __attribute__((packed)) {
     bool GPO3; // Outputs
     bool GPO2;
     bool GPO1;
@@ -30,15 +30,15 @@ typedef struct __attribute__((packed)) _GenPurposeIOs {
     bool A19BufEn; // It drives the A19 line of the TSOP
 
     bool EN_5V; // Power of the LCD
-} _GenPurposeIOs;
+} ModchipPins;
 
-extern _GenPurposeIOs GenPurposeIOs; // What was last read or written
+extern ModchipPins GenPurposeIOs; // What was last read or written
 
-void                  readModchipPins(void); // Into GenPurposeIOs
-void                  writeModchipPins(void);
+void               readModchipPins(void); // Into GenPurposeIOs
+void               writeModchipPins(void);
 // Changes the outputs that are set in port, to the same bits of value. Bit 0 is GPO0, bit 3 is GPO3.
-void                  changeModchipPins(uint8_t port, uint8_t value);
-void                  changeModchipPinsFast(uint8_t port, uint8_t value); // Without reading the other ones first
+void               changeModchipPins(uint8_t port, uint8_t value);
+void               changeModchipPinsFast(uint8_t port, uint8_t value); // Without reading the other ones first
 
 // Outputs that are used for SPI, for the two functions above. The data that is received comes from GPI1.
 #define SPI_DATA        0x01 // GPO0

@@ -399,9 +399,9 @@ void DisplayTwoColorProgressBar(int done, int current, int max, uint32_t doneCol
 void initialSetLED(uint8_t color) {
 }
 
-_xLCD xLCD; // Disabled
+LCDState xLCD; // Disabled
 
-void  reloadLCDSettings(void) {
+void     reloadLCDSettings(void) {
 }
 
 // Drive
@@ -531,7 +531,7 @@ bool                    isDialogRefused;
 uint32_t                video_encoder = ENCODER_CONEXANT;
 FlashBank               currentFlashBank;
 bool                    TSOPRecoveryMode;
-_GenPurposeIOs          GenPurposeIOs;
+ModchipPins             GenPurposeIOs;
 uint8_t                 A19controlModBoot;
 
 XboxMotherboardRevision __wrap_getMotherboardRevision(void) {

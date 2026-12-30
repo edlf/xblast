@@ -2,9 +2,7 @@
 
 #include "Modxo.h"
 #include "FlashLowLevel.h"
-#include "ModchipBanks.h"
 #include "ModchipControl.h"
-#include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include <stddef.h>
 

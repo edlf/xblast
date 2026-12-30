@@ -151,7 +151,7 @@ static void drawFakeHeader(void) {
     headersDrawn++;
 }
 
-static _xLCD menuLCD;
+static LCDState menuLCD;
 
 #define runBackgroundTasks           nextStep
 #define printMainMenuHeader          drawFakeHeader
