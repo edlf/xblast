@@ -12,6 +12,7 @@
 #include "../../include/BiosIdentifier.h"
 #include "../../include/config.h"
 #include "../xbedump/xbestructure.h"
+#include "crc32.h"
 #include "gitHash.h"
 #include "md5.h"
 #include "sha1.h"
@@ -22,11 +23,12 @@
 //   0                       Boot loader
 //   BL_END_ADDR             HashedSize of the OS, then the OS
 //   ROM_SIZE - ROM_RESERVED Free, for the settings
-//   0x3FDFC                 CRC32, added by crcbin
+//   ROM_CRC                 CRC32 of everything before the settings
 //   At the very end         BiosIdentifier
 #define ROM_SIZE            (256 * KB)
 #define ROM_RESERVED        (4 * KB)
 #define ROM_OS_START        (BL_END_ADDR + sizeof(HashedSize))
+#define ROM_CRC             0x3FDFC
 #define ROM_MAX_OS_SIZE     (ROM_SIZE - ROM_RESERVED - ROM_OS_START)
 #define LOADER_START_OFFSET 0x40 // _start_checksum in 2bBootStartup.S
 
@@ -161,6 +163,13 @@ static void addBiosIdentifier(uint8_t* rom, uint32_t biosSize) {
     printHash(id->MD5Hash, sizeof(id->MD5Hash));
 }
 
+static void addCRC(uint8_t* rom) {
+    const uint32_t crc = crc32buf(rom, ROM_SIZE - ROM_RESERVED);
+
+    memcpy(&rom[ROM_CRC], &crc, sizeof(crc));
+    printf("CRC32                    : 0x%08X\n", crc);
+}
+
 static void makeROM(const char* loaderName, const char* osName, const char* romName) {
     uint32_t loaderSize, osSize;
     uint8_t* rom = readFile(loaderName, ROM_SIZE, &loaderSize);
@@ -170,6 +179,7 @@ static void makeROM(const char* loaderName, const char* osName, const char* romN
     addLoaderHash(rom);
     addOS(rom, os, osSize);
     addBiosIdentifier(rom, ROM_OS_START + osSize);
+    addCRC(rom);
     writeFile(romName, rom, ROM_SIZE);
 
     free(os);

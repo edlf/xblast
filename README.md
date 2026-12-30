@@ -2,7 +2,7 @@
 
 
 ## Important
-This has been modified to build on newer gcc versions and some fixes from cromwell have been ported over.
+This version builds with newer gcc versions, and has some fixes from Cromwell and many fixes and features of its own. They're listed in the [changelog](docs/CHANGELOG).
 
 
 ### Notes
@@ -10,7 +10,7 @@ This has been modified to build on newer gcc versions and some fixes from cromwe
 * Enabled keyboard support. Arrows: move, Enter/A: A, Esc/Backspace/B: B, X/Space: X, Y/Tab: Y, K: Black, W: White, PgUp/PgDn: triggers, Home/End: first/last item of a menu, F1/S: Start, F2/Esc: Back. Text can be typed where the on-screen keyboard is shown (US layout): Enter confirms, Esc cancels
 * Enabled DVD playback remote support. Arrows: move, Select: A, Back: B and Back, Info: X, Play: Start
 * Sends YUV over the GPU bus to match stock behavior. This fixes the funky colors with digital hdmi mods
-* Uses [arith64](https://github.com/glitchub/arith64/) to circumvent gcc shenaningans
+* Uses [arith64](https://github.com/glitchub/arith64/) to get around gcc shenanigans
 
 
 ## Original Readme
@@ -78,7 +78,7 @@ These are the normal tests available via the Diagnostics menu in Xblast OS. They
 
 x86 or x86_64 Linux system with gcc installed
 
-ia32 compatiblity layer packages must also be installed on x86_64 systems (on Debian and Ubuntu: `sudo apt install gcc-multilib`). Without them the build stops with "bits/libc-header-start.h: No such file or directory"
+ia32 compatibility layer packages must also be installed on x86_64 systems (on Debian and Ubuntu: `sudo apt install gcc-multilib`). Without them the build stops with "bits/libc-header-start.h: No such file or directory"
 
 `xz` compresses the finished image. Most systems already have it (on Debian and Ubuntu it's in `xz-utils`).
 
@@ -116,11 +116,11 @@ Startup, switching TSOP banks and anything else that needs the real hardware isn
 
 ### Implemented features ###
 
-This project is available in both "BIOS" and "XBE"(Xbox executable) form. The features for the 2 versions are not all the same. Generally speaking, the XBE version contains less feature.
+This project is available in both "BIOS" and "XBE"(Xbox executable) form. The features for the 2 versions are not all the same. Generally speaking, the XBE version contains fewer features.
 
-Also note that this software can detect if a firmware replacement device is inserted onto the LPC port. Certain options specifically related to XBlast Mod will not be available if the proper hardware is not detected. However, HD44780 LCD ouput is supported on the whole range of SmartXX devices and on Xecuter 3(CE). The flash banks of Xenium and OpenXenium modchips are supported too, see below.
+Also note that this software can detect if a firmware replacement device is inserted onto the LPC port. Certain options specifically related to XBlast Mod will not be available if the proper hardware is not detected. However, HD44780 LCD output is supported on the whole range of SmartXX devices and on Xecuter 3(CE). The flash banks of Xenium and OpenXenium modchips are supported too, see below.
 
-Notable feature available on both versions are:
+Notable features available on both versions are:
 
 * Change video settings (includes DVD,Game and Video region).
 * 128MB and 256MB RAM tester
@@ -134,7 +134,7 @@ Notable feature available on both versions are:
 * Support for Xbox memory units and USB drives. Supports FATX, FAT32/16/12 and exFAT (MBR/GPT/no partition table)
 * Access the HDD and USB drives over FTP. It only runs while its screen is open, and uses the usual user name and password (`xbox` and `xbox`). FTP isn't encrypted, only use it on a network you trust. Up to 4 connections at once, for clients that browse and transfer several files at the same time.
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
-* LCD ouput supported on all SmartXX/Xecuter3 and XBlast mod
+* LCD output supported on all SmartXX/Xecuter3 and XBlast mod
 
 Notable features only available in BIOS version
 

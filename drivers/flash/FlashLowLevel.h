@@ -34,11 +34,11 @@ uint8_t FlashLowLevel_ReadByte(uint32_t address);
 void    FlashLowLevel_BusWrite(uint32_t address, uint8_t byte);
 #else
 static inline uint8_t FlashLowLevel_ReadByte(uint32_t address) {
-    return ((volatile uint8_t*)LPCFlashadress)[address];
+    return ((volatile uint8_t*)LPC_FLASH_ADDRESS)[address];
 }
 
 static inline void FlashLowLevel_BusWrite(uint32_t address, uint8_t byte) {
-    ((volatile uint8_t*)LPCFlashadress)[address] = byte;
+    ((volatile uint8_t*)LPC_FLASH_ADDRESS)[address] = byte;
 }
 #endif
 

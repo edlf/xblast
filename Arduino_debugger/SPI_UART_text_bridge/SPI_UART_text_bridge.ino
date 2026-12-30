@@ -24,11 +24,12 @@ contact@benjaminfd.com
 #include <SPI.h>
 
 #define ringBufferSize 750 // To accommodate ATMega168 devices with 1KB SRAM
-unsigned char buf[ringBufferSize];
+// volatile: the interrupt routine and the main loop both use them
+volatile unsigned char buf[ringBufferSize];
 
-unsigned short dataInPos = 0;
-unsigned short dataOutPos = 0;
-bool ringBufRollOver = false;
+volatile unsigned short dataInPos = 0;
+volatile unsigned short dataOutPos = 0;
+volatile bool ringBufRollOver = false;
 
 void setup (void)
 {

@@ -36,18 +36,18 @@ static void     endLoader(void) __attribute__((noreturn));
 
 // Instead of the fixed addresses of the Xbox
 #undef CODE_LOC_START
-#undef LPCFlashadress
+#undef LPC_FLASH_ADDRESS
 #undef LOADER_START
 #undef COMPRESSED_OS
 #undef NV_PCRTC_START
-#define CODE_LOC_START (uint32_t)startedOS
-#define LPCFlashadress (uint32_t)flashChip
-#define LOADER_START   (uint32_t)loaderCopy
-#define COMPRESSED_OS  (uint32_t)compressedOS
-#define NV_PCRTC_START pictureStart
-#define _size_code_2bl loaderCopy[LOADER_SIZE]
-#define unpackLZMA     unpack
-#define startOS        endLoader
+#define CODE_LOC_START    (uint32_t)startedOS
+#define LPC_FLASH_ADDRESS (uint32_t)flashChip
+#define LOADER_START      (uint32_t)loaderCopy
+#define COMPRESSED_OS     (uint32_t)compressedOS
+#define NV_PCRTC_START    pictureStart
+#define _size_code_2bl    loaderCopy[LOADER_SIZE]
+#define unpackLZMA        unpack
+#define startOS           endLoader
 #include "boot_rom/2bBootStartBios.c"
 
 #define GIVE_UP_MS 5000 // A stuck bus works again after this, so that waiting without a limit fails the test

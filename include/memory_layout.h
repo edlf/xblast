@@ -26,6 +26,6 @@
 /* the start of the framebuffer */
 #define FB_START (0xf0000000 | (RAMSIZE - FB_SIZE))
 
-#define LPCFlashadress 0xFF000000u
+#define LPC_FLASH_ADDRESS 0xFF000000u
 
 #endif /* #ifndef memory_layout_h */

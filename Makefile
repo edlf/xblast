@@ -178,7 +178,6 @@ clean:
 	rm -f $(TOPDIR)/output/*.bin
 	rm -f $(TOPDIR)/output/*.xbe
 	rm -f $(TOPDIR)/bin/imagebld
-	rm -f $(TOPDIR)/bin/crcbin
 	rm -f $(TOPDIR)/bin/scriptChecker
 	rm -f $(TOPDIR)/bin/xdecoder
 	rm -f $(TOPDIR)/bin/makefsdata
@@ -206,16 +205,13 @@ output/obj/2blimage.bin: $(OBJECTS-ROMBOOT) $(OBJECT-UNPACK) boot_rom/bootrom.ld
 	${OBJCOPY} --output-target=binary --strip-all $(TOPDIR)/output/obj/2lbimage.elf $@
 
 # These run on this computer, so don't use a cross compiler...
-vpath %.c pc_tools/imagebld pc_tools/crcbin lib/crypt lib/misc
+vpath %.c pc_tools/imagebld lib/crypt lib/misc
 output/obj/host_%.o: %.c $(TOPDIR)/output/obj/flags Makefile
 	gcc $(INCLUDE_ALL) -I$(TOPDIR)/output/obj -Ilib/crypt -Ilib/misc -MMD -MP -o $@ -c $<
 
 output/obj/host_imagebld.o: $(GIT_HASH_H)
 
-bin/imagebld: output/obj/host_imagebld.o output/obj/host_sha1.o output/obj/host_md5.o
-	gcc -o $@ $^
-
-bin/crcbin: output/obj/host_crcbin.o output/obj/host_crc32.o
+bin/imagebld: output/obj/host_imagebld.o output/obj/host_sha1.o output/obj/host_md5.o output/obj/host_crc32.o
 	gcc -o $@ $^
 
 bin/xbedump: $(wildcard pc_tools/xbedump/*.c pc_tools/xbedump/*.h) pc_tools/xbedump/Makefile lib/crypt/sha1.c lib/crypt/sha1.h
@@ -264,7 +260,6 @@ output/XBlast\ OS\ habibi.xbe: output/XBlast\ OS.xbe bin/xbedump
 	cd output/obj && ../../bin/xbedump "../../$<" -habibi
 	mv output/obj/out.xbe "$@"
 
-output/XBlast\ OS.bin: output/obj/2blimage.bin output/obj/c.lzma bin/imagebld bin/crcbin
+output/XBlast\ OS.bin: output/obj/2blimage.bin output/obj/c.lzma bin/imagebld
 	bin/imagebld -rom output/obj/2blimage.bin output/obj/c.lzma output/obj/XBlast\ OS.bin
-	bin/crcbin output/obj/XBlast\ OS.bin output/obj/XBlast\ OS.bin
 	mv output/obj/XBlast\ OS.bin "$@"

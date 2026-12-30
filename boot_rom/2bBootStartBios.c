@@ -55,7 +55,7 @@ static bool isLoaderGood(void) {
 
 // From flash to CODE_LOC_START. Tries again if something was read wrong.
 static bool loadOS(void) {
-    const uint8_t* flash = (uint8_t*)(LPCFlashadress + BL_END_ADDR);
+    const uint8_t* flash = (uint8_t*)(LPC_FLASH_ADDRESS + BL_END_ADDR);
     HashedSize     os;
 
     for (int i = 0; i < READ_TRIES; i++) {
