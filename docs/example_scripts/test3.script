@@ -2,13 +2,13 @@
 #Comments are also supported but I wouldn't advise putting comments lines with codes
 
 #Variable creation and init value(facultative)
-VARvariableTest =100
+VAR variableTest =100
 
-VARlcdPrintLine
-VARlcdLineLength
+VAR lcdPrintLine
+VAR lcdLineLength
 
 #Just to show reading GPI pins
-VARinputPindummy
+VAR inputPindummy
 #Read GPI 1 and set variable. Possible values are 0 and 1
 inputPindummy = GPI(1)
 

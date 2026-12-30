@@ -1,4 +1,4 @@
-VARtest
+VAR test
 test = 170
 test = test >> 1
 SPIW        (test)

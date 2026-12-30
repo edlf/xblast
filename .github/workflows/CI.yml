@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Install Dependencies
-      run: sudo apt update && sudo apt install gcc-multilib
+      run: sudo apt update && sudo apt install gcc-multilib libsdl2-dev pkg-config
     - name: Checkout
       uses: actions/checkout@v7
     - name: Create Build Tag
@@ -21,6 +21,11 @@ jobs:
       run: |
         make test
         make test DEBUG=1
+    # Only checks that it builds, it isn't part of the release
+    - name: Build Simulator
+      run: |
+        make simulator
+        make simulator DEBUG=1
     # Before the normal build, which replaces its files
     - name: Build Debug Version
       run: make DEBUG=1
