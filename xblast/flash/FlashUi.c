@@ -453,7 +453,7 @@ static void startTSOPFlash(const uint8_t* data, uint32_t size) {
 
         question = (target == FlashBank_SplitTSOP0Bank) ? "Confirm TSOP bank0(512KB)?" : "Confirm TSOP bank1(512KB)?";
     } else {
-        LPCMod_ReadIO(NULL);
+        LPCMod_ReadIO();
         if (GenPurposeIOs.A19BufEn) {
             setTSOPBootBank(FlashBank_FullTSOPBank); // Still split from boot. Release it to reach the whole chip.
         }

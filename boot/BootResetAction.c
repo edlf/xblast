@@ -102,14 +102,7 @@ static void initRegisterCopies(void) {
     TSOPRecoveryMode  = 0;                         // We'll check later if TSOP flash is accessible.
 
 #ifndef SPITRACE // LPCMod_WriteIO() has just set them
-    GenPurposeIOs.GPO3     = 0;
-    GenPurposeIOs.GPO2     = 0;
-    GenPurposeIOs.GPO1     = 0;
-    GenPurposeIOs.GPO0     = 0;
-    GenPurposeIOs.GPI1     = 0;
-    GenPurposeIOs.GPI0     = 0;
-    GenPurposeIOs.A19BufEn = 0;
-    GenPurposeIOs.EN_5V    = 0;
+    memset(&GenPurposeIOs, 0, sizeof(GenPurposeIOs));
 #endif
 }
 

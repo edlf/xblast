@@ -20,7 +20,7 @@
 #include "xblast/modchip/Xenium.h"
 
 bool gpiFunction(uint8_t port) {
-    LPCMod_ReadIO(NULL);
+    LPCMod_ReadIO();
     if (port) {
         return GenPurposeIOs.GPI1;
     }
@@ -118,7 +118,7 @@ uint8_t SPIRead(void) {
     for (int i = 0; i < 8; i++) {
         LPCMod_FastWriteIO(0x2, 0); // Reset CLK to 0
         LPCMod_FastWriteIO(0x2, 0x2);
-        LPCMod_ReadIO(NULL);
+        LPCMod_ReadIO();
         result = result << 1 | GenPurposeIOs.GPI1;
     }
     return result;

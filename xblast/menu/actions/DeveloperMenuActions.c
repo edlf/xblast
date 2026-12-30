@@ -296,7 +296,7 @@ void SMBusRead(void* ignored) {
 
 void GPIORead(void* ignored) {
     UiHeader("Read GPI/O");
-    LPCMod_ReadIO(NULL);
+    LPCMod_ReadIO();
     printk("\n\n\2GPO : 0b%u%u%u%u", GenPurposeIOs.GPO3, GenPurposeIOs.GPO2, GenPurposeIOs.GPO1, GenPurposeIOs.GPO0);
     printk("\n\n\2GPI : 0b%u%u", GenPurposeIOs.GPI1, GenPurposeIOs.GPI0);
     printk("\n\n\2A19Ctrl : 0b%u", GenPurposeIOs.A19BufEn);

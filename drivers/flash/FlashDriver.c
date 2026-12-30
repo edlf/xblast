@@ -683,7 +683,7 @@ FlashErrorcodes Flash_checkTSOPBanks(FlashBank target, bool* verified) {
     }
 
     // Remember what is visible now, then look at both banks.
-    LPCMod_ReadIO(NULL);
+    LPCMod_ReadIO();
     isDriven = GenPurposeIOs.A19BufEn;
     for (uint32_t i = 0; i < 512 * KB; i++) {
         biosBuffer[i] = FlashLowLevel_ReadByte(i);

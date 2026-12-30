@@ -22,91 +22,76 @@ uint8_t          A19controlModBoot;
 
 _GenPurposeIOs   GenPurposeIOs;
 
-// Probes CPLD for chip revision and return a single byte ID.
-// SmartXX compliant but need to mask out upper nibble
-uint16_t         LPCMod_HW_rev(void) {
-    uint16_t returnValue = ReadFromIO(MODCHIP_ID_REG);
+void             LPCMod_ReadIO(void) {
+    uint8_t value = 0;
 
-    return returnValue;
-}
-
-void LPCMod_ReadIO(struct _GenPurposeIOs* GPIOstruct) {
-    struct _GenPurposeIOs* localGPIOstruct;
-    uint8_t                temp;
-
-    // We have a XBlast Mod detected or else there's a strong possibility function will return 0xff;
-    if (fHasHardware == MODCHIP_ID_V1 || fHasHardware == MODCHIP_ID_V1_TSOP) {
-        temp = ReadFromIO(XBLAST_IO);
-    } else {
-        temp = 0;
+    if (isPureXBlast()) { // Others probably return 0xff
+        value = ReadFromIO(XBLAST_IO);
     }
 
-    // If no valid pointer is specified, take Global struct.
-    if (GPIOstruct == NULL) {
-        localGPIOstruct = &GenPurposeIOs;
-    } else {
-        localGPIOstruct = GPIOstruct;
-    }
-
-    localGPIOstruct->GPO3     = (temp & 0x80) >> 7;
-    localGPIOstruct->GPO2     = (temp & 0x40) >> 6;
-    localGPIOstruct->GPO1     = (temp & 0x20) >> 5;
-    localGPIOstruct->GPO0     = (temp & 0x10) >> 4;
-    localGPIOstruct->GPI1     = (temp & 0x08) >> 3;
-    localGPIOstruct->GPI0     = (temp & 0x04) >> 2;
-    localGPIOstruct->A19BufEn = (temp & 0x02) >> 1;
-    localGPIOstruct->EN_5V    = (temp & 0x01);
-}
-
-void LPCMod_WriteIO(uint8_t port, uint8_t value) {
-    uint8_t temp;
-
-    // We have a XBlast Mod detected or else there's a strong possibility function will return 0xff;
-    if (fHasHardware == MODCHIP_ID_V1 || fHasHardware == MODCHIP_ID_V1_TSOP) {
-        temp = ReadFromIO(XBLAST_IO);
-    } else {
-        temp = 0;
-    }
-
-    GenPurposeIOs.GPO3     = (port & 0x08) ? (value & 0x08) >> 3 : (temp & 0x80) >> 7;
-    GenPurposeIOs.GPO2     = (port & 0x04) ? (value & 0x04) >> 2 : (temp & 0x40) >> 6;
-    GenPurposeIOs.GPO1     = (port & 0x02) ? (value & 0x02) >> 1 : (temp & 0x20) >> 5;
-    GenPurposeIOs.GPO0     = (port & 0x01) ? (value & 0x01) : (temp & 0x10) >> 4;
-    GenPurposeIOs.GPI1     = (temp & 0x08) >> 3;
-    GenPurposeIOs.GPI0     = (temp & 0x04) >> 2;
-    GenPurposeIOs.A19BufEn = (temp & 0x02) >> 1;
-    GenPurposeIOs.EN_5V    = (temp & 0x01);
-
-    LPCMod_WriteGenPurposeIOs();
+    GenPurposeIOs.GPO3     = value & READGPO3;
+    GenPurposeIOs.GPO2     = value & READGPO2;
+    GenPurposeIOs.GPO1     = value & READGPO1;
+    GenPurposeIOs.GPO0     = value & READGPO0;
+    GenPurposeIOs.GPI1     = value & READGPI1;
+    GenPurposeIOs.GPI0     = value & READGPI0;
+    GenPurposeIOs.A19BufEn = value & READOSTSOPCTRL;
+    GenPurposeIOs.EN_5V    = value & READ5V;
 }
 
 void LPCMod_FastWriteIO(uint8_t port, uint8_t value) {
-    GenPurposeIOs.GPO3 = (port & 0x08) ? (value & 0x08) >> 3 : GenPurposeIOs.GPO3;
-    GenPurposeIOs.GPO2 = (port & 0x04) ? (value & 0x04) >> 2 : GenPurposeIOs.GPO2;
-    GenPurposeIOs.GPO1 = (port & 0x02) ? (value & 0x02) >> 1 : GenPurposeIOs.GPO1;
-    GenPurposeIOs.GPO0 = (port & 0x01) ? (value & 0x01) : GenPurposeIOs.GPO0;
+    if (port & 0x08) {
+        GenPurposeIOs.GPO3 = value & 0x08;
+    }
+    if (port & 0x04) {
+        GenPurposeIOs.GPO2 = value & 0x04;
+    }
+    if (port & 0x02) {
+        GenPurposeIOs.GPO1 = value & 0x02;
+    }
+    if (port & 0x01) {
+        GenPurposeIOs.GPO0 = value & 0x01;
+    }
 
     LPCMod_WriteGenPurposeIOs();
 }
 
+void LPCMod_WriteIO(uint8_t port, uint8_t value) {
+    LPCMod_ReadIO();
+    LPCMod_FastWriteIO(port, value);
+}
+
 void LPCMod_WriteGenPurposeIOs(void) {
-    WriteToIO(XBLAST_IO, (GenPurposeIOs.GPO3 << 7) | (GenPurposeIOs.GPO2 << 6) | (GenPurposeIOs.GPO1 << 5) | (GenPurposeIOs.GPO0 << 4) | GenPurposeIOs.EN_5V);
+    uint8_t value = 0;
+
+    if (GenPurposeIOs.GPO3) {
+        value |= GPO3_ON;
+    }
+    if (GenPurposeIOs.GPO2) {
+        value |= GPO2_ON;
+    }
+    if (GenPurposeIOs.GPO1) {
+        value |= GPO1_ON;
+    }
+    if (GenPurposeIOs.GPO0) {
+        value |= GPO0_ON;
+    }
+    if (GenPurposeIOs.EN_5V) {
+        value |= ENABLE_5V;
+    }
+    WriteToIO(XBLAST_IO, value);
 }
 
 void quickboot(uint8_t bank) {
     if (bank > BOOTFROMTSOP) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Booting XBlast flash bank\n");
-        switchBootBank(bank);
     } else {
         debugSPIPrint(DEBUG_BOOT_LOG, "Booting TSOP flash bank\n");
-        // If booting from TSOP, use of the XODUS_CONTROL register is fine.
         if (getMotherboardRevision() == XboxMotherboardRevision_1_6 || getMotherboardRevision() == XboxMotherboardRevision_UNKNOWN) {
-            switchBootBank(KILL_MOD); // switch to original bios. Mute modchip.
-        } else {
-            switchBootBank(bank); // switch to original bios but modchip listen to LPC commands.
-                                  // Lock flash bank control with OSBNKCTRLBIT.
+            bank = KILL_MOD; // Otherwise the modchip keeps listening to the LPC bus
         }
     }
+    switchBootBank(bank);
     smcSkipBootAnimation(false);
     BootStopUSB();
     I2CRebootQuick();
@@ -121,19 +106,14 @@ void selectFlashBank(FlashBank bank) {
     }
 }
 
-// Use this function only for in OS operations.
+// The bank that XBlast OS reads or writes. Goes back to the one we booted from with FlashBank_OSBank.
 void switchOSBank(FlashBank bank) {
-    // Only send command if XBlast compatible device is found
     if (isXBlastOnLPC()) {
-        WriteToIO(XBLAST_CONTROL, bank); // switch to proper bank
-                                         // Send OSBNKCTRLBIT when toggling a bank other than BNKOS.
+        WriteToIO(XBLAST_CONTROL, bank);
     } else if (isXBlastOnTSOP()) {
         // Never write a modchip bank here, it would take the TSOP off the bus.
-        if (bank == FlashBank_OSBank) {
-            // Back to the bank we booted from.
-            if (TSOPBootBank != FlashBank_NoBank) {
-                driveTSOPBank(TSOPBootBank);
-            }
+        if (bank == FlashBank_OSBank && TSOPBootBank != FlashBank_NoBank) {
+            driveTSOPBank(TSOPBootBank);
         }
     } else if (isXenium()) {
         Xenium_selectBank(bank);
@@ -152,16 +132,15 @@ void setTSOPBootBank(FlashBank bank) {
     TSOPBootBank = bank;
 }
 
-// Use this function only when you're about to boot into another bank.
+// The bank to boot from. Only to call right before a reboot.
 void switchBootBank(FlashBank bank) {
-    // Only send command if XBlast compatible device is found
     if (isXBlastCompatible()) {
-        uint8_t resultBank = bank;
-        if (bank > BOOTFROMTSOP) // We're asked to boot from XBlast's flash
-        {
-            resultBank |= A19controlModBoot; // Apply custom A19 control (if need be).
+        uint8_t value = bank;
+
+        if (bank > BOOTFROMTSOP) {
+            value |= A19controlModBoot; // Apply custom A19 control (if need be).
         }
-        WriteToIO(XBLAST_CONTROL, resultBank); // switch to proper bank from booting register
+        WriteToIO(XBLAST_CONTROL, value);
     } else if (isXenium()) {
         Xenium_selectBootBank(bank);
     }
@@ -176,37 +155,34 @@ uint8_t ReadFromIO(uint16_t address) {
 }
 
 #ifdef SPITRACE
-void printTextSPI(const char* functionName, char* buffer, ...) {
-    uint8_t pos;
-    char    i;
-    int     stringLength;
-    char    tempBuf[200];
-    char    outputBuf[200];
+// Through the pins of the modchip: GPO0 is the data, GPO1 the clock and GPO2 the chip select
+static void sendTextSPI(const char* text) {
+    for (; *text != '\0'; text++) {
+        LPCMod_FastWriteIO(0x4, 0); // Chip select to 0
+        for (int i = 7; i >= 0; i--) {
+            LPCMod_FastWriteIO(0x3, (*text >> i) & 0x01); // Clock to 0, and the next bit
+            LPCMod_FastWriteIO(0x2, 0x2);                 // Clock to 1
+        }
+        LPCMod_FastWriteIO(0x2, 0);   // Clock to 0
+        LPCMod_FastWriteIO(0x4, 0x4); // Chip select to 1
+    }
+}
 
+void printTextSPI(const char* functionName, char* buffer, ...) {
+    char    text[300];
     va_list args;
-    LPCMod_FastWriteIO(0x2, 0); // CLK to '0'
+
+    LPCMod_FastWriteIO(0x2, 0); // Clock to 0
+    sendTextSPI("[");
+    sendTextSPI(functionName);
     if (buffer != NULL) {
         va_start(args, buffer);
-        vsprintf(tempBuf, buffer, args);
-        sprintf(outputBuf, "[%s] %s", functionName, tempBuf);
+        vsprintf(text, buffer, args);
+        va_end(args);
+        sendTextSPI("] ");
+        sendTextSPI(text);
     } else {
-        sprintf(outputBuf, "[%s]\n", functionName);
-    }
-
-    stringLength = strlen(outputBuf);
-    if (stringLength > 200) {
-        stringLength = 200;
-    }
-
-    // Will NOT send null terminating character at the end.
-    for (pos = 0; pos < stringLength; pos++) {
-        LPCMod_FastWriteIO(0x4, 0); // /CS to '0'
-        for (i = 7; i >= 0; i--) {
-            LPCMod_FastWriteIO(0x3, (outputBuf[pos] >> i) & 0x01); // CLK to '0' + MOSI data bit set
-            LPCMod_FastWriteIO(0x2, 0x2);                          // CLK to '1'
-        }
-        LPCMod_FastWriteIO(0x2, 0);   // CLK to '0'.
-        LPCMod_FastWriteIO(0x4, 0x4); // /CS to '1'
+        sendTextSPI("]\n");
     }
     // If you miss characters, add delay function here (wait_us()). A couple microseconds should give enough time for the Arduino to catchup.
     wait_us_blocking(50);

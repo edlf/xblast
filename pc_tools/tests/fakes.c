@@ -291,7 +291,7 @@ void setTSOPBootBank(FlashBank bank) {
 }
 
 // GenPurposeIOs is already right
-void LPCMod_ReadIO(struct _GenPurposeIOs* GPIOstruct) {
+void LPCMod_ReadIO(void) {
 }
 
 void BootVideoClearScreen(int start, int end) {

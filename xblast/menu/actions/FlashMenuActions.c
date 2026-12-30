@@ -61,7 +61,7 @@ static bool switchToBank(const FlashBank bank) {
         switchOSBank(bank);
 
     } else if (isXBlastOnTSOP()) {
-        LPCMod_ReadIO(NULL);
+        LPCMod_ReadIO();
         if (bank != FlashBank_FullTSOPBank || GenPurposeIOs.A19BufEn) {
             // Also finds out which bank to go back to.
             bool verified;

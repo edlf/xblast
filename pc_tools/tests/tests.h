@@ -48,6 +48,7 @@ void     testKeyboard(void);
 void     testLcd(void);
 void     testLoader(void);
 void     testMenus(void);
+void     testModchip(void);
 void     testNetwork(void);
 void     testNumbers(void);
 void     testScripts(void);

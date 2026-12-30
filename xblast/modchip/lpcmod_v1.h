@@ -39,8 +39,8 @@
 #define READGPI        0x0C
 #define READGPI1       0x08
 #define READGPI0       0x04
-#define READ5V         0x02
-#define READOSTSOPCTRL 0x01
+#define READOSTSOPCTRL 0x02
+#define READ5V         0x01
 
 // 0xF70D write register bits configuration
 #define GPO3_ON   0x80u

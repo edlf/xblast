@@ -68,8 +68,21 @@ static bool identifyXenium(void) {
     return true;
 }
 
+// It has no ID, but something answers at address 0x51 of the SMBus. By my own experimentation, that address isn't used
+// by the Xbox: offset 0 will return either 0xff or an error. Any other value will be assumed coming from the (encrypted?)
+// X3 eeprom.
+// More tests will be needed to verify and confirm this theory.
+// Tests have been done on NTSC-U 1.0 and 1.6(a) Xboxes so far.
+static bool isXecuter3Found(void) {
+    const uint32_t value = I2CTransmitByteGetReturn(0x51, 0x0);
+
+    debugSPIPrint(DEBUG_HW_ID, "Probing for X3 EEprom. Result: 0x%08X\n", value);
+    return value != 0xff && value != ERR_I2C_ERROR_BUS && value != ERR_I2C_ERROR_TIMEOUT;
+}
+
 void identifyModchipHardware(void) {
-    bool isModchipFlash;
+    bool    isModchipFlash;
+    uint8_t id;
 
     fSpecialEdition  = 0;
     currentFlashBank = FlashBank_OSBank; // Until one is selected in the flash menu
@@ -78,78 +91,36 @@ void identifyModchipHardware(void) {
         return;
     }
 
-    // Check which flash chip is detected by system.
+    // If it's the flash chip of an XBlast, we booted from it. Otherwise we booted from the TSOP.
     // Has to be done before fHasHardware is set. Otherwise the modchip's OS bank gets selected even if we booted
     // from TSOP, and the state of the A19 line is lost.
     isModchipFlash = isFlashFound(0xBF, 0x5B); // SST49LF080A
+    id             = ReadFromIO(MODCHIP_ID_REG);
+    debugSPIPrint(DEBUG_HW_ID, "Modchip hardware ID is: 0x%02X, booted from it: %u\n", id, isModchipFlash);
 
-    fHasHardware   = LPCMod_HW_rev(); // Will output 0xff if no supported modchip detected.
-
-    if (fHasHardware == 0xff) {
-        fHasHardware = MODCHIP_ID_UNKNOWN;
-    }
-    debugSPIPrint(DEBUG_HW_ID, "Modchip hardware ID is: 0x%04X\n", fHasHardware);
-
-    switch (fHasHardware) {
-    case MODCHIP_ID_V1:
-        debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 detected on LPC bus.\n");
-        goto nextStepXBLASTV1;
-
-    case MODCHIP_ID_V1_PRE_EDITION:
-        debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 Pre detected on LPC bus.\n");
-        fSpecialEdition = MODCHIP_ID_V1_PRE_EDITION;
-        // Since Pre-Edition is the same device functionality-wise, we just force fHasHardware back to plain V1 to offer same features in OS.
-        fHasHardware    = MODCHIP_ID_V1;
-    nextStepXBLASTV1:
-
-        if (isModchipFlash) {
-            debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 flash chip detected. We booted from LPC indeed.\n");
-            // Make sure we'll be reading from OS Bank
-            switchOSBank(FlashBank_OSBank);
-        } else {
-            debugSPIPrint(DEBUG_HW_ID, "XBlast Lite V1 flash chip NOT detected. Assuming we booted from TSOP\n");
-            fHasHardware = MODCHIP_ID_V1_TSOP;
-            WriteToIO(XODUS_CONTROL, RELEASED0); // Make sure D0/A15 is not grounded.
+    if (id == MODCHIP_ID_V1 || id == MODCHIP_ID_V1_PRE_EDITION) {
+        fHasHardware = isModchipFlash ? MODCHIP_ID_V1 : MODCHIP_ID_V1_TSOP;
+        if (id == MODCHIP_ID_V1_PRE_EDITION) { // Has the same functions
+            fSpecialEdition = MODCHIP_ID_V1_PRE_EDITION;
         }
-
-        LPCMod_ReadIO(NULL);
-        debugSPIPrint(DEBUG_HW_ID, "Read XBlast Lite V1 IO status.\n");
-        break;
-
-    case MODCHIP_ID_XT:
-        debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast detected on LPC bus.\n");
-
-        if (isModchipFlash) {
-            debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast flash chip detected. We booted from LPC indeed.\n");
-            // Make sure we'll be reading from OS Bank
-            switchOSBank(FlashBank_OSBank);
-        } else {
-            debugSPIPrint(DEBUG_HW_ID, "Aladdin XBlast flash chip NOT detected. Assuming we booted from TSOP\n");
-            fHasHardware = MODCHIP_ID_XT_TSOP;
-            WriteToIO(XODUS_CONTROL, RELEASED0); // Make sure D0/A15 is not grounded.
-        }
-        break;
-
-    default:
-        debugSPIPrint(DEBUG_HW_ID, "No XBlast OS compatible hardware found.\n");
-        uint32_t x3probe = I2CTransmitByteGetReturn(0x51, 0x0); // Xecuter 3 will send out 0xff
-        debugSPIPrint(DEBUG_HW_ID, "Probing for X3 EEprom. Result: 0x%08X\n", x3probe);
-        if (x3probe != 0xff && x3probe != ERR_I2C_ERROR_BUS && x3probe != ERR_I2C_ERROR_TIMEOUT) // Another (hacky) way to detect is to probe SMBus at addresses
-        {
-            fHasHardware = MODCHIP_ID_X3;                               // normally unused by the Xbox. By my own experimentation, address
-            debugSPIPrint(DEBUG_HW_ID, "Assuming X3 chip detected.\n"); // 0x51 isn't used when X3 is NOT plugged. Then probing the SMBus
-        } // offset 0 of address 0x51 will return either 0xff or 0x80000002.
-          // Any other value will be assumed coming from the (encrypted?)
-          // X3 eeprom and thus instructing the program that a X3 is detected.
-          // More tests will be needed to verify and confirm this theory.
-          // Tests have been done on NTSC-U 1.0 and 1.6(a) Xboxes so far.
-        else {
-            fHasHardware = 0; // Unknown device, set to 0 to indicate no known hardware.
-        }
-
+    } else if (id == MODCHIP_ID_XT) {
+        fHasHardware = isModchipFlash ? MODCHIP_ID_XT : MODCHIP_ID_XT_TSOP;
+    } else {
+        fHasHardware     = isXecuter3Found() ? MODCHIP_ID_X3 : MODCHIP_ID_UNKNOWN;
         TSOPRecoveryMode = 0; // Whatever happens, it's not possible to recover TSOP on other modchips.
-        break;
+        debugSPIPrint(DEBUG_HW_ID, "No XBlast OS compatible hardware found. Xecuter 3: %u\n", isXecuter3());
+        return;
     }
+
+    if (isModchipFlash) {
+        switchOSBank(FlashBank_OSBank);
+    } else {
+        WriteToIO(XODUS_CONTROL, RELEASED0); // Make sure D0/A15 is not grounded.
+    }
+    if (isPureXBlast()) {
+        LPCMod_ReadIO();
+    }
+    debugSPIPrint(DEBUG_HW_ID, "XBlast detected on LPC bus. fHasHardware=0x%04X\n", fHasHardware);
 }
 
 void identifyXboxHardware(void) {

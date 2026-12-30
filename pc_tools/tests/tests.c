@@ -68,6 +68,7 @@ int main(void) {
     testLcd();
     testLoader();
     testMenus();
+    testModchip();
     testNetwork();
     testNumbers();
     testUnpack();
