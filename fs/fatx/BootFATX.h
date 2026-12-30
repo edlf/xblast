@@ -200,6 +200,8 @@ uint64_t       FATXGetUsableEnd(const uint8_t driveId); // Partitions have to en
 bool           FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable* table);
 bool           FATXIsExtendedPartition(const uint8_t driveId, const XboxPartitionTable* table, const uint8_t partition); // In use, and between E: and the end of the drive
 char           FATXGetExtendedLetter(const uint8_t partition);
+uint64_t       FATXGetEntryStart(const XboxPartitionTableEntry* entry); // In sectors, the size too
+uint64_t       FATXGetEntrySize(const XboxPartitionTableEntry* entry);
 bool           FATXCheckMBR(const uint8_t driveId);
 bool           FATXSetMBR(const uint8_t driveId, const XboxPartitionTable* p_table);
 void           FATXSetInitMBR(const uint8_t driveId);

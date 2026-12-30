@@ -6,11 +6,15 @@
 #include "BootVideo.h"
 #include "DeveloperMenuActions.h"
 #include "EepromEditMenuActions.h"
-#include "HDDMenuActions.h"
+#include "HDDFormatMenuActions.h"
+#include "HDDInfoMenuActions.h"
+#include "HDDLockMenuActions.h"
+#include "HDDSpeedTest.h"
 #include "MenuActions.h"
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
 #include "NetworkMenuActions.h"
+#include "SMARTMenuActions.h"
 #include "SystemMenuActions.h"
 #include "ToolsMenuActions.h"
 #include "VideoMenuActions.h"
@@ -173,7 +177,24 @@ static void testMenuPlaces(void) {
     driveInfo[0].hasSMART       = 1;
     driveInfo[0].isSMARTEnabled = 1;
     SELECT("Drives|Master", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<Master HDD>HDD info;Lock/Unlock menu;Read S.M.A.R.T. values;Disable;Partition info;Partition format menu;"));
+    CHECK(contains(menusShown, "<Master HDD>HDD info;Lock/Unlock menu;Read S.M.A.R.T. values;Disable S.M.A.R.T.;Partition info;Partition format menu;"));
+}
+
+static void testDriveEntries(void) {
+    uint8_t drive = 1;
+
+    startTest("Menus: entries that say what they do to a drive");
+    resetXbox(MODCHIP_ID_V1, false);
+    driveInfo[1].exists        = true;
+    driveInfo[1].hasSMART      = true;
+    driveInfo[1].securityState = DRIVE_SECURITY_SUPPORTED;
+    HDDOperationsMenuDynamic(&drive);
+    CHECK(contains(menusShown, "<Slave HDD>HDD info;Lock/Unlock menu;Read S.M.A.R.T. values;Enable S.M.A.R.T.;"));
+    HDDLockUnlockMenuDynamic(&drive);
+    CHECK(contains(menusShown, "<Lock/Unlock menu : Slave>Lock HDD;Lock HDD from network;Display HDD password;"));
+    driveInfo[1].securityState |= DRIVE_SECURITY_ENABLED;
+    HDDLockUnlockMenuDynamic(&drive);
+    CHECK(contains(menusShown, "<Lock/Unlock menu : Slave>Unlock HDD;Unlock HDD from network;Display HDD password;"));
 }
 
 static uint32_t getPartitionInfoColor(const char* text) {
@@ -293,12 +314,10 @@ static void testPartitionMenus(void) {
     CHECK(contains(menusShown, split) && contains(menusShown, "Write partition table") == false);
 
     // No menu to close when it's opened at boot
-    drive = F_NOG;
-    FormatDriveFG(&drive);
+    FormatOnlyF(&drive);
     DrawLargeHDDTextMenu(0);
     CHECK(partitionsReplaced && breakOutOfMenu == 0);
     partitionsReplaced = false;
-    drive              = 0;
     clearScreen();
     HDDFormatMenuDynamic(&drive);
     CHECK(contains(menusShown, "Format F drive;Format cache drives;"));
@@ -547,9 +566,9 @@ static void testSMBusAddress(void) {
 static const char* rightPassword;
 static int         attemptsLeft;
 
-int                CalculateDrivePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr) {
-    memcpy(key, "12345678901234567890", DRIVE_PASSWORD_LENGTH);
-    return EepromSanityCheck((EEPROMDATA*)eepromPtr) == EEPROM_EncryptInvalid;
+bool               CalculateDrivePassword(const int driveId, uint8_t* password, const EEPROMDATA* source) {
+    memcpy(password, "12345678901234567890", DRIVE_PASSWORD_LENGTH);
+    return EepromSanityCheck(source) != EEPROM_EncryptInvalid;
 }
 
 int BootIdeSetPassword(const int driveId, const uint8_t* password) {
@@ -572,7 +591,7 @@ int BootIdeSendPassword(const int driveId, const ide_command_t command, const vo
     return 0;
 }
 
-static bool unlock(uint16_t state, const char* password, int attempts, uint8_t* eepromPtr) {
+static bool unlock(uint16_t state, const char* password, int attempts, const EEPROMDATA* source) {
     resetXbox(NO_MODCHIP, false);
     formatDisk();
     FATXSetInitMBR(0);
@@ -582,14 +601,14 @@ static bool unlock(uint16_t state, const char* password, int attempts, uint8_t* 
     rightPassword                  = password;
     attemptsLeft                   = attempts;
     clearScreen();
-    return UnlockHDD(0, true, eepromPtr);
+    return UnlockHDD(0, true, source);
 }
 
 static void testUnlock(void) {
-    const uint16_t password = DRIVE_SECURITY_SUPPORTED | DRIVE_SECURITY_ENABLED;
-    const uint16_t locked   = password | DRIVE_SECURITY_LOCKED;
-    uint8_t* const own      = (uint8_t*)&eeprom;
-    EEPROMDATA     other;
+    const uint16_t    password = DRIVE_SECURITY_SUPPORTED | DRIVE_SECURITY_ENABLED;
+    const uint16_t    locked   = password | DRIVE_SECURITY_LOCKED;
+    const EEPROMDATA* own      = &eeprom;
+    EEPROMDATA        other;
 
     startTest("Menus: locking and unlocking a hard drive");
     CHECK(unlock(password, "1234", 1, own) && hasDrivePassword(0) == false);
@@ -608,12 +627,12 @@ static void testUnlock(void) {
 
     // The EEPROM of another console, from the network. The master passwords aren't tried.
     memcpy(&other, &eeprom, sizeof(other));
-    CHECK(unlock(locked, "1234", 1, (uint8_t*)&other) && driveInfo[0].hasPartitionTable);
-    CHECK(unlock(locked, "TEAMASSEMBLY", 1, (uint8_t*)&other) == false && contains(screen, "Supplied EEPROM is not good!"));
+    CHECK(unlock(locked, "1234", 1, &other) && driveInfo[0].hasPartitionTable);
+    CHECK(unlock(locked, "TEAMASSEMBLY", 1, &other) == false && contains(screen, "Supplied EEPROM is not good!"));
 
     memset(&other, 0xFF, sizeof(other));
-    CHECK(unlock(locked, "1234", 1, (uint8_t*)&other) == false && contains(screen, "eeprom corrupt?") && attemptsLeft == 1);
-    CHECK(unlock(password, "1234", 1, (uint8_t*)&other) == false && LockHDD(0, false, (uint8_t*)&other) == false);
+    CHECK(unlock(locked, "1234", 1, &other) == false && contains(screen, "eeprom corrupt?") && attemptsLeft == 1);
+    CHECK(unlock(password, "1234", 1, &other) == false && LockHDD(0, false, &other) == false);
 }
 
 static void testStaticAddresses(void) {
@@ -1006,11 +1025,11 @@ static void testConfirmDialog(void) {
 }
 
 static bool lockDriveC(void) {
-    return LockHDD(0, true, (uint8_t*)&eeprom);
+    return LockHDD(0, true, &eeprom);
 }
 
 static bool unlockDriveC(void) {
-    return UnlockHDD(0, true, (uint8_t*)&eeprom);
+    return UnlockHDD(0, true, &eeprom);
 }
 
 #ifdef DEV_FEATURES
@@ -1025,30 +1044,29 @@ static void runEveryEntry(TEXTMENU* menu) {
 #endif
 
 static void testCancel(void) {
-    static uint8_t drive   = 0;
-    static uint8_t driveFG = F_NOG;
-    static uint8_t driveH  = 7 << 4;
+    static uint8_t drive  = 0;
+    static uint8_t driveH = 7 << 4;
     static char    text[50];
     static const struct {
         void (*function)(void*);
         void*       data;
         const char* question; // All that is on the screen
     } entries[] = {
-        {           FormatCacheDrives,   &drive,           "Confirm format cache drives?"},
-        {                FormatDriveC,   &drive,               "Confirm format C: drive?"},
-        {                FormatDriveE,   &drive,               "Confirm format E: drive?"},
-        {               FormatDriveFG, &driveFG, "Confirm format:\n\2F: take all, no G:?"},
-        {         FormatExtendedDrive,  &driveH,               "Confirm format H: drive?"},
-        {               resetSettings,     NULL,      "Confirm reset XBlast OS settings?"},
-        {         incrementGameRegion,     text,            "Confirm change Game region?"},
-        {         decrementGameRegion,     text,            "Confirm change Game region?"},
-        {           saveEEPromToFlash,     NULL,      "Overwrite back up EEProm content?"},
-        {warningDisplayEepromEditMenu,     NULL,      "Use these tools at your own risk!"},
-        {      wipeEEPromUserSettings,     NULL,      "Reset user EEProm settings(safe)?"},
-        {               loadXBlastcfg,     NULL,  "Restore settings from \"xblast.cfg\"?"},
-        {          LastResortRecovery,     NULL,   "Overwrite EEPROM with generic image?"},
+        {           FormatCacheDrives,  &drive,           "Confirm format cache drives?"},
+        {                FormatDriveC,  &drive,               "Confirm format C: drive?"},
+        {                FormatDriveE,  &drive,               "Confirm format E: drive?"},
+        {                 FormatOnlyF,  &drive, "Confirm format:\n\2F: take all, no G:?"},
+        {         FormatExtendedDrive, &driveH,               "Confirm format H: drive?"},
+        {               resetSettings,    NULL,      "Confirm reset XBlast OS settings?"},
+        {         incrementGameRegion,    text,            "Confirm change Game region?"},
+        {         decrementGameRegion,    text,            "Confirm change Game region?"},
+        {           saveEEPromToFlash,    NULL,      "Overwrite back up EEProm content?"},
+        {warningDisplayEepromEditMenu,    NULL,      "Use these tools at your own risk!"},
+        {      wipeEEPromUserSettings,    NULL,      "Reset user EEProm settings(safe)?"},
+        {               loadXBlastcfg,    NULL,  "Restore settings from \"xblast.cfg\"?"},
+        {          LastResortRecovery,    NULL,   "Overwrite EEPROM with generic image?"},
 #ifdef DEV_FEATURES
-        {               saveXBlastcfg,     NULL,          "Write C:\\XBlast\\xblast.cfg?"},
+        {               saveXBlastcfg,    NULL,          "Write C:\\XBlast\\xblast.cfg?"},
 #endif
     };
     _LPCmodSettings settings;
@@ -1282,6 +1300,7 @@ void testMenus(void) {
     testHardwareEntries();
     testMainMenu();
     testMenuPlaces();
+    testDriveEntries();
     testPartitionMenus();
     testPartitionFreeSpace();
     testRefresh();

@@ -53,8 +53,8 @@ static uint32_t inputTicks(uint16_t port) {
 #define BootIdeStandby          ideStandby
 
 // Used in BootIde.c before they're defined there
-int ideCalculatePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr);
-int ideSendPassword(const int driveId, const ide_command_t command, const void* password, const bool isMaster);
+bool ideCalculatePassword(const int driveId, uint8_t* password, const EEPROMDATA* source);
+int  ideSendPassword(const int driveId, const ide_command_t command, const void* password, const bool isMaster);
 #define CalculateDrivePassword ideCalculatePassword
 #define BootIdeSetPassword     ideSetPassword
 #define BootIdeSendPassword    ideSendPassword
@@ -256,7 +256,7 @@ static void testPasswords(void) {
     startTest("IDE: passwords");
     start();
     BootIdeInit();
-    CHECK(CalculateDrivePassword(0, password, (uint8_t*)&eeprom) == 0);
+    CHECK(CalculateDrivePassword(0, password, &eeprom));
     CHECK(BootIdeSetPassword(0, password) == 0);
     CHECK(hasDrivePassword(0));
     CHECK(memcmp(drives[0].password, password, 32) == 0);

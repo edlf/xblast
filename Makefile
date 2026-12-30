@@ -101,7 +101,8 @@ OBJECTS-CROM = $(addprefix $(TOPDIR)/output/obj/, \
 	TextMenuInit.o BankSelectMenuInit.o VideoMenuInit.o ResetMenuInit.o HDDMenuInit.o LEDMenuInit.o \
 	SystemMenuInit.o EepromMenuInit.o DiagnosticsMenuInit.o DeveloperMenuInit.o ModchipMenuInit.o \
 	NetworkMenuInit.o LCDMenuInit.o EepromEditMenuInit.o XBlastScriptMenuInit.o UncommittedChangesMenuInit.o \
-	MenuActions.o VideoMenuActions.o InfoMenuActions.o ResetMenuActions.o FlashMenuActions.o HDDMenuActions.o \
+	MenuActions.o VideoMenuActions.o InfoMenuActions.o ResetMenuActions.o FlashMenuActions.o \
+	HDDInfoMenuActions.o HDDLockMenuActions.o HDDFormatMenuActions.o HDDSpeedTest.o SMARTMenuActions.o \
 	CDMenuActions.o LEDMenuActions.o ToolsMenuActions.o RamTestMenuActions.o OnScreenKeyboard.o \
 	ModchipMenuActions.o LCDMenuActions.o SystemMenuActions.o DeveloperMenuActions.o NetworkMenuActions.o \
 	EepromEditMenuActions.o XBlastScriptMenuActions.o UncommittedChangesMenuActions.o iso9660.o Heap.o cputools.o \

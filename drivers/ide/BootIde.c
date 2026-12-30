@@ -554,7 +554,7 @@ static bool detectDrive(const int driveId, uint16_t* identify) {
 static void unlockDrive(const int driveId) {
     uint8_t password[DRIVE_PASSWORD_LENGTH] = {0};
 
-    CalculateDrivePassword(driveId, password, (uint8_t*)&eeprom);
+    CalculateDrivePassword(driveId, password, &eeprom);
     debugSPIPrint(DEBUG_IDE_DRIVER, "Drive requires SECURITY_UNLOCK\n");
     debugSPIPrint(DEBUG_IDE_DRIVER, "Calculated password: %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X\n",
                   password[0], password[1], password[2], password[3], password[4], password[5], password[6], password[7],
@@ -760,20 +760,16 @@ int BootIdeSendPassword(const int driveId, const ide_command_t command, const vo
 }
 
 // The EEPROM has a key, and every drive gets another password from it because of its model and serial number
-int CalculateDrivePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr) {
+bool CalculateDrivePassword(const int driveId, uint8_t* password, const EEPROMDATA* source) {
     const DriveInfo* info = &driveInfo[driveId];
     DecryptedEEPROM  decrypted;
 
-    if (eepromPtr == NULL || key == NULL) {
-        return 1;
+    if (decryptEEPROMData(source, &decrypted) == EEPROM_EncryptInvalid) {
+        return false;
     }
 
-    if (decryptEEPROMData((const EEPROMDATA*)eepromPtr, &decrypted) == EEPROM_EncryptInvalid) {
-        return 1;
-    }
-
-    hashWithKey(decrypted.HDDKey, sizeof(decrypted.HDDKey), info->model, info->modelLength, info->serial, info->serialLength, key);
-    return 0;
+    hashWithKey(decrypted.HDDKey, sizeof(decrypted.HDDKey), info->model, info->modelLength, info->serial, info->serialLength, password);
+    return true;
 }
 
 // Reading and writing

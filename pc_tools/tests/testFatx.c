@@ -2,7 +2,7 @@
 
 #include "BootFATX.h"
 #include "BootIde.h"
-#include "HDDMenuActions.h"
+#include "HDDFormatMenuActions.h"
 #include "fakes.h"
 #include "host.h"
 #include "string.h"
@@ -421,13 +421,13 @@ static void testTableCopies(void) {
 
 // Everything in "Large HDD format"
 static void testFormatMenu(void) {
-    static const uint8_t  options[]       = {F_NOG, F_GEQUAL, F137_G};
     static const uint64_t totals[]        = {490234752, 976773168, 0x180000003ULL};
     static const uint32_t physicalSizes[] = {512, 4096};
 
     startTest("FATX: F: and G: from the menu leave room for the partition table");
     for (int i = 0; i < 3 * 3 * 2; i++) {
-        uint8_t                        option = options[i % 3]; // For drive 0
+        const int                      option = i % 3;
+        uint8_t                        drive  = 0;
         const uint64_t                 total  = totals[i / 3 % 3];
         XboxPartitionTable             start, end;
         const XboxPartitionTableEntry *f = &start.TableEntries[5], *g = &start.TableEntries[6];
@@ -437,16 +437,22 @@ static void testFormatMenu(void) {
         fillData(i);
         driveInfo[0].sectorCount        = total;
         driveInfo[0].physicalSectorSize = physicalSizes[i / 9];
-        FormatDriveFG(&option);
+        if (option == 0) {
+            FormatOnlyF(&drive);
+        } else if (option == 1) {
+            FormatEqualFAndG(&drive);
+        } else {
+            Format120GBFAndG(&drive);
+        }
 
         CHECK(contains(screen, "[ !! ]") == false);
         CHECK(readTable(0, &start) && readTable(physicalSizes[i / 9] == 512 ? total - 1 : (total & ~7ULL) - 8, &end));
         CHECK(isSameButVersion(&start, &end));
         endF = (((uint64_t)f->LBAStart_high << 32) | f->LBAStart) + (((uint64_t)f->LBASize_high << 32) | f->LBASize);
         endG = (((uint64_t)g->LBAStart_high << 32) | g->LBAStart) + (((uint64_t)g->LBASize_high << 32) | g->LBASize);
-        CHECK(f->LBAStart == SECTOR_EXTEND && (option == F_NOG ? endF : endG) == FATXGetUsableEnd(0));
+        CHECK(f->LBAStart == SECTOR_EXTEND && (option == 0 ? endF : endG) == FATXGetUsableEnd(0));
         checkNewPartition(FATXOpenDrive(0, 'F'), 'F');
-        if (option == F_NOG) {
+        if (option == 0) {
             CHECK(g->Flags == 0 && FATXOpenDrive(0, 'G') == NULL);
         } else {
             CHECK(endF == (((uint64_t)g->LBAStart_high << 32) | g->LBAStart));
@@ -461,8 +467,8 @@ static FATXPartition* openEntry(const XboxPartitionTableEntry* entry) {
 
 // F: to N:, each formatted on its own
 static void testFormatExisting(void) {
-    const uint32_t     size   = 1000000;
-    uint8_t            option = F_NOG;
+    const uint32_t     size  = 1000000;
+    uint8_t            drive = 0;
     XboxPartitionTable table, after;
 
     startTest("FATX: format the partitions that are in the table");
@@ -534,7 +540,7 @@ static void testFormatExisting(void) {
     CHECK(readTable(0, &after) && FATXIsExtendedPartition(0, &after, 5) && FATXIsExtendedPartition(0, &after, 6));
     CHECK(FATXIsExtendedPartition(0, &after, 7) == false && after.TableEntries[7].LBASize == 0 && FATXIsExtendedPartition(0, &after, 8));
     CHECK(memcmp(&table, &after, offsetof(XboxPartitionTable, TableEntries[5])) == 0);
-    FormatDriveFG(&option);
+    FormatOnlyF(&drive);
     CHECK(readTable(0, &after) && FATXIsExtendedPartition(0, &after, 5));
     for (int i = 6; i < XboxPartitionTableEntryCount; i++) {
         CHECK(after.TableEntries[i].Flags == 0 && after.TableEntries[i].LBASize == 0);

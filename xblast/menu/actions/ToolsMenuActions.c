@@ -3,7 +3,7 @@
 #include "ToolsMenuActions.h"
 #include "BootIde.h"
 #include "EepromEditMenuActions.h"
-#include "HDDMenuActions.h"
+#include "HDDLockMenuActions.h"
 #include "MenuActions.h"
 #include "MenuInits.h"
 #include "NetworkMenuActions.h"
@@ -189,7 +189,7 @@ void replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
 
     for (int i = 0; i < 2; i++) {
         if (isHardDrive(i) && hasDrivePassword(i)) {
-            if (UnlockHDD(i, false, (uint8_t*)&eeprom)) {
+            if (UnlockHDD(i, false, &eeprom)) {
                 mustLock[i] = true;
             } else {
                 isStillLocked = true;
@@ -216,7 +216,7 @@ void replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
         for (int i = 0; i < 2; i++) {
             if (mustLock[i]) {
                 debugSPIPrint(DEBUG_GENERAL_UI, "Relocking drive %u with new HDDKey\n", i);
-                LockHDD(i, false, (uint8_t*)&eeprom);
+                LockHDD(i, false, &eeprom);
             }
         }
         SlowReboot(NULL);

@@ -15,7 +15,7 @@
 #include "FlashDriver.h"
 #include "FlashUi.h"
 #include "FtpServer.h"
-#include "HDDMenuActions.h"
+#include "HDDLockMenuActions.h"
 #include "MenuActions.h"
 #include "WebUpload.h"
 #include "drivers/ethernet/forcedeth.h"
@@ -294,10 +294,12 @@ bool newPostProcessData(const uint8_t* buf, uint32_t size) {
 
 // With the EEPROM that was uploaded. Asks first, and shows the password.
 static void changeDriveLock(const int driveId) {
+    const EEPROMDATA* source = (const EEPROMDATA*)postProcessBuf;
+
     if (hasDrivePassword(driveId)) { // Already locked
-        UnlockHDD(driveId, true, postProcessBuf);
+        UnlockHDD(driveId, true, source);
     } else {
-        LockHDD(driveId, true, postProcessBuf);
+        LockHDD(driveId, true, source);
     }
 }
 

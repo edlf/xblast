@@ -1247,11 +1247,11 @@ static bool hasTableMagic(const XboxPartitionTable* table) {
     return memcmp(table->Magic, LBA48_Partition_Table_Magic, LBA48_Partition_Table_Magic_Size) == 0;
 }
 
-static uint64_t entryStart(const XboxPartitionTableEntry* entry) {
+uint64_t FATXGetEntryStart(const XboxPartitionTableEntry* entry) {
     return ((uint64_t)entry->LBAStart_high << 32) | entry->LBAStart;
 }
 
-static uint64_t entrySize(const XboxPartitionTableEntry* entry) {
+uint64_t FATXGetEntrySize(const XboxPartitionTableEntry* entry) {
     return ((uint64_t)entry->LBASize_high << 32) | entry->LBASize;
 }
 
@@ -1263,7 +1263,7 @@ static bool isSectorInPartition(const XboxPartitionTable* table, const uint64_t 
     for (int i = 0; i < XboxPartitionTableEntryCount; i++) {
         const XboxPartitionTableEntry* entry = &table->TableEntries[i];
 
-        if (isEntryInUse(entry) && sector >= entryStart(entry) && sector - entryStart(entry) < entrySize(entry)) {
+        if (isEntryInUse(entry) && sector >= FATXGetEntryStart(entry) && sector - FATXGetEntryStart(entry) < FATXGetEntrySize(entry)) {
             return true;
         }
     }
@@ -1279,7 +1279,7 @@ static bool isTableUsable(const uint8_t driveId, const XboxPartitionTable* table
     }
     for (int i = 0; i < XboxPartitionTableEntryCount; i++) {
         const XboxPartitionTableEntry* entry = &table->TableEntries[i];
-        const uint64_t                 start = entryStart(entry), end = start + entrySize(entry);
+        const uint64_t                 start = FATXGetEntryStart(entry), end = start + FATXGetEntrySize(entry);
 
         if (isEntryInUse(entry) == false) {
             continue;
@@ -1290,7 +1290,7 @@ static bool isTableUsable(const uint8_t driveId, const XboxPartitionTable* table
         for (int j = i + 1; j < XboxPartitionTableEntryCount; j++) {
             const XboxPartitionTableEntry* other = &table->TableEntries[j];
 
-            if (isEntryInUse(other) && start < entryStart(other) + entrySize(other) && entryStart(other) < end) {
+            if (isEntryInUse(other) && start < FATXGetEntryStart(other) + FATXGetEntrySize(other) && FATXGetEntryStart(other) < end) {
                 return false;
             }
         }
@@ -1316,8 +1316,8 @@ bool FATXReadPartitionTable(const uint8_t driveId, XboxPartitionTable* table) {
 bool FATXIsExtendedPartition(const uint8_t driveId, const XboxPartitionTable* table, const uint8_t partition) {
     const XboxPartitionTableEntry* entry = &table->TableEntries[partition];
 
-    return partition >= FATX_FIRST_EXTENDED_PARTITION && partition < XboxPartitionTableEntryCount && isEntryInUse(entry) && entrySize(entry) != 0 &&
-           entryStart(entry) >= SECTOR_EXTEND && entryStart(entry) + entrySize(entry) <= driveInfo[driveId].sectorCount;
+    return partition >= FATX_FIRST_EXTENDED_PARTITION && partition < XboxPartitionTableEntryCount && isEntryInUse(entry) && FATXGetEntrySize(entry) != 0 &&
+           FATXGetEntryStart(entry) >= SECTOR_EXTEND && FATXGetEntryStart(entry) + FATXGetEntrySize(entry) <= driveInfo[driveId].sectorCount;
 }
 
 char FATXGetExtendedLetter(const uint8_t partition) {
@@ -1579,10 +1579,10 @@ static FATXPartition* openExtendedDrive(const uint8_t driveId, const char letter
     }
     FATXFindTable(driveId, &table);
 
-    if (isEntryInUse(entry) == false || entryStart(entry) < SECTOR_EXTEND || entryStart(entry) >= totalSectors || entrySize(entry) == 0) {
+    if (isEntryInUse(entry) == false || FATXGetEntryStart(entry) < SECTOR_EXTEND || FATXGetEntryStart(entry) >= totalSectors || FATXGetEntrySize(entry) == 0) {
         return NULL;
     }
-    return OpenFATXPartition(driveId, entryStart(entry), entrySize(entry) * 512);
+    return OpenFATXPartition(driveId, FATXGetEntryStart(entry), FATXGetEntrySize(entry) * 512);
 }
 
 FATXPartition* FATXOpenDrive(const uint8_t driveId, const char letter) {
@@ -1858,7 +1858,7 @@ static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partitio
     for (int i = FATX_FIRST_EXTENDED_PARTITION; i < XboxPartitionTableEntryCount; i++) {
         const XboxPartitionTableEntry* other = &table.TableEntries[i];
 
-        if (i != partition && lbaStart < entryStart(other) + entrySize(other) && entryStart(other) < lbaStart + lbaSize) {
+        if (i != partition && lbaStart < FATXGetEntryStart(other) + FATXGetEntrySize(other) && FATXGetEntryStart(other) < lbaStart + lbaSize) {
             table.TableEntries[i] = defaultTable.TableEntries[i];
         }
     }
@@ -1920,5 +1920,5 @@ void FATXFormatExistingDrive(const uint8_t driveId, const uint8_t partition) {
         cromwellWarning();
         return;
     }
-    formatExtendedDrive(driveId, partition, entryStart(&table.TableEntries[partition]), entrySize(&table.TableEntries[partition]), true);
+    formatExtendedDrive(driveId, partition, FATXGetEntryStart(&table.TableEntries[partition]), FATXGetEntrySize(&table.TableEntries[partition]), true);
 }

@@ -300,9 +300,9 @@ static void formatNewDrive(int driveId) {
     sprintf(question, "Format new drive (%s)?", driveId ? "slave" : "master");
     if (ConfirmDialog(question)) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Formatting base partitions.\n");
-        FATXFormatDriveC(driveId, 0); //'0' is for non verbose
-        FATXFormatDriveE(driveId, 0);
-        FATXFormatCacheDrives(driveId, 0);
+        FATXFormatDriveC(driveId, false);
+        FATXFormatDriveE(driveId, false);
+        FATXFormatCacheDrives(driveId, false);
         FATXSetBRFR(driveId);
         // If there's enough sectors to make F and/or G drive(s).
         if (driveInfo[driveId].sectorCount >= (SECTOR_EXTEND + SECTORS_SYSTEM)) {

@@ -3,23 +3,23 @@
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "CDMenuActions.h"
-#include "HDDMenuActions.h"
+#include "HDDFormatMenuActions.h"
+#include "HDDInfoMenuActions.h"
+#include "HDDLockMenuActions.h"
+#include "HDDSpeedTest.h"
 #include "MenuInits.h"
+#include "SMARTMenuActions.h"
 #include "string.h"
 #include <stdlib.h>
 
-void               HDDOperationsMenuDynamic(void* drive);
-void               HDDFormatMenuDynamic(void* drive);
-void               HDDLockUnlockMenuDynamic(void* drive);
-
-static const char* getDriveText(uint8_t drive) {
-    return drive ? "Slave" : "Master";
-}
+void             HDDOperationsMenuDynamic(void* drive);
+void             HDDFormatMenuDynamic(void* drive);
+void             HDDLockUnlockMenuDynamic(void* drive);
 
 static TEXTMENU* newDriveMenu(const char* caption, uint8_t drive) {
     TEXTMENU* menuPtr = newTextMenu("");
 
-    sprintf(menuPtr->szCaption, "%s : %s", caption, getDriveText(drive));
+    sprintf(menuPtr->szCaption, "%s : %s", caption, getDriveName(drive));
     return menuPtr;
 }
 
@@ -29,7 +29,7 @@ TEXTMENU* DrivesMenuInit(void) {
     for (int i = 0; i < 2; ++i) {
         // If it's not ATAPI, it must be IDE
         if (isHardDrive(i)) {
-            TEXTMENUITEM* itemPtr = addMenuItemWithValue(menuPtr, getDriveText(i), HDDOperationsMenuDynamic, i);
+            TEXTMENUITEM* itemPtr = addMenuItemWithValue(menuPtr, getDriveName(i), HDDOperationsMenuDynamic, i);
             strcpy(itemPtr->szParameter, " HDD");
         }
     }
@@ -40,63 +40,60 @@ TEXTMENU* DrivesMenuInit(void) {
     return menuPtr;
 }
 
-
 void HDDOperationsMenuDynamic(void* drive) {
-    const uint8_t           nDriveIndex = *(uint8_t*)drive;
-    TEXTMENU*               menuPtr     = newTextMenu("");
-    LockUnlockCommonParams* smartParams;
-    TEXTMENUITEM*           itemPtr;
+    const uint8_t driveId = *(uint8_t*)drive;
+    TEXTMENU*     menuPtr = newTextMenu("");
 
-    sprintf(menuPtr->szCaption, "%s HDD", getDriveText(nDriveIndex));
+    sprintf(menuPtr->szCaption, "%s HDD", getDriveName(driveId));
 
-    addMenuItemWithValue(menuPtr, "HDD info", DisplayHDDInfo, nDriveIndex);
+    addMenuItemWithValue(menuPtr, "HDD info", DisplayHDDInfo, driveId);
     // Drive Security feature supported.
-    if (hasDriveSecurity(nDriveIndex)) {
-        addMenuItemWithValue(menuPtr, "Lock/Unlock menu", HDDLockUnlockMenuDynamic, nDriveIndex);
+    if (hasDriveSecurity(driveId)) {
+        addMenuItemWithValue(menuPtr, "Lock/Unlock menu", HDDLockUnlockMenuDynamic, driveId);
     }
 
-    if (driveInfo[nDriveIndex].hasSMART) {
-        smartParams             = malloc(sizeof(LockUnlockCommonParams)); // Shared by both entries.
-        smartParams->driveIndex = nDriveIndex;
+    if (driveInfo[driveId].hasSMART) {
+        SMARTEntry*   entry = malloc(sizeof(SMARTEntry));
+        TEXTMENUITEM* itemPtr;
 
-        addMenuItem(menuPtr, "Read S.M.A.R.T. values", ReadSMARTValues, smartParams);
+        addMenuItemWithValue(menuPtr, "Read S.M.A.R.T. values", ReadSMARTValues, driveId);
+        itemPtr               = addMenuItem(menuPtr, "", toggleSMART, entry);
+        itemPtr->dataPtrAlloc = true;
 
-        itemPtr = addMenuItem(menuPtr, driveInfo[nDriveIndex].isSMARTEnabled ? "Disable" : "Enable", AssertSMARTEnableDisable, smartParams);
-        strcpy(itemPtr->szParameter, " S.M.A.R.T.");
-        smartParams->string1  = itemPtr->szCaption;
-        itemPtr->dataPtrAlloc = true; // Signal only once since it's the same struct for both entries.
+        entry->driveId        = driveId;
+        entry->text           = itemPtr->szCaption;
+        updateSMARTEntry(entry);
     }
 
-    addMenuItemWithValue(menuPtr, "Partition info", DisplayPartitionInfo, nDriveIndex);
-    addMenuItemWithValue(menuPtr, "Partition format menu", HDDFormatMenuDynamic, nDriveIndex);
-    if (isDriveLocked(nDriveIndex) == false) {
-        addMenuItemWithValue(menuPtr, "Speed test", TestHDDSpeed, nDriveIndex);
+    addMenuItemWithValue(menuPtr, "Partition info", DisplayPartitionInfo, driveId);
+    addMenuItemWithValue(menuPtr, "Partition format menu", HDDFormatMenuDynamic, driveId);
+    if (isDriveLocked(driveId) == false) {
+        addMenuItemWithValue(menuPtr, "Speed test", TestHDDSpeed, driveId);
     }
 
     ResetDrawChildTextMenu(menuPtr);
 }
 
-
 void LargeHDDMenuDynamic(void* drive) {
-    const uint8_t  nDriveIndex    = *(uint8_t*)drive;
-    TEXTMENU*      menuPtr        = newDriveMenu("Large HDD format options", nDriveIndex);
+    const uint8_t  driveId        = *(uint8_t*)drive;
+    TEXTMENU*      menuPtr        = newDriveMenu("Large HDD format options", driveId);
 
     // Amount of free sectors after standard partitions
-    const uint64_t nExtendSectors = FATXGetUsableEnd(nDriveIndex) - SECTOR_EXTEND;
+    const uint64_t nExtendSectors = FATXGetUsableEnd(driveId) - SECTOR_EXTEND;
 
     // If lbacount is not too high to waste space because F: can't get bigger.
     if (nExtendSectors > (SECTORS_SYSTEM + SECTORS_SYSTEM)) {
-        addMenuItemWithValue(menuPtr, "F: take all, no G:", FormatDriveFG, nDriveIndex | F_NOG);
+        addMenuItemWithValue(menuPtr, "F: take all, no G:", FormatOnlyF, driveId);
     }
 
     // If we have more than 127GB
     if (nExtendSectors > LBASIZE_137GB) {
-        addMenuItemWithValue(menuPtr, "F:, G: Split evenly", FormatDriveFG, nDriveIndex | F_GEQUAL);
+        addMenuItemWithValue(menuPtr, "F:, G: Split evenly", FormatEqualFAndG, driveId);
     }
 
     // if lbacount is high enough to create G: partition with a LBA28 capped F: for old bioses
     if (nExtendSectors > (LBASIZE_137GB + SECTORS_SYSTEM)) {
-        addMenuItemWithValue(menuPtr, "F: = 120GB, G: takes the rest (legacy)", FormatDriveFG, nDriveIndex | F137_G);
+        addMenuItemWithValue(menuPtr, "F: = 120GB, G: takes the rest (legacy)", Format120GBFAndG, driveId);
     }
 
     ResetDrawChildTextMenu(menuPtr);
@@ -142,33 +139,28 @@ static TEXTMENU* newFormatMenu(uint8_t drive) {
 }
 
 void HDDFormatMenuDynamic(void* drive) {
-    const uint8_t nDriveIndex = *(uint8_t*)drive;
+    const uint8_t driveId = *(uint8_t*)drive;
 
     do {
         partitionsReplaced = false;
-        ResetDrawChildTextMenu(newFormatMenu(nDriveIndex));
+        ResetDrawChildTextMenu(newFormatMenu(driveId));
     } while (partitionsReplaced);
 }
 
 void HDDLockUnlockMenuDynamic(void* drive) {
-    const uint8_t           nDriveIndex = *(uint8_t*)drive;
-    const char*             action      = hasDrivePassword(nDriveIndex) ? "Unl" : "L"; // Followed by "ock"
-    TEXTMENU*               menuPtr     = newDriveMenu("Lock/Unlock menu", nDriveIndex);
-    LockUnlockCommonParams* inputParam  = malloc(sizeof(LockUnlockCommonParams)); // Shared by all entries.
-    TEXTMENUITEM*           itemPtr;
+    const uint8_t driveId     = *(uint8_t*)drive;
+    TEXTMENU*     menuPtr     = newDriveMenu("Lock/Unlock menu", driveId);
+    LockEntries*  entries     = malloc(sizeof(LockEntries)); // For the first two
+    TEXTMENUITEM* lockItem    = addMenuItem(menuPtr, "", toggleHDDLock, entries);
+    TEXTMENUITEM* networkItem = addMenuItem(menuPtr, "", toggleHDDLockFromNetwork, entries);
 
-    inputParam->driveIndex = nDriveIndex;
+    lockItem->dataPtrAlloc    = true; // Only one of them frees it
+    entries->driveId          = driveId;
+    entries->text             = lockItem->szCaption;
+    entries->networkText      = networkItem->szCaption;
+    updateLockEntries(entries);
 
-    itemPtr                = addMenuItem(menuPtr, action, AssertLockUnlock, inputParam);
-    strcpy(itemPtr->szParameter, "ock HDD");
-    inputParam->string1 = itemPtr->szCaption;
-
-    itemPtr             = addMenuItem(menuPtr, action, AssertLockUnlockFromNetwork, inputParam);
-    strcpy(itemPtr->szParameter, "ock HDD from network");
-    inputParam->string2   = itemPtr->szCaption;
-
-    itemPtr               = addMenuItem(menuPtr, "Display HDD password", DisplayHDDPassword, inputParam);
-    itemPtr->dataPtrAlloc = true; // Signal only once as allocated mem is shared on all entries.
+    addMenuItemWithValue(menuPtr, "Display HDD password", DisplayHDDPassword, driveId);
 
     ResetDrawChildTextMenu(menuPtr);
 }

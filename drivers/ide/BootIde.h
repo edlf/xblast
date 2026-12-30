@@ -157,8 +157,8 @@ int  BootIdeWriteMultiple(const int driveId, const void* buffer, const uint64_t 
 int  BootIdeWriteMultiplePIO(const int driveId, const void* buffer, const uint64_t sector, uint16_t count, uint8_t tries);
 int  BootIdeFlushCache(const int driveId);
 
-// key gets DRIVE_PASSWORD_LENGTH bytes
-int  CalculateDrivePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr);
+// password gets DRIVE_PASSWORD_LENGTH bytes. Returns false if the EEPROM is damaged.
+bool CalculateDrivePassword(const int driveId, uint8_t* password, const EEPROMDATA* source);
 // The drive locks itself with that password from the next power off on. The master password becomes TEAMASSEMBLY.
 int  BootIdeSetPassword(const int driveId, const uint8_t* password);
 // To unlock the drive until the next power off, or to remove its password: IDE_CMD_SECURITY_UNLOCK or _DISABLE.

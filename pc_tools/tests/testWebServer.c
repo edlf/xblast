@@ -5,7 +5,7 @@
 #include "FlashDriver.h"
 #include "FlashUi.h"
 #include "FtpServer.h"
-#include "HDDMenuActions.h"
+#include "HDDLockMenuActions.h"
 #include "WebUpload.h"
 #include "drivers/ethernet/forcedeth.h"
 #include "drivers/usb/sys/xpad.h"
@@ -77,10 +77,10 @@ static void useFile(const char* name, const uint8_t* data, uint32_t size) {
     add(text);
 }
 
-static void changeLock(const char* name, int drive, const uint8_t* data) {
+static void changeLock(const char* name, int drive, const EEPROMDATA* source) {
     char text[50];
 
-    sprintf(text, "%s %d,%u", name, drive, data[0]);
+    sprintf(text, "%s %d,%u", name, drive, *(const uint8_t*)source);
     add(text);
 }
 
@@ -109,8 +109,8 @@ static void changeLock(const char* name, int drive, const uint8_t* data) {
 #define Flash_getProgress()                      getProgress()
 #define FlashFileFromBuffer(data, size, confirm) useFile("bios", data, size)
 #define loadEEPROMImage(data, size, verbose)     useFile("eeprom", data, size)
-#define LockHDD(drive, verbose, data)            changeLock("lock", drive, data)
-#define UnlockHDD(drive, verbose, data)          changeLock("unlock", drive, data)
+#define LockHDD(drive, verbose, source)          changeLock("lock", drive, source)
+#define UnlockHDD(drive, verbose, source)        changeLock("unlock", drive, source)
 #include "xblast/network/WebServerOps.c"
 
 static void start(WebServerOps operation, bool useDHCP) {
