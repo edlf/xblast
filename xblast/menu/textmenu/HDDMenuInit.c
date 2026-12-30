@@ -19,7 +19,7 @@ void             HDDLockUnlockMenuDynamic(void* drive);
 static TEXTMENU* newDriveMenu(const char* caption, uint8_t drive) {
     TEXTMENU* menuPtr = newTextMenu("");
 
-    sprintf(menuPtr->szCaption, "%s : %s", caption, getDriveName(drive));
+    sprintf(menuPtr->caption, "%s : %s", caption, getDriveName(drive));
     return menuPtr;
 }
 
@@ -30,7 +30,7 @@ TEXTMENU* DrivesMenuInit(void) {
         // If it's not ATAPI, it must be IDE
         if (isHardDrive(i)) {
             TEXTMENUITEM* itemPtr = addMenuItemWithValue(menuPtr, getDriveName(i), HDDOperationsMenuDynamic, i);
-            strcpy(itemPtr->szParameter, " HDD");
+            strcpy(itemPtr->value, " HDD");
         }
     }
 
@@ -44,7 +44,7 @@ void HDDOperationsMenuDynamic(void* drive) {
     const uint8_t driveId = *(uint8_t*)drive;
     TEXTMENU*     menuPtr = newTextMenu("");
 
-    sprintf(menuPtr->szCaption, "%s HDD", getDriveName(driveId));
+    sprintf(menuPtr->caption, "%s HDD", getDriveName(driveId));
 
     addMenuItemWithValue(menuPtr, "HDD info", DisplayHDDInfo, driveId);
     // Drive Security feature supported.
@@ -57,11 +57,11 @@ void HDDOperationsMenuDynamic(void* drive) {
         TEXTMENUITEM* itemPtr;
 
         addMenuItemWithValue(menuPtr, "Read S.M.A.R.T. values", ReadSMARTValues, driveId);
-        itemPtr               = addMenuItem(menuPtr, "", toggleSMART, entry);
-        itemPtr->dataPtrAlloc = true;
+        itemPtr                  = addMenuItem(menuPtr, "", toggleSMART, entry);
+        itemPtr->freesActionData = true;
 
-        entry->driveId        = driveId;
-        entry->text           = itemPtr->szCaption;
+        entry->driveId           = driveId;
+        entry->text              = itemPtr->caption;
         updateSMARTEntry(entry);
     }
 
@@ -154,10 +154,10 @@ void HDDLockUnlockMenuDynamic(void* drive) {
     TEXTMENUITEM* lockItem    = addMenuItem(menuPtr, "", toggleHDDLock, entries);
     TEXTMENUITEM* networkItem = addMenuItem(menuPtr, "", toggleHDDLockFromNetwork, entries);
 
-    lockItem->dataPtrAlloc    = true; // Only one of them frees it
+    lockItem->freesActionData = true; // Only one of them frees it
     entries->driveId          = driveId;
-    entries->text             = lockItem->szCaption;
-    entries->networkText      = networkItem->szCaption;
+    entries->text             = lockItem->caption;
+    entries->networkText      = networkItem->caption;
     updateLockEntries(entries);
 
     addMenuItemWithValue(menuPtr, "Display HDD password", DisplayHDDPassword, driveId);

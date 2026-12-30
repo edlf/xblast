@@ -142,12 +142,12 @@ void __wrap_TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     TEXTMENUITEM* found = NULL;
 
     append(menusShown, sizeof(menusShown), "<");
-    append(menusShown, sizeof(menusShown), menu->szCaption);
+    append(menusShown, sizeof(menusShown), menu->caption);
     append(menusShown, sizeof(menusShown), ">");
     for (TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
-        append(menusShown, sizeof(menusShown), item->szCaption);
+        append(menusShown, sizeof(menusShown), item->caption);
         append(menusShown, sizeof(menusShown), ";");
-        if (nextSelect != NULL && *nextSelect != '\0' && isNextSelect(item->szCaption)) {
+        if (nextSelect != NULL && *nextSelect != '\0' && isNextSelect(item->caption)) {
             found = item;
         }
     }
@@ -155,16 +155,16 @@ void __wrap_TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     if (onMenu != NULL) {
         onMenu(menu);
     } else if (nextSelect != NULL && *nextSelect != '\0') {
-        if (found == NULL || found->functionPtr == NULL) {
-            print("  No \"%s\" in \"%s\"\n", nextSelect, menu->szCaption);
+        if (found == NULL || found->action == NULL) {
+            print("  No \"%s\" in \"%s\"\n", nextSelect, menu->caption);
             selectFailed = true;
             return;
         }
-        nextSelect += strlen(found->szCaption);
+        nextSelect += strlen(found->caption);
         if (*nextSelect == '|') {
             nextSelect++;
         }
-        found->functionPtr(found->functionDataPtr);
+        found->action(found->actionData);
     }
 }
 
@@ -351,8 +351,8 @@ void      BootVideoFillRectangle(uint32_t left, uint32_t top, uint32_t width, ui
     }
 }
 
-void BootVideoChunkedPrint(const char* szBuffer) {
-    printText(szBuffer);
+void BootVideoChunkedPrint(const char* text) {
+    printText(text);
 }
 
 uint32_t BootVideoGetStringTotalWidth(const char* text) {

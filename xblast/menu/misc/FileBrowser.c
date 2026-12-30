@@ -140,9 +140,9 @@ static DirEntry* listFolder(const DirEntry* folder, int* count) {
 }
 
 static void setFolderAction(TEXTMENUITEM* item, const char* text, void (*action)(void* folder), const DirEntry* folder) {
-    strncpy(item->szCaption, text, MENUCAPTIONSIZE);
-    item->functionPtr     = action;
-    item->functionDataPtr = (void*)folder;
+    strncpy(item->caption, text, MENUCAPTIONSIZE);
+    item->action     = action;
+    item->actionData = (void*)folder;
 }
 
 // When selecting a folder. Returns how many there are.
@@ -163,9 +163,9 @@ static void setEntryItem(TEXTMENUITEM* item, DirEntry* entry) {
     char name[DIRENTRY_NAME_MAX + 3];
 
     sprintf(name, entry->isDirectory ? "[%s]" : "%s", entry->name);
-    setFittingCaption(item->szCaption, name, MENU_INDENT);
-    item->functionPtr     = entry->isDirectory ? openFolder : openFile;
-    item->functionDataPtr = entry;
+    setFittingCaption(item->caption, name, MENU_INDENT);
+    item->action     = entry->isDirectory ? openFolder : openFile;
+    item->actionData = entry;
 }
 
 // The entries are copied. The result has to be freed, it's NULL if it failed.
@@ -187,7 +187,7 @@ static TEXTMENUITEM* makeMenuItems(const DirEntry* folder, const DirEntry* entri
     if (browsedType == NULL) {
         count = addFolderActions(items, folder);
     } else if (entryCount == 0) {
-        strcpy(items[0].szCaption, browsedType->emptyText);
+        strcpy(items[0].caption, browsedType->emptyText);
     }
     for (int i = 0; i < entryCount; i++) {
         setEntryItem(&items[count], &shown[i]);
@@ -224,7 +224,7 @@ static void browseFolder(const DirEntry* folder) {
     menu.firstMenuItem = items;
     menu.visibleCount  = getFittingItemCount();
     menu.hasBorder     = true;
-    setFittingCaption(menu.szCaption, browsedPath, TITLE_INDENT);
+    setFittingCaption(menu.caption, browsedPath, TITLE_INDENT);
 
     TextMenu(&menu, menu.firstMenuItem);
     free(items);

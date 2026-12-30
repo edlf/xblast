@@ -11,9 +11,9 @@
 typedef struct ICON {
     IconPicture picture;
     uint8_t     bankID;
-    const char* szCaption;
-    void (*functionPtr)(void*);
-    void*        functionDataPtr;
+    const char* caption;
+    void (*action)(void*);
+    void*        actionData;
     struct ICON* previousIcon;
     struct ICON* nextIcon;
 } ICON;

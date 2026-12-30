@@ -498,11 +498,11 @@ static void showActions(void) {
     count   = getFiles(files);
     menuPtr = newTextMenu(TITLE);
     if (count > 0) {
-        memset(menuPtr->szCaption, 0, sizeof(menuPtr->szCaption));
+        memset(menuPtr->caption, 0, sizeof(menuPtr->caption));
         if (active->markedCount > 0) {
-            sprintf(menuPtr->szCaption, "%d selected", count);
+            sprintf(menuPtr->caption, "%d selected", count);
         } else {
-            setFittingCaption(menuPtr->szCaption, files[0].name, TITLE_INDENT);
+            setFittingCaption(menuPtr->caption, files[0].name, TITLE_INDENT);
         }
         if (other->drive != NULL) {
             addMenuItemWithValue(menuPtr, "Copy to the other panel", chooseAction, ACTION_COPY);

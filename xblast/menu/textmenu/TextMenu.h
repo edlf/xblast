@@ -19,25 +19,20 @@ struct TEXTMENU;
 extern int breakOutOfMenu;
 
 typedef struct TEXTMENUITEM {
-    // Menu item text
-    char szCaption[MENUCAPTIONSIZE + 1];
-    // Parameter value text
-    char szParameter[MENUCAPTIONSIZE + 1];
-    // Pointer to function to run when menu item selected.
-    // If NULL, menuitem will not do anything when selected
-    void (*functionPtr)(void*);
-    // Pointer to data used by the function above.
-    void* functionDataPtr;
-    bool  dataPtrAlloc;
-    // DataPtr below never get any allocated data
-    void (*functionLeftPtr)(void*);
-    void (*functionRightPtr)(void*);
-    void* functionLeftDataPtr;
-    void* functionRightDataPtr;
-    void (*functionLTPtr)(void*);
-    void (*functionRTPtr)(void*);
-    void*                functionLTDataPtr;
-    void*                functionRTDataPtr;
+    char caption[MENUCAPTIONSIZE + 1];
+    char value[MENUCAPTIONSIZE + 1]; // Shown after the caption
+    // What A, the directions and the triggers do, each with what its function gets. Nothing happens if it's NULL.
+    void (*action)(void*);
+    void* actionData;
+    bool  freesActionData; // Together with the menu. The other ones are never freed.
+    void (*leftAction)(void*);
+    void (*rightAction)(void*);
+    void* leftData;
+    void* rightData;
+    void (*leftTriggerAction)(void*);
+    void (*rightTriggerAction)(void*);
+    void*                leftTriggerData;
+    void*                rightTriggerData;
     uint8_t              noSelect;
     bool                 isWarning; // Drawn in red, but can still be selected
     // Next / previous menu items within this menu
@@ -55,7 +50,7 @@ typedef struct {
 
 typedef struct TEXTMENU {
     // Menu title e.g. "Main Menu"
-    char                  szCaption[MENUCAPTIONSIZE + 1];
+    char                  caption[MENUCAPTIONSIZE + 1];
     // A pointer to the first item of the linked list of menuitems that
     // make up this menu.
     TEXTMENUITEM*         firstMenuItem;
@@ -67,7 +62,7 @@ typedef struct TEXTMENU {
     uint32_t              left;           // Where the items start if hasValueColumn is set. Set by TextMenu().
     uint32_t              width;          // From there to where the values end. Also set by TextMenu().
     // Optional, draws the menu as a table using small characters. Cells are separated by \t in
-    // columnTitles and in the items (szCaption followed by szParameter).
+    // columnTitles and in the items (caption followed by value).
     const TEXTMENUCOLUMN* columns;
     uint32_t              columnCount;
     uint32_t              tableWidth; // In pixels, the table is centered on the screen
@@ -83,11 +78,11 @@ void*         allocateForMenu(size_t size);
 TEXTMENU*     newTextMenu(const char* caption);
 
 // These create an entry at the end of the menu. It's returned for anything else that needs to be set.
-TEXTMENUITEM* addMenuItem(TEXTMENU* menu, const char* caption, void (*function)(void*), void* data);
+TEXTMENUITEM* addMenuItem(TEXTMENU* menu, const char* caption, void (*action)(void*), void* data);
 // Opens another menu, which is freed with this one.
 TEXTMENUITEM* addChildMenu(TEXTMENU* menu, const char* caption, TEXTMENU* childMenu);
-// function gets a pointer to a copy of value, freed with the menu.
-TEXTMENUITEM* addMenuItemWithValue(TEXTMENU* menu, const char* caption, void (*function)(void*), int value);
+// action gets a pointer to a copy of value, freed with the menu.
+TEXTMENUITEM* addMenuItemWithValue(TEXTMENU* menu, const char* caption, void (*action)(void*), int value);
 // value is shown after the caption. The functions get its text, to update it. select can be NULL.
 TEXTMENUITEM* addMenuSetting(TEXTMENU* menu, const char* caption, const char* value, void (*select)(void*), void (*left)(void*), void (*right)(void*));
 // Same, going left and right also works with the triggers.

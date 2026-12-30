@@ -140,7 +140,7 @@ static void freeIcon(ICON** icon) {
 
 static void freeIcons(void) {
     if (advancedMenuIcon != NULL) {
-        freeTextMenuAllocMem(advancedMenuIcon->functionDataPtr);
+        freeTextMenuAllocMem(advancedMenuIcon->actionData);
     }
     freeIcon(&advancedMenuIcon);
     freeIcon(&icon512BankIcon);
@@ -162,7 +162,7 @@ static const char* getIcons(void) {
     listIcons();
     for (const ICON* icon = firstIcon; icon != NULL; previous = icon, icon = icon->nextIcon) {
         CHECK(icon->previousIcon == previous);
-        sprintf(&text[strlen(text)], "%s;", icon->szCaption);
+        sprintf(&text[strlen(text)], "%s;", icon->caption);
     }
     return text;
 }

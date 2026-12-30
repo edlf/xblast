@@ -45,7 +45,7 @@ TEXTMENU* generateMenuEntries(void) {
     totalChangesCount += listEEPROMChanges(&eepromChangeList);
     totalChangesCount += bootScriptChange + backupEEPROMChange;
 
-    sprintf(menuPtr->szCaption, "Uncommitted Change%s:", totalChangesCount > 1 ? "s" : "");
+    sprintf(menuPtr->caption, "Uncommitted Change%s:", totalChangesCount > 1 ? "s" : "");
     menuPtr->smallChars                  = true;
     menuPtr->visibleCount                = 20;
     menuPtr->hideUncommittedChangesLabel = true;
@@ -53,8 +53,8 @@ TEXTMENU* generateMenuEntries(void) {
     for (OSSettingsChangeEntry_t* change = osSettingsChangeList.firstChangeEntry; change != NULL; change = change->nextChange) {
         debugSPIPrint(DEBUG_GENERAL_UI, "%s%s\n", change->label, change->changeString);
         itemPtr = addMenuItem(menuPtr, "", REVERT_FUNCTION(revertOSChange), REVERT_DATA(change));
-        sprintf(itemPtr->szCaption, "%s ", change->label);
-        strcpy(itemPtr->szParameter, change->changeString);
+        sprintf(itemPtr->caption, "%s ", change->label);
+        strcpy(itemPtr->value, change->changeString);
     }
 
     if (bootScriptChange) {
@@ -73,10 +73,10 @@ TEXTMENU* generateMenuEntries(void) {
         if (change->eepromModItem == EEPROMModItem_HDDKkey) {
             // Both keys on the same line are wider than a 640 pixels screen.
             const char* newKey = strstr(change->changeString, "-> ") + 3;
-            sprintf(itemPtr->szCaption, "%s%.*s\n", change->label, newKey - change->changeString, change->changeString);
-            strcpy(itemPtr->szParameter, newKey);
+            sprintf(itemPtr->caption, "%s%.*s\n", change->label, newKey - change->changeString, change->changeString);
+            strcpy(itemPtr->value, newKey);
         } else {
-            strcpy(itemPtr->szParameter, change->changeString);
+            strcpy(itemPtr->value, change->changeString);
         }
     }
 

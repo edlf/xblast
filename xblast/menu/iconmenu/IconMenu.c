@@ -68,7 +68,7 @@ static void     addIcon(ICON* icon) {
 
 // The name is the one from the settings, empty if there is none
 static void addBankIcon(ICON* icon, const char* name, const char* defaultCaption) {
-    icon->szCaption = name[0] != '\0' ? name : defaultCaption;
+    icon->caption = name[0] != '\0' ? name : defaultCaption;
     addIcon(icon);
 }
 
@@ -85,7 +85,7 @@ static void addXeniumIcons(void) {
             } else {
                 sprintf(captions[i], "Boot %s", bank->name);
             }
-            iconXeniumBankIcons[i]->szCaption = captions[i];
+            iconXeniumBankIcons[i]->caption = captions[i];
             addIcon(iconXeniumBankIcons[i]);
         }
     }
@@ -175,7 +175,7 @@ static void drawIcons(void) {
     for (int i = 0; i < count; i++) {
         if (icon == selectedIcon) {
             VIDEO_ATTR = COLOR_WHITE;
-            centerPrintK(center, vmode.height - 60, "%s", icon->szCaption);
+            centerPrintK(center, vmode.height - 60, "%s", icon->caption);
         }
         drawIcon(icon->picture, center, top, icon == selectedIcon ? SELECTED : NOT_SELECTED);
         icon = icon->nextIcon;
@@ -269,7 +269,7 @@ static void openSelectedIcon(void) {
     if (selectedIcon != advancedMenuIcon) {
         showBootOnLCD();
     }
-    selectedIcon->functionPtr(selectedIcon->functionDataPtr);
+    selectedIcon->action(selectedIcon->actionData);
 }
 
 void IconMenu(void) {

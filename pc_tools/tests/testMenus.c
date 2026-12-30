@@ -62,18 +62,18 @@ static void (*const openers[])(void*) = {
 static void walkMenu(TEXTMENU* menu) {
     TEXTMENUITEM* previous = NULL;
 
-    CHECK(menu->szCaption[0] != '\0');
+    CHECK(menu->caption[0] != '\0');
     CHECK(menu->firstMenuItem != NULL);
     for (TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; previous = item, item = item->nextMenuItem) {
         CHECK(item->previousMenuItem == previous);
-        CHECK(item->szCaption[0] != '\0');
-        CHECK((item->functionLeftPtr == NULL) == (item->functionRightPtr == NULL));
-        CHECK(item->functionLeftPtr == NULL || item->szParameter[0] != '\0');
-        CHECK(item->dataPtrAlloc == false || item->functionDataPtr != NULL);
+        CHECK(item->caption[0] != '\0');
+        CHECK((item->leftAction == NULL) == (item->rightAction == NULL));
+        CHECK(item->leftAction == NULL || item->value[0] != '\0');
+        CHECK(item->freesActionData == false || item->actionData != NULL);
 
         for (int i = 0; i < sizeof(openers) / sizeof(openers[0]); i++) {
-            if (item->functionPtr == openers[i]) {
-                item->functionPtr(item->functionDataPtr);
+            if (item->action == openers[i]) {
+                item->action(item->actionData);
             }
         }
     }
@@ -452,8 +452,8 @@ static uint32_t menusOpened;
 static void     revertFirstEntry(TEXTMENU* menu) {
     TEXTMENUITEM* item = menu->firstMenuItem;
 
-    if (++menusOpened < 10 && item->functionPtr != NULL) {
-        item->functionPtr(item->functionDataPtr);
+    if (++menusOpened < 10 && item->action != NULL) {
+        item->action(item->actionData);
     }
 }
 
@@ -722,16 +722,16 @@ static TEXTMENU* newButtonsMenu(void) {
         TEXTMENUITEM* item = addMenuItemWithValue(menu, caption, logAction, 'a' + i); // The value is also a string
 
         if (i == 1) {
-            item->functionLeftPtr      = logAction;
-            item->functionLeftDataPtr  = "l";
-            item->functionRightPtr     = logAction;
-            item->functionRightDataPtr = "r";
-            item->functionLTPtr        = logAction;
-            item->functionLTDataPtr    = "<";
-            item->functionRTPtr        = logAction;
-            item->functionRTDataPtr    = ">";
+            item->leftAction         = logAction;
+            item->leftData           = "l";
+            item->rightAction        = logAction;
+            item->rightData          = "r";
+            item->leftTriggerAction  = logAction;
+            item->leftTriggerData    = "<";
+            item->rightTriggerAction = logAction;
+            item->rightTriggerData   = ">";
         } else if (i == 2) {
-            item->functionPtr = NULL;
+            item->action = NULL;
         }
     }
     return menu;
@@ -905,13 +905,13 @@ static void testCentering(void) {
     CHECK(getLeft(menu, "", "0123") == (640 - 11 * 8) / 2);
     CHECK(getLeft(menu, "dll", "0123") == (640 - 19 * 8) / 2);
 
-    memset(item->szCaption, 'x', MENUCAPTIONSIZE);
-    item->szParameter[0] = '\0';
+    memset(item->caption, 'x', MENUCAPTIONSIZE);
+    item->value[0] = '\0';
     CHECK(getLeft(menu, "", "xxx") == 50);
 
     // Not under the scroll bar
-    memset(item->szCaption, 0, sizeof(item->szCaption));
-    memset(item->szCaption, 'x', 63);
+    memset(item->caption, 0, sizeof(item->caption));
+    memset(item->caption, 'x', 63);
     CHECK(getLeft(menu, "", "xxx") == (640 - 64 * 8) / 2);
     menu->visibleCount = 1;
     CHECK(getLeft(menu, "d", "xxx") == 640 - 50 - 16 - 64 * 8);
@@ -1068,8 +1068,8 @@ static bool unlockDriveC(void) {
 static void runEveryEntry(TEXTMENU* menu) {
     menusOpened++;
     for (TEXTMENUITEM* item = menu->firstMenuItem; item != NULL; item = item->nextMenuItem) {
-        if (item->functionPtr != NULL) {
-            item->functionPtr(item->functionDataPtr);
+        if (item->action != NULL) {
+            item->action(item->actionData);
         }
     }
 }

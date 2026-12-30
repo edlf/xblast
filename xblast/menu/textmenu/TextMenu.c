@@ -61,16 +61,16 @@ void* allocateForMenu(size_t size) {
 TEXTMENU* newTextMenu(const char* caption) {
     TEXTMENU* menu = allocateForMenu(sizeof(TEXTMENU));
 
-    strncpy(menu->szCaption, caption, MENUCAPTIONSIZE);
+    strncpy(menu->caption, caption, MENUCAPTIONSIZE);
     return menu;
 }
 
-TEXTMENUITEM* addMenuItem(TEXTMENU* menu, const char* caption, void (*function)(void*), void* data) {
+TEXTMENUITEM* addMenuItem(TEXTMENU* menu, const char* caption, void (*action)(void*), void* data) {
     TEXTMENUITEM* item = allocateForMenu(sizeof(TEXTMENUITEM));
 
-    strncpy(item->szCaption, caption, MENUCAPTIONSIZE);
-    item->functionPtr     = function;
-    item->functionDataPtr = data;
+    strncpy(item->caption, caption, MENUCAPTIONSIZE);
+    item->action     = action;
+    item->actionData = data;
     TextMenuAddItem(menu, item);
     return item;
 }
@@ -82,40 +82,40 @@ TEXTMENUITEM* addChildMenu(TEXTMENU* menu, const char* caption, TEXTMENU* childM
     return item;
 }
 
-TEXTMENUITEM* addMenuItemWithValue(TEXTMENU* menu, const char* caption, void (*function)(void*), int value) {
-    int*          data = allocateForMenu(sizeof(int));
-    TEXTMENUITEM* item = addMenuItem(menu, caption, function, data);
+TEXTMENUITEM* addMenuItemWithValue(TEXTMENU* menu, const char* caption, void (*action)(void*), int value) {
+    int*          data    = allocateForMenu(sizeof(int));
+    TEXTMENUITEM* item    = addMenuItem(menu, caption, action, data);
 
-    *data              = value;
-    item->dataPtrAlloc = true;
+    *data                 = value;
+    item->freesActionData = true;
     return item;
 }
 
 TEXTMENUITEM* addMenuSetting(TEXTMENU* menu, const char* caption, const char* value, void (*select)(void*), void (*left)(void*), void (*right)(void*)) {
     TEXTMENUITEM* item = addMenuItem(menu, caption, select, NULL);
 
-    strncpy(item->szParameter, value, MENUCAPTIONSIZE);
+    strncpy(item->value, value, MENUCAPTIONSIZE);
     if (select != NULL) {
-        item->functionDataPtr = item->szParameter;
+        item->actionData = item->value;
     }
     if (left != NULL) {
-        item->functionLeftPtr     = left;
-        item->functionLeftDataPtr = item->szParameter;
+        item->leftAction = left;
+        item->leftData   = item->value;
     }
     if (right != NULL) {
-        item->functionRightPtr     = right;
-        item->functionRightDataPtr = item->szParameter;
+        item->rightAction = right;
+        item->rightData   = item->value;
     }
     return item;
 }
 
 TEXTMENUITEM* addMenuSlider(TEXTMENU* menu, const char* caption, const char* value, void (*left)(void*), void (*right)(void*)) {
-    TEXTMENUITEM* item      = addMenuSetting(menu, caption, value, NULL, left, right);
+    TEXTMENUITEM* item       = addMenuSetting(menu, caption, value, NULL, left, right);
 
-    item->functionLTPtr     = left;
-    item->functionLTDataPtr = item->szParameter;
-    item->functionRTPtr     = right;
-    item->functionRTDataPtr = item->szParameter;
+    item->leftTriggerAction  = left;
+    item->leftTriggerData    = item->value;
+    item->rightTriggerAction = right;
+    item->rightTriggerData   = item->value;
     return item;
 }
 
@@ -230,7 +230,7 @@ static void drawUncommittedChanges(void) {
 
 // The value goes on its own line if the caption has a ':', except in the first characters: "F: drive" stays complete.
 static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
-    const char* caption  = selectedItem->szCaption;
+    const char* caption  = selectedItem->caption;
     bool        hasValue = false;
 
     if (xLCD.enable == 0 || LPCmodSettings.LCDsettings.customTextBoot != 0) {
@@ -247,17 +247,17 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
         hasValue = caption[i] == ':' && i >= 7;
     }
 
-    WriteLCDLine(1, JUSTIFYLEFT, menu->szCaption);
+    WriteLCDLine(1, JUSTIFYLEFT, menu->caption);
     if (LPCmodSettings.LCDsettings.nbLines >= 4) {
         WriteLCDLine(2, JUSTIFYLEFT, line);
         if (hasValue) {
-            int length = strlen(selectedItem->szParameter);
+            int length = strlen(selectedItem->value);
 
             if (length > xLCD.LineSize) {
                 length = xLCD.LineSize;
             }
             memset(line, ' ', xLCD.LineSize);
-            memcpy(&line[xLCD.LineSize - length], selectedItem->szParameter, length); // On the right
+            memcpy(&line[xLCD.LineSize - length], selectedItem->value, length); // On the right
             WriteLCDLine(3, JUSTIFYLEFT, line);
         } else {
             WriteLCDClearLine(3);
@@ -317,12 +317,12 @@ static uint32_t getTextWidth(const TEXTMENU* menu, const char* format, const cha
 }
 
 static bool hasBrackets(const TEXTMENU* menu, const TEXTMENUITEM* item) {
-    return menu->hasValueColumn && item->szParameter[0] != '\0';
+    return menu->hasValueColumn && item->value[0] != '\0';
 }
 
 static uint32_t getItemWidth(const TEXTMENU* menu, const TEXTMENUITEM* item) {
     // The space of the caption is narrow, so there's another one
-    return getTextWidth(menu, hasBrackets(menu, item) ? "%s [%s]" : "%s%s", item->szCaption, item->szParameter);
+    return getTextWidth(menu, hasBrackets(menu, item) ? "%s [%s]" : "%s%s", item->caption, item->value);
 }
 
 // Next to the scroll bar if it would be under it
@@ -377,7 +377,7 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
     const int     visibleCount = getVisibleCount(menu);
     TEXTMENUITEM* item         = firstVisibleMenuItem;
 
-    drawTitle(menu->szCaption, COLOR_YELLOW);
+    drawTitle(menu->caption, COLOR_YELLOW);
 
     if (menu->status != NULL) {
         drawTableStatus(menu);
@@ -399,19 +399,19 @@ static void TextMenuDraw(TEXTMENU* menu, TEXTMENUITEM* firstVisibleMenuItem, TEX
         VIDEO_LEFT_MARGIN = VIDEO_CURSOR_POSX - vmode.xmargin;
         if (menu->columns != NULL) {
             char row[2 * MENUCAPTIONSIZE + 1];
-            sprintf(row, "%s%s", item->szCaption, item->szParameter);
+            sprintf(row, "%s%s", item->caption, item->value);
             drawTableRow(menu, row);
         } else if (hasBrackets(menu, item)) {
             const char* size = menu->smallChars ? "" : "\2";
-            printk("%s%s", size, item->szCaption);
+            printk("%s%s", size, item->caption);
             if (getItemWidth(menu, item) <= menu->width) {
-                VIDEO_CURSOR_POSX = menu->left + menu->width - getTextWidth(menu, "%s[%s]", "", item->szParameter);
+                VIDEO_CURSOR_POSX = menu->left + menu->width - getTextWidth(menu, "%s[%s]", "", item->value);
             }
-            printk("%s[%s]\n", size, item->szParameter);
+            printk("%s[%s]\n", size, item->value);
         } else if (menu->smallChars) {
-            printk("%s%s\n", item->szCaption, item->szParameter);
+            printk("%s%s\n", item->caption, item->value);
         } else {
-            printk("\2%s%s\n", item->szCaption, item->szParameter);
+            printk("\2%s%s\n", item->caption, item->value);
         }
         item = item->nextMenuItem;
     }
@@ -470,12 +470,12 @@ static bool mustClose(void) {
 }
 
 // For left, right and the triggers. Returns true if the menu has to be closed.
-static bool runSideAction(void (*function)(void*), void* data) {
-    if (function == NULL) {
+static bool runSideAction(void (*action)(void*), void* data) {
+    if (action == NULL) {
         return false;
     }
     VIDEO_ATTR = COLOR_WHITE;
-    function(data);
+    action(data);
     clearMenu();
     return mustClose();
 }
@@ -534,8 +534,8 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
             BootVideoClearScreen(0, 0xffff);
         } else if (isAcceptPressed()) {
             clearMenu();
-            if (selected->functionPtr != NULL) {
-                selected->functionPtr(selected->functionDataPtr);
+            if (selected->action != NULL) {
+                selected->action(selected->actionData);
                 stopButtonRepeat();
                 clearMenu();
             }
@@ -544,21 +544,21 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
                 return;
             }
         } else if (isLeftPressed()) {
-            if (runSideAction(selected->functionLeftPtr, selected->functionLeftDataPtr)) {
+            if (runSideAction(selected->leftAction, selected->leftData)) {
                 return;
             }
         } else if (isRightPressed()) {
-            if (runSideAction(selected->functionRightPtr, selected->functionRightDataPtr)) {
+            if (runSideAction(selected->rightAction, selected->rightData)) {
                 return;
             }
         } else if (isRightTriggerHeld()) {
             wait_ms(50); // Limits the speed, holding a trigger repeats without a delay
-            if (runSideAction(selected->functionRTPtr, selected->functionRTDataPtr)) {
+            if (runSideAction(selected->rightTriggerAction, selected->rightTriggerData)) {
                 return;
             }
         } else if (isLeftTriggerHeld()) {
             wait_ms(50);
-            if (runSideAction(selected->functionLTPtr, selected->functionLTDataPtr)) {
+            if (runSideAction(selected->leftTriggerAction, selected->leftTriggerData)) {
                 return;
             }
         } else if (isCancelPressed()) {

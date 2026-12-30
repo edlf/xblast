@@ -154,15 +154,15 @@ static void addSMARTAttribute(TEXTMENU* menu, const SMARTAttribute* attribute, u
     char          raw[20];
 
     printSMARTRawValue(raw, attribute);
-    sprintf(item->szCaption, "%02X\t%s", attribute->id, getSMARTAttributeName(attribute->id));
-    sprintf(item->szParameter, "\t%u\t%u\t%u\t%s", attribute->value, attribute->worst, threshold, raw);
+    sprintf(item->caption, "%02X\t%s", attribute->id, getSMARTAttributeName(attribute->id));
+    sprintf(item->value, "\t%u\t%u\t%u\t%s", attribute->value, attribute->worst, threshold, raw);
     item->isWarning = threshold != 0 && attribute->value <= threshold;
 }
 
 static TEXTMENU* newSMARTMenu(uint8_t driveId, const char* status, uint32_t statusColor) {
     TEXTMENU* menu = newTextMenu("");
 
-    sprintf(menu->szCaption, "S.M.A.R.T. values : %s", getDriveName(driveId));
+    sprintf(menu->caption, "S.M.A.R.T. values : %s", getDriveName(driveId));
     menu->smallChars   = true;
     menu->status       = status;
     menu->statusColor  = statusColor;

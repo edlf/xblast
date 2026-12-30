@@ -49,13 +49,13 @@ void BankSelectDynamic(void* bank) {
 
     if (TSOPRecoveryMode) {
         if (target == FlashBank_FullTSOPBank) {
-            strcpy(menuPtr->szCaption, "Flash menu : Full TSOP recover");
+            strcpy(menuPtr->caption, "Flash menu : Full TSOP recover");
         } else if (target == FlashBank_SplitTSOP0Bank) {
-            strcpy(menuPtr->szCaption, "Flash menu : bank0 TSOP recover");
+            strcpy(menuPtr->caption, "Flash menu : bank0 TSOP recover");
         } else if (target == FlashBank_SplitTSOP1Bank) {
-            strcpy(menuPtr->szCaption, "Flash menu : bank1 TSOP recover");
+            strcpy(menuPtr->caption, "Flash menu : bank1 TSOP recover");
         } else {
-            strcpy(menuPtr->szCaption, "UNKNOWN BANK. GO BACK!");
+            strcpy(menuPtr->caption, "UNKNOWN BANK. GO BACK!");
             target = FlashBank_NoBank;
         }
 
@@ -63,24 +63,24 @@ void BankSelectDynamic(void* bank) {
 
     } else if (isXBlastOnLPC()) {
         if (target == FlashBank_OSBank) {
-            strcpy(menuPtr->szCaption, "Flash menu : OS bank");
+            strcpy(menuPtr->caption, "Flash menu : OS bank");
         } else if (target == FlashBank_256Bank) {
-            strcpy(menuPtr->szCaption, "Flash menu : 256KB bank");
+            strcpy(menuPtr->caption, "Flash menu : 256KB bank");
         } else if (target == FlashBank_512Bank) {
-            strcpy(menuPtr->szCaption, "Flash menu : 512KB bank");
+            strcpy(menuPtr->caption, "Flash menu : 512KB bank");
         } else {
-            strcpy(menuPtr->szCaption, "UNKNOWN BANK. GO BACK!");
+            strcpy(menuPtr->caption, "UNKNOWN BANK. GO BACK!");
             target = FlashBank_NoBank;
         }
 
         selectFlashBank(target);
     } else if (isXenium()) {
         if (target == FlashBank_OSBank && isXBE() == false) {
-            strcpy(menuPtr->szCaption, "Flash menu : OS bank");
+            strcpy(menuPtr->caption, "Flash menu : OS bank");
         } else if (getXeniumBank(target) != NULL && Xenium_isUsedByOS(target) == false) {
-            sprintf(menuPtr->szCaption, "Flash menu : %s", getXeniumBank(target)->name);
+            sprintf(menuPtr->caption, "Flash menu : %s", getXeniumBank(target)->name);
         } else {
-            strcpy(menuPtr->szCaption, "UNKNOWN BANK. GO BACK!");
+            strcpy(menuPtr->caption, "UNKNOWN BANK. GO BACK!");
             target = FlashBank_NoBank;
         }
 
@@ -88,22 +88,22 @@ void BankSelectDynamic(void* bank) {
     } else if (isXBlastOnTSOP()) {
         if (LPCmodSettings.OSsettings.TSOPcontrol) {
             if (target == FlashBank_SplitTSOP0Bank) {
-                strcpy(menuPtr->szCaption, "Flash menu : TSOP bank0");
+                strcpy(menuPtr->caption, "Flash menu : TSOP bank0");
             } else if (target == FlashBank_SplitTSOP1Bank) {
-                strcpy(menuPtr->szCaption, "Flash menu : TSOP bank1");
+                strcpy(menuPtr->caption, "Flash menu : TSOP bank1");
             } else {
-                strcpy(menuPtr->szCaption, "UNKNOWN BANK. GO BACK!");
+                strcpy(menuPtr->caption, "UNKNOWN BANK. GO BACK!");
                 target = FlashBank_NoBank;
             }
 
             selectFlashBank(target);
         } else {
-            strcpy(menuPtr->szCaption, "Flash menu : TSOP");
+            strcpy(menuPtr->caption, "Flash menu : TSOP");
             target = FlashBank_FullTSOPBank;
             selectFlashBank(target);
         }
     } else {
-        strcpy(menuPtr->szCaption, "Flash menu : Unknown device");
+        strcpy(menuPtr->caption, "Flash menu : Unknown device");
         target = FlashBank_NoBank;
     }
 

@@ -172,8 +172,8 @@ static void testCustomText(void) {
 }
 
 static void testMenuEntry(void) {
-    TEXTMENU     menu = {.szCaption = "Menu"};
-    TEXTMENUITEM item = {.szCaption = "Static IP : ", .szParameter = "192.168.100.123"};
+    TEXTMENU     menu = {.caption = "Menu"};
+    TEXTMENUITEM item = {.caption = "Static IP : ", .value = "192.168.100.123"};
 
     startTest("LCD: menu entries");
     startLCD(MODCHIP_ID_V1, 4, 20);

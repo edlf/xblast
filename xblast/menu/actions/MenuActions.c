@@ -44,14 +44,14 @@ void freeTextMenuAllocMem(TEXTMENU* menu) {
         return;
     }
 
-    debugSPIPrint(DEBUG_GENERAL_UI, "freeing menu %s\n", menu->szCaption);
+    debugSPIPrint(DEBUG_GENERAL_UI, "freeing menu %s\n", menu->caption);
     for (currentItem = menu->firstMenuItem; currentItem != NULL; currentItem = nextItem) {
         nextItem = currentItem->nextMenuItem;
-        debugSPIPrint(DEBUG_GENERAL_UI, "free menu item : %s\n", currentItem->szCaption);
+        debugSPIPrint(DEBUG_GENERAL_UI, "free menu item : %s\n", currentItem->caption);
         freeTextMenuAllocMem(currentItem->childMenu);
-        if (currentItem->dataPtrAlloc) {
+        if (currentItem->freesActionData) {
             debugSPIPrint(DEBUG_GENERAL_UI, "free alloc param\n");
-            free(currentItem->functionDataPtr);
+            free(currentItem->actionData);
         }
         free(currentItem);
     }
