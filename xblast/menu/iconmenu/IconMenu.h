@@ -8,6 +8,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// Where its text is, below the header. The icons come after it.
+#define ICON_MENU_TOP (vmode.ymargin + 116)
+
 typedef struct ICON {
     IconPicture picture;
     uint8_t     bankID;

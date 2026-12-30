@@ -17,7 +17,7 @@ typedef struct {
 } IconColor;
 
 static const IconColor defaultIconColors[] = {
-    {'B', 0x78, 0xb4, 0xeb}, // Arrows, highlighted menu row
+    {'B', 0x78, 0xb4, 0xeb}, // Highlighted menu row
     {'G', 0xd6, 0xdc, 0xe4}, // Menu frame
     {'P', 0xa0, 0xaa, 0xb6}, // Chip pins, menu rows
     {'K', 0x12, 0x16, 0x1e}, // Chip and menu body
@@ -27,74 +27,6 @@ static const IconColor defaultIconColors[] = {
 
 // clang-format off
 static const char defaultIcons[ICON_COUNT][DEFAULT_ICON_SIZE][DEFAULT_ICON_SIZE + 1] = {
-    { // Left arrow
-        "................................",
-        "................................",
-        "................................",
-        "...............B................",
-        "..............BB................",
-        ".............BBB................",
-        "............BBBB................",
-        "...........BBBBB................",
-        "..........BBBBBB................",
-        ".........BBBBBBB................",
-        "........BBBBBBBBBBBBBBBBBBBBB...",
-        ".......BBBBBBBBBBBBBBBBBBBBBB...",
-        "......BBBBBBBBBBBBBBBBBBBBBBB...",
-        ".....BBBBBBBBBBBBBBBBBBBBBBBB...",
-        "....BBBBBBBBBBBBBBBBBBBBBBBBB...",
-        "...BBBBBBBBBBBBBBBBBBBBBBBBBB...",
-        "...BBBBBBBBBBBBBBBBBBBBBBBBBB...",
-        "....BBBBBBBBBBBBBBBBBBBBBBBBB...",
-        ".....BBBBBBBBBBBBBBBBBBBBBBBB...",
-        "......BBBBBBBBBBBBBBBBBBBBBBB...",
-        ".......BBBBBBBBBBBBBBBBBBBBBB...",
-        "........BBBBBBBBBBBBBBBBBBBBB...",
-        ".........BBBBBBB................",
-        "..........BBBBBB................",
-        "...........BBBBB................",
-        "............BBBB................",
-        ".............BBB................",
-        "..............BB................",
-        "...............B................",
-        "................................",
-        "................................",
-        "................................",
-    },
-    { // Right arrow
-        "................................",
-        "................................",
-        "................................",
-        "................B...............",
-        "................BB..............",
-        "................BBB.............",
-        "................BBBB............",
-        "................BBBBB...........",
-        "................BBBBBB..........",
-        "................BBBBBBB.........",
-        "...BBBBBBBBBBBBBBBBBBBBB........",
-        "...BBBBBBBBBBBBBBBBBBBBBB.......",
-        "...BBBBBBBBBBBBBBBBBBBBBBB......",
-        "...BBBBBBBBBBBBBBBBBBBBBBBB.....",
-        "...BBBBBBBBBBBBBBBBBBBBBBBBB....",
-        "...BBBBBBBBBBBBBBBBBBBBBBBBBB...",
-        "...BBBBBBBBBBBBBBBBBBBBBBBBBB...",
-        "...BBBBBBBBBBBBBBBBBBBBBBBBB....",
-        "...BBBBBBBBBBBBBBBBBBBBBBBB.....",
-        "...BBBBBBBBBBBBBBBBBBBBBBB......",
-        "...BBBBBBBBBBBBBBBBBBBBBB.......",
-        "...BBBBBBBBBBBBBBBBBBBBB........",
-        "................BBBBBBB.........",
-        "................BBBBBB..........",
-        "................BBBBB...........",
-        "................BBBB............",
-        "................BBB.............",
-        "................BB..............",
-        "................B...............",
-        "................................",
-        "................................",
-        "................................",
-    },
     { // Menu
         "................................",
         "................................",

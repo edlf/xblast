@@ -11,8 +11,6 @@
 
 // In the order of defaulticons.h
 typedef enum {
-    ICON_LEFT_ARROW,
-    ICON_RIGHT_ARROW,
     ICON_MENU,
     ICON_TSOP,
     ICON_BANK_256KB,

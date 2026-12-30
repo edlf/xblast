@@ -54,7 +54,7 @@ void populateSettingsStructWithDefault(_LPCmodSettings* settings) {
     os->selectedMenuItem             = BNK512;
     os->fanSpeed                     = DEFAULT_FANSPEED;
     os->bootTimeout                  = BOOT_TIMEWAIT;
-    os->LEDColor                     = LED_GREEN; // Set for next boot
+    os->LEDColor                     = LED_ORANGE; // Looks yellow on the Xbox
     os->TSOPcontrol                  = 0;
     os->TSOPhide                     = 0;
     os->runBankScript                = 0;

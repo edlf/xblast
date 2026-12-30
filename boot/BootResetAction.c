@@ -47,8 +47,8 @@ volatile VideoMode vmode;
 static void        checkXeniumBanks(void) {
     saveScreen();
     textColor = COLOR_WHITE;
-    centerScreenPrintk(vmode.height - 180, "\2Checking banks...\2"); // Where the icon menu has its own text
-    Flash_freeFlashFSM();                                            // Nothing is being flashed at this point, and the check is skipped if it looks like it
+    centerScreenPrintk(ICON_MENU_TOP, "\2Checking banks...\2"); // Where the icon menu has its own text
+    Flash_freeFlashFSM();                                       // Nothing is being flashed at this point, and the check is skipped if it looks like it
     XeniumBanks_scan();
     restoreScreen();
 }
@@ -136,7 +136,7 @@ static bool loadSettingsFromFlash(void) {
     isLoaded = bootReadXBlastOSSettings();
     if (isLoaded == false) {
         debugSPIPrint(DEBUG_BOOT_LOG, "No persistent OS settings found on flash. Created default settings.\n");
-        LEDFirstBoot(NULL);
+        LEDOrange(NULL);
     }
 
     initFanSpeed();
@@ -156,7 +156,7 @@ static bool loadSettingsFromFlash(void) {
     if (emergencyRecoverSettings()) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Emergency recover triggered. Resetting settings.\n");
         isLoaded = false;
-        LEDFirstBoot(NULL);
+        LEDOrange(NULL);
     }
     if (isLCDSupported()) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Check if we need to drive the LCD.\n");

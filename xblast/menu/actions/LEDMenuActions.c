@@ -35,11 +35,6 @@ void LEDOff(void* whatever) {
     setLEDColor("xxxx", LED_OFF);
 }
 
-void LEDFirstBoot(void* whatever) {
-    setLED("roro");
-    LPCmodSettings.OSsettings.LEDColor = LED_GREEN; // Just in case
-}
-
 void initialSetLED(uint8_t ledChoice) {
     if (ledChoice == LED_RED) {
         LEDRed(NULL);

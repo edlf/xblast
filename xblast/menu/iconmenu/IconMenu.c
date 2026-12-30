@@ -18,6 +18,7 @@
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/menu/misc/ScrollBar.h"
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/XeniumBanks.h"
@@ -25,9 +26,10 @@
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-#define VISIBLE_ICONS  3
-#define ICON_DISTANCE  140
-#define ARROW_DISTANCE 230 // From the middle of the screen
+#define LIST_TOP     (ICON_MENU_TOP + 44)
+#define LIST_HEIGHT  (vmode.height - 38 - LIST_TOP) // Up to the text at the bottom
+#define CAPTION_GAP  12                             // Next to the icon
+#define SMALL_LETTER 16                             // Height in pixels
 
 // Opacity
 #define NOT_SELECTED 0x30
@@ -135,51 +137,51 @@ static void checkSelectedIcon(void) {
     selectedIcon = icon != NULL ? icon : firstIcon;
 }
 
-// The selected icon is in the middle, except for the first and the last one of the list
-static const ICON* getFirstVisibleIcon(void) {
-    const ICON* icon = selectedIcon;
+// Index of the first icon on the screen. The selected one is in the middle, except at both ends of the list.
+static int getFirstVisible(int selected, int visibleCount, int count) {
+    const int first = selected - visibleCount / 2;
 
-    if (icon->previousIcon != NULL) {
-        icon = icon->previousIcon;
+    if (first < 0) {
+        return 0;
     }
-    if (selectedIcon->nextIcon == NULL && icon->previousIcon != NULL) {
-        icon = icon->previousIcon;
-    }
-    return icon;
+    return first > count - visibleCount ? count - visibleCount : first;
 }
 
-static void drawIcon(IconPicture picture, int center, int top, uint8_t opacity) {
-    BootVideoDrawIcon(picture, center - ICON_WIDTH / 2, top, opacity);
+static void drawIcon(const ICON* icon, int left, int top) {
+    const bool isSelected = icon == selectedIcon;
+
+    BootVideoDrawIcon(icon->picture, left, top, isSelected ? SELECTED : NOT_SELECTED);
+    textColor = isSelected ? COLOR_WHITE : COLOR_GRAY;
+    textX     = left + ICON_WIDTH + CAPTION_GAP;
+    textY     = top + (ICON_HEIGHT - SMALL_LETTER) / 2;
+    printk("%s", icon->caption);
 }
 
+// From top to bottom, on the left. The scroll bar is on the right, as in the other menus.
 static void drawIcons(void) {
-    const int   top          = vmode.height - 154;
-    const int   middle       = vmode.width / 2;
-    const ICON* firstVisible = getFirstVisibleIcon();
-    const ICON* icon         = firstVisible;
-    int         count        = 0, center;
+    const int left  = vmode.xmargin + MAIN_MENU_MARGIN;
+    int       count = 0, selected = 0;
+    int       visibleCount = LIST_HEIGHT / ICON_HEIGHT;
+    int       first, index = 0;
 
-    while (icon != NULL && count < VISIBLE_ICONS) {
-        icon = icon->nextIcon;
+    for (const ICON* icon = firstIcon; icon != NULL; icon = icon->nextIcon) {
+        if (icon == selectedIcon) {
+            selected = count;
+        }
         count++;
     }
-    if (firstVisible->previousIcon != NULL) {
-        drawIcon(ICON_LEFT_ARROW, middle - ARROW_DISTANCE, top, SELECTED);
-    }
-    if (icon != NULL) {
-        drawIcon(ICON_RIGHT_ARROW, middle + ARROW_DISTANCE, top, SELECTED);
-    }
 
-    icon   = firstVisible;
-    center = middle - (count - 1) * ICON_DISTANCE / 2;
-    for (int i = 0; i < count; i++) {
-        if (icon == selectedIcon) {
-            textColor = COLOR_WHITE;
-            centerPrintK(center, vmode.height - 60, "%s", icon->caption);
+    if (visibleCount > count) {
+        visibleCount = count;
+    }
+    first = getFirstVisible(selected, visibleCount, count);
+
+    drawScrollBar(vmode.width - left - SCROLL_BAR_WIDTH, LIST_TOP, visibleCount * ICON_HEIGHT, first, visibleCount, count);
+    for (const ICON* icon = firstIcon; icon != NULL; icon = icon->nextIcon) {
+        if (index >= first && index < first + visibleCount) {
+            drawIcon(icon, left, LIST_TOP + (index - first) * ICON_HEIGHT);
         }
-        drawIcon(icon->picture, center, top, icon == selectedIcon ? SELECTED : NOT_SELECTED);
-        icon = icon->nextIcon;
-        center += ICON_DISTANCE;
+        index++;
     }
 }
 
@@ -236,9 +238,9 @@ static void drawMenu(void) {
     drawIcons();
     textColor = COLOR_WHITE;
     if (isCountingDown) {
-        centerScreenPrintk(vmode.height - 250, "\2Please select from menu \2 (%u)", secondsLeft);
+        centerScreenPrintk(ICON_MENU_TOP, "\2Please select from menu \2 (%u)", secondsLeft);
     } else {
-        centerScreenPrintk(vmode.height - 250, "\2Please select from menu \2");
+        centerScreenPrintk(ICON_MENU_TOP, "\2Please select from menu \2");
     }
     showOnLCD();
 }
@@ -288,14 +290,14 @@ void IconMenu(void) {
 
         runBackgroundTasks();
 
-        // Left and right stop the countdown, even at the end of the list
-        if (isRightPressed()) {
+        // Up and down stop the countdown, even at the end of the list
+        if (isDownPressed()) {
             if (selectedIcon->nextIcon != NULL) {
                 selectedIcon = selectedIcon->nextIcon;
             }
             isCountingDown = false;
             isChanged      = true;
-        } else if (isLeftPressed()) {
+        } else if (isUpPressed()) {
             if (selectedIcon->previousIcon != NULL) {
                 selectedIcon = selectedIcon->previousIcon;
             }

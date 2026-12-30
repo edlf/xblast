@@ -111,7 +111,7 @@ Startup, switching TSOP banks and anything else that needs the real hardware isn
 * The settings, the EEPROM, the flash chips and the hard drive are files in `output/simulator`, so nothing can break. `--new` starts again without them. The new hard drive has a few scripts in `C:\XBlast\scripts` and BIOS files for flashing in `E:\BIOS`, they aren't real ones
 * `make simulator DEBUG=1` is the developer version. The debug messages that are turned on in `xblast/modchip/xblastDebug.h` go to the terminal
 * Memory problems and undefined behavior end it, with a message in the terminal
-* `bin/simulator --keys "Right,Return,F12"` presses keys by itself
+* `bin/simulator --keys "Down,Return,F12"` presses keys by itself
 
 There are no controllers, USB drives, discs, RAM tests or network connections, and rebooting always starts XBlast OS again. Problems with the real hardware, the video output or the timing don't show up here.
 

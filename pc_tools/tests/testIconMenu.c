@@ -19,17 +19,18 @@
 #include "stdio.h"
 #include "string.h"
 #include "video.h"
+#include "xblast/menu/misc/ScrollBar.h"
 #include "xblast/modchip/BootLCD.h"
 #include <stdarg.h>
 
-static char        icons[200];  // "[" and "]" around the selected one, "<" and ">" if there are more
+static char        icons[200];  // "[" and "]" around the selected one. If there are more: index of the first one, "/" and how many.
 static char        prompt[100]; // Above the icons
 static char        lcdLines[4][30];
 static char        opened[100];  // Everything that was opened, and when
-static const char* presses;      // One for each step: l, r, A, S (start), or a space for none
+static const char* presses;      // One for each step: u, d, A, S (start), or a space for none
 static uint32_t    menuTime;     // In ms
 static uint32_t    stepTime;     // Added for each step
-static uint32_t    iconPosition; // Of the last one
+static uint32_t    iconPosition; // Top of the last one
 static bool        isScreenSaved;
 static uint8_t     shownColor; // Of the background
 static intptr_t    afterMenu[5];
@@ -45,7 +46,7 @@ static void        nextStep(void) {
 bool isButtonPressed(uint8_t button) {
     const char key = presses[-1];
 
-    return (button == TRIGGER_XPAD_PAD_LEFT && key == 'l') || (button == TRIGGER_XPAD_PAD_RIGHT && key == 'r') || (button == TRIGGER_XPAD_KEY_A && key == 'A');
+    return (button == TRIGGER_XPAD_PAD_UP && key == 'u') || (button == TRIGGER_XPAD_PAD_DOWN && key == 'd') || (button == TRIGGER_XPAD_KEY_A && key == 'A');
 }
 
 bool isStatePressed(uint8_t state) {
@@ -57,12 +58,19 @@ static uint32_t getMenuTime(void) {
 }
 
 static void drawFakeIcon(IconPicture picture, int left, int top, uint8_t opacity) {
-    static const char names[] = {[ICON_LEFT_ARROW] = '<', [ICON_RIGHT_ARROW] = '>', [ICON_MENU] = 'M', [ICON_TSOP] = 'T', [ICON_BANK_256KB] = '2', [ICON_BANK_512KB] = '5', [ICON_BANK_1MB] = '1'};
-    const bool        isArrow = picture == ICON_LEFT_ARROW || picture == ICON_RIGHT_ARROW;
+    static const char names[] = {[ICON_MENU] = 'M', [ICON_TSOP] = 'T', [ICON_BANK_256KB] = '2', [ICON_BANK_512KB] = '5', [ICON_BANK_1MB] = '1'};
 
     CHECK(left >= 0 && left + ICON_WIDTH <= vmode.width);
-    sprintf(&icons[strlen(icons)], opacity == 0xff && isArrow == false ? "[%c]" : "%c", names[picture]);
-    iconPosition = left + ICON_WIDTH / 2;
+    CHECK(top >= 0 && top + ICON_HEIGHT <= vmode.height - 30); // Above the last text
+    sprintf(&icons[strlen(icons)], opacity == 0xff ? "[%c]" : "%c", names[picture]);
+    iconPosition = top;
+}
+
+static void drawFakeScrollBar(uint32_t left, uint32_t top, uint32_t height, uint32_t first, uint32_t visibleCount, uint32_t count) {
+    CHECK(left + SCROLL_BAR_WIDTH <= vmode.width && top + height <= vmode.height - 30);
+    if (count > visibleCount) {
+        sprintf(&icons[strlen(icons)], "%u/%u ", first, count);
+    }
 }
 
 static void printPrompt(int y, const char* format, ...) {
@@ -120,6 +128,7 @@ static _xLCD menuLCD;
 #define BootVideoUpdateBackgroundColor updateColor
 #define getMS                          getMenuTime
 #define BootVideoDrawIcon              drawFakeIcon
+#define drawScrollBar                  drawFakeScrollBar
 #define centerScreenPrintk             printPrompt
 #define xLCD                           menuLCD
 #define WriteLCDLine                   printMenuLCD
@@ -249,30 +258,49 @@ static void startMenu(uint16_t modchip, uint8_t activeBank, uint8_t timeout) {
 static void testSelection(void) {
     startTest("Icon menu: selection");
     startMenu(MODCHIP_ID_V1, BNK512, 0);
-    CHECK(strcmp(runMenu("", 0), ">[5]2T") == 0);
-    CHECK(strcmp(runMenu("l", 0), ">[5]2T") == 0); // Already the first one
-    CHECK(strcmp(runMenu("r", 0), ">5[2]T") == 0);
-    CHECK(strcmp(runMenu("rr", 0), "<2[T]M") == 0);
-    CHECK(strcmp(runMenu("rrr", 0), "<2T[M]") == 0 && iconPosition == vmode.width / 2 + 140);
-    CHECK(strcmp(runMenu("rrrr", 0), "<2T[M]") == 0);
-    CHECK(strcmp(runMenu("rrrl", 0), "<2[T]M") == 0);
+    CHECK(strcmp(runMenu("", 0), "[5]2TM") == 0);
+    CHECK(strcmp(runMenu("u", 0), "[5]2TM") == 0); // Already the first one
+    CHECK(strcmp(runMenu("d", 0), "5[2]TM") == 0);
+    CHECK(strcmp(runMenu("dd", 0), "52[T]M") == 0);
+    CHECK(strcmp(runMenu("ddd", 0), "52T[M]") == 0 && iconPosition == 160 + 3 * ICON_HEIGHT);
+    CHECK(strcmp(runMenu("dddd", 0), "52T[M]") == 0);
+    CHECK(strcmp(runMenu("dddu", 0), "52[T]M") == 0);
     CHECK(strcmp(opened, "") == 0 && strcmp(prompt, "\2Please select from menu \2") == 0);
 
     // The active bank is selected at first
     startMenu(MODCHIP_ID_V1, BNK256, 0);
-    CHECK(strcmp(runMenu("", 0), ">5[2]T") == 0);
+    CHECK(strcmp(runMenu("", 0), "5[2]TM") == 0);
     startMenu(MODCHIP_ID_V1, BNKFULLTSOP, 0);
-    CHECK(strcmp(runMenu("", 0), "<2[T]M") == 0);
-    CHECK(strcmp(runMenu("rAlAS", 1), "<2[T]M") == 0 && strcmp(opened, "Menu at 5002;00 at 5004;00 at 5005;") == 0);
+    CHECK(strcmp(runMenu("", 0), "52[T]M") == 0);
+    CHECK(strcmp(runMenu("dAuAS", 1), "52[T]M") == 0 && strcmp(opened, "Menu at 5002;00 at 5004;00 at 5005;") == 0);
     LPCmodSettings.OSsettings.TSOPcontrol = 1;
     LPCmodSettings.OSsettings.activeBank  = BNKTSOPSPLIT1;
-    CHECK(strcmp(runMenu("A", 0), "<T[T]M") == 0 && strcmp(opened, "18 at 5000;") == 0);
+    CHECK(strcmp(runMenu("A", 0), "1/5 2T[T]M") == 0 && strcmp(opened, "18 at 5000;") == 0);
 
     // It has no icon
     LPCmodSettings.OSsettings.TSOPhide = 1;
     CHECK(strcmp(runMenu("", 0), "[5]2M") == 0);
     startMenu(NO_MODCHIP, BNK512, 0);
-    CHECK(strcmp(runMenu("", 0), "[T]M") == 0 && iconPosition == vmode.width / 2 + 70 && prompt[0] != '\0');
+    CHECK(strcmp(runMenu("", 0), "[T]M") == 0 && iconPosition == 160 + ICON_HEIGHT && prompt[0] != '\0');
+}
+
+static void testLongList(void) {
+    startTest("Icon menu: more icons than fit on the screen");
+    startMenu(MODCHIP_ID_V1, BNK512, 0);
+    LPCmodSettings.OSsettings.TSOPcontrol = 1;
+    CHECK(strcmp(runMenu("", 0), "0/5 [5]2TT") == 0);
+    CHECK(strcmp(runMenu("d", 0), "0/5 5[2]TT") == 0);
+    CHECK(strcmp(runMenu("dd", 0), "0/5 52[T]T") == 0);
+    CHECK(strcmp(runMenu("ddd", 0), "1/5 2T[T]M") == 0);
+    CHECK(strcmp(runMenu("dddd", 0), "1/5 2TT[M]") == 0);
+    CHECK(strcmp(runMenu("dddduuuu", 0), "0/5 [5]2TT") == 0);
+
+    // They fit on a bigger one
+    vmode.width  = 1280;
+    vmode.height = 720;
+    CHECK(strcmp(runMenu("dddd", 0), "52TT[M]") == 0);
+    vmode.width  = 640;
+    vmode.height = 480;
 }
 
 static void testBackgroundColor(void) {
@@ -281,7 +309,7 @@ static void testBackgroundColor(void) {
     for (int i = 0; i < 2; i++) {
         LPCmodSettings.OSsettings.backgroundColorPreset = i;
         shownColor                                      = i;
-        CHECK(strcmp(runMenu("rrrA", 0), "<2T[M]") == 0 && shownColor == 1 - i);
+        CHECK(strcmp(runMenu("dddA", 0), "52T[M]") == 0 && shownColor == 1 - i);
     }
 }
 
@@ -301,11 +329,11 @@ static void testCountdown(void) {
     runMenu(" A        ", 1000);
     CHECK(strcmp(opened, "86 at 7000;") == 0);
 
-    // Left and right stop it, also if there is nothing there
-    runMenu("l         ", 1000);
+    // Up and down stop it, also if there is nothing there
+    runMenu("u         ", 1000);
     CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false && strcmp(lcdLines[1], "512KB bank") == 0 && lcdLines[2][0] == '\0');
     LPCmodSettings.OSsettings.activeBank = BNK512;
-    runMenu("l         ", 1000);
+    runMenu("u         ", 1000);
     CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false);
 
     // Nothing to boot
@@ -325,6 +353,7 @@ static void testCountdown(void) {
 void testIconMenu(void) {
     testErasedBank();
     testSelection();
+    testLongList();
     testBackgroundColor();
     testCountdown();
 }

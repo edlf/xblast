@@ -18,7 +18,6 @@ void LEDRed(void*);
 void LEDOrange(void*);
 void LEDCycle(void*);
 void LEDOff(void*);
-void LEDFirstBoot(void*);
 
 void initialSetLED(uint8_t ledChoice);
 
