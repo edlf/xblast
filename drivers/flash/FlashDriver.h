@@ -64,7 +64,7 @@ FlashProgress         Flash_ReadBIOSBank(FlashBank bank);
 uint32_t              getBiosBuffer(const uint8_t** const output);
 
 // Write calls. An image that's too small for its bank gets repeated.
-// XBlast OS goes to its own bank (FlashBank_OSBank), or the main or recovery bank of a Xenium. Keeps the settings, but
+// XBlast OS goes to its own bank (FlashBank_OSBank), or the main or recovery bank of a Xenium or a Modxo. Keeps the settings, but
 // never stores them in the recovery bank.
 FlashProgress         Flash_XBlastOSBankFlash(const uint8_t* image, uint32_t size, FlashBank bank, bool skipChecks);
 FlashProgress         Flash_XBlastUserBankFlash(const uint8_t* image, uint32_t size, FlashBank bank);

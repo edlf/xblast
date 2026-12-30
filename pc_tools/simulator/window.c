@@ -40,6 +40,7 @@ static const Choice modchips[] = {
     {   "smartxx",          MODCHIP_ID_XXOPX},
     {  "xecuter3",             MODCHIP_ID_X3},
     {    "xenium",         MODCHIP_ID_XENIUM},
+    {     "modxo",          MODCHIP_ID_MODXO},
     {      "none",        MODCHIP_ID_UNKNOWN},
     {        NULL,                         0}
 };
@@ -86,7 +87,7 @@ static const char*   screenshotName;
 
 static void          showHelp(void) {
     printf("Shows XBlast OS in a window, on a simulated Xbox.\n\n"
-                             "  --modchip NAME     xblast (default), preedition, xt, smartxx, xecuter3, xenium or none\n"
+                             "  --modchip NAME     xblast (default), preedition, xt, smartxx, xecuter3, xenium, modxo or none\n"
                              "  --revision NUMBER  Of the Xbox: 1.0 (default), 1.1, 1.2, 1.4 or 1.6\n"
                              "  --cable NAME       composite (default), svideo, scart, hdtv or vga\n"
                              "  --ram SIZE         64 (default), 128 or 256\n"

@@ -159,8 +159,8 @@ static void freeIcons(void) {
     freeIcon(&iconSplitTSOPBank0Icon);
     freeIcon(&iconSplitTSOPBank1Icon);
     freeIcon(&iconFullTSOPBankIcon);
-    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        freeIcon(&iconXeniumBankIcons[i]);
+    for (int i = 0; i < USER_BANK_COUNT_MAX; i++) {
+        freeIcon(&iconUserBankIcons[i]);
     }
     selectedIcon = NULL;
 }
@@ -190,7 +190,7 @@ static void startOS(void) {
             importNewSettingsFromCFGLoad(&settings);
         }
     }
-    XeniumBanks_scan();
+    UserBanks_scan();
     freeIcons(); // The ones of the previous start
     IconMenuInit();
 }

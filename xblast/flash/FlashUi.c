@@ -25,8 +25,7 @@
 #include "xblast/menu/misc/ProgressBar.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
-#include "xblast/modchip/Xenium.h"
-#include "xblast/modchip/XeniumBanks.h"
+#include "xblast/modchip/UserBanks.h"
 
 static bool mustRestart = false; // After the job, if it worked
 static bool isErasing   = false; // Instead of flashing
@@ -201,26 +200,28 @@ static void runFlashJob(void) {
 }
 
 static bool isBootBankErased(FlashBank erasedBank, uint8_t bootBank) {
-    return erasedBank == bootBank || Xenium_isSharing(erasedBank, bootBank);
+    return erasedBank == bootBank || isSharingFlash(erasedBank, bootBank);
 }
 
 void EraseUserBank(FlashBank bank) {
-    const XeniumBank* xeniumBank = getXeniumBank(bank);
-    char              question[300];
+    const UserBank* userBank = findUserBank(bank);
+    char            question[300];
 
     if (Flash_getProgress().currentFlashOp != FlashOp_Idle || canEraseBank(bank) == false) {
         return;
     }
 
-    if (xeniumBank != NULL) {
-        sprintf(question, "Erase %s?", xeniumBank->name);
+    if (userBank != NULL) {
+        sprintf(question, "Erase %s?", userBank->name);
     } else {
         strcpy(question, bank == FlashBank_512Bank ? "Erase bank0(512KB)?" : "Erase bank1(256KB)?");
     }
 
-    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        if (xeniumBanks[i].bank != bank && Xenium_isSharing(xeniumBanks[i].bank, bank) && XeniumBanks_hasBIOS(xeniumBanks[i].bank)) {
-            sprintf(&question[strlen(question)], "\n\2Also erases %s!", xeniumBanks[i].name);
+    for (int i = 0; i < getUserBankCount(); i++) {
+        const UserBank* other = getUserBank(i);
+
+        if (other != userBank && isSharingFlash(other->bank, bank) && UserBanks_hasBIOS(other->bank)) {
+            sprintf(&question[strlen(question)], "\n\2Also erases %s!", other->name);
         }
     }
 
@@ -411,11 +412,13 @@ static void startOSUpdate(const uint8_t* data, uint32_t size, bool askConfirm) {
     flashOS(data, size, FlashBank_OSBank);
 }
 
-// The main or recovery bank of a Xenium. Always ask, the console needs one of them to start.
+// The main or recovery bank of a Xenium or a Modxo. Always ask, the console needs one of them to start.
 static void startSystemBankFlash(const uint8_t* data, uint32_t size) {
     char* question = "Flash XBlast OS to the main bank?\n\2It will start instead of\n\2XeniumOS or PrometheOS!";
 
-    if (currentFlashBank == FlashBank_XeniumRecovery) {
+    if (currentFlashBank == FlashBank_ModxoMain) {
+        question = "Flash XBlast OS to the main bank?\n\2It will start instead of\n\2PrometheOS or your BIOS!";
+    } else if (currentFlashBank == FlashBank_XeniumRecovery) {
         question = "Flash XBlast OS to the recovery bank?\n\2XeniumOS or PrometheOS also use it\n\2and may stop working!";
     }
     if (ConfirmDialog(question) == false) {
@@ -426,8 +429,8 @@ static void startSystemBankFlash(const uint8_t* data, uint32_t size) {
 }
 
 static void startUserBankFlash(const uint8_t* data, uint32_t size, bool askConfirm) {
-    const XeniumBank* xeniumBank   = getXeniumBank(currentFlashBank);
-    char              question[40] = "Confirm flash bank?"; // Shouldn't happen
+    const UserBank* userBank     = findUserBank(currentFlashBank);
+    char            question[40] = "Confirm flash bank?"; // Shouldn't happen
 
     if (currentFlashBank == FlashBank_512Bank) {
         strcpy(question, "Confirm flash bank0(512KB)?");
@@ -439,8 +442,8 @@ static void startUserBankFlash(const uint8_t* data, uint32_t size, bool askConfi
         strcpy(question, "Confirm TSOP bank1(512KB)?");
     } else if (currentFlashBank == FlashBank_FullTSOPBank) {
         strcpy(question, "Confirm TSOP (whole)?");
-    } else if (xeniumBank != NULL) {
-        sprintf(question, "Confirm flash %s?", xeniumBank->name);
+    } else if (userBank != NULL) {
+        sprintf(question, "Confirm flash %s?", userBank->name);
     }
 
     if (askConfirm && ConfirmDialog(question) == false) {
@@ -511,7 +514,7 @@ void FlashFileFromBuffer(uint8_t* fileBuf, uint32_t fileSize, bool askConfirm) {
     } else if (hasModchipBanks()) {
         if (currentFlashBank == FlashBank_OSBank) {
             startOSUpdate(fileBuf, fileSize, askConfirm);
-        } else if (Xenium_isSystemBank(currentFlashBank)) {
+        } else if (isSystemBank(currentFlashBank)) {
             startSystemBankFlash(fileBuf, fileSize);
         } else {
             startUserBankFlash(fileBuf, fileSize, askConfirm);

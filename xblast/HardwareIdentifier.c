@@ -20,6 +20,7 @@
 #include "lpcmod_v1.h"
 #include "pci.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/Modxo.h"
 #include "xblast/modchip/Xenium.h"
 #include <stddef.h>
 
@@ -67,6 +68,21 @@ static bool identifyXenium(void) {
     return true;
 }
 
+static bool identifyModxo(void) {
+    if (Modxo_isDetected() == false) {
+        return false;
+    }
+    if (Modxo_init() == false) {
+        debugSPIPrint(DEBUG_HW_ID, "Found a Modxo, but we were NOT started from it.\n");
+        return false;
+    }
+
+    debugSPIPrint(DEBUG_HW_ID, "Modxo detected on LPC bus. Flash: %uMB\n", Modxo_getFlashSize() / (1024 * 1024));
+    modchipId        = MODCHIP_ID_MODXO;
+    TSOPRecoveryMode = 0;
+    return true;
+}
+
 static bool isSmartXX(uint16_t id) {
     return id == MODCHIP_ID_XX1 ||
            id == MODCHIP_ID_XX2 ||
@@ -93,7 +109,7 @@ void identifyModchipHardware(void) {
     isPreEditionFound = false;
     currentFlashBank  = FlashBank_OSBank; // Until one is selected in the flash menu
 
-    if (identifyXenium()) {
+    if (identifyXenium() || identifyModxo()) {
         return;
     }
 
@@ -197,6 +213,10 @@ bool isXenium(void) {
     return modchipId == MODCHIP_ID_XENIUM;
 }
 
+bool isModxo(void) {
+    return modchipId == MODCHIP_ID_MODXO;
+}
+
 uint16_t getModchipId(void) {
     return modchipId;
 }
@@ -204,6 +224,9 @@ uint16_t getModchipId(void) {
 bool areSettingsInFlash(void) {
     if (isXenium()) {
         return Xenium_canSaveSettings();
+    }
+    if (isModxo()) {
+        return Modxo_canSaveSettings();
     }
     return isXBE() == false || isXBlastOnLPC();
 }
@@ -237,6 +260,8 @@ const char* getModchipName(void) {
         return "Xecuter 3";
     case MODCHIP_ID_XENIUM:
         return "Xenium";
+    case MODCHIP_ID_MODXO:
+        return "Modxo";
     }
     return "Unsupported modchip";
 }

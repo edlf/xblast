@@ -11,10 +11,11 @@
 #include "config.h"
 #include "video.h"
 #include "xblast/PowerManagement.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include <stddef.h>
 #include <stdlib.h>
 
-static IconPicture getXeniumIconPicture(uint32_t bankSize) {
+static IconPicture getUserBankPicture(uint32_t bankSize) {
     if (bankSize == 256 * 1024) {
         return ICON_BANK_256KB;
     }
@@ -42,8 +43,8 @@ void IconMenuInit(void) {
     iconSplitTSOPBank0Icon = createBankIcon(ICON_TSOP, BNKTSOPSPLIT0, assertBankScriptExecTSOPBoot);
     iconSplitTSOPBank1Icon = createBankIcon(ICON_TSOP, BNKTSOPSPLIT1, assertBankScriptExecTSOPBoot);
     iconFullTSOPBankIcon   = createBankIcon(ICON_TSOP, BNKFULLTSOP, assertBankScriptExecTSOPBoot);
-    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        iconXeniumBankIcons[i] = createBankIcon(getXeniumIconPicture(xeniumBanks[i].size), xeniumBanks[i].bank, assertBankScriptExecBankBoot);
+    for (int i = 0; i < getUserBankCount(); i++) {
+        iconUserBankIcons[i] = createBankIcon(getUserBankPicture(getUserBank(i)->size), getUserBank(i)->bank, assertBankScriptExecBankBoot);
     }
 
     advancedMenuIcon             = allocateForMenu(sizeof(ICON));

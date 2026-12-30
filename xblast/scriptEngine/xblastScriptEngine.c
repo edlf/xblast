@@ -224,6 +224,16 @@ static void addFirstVariables(ScriptState* state, int paramCount, const int* par
         {        "xpadBl", TRIGGER_XPAD_KEY_BLACK + 1},
         {         "xpadW", TRIGGER_XPAD_KEY_WHITE + 1},
     };
+    // As many as there can be, whichever modchip it is. Same names as in xblast.cfg.
+    static const struct {
+        const char* format;
+        int         count;
+        uint8_t     firstBank;
+    } modxoBanks[] = {
+        {"BNKMODXO256_%u", 16, MODXO_256KB_BANK(1)},
+        {"BNKMODXO512_%u",  8, MODXO_512KB_BANK(1)},
+        {"BNKMODXO1MB_%u",  4,   MODXO_1MB_BANK(1)},
+    };
     char name[20];
 
     for (int i = 0; i < paramCount; i++) {
@@ -232,6 +242,12 @@ static void addFirstVariables(ScriptState* state, int paramCount, const int* par
     }
     for (int i = 0; i < sizeof(constants) / sizeof(constants[0]); i++) {
         addVariable(state, constants[i].name, constants[i].value, true);
+    }
+    for (int i = 0; i < sizeof(modxoBanks) / sizeof(modxoBanks[0]); i++) {
+        for (int j = 0; j < modxoBanks[i].count; j++) {
+            sprintf(name, modxoBanks[i].format, j + 1);
+            addVariable(state, name, modxoBanks[i].firstBank + j, true);
+        }
     }
 }
 

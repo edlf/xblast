@@ -17,7 +17,7 @@
 #include "xblast/PowerManagement.h"
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/BootLPCMod.h"
-#include "xblast/modchip/Xenium.h"
+#include "xblast/modchip/ModchipBanks.h"
 
 bool gpiFunction(uint8_t port) {
     LPCMod_ReadIO();
@@ -47,7 +47,7 @@ bool waitFunction(int ms) {
 
 bool bootFunction(FlashBank bank) {
     if (bank == FlashBank_512Bank || bank == FlashBank_256Bank || bank == FlashBank_OSBank ||
-        getXeniumBank(bank) != NULL) {
+        findUserBank(bank) != NULL) {
         BootModBios(bank);
     } else if (bank == FlashBank_SplitTSOP0Bank || bank == FlashBank_SplitTSOP1Bank || bank == FlashBank_FullTSOPBank) {
         BootOriginalBios(bank);

@@ -14,6 +14,6 @@ void settingsPrintData(void* ignored);
 
 void printBiosIdentifier(void* ignored);
 
-void printXeniumBanks(void* ignored);
+void printUserBanks(void* ignored);
 
 #endif

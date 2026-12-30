@@ -10,6 +10,7 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/PowerManagement.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 
 void SlowReboot(void* ignored) {
     if (SaveXBlastOSSettings()) {
@@ -56,7 +57,7 @@ void ReturnToDashboard(void* ignored) {
         if (isXBlastOnLPC()) {
             // The modchip is on the XBlast OS bank since boot. The XBE can only have been started from one of the 2 others.
             switchBootBank(LPCmodSettings.OSsettings.activeBank == BNK256 ? BNK256 : BNK512);
-        } else if (isXenium()) {
+        } else if (hasUserBanks()) {
             switchBootBank(FlashBank_OSBank); // The one of the BIOS
         }
 

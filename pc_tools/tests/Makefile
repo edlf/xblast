@@ -9,14 +9,14 @@ DEPEND := -MMD -MP
 # A folder for each set of options
 BUILD := $(TOPDIR)/output/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
-TESTS := tests damage fakes fakeDrive fakeFlash fakeLcd testBus testCrypto testDiscBrowser testEeprom testFatx testFiles testFlash testFtp testHeap testIconMenu testIde testInterruptStubs testIso testKeyboard testLcd testLoader testMenus testModchip testNetwork testNumbers testScripts testSettings testSpi testTime testUnpack testUpload testUsb testUsbKeyboard testUsbStorage testVideo testWebServer testXenium
+TESTS := tests damage fakes fakeDrive fakeFlash fakeLcd flashImage testBus testCrypto testDiscBrowser testEeprom testFatx testFiles testFlash testFtp testHeap testIconMenu testIde testInterruptStubs testIso testKeyboard testLcd testLoader testMenus testModchip testModxo testNetwork testNumbers testScripts testSettings testSpi testTime testUnpack testUpload testUsb testUsbKeyboard testUsbStorage testVideo testWebServer testXenium
 
 # The code to test
 FIRMWARE := \
 	BootFAT FATFolder BootFATX Drive BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf print string sortHelpers strtol \
 	FlashDriver FlashLowLevel OSImage FlashUi HardwareIdentifier xblastScriptEngine \
 	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
-	ModchipBanks Xenium XeniumBanks TextMenu ConfirmDialog ScrollBar DumpFile FileBrowser FileExplorer FileOperations USBDrives usbstorage \
+	ModchipBanks Modxo UserBanks Xenium XeniumBanks TextMenu ConfirmDialog ScrollBar DumpFile FileBrowser FileExplorer FileOperations USBDrives usbstorage \
 	BankSelectMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
 	ModchipMenuInit NetworkMenuInit ResetMenuInit SystemMenuInit TextMenuInit EepromMenuInit DiagnosticsMenuInit \
 	UncommittedChangesMenuInit VideoMenuInit XBlastScriptMenuInit \

@@ -87,7 +87,7 @@ static void showAllMenus(void) {
 }
 
 static void testAllMenus(void) {
-    static const uint16_t modchips[] = {MODCHIP_ID_V1, MODCHIP_ID_V1_TSOP, MODCHIP_ID_XT, MODCHIP_ID_XT_TSOP, MODCHIP_ID_XX1, MODCHIP_ID_XXOPX, MODCHIP_ID_X3, MODCHIP_ID_XENIUM, NO_MODCHIP};
+    static const uint16_t modchips[] = {MODCHIP_ID_V1, MODCHIP_ID_V1_TSOP, MODCHIP_ID_XT, MODCHIP_ID_XT_TSOP, MODCHIP_ID_XX1, MODCHIP_ID_XXOPX, MODCHIP_ID_X3, MODCHIP_ID_XENIUM, MODCHIP_ID_MODXO, NO_MODCHIP};
 
     startTest("Menus: every menu, with different hardware");
     for (int i = 0; i < sizeof(modchips) / sizeof(modchips[0]); i++) {

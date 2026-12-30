@@ -21,6 +21,7 @@
 #include "lpcmod_v1.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 #include <stdlib.h>
 
@@ -62,7 +63,7 @@ void BootOriginalBios(FlashBank bank) {
             }
 
             smcSkipBootAnimation(false);
-        } else if (isXenium()) {
+        } else if (hasUserBanks()) {
             switchBootBank(FlashBank_FullTSOPBank); // Same on every Xbox revision
             smcSkipBootAnimation(false);
         } else {

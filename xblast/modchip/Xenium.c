@@ -3,6 +3,7 @@
 #include "Xenium.h"
 #include "BootLPCMod.h"
 #include "LEDMenuActions.h"
+#include "ModchipBanks.h"
 #include "xblast/HardwareIdentifier.h"
 #include <stddef.h>
 
@@ -16,20 +17,20 @@
 #define XENIUM_LED_RED   0x01u
 #define XENIUM_LED_GREEN 0x02u
 
-const XeniumBank xeniumBanks[XENIUM_BANK_COUNT] = {
-    {FlashBank_Xenium256Bank1, 0x000000,  256 * 1024, "256KB bank 1", "BNKXENIUM256_1"},
-    {FlashBank_Xenium256Bank2, 0x040000,  256 * 1024, "256KB bank 2", "BNKXENIUM256_2"},
-    {FlashBank_Xenium256Bank3, 0x080000,  256 * 1024, "256KB bank 3", "BNKXENIUM256_3"},
-    {FlashBank_Xenium256Bank4, 0x0C0000,  256 * 1024, "256KB bank 4", "BNKXENIUM256_4"},
-    {FlashBank_Xenium512Bank1, 0x000000,  512 * 1024, "512KB bank 1", "BNKXENIUM512_1"},
-    {FlashBank_Xenium512Bank2, 0x080000,  512 * 1024, "512KB bank 2", "BNKXENIUM512_2"},
-    { FlashBank_Xenium1MBBank, 0x000000, 1024 * 1024,     "1MB bank",   "BNKXENIUM1MB"},
+const UserBank xeniumBanks[XENIUM_BANK_COUNT] = {
+    {FlashBank_Xenium256Bank1, 0x000000,  256 * 1024, "256KB bank 1", "BNKXENIUM256_1", "256_1"},
+    {FlashBank_Xenium256Bank2, 0x040000,  256 * 1024, "256KB bank 2", "BNKXENIUM256_2", "256_2"},
+    {FlashBank_Xenium256Bank3, 0x080000,  256 * 1024, "256KB bank 3", "BNKXENIUM256_3", "256_3"},
+    {FlashBank_Xenium256Bank4, 0x0C0000,  256 * 1024, "256KB bank 4", "BNKXENIUM256_4", "256_4"},
+    {FlashBank_Xenium512Bank1, 0x000000,  512 * 1024, "512KB bank 1", "BNKXENIUM512_1", "512_1"},
+    {FlashBank_Xenium512Bank2, 0x080000,  512 * 1024, "512KB bank 2", "BNKXENIUM512_2", "512_2"},
+    { FlashBank_Xenium1MBBank, 0x000000, 1024 * 1024,     "1MB bank",   "BNKXENIUM1MB",   "1mb"},
 };
 
-static uint8_t    bootBank;     // Register value
-static uint8_t    selectedBank; // Last one that was written
+static uint8_t  bootBank;     // Register value
+static uint8_t  selectedBank; // Last one that was written
 
-const XeniumBank* getXeniumBank(FlashBank bank) {
+const UserBank* getXeniumBank(FlashBank bank) {
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
         if (xeniumBanks[i].bank == bank) {
             return &xeniumBanks[i];
@@ -67,8 +68,8 @@ void Xenium_init(void) {
     selectedBank = bootBank;
 }
 
-const XeniumBank* Xenium_getUserBank(void) {
-    return isXBE() ? NULL : getXeniumBank(XENIUM_BANK_FLAG | bootBank);
+FlashBank Xenium_getStartBank(void) {
+    return XENIUM_BANK_FLAG | bootBank;
 }
 
 bool Xenium_isSystemBank(FlashBank bank) {
@@ -79,29 +80,16 @@ bool Xenium_isRecoveryBank(FlashBank bank) {
     return bank == FlashBank_XeniumRecovery || (bank == FlashBank_OSBank && bootBank == XENIUM_BANK_RECOVERY);
 }
 
-const char* Xenium_getBankName(FlashBank bank) {
-    if (bank == FlashBank_OSBank) {
-        bank = XENIUM_BANK_FLAG | bootBank;
-    }
-    if (bank == FlashBank_XeniumMain) {
-        return "Main bank";
-    }
-    if (bank == FlashBank_XeniumRecovery) {
-        return "Recovery bank";
-    }
-    return getXeniumBank(bank) != NULL ? getXeniumBank(bank)->name : "XBlast OS bank";
-}
-
 uint32_t Xenium_getBankSize(FlashBank bank) {
     if (Xenium_isSystemBank(bank)) {
         return 256 * 1024;
     }
     if (bank == FlashBank_OSBank) {
-        const XeniumBank* userBank = getXeniumBank(XENIUM_BANK_FLAG | bootBank);
+        const UserBank* userBank = getXeniumBank(Xenium_getStartBank());
         return userBank != NULL ? userBank->size : 256 * 1024;
     }
 
-    const XeniumBank* userBank = getXeniumBank(bank);
+    const UserBank* userBank = getXeniumBank(bank);
     return userBank != NULL ? userBank->size : 0;
 }
 
@@ -121,19 +109,11 @@ void Xenium_selectBootBank(FlashBank bank) {
     }
 }
 
-bool Xenium_isSharing(FlashBank bank, FlashBank otherBank) {
-    const XeniumBank* first  = getXeniumBank(bank);
-    const XeniumBank* second = getXeniumBank(otherBank);
-
-    return first != NULL && second != NULL &&
-           first->start < second->start + second->size && second->start < first->start + first->size;
-}
-
 bool Xenium_isUsedByOS(FlashBank bank) {
     if (isXBE()) {
         return false;
     }
-    return bank == (XENIUM_BANK_FLAG | bootBank) || Xenium_isSharing(bank, XENIUM_BANK_FLAG | bootBank);
+    return bank == Xenium_getStartBank() || isSharingFlash(bank, Xenium_getStartBank());
 }
 
 bool Xenium_canWrite(FlashBank bank) {
@@ -148,7 +128,7 @@ bool Xenium_canWrite(FlashBank bank) {
 }
 
 bool Xenium_canSaveSettings(void) {
-    return isXBE() == false && Xenium_getUserBank() == NULL && Xenium_isRecoveryBank(FlashBank_OSBank) == false;
+    return isXBE() == false && getXeniumBank(Xenium_getStartBank()) == NULL && Xenium_isRecoveryBank(FlashBank_OSBank) == false;
 }
 
 void Xenium_setLED(uint8_t ledColor) {

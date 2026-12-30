@@ -18,7 +18,6 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
-#include "xblast/modchip/Xenium.h"
 
 #include "xblastSettingsDefs.h"
 
@@ -117,7 +116,7 @@ const char* LPCMod_LCDBankString(uint8_t bankID) {
         name = LPCmodSettings.OSsettings.biosNameTSOPSplit1;
         break;
     default:
-        return getXeniumBank(bankID) != NULL ? getXeniumBank(bankID)->name : "Menu";
+        return findUserBank(bankID) != NULL ? findUserBank(bankID)->name : "Menu";
     }
 
     return (name[0] != '\0') ? name : getBankName(bankID);
@@ -138,7 +137,7 @@ const char* getBankName(uint8_t bank) {
     case BNKOS:
         return "XBlast OS";
     default:
-        return getXeniumBank(bank) != NULL ? getXeniumBank(bank)->name : NULL;
+        return findUserBank(bank) != NULL ? findUserBank(bank)->name : NULL;
     }
 }
 

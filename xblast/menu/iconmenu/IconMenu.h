@@ -4,7 +4,7 @@
 #define _ICONMENU_H_
 
 #include "drivers/video/video.h"
-#include "xblast/modchip/Xenium.h"
+#include "xblast/modchip/UserBanks.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -25,7 +25,7 @@ extern ICON* selectedIcon;
 
 extern ICON* icon512BankIcon;
 extern ICON* icon256BankIcon;
-extern ICON* iconXeniumBankIcons[XENIUM_BANK_COUNT];
+extern ICON* iconUserBankIcons[USER_BANK_COUNT_MAX]; // Same order as getUserBank()
 extern ICON* iconFullTSOPBankIcon;
 extern ICON* iconSplitTSOPBank0Icon;
 extern ICON* iconSplitTSOPBank1Icon;

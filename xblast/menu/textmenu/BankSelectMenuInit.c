@@ -10,36 +10,38 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
-#include "xblast/modchip/Xenium.h"
 
 
 // In the menu, with the bank to flash or dump
-static void addXeniumBank(TEXTMENU* menuPtr, FlashBank bank, bool isInUse) {
+static void addBank(TEXTMENU* menuPtr, FlashBank bank, bool isInUse) {
     char name[MENUCAPTIONSIZE];
 
     if (isInUse) {
-        sprintf(name, "%s, in use", Xenium_getBankName(bank));
+        sprintf(name, "%s, in use", getModchipBankName(bank));
         addMenuItemWithValue(menuPtr, name, BankSelectDynamic, FlashBank_OSBank);
-    } else if (Xenium_isUsedByOS(bank) == false) { // Doesn't share a part of ours
-        addMenuItemWithValue(menuPtr, Xenium_getBankName(bank), BankSelectDynamic, bank);
+    } else if (isUsedByOS(bank) == false) { // Doesn't share a part of ours
+        addMenuItemWithValue(menuPtr, getModchipBankName(bank), BankSelectDynamic, bank);
     }
 }
 
 TEXTMENU* BankSelectMenuInit(void) {
     TEXTMENU* menuPtr = newTextMenu("Select flash bank");
 
-    if (isXenium()) {
-        const bool isInMain     = Xenium_isUsedByOS(FlashBank_XeniumMain);
-        const bool isInRecovery = Xenium_isUsedByOS(FlashBank_XeniumRecovery);
+    if (hasUserBanks()) {
+        const FlashBank mainBank     = isModxo() ? FlashBank_ModxoMain : FlashBank_XeniumMain;
+        const bool      isInMain     = isUsedByOS(mainBank);
+        const bool      isInRecovery = isUsedByOS(FlashBank_XeniumRecovery);
 
-        for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-            addXeniumBank(menuPtr, xeniumBanks[i].bank, Xenium_getUserBank() == &xeniumBanks[i]);
+        for (int i = 0; i < getUserBankCount(); i++) {
+            addBank(menuPtr, getUserBank(i)->bank, getStartUserBank() == getUserBank(i));
         }
-        if (isXBE() == false && Xenium_getUserBank() == NULL && isInMain == false && isInRecovery == false) { // The one of XeniumOS
-            addXeniumBank(menuPtr, FlashBank_OSBank, true);
+        if (isXBE() == false && getStartUserBank() == NULL && isInMain == false && isInRecovery == false) { // The one of XeniumOS
+            addBank(menuPtr, FlashBank_OSBank, true);
         }
-        addXeniumBank(menuPtr, FlashBank_XeniumMain, isInMain);
-        addXeniumBank(menuPtr, FlashBank_XeniumRecovery, isInRecovery);
+        addBank(menuPtr, mainBank, isInMain);
+        if (isXenium()) {
+            addBank(menuPtr, FlashBank_XeniumRecovery, isInRecovery);
+        }
         return menuPtr;
     }
 
@@ -90,11 +92,11 @@ void BankSelectDynamic(void* bank) {
         }
 
         selectFlashBank(target);
-    } else if (isXenium()) {
+    } else if (hasUserBanks()) {
         if (target == FlashBank_OSBank && isXBE() == false) {
-            sprintf(menuPtr->caption, "Flash menu : %s, in use", Xenium_getBankName(target));
-        } else if ((getXeniumBank(target) != NULL || Xenium_isSystemBank(target)) && Xenium_isUsedByOS(target) == false) {
-            sprintf(menuPtr->caption, "Flash menu : %s", Xenium_getBankName(target));
+            sprintf(menuPtr->caption, "Flash menu : %s, in use", getModchipBankName(target));
+        } else if ((findUserBank(target) != NULL || isSystemBank(target)) && isUsedByOS(target) == false) {
+            sprintf(menuPtr->caption, "Flash menu : %s", getModchipBankName(target));
         } else {
             strcpy(menuPtr->caption, "UNKNOWN BANK. GO BACK!");
             target = FlashBank_NoBank;

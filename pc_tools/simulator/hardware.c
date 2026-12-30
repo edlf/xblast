@@ -44,8 +44,8 @@
 
 // The flash chips of the tests. Their ports are below, together with the ones of the other modchips.
 uint32_t fakeTime;
-#define ReadFromIO   readXenium
-#define WriteToIO    writeXenium
+#define ReadFromIO   readUserBankModchip
+#define WriteToIO    writeUserBankModchip
 #define switchOSBank setFlashBank
 #include "pc_tools/tests/fakeFlash.c"
 #undef ReadFromIO
@@ -57,7 +57,10 @@ uint32_t fakeTime;
 #define WORK_TIME_MS          5
 #define FLASH_STEPS_PER_PAUSE 500
 
-#define XENIUM_USER_BANK 4 // XBlast OS is in the second 256KB bank
+// XBlast OS is in the second 256KB user bank
+#define XENIUM_USER_BANK 4
+#define MODXO_USER_BANK  5
+#define MODXO_FLASH_SIZE (4 * 1024 * 1024)
 
 // ---- What the fakes of the tests use ----
 
@@ -78,6 +81,8 @@ static const char* getFlashName(void) {
     switch (shared->modchip) {
     case MODCHIP_ID_XENIUM:
         return "flash-xenium.bin";
+    case MODCHIP_ID_MODXO:
+        return "flash-modxo.bin";
     case MODCHIP_ID_V1:
     case MODCHIP_ID_V1_PRE_EDITION:
     case MODCHIP_ID_XT:
@@ -275,8 +280,8 @@ static bool     isXBlastModchip(void) {
 }
 
 static uint8_t readModchip(uint16_t port) {
-    if (shared->modchip == MODCHIP_ID_XENIUM) {
-        return readXenium(port);
+    if (flash.isXenium || flash.isModxo) {
+        return readUserBankModchip(port);
     }
     if (port == MODCHIP_ID_REG && shared->modchip != MODCHIP_ID_X3 && shared->modchip != MODCHIP_ID_UNKNOWN) {
         return shared->modchip;
@@ -290,7 +295,13 @@ static uint8_t readModchip(uint16_t port) {
 static void writeModchip(uint16_t port, uint8_t value) {
     if (shared->modchip == MODCHIP_ID_XENIUM) {
         if (port == XENIUM_LED || port == XENIUM_CONTROL) {
-            writeXenium(port, value);
+            writeUserBankModchip(port, value);
+        }
+        return;
+    }
+    if (shared->modchip == MODCHIP_ID_MODXO) {
+        if (port >= MODXO_BANK && port <= MODXO_WRITE) {
+            writeUserBankModchip(port, value);
         }
         return;
     }
@@ -323,10 +334,12 @@ static void addBiosIdentifier(void) {
 static void initFlash(void) {
     if (shared->modchip == MODCHIP_ID_XENIUM) {
         resetXeniumFlash(XENIUM_USER_BANK);
+    } else if (shared->modchip == MODCHIP_ID_MODXO) {
+        resetModxoFlash(MODXO_USER_BANK, MODXO_FLASH_SIZE);
     } else {
         resetFlash();
     }
-    if (shared->modchip != MODCHIP_ID_XENIUM && isXBlastModchip() == false) {
+    if (flash.isXenium == false && flash.isModxo == false && isXBlastModchip() == false) {
         flash.sectorSize       = 64 * 1024; // Another chip, or it would look like the one of an XBlast
         // Without a modchip, a 1.6 only has a ROM
         flash.isWriteProtected = shared->modchip == MODCHIP_ID_UNKNOWN && shared->revision == XboxMotherboardRevision_1_6;
@@ -335,6 +348,9 @@ static void initFlash(void) {
         bankStart = BANKOS_START;
     }
     memset(flashMemory, 0xFF, sizeof(flashMemory));
+    if (flash.isModxo) {
+        memset(flashMemory, 0, 256 * 1024); // Its firmware
+    }
     pcLoad(getFlashName(), flashMemory, flash.size);
     if (shared->isXBE == false) {
         addBiosIdentifier();

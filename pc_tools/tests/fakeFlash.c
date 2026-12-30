@@ -9,12 +9,14 @@
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/Modxo.h"
 #include "xblast/modchip/Xenium.h"
 
 FakeFlash       flash;
-uint8_t         flashMemory[XENIUM_FLASH_SIZE];
+uint8_t         flashMemory[MAX_FLASH_SIZE];
 uint8_t         xeniumBank;
 uint8_t         xeniumLED;
+uint8_t         modxoBank;
 uint32_t        flashEraseCount;
 uint32_t        flashReadCount;
 
@@ -31,10 +33,13 @@ static enum {
     ReadMode_Status // 28xxx only
 } readMode;
 
-static uint8_t  command;    // Waits for the write that completes it
-static uint32_t unlockStep; // 29xxx: 0xAA and 0x55 come before each command
-static bool     isErasing;  // 29xxx: 0x80 was received, the next command says what to erase
-static uint8_t  status;     // 28xxx: status register. 29xxx: toggles while busy
+static uint8_t  command;                        // Waits for the write that completes it
+static uint32_t unlockStep;                     // 29xxx: 0xAA and 0x55 come before each command
+static bool     isErasing;                      // 29xxx: 0x80 was received, the next command says what to erase
+static uint8_t  modxoBuffer[MODXO_SECTOR_SIZE]; // What is written to the bank, until it goes to a sector
+static uint32_t modxoEraseStep;                 // Of the 3 letters that come before the sector
+
+static uint8_t  status; // 28xxx: status register. 29xxx: toggles while busy
 
 void            resetFlash(void) {
     memset(&flash, 0, sizeof(flash));
@@ -77,6 +82,67 @@ void resetXeniumFlash(uint8_t bootBank) {
     }
 }
 
+void resetModxoFlash(uint8_t bootBank, uint32_t size) {
+    resetFlash();
+    flash.isModxo = true;
+    flash.size    = size;
+    modxoBank     = bootBank;
+    memset(modxoBuffer, 0, sizeof(modxoBuffer));
+    modxoEraseStep = 0;
+    for (int i = 0; i < size; i += 64 * 1024) {
+        memset(&flashMemory[i], i / (64 * 1024), 64 * 1024);
+    }
+}
+
+// From the source code of its firmware: no limits at all, and a bank is repeated after its end
+static uint32_t getModxoAddress(uint32_t address) {
+    const uint32_t size = (256 * 1024) << (modxoBank >> 6);
+
+    if (modxoBank >= 0xC0) {
+        CHECK(false); // Silent
+        return 0;
+    }
+    address = (modxoBank & 0x3F) * size + address % size;
+    if (address >= flash.size) {
+        CHECK(false);
+        return 0;
+    }
+    return address;
+}
+
+// The sector is in the selected bank
+static uint32_t getModxoSector(uint8_t sector) {
+    const uint32_t address = getModxoAddress(sector * MODXO_SECTOR_SIZE);
+
+    CHECK(sector * MODXO_SECTOR_SIZE < (256 * 1024) << (modxoBank >> 6));
+    CHECK(address >= 256 * 1024); // The firmware of the modchip
+    return address;
+}
+
+static uint8_t readModxo(uint16_t port) {
+    switch (port) {
+    case 0xDEAD:
+        return 0xAF;
+    case 0xDEAA:
+        return modxoBank;
+    case 0xDEAB:
+        return flash.size / (1024 * 1024);
+    case 0xDEAC:
+    case 0xDEAE:
+        fakeTime += flash.readTime;
+        if (hasFailed) {
+            return 1;
+        }
+        if (busyReads != 0) {
+            busyReads--;
+            return 1;
+        }
+        return 0;
+    default:
+        return 0xFF;
+    }
+}
+
 // A20 to A18 depend on the bank, as in the VHDL of OpenXenium
 static uint32_t getXeniumAddress(uint32_t address) {
     static const struct {
@@ -106,6 +172,9 @@ static uint32_t getXeniumAddress(uint32_t address) {
 }
 
 uint8_t ReadFromIO(uint16_t port) {
+    if (flash.isModxo) {
+        return readModxo(port);
+    }
     if (flash.isXenium && port == 0xEE) {
         return 0x55;
     }
@@ -115,26 +184,13 @@ uint8_t ReadFromIO(uint16_t port) {
     return 0xFF;
 }
 
-void WriteToIO(uint16_t port, uint8_t value) {
-    CHECK(flash.isXenium && (port == 0xEE || port == 0xEF));
-    if (port == 0xEE) {
-        xeniumLED = value;
-    } else if (port == 0xEF) {
-        CHECK((value & 0xF0) == 0); // LCD connector
-        isBankUnreadable = false;
-        if (flash.isRecoverySticky && xeniumBank == 10 && isLeavingRecovery == false) {
-            isLeavingRecovery = true;
-            return;
-        }
-        isLeavingRecovery = false;
-        xeniumBank        = value;
-    }
-}
-
 // Address in the whole chip
 static uint32_t getAddress(uint32_t address) {
     if (flash.isXenium) {
         return getXeniumAddress(address);
+    }
+    if (flash.isModxo) {
+        return getModxoAddress(address);
     }
     if (bankStart + address >= flash.size) {
         CHECK(false); // Out of the chip
@@ -161,6 +217,57 @@ static void erase(uint32_t address, uint32_t size) {
 static void program(uint32_t address, uint8_t byte) {
     flashMemory[address] &= byte; // Only an erase can set bits
     busyReads = 1;
+}
+
+static void writeModxo(uint16_t port, uint8_t value) {
+    static const uint8_t letters[] = {'D', 'I', 'E'};
+    uint32_t             start;
+
+    if (port == 0xDEAA) {
+        CHECK(busyReads == 0 || hasFailed);
+        modxoBank = value;
+    } else if (port == 0xDEAC) {
+        if (modxoEraseStep < sizeof(letters)) {
+            modxoEraseStep = value == letters[modxoEraseStep] ? modxoEraseStep + 1 : 0;
+            return;
+        }
+        modxoEraseStep = 0;
+        CHECK(busyReads == 0);
+        erase(getModxoSector(value), MODXO_SECTOR_SIZE);
+    } else if (port == 0xDEAE) {
+        CHECK(busyReads == 0);
+        start = getModxoSector(value);
+        for (uint32_t i = 0; i < MODXO_SECTOR_SIZE; i++) {
+            if (start + i != flash.brokenByte) {
+                program(start + i, modxoBuffer[i]);
+            } else {
+                hasFailed = flash.staysBusy;
+            }
+        }
+        busyReads = 5;
+    } else {
+        CHECK(false);
+    }
+}
+
+void WriteToIO(uint16_t port, uint8_t value) {
+    if (flash.isModxo) {
+        writeModxo(port, value);
+        return;
+    }
+    CHECK(flash.isXenium && (port == 0xEE || port == 0xEF));
+    if (port == 0xEE) {
+        xeniumLED = value;
+    } else if (port == 0xEF) {
+        CHECK((value & 0xF0) == 0); // LCD connector
+        isBankUnreadable = false;
+        if (flash.isRecoverySticky && xeniumBank == 10 && isLeavingRecovery == false) {
+            isLeavingRecovery = true;
+            return;
+        }
+        isLeavingRecovery = false;
+        xeniumBank        = value;
+    }
 }
 
 // Chips from flashtypes.h
@@ -269,6 +376,11 @@ void FlashLowLevel_BusWrite(uint32_t address, uint8_t byte) {
     if (flash.isWriteProtected) {
         return;
     }
+    if (flash.isModxo) {
+        CHECK(busyReads == 0);
+        modxoBuffer[address % MODXO_SECTOR_SIZE] = byte;
+        return;
+    }
     if (hasFailed) {
         hasFailed = byte != 0xF0;
         busyReads = 0;
@@ -290,6 +402,13 @@ void FlashLowLevel_BusWrite(uint32_t address, uint8_t byte) {
 uint8_t FlashLowLevel_ReadByte(uint32_t address) {
     flashReadCount++;
     fakeTime += flash.readTime;
+    if (flash.isTSOP) {
+        return address * 3;
+    }
+    if (flash.isModxo) {
+        CHECK(busyReads == 0);
+        return flashMemory[getModxoAddress(address)];
+    }
     if (hasFailed) {
         status ^= 0x40;
         return status;
@@ -319,6 +438,8 @@ uint8_t FlashLowLevel_ReadByte(uint32_t address) {
 void switchOSBank(FlashBank bank) {
     if (isXenium()) {
         Xenium_selectBank(bank);
+    } else if (isModxo()) {
+        Modxo_selectBank(bank);
     } else if (isXBlastOnLPC()) {
         bankStart = bank == FlashBank_512Bank ? BANK512_START : bank == FlashBank_256Bank ? BANK256_START
                                                                                           : BANKOS_START;

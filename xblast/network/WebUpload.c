@@ -10,6 +10,7 @@
 #include "lwip/apps/fs.h"
 #include "lwip/priv/tcp_priv.h"
 #include "string.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdint.h>
@@ -161,6 +162,10 @@ static bool isGoodSize(const uint32_t size) {
 
 // Returns NULL if the bank has no name
 static char* getBankName(void) {
+    if (findUserBank(currentFlashBank) != NULL || isSystemBank(currentFlashBank)) {
+        return NULL;
+    }
+
     switch (currentFlashBank) {
     case FlashBank_256Bank:
         return LPCmodSettings.OSsettings.biosName256Bank;
@@ -169,16 +174,6 @@ static char* getBankName(void) {
         return LPCmodSettings.OSsettings.biosNameTSOPFullSplit0;
     case FlashBank_SplitTSOP1Bank:
         return LPCmodSettings.OSsettings.biosNameTSOPSplit1;
-    case FlashBank_Xenium256Bank1:
-    case FlashBank_Xenium256Bank2:
-    case FlashBank_Xenium256Bank3:
-    case FlashBank_Xenium256Bank4:
-    case FlashBank_Xenium512Bank1:
-    case FlashBank_Xenium512Bank2:
-    case FlashBank_Xenium1MBBank:
-    case FlashBank_XeniumMain:
-    case FlashBank_XeniumRecovery:
-        return NULL;
     default:
         return LPCmodSettings.OSsettings.biosName512Bank;
     }

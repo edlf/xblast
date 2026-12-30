@@ -14,12 +14,15 @@
 #include "config.h"
 #include "fakeFlash.h"
 #include "fakes.h"
+#include "flashImage.h"
 #include "lib/misc/crc32.h"
 #include "md5.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/UserBanks.h"
 #include "xblast/modchip/Xenium.h"
 #include "xblast/modchip/XeniumBanks.h"
 #include "xblast/settings/xblastSettings.h"
@@ -30,7 +33,6 @@
 
 void           __real_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm);
 
-static uint8_t image[1024 * KB];
 static uint8_t before[XENIUM_FLASH_SIZE];
 
 // Register value of each user bank, and what it covers
@@ -49,26 +51,6 @@ static const struct {
 };
 #define BANK_COUNT (sizeof(banks) / sizeof(banks[0]))
 
-// As pc_tools/imagebld does
-static void makeOSImage(void) {
-    struct BiosIdentifier* id = (struct BiosIdentifier*)&image[256 * KB - sizeof(struct BiosIdentifier)];
-    MD5_CTX                md5;
-
-    memset(image, 0xFF, sizeof(image));
-    for (int i = 0; i < 150 * KB; i++) {
-        image[i] = i * 13 + (i >> 9);
-    }
-    image[0]          = 0x09;
-    image[3]          = 0xFF;
-    id->HeaderVersion = CurrentHeaderVersion;
-    id->Option1       = Option1_SaveSettingsLocationBit;
-    id->BiosSize      = 150 * KB;
-    strcpy(id->Name, PROG_NAME);
-    MD5_Init(&md5);
-    MD5_Update(&md5, image, id->BiosSize);
-    MD5_Final(id->MD5Hash, &md5);
-}
-
 // Goes through the real detection
 static void startXenium(uint8_t bootBank, bool isXBE) {
     resetXbox(NO_MODCHIP, isXBE);
@@ -81,22 +63,11 @@ static void startXenium(uint8_t bootBank, bool isXBE) {
     memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(LPCmodSettings));
 }
 
-static FlashErrorcodes finish(void) {
-    FlashProgress progress = Flash_getProgress();
-
-    for (int i = 0; i < 50000000 && progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error; i++) {
-        Flash_executeFlashFSM();
-        progress = Flash_getProgress();
-    }
-    Flash_freeFlashFSM();
-    return progress.currentFlashOp == FlashOp_Completed ? FlashErrorcodes_NoError : progress.flashErrorCode;
-}
-
 static FlashErrorcodes flashBank(FlashBank bank, uint32_t size) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(bank);
     Flash_XBlastUserBankFlash(image, size, bank);
-    return finish();
+    return finishFlash();
 }
 
 // Nothing changed out of this range
@@ -124,14 +95,14 @@ static void testDetection(void) {
 static void testUserBank(void) {
     startTest("Xenium: the user bank XBlast OS was started from");
     for (int value = 1; value <= 10; value++) {
-        const XeniumBank* expected = getXeniumBank(XENIUM_BANK_FLAG | value);
+        const UserBank* expected = getXeniumBank(XENIUM_BANK_FLAG | value);
 
         startXenium(value, false);
-        CHECK(Xenium_getUserBank() == expected && (expected != NULL) == (value >= 3 && value <= 9));
+        CHECK(getStartUserBank() == expected && (expected != NULL) == (value >= 3 && value <= 9));
         Xenium_selectBank(FlashBank_Xenium1MBBank); // It's not about the selected one
-        CHECK(Xenium_getUserBank() == expected);
+        CHECK(getStartUserBank() == expected);
         startXenium(value, true);
-        CHECK(Xenium_getUserBank() == NULL);
+        CHECK(getStartUserBank() == NULL);
     }
 }
 
@@ -171,9 +142,9 @@ static void testProtection(void) {
         startXenium(bootBank, true);
         CHECK(flashBank(FlashBank_OSBank, 256 * KB) == FlashErrorcodes_WriteProtect);
         Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
-        CHECK(finish() == FlashErrorcodes_WriteProtect);
+        CHECK(finishFlash() == FlashErrorcodes_WriteProtect);
         Flash_SaveXBlastOSSettings();
-        CHECK(finish() == FlashErrorcodes_WriteProtect);
+        CHECK(finishFlash() == FlashErrorcodes_WriteProtect);
         LPCmodSettings.OSsettings.fanSpeed = 50;
         CHECK(SaveXBlastOSSettings()); // Nowhere to save, but it doesn't prevent booting
         CHECK(isOnlyChange(0, 0));
@@ -193,7 +164,7 @@ static void testProtection(void) {
     startXenium(1, false);
     memcpy(before, flashMemory, sizeof(before));
     Flash_XBlastUserBankFlash(image, 256 * KB, FlashBank_Xenium256Bank1);
-    CHECK(finish() == FlashErrorcodes_WriteProtect);
+    CHECK(finishFlash() == FlashErrorcodes_WriteProtect);
     CHECK(isOnlyChange(0, 0));
 
     // The whole chip can't be erased, even if nothing else works
@@ -222,7 +193,7 @@ static void testOSBank(void) {
         LPCmodSettings.OSsettings.fanSpeed = 44;
         memcpy(before, flashMemory, sizeof(before));
         Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
-        CHECK(finish() == FlashErrorcodes_NoError);
+        CHECK(finishFlash() == FlashErrorcodes_NoError);
         // All the copies are updated, the console starts from the last one
         for (uint32_t done = 0; done < size; done += 256 * KB) {
             CHECK(memcmp(&flashMemory[starts[i] + done], image, isUserBank ? 256 * KB : 150 * KB) == 0);
@@ -238,7 +209,7 @@ static void testOSBank(void) {
         if (isUserBank) {
             CHECK(isOnlyChange(0, 0) && flashEraseCount == 0);
             Flash_SaveXBlastOSSettings();
-            CHECK(finish() == FlashErrorcodes_WriteProtect);
+            CHECK(finishFlash() == FlashErrorcodes_WriteProtect);
             CHECK(isOnlyChange(0, 0) && flashEraseCount == 0);
         } else {
             CHECK(isOnlyChange(starts[i] + 192 * KB, 64 * KB) && flashEraseCount == 1);
@@ -252,7 +223,7 @@ static void testOSBank(void) {
     startXenium(1, false);
     LPCmodSettings.OSsettings.fanSpeed = 44;
     Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
-    CHECK(finish() == FlashErrorcodes_NoError);
+    CHECK(finishFlash() == FlashErrorcodes_NoError);
     memcpy(image, &flashMemory[0x180000], 256 * KB);
     startXenium(3, false);
     memcpy(flashMemory, image, 256 * KB);
@@ -415,7 +386,7 @@ static bool isKnown(const char* expected) {
     char text[20] = "";
 
     for (int i = 0; i < BANK_COUNT; i++) {
-        if (XeniumBanks_hasBIOS(banks[i].bank)) {
+        if (UserBanks_hasBIOS(banks[i].bank)) {
             sprintf(&text[strlen(text)], "%u", banks[i].value);
         }
     }
@@ -431,13 +402,13 @@ static bool isReported(const char* expected) {
     const uint8_t bank = xeniumBank;
 
     memcpy(before, flashMemory, sizeof(before));
-    XeniumBanks_scan();
+    UserBanks_scan();
     CHECK(xeniumBank == bank && isOnlyChange(0, 0));
     return isKnown(expected);
 }
 
 static bool isNamed(FlashBank bank, const char* expected) {
-    const char* name = XeniumBanks_getName(bank);
+    const char* name = UserBanks_getName(bank);
 
     return name != NULL && strcmp(name, expected) == 0;
 }
@@ -517,7 +488,7 @@ static void testBankContent(void) {
             startXenium(1, isXBE);
             fillBlocks(tests[i].content);
             CHECK(isReported(tests[i].expected));
-            CHECK(XeniumBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+            CHECK(UserBanks_getName(FlashBank_Xenium256Bank1) == NULL);
         }
     }
 
@@ -527,14 +498,14 @@ static void testBankContent(void) {
     CHECK(isReported("458"));
     fillBlocks("AA..");
     CHECK(isReported("4"));
-    CHECK(XeniumBanks_hasBIOS(FlashBank_OSBank) == false && XeniumBanks_hasBIOS(XENIUM_BANK_FLAG | 2) == false);
+    CHECK(UserBanks_hasBIOS(FlashBank_OSBank) == false && UserBanks_hasBIOS(XENIUM_BANK_FLAG | 2) == false);
 
     // Can't look while something is being flashed
     startXenium(3, false);
     fillBlocks("A...");
     Flash_forceUserAbort();
-    XeniumBanks_scan();
-    CHECK(XeniumBanks_hasBIOS(FlashBank_Xenium256Bank2) && XeniumBanks_hasBIOS(FlashBank_Xenium256Bank1) == false);
+    UserBanks_scan();
+    CHECK(UserBanks_hasBIOS(FlashBank_Xenium256Bank2) && UserBanks_hasBIOS(FlashBank_Xenium256Bank1) == false);
     Flash_freeFlashFSM();
 }
 
@@ -559,7 +530,7 @@ static void testFlashedBanks(void) {
     for (int i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
         startXenium(1, false);
         fillBlocks(tests[i].content);
-        XeniumBanks_scan();
+        UserBanks_scan();
         CHECK(flashBank(tests[i].bank, 256 * KB) == FlashErrorcodes_NoError);
         CHECK(isKnown(tests[i].expected));
         CHECK(isReported(tests[i].expected)); // Same thing once restarted
@@ -569,16 +540,16 @@ static void testFlashedBanks(void) {
     startXenium(1, false);
     fillBlocks("AbCD");
     savePrometheOS(6, 1553, "2011");
-    XeniumBanks_scan();
+    UserBanks_scan();
     CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError);
     CHECK(isKnown("567") && isNamed(FlashBank_Xenium256Bank3, "BIOS"));
     CHECK(isNamed(FlashBank_Xenium512Bank1, "BIOS number 0 with a") && isNamed(FlashBank_Xenium256Bank4, "BIOS number 3 with a"));
     CHECK(flashBank(FlashBank_Xenium256Bank1, 256 * KB) == FlashErrorcodes_NoError);
-    CHECK(XeniumBanks_hasBIOS(FlashBank_Xenium256Bank1) && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+    CHECK(UserBanks_hasBIOS(FlashBank_Xenium256Bank1) && UserBanks_getName(FlashBank_Xenium512Bank1) == NULL);
 
     // Refused, nothing was flashed
     CHECK(flashBank(FlashBank_NoBank, 256 * KB) != FlashErrorcodes_NoError);
-    CHECK(XeniumBanks_hasBIOS(FlashBank_Xenium256Bank1) && isNamed(FlashBank_Xenium256Bank4, "BIOS number 3 with a"));
+    CHECK(UserBanks_hasBIOS(FlashBank_Xenium256Bank1) && isNamed(FlashBank_Xenium256Bank4, "BIOS number 3 with a"));
 }
 
 static void eraseFromMenu(FlashBank bank) {
@@ -602,11 +573,11 @@ static void testErase(void) {
     for (int i = 0; i < BANK_COUNT; i++) {
         startXenium(1, false);
         fillBlocks("ABCD");
-        XeniumBanks_scan();
+        UserBanks_scan();
         eraseFromMenu(banks[i].bank);
         CHECK(contains(screen, "Erasing successful") && contains(screen, "Flashing") == false);
         CHECK(isErased(banks[i].start, banks[i].size) && isOnlyChange(banks[i].start, banks[i].size));
-        CHECK(XeniumBanks_hasBIOS(banks[i].bank) == false);
+        CHECK(UserBanks_hasBIOS(banks[i].bank) == false);
 
         // Nothing left to erase
         flashEraseCount = 0;
@@ -629,7 +600,7 @@ static void testErase(void) {
     for (int i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
         startXenium(1, false);
         fillBlocks(tests[i].content);
-        XeniumBanks_scan();
+        UserBanks_scan();
         eraseFromMenu(tests[i].bank);
         CHECK(isKnown(tests[i].expected));
         CHECK(isReported(tests[i].expected)); // Same thing once restarted
@@ -639,35 +610,35 @@ static void testErase(void) {
     for (int isXBE = 0; isXBE <= 1; isXBE++) {
         startXenium(1, isXBE);
         fillBlocks("ABcd");
-        XeniumBanks_scan();
-        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium256Bank3) && XeniumBanks_isInMenu(FlashBank_Xenium256Bank4) == false);
+        UserBanks_scan();
+        CHECK(UserBanks_isInMenu(FlashBank_Xenium256Bank3) && UserBanks_isInMenu(FlashBank_Xenium256Bank4) == false);
         LPCmodSettings.OSsettings.activeBank = FlashBank_Xenium256Bank4;
-        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium256Bank4) && XeniumBanks_hasBIOS(FlashBank_Xenium256Bank4) == false);
+        CHECK(UserBanks_isInMenu(FlashBank_Xenium256Bank4) && UserBanks_hasBIOS(FlashBank_Xenium256Bank4) == false);
         LPCmodSettings.OSsettings.activeBank = FlashBank_Xenium512Bank2;
-        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium512Bank2) && XeniumBanks_isInMenu(FlashBank_Xenium256Bank4) == false);
+        CHECK(UserBanks_isInMenu(FlashBank_Xenium512Bank2) && UserBanks_isInMenu(FlashBank_Xenium256Bank4) == false);
         eraseFromMenu(FlashBank_Xenium512Bank2);
         for (int restart = 0; restart <= 1; restart++) {
             for (int i = 0; i < BANK_COUNT; i++) {
-                CHECK(XeniumBanks_isInMenu(banks[i].bank) == (banks[i].value == 3 || banks[i].value == 4));
+                CHECK(UserBanks_isInMenu(banks[i].bank) == (banks[i].value == 3 || banks[i].value == 4));
             }
-            XeniumBanks_scan();
+            UserBanks_scan();
         }
         // Only one half
         fillBlocks("ABCd");
         eraseFromMenu(FlashBank_Xenium256Bank4);
-        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium512Bank2) == false);
-        XeniumBanks_scan();
-        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium512Bank2) == false && XeniumBanks_isInMenu(FlashBank_Xenium256Bank3));
+        CHECK(UserBanks_isInMenu(FlashBank_Xenium512Bank2) == false);
+        UserBanks_scan();
+        CHECK(UserBanks_isInMenu(FlashBank_Xenium512Bank2) == false && UserBanks_isInMenu(FlashBank_Xenium256Bank3));
     }
 
 #ifdef DEV_FEATURES
     startXenium(1, true);
     fillBlocks("Ab..");
     flashMemory[0x0C1234] = 0x12;
-    XeniumBanks_scan();
+    UserBanks_scan();
     memcpy(before, flashMemory, sizeof(before));
     clearScreen();
-    XeniumBanks_print();
+    UserBanks_print();
     CHECK(contains(screen, "Checked:1  Power button:87  XBE:1") && contains(screen, "3 empty  1MB:0  256KB:0\n"));
     CHECK(contains(screen, "1MB:1 @01234=12  256KB:1 @01234=12\n") && contains(screen, "512KB bank 2: menu:0 BIOS:0 list:0 in use:0"));
     CHECK(xeniumBank == 1 && isOnlyChange(0, 0));
@@ -677,7 +648,7 @@ static void testErase(void) {
     startXenium(1, false);
     fillBlocks("AbCD");
     savePrometheOS(6, 1553, "2011");
-    XeniumBanks_scan();
+    UserBanks_scan();
     LPCmodSettings.OSsettings.activeBank = FlashBank_Xenium512Bank1;
     LPCmodSettings.OSsettings.altBank    = FlashBank_Xenium256Bank3;
     isDialogRefused                      = true;
@@ -692,7 +663,7 @@ static void testErase(void) {
     isDialogRefused = false;
     eraseFromMenu(FlashBank_Xenium256Bank4);
     CHECK(isKnown("57") && isNamed(FlashBank_Xenium512Bank1, "BIOS number 0 with a"));
-    CHECK(XeniumBanks_getName(FlashBank_Xenium256Bank4) == NULL);
+    CHECK(UserBanks_getName(FlashBank_Xenium256Bank4) == NULL);
 
     // Never the one we run from, or what isn't a user bank
     startXenium(3, false);
@@ -704,7 +675,7 @@ static void testErase(void) {
         CHECK(screen[0] == '\0' && isOnlyChange(0, 0));
         switchOSBank(refused[i]);
         Flash_eraseUserBank(refused[i]);
-        CHECK(finish() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
+        CHECK(finishFlash() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
     }
     eraseFromMenu(FlashBank_Xenium256Bank2);
     CHECK(isErased(0x040000, 256 * KB) && isOnlyChange(0x040000, 256 * KB));
@@ -712,10 +683,10 @@ static void testErase(void) {
     // Also when the banks can't be checked: what was erased since is still known
     startXenium(1, true);
     fillBlocks("AbCd");
-    XeniumBanks_scan();
+    UserBanks_scan();
     eraseFromMenu(FlashBank_Xenium512Bank2);
     Flash_forceUserAbort();
-    XeniumBanks_scan();
+    UserBanks_scan();
     CHECK(isKnown("37"));
     Flash_freeFlashFSM();
     startXenium(3, false);
@@ -736,7 +707,7 @@ static void testErase(void) {
     // Flashing after an erase
     makeOSImage();
     CHECK(flashBank(FlashBank_Xenium256Bank2, 256 * KB) == FlashErrorcodes_NoError);
-    CHECK(memcmp(&flashMemory[0x040000], image, 256 * KB) == 0 && XeniumBanks_hasBIOS(FlashBank_Xenium256Bank2));
+    CHECK(memcmp(&flashMemory[0x040000], image, 256 * KB) == 0 && UserBanks_hasBIOS(FlashBank_Xenium256Bank2));
 }
 
 static void testPrometheOS(void) {
@@ -759,10 +730,10 @@ static void testPrometheOS(void) {
         CHECK(isReported("567"));
         CHECK(isNamed(FlashBank_Xenium512Bank1, "BIOS number 0 with a")); // Cut
         CHECK(isNamed(FlashBank_Xenium256Bank4, "BIOS number 3 with a"));
-        CHECK(XeniumBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+        CHECK(UserBanks_getName(FlashBank_Xenium256Bank1) == NULL);
 
         flashMemory[0x1F8000 + versions[i].size - 1] ^= 1;
-        CHECK(isReported("3578") && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+        CHECK(isReported("3578") && UserBanks_getName(FlashBank_Xenium512Bank1) == NULL);
     }
 
     startXenium(1, false);
@@ -773,7 +744,7 @@ static void testPrometheOS(void) {
     // Only what it has, whatever is in the banks
     fillBlocks("AbC.");
     savePrometheOS(6, 1553, "2000");
-    CHECK(isReported("7") && XeniumBanks_getName(FlashBank_Xenium256Bank3) == NULL);
+    CHECK(isReported("7") && UserBanks_getName(FlashBank_Xenium256Bank3) == NULL);
     fillBlocks("ABCD");
     savePrometheOS(6, 1553, "0000");
     CHECK(isReported(""));
@@ -799,21 +770,21 @@ static void testPrometheOS(void) {
     fillBlocks("AbC.");
     CHECK(isReported("57") && isNamed(FlashBank_Xenium512Bank1, "BIOS number 0 with a"));
     fillBlocks("AB..");
-    CHECK(isReported("34") && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+    CHECK(isReported("34") && UserBanks_getName(FlashBank_Xenium512Bank1) == NULL);
 
     // Sizes that don't exist
     fillBlocks("ABCD");
     savePrometheOS(6, 1553, "3209");
-    CHECK(isReported("") && XeniumBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+    CHECK(isReported("") && UserBanks_getName(FlashBank_Xenium256Bank1) == NULL);
     // Its version isn't supported
     savePrometheOS(1, 322, "1111");
-    CHECK(isReported("3456") && XeniumBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+    CHECK(isReported("3456") && UserBanks_getName(FlashBank_Xenium256Bank1) == NULL);
 }
 
 // How many reads the check at startup needs. Each one takes about a microsecond.
 static uint32_t countReads(void) {
     flashReadCount = 0;
-    XeniumBanks_scan();
+    UserBanks_scan();
     return flashReadCount;
 }
 
@@ -900,7 +871,7 @@ static void setBankContent(int bank, bool hasBIOS) {
             memset(&flashMemory[banks[bank].start + done], 0xFF, 256 * KB);
         }
     }
-    XeniumBanks_setContent(banks[bank].bank, hasBIOS);
+    UserBanks_setContent(banks[bank].bank, hasBIOS);
 }
 
 static void testPrometheOSSave(void) {
@@ -942,26 +913,26 @@ static void testPrometheOSSave(void) {
             flash.isRecoverySticky = true;
             fillBlocks(isBig ? "AbCd" : "ABCD");
             savePrometheOS(format->minor, format->size, isBig ? "2020" : "1111");
-            XeniumBanks_scan();
-            XeniumBanks_setNextName("Evox M8+ v1.6.bin");
+            UserBanks_scan();
+            UserBanks_setNextName("Evox M8+ v1.6.bin");
             flashEraseCount = 0;
             if (isReal) {
                 CHECK(flashBank(banks[bank].bank, 256 * KB) == FlashErrorcodes_NoError);
             } else {
                 setBankContent(bank, true);
             }
-            CHECK(flashEraseCount == (isReal ? banks[bank].size / (64 * KB) : 0) + 1 && xeniumBank == 1 && XeniumBanks_isSaveFailed() == false);
+            CHECK(flashEraseCount == (isReal ? banks[bank].size / (64 * KB) : 0) + 1 && xeniumBank == 1 && UserBanks_isSaveFailed() == false);
             CHECK(memcmp(&flashMemory[banks[bank].start], image, 256 * KB) == 0 && isBankAndListChange(banks[bank].start, banks[bank].size));
             CHECK(isListValid(format, flashed[bank][isBig]));
             CHECK(strcmp((char*)&getEntry(format, block)[format->nameOffset], "Evox M8+ v1.6") == 0);
             for (int restart = 0; restart < 2; restart++) {
-                CHECK(XeniumBanks_hasBIOS(banks[bank].bank) && isNamed(banks[bank].bank, "Evox M8+ v1.6"));
-                XeniumBanks_scan();
+                CHECK(UserBanks_hasBIOS(banks[bank].bank) && isNamed(banks[bank].bank, "Evox M8+ v1.6"));
+                UserBanks_scan();
             }
 
             fillBlocks(isBig ? "AbCd" : "ABCD");
             savePrometheOS(format->minor, format->size, isBig ? "2020" : "1111");
-            XeniumBanks_scan();
+            UserBanks_scan();
             if (isReal) {
                 memcpy(before, flashMemory, sizeof(before));
                 eraseBank(&toErase);
@@ -972,8 +943,8 @@ static void testPrometheOSSave(void) {
             CHECK(isListValid(format, erased[bank][isBig]));
             CHECK(isEntryEmpty(format, isBig ? block & ~1 : block));
             for (int restart = 0; restart < 2; restart++) {
-                CHECK(XeniumBanks_hasBIOS(banks[bank].bank) == false && XeniumBanks_getName(banks[bank].bank) == NULL);
-                XeniumBanks_scan();
+                CHECK(UserBanks_hasBIOS(banks[bank].bank) == false && UserBanks_getName(banks[bank].bank) == NULL);
+                UserBanks_scan();
             }
         }
 
@@ -989,7 +960,7 @@ static void testPrometheOSSave(void) {
         }
         state = ~state;
         memcpy(&flashMemory[LIST_START], &state, 4);
-        XeniumBanks_scan();
+        UserBanks_scan();
         setBankContent(2, true);
         CHECK(isListValid(format, "1111"));
         CHECK(getEntry(format, 2)[0] == 5 && getEntry(format, 2)[format->autoBootOffset] == 1);
@@ -998,7 +969,7 @@ static void testPrometheOSSave(void) {
         // Nothing to change
         flashEraseCount = 0;
         setBankContent(2, true);
-        CHECK(flashEraseCount == 0 && isOnlyChange(0, 0) && XeniumBanks_isSaveFailed() == false);
+        CHECK(flashEraseCount == 0 && isOnlyChange(0, 0) && UserBanks_isSaveFailed() == false);
 
         setBankContent(5, true);
         CHECK(isListValid(format, "1120"));
@@ -1007,11 +978,11 @@ static void testPrometheOSSave(void) {
         // Names
         memset(longName, 'x', sizeof(longName));
         longName[sizeof(longName) - 1] = '\0';
-        XeniumBanks_setNextName(longName);
+        UserBanks_setNextName(longName);
         setBankContent(0, true);
         CHECK(isListValid(format, "1120"));
         CHECK(strlen((char*)&getEntry(format, 0)[format->nameOffset]) == 39 && isNamed(FlashBank_Xenium256Bank1, "xxxxxxxxxxxxxxxxxxxx"));
-        XeniumBanks_setNextName(".a\"b\\c\x01");
+        UserBanks_setNextName(".a\"b\\c\x01");
         setBankContent(0, true);
         CHECK(isListValid(format, "1120"));
         CHECK(strcmp((char*)&getEntry(format, 0)[format->nameOffset], ".a_b_c_") == 0);
@@ -1029,27 +1000,27 @@ static void testPrometheOSSave(void) {
         if (i == 3) {
             flashMemory[LIST_START + 700] ^= 1;
         }
-        XeniumBanks_scan();
+        UserBanks_scan();
         CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError);
-        CHECK(isOnlyChange(0x080000, 256 * KB) && XeniumBanks_isSaveFailed() == false);
-        CHECK(XeniumBanks_getName(FlashBank_Xenium256Bank3) == NULL && XeniumBanks_hasBIOS(FlashBank_Xenium256Bank3));
+        CHECK(isOnlyChange(0x080000, 256 * KB) && UserBanks_isSaveFailed() == false);
+        CHECK(UserBanks_getName(FlashBank_Xenium256Bank3) == NULL && UserBanks_hasBIOS(FlashBank_Xenium256Bank3));
     }
 
     // Damaged since the start
     startXenium(1, false);
     fillBlocks("ABCD");
     savePrometheOS(6, 1553, "1111");
-    XeniumBanks_scan();
+    UserBanks_scan();
     flashMemory[LIST_START + 700] ^= 1;
     CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError);
-    CHECK(isOnlyChange(0x080000, 256 * KB) && XeniumBanks_isSaveFailed());
+    CHECK(isOnlyChange(0x080000, 256 * KB) && UserBanks_isSaveFailed());
     CHECK(strncmp(XeniumBanks_getSaveProblem(), "Can't read it: ", 15) == 0 && contains(XeniumBanks_getSaveProblem(), "version 1.6.0."));
 
     // Failed flash: the list isn't updated
     startXenium(1, false);
     fillBlocks("ABCD");
     savePrometheOS(6, 1553, "1111");
-    XeniumBanks_scan();
+    UserBanks_scan();
     flash.brokenByte = 0x080000 + 100;
     CHECK(flashBank(FlashBank_Xenium512Bank2, 256 * KB) == FlashErrorcodes_FailedVerify && isOnlyChange(0x080000, 512 * KB));
 
@@ -1057,16 +1028,16 @@ static void testPrometheOSSave(void) {
     startXenium(1, false);
     fillBlocks("ABCD");
     savePrometheOS(6, 1553, "1111");
-    XeniumBanks_scan();
+    UserBanks_scan();
     flash.isStatusUnsteady = true;
-    CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError && XeniumBanks_isSaveFailed() == false);
+    CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError && UserBanks_isSaveFailed() == false);
     CHECK(isBankAndListChange(0x080000, 256 * KB) && isListValid(&listFormats[3], "1111"));
 
     // The BIOS is fine, but not the list. Then from a file, with its name.
     startXenium(1, false);
     fillBlocks("ABCD");
     savePrometheOS(6, 1553, "1111");
-    XeniumBanks_scan();
+    UserBanks_scan();
     memcpy(before, flashMemory, sizeof(before));
     flash.brokenByte = LIST_START + 8 + 5;
     clearScreen();
@@ -1080,16 +1051,16 @@ static void testPrometheOSSave(void) {
     startXenium(1, false);
     fillBlocks("ABCD");
     savePrometheOS(6, 1553, "1111");
-    XeniumBanks_scan();
+    UserBanks_scan();
     flash.stuckByte = LIST_START + 100;
     setBankContent(0, true);
-    CHECK(XeniumBanks_isSaveFailed() && strcmp(XeniumBanks_getSaveProblem(), "Can't erase it.") == 0 && xeniumBank == 1);
+    CHECK(UserBanks_isSaveFailed() && strcmp(XeniumBanks_getSaveProblem(), "Can't erase it.") == 0 && xeniumBank == 1);
 
     startXenium(1, false);
     fillBlocks("ABCD");
     memcpy(flashMemory, image, 256 * KB);
     savePrometheOS(6, 1553, "1111");
-    XeniumBanks_scan();
+    UserBanks_scan();
     formatDisk();
     FlashBank source = FlashBank_Xenium256Bank1;
     SELECT("E:|Save in \\XBlast\\bios", dumpBank(&source));
@@ -1114,7 +1085,7 @@ static void testStickyRecovery(void) {
         fillBlocks("A...");
         savePrometheOS(6, 1553, "1000");
         CHECK(isReported("3") && isNamed(FlashBank_Xenium256Bank1, "BIOS number 0 with a"));
-        CHECK(XeniumBanks_isInMenu(FlashBank_Xenium512Bank2) == false);
+        CHECK(UserBanks_isInMenu(FlashBank_Xenium512Bank2) == false);
         savePrometheOS(6, 1553, "1020"); // Still listed after erasing it
         CHECK(isReported("3"));
         savePrometheOS(6, 1553, "1010");
@@ -1137,16 +1108,16 @@ static void testXeniumOS(void) {
     saveXeniumOS(items);
     CHECK(isReported("567"));
     CHECK(isNamed(FlashBank_Xenium512Bank1, "Main") && isNamed(FlashBank_Xenium256Bank4, "Last one? with a ver"));
-    CHECK(XeniumBanks_getName(FlashBank_Xenium256Bank3) == NULL);
+    CHECK(UserBanks_getName(FlashBank_Xenium256Bank3) == NULL);
 
     // The one that is installed. The settings of the other can be older.
     savePrometheOS(6, 1553, "1000");
-    CHECK(isReported("3") && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+    CHECK(isReported("3") && UserBanks_getName(FlashBank_Xenium512Bank1) == NULL);
     memset(&flashMemory[0x1F8000], 0x63, 16 * KB);
 
     saveXeniumOS(items);
     flashMemory[0x1FC000 + 60] ^= 1;
-    CHECK(isReported("3578") && XeniumBanks_getName(FlashBank_Xenium512Bank1) == NULL);
+    CHECK(isReported("3578") && UserBanks_getName(FlashBank_Xenium512Bank1) == NULL);
     memset(&flashMemory[0x1FC000], 0xFF, 16 * KB);
     CHECK(isReported("3578"));
     memset(&flashMemory[0x1FC000], 0x00, 16 * KB);
@@ -1210,7 +1181,7 @@ static FlashErrorcodes flashOS(FlashBank bank) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(bank);
     Flash_XBlastOSBankFlash(image, 256 * KB, bank, false);
-    return finish();
+    return finishFlash();
 }
 
 static bool hasSettings(uint32_t start) {
@@ -1245,7 +1216,7 @@ static void testSystemBanks(void) {
             savePrometheOS(6, 1553, "1111");
             saveXeniumOS("");
             flashMemory[0x1FA123] = 0x12; // Unknown, but not ours
-            XeniumBanks_scan();
+            UserBanks_scan();
             LPCmodSettings.OSsettings.fanSpeed = 44;
             CHECK(flashOS(bank) == FlashErrorcodes_NoError);
             CHECK(xeniumBank == starts[i].bootBank && isOnlyChange(start, 256 * KB));
@@ -1257,7 +1228,7 @@ static void testSystemBanks(void) {
             }
 
             // The list of PrometheOS still works
-            CHECK(flashBank(FlashBank_Xenium256Bank1, 256 * KB) == FlashErrorcodes_NoError && XeniumBanks_isSaveFailed() == false);
+            CHECK(flashBank(FlashBank_Xenium256Bank1, 256 * KB) == FlashErrorcodes_NoError && UserBanks_isSaveFailed() == false);
             CHECK(isBankAndListChange(0, 256 * KB) && isListValid(&listFormats[3], "1111"));
 
             // What it does once started from there
@@ -1274,7 +1245,7 @@ static void testSystemBanks(void) {
             CHECK(isOnlyChange(start + 192 * KB, isRecovery ? 0 : 64 * KB));
             if (isRecovery) {
                 Flash_SaveXBlastOSSettings();
-                CHECK(finish() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
+                CHECK(finishFlash() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
             }
         }
     }
@@ -1314,7 +1285,7 @@ static void testSystemBanks(void) {
         startXenium(4, false);
         CHECK(flashBank(bank, 256 * KB) == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
         Flash_XBlastOSBankFlash(image, 256 * KB, bank, false);
-        CHECK(finish() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
+        CHECK(finishFlash() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
         image[1000] ^= 1;
         CHECK(flashOS(bank) == FlashErrorcodes_MD5Mismatch && isOnlyChange(0, 0));
         memset(&image[255 * KB], 0, KB);

@@ -57,7 +57,7 @@ static TEXTMENU* newBootSettingsMenu(void) {
         addTSOPhide(menuPtr);
     }
 
-    if (isXenium()) {
+    if (hasUserBanks()) {
         // Its banks have no custom names
         addMenuItemWithValue(menuPtr, "TSOP BIOS name", editBIOSName, FlashBank_FullTSOPBank);
     } else {

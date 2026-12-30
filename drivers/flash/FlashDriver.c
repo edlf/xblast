@@ -29,7 +29,8 @@
 
 #define KB 1024
 
-#define PART_SIZE (256 * KB)
+#define PART_SIZE   (256 * KB)
+#define SECTOR_SIZE (4 * KB)
 
 // In the recovery bank of a Xenium, see keepRecoveryData()
 #define RECOVERY_DATA_START (224 * KB)
@@ -241,8 +242,8 @@ static uint32_t getEraseSize(void) {
     if (eraseMethod == ERASE_CHIP) {
         return 256 * KB; // Only allowed when the bank of XBlast OS is the whole chip
     }
-    if (eraseMethod == ERASE_SECTOR && flashDevice.type.kind == FLASH_29XXX_4KB) {
-        return 4 * KB;
+    if (flashDevice.type.kind == FLASH_MODXO || (eraseMethod == ERASE_SECTOR && flashDevice.type.kind == FLASH_29XXX_4KB)) {
+        return SECTOR_SIZE;
     }
     return 64 * KB;
 }
@@ -314,7 +315,7 @@ static void eraseStep(void) {
         return;
     }
 
-    if (eraseTries > 0 && eraseBusyCount < ERASE_BUSY_COUNT_MIN) {
+    if (eraseTries > 0 && eraseBusyCount < ERASE_BUSY_COUNT_MIN && flashDevice.type.kind != FLASH_MODXO) { // It has no other method
         eraseTries     = 0;
         eraseBusyCount = 0;
         if (switchEraseMethod() == false) {
@@ -334,6 +335,17 @@ static void eraseStep(void) {
     startErase();
 }
 
+// Skipped if it's already right. position is always at the start of a sector here.
+static void writeSector(void) {
+    for (uint32_t i = 0; i < SECTOR_SIZE; i++) {
+        if (FlashLowLevel_ReadByte(bufferStart + position + i) != biosBuffer[position + i]) {
+            FlashLowLevel_WriteSector(bufferStart + position, &biosBuffer[position]);
+            break;
+        }
+    }
+    position += SECTOR_SIZE;
+}
+
 static void writeStep(void) {
     if (isBusy(FlashErrorcodes_FailedProgram)) {
         return;
@@ -344,6 +356,10 @@ static void writeStep(void) {
         return;
     }
 
+    if (flashDevice.type.kind == FLASH_MODXO) {
+        writeSector();
+        return;
+    }
     if (FlashLowLevel_ReadByte(bufferStart + position) != biosBuffer[position]) {
         FlashLowLevel_WriteByte(bufferStart + position, biosBuffer[position]);
     }
@@ -631,7 +647,7 @@ FlashProgress Flash_XBlastOSBankFlash(const uint8_t* image, uint32_t size, Flash
 }
 
 FlashProgress Flash_XBlastUserBankFlash(const uint8_t* image, uint32_t size, FlashBank bank) {
-    if (Xenium_isSystemBank(bank)) {
+    if (isSystemBank(bank)) {
         return finishRequest(FlashErrorcodes_WriteProtect); // Only for Flash_XBlastOSBankFlash()
     }
     return finishRequest(prepareWrite(image, size, bank));

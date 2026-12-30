@@ -12,7 +12,7 @@
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/BootLPCMod.h"
-#include "xblast/modchip/XeniumBanks.h"
+#include "xblast/modchip/UserBanks.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 
 // What can be pressed on the pages where a value is chosen
@@ -350,11 +350,11 @@ void printBiosIdentifier(void* ignored) {
     UIFooter();
 }
 
-void printXeniumBanks(void* ignored) {
-    UiHeader("Xenium banks");
+void printUserBanks(void* ignored) {
+    UiHeader("User banks");
     textColor = getTheme()->dimText;
 #ifdef DEV_FEATURES
-    XeniumBanks_print();
+    UserBanks_print();
 #endif
     UIFooter();
 }

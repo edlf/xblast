@@ -26,7 +26,8 @@ void FlashLowLevel_Reset(void);
 void FlashLowLevel_EraseSector(uint32_t address); // 4KB, or 64KB if the chip has no small sectors
 void FlashLowLevel_EraseBlock(uint32_t address);  // 64KB
 void FlashLowLevel_EraseChip(void);
-void FlashLowLevel_WriteByte(uint32_t address, uint8_t byte); // Can only clear bits, an erase sets all of them
+void FlashLowLevel_WriteByte(uint32_t address, uint8_t byte);          // Can only clear bits, an erase sets all of them
+void FlashLowLevel_WriteSector(uint32_t address, const uint8_t* data); // Same, 4KB. FLASH_MODXO needs this one, the others only have WriteByte.
 bool FlashLowLevel_DeviceIsBusy(void);
 
 #ifdef FAKE_FLASH // pc_tools/tests has its own chip

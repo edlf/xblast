@@ -22,7 +22,8 @@
 #include "xblast/menu/misc/ScrollBar.h"
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/BootLPCMod.h"
-#include "xblast/modchip/XeniumBanks.h"
+#include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/UserBanks.h"
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
@@ -41,7 +42,7 @@ ICON*           selectedIcon;
 
 ICON*           icon512BankIcon;
 ICON*           icon256BankIcon;
-ICON*           iconXeniumBankIcons[XENIUM_BANK_COUNT];
+ICON*           iconUserBankIcons[USER_BANK_COUNT_MAX];
 ICON*           iconFullTSOPBankIcon;
 ICON*           iconSplitTSOPBank0Icon;
 ICON*           iconSplitTSOPBank1Icon;
@@ -75,21 +76,21 @@ static void addBankIcon(ICON* icon, const char* name, const char* defaultCaption
     addIcon(icon);
 }
 
-static void addXeniumIcons(void) {
-    static char captions[XENIUM_BANK_COUNT][50];
+static void addUserBankIcons(void) {
+    static char captions[USER_BANK_COUNT_MAX][50];
 
-    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        const XeniumBank* bank = &xeniumBanks[i];
-        const char*       name = XeniumBanks_getName(bank->bank);
+    for (int i = 0; i < getUserBankCount(); i++) {
+        const UserBank* bank = getUserBank(i);
+        const char*     name = UserBanks_getName(bank->bank);
 
-        if (XeniumBanks_isInMenu(bank->bank)) {
+        if (UserBanks_isInMenu(bank->bank)) {
             if (name != NULL) {
                 sprintf(captions[i], "%s (%s)", name, bank->name);
             } else {
                 sprintf(captions[i], "Boot %s", bank->name);
             }
-            iconXeniumBankIcons[i]->caption = captions[i];
-            addIcon(iconXeniumBankIcons[i]);
+            iconUserBankIcons[i]->caption = captions[i];
+            addIcon(iconUserBankIcons[i]);
         }
     }
 }
@@ -112,9 +113,7 @@ static void listIcons(void) {
             addBankIcon(icon512BankIcon, LPCmodSettings.OSsettings.biosName512Bank, "Boot 512KB bank");
             addBankIcon(icon256BankIcon, LPCmodSettings.OSsettings.biosName256Bank, "Boot 256KB bank");
         }
-        if (isXenium()) {
-            addXeniumIcons();
-        }
+        addUserBankIcons();
         if (LPCmodSettings.OSsettings.TSOPhide == false) {
             addTSOPIcons();
         }
@@ -253,7 +252,7 @@ static bool isCountdownAllowed(void) {
         return false;
     }
     // The bank was erased, it would boot another one
-    if (getXeniumBank(bank) != NULL && XeniumBanks_isInMenu(bank) == false) {
+    if (findUserBank(bank) != NULL && UserBanks_isInMenu(bank) == false) {
         return false;
     }
     if (isTSOPBank(bank) && LPCmodSettings.OSsettings.TSOPhide) {

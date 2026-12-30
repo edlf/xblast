@@ -1,42 +1,130 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ModchipBanks.h"
+#include "Modxo.h"
+#include "UserBanks.h"
 #include "Xenium.h"
 #include "XeniumBanks.h"
+#include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include <stddef.h>
 
 bool hasModchipBanks(void) {
-    return isXBlastOnLPC() || isXenium();
+    return isXBlastOnLPC() || hasUserBanks();
 }
 
-const char* getStartBankName(void) {
-    if (isXenium() && Xenium_getUserBank() != NULL) {
-        return Xenium_getUserBank()->name;
+bool hasUserBanks(void) {
+    return isXenium() || isModxo();
+}
+
+int getUserBankCount(void) {
+    if (isXenium()) {
+        return XENIUM_BANK_COUNT;
+    }
+    if (isModxo()) {
+        return Modxo_getUserBankCount();
+    }
+    return 0;
+}
+
+const UserBank* getUserBank(int index) {
+    return isModxo() ? &modxoBanks[index] : &xeniumBanks[index];
+}
+
+const UserBank* findUserBank(FlashBank bank) {
+    return getXeniumBank(bank) != NULL ? getXeniumBank(bank) : getModxoBank(bank);
+}
+
+const UserBank* findUserBankByCFGName(const char* name) {
+    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
+        if (strcmp(name, xeniumBanks[i].cfgName) == 0) {
+            return &xeniumBanks[i];
+        }
+    }
+    for (int i = 0; i < MODXO_BANK_COUNT; i++) {
+        if (strcmp(name, modxoBanks[i].cfgName) == 0) {
+            return &modxoBanks[i];
+        }
     }
     return NULL;
+}
+
+bool isSharingFlash(FlashBank bank, FlashBank otherBank) {
+    const UserBank* first  = findUserBank(bank);
+    const UserBank* second = findUserBank(otherBank);
+
+    return first != NULL && second != NULL &&
+           first->start < second->start + second->size && second->start < first->start + first->size;
+}
+
+bool isUsedByOS(FlashBank bank) {
+    if (isXenium()) {
+        return Xenium_isUsedByOS(bank);
+    }
+    return isModxo() && Modxo_isUsedByOS(bank);
+}
+
+static FlashBank getStartBank(void) {
+    return isModxo() ? Modxo_getStartBank() : Xenium_getStartBank();
+}
+
+const UserBank* getStartUserBank(void) {
+    if (hasUserBanks() == false || isXBE()) {
+        return NULL;
+    }
+    return findUserBank(getStartBank());
+}
+
+bool isSystemBank(FlashBank bank) {
+    return Xenium_isSystemBank(bank) || bank == FlashBank_ModxoMain;
+}
+
+const char* getModchipBankName(FlashBank bank) {
+    if (bank == FlashBank_OSBank) {
+        bank = getStartBank();
+    }
+    if (bank == FlashBank_XeniumMain || bank == FlashBank_ModxoMain) {
+        return "Main bank";
+    }
+    if (bank == FlashBank_XeniumRecovery) {
+        return "Recovery bank";
+    }
+    return findUserBank(bank) != NULL ? findUserBank(bank)->name : "XBlast OS bank";
 }
 
 uint8_t getDefaultBootBank(void) {
     if (isXBlastCompatible()) {
         return BNK512;
     }
-    if (isXenium()) {
+    if (hasUserBanks()) {
         return BNKOS; // Until the user picks one, there is no way to tell which banks have a BIOS
     }
     return NOBNKID;
 }
 
-bool isBankOfThisModchip(uint8_t bank) {
-    if (isXenium()) {
-        return bank == BNKOS || bank == BNKFULLTSOP || (getXeniumBank(bank) != NULL && Xenium_isUsedByOS(bank) == false);
+// If this modchip has this user bank, and XBlast OS isn't in it
+static bool isFreeUserBank(FlashBank bank) {
+    for (int i = 0; i < getUserBankCount(); i++) {
+        if (getUserBank(i)->bank == bank) {
+            return isUsedByOS(bank) == false;
+        }
     }
-    return getXeniumBank(bank) == NULL;
+    return false;
+}
+
+bool isBankOfThisModchip(uint8_t bank) {
+    if (hasUserBanks()) {
+        return bank == BNKOS || bank == BNKFULLTSOP || isFreeUserBank(bank);
+    }
+    return findUserBank(bank) == NULL;
 }
 
 uint32_t getModchipBankSize(FlashBank bank) {
     if (isXenium()) {
         return Xenium_getBankSize(bank);
+    }
+    if (isModxo()) {
+        return Modxo_getBankSize(bank);
     }
 
     switch (bank) {
@@ -56,24 +144,27 @@ bool canWriteBank(FlashBank bank) {
     if (isXenium()) {
         return Xenium_canWrite(bank);
     }
+    if (isModxo()) {
+        return Modxo_canWrite(bank);
+    }
     return true;
 }
 
 bool canEraseBank(FlashBank bank) {
-    if (isXenium()) {
-        return getXeniumBank(bank) != NULL && Xenium_isUsedByOS(bank) == false;
+    if (hasUserBanks()) {
+        return isFreeUserBank(bank);
     }
     return isXBlastOnLPC() && (bank == FlashBank_512Bank || bank == FlashBank_256Bank);
 }
 
 void updateBankList(FlashBank bank, bool hasBIOS) {
-    if (isXenium()) {
-        XeniumBanks_setContent(bank, hasBIOS);
+    if (hasUserBanks()) {
+        UserBanks_setContent(bank, hasBIOS);
     }
 }
 
 const char* getBankListProblem(void) {
-    if (isXenium() && XeniumBanks_isSaveFailed()) {
+    if (hasUserBanks() && UserBanks_isSaveFailed()) {
         return XeniumBanks_getSaveProblem();
     }
     return NULL;

@@ -37,6 +37,7 @@ bool                    isPreEdition(void); // The special one of the XBlast Lit
 bool                    isLCDSupported(void);
 bool                    isXecuter3(void);
 bool                    isXenium(void);
+bool                    isModxo(void);
 uint16_t                getModchipId(void); // MODCHIP_ID_. To check for one, use the functions above.
 
 // If not, they are only read from xblast.cfg on the HDD.

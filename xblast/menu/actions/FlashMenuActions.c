@@ -21,7 +21,7 @@
 #include "xblast/menu/misc/ProgressBar.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
-#include "xblast/modchip/XeniumBanks.h"
+#include "xblast/modchip/UserBanks.h"
 #include <stdlib.h>
 
 static bool isBiosSize(const uint32_t size) {
@@ -30,9 +30,9 @@ static bool isBiosSize(const uint32_t size) {
 
 static void flashLoadedFile(uint8_t* buffer, const uint32_t size, const char* name) {
 #ifdef FLASH
-    XeniumBanks_setNextName(name);
+    UserBanks_setNextName(name);
     FlashFileFromBuffer(buffer, size, 1); // 1 to display confirmDialog
-    XeniumBanks_setNextName(NULL);
+    UserBanks_setNextName(NULL);
 #endif
     free(buffer);
 }
@@ -113,33 +113,20 @@ static const char* getDumpName(const FlashBank bank) {
     case FlashBank_256Bank:
         return "bank1";
     case FlashBank_OSBank:
-        return isXenium() ? "xblast" : "bank2";
+        return hasUserBanks() ? "xblast" : "bank2";
     case FlashBank_FullTSOPBank:
         return "tsop";
     case FlashBank_SplitTSOP0Bank:
         return "tsop0";
     case FlashBank_SplitTSOP1Bank:
         return "tsop1";
-    case FlashBank_Xenium256Bank1:
-        return "256_1";
-    case FlashBank_Xenium256Bank2:
-        return "256_2";
-    case FlashBank_Xenium256Bank3:
-        return "256_3";
-    case FlashBank_Xenium256Bank4:
-        return "256_4";
-    case FlashBank_Xenium512Bank1:
-        return "512_1";
-    case FlashBank_Xenium512Bank2:
-        return "512_2";
-    case FlashBank_Xenium1MBBank:
-        return "1mb";
     case FlashBank_XeniumMain:
+    case FlashBank_ModxoMain:
         return "main";
     case FlashBank_XeniumRecovery:
         return "recovery";
     default:
-        return "bios";
+        return findUserBank(bank) != NULL ? findUserBank(bank)->dumpName : "bios";
     }
 }
 

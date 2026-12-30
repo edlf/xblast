@@ -4,6 +4,7 @@
 #include "MenuInits.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/ModchipBanks.h"
 
 TEXTMENU* DeveloperMenuInit(void) {
     TEXTMENU* menuPtr = newTextMenu("Developer tools");
@@ -14,8 +15,8 @@ TEXTMENU* DeveloperMenuInit(void) {
     if (isPureXBlast()) {
         addMenuItem(menuPtr, "Read XBlast GPI/O port", GPIORead, NULL);
     }
-    if (isXenium()) {
-        addMenuItem(menuPtr, "Print Xenium banks", printXeniumBanks, NULL);
+    if (hasUserBanks()) {
+        addMenuItem(menuPtr, "Print user banks", printUserBanks, NULL);
     }
     addMenuItem(menuPtr, "Print BIOS Identifier", printBiosIdentifier, NULL);
     addMenuItem(menuPtr, "Print settings values", settingsPrintData, NULL);

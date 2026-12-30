@@ -13,6 +13,7 @@
 
 #define FLASH_SIZE        (1024 * 1024)
 #define XENIUM_FLASH_SIZE (2 * 1024 * 1024)
+#define MAX_FLASH_SIZE    (16 * 1024 * 1024) // Of a Modxo
 
 // A flash chip that understands the same commands as real ones. Set by resetFlash(), can be changed after.
 typedef struct {
@@ -36,12 +37,17 @@ typedef struct {
     // 2MB behind the bank register of a Xenium. The commands are at other addresses.
     bool     isXenium;
     bool     isRecoverySticky; // Xenium: the first bank selected after the recovery one is ignored
+
+    // Behind the registers of a Modxo. Can't be read while it erases or writes.
+    bool     isModxo;
+    bool     isTSOP; // Modxo: it's there, but the console was started from the TSOP
 } FakeFlash;
 
 extern FakeFlash flash;
-extern uint8_t   flashMemory[XENIUM_FLASH_SIZE]; // Only the first MB is used by other chips
-extern uint8_t   xeniumBank;                     // Its registers
+extern uint8_t   flashMemory[MAX_FLASH_SIZE]; // Only the first MB is used by other chips
+extern uint8_t   xeniumBank;                  // Its registers
 extern uint8_t   xeniumLED;
+extern uint8_t   modxoBank;
 extern uint32_t  flashEraseCount;
 extern uint32_t  flashReadCount;
 
@@ -50,5 +56,8 @@ void             resetFlash(void);
 
 // The 2MB chip of a Xenium, with different content in every 64KB. The console was started from this bank.
 void             resetXeniumFlash(uint8_t bootBank);
+
+// The chip of a Modxo, with different content in every 64KB
+void             resetModxoFlash(uint8_t bootBank, uint32_t size);
 
 #endif /* TESTS_FAKEFLASH_H_ */

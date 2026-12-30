@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "BootLPCMod.h"
+#include "ModchipBanks.h"
+#include "Modxo.h"
 #include "Xenium.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
@@ -101,7 +103,7 @@ void quickboot(uint8_t bank) {
 
 // Select the bank to flash. The hardware is only switched to it while flashing.
 void selectFlashBank(FlashBank bank) {
-    if (isXBlastCompatible() || isXenium()) {
+    if (isXBlastCompatible() || hasUserBanks()) {
         currentFlashBank = bank;
     }
 }
@@ -117,6 +119,8 @@ void switchOSBank(FlashBank bank) {
         }
     } else if (isXenium()) {
         Xenium_selectBank(bank);
+    } else if (isModxo()) {
+        Modxo_selectBank(bank);
     }
 }
 
@@ -143,6 +147,8 @@ void switchBootBank(FlashBank bank) {
         WriteToIO(XBLAST_CONTROL, value);
     } else if (isXenium()) {
         Xenium_selectBootBank(bank);
+    } else if (isModxo()) {
+        Modxo_selectBootBank(bank);
     }
 }
 

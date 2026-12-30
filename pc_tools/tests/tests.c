@@ -80,6 +80,7 @@ int main(void) {
     testUsbStorage();
     testWebServer();
     testXenium();
+    testModxo();
     testIconMenu();
     testVideo();
 

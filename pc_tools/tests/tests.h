@@ -63,6 +63,7 @@ void     testUsbKeyboard(void);
 void     testUsbStorage(void);
 void     testVideo(void);
 void     testWebServer(void);
+void     testModxo(void);
 void     testXenium(void);
 
 #endif /* TESTS_TESTS_H_ */

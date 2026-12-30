@@ -10,39 +10,39 @@
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/menu/misc/OnScreenKeyboard.h"
 #include "xblast/modchip/BootLCD.h"
-#include "xblast/modchip/Xenium.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/settings/xblastSettings.h"
 
 // Menu, every user bank, TSOP, and back to the menu. Skips the ones XBlast OS is in.
-static uint8_t getNextXeniumBank(uint8_t bank, int direction) {
-    const int count    = XENIUM_BANK_COUNT + 2;
+static uint8_t getNextUserBank(uint8_t bank, int direction) {
+    const int count    = getUserBankCount() + 2;
     int       position = 0;
 
     if (bank == BNKFULLTSOP) {
         position = count - 1;
     }
-    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        if (xeniumBanks[i].bank == bank) {
+    for (int i = 0; i < getUserBankCount(); i++) {
+        if (getUserBank(i)->bank == bank) {
             position = i + 1;
         }
     }
 
     do {
         position = (position + direction + count) % count;
-    } while (position > 0 && position < count - 1 && Xenium_isUsedByOS(xeniumBanks[position - 1].bank));
+    } while (position > 0 && position < count - 1 && isUsedByOS(getUserBank(position - 1)->bank));
 
     if (position == 0) {
         return BNKOS;
     }
-    return position == count - 1 ? BNKFULLTSOP : xeniumBanks[position - 1].bank;
+    return position == count - 1 ? BNKFULLTSOP : getUserBank(position - 1)->bank;
 }
 
 static uint8_t getNextBank(uint8_t bank, int direction) {
     static const uint32_t banks[]      = {BNKOS, BNK512, BNK256, BNKFULLTSOP};
     static const uint32_t splitBanks[] = {BNKOS, BNK512, BNK256, BNKTSOPSPLIT0, BNKTSOPSPLIT1}; // With TSOP control
 
-    if (isXenium()) {
-        return getNextXeniumBank(bank, direction);
+    if (hasUserBanks()) {
+        return getNextUserBank(bank, direction);
     }
     if (LPCmodSettings.OSsettings.TSOPcontrol) {
         return getNextChoice(splitBanks, sizeof(splitBanks) / sizeof(splitBanks[0]), bank, direction);

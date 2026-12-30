@@ -17,7 +17,8 @@
 typedef enum {
     FLASH_29XXX,     // Erased in blocks of 64KB
     FLASH_29XXX_4KB, // Same commands, but can also be erased in sectors of 4KB
-    FLASH_28XXX      // Other commands. Erased in blocks of 64KB.
+    FLASH_28XXX,     // Other commands. Erased in blocks of 64KB.
+    FLASH_MODXO      // No commands. The modchip erases and writes sectors of 4KB, see Modxo.h.
 } FlashKind;
 
 typedef struct {

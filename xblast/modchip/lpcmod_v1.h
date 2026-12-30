@@ -96,6 +96,18 @@
 #define XENIUM_LED_READ_VALUE 0x55u
 #define XENIUM_CONTROL        0x00EFu // Lower half is the flash bank. It keeps its value when the console reboots.
 
+// ---- Modxo ----
+
+// Firmware for the Raspberry Pi Pico and similar boards. The flash chip can't be written with the usual commands: a sector
+// of 4KB is erased with one register, or written with another one once its content was written to the bank.
+#define MODXO_BANK      0xDEAAu // The last 2 bits are the size: 256KB, 512KB, 1MB or no bank. The others count the banks of this size.
+#define MODXO_BANK_TSOP 0xC0u   // No bank, the modchip goes silent. Other values are kept when the console reboots.
+#define MODXO_SIZE      0xDEABu // Read only: size of the flash, in MB
+#define MODXO_ERASE     0xDEACu // Write: 'D', 'I', 'E', and the sector in the bank. Read: not 0 until it's done.
+#define MODXO_WRITE     0xDEAEu // Write: the sector in the bank. Read: not 0 until it's done.
+#define MODXO_ID        0xDEADu // Read only
+#define MODXO_ID_VALUE  0xAFu
+
 // ---- Which modchip it is ----
 
 // Read: ID of the modchip. These used to be called SYSCON_REG and SYSCON_ID_...
@@ -114,6 +126,7 @@
 #define MODCHIP_ID_XT_TSOP 0x1011u // The modchip is there, but we booted from the TSOP
 #define MODCHIP_ID_V1_TSOP 0x1015u
 #define MODCHIP_ID_XENIUM  0x2055u
+#define MODCHIP_ID_MODXO   0x20AFu
 
 // Flash chips of other modchips: manufacturer, then device
 #define FLASH_ID_XECUTER3 0x01ADu
@@ -126,6 +139,11 @@
 
 // Xenium user banks. The lower half is the value of its register.
 #define XENIUM_BANK_FLAG 0x90u
+
+// Modxo user banks, counted from 1: up to 16, 8 and 4 of them. The modchip has other values, see Modxo.c.
+#define MODXO_256KB_BANK(number) (0xA0u + (number) - 1)
+#define MODXO_512KB_BANK(number) (0xB0u + (number) - 1)
+#define MODXO_1MB_BANK(number)   (0xB8u + (number) - 1)
 
 typedef enum {
     FlashBank_OSBank         = BNKOS,
@@ -143,6 +161,7 @@ typedef enum {
     FlashBank_Xenium512Bank2 = XENIUM_BANK_FLAG | 0x8u,
     FlashBank_Xenium1MBBank  = XENIUM_BANK_FLAG | 0x9u,
     FlashBank_XeniumRecovery = XENIUM_BANK_FLAG | 0xAu, // Same, with the recovery switch
+    FlashBank_ModxoMain      = 0xBFu,                   // Starts when the console is turned on
     FlashBank_NoBank         = NOBNKID
 } FlashBank;
 

@@ -98,7 +98,7 @@ Only what changed is compiled again, also after changing options like `DEBUG=1`.
 
 ### Tests ###
 
-`make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, IDE, EEPROM, settings, scripts, flashing, unpacking the XBE, the on-screen keyboard, USB devices, network, FTP, LCD, Xenium and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.
+`make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, IDE, EEPROM, settings, scripts, flashing, unpacking the XBE, the on-screen keyboard, USB devices, network, FTP, LCD, Xenium, Modxo and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.
 
 Startup, switching TSOP banks and anything else that needs the real hardware isn't covered. The fake flash chip understands the commands of 29xxx and 28xxx chips, but not their timing.
 
@@ -131,7 +131,7 @@ There are no controllers, USB drives, discs, RAM tests or network connections, a
 
 This project is available in both "BIOS" and "XBE"(Xbox executable) form. The features for the 2 versions are not all the same. Generally speaking, the XBE version contains fewer features.
 
-Also note that this software can detect if a firmware replacement device is inserted onto the LPC port. Certain options specifically related to XBlast Mod will not be available if the proper hardware is not detected. However, HD44780 LCD output is supported on the whole range of SmartXX devices and on Xecuter 3(CE). The flash banks of Xenium and OpenXenium modchips are supported too, see below.
+Also note that this software can detect if a firmware replacement device is inserted onto the LPC port. Certain options specifically related to XBlast Mod will not be available if the proper hardware is not detected. However, HD44780 LCD output is supported on the whole range of SmartXX devices and on Xecuter 3(CE). The flash banks of Xenium, OpenXenium and Modxo modchips are supported too, see below.
 
 Notable features available on both versions are:
 
@@ -139,8 +139,8 @@ Notable features available on both versions are:
 * 128MB and 256MB RAM tester
 * Reset user settings in Xbox EEPROM
 * Edit the serial number, MAC address, HDD key and online key in the Xbox EEPROM. Connected drives that are locked get the new HDD key, any other drive stays locked with the old one
-* Flash LPC/TSOP with image from HDD/CD/HTTP (limited to current bank on modchips other than XBlast and Xenium). Images can be anywhere on C:, E:, F: or G:
-* Save the BIOS in LPC/TSOP flash to `\XBlast\bios` or any other folder of the hard drive or a USB drive (limited to current bank on modchips other than XBlast and Xenium)
+* Flash LPC/TSOP with image from HDD/CD/HTTP (limited to current bank on modchips other than XBlast, Xenium and Modxo). Images can be anywhere on C:, E:, F: or G:
+* Save the BIOS in LPC/TSOP flash to `\XBlast\bios` or any other folder of the hard drive or a USB drive (limited to current bank on modchips other than XBlast, Xenium and Modxo)
 * Save the EEPROM to `\XBlast\eeproms` or any other folder, restore it from a file anywhere on C:, E:, F: or G:
 * Run a script, or save it to flash, from a file anywhere on C:, E:, F: or G:
 * Copy, move and delete files and folders. Same buttons as UnleashX: LT/RT (or Left/Right): panel, A: open, X: select, Black: invert the selection, Start/White: options, B: up. The left stick (or PgUp/PgDn) moves a page at a time. It never replaces an existing file
@@ -179,4 +179,13 @@ To use the BIOS version, flash `XBlast OS.bin` to a 256KB user bank and start it
 * The recovery bank, which starts with the recovery switch. XeniumOS and PrometheOS also have a part of their files there, and may stop working. Their settings, the list of banks and the EEPROM backup at the end of this bank are kept
 
 Only images of XBlast OS are accepted for these two, so save them first with "Dump BIOS to HDD/USB". Getting XeniumOS or PrometheOS back needs their own tools. XBlast OS writes nothing else out of the user banks, except for the list of banks of PrometheOS. The LCD isn't supported. This was written from the source code of OpenXenium and mostly tested with a fake chip so far.
+
+Notable features on Modxo
+
+* Boot, flash, save and erase the user banks. They are where PrometheOS has its own, from the second MB of the flash chip: 4x 256KB, 2x 512KB or 1MB with 2MB of flash, twice as many with 4MB, 3 times with 8MB and 4 times with 16MB. As on a Xenium, they share the same flash
+* The boot menu shows the banks that seem to have a complete BIOS. The list of banks of PrometheOS isn't read or updated yet, so a BIOS that XBlast OS flashes doesn't show up in PrometheOS
+* Boot the onboard BIOS. The modchip is off until the console is turned off and on again
+* From the main bank, settings are saved in flash. From a user bank, it's the same as on a Xenium
+
+The BIOS version can be flashed to the main bank, which starts when the console is turned on, over USB (at 0x40000) or from the flash menu. It then starts instead of PrometheOS or your BIOS. The first 256KB of the flash chip, where the firmware of the modchip is, are never written: if something goes wrong, another BIOS can be flashed over USB. The LCD and the RGB LEDs of the modchip aren't supported yet. This was written from the source code of Modxo and only tested with a fake one so far.
 

@@ -10,6 +10,8 @@
 #include "FlashLowLevel.h"
 #include "flashtypes.h"
 #include "string.h"
+#include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/Modxo.h"
 #include "xblast/modchip/xblastDebug.h"
 
 // 29xxx chips. Two writes unlock the chip before each command.
@@ -88,6 +90,9 @@ void FlashLowLevel_SetByteMode(bool enable) {
 }
 
 void FlashLowLevel_Reset(void) {
+    if (isModxo()) {
+        return; // There is nothing to leave
+    }
     if (is28xxx) {
         send28xxx(CMD_28XXX_RESET);
     } else {
@@ -139,8 +144,20 @@ static void readLocks28xxx(void) {
     send28xxx(CMD_28XXX_CLEAR_STATUS);
 }
 
+static void setModxoDevice(void) {
+    memset(&flashDevice, 0, sizeof(flashDevice)); // Its chip has no such ID
+    strcpy(flashDevice.type.name, "Modxo");
+    flashDevice.type.size = Modxo_getFlashSize();
+    flashDevice.type.kind = FLASH_MODXO;
+}
+
 bool FlashLowLevel_ReadDevice(void) {
     uint8_t manufacturerId, deviceId;
+
+    if (isModxo()) {
+        setModxoDevice();
+        return true;
+    }
 
     // With both kinds of commands, first the one that is used now
     for (int i = 0; i < 2; i++) {
@@ -202,10 +219,16 @@ static bool isBusy29xxx(void) {
 }
 
 bool FlashLowLevel_DeviceIsBusy(void) {
+    if (isModxo()) {
+        return Modxo_isBusy();
+    }
     return is28xxx ? isBusy28xxx() : isBusy29xxx();
 }
 
 void FlashLowLevel_WriteByte(uint32_t address, uint8_t byte) {
+    if (isModxo()) {
+        return;
+    }
     if (is28xxx) {
         writeBus(address, CMD_28XXX_WRITE);
     } else {
@@ -214,8 +237,16 @@ void FlashLowLevel_WriteByte(uint32_t address, uint8_t byte) {
     writeBus(address, byte);
 }
 
+void FlashLowLevel_WriteSector(uint32_t address, const uint8_t* data) {
+    if (isModxo()) {
+        Modxo_writeSector(address, data);
+    }
+}
+
 void FlashLowLevel_EraseSector(uint32_t address) {
-    if (is28xxx) {
+    if (isModxo()) {
+        Modxo_eraseSector(address);
+    } else if (is28xxx) {
         eraseBlock28xxx(address); // They have no smaller sectors
     } else {
         startErase29xxx();
@@ -224,6 +255,9 @@ void FlashLowLevel_EraseSector(uint32_t address) {
 }
 
 void FlashLowLevel_EraseBlock(uint32_t address) {
+    if (isModxo()) {
+        return; // Only has sectors
+    }
     if (is28xxx) {
         eraseBlock28xxx(address);
     } else {
@@ -233,7 +267,7 @@ void FlashLowLevel_EraseBlock(uint32_t address) {
 }
 
 void FlashLowLevel_EraseChip(void) {
-    if (is28xxx) {
+    if (is28xxx || isModxo()) {
         return; // They have no such command
     }
     if (isByteMode) {

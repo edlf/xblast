@@ -28,6 +28,9 @@ static struct {
 } modchip;
 
 static uint8_t readPort(uint16_t port) {
+    if (port == MODXO_ID) {
+        return 0xFF;
+    }
     CHECK(port == MODCHIP_ID_REG || port == XBLAST_IO);
     return port == MODCHIP_ID_REG ? modchip.id : modchip.pins;
 }

@@ -35,7 +35,7 @@
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
-#include "xblast/modchip/XeniumBanks.h"
+#include "xblast/modchip/UserBanks.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"
@@ -45,22 +45,22 @@
 volatile VideoMode vmode;
 
 // For the icon menu
-static void        checkXeniumBanks(void) {
+static void        checkUserBanks(void) {
     saveScreen();
     textColor = getTheme()->text;
     centerScreenPrintk(ICON_MENU_TOP, "\2Checking banks...\2"); // Where the icon menu has its own text
     Flash_freeFlashFSM();                                       // Nothing is being flashed at this point, and the check is skipped if it looks like it
-    XeniumBanks_scan();
+    UserBanks_scan();
     restoreScreen();
 }
 
 void printMainMenuHeader(void) {
-    const char* bankName = getStartBankName();
-    char        modchip[60], first[100], second[100];
+    const UserBank* bank = getStartUserBank();
+    char            modchip[60], first[100], second[100];
 
     strcpy(modchip, getModchipName());
-    if (bankName != NULL) {
-        sprintf(&modchip[strlen(modchip)], " (%s)", bankName);
+    if (bank != NULL) {
+        sprintf(&modchip[strlen(modchip)], " (%s)", bank->name);
     }
 
     BootVideoClearScreen(0, 0xffff);
@@ -430,8 +430,8 @@ void BootResetAction(void) {
             formatNewDrive(i);
         }
     }
-    if (isXenium()) {
-        checkXeniumBanks();
+    if (hasUserBanks()) {
+        checkUserBanks();
     }
 
     IconMenuInit();

@@ -19,14 +19,14 @@
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLCD.h"
-#include "xblast/modchip/Xenium.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblastSettings.h"
 #include <stddef.h>
 
 #define CFG_FILE_PATH   "/XBlast/xblast.cfg"
 #define MIN_NAME_LENGTH 7
 
-// How the banks are written in the file. The Xenium ones are in xeniumBanks.
+// How the banks are written in the file. The ones of a Xenium or a Modxo are in UserBank.
 static const struct {
     const char* name;
     uint8_t     bank;
@@ -67,10 +67,8 @@ static void loadBank(uint8_t* setting, const char* text) {
             *setting = bankNames[i].bank;
         }
     }
-    for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
-        if (strcmp(text, xeniumBanks[i].cfgName) == 0) {
-            *setting = xeniumBanks[i].bank;
-        }
+    if (findUserBankByCFGName(text) != NULL) {
+        *setting = findUserBankByCFGName(text)->bank;
     }
 }
 
@@ -207,8 +205,8 @@ CFGResult LPCMod_ReadCFGFromHDD(_LPCmodSettings* newSettings) {
 
 // As loadBank() reads it. NULL if there's no such bank.
 static const char* getBankCFGName(uint8_t bank) {
-    if (getXeniumBank(bank) != NULL) {
-        return getXeniumBank(bank)->cfgName;
+    if (findUserBank(bank) != NULL) {
+        return findUserBank(bank)->cfgName;
     }
     for (int i = 0; i < COUNT_OF(bankNames); i++) {
         if (bankNames[i].bank == bank) {
