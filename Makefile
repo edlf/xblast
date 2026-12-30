@@ -134,7 +134,7 @@ OBJECTS-CROM += $(OBJECTS-LWIP)
 export INCLUDE
 export TOPDIR
 
-.PHONY: all clean test scriptchecker dummy cromsubdirs 2blsubdirs
+.PHONY: all clean test scriptchecker xdecoder dummy cromsubdirs 2blsubdirs
 .DELETE_ON_ERROR:
 
 # Only what changed is compiled again. "make clean" starts over.
@@ -181,6 +181,7 @@ clean:
 	rm -f $(TOPDIR)/bin/imagebld
 	rm -f $(TOPDIR)/bin/crcbin
 	rm -f $(TOPDIR)/bin/scriptChecker
+	rm -f $(TOPDIR)/bin/xdecoder
 	rm -f $(TOPDIR)/bin/makefsdata
 	rm -f $(TOPDIR)/bin/xbedump
 	rm -f $(FSDATA)
@@ -241,6 +242,10 @@ $(FSDATA): bin/makefsdata $(shell find $(WEBPAGES))
 SCRIPTCHECKER := pc_tools/scriptChecker/scriptChecker.c pc_tools/scriptChecker/functionsAccessor.c xblast/scriptEngine/xblastScriptEngine.c
 scriptchecker:
 	gcc -g -Wall -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined -DSCRIPTCHECKER -Ipc_tools/scriptChecker -idirafter include -idirafter xblast/modchip -o bin/scriptChecker $(SCRIPTCHECKER)
+
+# Lists the X-codes of a BIOS image: bin/xdecoder bios.bin
+xdecoder:
+	gcc -O2 -Wall -Werror -o bin/xdecoder pc_tools/xdecoder/xdecoder.c
 
 # The end of a gzip file is the CRC32 and the size of the original.
 # unpack.c only works with these filters, lc=0, lp=0 and pb=0. The other options only change how small it gets.

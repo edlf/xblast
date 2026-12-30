@@ -105,7 +105,7 @@ Startup, switching TSOP banks and anything else that needs the real hardware isn
 ### PC tools ###
 
 * Script checker: `make scriptchecker`, then `bin/scriptChecker file.script`. Lists the mistakes in a script with their line number. There are examples in `docs/example_scripts`
-* `pc_tools/xdecoder`: extracts the X-codes of a 256KB BIOS. It needs g++.
+* X-code decoder: `make xdecoder`, then `bin/xdecoder bios.bin`. Lists the X-codes of a 256KB BIOS in `bios_xcode.txt`, with the macros of `boot_rom/2bBootStartup.S`
 
 ### Who do I talk to? ###
 
