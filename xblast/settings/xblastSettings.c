@@ -50,13 +50,10 @@ void populateSettingsStructWithDefault(_LPCmodSettings* inout) {
 #else
     inout->OSsettings.enableVGA = 0;
 #endif
-    switch (fSpecialEdition) {
-    case MODCHIP_ID_V1_PRE_EDITION:
-        inout->OSsettings.backgroundColorPreset = 1;
-        break;
-    default:
+    if (isPreEdition()) {
+        inout->OSsettings.backgroundColorPreset = 1; // Purple
+    } else {
         inout->OSsettings.backgroundColorPreset = 0;
-        break;
     }
     inout->OSsettings.enableNetwork        = 1;
     inout->OSsettings.useDHCP              = 1;

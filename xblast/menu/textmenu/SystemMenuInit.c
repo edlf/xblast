@@ -22,7 +22,7 @@ static TEXTMENU* newSystemMenu(void) {
     sprintf(value, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
     addMenuSlider(menuPtr, "Fan speed : ", value, decrementFanSpeed, incrementFanSpeed);
     addMenuToggle(menuPtr, "Use UDMA for hard drives : ", LPCmodSettings.OSsettings.useUDMA, toggleUDMA);
-    if (fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION) {
+    if (isPreEdition()) {
         bgColorString(value);
         addMenuSetting(menuPtr, "Background color : ", value, NULL, toggleBGColor, toggleBGColor);
     }

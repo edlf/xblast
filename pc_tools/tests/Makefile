@@ -65,6 +65,11 @@ $(BUILD)/%.o: %.c Makefile | $(BUILD)
 $(BUILD)/InterruptStubs.o: $(TOPDIR)/drivers/pci/InterruptStubs.S Makefile | $(BUILD)
 	@$(CC) $(CFLAGS) $(DEPEND) -c $< -o $@
 
+# setModchip() in fakes.c changes these
+$(BUILD)/HardwareIdentifier.o: $(BUILD)/%.o: %.c Makefile | $(BUILD)
+	@$(CC) $(TEST_CFLAGS) $(DEPEND) -c $< -o $@
+	@objcopy --globalize-symbol=modchipId --globalize-symbol=isPreEditionFound $@
+
 # These include firmware code that has the same names as the fakes of other tests
 $(patsubst %,$(BUILD)/%.o,testBus testIconMenu testLcd testLoader testModchip testSpi testTime testUsb testWebServer): $(BUILD)/%.o: %.c Makefile | $(BUILD)
 	@$(CC) $(TEST_CFLAGS) $(DEPEND) -c $< -o $@

@@ -69,13 +69,13 @@ static void printMainMenuHeader(void) {
 
     VIDEO_CURSOR_POSY = vmode.ymargin + 64;
 #ifdef DEV_FEATURES
-    sprintf(first, "Modchip: %s    fHasHardware: 0x%04x   fSpecialEdition: %02x", getModchipName(), fHasHardware, fSpecialEdition);
+    sprintf(first, "Modchip: %s    ID: 0x%04x   Pre-Edition: %s", getModchipName(), getModchipId(), isPreEdition() ? "yes" : "no");
     centerScreenPrintTwoColors(first, COLOR_GREEN, "", COLOR_GREEN);
     Flash_ReadDeviceInfo();
     sprintf(first, "Developer build, flash manID= %x  devID= %x", flashDevice.type.manufacturerId, flashDevice.type.deviceId);
     centerScreenPrintTwoColors(first, COLOR_GRAY, "", COLOR_GRAY);
 #else
-    centerScreenPrintTwoColors("Modchip: ", COLOR_GREEN, getModchipName(), fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION ? COLOR_YELLOW : COLOR_GREEN);
+    centerScreenPrintTwoColors("Modchip: ", COLOR_GREEN, getModchipName(), isPreEdition() ? COLOR_YELLOW : COLOR_GREEN);
 #endif
 
     sprintf(first, "Xbox revision: %s ", getMotherboardRevisionString());

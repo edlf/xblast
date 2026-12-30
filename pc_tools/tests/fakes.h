@@ -53,6 +53,7 @@ extern bool        isDialogRefused; // Cancels in ConfirmDialog(). Confirms by d
 
 // A console with default settings, a valid EEPROM and a blank master HDD.
 void               resetXbox(uint16_t modchip, bool isXBE);
+void               setModchip(uint16_t id, bool isPreEdition); // Instead of detecting it
 void               formatDisk(void);
 void               clearScreen(void);
 bool               contains(const char* text, const char* what);

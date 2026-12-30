@@ -123,7 +123,7 @@ void BootVideoChunkedPrint(const char* text) {
 // The background and icons
 
 void BootVideoUpdateBackgroundColor(void) {
-    if (fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION && LPCmodSettings.OSsettings.backgroundColorPreset == 1) {
+    if (isPreEdition() && LPCmodSettings.OSsettings.backgroundColorPreset == 1) {
         backgroundColor = COLOR_BACKGROUND_PURPLE;
     } else {
         backgroundColor = COLOR_BACKGROUND_BLUE;

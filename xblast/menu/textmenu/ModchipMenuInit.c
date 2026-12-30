@@ -88,7 +88,7 @@ static TEXTMENU* newTSOPMenu(void) {
     }
     /*
     // TSOP recovery entries. Do not show if already in TSOP recovery
-    if ((isXBE() == false || fHasHardware == MODCHIP_ID_V1) && !TSOPRecoveryMode) {
+    if ((isXBE() == false || getModchipId() == MODCHIP_ID_V1) && !TSOPRecoveryMode) {
         addMenuItem(menuPtr, "TSOP Recovery", TSOPRecoveryReboot, NULL);
     }
     */

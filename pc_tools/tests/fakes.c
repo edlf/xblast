@@ -69,9 +69,8 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     saveEEPROMPtr    = NULL;
     restoreEEPROMPtr = NULL;
 
-    fHasHardware     = modchip;
-    fSpecialEdition  = 0;
-    start_mode       = isXBE ? XBE : ROM;
+    setModchip(modchip, false);
+    start_mode = isXBE ? XBE : ROM;
 
     memset(driveInfo, 0, 2 * sizeof(DriveInfo));
     driveInfo[0].exists      = true;
@@ -89,6 +88,15 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     updateUserChecksum(&eeprom);
     memcpy(&origEeprom, &eeprom, sizeof(EEPROMDATA));
     cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+}
+
+// Only visible to the tests, see the makefile
+extern uint16_t modchipId;
+extern bool     isPreEditionFound;
+
+void            setModchip(uint16_t id, bool isPreEdition) {
+    modchipId         = id;
+    isPreEditionFound = isPreEdition;
 }
 
 void formatDisk(void) {

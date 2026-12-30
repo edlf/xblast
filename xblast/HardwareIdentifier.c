@@ -22,10 +22,8 @@
 #include "xblast/modchip/Xenium.h"
 #include <stddef.h>
 
-// Global to hide code when running in XBE without modchip detected.
-// TODO: make static to hide
-uint16_t                       fHasHardware;
-uint8_t                        fSpecialEdition;
+static uint16_t                modchipId; // MODCHIP_ID_
+static bool                    isPreEditionFound;
 static uint16_t                cpuSpeed;
 static uint32_t                cpuSignature;
 static XboxMotherboardRevision mbVersion;
@@ -63,7 +61,7 @@ static bool identifyXenium(void) {
 
     debugSPIPrint(DEBUG_HW_ID, "Xenium detected on LPC bus.\n");
     Xenium_selectBank(FlashBank_OSBank); // The bank can't always be read after using the flash chip, until one is selected
-    fHasHardware     = MODCHIP_ID_XENIUM;
+    modchipId        = MODCHIP_ID_XENIUM;
     TSOPRecoveryMode = 0;
     return true;
 }
@@ -91,37 +89,37 @@ void identifyModchipHardware(void) {
     bool    isModchipFlash;
     uint8_t id;
 
-    fSpecialEdition  = 0;
-    currentFlashBank = FlashBank_OSBank; // Until one is selected in the flash menu
+    isPreEditionFound = false;
+    currentFlashBank  = FlashBank_OSBank; // Until one is selected in the flash menu
 
     if (identifyXenium()) {
         return;
     }
 
     // If it's the flash chip of an XBlast, we booted from it. Otherwise we booted from the TSOP.
-    // Has to be done before fHasHardware is set. Otherwise the modchip's OS bank gets selected even if we booted
+    // Has to be done before modchipId is set. Otherwise the modchip's OS bank gets selected even if we booted
     // from TSOP, and the state of the A19 line is lost.
     isModchipFlash = isFlashFound(0xBF, 0x5B); // SST49LF080A
     id             = ReadFromIO(MODCHIP_ID_REG);
     debugSPIPrint(DEBUG_HW_ID, "Modchip hardware ID is: 0x%02X, booted from it: %u\n", id, isModchipFlash);
 
     if (id == MODCHIP_ID_V1 || id == MODCHIP_ID_V1_PRE_EDITION) {
-        fHasHardware = isModchipFlash ? MODCHIP_ID_V1 : MODCHIP_ID_V1_TSOP;
+        modchipId = isModchipFlash ? MODCHIP_ID_V1 : MODCHIP_ID_V1_TSOP;
         if (id == MODCHIP_ID_V1_PRE_EDITION) { // Has the same functions
-            fSpecialEdition = MODCHIP_ID_V1_PRE_EDITION;
+            isPreEditionFound = true;
         }
     } else if (id == MODCHIP_ID_XT) {
-        fHasHardware = isModchipFlash ? MODCHIP_ID_XT : MODCHIP_ID_XT_TSOP;
+        modchipId = isModchipFlash ? MODCHIP_ID_XT : MODCHIP_ID_XT_TSOP;
     } else {
         if (isSmartXX(id)) {
-            fHasHardware = id;
+            modchipId = id;
         } else if (isXecuter3Found()) {
-            fHasHardware = MODCHIP_ID_X3;
+            modchipId = MODCHIP_ID_X3;
         } else {
-            fHasHardware = MODCHIP_ID_UNKNOWN;
+            modchipId = MODCHIP_ID_UNKNOWN;
         }
         TSOPRecoveryMode = 0; // Whatever happens, it's not possible to recover TSOP on other modchips.
-        debugSPIPrint(DEBUG_HW_ID, "No XBlast detected. fHasHardware=0x%04X\n", fHasHardware);
+        debugSPIPrint(DEBUG_HW_ID, "No XBlast detected. Modchip ID: 0x%04X\n", modchipId);
         return;
     }
 
@@ -133,7 +131,7 @@ void identifyModchipHardware(void) {
     if (isPureXBlast()) {
         LPCMod_ReadIO();
     }
-    debugSPIPrint(DEBUG_HW_ID, "XBlast detected on LPC bus. fHasHardware=0x%04X\n", fHasHardware);
+    debugSPIPrint(DEBUG_HW_ID, "XBlast detected on LPC bus. Modchip ID: 0x%04X\n", modchipId);
 }
 
 void identifyXboxHardware(void) {
@@ -161,13 +159,13 @@ void identifyXboxHardware(void) {
 }
 
 bool isXBlastOnTSOP(void) {
-    return fHasHardware == MODCHIP_ID_V1_TSOP ||
-           fHasHardware == MODCHIP_ID_XT_TSOP;
+    return modchipId == MODCHIP_ID_V1_TSOP ||
+           modchipId == MODCHIP_ID_XT_TSOP;
 }
 
 bool isXBlastOnLPC(void) {
-    return fHasHardware == MODCHIP_ID_V1 ||
-           fHasHardware == MODCHIP_ID_XT;
+    return modchipId == MODCHIP_ID_V1 ||
+           modchipId == MODCHIP_ID_XT;
 }
 
 bool isXBlastCompatible(void) {
@@ -176,22 +174,30 @@ bool isXBlastCompatible(void) {
 }
 
 bool isPureXBlast(void) {
-    return fHasHardware == MODCHIP_ID_V1 ||
-           fHasHardware == MODCHIP_ID_V1_TSOP;
+    return modchipId == MODCHIP_ID_V1 ||
+           modchipId == MODCHIP_ID_V1_TSOP;
+}
+
+bool isPreEdition(void) {
+    return isPreEditionFound;
 }
 
 bool isLCDSupported(void) {
     return isPureXBlast() ||
-           isSmartXX(fHasHardware) ||
+           isSmartXX(modchipId) ||
            isXecuter3();
 }
 
 bool isXecuter3(void) {
-    return (fHasHardware == MODCHIP_ID_X3);
+    return modchipId == MODCHIP_ID_X3;
 }
 
 bool isXenium(void) {
-    return (fHasHardware == MODCHIP_ID_XENIUM);
+    return modchipId == MODCHIP_ID_XENIUM;
+}
+
+uint16_t getModchipId(void) {
+    return modchipId;
 }
 
 bool areSettingsInFlash(void) {
@@ -206,7 +212,7 @@ bool isXBE(void) {
 }
 
 bool isLCDContrastSupport(void) {
-    return isLCDSupported() && isXecuter3() == false && fHasHardware != MODCHIP_ID_XXOPX;
+    return isLCDSupported() && isXecuter3() == false && modchipId != MODCHIP_ID_XXOPX;
 }
 
 bool isFrostySupport(void) {
@@ -214,12 +220,9 @@ bool isFrostySupport(void) {
 }
 
 const char* getModchipName(void) {
-    switch (fHasHardware) {
+    switch (modchipId) {
     case MODCHIP_ID_V1:
-        if (fSpecialEdition == MODCHIP_ID_V1_PRE_EDITION) {
-            return "XBlast Lite V1 Pre-Edition";
-        }
-        return "XBlast Lite V1";
+        return isPreEdition() ? "XBlast Lite V1 Pre-Edition" : "XBlast Lite V1";
     case MODCHIP_ID_XT:
         return "Aladdin XBlast";
     case MODCHIP_ID_XX1:

@@ -13,10 +13,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// TODO: remove once set static in c file
-extern uint16_t fHasHardware;
-extern uint8_t  fSpecialEdition;
-
 // Xbox motherboard revision enum.
 typedef enum {
     XboxMotherboardRevision_DEVKIT   = 0x00, // Includes a bunch of revisions
@@ -32,13 +28,16 @@ typedef enum {
 void                    identifyModchipHardware(void);
 void                    identifyXboxHardware(void);
 
-bool                    isXBlastOnTSOP(void);
-bool                    isXBlastOnLPC(void);
-bool                    isXBlastCompatible(void);
-bool                    isPureXBlast(void);
+bool                    isXBlastOnLPC(void);      // The console started from an XBlast
+bool                    isXBlastOnTSOP(void);     // It has an XBlast, but started from the TSOP
+bool                    isXBlastCompatible(void); // Any of these two
+
+bool                    isPureXBlast(void); // XBlast Lite V1, not the Aladdin
+bool                    isPreEdition(void); // The special one of the XBlast Lite V1
 bool                    isLCDSupported(void);
 bool                    isXecuter3(void);
 bool                    isXenium(void);
+uint16_t                getModchipId(void); // MODCHIP_ID_. To check for one, use the functions above.
 
 // If not, they are only read from xblast.cfg on the HDD.
 bool                    areSettingsInFlash(void);

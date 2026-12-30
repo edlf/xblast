@@ -93,7 +93,7 @@ static void testAllMenus(void) {
             LPCmodSettings.flashScript.scriptSize = (options & 4) ? 5 : 0;
             if (options & 4) {
                 memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
-                fSpecialEdition = MODCHIP_ID_V1_PRE_EDITION;
+                setModchip(modchips[i], true);
             }
 
             for (int drive = 0; drive < 2; drive++) {
