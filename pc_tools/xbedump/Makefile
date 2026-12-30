@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-CXX       = g++
-OPT       = -O2
-FLAGS     = $(OPT) -ansi -Wall -Wextra -pedantic -I../../lib/crypt
+FLAGS   = -O2 -Wall -Wextra -Werror -I../../lib/crypt
+OBJECTS = main.o xbedump.o xbevalidate.o signature.o bigNumber.o sha1.o
 
-THINGS =  bigNumber.o sha1.o xboxlib.o xbedump.o  xbevalidate.o main.o 
+# The same one as in the firmware
+vpath sha1.c ../../lib/crypt
 
-# One after the other, also with make -j
-all:
-	$(MAKE) clean
-	$(MAKE) xbe
+xbe: $(OBJECTS)
+	gcc -o $@ $(OBJECTS)
 
-%.o	: %.c
-	${CXX} ${FLAGS} -o $@ -c $<
+%.o: %.c $(wildcard *.h) ../../lib/crypt/sha1.h Makefile
+	gcc $(FLAGS) -o $@ -c $<
 
-# The same as the firmware
-sha1.o: ../../lib/crypt/sha1.c
-	gcc $(OPT) -Wall -I../../lib/crypt -o $@ -c $<
-
-xbe: ${THINGS}
-	${CXX} -o $@ ${THINGS}
 clean:
-	-rm -f *.o  xbe core
+	rm -f *.o xbe
+
+.PHONY: clean

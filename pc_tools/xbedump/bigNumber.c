@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "bigNumber.h"
+#include <stdbool.h>
 #include <string.h>
 
 static void setNumber(BigNumber* number, uint32_t value) {

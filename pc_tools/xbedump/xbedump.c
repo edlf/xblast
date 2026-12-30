@@ -1,492 +1,339 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-/* Note: this code works on little-endian machines only (32-bit and 64-bit) */
-
-#include <errno.h>
+#include "xbedump.h"
+#include "xboxkrnl.h"
 #include <stdio.h>
-
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <fcntl.h>
-#include <unistd.h>
-#include <stdarg.h>
-#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+#define NEW_LINE    "\n                                    : " // Below the other values
+#define COUNT_OF(a) (sizeof(a) / sizeof((a)[0]))
 
-#include "xbestructure.h"
-#include "xboxlib.h"
-#include "xboxkrnl.h"
+#define BYTES_PER_LINE 16
 
+// Keys that the addresses are XORed with
+#define RETAIL_ENTRY_KEY 0xA8FC57AB
+#define DEBUG_ENTRY_KEY  0x94859D4B
+#define RETAIL_THUNK_KEY 0x5B6D40B6
+#define DEBUG_THUNK_KEY  0xEFB1F152
 
-void printdate(uint32_t  t_time) {
-    
-    time_t rawtime=t_time;
-    printf("%s",ctime(&rawtime)); 
+typedef struct {
+    uint32_t    bit;
+    const char* name;
+} FlagName;
+
+#define FLAG(name) {name, #name}
+
+static const FlagName initFlags[] = {
+    FLAG(XBE_INIT_MOUNT_UTILITY),
+    FLAG(XBE_INIT_FORMAT_UTILITY),
+    FLAG(XBE_INIT_64M_RAM_ONLY),
+    FLAG(XBE_INIT_DONT_SETUP_HDD),
+};
+
+static const FlagName mediaTypes[] = {
+    FLAG(XBE_MEDIA_HDD),
+    FLAG(XBE_MEDIA_XBOX_DVD),
+    FLAG(XBE_MEDIA_ANY_CD_OR_DVD),
+    FLAG(XBE_MEDIA_CD),
+    FLAG(XBE_MEDIA_1LAYER_DVDROM),
+    FLAG(XBE_MEDIA_2LAYER_DVDROM),
+    FLAG(XBE_MEDIA_1LAYER_DVDR),
+    FLAG(XBE_MEDIA_2LAYER_DVDR),
+    FLAG(XBE_MEDIA_USB),
+    FLAG(XBE_MEDIA_ALLOW_UNLOCKED_HDD),
+};
+
+static const FlagName gameRegions[] = {
+    FLAG(XBE_REGION_US_CANADA),
+    FLAG(XBE_REGION_JAPAN),
+    FLAG(XBE_REGION_ELSEWHERE),
+    FLAG(XBE_REGION_DEBUG),
+};
+
+static const FlagName sectionFlags[] = {
+    FLAG(XBE_SEC_WRITABLE),
+    FLAG(XBE_SEC_PRELOAD),
+    FLAG(XBE_SEC_EXECUTABLE),
+    FLAG(XBE_SEC_INSERTED_FILE),
+    FLAG(XBE_SEC_RO_HEAD_PAGE),
+    FLAG(XBE_SEC_RO_TAIL_PAGE),
+};
+
+// Values
+
+static void printValue(const char* label, uint32_t value) {
+    printf("%-36s: 0x%08X\n", label, value);
 }
 
-void printhex_strip(uint8_t  d) {
-    if (d<16) printf("0");
-    printf("%x", d);
+static void printDate(const char* label, uint32_t value) {
+    const time_t date = value;
+
+    printf("%-36s: 0x%08X %s", label, value, ctime(&date)); // Ends with a new line
 }
 
-void printhexm_strip(uint8_t  *d, int size) {
-    int i;
-    for (i = 0; i < size; i++, d++) {
-        if (!(i & 15) && i != 0) printf("\n");
-        printhex_strip(*d);
-    }
-    printf("\n");
-}
-
-void printhex_cert(uint8_t  *d, int size) {
-    int i;
-    int line = 0;
-    for (i = 0; i < size; i++, d++) {
-        if (!(i & 15)) {
-		line ++;
-		printf("\n	KEY_ALT%d=",line);
-	}
-        printhex_strip(*d);
-    }
-    printf("\n");
-}
-
-void printhex(uint8_t  d) {
-    if (d<16) printf("0");
-    printf("%x ", d);
-}
-
-void printhexm(uint8_t  *d, int size) {
-    int i;
-    for (i = 0; i < size; i++, d++) {
-        if (!(i & 15)) printf("\n                                      ");
-        printhex(*d);
-    }
-    printf("\n");
-}
-
-void printhex32(uint32_t  d) {
-    printf("0x%x ", d);
-}
-
-void printhex32mz(uint32_t  *d, int size) {
-    int i;
-    if (!*d) {
-        printf("\n\tnone\n");
+static void printFlags(const char* label, uint32_t value, const FlagName* names, int count) {
+    printf("%-36s: ", label);
+    if (value == 0) {
+        printf(NEW_LINE "none\n");
         return;
     }
-    for (i = 0; i < size; i++, d++) {
-        if (!*d) return;
-        if (!(i & 7)) printf("\n\t");
-        printhex32(*d);
+    printf("0x%08X", value);
+    for (int i = 0; i < count; i++) {
+        if (value & names[i].bit) {
+            printf(NEW_LINE "%s ", names[i].name);
+        }
     }
     printf("\n");
 }
 
+// The last two are how it is with the keys that are normally used
+static void printEncryptedAddress(const char* label, uint32_t value, uint32_t key, uint32_t retailKey, uint32_t debugKey) {
+    printf("%-36s: 0x%08X ", label, value);
+    printf(NEW_LINE "0x%08X  (Actual)", value ^ key);
+    printf(NEW_LINE "0x%08X  (Retail)", value ^ retailKey);
+    printf(NEW_LINE "0x%08X  (Debug)\n", value ^ debugKey);
+}
 
-void printunicode(short *s) {
-    while (*s) {
-        printf("%c", *s);
-        s++;
+// Only the characters that are also in ASCII are right
+static void printUnicode(const int16_t* text) {
+    for (; *text != 0; text++) {
+        printf("%c", *text);
     }
 }
 
-void printn(char *s, int len) {
-    int i;
-    for (i = 0; (i < len) && *s; i++, s++) {
-        printf("%c", *s);
+static void printBytes(const uint8_t* bytes, int count) {
+    for (int i = 0; i < count; i++) {
+        printf("%02X ", bytes[i]);
+    }
+    printf("\n");
+}
+
+static void printByteLines(const uint8_t* bytes, int count) {
+    for (int i = 0; i < count; i++) {
+        if (i % BYTES_PER_LINE == 0) {
+            printf("\n                                      ");
+        }
+        printf("%02x ", bytes[i]);
+    }
+    printf("\n");
+}
+
+static void printHash(const uint8_t hash[20]) {
+    for (int i = 0; i < 20; i++) {
+        printf("%02X", hash[i]);
     }
 }
 
+// The keys, for a configuration file
 
-void printInitFlags(int f) {
-    if (!f) {
-  		printf("\n                                    : ");
-	    	printf("none");
-    } else {
-	printf("0x%08X",f);
-    	if (f & XBE_INIT_MOUNT_UTILITY) {
-      		printf("\n                                    : ");
-		printf("XBE_INIT_MOUNT_UTILITY ");
-		}
-    	if (f & XBE_INIT_FORMAT_UTILITY) {
-   		printf("\n                                    : ");
-		printf("XBE_INIT_FORMAT_UTILITY ");
-		}
-    	if (f & XBE_INIT_64M_RAM_ONLY) {
-    		printf("\n                                    : ");
-		printf("XBE_INIT_64M_RAM_ONLY ");
-		}
-    	if (f & XBE_INIT_DONT_SETUP_HDD) {
-    		printf("\n                                    : ");
-		printf("XBE_INIT_DONT_SETUP_HDD ");
-		}	
-	}
+static void printKey(const uint8_t key[16]) {
+    for (int i = 0; i < 16; i++) {
+        printf("%02x", key[i]);
+    }
+    printf("\n");
 }
 
-void printMediaTypes(int f) {
-    if (!f) {
-	printf("\n                                    : ");
-    	printf("none"); 
-    } else {
-	printf("0x%08X",f);
-    	if (f & XBE_MEDIA_HDD) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_HDD ");                  
-    		}
-    	if (f & XBE_MEDIA_XBOX_DVD) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_XBOX_DVD ");
-    		}
-    	if (f & XBE_MEDIA_ANY_CD_OR_DVD) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_ANY_CD_OR_DVD ");
-    		}
-    	if (f & XBE_MEDIA_CD) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_CD ");
-    		}
-    	if (f & XBE_MEDIA_1LAYER_DVDROM) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_1LAYER_DVDROM ");
-    		}
-    	if (f & XBE_MEDIA_2LAYER_DVDROM) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_2LAYER_DVDROM ");
-    		}
-    	if (f & XBE_MEDIA_1LAYER_DVDR) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_1LAYER_DVDR ");
-    		}
-    	if (f & XBE_MEDIA_2LAYER_DVDR) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_2LAYER_DVDR ");
-    		}
-    	if (f & XBE_MEDIA_USB) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_USB ");
-    		}
-    	if (f & XBE_MEDIA_ALLOW_UNLOCKED_HDD) {
-    		printf("\n                                    : ");
-    		printf("XBE_MEDIA_ALLOW_UNLOCKED_HDD ");
-    		}
+void showXbgs(XBE_HEADER* header) {
+    const XBE_CERTIFICATE* certificate = getHeaderData(header, header->Certificate);
+
+    printf("#\n# ");
+    printUnicode(certificate->TitleName);
+    printf("\n#\n[Game-%08X]\n\n\tNAME=", certificate->TitleId);
+    printUnicode(certificate->TitleName);
+    printf("\n\n\tID=%08X\n\n", certificate->TitleId);
+    printf("\tHASH_METHOD=HM_UNKNOWN\n\n");
+    printf("\tWHICH_KEY=KEY_SIG\n\n");
+    printf("\tKEY_SIG=");
+    printKey(certificate->SignatureKey);
+    printf("\tKEY_LAN=");
+    printKey(certificate->LanKey);
+    printf("\n");
+    for (size_t i = 0; i < COUNT_OF(certificate->AlternateSignatureKeys); i++) {
+        printf("\tKEY_ALT%zu=", i + 1);
+        printKey(certificate->AlternateSignatureKeys[i]);
     }
+    printf("\n");
 }
 
-void printGameRegion(int f) {
-    if (!f) {
-    	printf("\n                                    : ");
-	printf("none");
-    } else {
-	printf("0x%08X",f);
-    	if (f & XBE_REGION_US_CANADA) {
-    		printf("\n                                    : ");
-    		printf("XBE_REGION_US_CANADA ");
-    		}
-    	if (f & XBE_REGION_JAPAN) {
-    		printf("\n                                    : ");
-    		printf("XBE_REGION_JAPAN ");
-    		}    	
-    	if (f & XBE_REGION_ELSEWHERE) {
-    		printf("\n                                    : ");
-    		printf("XBE_REGION_ELSEWHERE ");
-    		}
-    	if (f & XBE_REGION_DEBUG) {
-    		printf("\n                                    : ");
-    		printf("XBE_REGION_DEBUG ");
-    		}    	
-    }
-}
+// Header
 
-void printFlags(int f) {
-    if (!f) {
-    		printf("\n                                    : ");
-	   	printf("none"); 
-    } else {
-	printf("0x%08X",f);
-    	if (f & XBE_SEC_WRITABLE) {
-    		printf("\n                                    : ");
-    		printf("XBE_SEC_WRITABLE ");
-    		}
-    	if (f & XBE_SEC_PRELOAD) {
-    		printf("\n                                    : ");
-    		printf("XBE_SEC_PRELOAD ");
-    		}
-    	if (f & XBE_SEC_EXECUTABLE) {
-    		printf("\n                                    : ");
-		printf("XBE_SEC_EXECUTABLE ");
-		}
-    	if (f & XBE_SEC_INSERTED_FILE) {
-    		printf("\n                                    : ");
-    		printf("XBE_SEC_INSERTED_FILE ");
-    		}
-    	if (f & XBE_SEC_RO_HEAD_PAGE) {
-    		printf("\n                                    : ");
-    		printf("XBE_SEC_RO_HEAD_PAGE ");
-    		}
-    	if (f & XBE_SEC_RO_TAIL_PAGE) {
-    		printf("\n                                    : ");
-    		printf("XBE_SEC_RO_TAIL_PAGE ");
-    		}
-    }
-}
+// NULL if this address isn't in the XBE
+static const uint32_t* findImport(XBE_HEADER* header, uint32_t address) {
+    const XBE_SECTION* sections = getHeaderData(header, header->Sections);
 
-XBE_SECTION *findSection(void *xbe, uint32_t addr) {
-    int i;
-    XBE_HEADER *header = (XBE_HEADER*) xbe;
-    XBE_SECTION *sechdr = (XBE_SECTION *)(((char *)xbe) + (int)header->Sections - (int)header->BaseAddress);
-    for (i = 0; i < header->NumSections; i++, sechdr++) {
-        if (addr < sechdr->VirtualAddress) { continue; }
-        if (addr >= sechdr->VirtualAddress + sechdr->VirtualSize) { continue; }
-        return sechdr;
+    for (int i = 0; i < header->NumSections; i++) {
+        const uint32_t offset = address - sections[i].VirtualAddress;
+
+        if (address >= sections[i].VirtualAddress && offset < sections[i].VirtualSize) {
+            return (const uint32_t*)((const uint8_t*)header + sections[i].FileAddress + offset);
+        }
     }
-printf("Couldn't find 0x%X\n",addr);
+    printf("Couldn't find 0x%X\n", address);
     return NULL;
 }
 
-int dumpxbe (void *xbe,uint32_t  option_flag){
-    int i;
-    unsigned int j;
-    int a;
- 
-    XBE_HEADER *header;
-    XBE_CERTIFICATE *cert;
-    XBE_SECTION *sechdr;
-    //XBE_TLS *tls;
-    XBE_LIBRARY *lib;
-  
-    uint32_t  KernelThunkTable;     
-    uint8_t  sha_Message_Digest[20];
-    uint32_t  xorkey;
-    
+// The list ends with a 0
+static void showKernelImports(XBE_HEADER* header) {
+    uint32_t address = header->KernelThunkTable ^ getKernelThunkKey();
 
-    
+    while (true) {
+        const uint32_t* import = findImport(header, address);
+        uint32_t        number;
 
-     /* header */
-         header = (XBE_HEADER*) xbe;
+        if (import == NULL) {
+            printf("Kernel thunk table broken!\n");
+            return;
+        }
+        if (*import == 0) {
+            return;
+        }
 
-if (option_flag == 0x0000000A) {
-	cert = (XBE_CERTIFICATE *)(((char *)xbe) + (int)header->Certificate - (int)header->BaseAddress);
-	printf("#\n# "); printunicode(cert->TitleName); printf("\n#\n");
-        printf("[Game-%08X]\n\n",cert->TitleId);
-	printf("	NAME=");printunicode(cert->TitleName); printf("\n\n");
-	printf("	ID=%08X\n",cert->TitleId); printf("\n");
-	printf("	HASH_METHOD=HM_UNKNOWN\n\n");
-	printf("	WHICH_KEY=KEY_SIG\n\n");
-	printf("	KEY_SIG="); printhexm_strip(cert->SignatureKey, sizeof(cert->SignatureKey));
-	printf("	KEY_LAN="); printhexm_strip(cert->LanKey, sizeof(cert->LanKey));
-	printhex_cert((uint8_t *)cert->AlternateSignatureKeys, sizeof(cert->AlternateSignatureKeys));
-	printf("\n");
-	return 0;
-}
-				   
-if (option_flag & 0x00000001) {
-
-         printf("\nXBE header\n~~~~~~~~~~\n");
-         printf("Magic                               : %c%c%c%c\n", header->Magic[0], header->Magic[1], header->Magic[2], header->Magic[3]);
-//         if (warn) if (strncmp("XBEH", header->Magic, 4)) printw("must be \"XBEH\"");
-         printf("RSA digital signature               : ");   
-        if (VerifySignaturex(xbe,0)== 1) printf("(Valid)");  else  printf("(Fail)");
-         printhexm(header->HeaderSignature, sizeof(header->HeaderSignature));
-         //for (i=0;i<sizeof(header->HeaderSignature);i++)  printf( "%02X",header->HeaderSignature[i]);
-         
-         printf("Base address                        : 0x%08X\n", ((uint32_t )header->BaseAddress));
-
-         printf("Size of all headers:                : 0x%08X\n", header->HeaderSize);
-         /* TODO */
-         printf("Size of entire image                : 0x%08X\n", header->ImageSize);
-  
-         printf("Size of this header                 : 0x%08X\n",header->XbeHeaderSize);
-         printf("Image timestamp                     : 0x%08X ",(uint32_t )header->Timestamp);
-         printdate(header->Timestamp);
-         printf("Pointer to certificate data         : 0x%08X\n", (uint32_t )header->Certificate);
-         printf("Number of sections                  : 0x%08X\n", (uint32_t )header->NumSections);
-         printf("Pointer to section headers          : 0x%08X\n", (uint32_t )header->Sections);
-         printf("Initialization flags                : ");
-
-         printInitFlags(header->InitFlags); printf("\n");
-
-}
-   //      EntryPoint = (uint32_t )header->EntryPoint ^ 0xa8fc57ab; /* debug: 0x0x94859d4b */
-if (option_flag & 0x00000001) {                      
-	 xorkey=xorentry(0);
-         printf("Entrypoint                          : 0x%08X \n"
-         	"                                    : 0x%08X  (Actual)\n"
-         	"                                    : 0x%08X  (Retail)\n"
-         	"                                    : 0x%08X  (Debug)\n", 
-         (uint32_t )header->EntryPoint,
-         (uint32_t )header->EntryPoint^xorkey,
-         (uint32_t )header->EntryPoint^0xa8fc57ab,
-         (uint32_t )header->EntryPoint^0x94859d4b);
-         
-         printf("Pointer to TLS directory            : 0x%08X\n", (uint32_t )header->TlsDirectory);
-         printf("Stack commit size                   : 0x%08X\n", (uint32_t )header->StackCommit);
-         printf("Heap reserve size                   : 0x%08X\n", (uint32_t )header->HeapReserve);
-         printf("Heap commit size                    : 0x%08X\n", (uint32_t )header->HeapCommit);
-         printf("PE base address                     : 0x%08X\n", (uint32_t )header->PeBaseAddress);
-         printf("PE image size                       : 0x%08X\n", (uint32_t )header->PeImageSize);
-         printf("PE checksum                         : 0x%08X\n", (uint32_t )header->PeChecksum);
-         printf("PE timestamp                        : 0x%08X ",(uint32_t )header->PeTimestamp);
-         	printdate(header->PeTimestamp);
-         printf("PC path and filename to EXE         : 0x%08X (\"%s\")\n",(uint32_t)header->PcExePath, ((char *)xbe)+(uintptr_t)header->PcExePath-(uintptr_t)header->BaseAddress);
-         printf("PC filename to EXE                  : 0x%08X (\"%s\")\n", (uint32_t)header->PcExeFilename,((char *)xbe)+(uintptr_t)header->PcExeFilename-(uintptr_t)header->BaseAddress);
-         printf("PC filename to EXE (Unicode)        : 0x%08X (\"",(uint32_t)header->PcExeFilenameUnicode);
-         printunicode( (short int*) (((char *)xbe)+(uintptr_t)header->PcExeFilenameUnicode-(uintptr_t)header->BaseAddress));
-         printf("\")\n");
-}         
-         //KernelThunkTable = (uint32_t )header->KernelThunkTable ^ 0x5b6d40b6; /* debug: 0xEFB1F152 */
-
-         xorkey=xorthunk(0);
-         KernelThunkTable = (uint32_t )header->KernelThunkTable ^ xorkey; 
-
-if (option_flag & 0x00000001) {
-
-         printf("Pointer to kernel thunk table       : 0x%08X \n"
-         	"                                    : 0x%08X  (Actual)\n"
-         	"                                    : 0x%08X  (Retail)\n"
-         	"                                    : 0x%08X  (Debug)\n", 
-         (uint32_t )header->KernelThunkTable,
-         (uint32_t )header->KernelThunkTable^xorkey,
-         (uint32_t )header->KernelThunkTable^0x5b6d40b6,
-         (uint32_t )header->KernelThunkTable^0xEFB1F152);
-
-         /* FIXME: Move elsewhere */
-         /* FIXME: Allow use of other keys from cli! */
-         uint32_t kt = KernelThunkTable;
-         while(1) {
-             XBE_SECTION *kt_section = findSection(xbe, kt);
-             if (kt_section == NULL) {
-                 printf("Kernel thunk table broken!\n");
-                 break;
-             }
-             uint32_t* kt_entry = (uint32_t *)((uint8_t *)xbe + kt_section->FileAddress + kt - kt_section->VirtualAddress);
-             if (*kt_entry == 0) {
-                 break;
-             }
-             const char *name;
-             unsigned int index = *kt_entry & 0x7FFFFFFF;
-             if (index < sizeof(xboxkrnlExports) / sizeof(const char*)) {
-                name = xboxkrnlExports[index];
-             } else {
-                name = NULL;
-             }
-             printf("Kernel import                       : 0x%08X (@%d%s%s)\n",
-             *kt_entry,
-             index,
-             name ? ", " : "",
-             name ? name : "");
-             kt += 4;
-         }
-
-         
-         printf("Non-kernel import table (debug only): 0x%08X\n", (uint32_t )header->DebugImportTable);
-         printf("Number of library headers           : 0x%08X\n", header->NumLibraries);
-         printf("Pointer to library headers          : 0x%08X\n", (uint32_t )header->Libraries);
-         printf("Pointer to kernel library header    : 0x%08X\n", (uint32_t )(header->KernelLibrary));
-         printf("Pointer to XAPI library header      : 0x%08X\n", (uint32_t )(header->XapiLibrary));
-         printf("Pointer to logo bitmap              : 0x%08X\n", (uint32_t )(header->LogoBitmap));
-         printf("Size of logo bitmap                 : 0x%08X\n", header->LogoBitmapSize);
-}
-         cert = (XBE_CERTIFICATE *)(((char *)xbe) + (int)header->Certificate - (int)header->BaseAddress);
-
-if (option_flag & 0x00000002) {
-         printf("\nCertificate\n~~~~~~~~~~~\n");
-         printf("Size of certificate                 : 0x%08X\n", cert->Size);
-         printf("Certificate timestamp               : 0x%08X ",cert->Timestamp); printdate(cert->Timestamp);
-         printf("Title ID                            : 0x%08X\n", cert->TitleId);
-         printf("Title name                          : \""); printunicode(cert->TitleName); printf("\"\n");
-         printf("Alternate title ID's                : "); printhex32mz(cert->AlternateTitleIds, 16);
-         printf("Allowed media types                 : "); printMediaTypes(cert->MediaTypes); printf("\n");
-         printf("Allowed game regions                : "); printGameRegion(cert->GameRegion); printf("\n");
-         printf("Allowed game rating                 : 0x%08X\n", cert->GameRating);
-         printf("Disk number                         : 0x%08X\n", cert->DiskNumber);
-         printf("Version                             : 0x%08X\n", cert->Version);
-         printf("LAN key                             : "); 
-         for (j = 0; j< sizeof(cert->LanKey);j++) printf("%02X ",cert->LanKey[j]);
-         printf("\n");
-         printf("Signature key                       : "); 
-         for (j = 0; j< sizeof(cert->SignatureKey);j++) printf("%02X ",cert->SignatureKey[j]);
-         printf("\n");
-	 printf("Alternate signature keys            : "); 
-         printhexm((uint8_t *)cert->AlternateSignatureKeys, sizeof(cert->AlternateSignatureKeys));
-
-}	
-	
-       
-         sechdr = (XBE_SECTION *)(((char *)xbe) + (int)header->Sections - (int)header->BaseAddress);
-         for (i = 0; i < header->NumSections; i++, sechdr++) {
- if (option_flag & 0x00000004) {
-         printf("\nSection Header %i\n~~~~~~~~~~~~~~~~~\n", i);
- 
-         printf("Flags                               : "); printFlags(sechdr->Flags); printf("\n");
-         printf("Flags                               : 0x%08X \n",sechdr->Flags);
-         printf("Virtual address                     : 0x%08X\n", sechdr->VirtualAddress);
-         printf("Virtual size                        : 0x%08X\n", sechdr->VirtualSize);
-         printf("File address                        : 0x%08X\n", sechdr->FileAddress);
-         printf("File size                           : 0x%08X\n", sechdr->FileSize);
-         printf("Section name Address                : 0x%08X (\"%s\")\n",(int)sechdr->SectionName, ((uint8_t  *)xbe)+(int)sechdr->SectionName-(int)header->BaseAddress);
-         printf("Section reference count             : 0x%08X\n", sechdr->SectionReferenceCount);
-         printf("Head shared page reference count    : 0x%08X\n", (uint32_t )sechdr->HeadReferenceCount);
-         printf("Tail shared page reference count    : 0x%08X\n", (uint32_t )sechdr->TailReferenceCount);
-
-         printf("SHA1 hash                           : "); 
-             
-             shax(&sha_Message_Digest[0], ((uint8_t  *)xbe)+(int)sechdr->FileAddress ,sechdr->FileSize);
-             
-             for (a=0;a<20;a++) printf("%02X",sechdr->ShaHash[a]);
-
-             	if (memcmp(&sha_Message_Digest[0],&sechdr->ShaHash[0],20)==0) {
-	  		 printf("  (Valid)"); 
-		} else {       
-			//fail=1; 
-			printf("   (False)"); 
-       printf("\nSHA1 hash (Needed)                  : "); 
-           for (a=0;a<20;a++) printf("%02X",sha_Message_Digest[a]);             
-		}
-             
-             printf("\n");
-	}           
-       
-         }
-
-         lib = (XBE_LIBRARY *)(((char *)xbe) + (uint32_t)header->Libraries - (uint32_t)header->BaseAddress);
-     
-         for (i = 0; i < header->NumLibraries; i++, lib++) {
-
-       if (option_flag & 0x00000008) { 
-     	printf("\nLibrary %i\n~~~~~~~~~~\n", i);
-        printf("Library name                        : \""); printn((char*)lib->Name, sizeof(lib->Name)); printf("\"\n");
-        printf("Major Version                       : 0x%08X\n", lib->MajorVersion);
-        printf("Middle Version                      : 0x%08X\n", lib->MiddleVersion);
-        printf("Minor Version                       : 0x%08X\n", lib->MinorVersion);
-        printf("Flags                               : 0x%08X\n", lib->Flags);
-       }
-       
-       }
-
-
-    //     tls = (XBE_TLS *)(((char *)xbe) + (int)header->TlsDirectory - (int)header->BaseAddress);
-        //tls = (XBE_TLS *)(((char *)xbe) + (int)header->TlsDirectory - KernelThunkTable );//
-     	//(int)header->BaseAddress);
-         
-	if (option_flag & 0x00000001) {
-     /*
-         printf("\nThread Local Storage Directory - Still Buggy\n~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\n");
-         printf("Raw data start address              : 0x%08X\n", tls->RawStart);
-         printf("Raw data end address                : 0x%08X\n", tls->RawEnd);
-         printf("TLS index address                   : 0x%08X\n", tls->TlsIndex);
-         printf("TLS callbacks address               : 0x%08X\n", tls->TlsCallbacks);
-         printf("Size of zero fill                   : 0x%08x\n", tls->SizeZeroFill);
-         //printf("Characteristics                     : 0x%08X\n", (uint8_t  *)xbe+(uint32_t )tls->Characteristics-(uint32_t )header->BaseAddress);
-         printf("Characteristics                     : %s\n", tls->Characteristics);
-         */
-	}    
-             
-   //   free(xbe);  
-      
-
-    return 0;
+        number = *import & 0x7FFFFFFF;
+        printf("%-36s: 0x%08X (@%u", "Kernel import", *import, number);
+        if (number < COUNT_OF(xboxkrnlExports) && xboxkrnlExports[number] != NULL) {
+            printf(", %s", xboxkrnlExports[number]);
+        }
+        printf(")\n");
+        address += sizeof(uint32_t);
+    }
 }
 
+static void showHeader(XBE_HEADER* header) {
+    printf("\nXBE header\n~~~~~~~~~~\n");
+    printf("%-36s: %.4s\n", "Magic", (const char*)header->Magic);
+    printf("%-36s: %s", "RSA digital signature", isSignatureValid(header) ? "(Valid)" : "(Fail)");
+    printByteLines(header->HeaderSignature, sizeof(header->HeaderSignature));
+    printValue("Base address", header->BaseAddress);
+    printValue("Size of all headers:", header->HeaderSize);
+    printValue("Size of entire image", header->ImageSize);
+    printValue("Size of this header", header->XbeHeaderSize);
+    printDate("Image timestamp", header->Timestamp);
+    printValue("Pointer to certificate data", header->Certificate);
+    printValue("Number of sections", header->NumSections);
+    printValue("Pointer to section headers", header->Sections);
+    printFlags("Initialization flags", header->InitFlags, initFlags, COUNT_OF(initFlags));
+    printEncryptedAddress("Entrypoint", header->EntryPoint, getEntryPointKey(), RETAIL_ENTRY_KEY, DEBUG_ENTRY_KEY);
+    printValue("Pointer to TLS directory", header->TlsDirectory);
+    printValue("Stack commit size", header->StackCommit);
+    printValue("Heap reserve size", header->HeapReserve);
+    printValue("Heap commit size", header->HeapCommit);
+    printValue("PE base address", header->PeBaseAddress);
+    printValue("PE image size", header->PeImageSize);
+    printValue("PE checksum", header->PeChecksum);
+    printDate("PE timestamp", header->PeTimestamp);
+    printf("%-36s: 0x%08X (\"%s\")\n", "PC path and filename to EXE", header->PcExePath, (const char*)getHeaderData(header, header->PcExePath));
+    printf("%-36s: 0x%08X (\"%s\")\n", "PC filename to EXE", header->PcExeFilename, (const char*)getHeaderData(header, header->PcExeFilename));
+    printf("%-36s: 0x%08X (\"", "PC filename to EXE (Unicode)", header->PcExeFilenameUnicode);
+    printUnicode(getHeaderData(header, header->PcExeFilenameUnicode));
+    printf("\")\n");
+    printEncryptedAddress("Pointer to kernel thunk table", header->KernelThunkTable, getKernelThunkKey(), RETAIL_THUNK_KEY, DEBUG_THUNK_KEY);
+    showKernelImports(header);
+    printValue("Non-kernel import table (debug only)", header->DebugImportTable);
+    printValue("Number of library headers", header->NumLibraries);
+    printValue("Pointer to library headers", header->Libraries);
+    printValue("Pointer to kernel library header", header->KernelLibrary);
+    printValue("Pointer to XAPI library header", header->XapiLibrary);
+    printValue("Pointer to logo bitmap", header->LogoBitmap);
+    printValue("Size of logo bitmap", header->LogoBitmapSize);
+}
+
+// Certificate
+
+// The list ends with a 0 if it isn't full
+static void showAlternateTitleIds(const uint32_t ids[16]) {
+    printf("%-36s: ", "Alternate title ID's");
+    if (ids[0] == 0) {
+        printf("\n\tnone\n");
+        return;
+    }
+    for (int i = 0; i < 16 && ids[i] != 0; i++) {
+        if (i % 8 == 0) {
+            printf("\n\t");
+        }
+        printf("0x%x ", ids[i]);
+    }
+    printf("\n");
+}
+
+static void showCertificate(const XBE_CERTIFICATE* certificate) {
+    printf("\nCertificate\n~~~~~~~~~~~\n");
+    printValue("Size of certificate", certificate->Size);
+    printDate("Certificate timestamp", certificate->Timestamp);
+    printValue("Title ID", certificate->TitleId);
+    printf("%-36s: \"", "Title name");
+    printUnicode(certificate->TitleName);
+    printf("\"\n");
+    showAlternateTitleIds(certificate->AlternateTitleIds);
+    printFlags("Allowed media types", certificate->MediaTypes, mediaTypes, COUNT_OF(mediaTypes));
+    printFlags("Allowed game regions", certificate->GameRegion, gameRegions, COUNT_OF(gameRegions));
+    printValue("Allowed game rating", certificate->GameRating);
+    printValue("Disk number", certificate->DiskNumber);
+    printValue("Version", certificate->Version);
+    printf("%-36s: ", "LAN key");
+    printBytes(certificate->LanKey, sizeof(certificate->LanKey));
+    printf("%-36s: ", "Signature key");
+    printBytes(certificate->SignatureKey, sizeof(certificate->SignatureKey));
+    printf("%-36s: ", "Alternate signature keys");
+    printByteLines(certificate->AlternateSignatureKeys[0], sizeof(certificate->AlternateSignatureKeys));
+}
+
+// Sections and libraries
+
+static void showSection(XBE_HEADER* header, int number) {
+    const XBE_SECTION* section = (const XBE_SECTION*)getHeaderData(header, header->Sections) + number;
+    uint8_t            hash[20];
+
+    printf("\nSection Header %i\n~~~~~~~~~~~~~~~~~\n", number);
+    printFlags("Flags", section->Flags, sectionFlags, COUNT_OF(sectionFlags));
+    printf("%-36s: 0x%08X \n", "Flags", section->Flags);
+    printValue("Virtual address", section->VirtualAddress);
+    printValue("Virtual size", section->VirtualSize);
+    printValue("File address", section->FileAddress);
+    printValue("File size", section->FileSize);
+    printf("%-36s: 0x%08X (\"%s\")\n", "Section name Address", section->SectionName, (const char*)getHeaderData(header, section->SectionName));
+    printValue("Section reference count", section->SectionReferenceCount);
+    printValue("Head shared page reference count", section->HeadReferenceCount);
+    printValue("Tail shared page reference count", section->TailReferenceCount);
+
+    hashData(hash, (const uint8_t*)header + section->FileAddress, section->FileSize);
+    printf("%-36s: ", "SHA1 hash");
+    printHash(section->ShaHash);
+    if (memcmp(hash, section->ShaHash, sizeof(hash)) == 0) {
+        printf("  (Valid)\n");
+    } else {
+        printf("   (False)\n%-36s: ", "SHA1 hash (Needed)");
+        printHash(hash);
+        printf("\n");
+    }
+}
+
+static void showLibrary(XBE_HEADER* header, int number) {
+    const XBE_LIBRARY* library = (const XBE_LIBRARY*)getHeaderData(header, header->Libraries) + number;
+
+    printf("\nLibrary %i\n~~~~~~~~~~\n", number);
+    printf("%-36s: \"%.8s\"\n", "Library name", (const char*)library->Name);
+    printValue("Major Version", library->MajorVersion);
+    printValue("Middle Version", library->MiddleVersion);
+    printValue("Minor Version", library->MinorVersion);
+    printValue("Flags", library->Flags);
+}
+
+void showXBE(XBE_HEADER* header, const Options* options) {
+    if (options->showHeader) {
+        showHeader(header);
+    }
+    if (options->showCertificate) {
+        showCertificate(getHeaderData(header, header->Certificate));
+    }
+    if (options->showSections) {
+        for (int i = 0; i < header->NumSections; i++) {
+            showSection(header, i);
+        }
+    }
+    if (options->showLibraries) {
+        for (int i = 0; i < header->NumLibraries; i++) {
+            showLibrary(header, i);
+        }
+    }
+}

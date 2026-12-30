@@ -5,5 +5,4 @@
 cd "$(dirname "$0")" || exit 1
 
 git ls-files -z --cached --others --exclude-standard -- '*.c' '*.cpp' '*.h' \
-    ':!lwip-*' \
-    ':!pc_tools/xbedump' | xargs -0 clang-format "${@:--i}"
+    ':!lwip-*' | xargs -0 clang-format "${@:--i}"
