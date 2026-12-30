@@ -45,10 +45,10 @@ static void printPassword(const uint8_t password[DRIVE_PASSWORD_LENGTH]) {
     }
 }
 
-bool LockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
+bool LockHDD(int driveId, bool isInteractive, const EEPROMDATA* source) {
     uint8_t password[DRIVE_PASSWORD_LENGTH];
 
-    if (verbose && ConfirmDialog("Confirm Lock HDD?") == false) {
+    if (isInteractive && ConfirmDialog("Confirm Lock HDD?") == false) {
         return false;
     }
 
@@ -58,7 +58,7 @@ bool LockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
         return false;
     }
 
-    if (verbose) {
+    if (isInteractive) {
         centerScreenPrintk(textY, "\n\n\nXBlast OS locks drives with a master password of\n\n\"\2TEAMASSEMBLY\2\"\n\n"
                                   "Please remember this as it could save your drive!\n\n"
                                   "The normal password (user password) the drive is\nbeing locked with is as follows:\n\n");
@@ -76,7 +76,7 @@ bool LockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
         return false;
     }
 
-    if (verbose) {
+    if (isInteractive) {
         centerScreenPrintk(textY, "\nMake a note of the password above.");
         UIFooter();
     }
@@ -128,7 +128,7 @@ static bool removePasswordWithMaster(int driveId) {
     return false;
 }
 
-bool UnlockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
+bool UnlockHDD(int driveId, bool isInteractive, const EEPROMDATA* source) {
     uint8_t password[DRIVE_PASSWORD_LENGTH];
     bool    hasPassword, needsMaster;
     bool    isUnlocked = false;
@@ -139,7 +139,7 @@ bool UnlockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
         return false;
     }
 
-    if (verbose && ConfirmDialog("Confirm Unlock HDD?") == false) {
+    if (isInteractive && ConfirmDialog("Confirm Unlock HDD?") == false) {
         return false;
     }
 
@@ -163,7 +163,7 @@ bool UnlockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
 
     if (isUnlocked && needsMaster) {
         UIFooter(); // Always, to show which password it was
-    } else if (verbose) {
+    } else if (isInteractive) {
         if (isUnlocked) {
             centerScreenPrintk(textY, "\n\n\nThis drive is now unlocked.");
         }

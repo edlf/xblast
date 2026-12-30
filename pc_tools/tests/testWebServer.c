@@ -108,8 +108,8 @@ static void changeLock(const char* name, int drive, const EEPROMDATA* source) {
 #define Flash_getProgress()                      getProgress()
 #define FlashFileFromBuffer(data, size, confirm) useFile("bios", data, size)
 #define loadEEPROMImage(data, size, verbose)     useFile("eeprom", data, size)
-#define LockHDD(drive, verbose, source)          changeLock("lock", drive, source)
-#define UnlockHDD(drive, verbose, source)        changeLock("unlock", drive, source)
+#define LockHDD(drive, isInteractive, source)    changeLock("lock", drive, source)
+#define UnlockHDD(drive, isInteractive, source)  changeLock("unlock", drive, source)
 #include "xblast/network/WebServerOps.c"
 
 static void start(WebServerOps operation, bool useDHCP) {

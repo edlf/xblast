@@ -270,7 +270,7 @@ bool loadEEPROMImage(const uint8_t* image, uint32_t size, bool verbose) {
 
     if (verbose) {
         if (problem == NULL) {
-            printk("\n\nSuccess!.\nEEPROM image successfully loaded to modified EEPROM buffer.");
+            printk("\n\nSuccess!\nEEPROM image successfully loaded to modified EEPROM buffer.");
         } else {
             printk("\n\nError!\n%s", problem);
         }

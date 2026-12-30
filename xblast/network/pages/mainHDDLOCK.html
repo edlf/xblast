@@ -1,26 +1,22 @@
-<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
-<HTML>
-<HEAD>
-<TITLE>XBlast OS: Net Flash</TITLE>
-<META http-equiv="Content-Type" content="text/html; charset=iso-8859-1">
-<STYLE TYPE="text/css" MEDIA=screen>
-
-</STYLE>
-</HEAD>
-<BODY style="background-color: #012F53">
-
-<DIV style="color:#FFFFFF">
-Use the form below to upload an EEPROM image to lock/unlock your HDD.<br><br><B>WARNING!</B> 
-It will use the file you upload to try and lock or unlock your HDD.<p> 
-Make sure you upload the correct file for your HDD!</p>
-</DIV>
-
-<DIV style="color:#FFFFFF">
-<FORM METHOD="POST" ENCTYPE="multipart/form-data" ACTION="/0">
-Select EEPROM File: <INPUT TYPE="file" NAME="biosbin" style="color:#FFFFFF">
-<INPUT TYPE="submit" VALUE="Upload and Lock/Unlock">
-</FORM>
-</DIV>
-
-</BODY>
-</HTML>
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>XBlast OS: lock or unlock a hard drive</title>
+    <style>
+      body { background-color: #012F53; color: white; }
+    </style>
+  </head>
+  <body>
+    <h2>Lock or unlock a hard drive</h2>
+    <p>The password of the drive comes from the EEPROM file you upload. A locked drive is unlocked, any other one is locked.</p>
+    <p><b>Warning!</b> Make sure you upload the correct file for your hard drive!</p>
+    <form method="post" enctype="multipart/form-data">
+      <p>
+        EEPROM file:<br>
+        <input type="file" name="biosbin">
+        <input type="submit" value="Upload and lock/unlock">
+      </p>
+    </form>
+  </body>
+</html>

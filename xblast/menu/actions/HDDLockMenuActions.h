@@ -20,9 +20,9 @@ void toggleHDDLock(void* lockEntries);
 void toggleHDDLockFromNetwork(void* lockEntries);
 
 // With the password that belongs to source, the EEPROM of a console. They return true if it worked.
-// Verbose asks first and shows the result, otherwise only problems are shown.
-bool LockHDD(int driveId, bool verbose, const EEPROMDATA* source);
-bool UnlockHDD(int driveId, bool verbose, const EEPROMDATA* source);
+// Interactive asks first and shows the result, otherwise only problems are shown.
+bool LockHDD(int driveId, bool isInteractive, const EEPROMDATA* source);
+bool UnlockHDD(int driveId, bool isInteractive, const EEPROMDATA* source);
 
 void DisplayHDDPassword(void* drive);
 

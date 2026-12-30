@@ -18,6 +18,7 @@ Not released yet
 -Net flash: the name that was typed also goes in the list of PrometheOS. If there is none, the BIOS gets the name of its file
 -Net flash: the web page fills in the name when a file is chosen, and it can be changed
 -Net flash: the web page shows the bank that is flashed, its size and the sizes of the files that fit, instead of the banks of an XBlast mod
+-Net flash: all web pages look the same, and the ones for the EEPROM and the drive lock say what happens next
 -A BIOS that is smaller than its bank is flashed in parts of its own size: a 512KB file goes in a 1MB bank in 2 parts of 512KB, instead of 4 of 256KB
 -The LCD shows the name of the BIOS for the banks of a Modxo, and gets all of its text before a bank boots
 -Net flash: BIOS names of 19 and 20 characters aren't cut anymore, and stopping it during an upload doesn't hang the console

@@ -17,7 +17,7 @@
 LCDState xLCD;
 
 void     BootLCDInit(void) {
-    xLCD.enable = 0; // Set it unintialized for now.
+    xLCD.enable = 0; // Until it's started
     for (int line = 0; line < 4; line++) {
         BootLCDUpdateLinesOwnership(line, SYSTEM_OWNER);
     }
