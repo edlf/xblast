@@ -74,11 +74,11 @@ long strtol(const char* text, char** end, int base) {
     const ParsedNumber number = parseNumber(text, end, base);
 
     if (number.isNegative) {
-        const bool fits = !number.isTooBig && number.value <= -(unsigned long)LONG_MIN;
+        const bool fits = number.isTooBig == false && number.value <= -(unsigned long)LONG_MIN;
         return fits ? (long)-number.value : LONG_MIN;
     }
 
-    const bool fits = !number.isTooBig && number.value <= LONG_MAX;
+    const bool fits = number.isTooBig == false && number.value <= LONG_MAX;
     return fits ? (long)number.value : LONG_MAX;
 }
 

@@ -9,6 +9,7 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/FileExplorer.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 
 TEXTMENU* TextMenuInit(void) {
     TEXTMENU* menuPtr = newTextMenu("XBlast Mod settings");
@@ -19,7 +20,7 @@ TEXTMENU* TextMenuInit(void) {
     addMenuItem(menuPtr, "System settings", SystemMenuDynamic, NULL);
 
 #ifdef FLASH
-    if (isXBlastOnLPC() || isXenium()) {
+    if (hasModchipBanks()) {
         addChildMenu(menuPtr, "Flash menu", BankSelectMenuInit());
     } else if (isXBlastOnTSOP() && LPCmodSettings.OSsettings.TSOPcontrol) {
         addMenuItem(menuPtr, "Flash menu", TSOPBankSelectMenuDynamic, NULL);

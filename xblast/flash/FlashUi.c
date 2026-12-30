@@ -24,6 +24,7 @@
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/menu/misc/ProgressBar.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/modchip/Xenium.h"
 #include "xblast/modchip/XeniumBanks.h"
 
@@ -49,7 +50,7 @@ static void showWarning(void) {
     if (isErasing) {
         title = "Erasing bank...";
     } else if (mustRestart) {
-        title = (isXBlastOnLPC() || isXenium()) ? "Updating XBlast OS..." : "Updating flash bank...";
+        title = hasModchipBanks() ? "Updating XBlast OS..." : "Updating flash bank...";
     }
 
     UiHeader(title);
@@ -100,9 +101,9 @@ static void showSuccess(void) {
     printk("\n");
     printSuccessMark();
     printk("\n%s successful", isErasing ? "Erasing" : "Flashing");
-    if (isXenium() && XeniumBanks_isSaveFailed()) {
+    if (getBankListProblem() != NULL) {
         textColor = getTheme()->warning;
-        printk("\n\nUnable to update the list of PrometheOS.\n%s", XeniumBanks_getSaveProblem());
+        printk("\n\nUnable to update the list of PrometheOS.\n%s", getBankListProblem());
     }
 
 #ifndef DEV_FEATURES
@@ -207,7 +208,7 @@ void EraseUserBank(FlashBank bank) {
     const XeniumBank* xeniumBank = getXeniumBank(bank);
     char              question[300];
 
-    if (Flash_getProgress().currentFlashOp != FlashOp_Idle || Flash_canEraseBank(bank) == false) {
+    if (Flash_getProgress().currentFlashOp != FlashOp_Idle || canEraseBank(bank) == false) {
         return;
     }
 
@@ -331,13 +332,8 @@ bool SaveXBlastOSSettings(void) {
         return true;
     }
 
-    if (isXenium() && areSettingsInFlash() == false) {
-        debugSPIPrint(DEBUG_FLASH_UI, "No settings in the user banks of the Xenium, or in the bank of another BIOS.\n");
-        return true;
-    }
-
-    if (isXBlastCompatible() == false && isXBE()) {
-        debugSPIPrint(DEBUG_FLASH_UI, "No XBlast HW detected.Came from XBE. Assume no flash to same to.\n");
+    if (areSettingsInFlash() == false) {
+        debugSPIPrint(DEBUG_FLASH_UI, "No place for settings in the flash of this modchip, or in the bank in use.\n");
         return true;
     }
 
@@ -512,7 +508,7 @@ void FlashFileFromBuffer(uint8_t* fileBuf, uint32_t fileSize, bool askConfirm) {
     mustRestart = false;
     if (isBiosAccepted(fileBuf) == false) {
         Flash_forceUserAbort();
-    } else if (isXBlastOnLPC() || isXenium()) {
+    } else if (hasModchipBanks()) {
         if (currentFlashBank == FlashBank_OSBank) {
             startOSUpdate(fileBuf, fileSize, askConfirm);
         } else if (Xenium_isSystemBank(currentFlashBank)) {

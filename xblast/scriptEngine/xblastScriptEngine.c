@@ -173,7 +173,7 @@ typedef struct {
 
 static Variable* findVariable(const ScriptState* state, const char* name) {
     for (Variable* variable = state->variables; variable != NULL; variable = variable->next) {
-        if (!strcmp(variable->name, name)) {
+        if (strcmp(variable->name, name) == 0) {
             return variable;
         }
     }
@@ -237,7 +237,7 @@ static void addFirstVariables(ScriptState* state, int paramCount, const int* par
 
 static const Label* findLabel(const ScriptState* state, const char* name) {
     for (const Label* label = state->labels; label != NULL; label = label->next) {
-        if (!strcmp(label->name, name)) {
+        if (strcmp(label->name, name) == 0) {
             return label;
         }
     }
@@ -349,7 +349,7 @@ static void findLabels(ScriptState* state) {
 static bool isFunctionLine(const char* line, ScriptFunction function) {
     const int length = strlen(functionNames[function]);
 
-    return !strncmp(line, functionNames[function], length) && (line[length] == '\0' || line[length] == '(');
+    return strncmp(line, functionNames[function], length) == 0 && (line[length] == '\0' || line[length] == '(');
 }
 
 // Returns false to not start the script, if there is an ELSE or ENDIF without IF
@@ -363,7 +363,7 @@ static bool findIfStatements(ScriptState* state) {
         next                   = readLine(state, position, line);
         checkedLine(position);
         if (isFunctionLine(line, FUNCTION_IF)) {
-            if (!addIfStatement(state, next)) {
+            if (addIfStatement(state, next) == false) {
                 return false;
             }
         } else if (isFunctionLine(line, FUNCTION_ELSE)) {
@@ -371,7 +371,7 @@ static bool findIfStatements(ScriptState* state) {
                 statement->elsePosition = next;
             } else {
                 scriptError("ELSE without IF");
-                if (!CHECK_ONLY) {
+                if (CHECK_ONLY == false) {
                     return false;
                 }
             }
@@ -380,7 +380,7 @@ static bool findIfStatements(ScriptState* state) {
                 statement->endifPosition = next;
             } else {
                 scriptError("ENDIF without IF");
-                if (!CHECK_ONLY) {
+                if (CHECK_ONLY == false) {
                     return false;
                 }
             }
@@ -432,14 +432,14 @@ static void checkText(const Argument* arguments, int index) {
 
     if (text[0] != '\"') {
         // Labels, LED patterns and new variables aren't quoted. The text of LCDW should be.
-        if (!allowed || arguments[0].value == FUNCTION_LCDW) {
+        if (allowed == false || arguments[0].value == FUNCTION_LCDW) {
             scriptError("Unknown %s \"%s\"", index == 0 ? "function or variable" : "variable or operator", text);
         }
     } else if (length < 2 || text[length - 1] != '\"') {
         scriptError("Missing \" at the end of the text");
     } else if (index == 0) {
         scriptError("Line doesn't start with a function or a variable");
-    } else if (!allowed) {
+    } else if (allowed == false) {
         scriptError("Expected a value instead of %s", text);
     }
 }
@@ -456,10 +456,10 @@ static void checkAssignment(const Argument* arguments) {
 
     if (arguments[1].type != ARGTYPE_OPERATOR || arguments[1].value != OPTYPE_EQ) {
         scriptError("Expected = after the variable");
-    } else if (!arguments[2].exist || arguments[2].type == ARGTYPE_OPERATOR) {
+    } else if (arguments[2].exist == false || arguments[2].type == ARGTYPE_OPERATOR) {
         scriptError("Expected a value after =");
     } else if (arguments[2].type != ARGTYPE_FUNCTION && arguments[3].exist) {
-        if (arguments[3].type != ARGTYPE_OPERATOR || arguments[3].value < OPTYPE_PLUS || !arguments[4].exist || arguments[4].type == ARGTYPE_OPERATOR) {
+        if (arguments[3].type != ARGTYPE_OPERATOR || arguments[3].value < OPTYPE_PLUS || arguments[4].exist == false || arguments[4].type == ARGTYPE_OPERATOR) {
             scriptError("Improper calculation");
         } else if ((arguments[3].value == OPTYPE_DIVIDE || arguments[3].value == OPTYPE_MOD) && arguments[4].type == ARGTYPE_NUMERIC && arguments[4].value == 0) {
             scriptError("Division by zero");
@@ -479,13 +479,13 @@ static bool isDigit(char character) {
 static int getOperatorLength(const char* text) {
     int length = 1;
 
-    if (!strncmp(text, "<<", 2) || !strncmp(text, ">>", 2)) {
+    if (strncmp(text, "<<", 2) == 0 || strncmp(text, ">>", 2) == 0) {
         return 2;
     }
     if (isOneOf(text[0], "+-*/%")) {
         return 1;
     }
-    if (isOneOf(text[0], "=<>") || !strncmp(text, "!=", 2)) {
+    if (isOneOf(text[0], "=<>") || strncmp(text, "!=", 2) == 0) {
         while (text[length] == '=') {
             length++;
         }
@@ -501,18 +501,18 @@ static int getArgumentLength(const char* line, int start) {
     int         length     = 1;
 
     // Nothing has to separate these two from what follows
-    if (start == 0 && !strncmp(line, "VAR", 3)) {
+    if (start == 0 && strncmp(line, "VAR", 3) == 0) {
         return 3;
     }
-    if (start == 0 && !strncmp(line, "GOTO", 4)) {
+    if (start == 0 && strncmp(line, "GOTO", 4) == 0) {
         return 4;
     }
-    if (!isNegative && getOperatorLength(text) != 0) {
+    if (isNegative == false && getOperatorLength(text) != 0) {
         return getOperatorLength(text);
     }
 
     // Function, name or number
-    while (text[length - 1] != '\"' && text[length] != '\0' && !isOneOf(text[length], "(),+-*/%=<>!")) {
+    while (text[length - 1] != '\"' && text[length] != '\0' && isOneOf(text[length], "(),+-*/%=<>!") == false) {
         length++;
     }
     // Text, up to the next "
@@ -550,7 +550,7 @@ static void splitLine(Argument* arguments, const char* line) {
 // Returns its index, -1 if it isn't in the list
 static int findName(const char* const* names, int count, const char* name) {
     for (int i = 0; i < count; i++) {
-        if (!strcmp(names[i], name)) {
+        if (strcmp(names[i], name) == 0) {
             return i;
         }
     }
@@ -603,7 +603,7 @@ static bool parseArguments(ScriptState* state, const char* line) {
         if (arguments[i].type == ARGTYPE_STRING) {
             if (CHECK_ONLY) {
                 checkText(arguments, i);
-            } else if (!isTextAllowed(arguments, i)) {
+            } else if (isTextAllowed(arguments, i) == false) {
                 return false;
             }
             if (arguments[i].text[0] == '\"') {
@@ -654,7 +654,7 @@ static bool compare(int left, OperatorType operator, int right) {
 static bool runIf(ScriptState* state, int index) {
     const Argument* arguments = &state->arguments[index];
 
-    if (index > 1 || !arguments[1].exist || !arguments[2].exist || !arguments[3].exist) {
+    if (index > 1 || arguments[1].exist == false || arguments[2].exist == false || arguments[3].exist == false) {
         scriptError("Improper IF, expected IF(value == value)");
         return CHECK_ONLY;
     }
@@ -667,7 +667,7 @@ static bool runIf(ScriptState* state, int index) {
         return false;
     }
     statement->validAssertion = compare(arguments[1].value, arguments[2].value, arguments[3].value);
-    if (!CHECK_ONLY && !statement->validAssertion) {
+    if (CHECK_ONLY == false && statement->validAssertion == false) {
         // Without an ENDIF, -1 is after the end of the file
         state->position = statement->elsePosition != -1 ? statement->elsePosition : statement->endifPosition;
     }
@@ -701,7 +701,7 @@ static void runGoto(ScriptState* state, int index) {
     const char*  name = state->arguments[1].text;
     const Label* label;
 
-    if (index != 0 || !hasText(&state->arguments[1])) {
+    if (index != 0 || hasText(&state->arguments[1]) == false) {
         scriptError("Improper GOTO, expected GOTO label");
         return;
     }
@@ -709,7 +709,7 @@ static void runGoto(ScriptState* state, int index) {
     label = findLabel(state, name);
     if (label == NULL) {
         scriptError("Label \"%s\" not found", name);
-    } else if (!CHECK_ONLY) {
+    } else if (CHECK_ONLY == false) {
         state->position = label->position;
     }
 }
@@ -717,13 +717,13 @@ static void runGoto(ScriptState* state, int index) {
 static bool runVar(ScriptState* state, int index) {
     const Argument* arguments = state->arguments;
 
-    if (index != 0 || !hasText(&arguments[1])) {
+    if (index != 0 || hasText(&arguments[1]) == false) {
         scriptError("Improper VAR, expected VAR name or VAR name = value");
         return CHECK_ONLY;
     }
     addVariable(state, arguments[1].text, arguments[3].value, false); // 0 if there is none
     if (CHECK_ONLY && arguments[2].exist &&
-        (arguments[2].type != ARGTYPE_OPERATOR || arguments[2].value != OPTYPE_EQ || !arguments[3].exist || arguments[3].type == ARGTYPE_OPERATOR || arguments[4].exist)) {
+        (arguments[2].type != ARGTYPE_OPERATOR || arguments[2].value != OPTYPE_EQ || arguments[3].exist == false || arguments[3].type == ARGTYPE_OPERATOR || arguments[4].exist)) {
         scriptError("Improper VAR, expected VAR name or VAR name = value");
     }
     return true;
@@ -738,12 +738,12 @@ static void runXpad(ScriptState* state) {
     const Argument* button = &state->arguments[3];
     int             result = 0;
 
-    if (state->arguments[0].type != ARGTYPE_VARIABLE || !state->arguments[1].exist) {
+    if (state->arguments[0].type != ARGTYPE_VARIABLE || state->arguments[1].exist == false) {
         scriptError("Improper XPAD, expected variable = XPAD() or variable = XPAD(button)");
         return;
     }
 
-    if (!button->exist) { // Any button
+    if (button->exist == false) { // Any button
         for (int i = TRIGGER_XPAD_KEY_A + 1; i <= TRIGGER_XPAD_KEY_WHITE + 1 && result == 0; i++) {
             result = XPADRead(i);
         }
@@ -871,7 +871,7 @@ static bool runFunction(ScriptState* state, int index) {
 // The accumulator has what is on the right of value. Results that don't fit lose their upper bits, that's only defined for
 // unsigned numbers. The CPU also only looks at the lower 5 bits of a shift.
 static bool calculate(ScriptState* state, int value) {
-    if (!state->accumulatorInUse) {
+    if (state->accumulatorInUse == false) {
         setAccumulator(state, value);
         return true;
     }
@@ -923,7 +923,7 @@ static bool runArguments(ScriptState* state) {
             if (state->accumulatorInUse && arguments[1].type == ARGTYPE_OPERATOR && arguments[1].value == OPTYPE_EQ) {
                 Variable* variable = findVariable(state, arguments[0].text);
 
-                if (!variable->readOnly) {
+                if (variable->readOnly == false) {
                     variable->value = state->accumulator;
                 }
             }
@@ -931,7 +931,7 @@ static bool runArguments(ScriptState* state) {
             keepRunning = calculate(state, arguments[i].value);
         }
 
-        if (!keepRunning) {
+        if (keepRunning == false) {
             return false;
         }
     }

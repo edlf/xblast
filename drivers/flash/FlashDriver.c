@@ -16,8 +16,8 @@
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/modchip/Xenium.h"
-#include "xblast/modchip/XeniumBanks.h"
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettings.h"
 
@@ -84,24 +84,10 @@ void                   Flash_Init(void) {
     Flash_freeFlashFSM();
 }
 
-static uint32_t getBankSize(FlashBank flashBank) {
-    if (isXenium()) {
-        const uint32_t size = Xenium_getBankSize(flashBank);
+static uint32_t getBankSize(FlashBank bank) {
+    const uint32_t size = getModchipBankSize(bank);
 
-        return size != 0 ? size : flashDevice.type.size;
-    }
-
-    switch (flashBank) {
-    case FlashBank_OSBank:
-    case FlashBank_256Bank:
-        return 256 * KB;
-    case FlashBank_512Bank:
-    case FlashBank_SplitTSOP0Bank:
-    case FlashBank_SplitTSOP1Bank:
-        return 512 * KB;
-    default:
-        return flashDevice.type.size;
-    }
+    return size != 0 ? size : flashDevice.type.size;
 }
 
 // Settings
@@ -171,8 +157,8 @@ bool bootReadXBlastOSSettings(void) {
 
     populateSettingsStructWithDefault(&LPCmodSettings);
 
-    if (isXenium() && isXBE() == false && areSettingsInFlash() == false) {
-        debugSPIPrint(DEBUG_FLASH_DRIVER, "Running from a Xenium user bank. Settings are read from the HDD later.\n");
+    if (isXBE() == false && areSettingsInFlash() == false) {
+        debugSPIPrint(DEBUG_FLASH_DRIVER, "No settings in this bank. They are read from the HDD later.\n");
         memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(_LPCmodSettings));
         return true;
     }
@@ -378,8 +364,8 @@ static void endPart(void) {
     }
 
     debugSPIPrint(DEBUG_FLASH_DRIVER, "Verify completed.\n");
-    if (isXenium() && currentFlashTask == FlashTask_WriteBios) {
-        XeniumBanks_setContent(writtenBank, isErasing == false);
+    if (currentFlashTask == FlashTask_WriteBios) {
+        updateBankList(writtenBank, isErasing == false);
     }
     currentFlashOp = FlashOp_Completed;
 }
@@ -554,8 +540,8 @@ static FlashErrorcodes prepareWrite(const uint8_t* image, uint32_t size, FlashBa
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Error! Flash FSM **NOT** idle.\n");
         return FlashErrorcodes_UndefinedError;
     }
-    if (isXenium() && Xenium_canWrite(bank) == false) {
-        debugSPIPrint(DEBUG_FLASH_DRIVER, "Not one of our Xenium banks, or not selected. bank=%02X\n", bank);
+    if (canWriteBank(bank) == false) {
+        debugSPIPrint(DEBUG_FLASH_DRIVER, "Not one of our banks, or not selected. bank=%02X\n", bank);
         return FlashErrorcodes_WriteProtect;
     }
     if (FlashLowLevel_ReadDevice() == false) {
@@ -645,7 +631,7 @@ FlashProgress Flash_XBlastOSBankFlash(const uint8_t* image, uint32_t size, Flash
 }
 
 FlashProgress Flash_XBlastUserBankFlash(const uint8_t* image, uint32_t size, FlashBank bank) {
-    if (isXenium() && Xenium_isSystemBank(bank)) {
+    if (Xenium_isSystemBank(bank)) {
         return finishRequest(FlashErrorcodes_WriteProtect); // Only for Flash_XBlastOSBankFlash()
     }
     return finishRequest(prepareWrite(image, size, bank));
@@ -655,15 +641,8 @@ FlashProgress Flash_SimpleBIOSBankFlash(const uint8_t* image, uint32_t size) {
     return Flash_XBlastUserBankFlash(image, size, FlashBank_NoBank);
 }
 
-bool Flash_canEraseBank(FlashBank bank) {
-    if (isXenium()) {
-        return getXeniumBank(bank) != NULL && Xenium_isUsedByOS(bank) == false;
-    }
-    return isXBlastOnLPC() && (bank == FlashBank_512Bank || bank == FlashBank_256Bank);
-}
-
 FlashProgress Flash_eraseUserBank(FlashBank bank) {
-    if (Flash_canEraseBank(bank) == false) {
+    if (canEraseBank(bank) == false) {
         Flash_forceError(FlashErrorcodes_WriteProtect);
         return Flash_getProgress();
     }
@@ -673,8 +652,8 @@ FlashProgress Flash_eraseUserBank(FlashBank bank) {
 static FlashErrorcodes prepareWriteSettings(void) {
     uint32_t offset;
 
-    if (isXenium() && (areSettingsInFlash() == false || Xenium_canWrite(FlashBank_OSBank) == false)) {
-        debugSPIPrint(DEBUG_FLASH_DRIVER, "No settings in this Xenium bank. Aborting.\n");
+    if (areSettingsInFlash() == false || canWriteBank(FlashBank_OSBank) == false) {
+        debugSPIPrint(DEBUG_FLASH_DRIVER, "No settings in this bank. Aborting.\n");
         return FlashErrorcodes_WriteProtect;
     }
     if (FlashLowLevel_ReadDevice() == false) {

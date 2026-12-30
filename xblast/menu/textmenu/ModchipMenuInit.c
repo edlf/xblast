@@ -7,11 +7,12 @@
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/settings/xblastSettings.h"
 
 // Quickboot and the like only matter when there is a modchip to save them to.
 static bool canEditModchipSettings(void) {
-    return isXBlastOnLPC() || (isXenium() && areSettingsInFlash());
+    return hasModchipBanks() && areSettingsInFlash();
 }
 
 // Only for motherboards 1.0/1.1, with TSOP split enabled.

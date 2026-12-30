@@ -9,6 +9,7 @@
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/modchip/Xenium.h"
 
 
@@ -131,7 +132,7 @@ void BankSelectDynamic(void* bank) {
     }
     // The other way around: flash to file.
     addMenuItemWithValue(menuPtr, "Dump BIOS to HDD/USB", dumpBank, target);
-    if (Flash_canEraseBank(target)) {
+    if (canEraseBank(target)) {
         addMenuItemWithValue(menuPtr, "Erase bank", eraseBank, target);
     }
 

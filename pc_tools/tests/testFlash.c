@@ -15,6 +15,7 @@
 #include "string.h"
 #include "tests.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdlib.h>
 
@@ -149,9 +150,9 @@ static void testEraseBank(void) {
     static const uint16_t modchips[] = {MODCHIP_ID_V1, MODCHIP_ID_V1_TSOP, MODCHIP_ID_X3, NO_MODCHIP};
     for (int i = 0; i < sizeof(modchips) / sizeof(modchips[0]); i++) {
         resetWithFlash(modchips[i]);
-        CHECK(Flash_canEraseBank(FlashBank_256Bank) == (i == 0) && Flash_canEraseBank(FlashBank_512Bank) == (i == 0));
-        CHECK(Flash_canEraseBank(FlashBank_OSBank) == false && Flash_canEraseBank(FlashBank_NoBank) == false);
-        CHECK(Flash_canEraseBank(FlashBank_FullTSOPBank) == false && Flash_canEraseBank(FlashBank_SplitTSOP0Bank) == false);
+        CHECK(canEraseBank(FlashBank_256Bank) == (i == 0) && canEraseBank(FlashBank_512Bank) == (i == 0));
+        CHECK(canEraseBank(FlashBank_OSBank) == false && canEraseBank(FlashBank_NoBank) == false);
+        CHECK(canEraseBank(FlashBank_FullTSOPBank) == false && canEraseBank(FlashBank_SplitTSOP0Bank) == false);
         memcpy(before, flashMemory, sizeof(before));
         Flash_eraseUserBank(FlashBank_OSBank);
         CHECK(finish() == FlashErrorcodes_WriteProtect && isUnchanged(0, FLASH_SIZE));

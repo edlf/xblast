@@ -167,7 +167,7 @@ void I2cSetFrontpanelLed(const uint8_t sequence) {
 bool I2CGetBoardTemperature(int* temperature) {
     uint8_t value;
 
-    if (!smcTryRead(SMC_REG_BOARD_TEMP, &value)) {
+    if (smcTryRead(SMC_REG_BOARD_TEMP, &value) == false) {
         return false;
     }
     if (getMotherboardRevision() == XboxMotherboardRevision_1_6) {

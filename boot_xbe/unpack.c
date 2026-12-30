@@ -312,7 +312,7 @@ static void undoFilter(uint8_t* data, uint32_t size) {
         }
         mask = i - last > 3 ? 0 : mask << (i - last - 1) & 7;
         last = i;
-        if (!isNearAddress(data[i + 4]) ||
+        if (isNearAddress(data[i + 4]) == false ||
             (mask != 0 && (mask == 3 || mask > 4 || isNearAddress(data[i + 4 - oldestByte[mask]])))) {
             mask = mask << 1 | 1;
             continue;
@@ -323,7 +323,7 @@ static void undoFilter(uint8_t* data, uint32_t size) {
             const uint32_t shift = 32 - oldestByte[mask] * 8;
 
             address -= i + 5;
-            if (mask == 0 || !isNearAddress(address >> (shift - 8))) {
+            if (mask == 0 || isNearAddress(address >> (shift - 8)) == false) {
                 break;
             }
             address ^= (1 << shift) - 1;

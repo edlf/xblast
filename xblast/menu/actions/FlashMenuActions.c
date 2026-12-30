@@ -20,6 +20,7 @@
 #include "xblast/menu/misc/FileBrowser.h"
 #include "xblast/menu/misc/ProgressBar.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/modchip/XeniumBanks.h"
 #include <stdlib.h>
 
@@ -53,7 +54,7 @@ void flashFromCD(void* cdromId) {
 
 // Make a bank readable. Flash_freeFlashFSM() goes back to the one in use.
 static bool switchToBank(const FlashBank bank) {
-    if (isXBlastOnLPC() || isXenium()) {
+    if (hasModchipBanks()) {
         if (bank == FlashBank_NoBank) {
             return false; // This value would mute the modchip
         }

@@ -17,6 +17,7 @@
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/modchip/Xenium.h"
 
 #include "xblastSettingsDefs.h"
@@ -30,16 +31,6 @@ static void setIPAddress(uint8_t address[4], uint8_t first, uint8_t second, uint
     address[3] = fourth;
 }
 
-static uint8_t getDefaultBank(void) {
-    if (isXBlastCompatible()) {
-        return BNK512;
-    }
-    if (isXenium()) {
-        return BNKOS; // Until the user picks one, there is no way to tell which banks have a BIOS
-    }
-    return NOBNKID;
-}
-
 // What isn't set here, like the backup of the EEPROM, is the same as in erased flash.
 void populateSettingsStructWithDefault(_LPCmodSettings* settings) {
     _OSsettings_V1*  os  = &settings->OSsettings;
@@ -49,7 +40,7 @@ void populateSettingsStructWithDefault(_LPCmodSettings* settings) {
     settings->settingsVersion        = CurrentSettingsVersionNumber;
     settings->flashScript.scriptSize = 0;
 
-    os->activeBank                   = getDefaultBank();
+    os->activeBank                   = getDefaultBootBank();
     os->altBank                      = BNKOS;
     os->Quickboot                    = 0;
     os->selectedMenuItem             = BNK512;
@@ -90,13 +81,6 @@ void populateSettingsStructWithDefault(_LPCmodSettings* settings) {
             memset(getSetting(settings, i), 0, SETTING_TEXT_SIZE);
         }
     }
-}
-
-static bool isBankOfThisModchip(uint8_t bank) {
-    if (isXenium()) {
-        return bank == BNKOS || bank == BNKFULLTSOP || (getXeniumBank(bank) != NULL && Xenium_isUsedByOS(bank) == false);
-    }
-    return getXeniumBank(bank) == NULL;
 }
 
 void validateSettings(_LPCmodSettings* settings) {

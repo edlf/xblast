@@ -70,9 +70,7 @@ FlashProgress         Flash_XBlastOSBankFlash(const uint8_t* image, uint32_t siz
 FlashProgress         Flash_XBlastUserBankFlash(const uint8_t* image, uint32_t size, FlashBank bank);
 FlashProgress         Flash_SimpleBIOSBankFlash(const uint8_t* image, uint32_t size); // The whole chip
 
-// If Flash_eraseUserBank() accepts it. Never the bank of XBlast OS, or the TSOP: the console needs one to start.
-bool                  Flash_canEraseBank(FlashBank bank);
-// Same as a write call, but leaves the bank empty.
+// Same as a write call, but leaves the bank empty. Only if canEraseBank() is true.
 FlashProgress         Flash_eraseUserBank(FlashBank bank);
 
 // Into LPCmodSettings. Returns false if there are none, it has the default ones then.

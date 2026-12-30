@@ -16,14 +16,14 @@
 #define SCRIPT_FILE_MAX_SIZE (64 * 1024) // Bigger files are not scripts, don't list them
 
 bool loadScriptFromHDD(const char* path, FATXFILEINFO* fileinfo) {
-    int            res;
+    bool           res;
     FATXPartition* partition;
 
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
 
     res       = LoadFATXFile(partition, path, fileinfo);
     CloseFATXPartition(partition);
-    if (!res) {
+    if (res == false) {
         printk("\n\n\n\n\nLoading script failed");
         dots();
         printErrorMark();

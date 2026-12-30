@@ -409,7 +409,7 @@ void initVideo(void) {
     const bool         isVGA  = avType == AV_VGA || avType == AV_VGA_SOG;
     const bool         isRGB  = (avType == AV_SCART_RGB || isVGA || (isHDTV && isVGAModEnabled())) && video_encoder != ENCODER_XCALIBUR;
     // When it is enabled in the EEPROM. Frosty's VGA mod is 480p only.
-    const bool         is720p = isHDTV && (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) && !isVGAModEnabled();
+    const bool         is720p = isHDTV && (eeprom.VideoFlags[2] & EEPROM_VidResolutionEnable720p) && isVGAModEnabled() == false;
 
     debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Standard: %s\n", tvEncoding == TV_ENC_NTSC ? "NTSC" : "PAL");
     debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Encoder: %s\n", VideoEncoderName());

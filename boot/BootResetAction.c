@@ -34,6 +34,7 @@
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipBanks.h"
 #include "xblast/modchip/XeniumBanks.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 #include "xblast/settings/xblastSettings.h"
@@ -54,12 +55,12 @@ static void        checkXeniumBanks(void) {
 }
 
 void printMainMenuHeader(void) {
-    const XeniumBank* userBank = isXenium() ? Xenium_getUserBank() : NULL;
-    char              modchip[60], first[100], second[100];
+    const char* bankName = getStartBankName();
+    char        modchip[60], first[100], second[100];
 
     strcpy(modchip, getModchipName());
-    if (userBank != NULL) {
-        sprintf(&modchip[strlen(modchip)], " (%s)", userBank->name);
+    if (bankName != NULL) {
+        sprintf(&modchip[strlen(modchip)], " (%s)", bankName);
     }
 
     BootVideoClearScreen(0, 0xffff);
@@ -214,7 +215,7 @@ static void runBootActions(bool isEjectPressed) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Boot script execution done.\n");
     }
 
-    if ((isXBlastOnLPC() || isXenium()) && isXBE() == false) { // Quickboot only if on the right hardware.
+    if (hasModchipBanks() && isXBE() == false) { // Quickboot only if on the right hardware.
         quickbootIfEnabled(isEjectPressed);
         closeTray();
     }
