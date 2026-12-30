@@ -868,7 +868,8 @@ static bool runFunction(ScriptState* state, int index) {
     return true;
 }
 
-// The accumulator has what is on the right of value
+// The accumulator has what is on the right of value. Results that don't fit lose their upper bits, that's only defined for
+// unsigned numbers. The CPU also only looks at the lower 5 bits of a shift.
 static bool calculate(ScriptState* state, int value) {
     if (!state->accumulatorInUse) {
         setAccumulator(state, value);
@@ -877,13 +878,13 @@ static bool calculate(ScriptState* state, int value) {
 
     switch (state->pendingOperator) {
     case OPTYPE_PLUS:
-        state->accumulator += value;
+        state->accumulator = (uint32_t)value + state->accumulator;
         break;
     case OPTYPE_MINUS:
-        state->accumulator = value - state->accumulator;
+        state->accumulator = (uint32_t)value - state->accumulator;
         break;
     case OPTYPE_MULT:
-        state->accumulator *= value;
+        state->accumulator = (uint32_t)value * state->accumulator;
         break;
     case OPTYPE_DIVIDE:
     case OPTYPE_MOD:
@@ -894,10 +895,10 @@ static bool calculate(ScriptState* state, int value) {
         state->accumulator = state->pendingOperator == OPTYPE_DIVIDE ? value / state->accumulator : value % state->accumulator;
         break;
     case OPTYPE_SHIFTUP:
-        state->accumulator = value << state->accumulator;
+        state->accumulator = value << (state->accumulator & 31);
         break;
     case OPTYPE_SHIFTDOWN:
-        state->accumulator = value >> state->accumulator;
+        state->accumulator = value >> (state->accumulator & 31);
         break;
     default: // No calculation between both values
         break;

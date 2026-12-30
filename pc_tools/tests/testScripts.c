@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "damage.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/scriptEngine/functionsAccessor.h"
@@ -27,6 +28,54 @@ bool lcdPrintFunction(uint8_t line, const char* text, uint8_t stringLength) {
         sprintf(&waits[strlen(waits)], "[%s] ", text);
     }
     return true;
+}
+
+bool gpiFunction(uint8_t port) {
+    return port % 2;
+}
+
+bool gpoFunction(uint8_t port, uint8_t value) {
+    return true;
+}
+
+bool bootFunction(FlashBank bank) {
+    return true;
+}
+
+bool fanFunction(uint8_t value) {
+    return true;
+}
+
+bool ledFunction(const char* value) {
+    return strlen(value) == 4;
+}
+
+bool lcdClearLineFunction(uint8_t line) {
+    return true;
+}
+
+bool lcdResetFunction(void) {
+    return true;
+}
+
+bool lcdBacklightFunction(uint8_t value) {
+    return true;
+}
+
+bool lcdPowerFunction(uint8_t value) {
+    return true;
+}
+
+uint8_t SPIRead(void) {
+    return 5;
+}
+
+bool SPIWrite(uint8_t data) {
+    return true;
+}
+
+uint8_t XPADRead(int xpadVariable) {
+    return xpadVariable % 2;
 }
 
 // Called for each line. Stops scripts that never end.
@@ -60,6 +109,9 @@ static void testMath(void) {
     CHECK(isResult("VAR a\n VAR b = 3\n a = b / 2\n WAIT(a)\n a = 100 / b\n WAIT(a)\n a = 100 / 7\n WAIT(a)", "1 33 14 "));
     CHECK(isResult("VAR a\n VAR b = 3\n a = b % 2\n WAIT(a)\n a = 100 % b\n WAIT(a)", "1 1 "));
     CHECK(isResult("VAR a\n VAR b = 3\n a = b + 2\n WAIT(a)\n a = 2 * b\n WAIT(a)\n a = 1 << b\n WAIT(a)\n a = 0x20 >> b\n WAIT(a)", "5 6 8 4 "));
+    // Only the lower 32 bits are left
+    CHECK(isResult("VAR a = 0x7FFFFFFF\n a = a + 1\n WAIT(a)\n a = a - 1\n WAIT(a)\n a = a * 2\n WAIT(a)", "-2147483648 2147483647 -2 "));
+    CHECK(isResult("VAR a = 1\n a = a << 33\n WAIT(a)\n a = 8 >> 33\n WAIT(a)\n a = 1 << -1\n WAIT(a)", "2 4 -2147483648 "));
     // A division by zero would hang the console
     CHECK(isResult("VAR a\n VAR b\n WAIT(1)\n a = 100 / b\n WAIT(2)", "1 "));
     CHECK(isResult("VAR a\n VAR b\n a = 0 / 5\n WAIT(a)", "0 "));
@@ -171,6 +223,33 @@ static void testTrim(void) {
     }
 }
 
+static void testDamagedScripts(void) {
+    static const char original[] = "VAR button = 0\nVAR count = 10\nVARpin # Comment\n$loop\nbutton = XPAD()\nbutton = XPAD(xpadA)\n"
+                                   "pin = GPI(1)\npin = SPIR()\nIF(button == xpadA)\n IF(count >= 0x20)\n  count = count / 2\n ELSE\n"
+                                   "  count = count << pin\n ENDIF\n GOTO loop\nENDIF\ncount = 100 / count\nIF(count != 5)\n GPO(0, pin)\n"
+                                   " SPIW(count)\n FAN(50)\n LED(\"rgox\")\n LCDR\n LCDC(0)\n LCDB(100)\n LCDP(1)\n"
+                                   " LCDW(0, \"Hello, (world)\", 14)\n WAIT(100)\n BOOT(BNK512)\n END\nENDIF\nWAIT(1)\n";
+    static char       text[4096];
+    int               parameters[] = {1, 2};
+
+    startTest("Scripts: damaged files");
+    for (int i = 0; i < 4000; i++) {
+        uint8_t* buffer;
+        uint32_t size;
+
+        startRandom(i);
+        memcpy(text, original, strlen(original));
+        size   = damageText(text, strlen(original), sizeof(text));
+        buffer = malloc(size); // To notice when it reads past the end
+        memcpy(buffer, text, size);
+        waits[0]  = '\0';
+        linesLeft = 500;
+        size      = trimScript(&buffer, size);
+        __real_runScript(buffer, size, pickRandom(3), parameters);
+        free(buffer);
+    }
+}
+
 void testScripts(void) {
     testTrim();
     testMath();
@@ -178,4 +257,5 @@ void testScripts(void) {
     testConditions();
     testTexts();
     testUnknownNames();
+    testDamagedScripts();
 }

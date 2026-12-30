@@ -53,7 +53,7 @@ void HDDOperationsMenuDynamic(void* drive) {
     }
 
     if (driveInfo[driveId].hasSMART) {
-        SMARTEntry*   entry = malloc(sizeof(SMARTEntry));
+        SMARTEntry*   entry = allocateForMenu(sizeof(SMARTEntry));
         TEXTMENUITEM* itemPtr;
 
         addMenuItemWithValue(menuPtr, "Read S.M.A.R.T. values", ReadSMARTValues, driveId);
@@ -150,7 +150,7 @@ void HDDFormatMenuDynamic(void* drive) {
 void HDDLockUnlockMenuDynamic(void* drive) {
     const uint8_t driveId     = *(uint8_t*)drive;
     TEXTMENU*     menuPtr     = newDriveMenu("Lock/Unlock menu", driveId);
-    LockEntries*  entries     = malloc(sizeof(LockEntries)); // For the first two
+    LockEntries*  entries     = allocateForMenu(sizeof(LockEntries)); // For the first two
     TEXTMENUITEM* lockItem    = addMenuItem(menuPtr, "", toggleHDDLock, entries);
     TEXTMENUITEM* networkItem = addMenuItem(menuPtr, "", toggleHDDLockFromNetwork, entries);
 

@@ -79,7 +79,7 @@ static bool skip_specific_descriptors(struct descriptors* left) {
 }
 
 static bool usb_parse_setting(struct usb_host_interface* setting, struct descriptors* left) {
-    int count;
+    int count = 0;
 
     if (!take_descriptor(left, &setting->desc, USB_DT_INTERFACE_SIZE) || !skip_specific_descriptors(left)) {
         return false;
@@ -95,14 +95,19 @@ static bool usb_parse_setting(struct usb_host_interface* setting, struct descrip
         return false;
     }
 
-    for (count = 0; count < setting->desc.bNumEndpoints && next_type(left) == USB_DT_ENDPOINT; count++) {
-        if (!take_descriptor(left, &setting->endpoint[count], USB_DT_ENDPOINT_SIZE) || !skip_specific_descriptors(left)) {
+    for (int i = 0; i < setting->desc.bNumEndpoints && next_type(left) == USB_DT_ENDPOINT; i++) {
+        struct usb_endpoint_descriptor* endpoint = &setting->endpoint[count];
+
+        if (!take_descriptor(left, endpoint, USB_DT_ENDPOINT_SIZE) || !skip_specific_descriptors(left)) {
             return false;
+        }
+        /* Number 0 is only for the control transfers. A driver that uses it would break them. */
+        if ((endpoint->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK) != 0) {
+            count++;
         }
     }
 
-    /* There can be fewer than announced. An empty entry would be taken for
-     * endpoint 0 and break the control transfers. */
+    /* There can be fewer than announced. An empty entry would be taken for endpoint 0. */
     if (count != setting->desc.bNumEndpoints) {
         usbprintk("only %d endpoints out of %d\n", count, setting->desc.bNumEndpoints);
         setting->desc.bNumEndpoints = count;

@@ -64,6 +64,25 @@ static void testSavedScreen(void) {
     free(savedScreen);
 }
 
+static void testNoMemory(void) {
+    bool isClear = true;
+
+    startTest("Video: not enough memory for the saved copy");
+    resetXbox(MODCHIP_ID_V1, false);
+    failingAllocation = 1;
+    initSavedScreen();
+    CHECK(savedScreen == NULL);
+    setColor(0);
+    memset(framebuffer, 0x55, FB_SIZE);
+    saveScreen();
+    restoreScreen();
+    for (uint32_t i = 0; i < vmode.width * vmode.height; i++) {
+        isClear = isClear && ((const uint32_t*)framebuffer)[i] == COLOR_BACKGROUND_BLUE;
+    }
+    CHECK(isClear);
+}
+
 void testVideo(void) {
     testSavedScreen();
+    testNoMemory();
 }

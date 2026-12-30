@@ -5,6 +5,7 @@
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "FtpServer.h"
+#include "damage.h"
 #include "fakes.h"
 #include "lwip/init.h"
 #include "lwip/ip4.h"
@@ -1008,6 +1009,52 @@ static void testUsbDrives(void) {
     unplugUsbDrive();
 }
 
+static void testDamagedCommands(void) {
+    static const char* const commands[] = {"CWD /E/", "CWD ..", "PWD", "EPSV", "PASV", "LIST", "LIST /E/UDATA", "MLSD /E", "MLST /E/a", "SIZE /E/a", "MDTM /E/a",
+                                           "MFMT 20260101120000 /E/a", "RNFR /E/a", "RNTO /E/b", "DELE /E/b", "MKD /E/new", "RMD /E/new", "REST 100", "RETR /E/a",
+                                           "STOR /E/a", "APPE /E/a", "TYPE I", "FEAT", "OPTS UTF8 ON", "NOOP", "SYST", "ABOR", "STAT /E", "NLST -la /E", "HELP"};
+    Client*                  client;
+
+    startTest("FTP: random commands");
+    start();
+    client = logIn(0);
+    CHECK(upload(client, "STOR /E/a", content[0], 5000));
+    for (int i = 0; i < 4000; i++) {
+        char     text[1000];
+        uint32_t size;
+
+        startRandom(i);
+        if (client->control == NULL || client->isClosed) { // It was too much for the server
+            closeClientConnection(&client->control);
+            closeClientConnection(&client->data);
+            run(20);
+            client = logIn(0);
+        }
+        strcpy(text, commands[pickRandom(sizeof(commands) / sizeof(commands[0]))]);
+        size = strlen(text);
+        if (pickRandom(3) != 0) {
+            size = damageText(text, size, sizeof(text) - 1);
+        }
+        text[size] = '\0';
+        if (client->control->state == ESTABLISHED && tcp_sndbuf(client->control) > size + 2) {
+            sendCommand(client, text);
+        }
+        run(2 + pickRandom(10));
+        if (hasReply(client, "229") && pickRandom(2) == 0) { // For the next command
+            closeClientConnection(&client->data);
+            client->receivedLength = 0;
+            client->data           = connect(client, atoi(strstr(client->replies, "|||") + 3));
+            tcp_recv(client->data, onData);
+            tcp_err(client->data, onDataLost);
+            client->toSend   = content[1];
+            client->sendLeft = pickRandom(9000);
+        } else if (pickRandom(6) == 0) {
+            closeClientConnection(&client->data);
+        }
+    }
+    stop();
+}
+
 void testFtp(void) {
     testLogin();
     testFolders();
@@ -1023,4 +1070,5 @@ void testFtp(void) {
     testManyFiles();
     testDriveFailures();
     testUsbDrives();
+    testDamagedCommands();
 }

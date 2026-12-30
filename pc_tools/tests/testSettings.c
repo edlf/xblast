@@ -5,6 +5,7 @@
 #include "DeveloperMenuActions.h"
 #include "LEDMenuActions.h"
 #include "SystemMenuActions.h"
+#include "damage.h"
 #include "fakes.h"
 #include "lpcmod_v1.h"
 #include "string.h"
@@ -13,17 +14,22 @@
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
+#include <stdlib.h>
 
 static uint32_t countChanges(void) {
     return listSettingsChanges(NULL);
 }
 
-static void writeCFG(const char* text) {
+static void writeCFGData(const char* data, uint32_t size) {
     FATXPartition* partition = FATXOpenDrive(0, 'C');
     const int      folder    = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
 
-    CHECK(FATXWriteFile(partition, folder, "xblast.cfg", (const uint8_t*)text, strlen(text)));
+    CHECK(FATXWriteFile(partition, folder, "xblast.cfg", (const uint8_t*)data, size));
     CloseFATXPartition(partition);
+}
+
+static void writeCFG(const char* text) {
+    writeCFGData(text, strlen(text));
 }
 
 // Like at startup
@@ -362,6 +368,44 @@ static void testChangeList(void) {
     clearSettingsChanges(&list);
 }
 
+static void testNoMemory(void) {
+    OSSettingsChangeList list = {0};
+
+    startTest("Unsaved settings: not enough memory");
+    resetXbox(MODCHIP_ID_V1, false);
+    LPCmodSettings.OSsettings.Quickboot ^= 1;
+    LPCmodSettings.OSsettings.fanSpeed++;
+    failingAllocation = 1;
+    CHECK(listSettingsChanges(&list) == 2);
+    CHECK(list.firstChangeEntry != NULL && list.firstChangeEntry->nextChange == NULL);
+    clearSettingsChanges(&list);
+}
+
+static void testDamagedFiles(void) {
+    static char          text[8192];
+    OSSettingsChangeList list = {0};
+    FATXPartition*       partition;
+    FATXFILEINFO         saved;
+
+    startTest("xblast.cfg: damaged files");
+    resetXbox(MODCHIP_ID_V1, false);
+    formatDisk();
+    CHECK(LPCMod_SaveCFGToHDD() == 0);
+    partition = FATXOpenDrive(0, 'C');
+    CHECK(LoadFATXFile(partition, "XBlast\\xblast.cfg", &saved) && saved.fileSize < sizeof(text) / 2);
+    CloseFATXPartition(partition);
+
+    for (int i = 0; i < 1000; i++) {
+        startRandom(i);
+        memcpy(text, saved.buffer, saved.fileSize);
+        writeCFGData(text, damageText(text, saved.fileSize, sizeof(text)));
+        loadCFG();
+        listSettingsChanges(&list);
+        clearSettingsChanges(&list);
+    }
+    free(saved.buffer);
+}
+
 void testSettings(void) {
     testSettingList();
     testSaveAndLoad();
@@ -376,4 +420,6 @@ void testSettings(void) {
     testFanSpeedOfSMC();
     testLongNames();
     testChangeList();
+    testNoMemory();
+    testDamagedFiles();
 }

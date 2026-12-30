@@ -144,10 +144,13 @@ static void setBits(uint8_t* regs, uint8_t address, uint8_t mask, uint32_t value
 // ----------------------------------------------------------------------------
 // HDTV and VGA: the picture isn't converted, only the outputs have to be set up
 
+// NULL if there is no memory left
 static uint8_t* createDirectRegisters(uint8_t pll, uint8_t inputMode) {
-    uint8_t* regs = malloc(REGISTER_COUNT);
+    uint8_t* regs = calloc(1, REGISTER_COUNT);
 
-    memset(regs, 0, REGISTER_COUNT);
+    if (regs == NULL) {
+        return NULL;
+    }
     // Protect against overclocking, and 0 will cause a burnout ...
     if (pll > PLL_MAX) {
         pll = PLL_MAX;
@@ -168,8 +171,11 @@ static uint8_t* createDirectRegisters(uint8_t pll, uint8_t inputMode) {
 }
 
 bool conexant_calc_vga_mode(xbox_av_type av_type, uint8_t pll_int, void** reg_ptr) {
-    uint8_t* regs   = createDirectRegisters(pll_int, IN_MODE_RGB);
+    uint8_t* regs = createDirectRegisters(pll_int, IN_MODE_RGB);
 
+    if (regs == NULL) {
+        return false;
+    }
     regs[ADR(0x2e)] = HDTV_EN | RPR_SYNC_DIS | BPB_SYNC_DIS | HD_SYNC_EDGE | RASTER_SEL(1);
     if (av_type == AV_VGA) { // It has its own sync signals, the other cable needs sync on green
         regs[ADR(0x2e)] |= GY_SYNC_DIS;
@@ -183,11 +189,14 @@ bool conexant_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, uint8_t pll_int, void** r
 
     if (LPCmodSettings.OSsettings.enableVGA) { // Frosty's VGA mod
         *reg_ptr = createDirectRegisters(pll_int, IN_MODE_RGB);
-        return true;
+        return *reg_ptr != NULL;
     }
 
     // The GPU sends YPrPb, see datasheet table E-2. The sync is on green.
-    regs            = createDirectRegisters(pll_int, IN_MODE_YUV);
+    regs = createDirectRegisters(pll_int, IN_MODE_YUV);
+    if (regs == NULL) {
+        return false;
+    }
     regs[ADR(0x2e)] = HDTV_EN | RPR_SYNC_DIS | BPB_SYNC_DIS;
     switch (hdtv_mode) {
     case HDTV_480p:
@@ -488,6 +497,9 @@ bool conexant_calc_mode(const xbox_video_mode* mode, struct riva_regs* riva_out)
     calculateBlanking(mode, standard, &timing);
 
     regs = malloc(REGISTER_COUNT);
+    if (regs == NULL) {
+        return false;
+    }
     memcpy(regs, defaultRegisters, REGISTER_COUNT);
     regs[ADR(0x32)] = 0x28; // DRVS = 1, IN_MODE[3] = 1
     setBits(regs, 0xa2, PAL_MD | SETUP | LINES_625 | VSYNC_DUR, standard->mode);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "damage.h"
 #include "drivers/usb/core/hcd.h"
 #include "drivers/usb/core/usb.h"
 #include "drivers/usb/sys/BootUSB.h"
@@ -68,8 +69,8 @@ typedef struct {
     uint8_t  address, newAddress;
     uint8_t  setup[8];
     uint32_t replyPosition;
-    bool     isStalled[2]; // Interrupt endpoints, in and out
-    uint32_t toggle[2];    // Of the next packet, a wrong one would be ignored
+    bool     isStalled[2];  // Interrupt endpoints, in and out
+    uint32_t toggle[2][16]; // Of the next packet for each endpoint, a wrong one would be ignored
 } Device;
 
 static struct {
@@ -288,7 +289,7 @@ static const uint8_t* getReply(const Device* device, uint32_t* length) {
         }
     }
     if (!isHub && setup[0] == 0xC1) {
-        CHECK(controller.type == GAMEPAD_360 && setup[1] == 1 && setup[2] == 0 && setup[3] == 1 && setup[4] == 0 && setup[6] == 20);
+        CHECK((controller.type == GAMEPAD_360 || controller.config != NULL) && setup[1] == 1 && setup[2] == 0 && setup[3] == 1 && setup[4] == 0 && setup[6] == 20);
         controller.isRequested = true;
         *length                = 20;
         return controller.report;
@@ -315,14 +316,15 @@ static void finishRequest(Device* device) {
 
     device->address = device->newAddress;
     if (setup[0] == USB_RECIP_ENDPOINT && setup[1] == USB_REQ_CLEAR_FEATURE) {
-        const bool isOut = (setup[4] & USB_DIR_IN) == 0;
+        const bool isOut  = (setup[4] & USB_DIR_IN) == 0;
+        const int  number = setup[4] & USB_ENDPOINT_NUMBER_MASK;
 
         CHECK(setup[2] == 0 && device == &controller.gamepad);
-        device->isStalled[isOut] = false;
-        device->toggle[isOut]    = 0;
+        device->isStalled[isOut]      = false;
+        device->toggle[isOut][number] = 0;
         controller.clearCount++;
     } else if (setup[0] == 0 && setup[1] == USB_REQ_SET_CONFIGURATION) {
-        device->toggle[0] = device->toggle[1] = 0;
+        memset(device->toggle, 0, sizeof(device->toggle));
     }
     if (device != &controller.hub || setup[0] != USB_RT_PORT) {
         return;
@@ -418,10 +420,11 @@ static int transfer(struct ed* ed, struct td* td) {
         return CC_STALL;
     }
     if (endpoint != 0 && isOut) {
-        CHECK(device == &controller.gamepad && endpoint == (controller.type == GAMEPAD_ONE ? 2 : 1) && !controller.hasNoOutput);
+        CHECK(device == &controller.gamepad && !controller.hasNoOutput);
+        CHECK(controller.config != NULL || endpoint == (controller.type == GAMEPAD_ONE ? 2 : 1));
         CHECK((td->hwINFO & TD_DP) == TD_DP_OUT);
-        CHECK((ed->hwHeadP & ED_C) == device->toggle[1]);
-        device->toggle[1] ^= ED_C;
+        CHECK((ed->hwHeadP & ED_C) == device->toggle[1][endpoint]);
+        device->toggle[1][endpoint] ^= ED_C;
         receivePacket((const uint8_t*)td->hwCBP, length);
         td->hwCBP = 0;
         return TD_CC_NOERROR;
@@ -436,8 +439,8 @@ static int transfer(struct ed* ed, struct td* td) {
         if (reply == NULL) {
             return -1;
         }
-        CHECK((ed->hwHeadP & ED_C) == device->toggle[0]);
-        device->toggle[0] ^= ED_C;
+        CHECK((ed->hwHeadP & ED_C) == device->toggle[0][endpoint]);
+        device->toggle[0][endpoint] ^= ED_C;
     } else if ((td->hwINFO & TD_DP) == TD_DP_SETUP) {
         CHECK(length == 8);
         memcpy(device->setup, (void*)td->hwCBP, 8);
@@ -1187,6 +1190,77 @@ static void testBadDescriptors(void) {
     }
 }
 
+static void testReservedEndpoint(void) {
+    // Endpoint 0 is only for control transfers. The second one also has a usable endpoint.
+    static const uint8_t onlyReserved[] = {
+        9, USB_DT_CONFIG, 25, 0, 1, 1, 0, 0x80, 50,
+        9, USB_DT_INTERFACE, 0, 0, 1, 0x58, 0x42, 0, 0,
+        7, USB_DT_ENDPOINT, 0x80, 3, 32, 0, 4};
+    static const uint8_t both[] = {
+        9, USB_DT_CONFIG, 32, 0, 1, 1, 0, 0x80, 50,
+        9, USB_DT_INTERFACE, 0, 0, 2, 0x58, 0x42, 0, 0,
+        7, USB_DT_ENDPOINT, 0x80, 3, 32, 0, 4,
+        7, USB_DT_ENDPOINT, 0x81, 3, 32, 0, 4};
+
+    startTest("USB: gamepad with a reserved endpoint");
+    newController(true);
+    setConfig(onlyReserved, sizeof(onlyReserved));
+    BootStartUSB();
+    runFor(1000);
+    CHECK(xpad_num == 0);
+    stop();
+
+    newController(true);
+    setConfig(both, sizeof(both));
+    BootStartUSB();
+    runFor(1000);
+    CHECK(xpad_num == 1);
+    press(80);
+    CHECK(XPAD_current.keys[0] == 80);
+    stop();
+}
+
+static void testDamagedDescriptors(void) {
+    static const uint8_t* const originals[] = {configDescriptor, config360, configOne};
+    static const uint8_t        values[]    = {0, 1, 2, 3, 4, 5, 7, 9, 0x21, 0x7F, 0x80, 0xFF};
+
+    startTest("USB: damaged descriptors");
+    for (int i = 0; i < 1500; i++) {
+        uint8_t  config[200];
+        uint32_t length;
+
+        startRandom(i);
+        newController(true);
+        controller.type = pickRandom(3);
+        length          = originals[controller.type][2];
+        memcpy(config, originals[controller.type], length);
+        for (int left = 1 + pickRandom(5); left > 0; left--) {
+            config[pickRandom(length)] = pickRandom(2) == 0 ? pickRandom(256) : values[pickRandom(sizeof(values))];
+        }
+        if (pickRandom(3) != 0) { // Otherwise it's refused because of its length most of the time
+            config[2] = length;
+            config[3] = 0;
+        }
+        setConfig(config, length);
+        controller.hasStrings      = pickRandom(2);
+        controller.hasShortStrings = pickRandom(2);
+        BootStartUSB();
+        runFor(400);
+        for (int j = 0; j < 3; j++) {
+            controller.reportLength = pickRandom(sizeof(controller.report) + 1);
+            for (int k = 0; k < sizeof(controller.report); k++) {
+                controller.report[k] = pickRandom(256);
+            }
+            controller.hasReport = true;
+            controller.sentCount = 0;
+            runFor(20);
+        }
+        plug(false);
+        runFor(200);
+        stop();
+    }
+}
+
 static void testBadHubs(void) {
     // A gamepad that says it's a hub too
     static const uint8_t config[] = {
@@ -1768,6 +1842,8 @@ void testUsb(void) {
     testFailureWhileWaiting();
     testLastEndpoint();
     testBadDescriptors();
+    testReservedEndpoint();
+    testDamagedDescriptors();
     testBadHubs();
     testUnnamedGamepad();
     testNoMemory();

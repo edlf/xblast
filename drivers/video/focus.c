@@ -280,11 +280,13 @@ static void setRegister32(uint8_t* regs, uint8_t address, uint32_t value) {
     setRegister16(regs, address + 2, value >> 16);
 }
 
+// NULL if there is no memory left
 static uint8_t* createRegisters(void) {
-    uint8_t* regs = malloc(FOCUS_REGISTER_COUNT);
+    uint8_t* regs = calloc(1, FOCUS_REGISTER_COUNT);
 
-    memset(regs, 0, FOCUS_REGISTER_COUNT);
-    SET_REGISTERS(regs, palRegisters);
+    if (regs != NULL) {
+        SET_REGISTERS(regs, palRegisters);
+    }
     return regs;
 }
 
@@ -341,10 +343,14 @@ static bool calculateClocks(uint8_t* regs, uint32_t gpuPixels, uint32_t tvPixels
 bool focus_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, void** encoder_regs) {
     uint8_t* regs = createRegisters();
 
+    if (regs == NULL) {
+        return false;
+    }
+
     // Uncomment for HDTV 480p colour bars
     // regs[0x0d] |= 0x02;
 
-    regs[0xa1]    = 0x04; // Turn on the HDTV clock, and turn off the SDTV one
+    regs[0xa1] = 0x04; // Turn on the HDTV clock, and turn off the SDTV one
     setNCO(regs, 0, 0);
 
     switch (hdtv_mode) {
@@ -418,6 +424,10 @@ bool focus_calc_mode(const xbox_video_mode* mode, struct riva_regs* riva_out) {
     const int  total          = gpuPixels * gpuLines;
     const int  pixelClock     = isNTSC ? (uint64_t)total * 5994 / 100 : total * 50; // 59.94 or 50 Hz
     uint8_t*   regs           = createRegisters();
+
+    if (regs == NULL) {
+        return false;
+    }
 
     // Uncomment for SDTV colour bars
     // regs[0x45] = 0x02;

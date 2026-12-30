@@ -65,6 +65,7 @@ int main(void) {
     testUpload();
     testHeap();
     testIde();
+    testIso();
     testKeyboard();
     testLcd();
     testLoader();

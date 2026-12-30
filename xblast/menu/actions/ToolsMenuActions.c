@@ -37,8 +37,21 @@ void saveEEPromToFlash(void* ignored) {
     }
 }
 
+// The copy that is changed by loading or editing. Returns false if there is no memory for it.
+static bool createEditedEEPROM(void) {
+    editeeprom = malloc(sizeof(EEPROMDATA));
+    if (editeeprom == NULL) {
+        UiHeader("Not enough memory.");
+        UIFooter();
+        return false;
+    }
+    return true;
+}
+
 void restoreEEPromFromFlash(void* ignored) {
-    editeeprom = (EEPROMDATA*)malloc(sizeof(EEPROMDATA));
+    if (createEditedEEPROM() == false) {
+        return;
+    }
 
     if (loadEEPROMImage((uint8_t*)&LPCmodSettings.bakeeprom, sizeof(EEPROMDATA), false)) {
         replaceEEPROMContentFromBuffer(editeeprom);
@@ -63,8 +76,7 @@ void dumpEEPROM(void* ignored) {
 }
 
 void warningDisplayEepromEditMenu(void* ignored) {
-    if (ConfirmDialog("Use these tools at your own risk!")) {
-        editeeprom = (EEPROMDATA*)malloc(sizeof(EEPROMDATA));
+    if (ConfirmDialog("Use these tools at your own risk!") && createEditedEEPROM()) {
         memcpy(editeeprom, &eeprom, sizeof(EEPROMDATA)); // Initial copy into edition buffer.
         ResetDrawChildTextMenu(eepromEditMenuDynamic());
         free(editeeprom);

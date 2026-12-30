@@ -3,6 +3,7 @@
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "HDDFormatMenuActions.h"
+#include "damage.h"
 #include "fakes.h"
 #include "host.h"
 #include "string.h"
@@ -1660,6 +1661,89 @@ static void testBadChainMapSector(void) {
     CloseFATXPartition(partition);
 }
 
+// Everything that can be done with a file or folder
+static void useEntry(FATXPartition* partition, const DirEntry* entry) {
+    DirEntry     inner[10];
+    FATXFILEINFO file;
+    FilePosition position = {0};
+    char         name[DIRENTRY_NAME_MAX + 1];
+
+    CHECK(strlen(entry->name) <= DIRENTRY_NAME_MAX);
+    strcpy(name, entry->name);
+    if (entry->isDirectory) {
+        if (FATXReadDir(partition, entry->start, inner, 10) > 0) {
+            FATXDelete(partition, entry->start, &inner[0]);
+        }
+        if (pickRandom(4) == 0) {
+            FATXWriteFile(partition, entry->start, "new.bin", data, 20000);
+        }
+    } else {
+        if (LoadFATXFile(partition, name, &file)) {
+            free(file.buffer);
+        }
+        if (entry->size <= sizeof(loaded)) {
+            FATXReadNext(partition, entry, &position, loaded, entry->size);
+        }
+    }
+    if (pickRandom(4) == 0) {
+        FATXDelete(partition, FATX_ROOT_FAT_CLUSTER, entry);
+    } else if (pickRandom(4) == 0) {
+        FATXRename(partition, FATX_ROOT_FAT_CLUSTER, entry, "renamed.bin");
+    }
+}
+
+static void testDamagedDrives(void) {
+    static uint8_t header[2 * 4096]; // With the start of the chain map
+    static uint8_t clusters[12][16384];
+    FATXPartition* partition;
+    DirEntry       entries[20];
+    uint64_t       clusterStart;
+    int            folder;
+
+    startTest("FATX: damaged drives");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    fillData(1);
+    CHECK(writeE(FATX_ROOT_FAT_CLUSTER, "small.bin", 100) && writeE(FATX_ROOT_FAT_CLUSTER, "a long name of forty-two characters 1234.x", 40000));
+    partition = FATXOpenDrive(0, 'E');
+    folder    = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "folder");
+    CHECK(FATXWriteFile(partition, folder, "inside.bin", data, 20000));
+    clusterStart = partition->partitionStart * 512 + partition->cluster1Address;
+    CloseFATXPartition(partition);
+    CHECK(hostReadDisk(E_START, header, sizeof(header)) && hostReadDisk(clusterStart, clusters, sizeof(clusters)));
+
+    for (int i = 0; i < 1500; i++) {
+        int count;
+
+        startRandom(i);
+        CHECK(hostWriteDisk(E_START, header, sizeof(header)) && hostWriteDisk(clusterStart, clusters, sizeof(clusters)));
+        for (int left = 1 + pickRandom(4); left > 0; left--) {
+            const uint32_t value    = pickRandomValue();
+            const uint32_t size     = 1 << pickRandom(3);
+            uint64_t       position = clusterStart + pickRandom(12) * 16384 + pickRandom(8) * FATX_DIRECTORYENTRY_SIZE + pickRandom(FATX_DIRECTORYENTRY_SIZE);
+
+            if (pickRandom(6) == 0) {
+                position = E_START + pickRandom(24);
+            } else if (pickRandom(3) == 0) {
+                position = E_START + 4096 + pickRandom(20) * 4;
+            }
+            CHECK(hostWriteDisk(position, &value, size));
+        }
+
+        partition = FATXOpenDrive(0, 'E');
+        if (partition == NULL) {
+            continue;
+        }
+        count = FATXReadDir(partition, FATX_ROOT_FAT_CLUSTER, entries, 20);
+        for (int j = 0; j < count; j++) {
+            useEntry(partition, &entries[j]);
+        }
+        FATXWriteFile(partition, FATX_ROOT_FAT_CLUSTER, "new.bin", data, 5000 + pickRandom(60000));
+        FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "new");
+        CloseFATXPartition(partition);
+    }
+}
+
 void testFatx(void) {
     testFormat();
     testFormatCache();
@@ -1688,4 +1772,5 @@ void testFatx(void) {
     testMove();
     testFinishSpeed();
     testBadChainMapSector();
+    testDamagedDrives();
 }

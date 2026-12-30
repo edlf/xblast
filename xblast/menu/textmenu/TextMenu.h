@@ -4,6 +4,7 @@
 #define _TEXTMENU_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 struct TEXTMENUITEM;
 struct TEXTMENU;
@@ -75,6 +76,9 @@ typedef struct TEXTMENU {
     const char*           status;
     uint32_t              statusColor;
 } TEXTMENU;
+
+// Memory for a part of a menu, filled with 0. If there is none left, it shows an error and never returns.
+void*         allocateForMenu(size_t size);
 
 TEXTMENU*     newTextMenu(const char* caption);
 

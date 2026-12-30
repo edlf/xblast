@@ -77,9 +77,14 @@ static void testUpperRam(uint32_t startMB, uint32_t endMB) {
     bool          stopped = false;
     void*         buffer  = malloc(128);
 
+    if (buffer == NULL) {
+        printk("\nNot enough memory.");
+        return;
+    }
+
     // Where a chip does not answer, the lower 64MB can answer instead. XBlast OS is running there, so nothing may
     // be written for that chip. There is also nothing left to test, it already failed.
-    mirrored              = ramtestFindMirroredChips(((uint32_t)buffer + 63) & ~63, range.start, range.end);
+    mirrored = ramtestFindMirroredChips(((uint32_t)buffer + 63) & ~63, range.start, range.end);
     free(buffer);
 
     memset(&result, 0, sizeof(result));

@@ -5,6 +5,7 @@
 #include "EepromEditMenuActions.h"
 #include "SystemMenuActions.h"
 #include "ToolsMenuActions.h"
+#include "damage.h"
 #include "fakes.h"
 #include "string.h"
 #include "tests.h"
@@ -429,6 +430,45 @@ static void testLastResort(void) {
     editeeprom = NULL;
 }
 
+static void testNoMemory(void) {
+    startTest("EEPROM: not enough memory");
+    resetXbox(NO_MODCHIP, false);
+    changeItem(EEPROMModItem_SerialNumber);
+    changeItem(EEPROMModItem_MACAddress);
+    clearEEPROMChanges(&eepromChangeList);
+    failingAllocation = 1;
+    CHECK(listEEPROMChanges(&eepromChangeList) == 2);
+    CHECK(eepromChangeList.firstChangeEntry != NULL && eepromChangeList.firstChangeEntry->nextChange == NULL);
+    clearEEPROMChanges(&eepromChangeList);
+
+    for (int i = 0; i < 2; i++) {
+        const EEPROMDATA old = eeprom;
+
+        clearScreen();
+        failingAllocation = 1;
+        (i == 0 ? warningDisplayEepromEditMenu : restoreEEPromFromFlash)(NULL);
+        CHECK(failingAllocation == 0 && editeeprom == NULL && contains(screen, "Not enough memory.") && menusShown[0] == '\0');
+        CHECK(memcmp(&old, &eeprom, sizeof(old)) == 0);
+    }
+}
+
+static void testDamagedData(void) {
+    startTest("EEPROM: random data");
+    resetXbox(NO_MODCHIP, false);
+    for (int i = 0; i < 2000; i++) {
+        startRandom(i);
+        for (int left = 1 + pickRandom(20); left > 0; left--) {
+            uint8_t* const data                  = (uint8_t*)(pickRandom(2) == 0 ? &eeprom : &origEeprom);
+
+            data[pickRandom(sizeof(EEPROMDATA))] = pickRandom(256);
+        }
+        EepromSanityCheck(&eeprom);
+        listEEPROMChanges(&eepromChangeList);
+        clearEEPROMChanges(&eepromChangeList);
+        revertEEPROMItem(pickRandom(EEPROMModItem_Count));
+    }
+}
+
 void testEeprom(void) {
     testSingleChanges();
     testAllChanges();
@@ -440,6 +480,8 @@ void testEeprom(void) {
     testDamagedRegion();
     testRegions();
     testLastResort();
+    testNoMemory();
+    testDamagedData();
     testLoadImage();
     testChecksums();
 }

@@ -123,10 +123,13 @@ static const Register hdtv720pRegisters[] = {
     {0x80, 0x0000000B},
 };
 
+// NULL if there is no memory left
 static uint32_t* createRegisters(const uint32_t* values) {
     uint32_t* regs = malloc(XCALIBUR_REGISTER_COUNT * sizeof(uint32_t));
 
-    memcpy(regs, values, XCALIBUR_REGISTER_COUNT * sizeof(uint32_t));
+    if (regs != NULL) {
+        memcpy(regs, values, XCALIBUR_REGISTER_COUNT * sizeof(uint32_t));
+    }
     return regs;
 }
 
@@ -138,6 +141,9 @@ bool xcalibur_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, void** encoder_regs) {
     }
 
     regs = createRegisters(hdtv480pRegisters);
+    if (regs == NULL) {
+        return false;
+    }
     if (hdtv_mode == HDTV_720p) {
         for (int i = 0; i < sizeof(hdtv720pRegisters) / sizeof(hdtv720pRegisters[0]); i++) {
             regs[hdtv720pRegisters[i].address] = hdtv720pRegisters[i].value;
@@ -154,5 +160,5 @@ bool xcalibur_calc_mode(const xbox_video_mode* mode, struct riva_regs* riva_out)
 
     riva_out->encoder_regs                = createRegisters(isPAL ? palRegisters : ntscRegisters);
     riva_out->ext                         = isPAL ? palTiming : ntscTiming;
-    return true;
+    return riva_out->encoder_regs != NULL;
 }

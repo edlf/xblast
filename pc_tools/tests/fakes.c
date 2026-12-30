@@ -168,6 +168,34 @@ void __wrap_TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     }
 }
 
+// Memory
+
+#define MAX_ALLOCATION (5 * 1024 * 1024) // Of the firmware
+
+uint32_t    failingAllocation;
+
+void*       __real_malloc(size_t size);
+void*       __real_calloc(size_t count, size_t size);
+
+static bool isRefused(size_t count, size_t size) {
+    if (size != 0 && count > MAX_ALLOCATION / size) {
+        return true;
+    }
+    if (failingAllocation == 0) {
+        return false;
+    }
+    failingAllocation--;
+    return failingAllocation == 0;
+}
+
+void* __wrap_malloc(size_t size) {
+    return isRefused(1, size) ? NULL : __real_malloc(size);
+}
+
+void* __wrap_calloc(size_t count, size_t size) {
+    return isRefused(count, size) ? NULL : __real_calloc(count, size);
+}
+
 // Screen and controller
 
 volatile uint32_t  VIDEO_ATTR;
@@ -258,6 +286,9 @@ bool isButtonPressedOrRepeated(uint8_t button) {
 }
 
 void stopButtonRepeat(void) {
+}
+
+void initVideo(void) {
 }
 
 void wait_ms(uint32_t ms) {

@@ -233,12 +233,13 @@ static void putNewChangeInList(EEPROMChangeList* list, EEPROMChangeEntry_t* chan
     last->nextChange = change;
 }
 
-// Without a list, the change is only counted
+// Without a list or enough memory, the change is only counted
 static uint8_t addChange(EEPROMChangeList* list, EEPROMModItem item, const char* origText, const char* newText) {
-    if (list != NULL) {
-        EEPROMChangeEntry_t* change = calloc(1, sizeof(EEPROMChangeEntry_t));
-        change->eepromModItem       = item;
-        change->label               = SettingChangeLabel[item];
+    EEPROMChangeEntry_t* change = list != NULL ? calloc(1, sizeof(EEPROMChangeEntry_t)) : NULL;
+
+    if (change != NULL) {
+        change->eepromModItem = item;
+        change->label         = SettingChangeLabel[item];
         sprintf(change->changeString, "\"%s\" -> \"%s\"", origText, newText);
         putNewChangeInList(list, change);
     }

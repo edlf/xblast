@@ -67,6 +67,9 @@ static void addChange(OSSettingsChangeList* list, int setting, void* original, v
     OSSettingsChangeEntry_t* change = calloc(1, sizeof(OSSettingsChangeEntry_t));
     char                     originalText[SETTING_TEXT_SIZE + 2], currentText[SETTING_TEXT_SIZE + 2]; // With the quotes
 
+    if (change == NULL) { // Not enough memory, it's still counted
+        return;
+    }
     getSettingText(setting, original, originalText);
     getSettingText(setting, current, currentText);
     sprintf(change->changeString, "%s -> %s", originalText, currentText);

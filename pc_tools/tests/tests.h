@@ -45,6 +45,7 @@ void     testHeap(void);
 void     testIconMenu(void);
 void     testIde(void);
 void     testInterruptStubs(void);
+void     testIso(void);
 void     testKeyboard(void);
 void     testLcd(void);
 void     testLoader(void);

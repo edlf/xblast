@@ -46,15 +46,27 @@ static void TextMenuAddItem(TEXTMENU* menu, TEXTMENUITEM* newMenuItem) {
     newMenuItem->previousMenuItem = last;
 }
 
+void* allocateForMenu(size_t size) {
+    void* memory = calloc(1, size);
+
+    if (memory == NULL) {
+        UiHeader("Not enough memory.");
+        printk("\n\nPlease turn off the console.");
+        while (cromwellLoop()) // The power button still works
+            ;
+    }
+    return memory;
+}
+
 TEXTMENU* newTextMenu(const char* caption) {
-    TEXTMENU* menu = calloc(1, sizeof(TEXTMENU));
+    TEXTMENU* menu = allocateForMenu(sizeof(TEXTMENU));
 
     strncpy(menu->szCaption, caption, MENUCAPTIONSIZE);
     return menu;
 }
 
 TEXTMENUITEM* addMenuItem(TEXTMENU* menu, const char* caption, void (*function)(void*), void* data) {
-    TEXTMENUITEM* item = calloc(1, sizeof(TEXTMENUITEM));
+    TEXTMENUITEM* item = allocateForMenu(sizeof(TEXTMENUITEM));
 
     strncpy(item->szCaption, caption, MENUCAPTIONSIZE);
     item->functionPtr     = function;
@@ -71,7 +83,7 @@ TEXTMENUITEM* addChildMenu(TEXTMENU* menu, const char* caption, TEXTMENU* childM
 }
 
 TEXTMENUITEM* addMenuItemWithValue(TEXTMENU* menu, const char* caption, void (*function)(void*), int value) {
-    int*          data = malloc(sizeof(int));
+    int*          data = allocateForMenu(sizeof(int));
     TEXTMENUITEM* item = addMenuItem(menu, caption, function, data);
 
     *data              = value;

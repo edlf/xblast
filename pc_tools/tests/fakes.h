@@ -49,7 +49,8 @@ extern uint32_t    lastScriptSize;
 extern uint32_t    lastFlashedSize;
 extern bool        isFlashingAllowed; // FlashFileFromBuffer() does it for real
 
-extern bool        isDialogRefused; // Cancels in ConfirmDialog(). Confirms by default.
+extern uint32_t    failingAllocation; // 1 makes the next malloc() or calloc() return NULL, 2 the one after it. 0 for none.
+extern bool        isDialogRefused;   // Cancels in ConfirmDialog(). Confirms by default.
 
 // A console with default settings, a valid EEPROM and a blank master HDD.
 void               resetXbox(uint16_t modchip, bool isXBE);

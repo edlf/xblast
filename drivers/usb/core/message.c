@@ -182,15 +182,21 @@ static int usb_get_string(struct usb_device* dev, uint16_t langid, uint8_t index
                            USB_CTRL_GET_TIMEOUT);
 }
 
+/* The most that a packet can have, except for sound which isn't used */
+#define MAX_PACKET_LOW_SPEED  8
+#define MAX_PACKET_FULL_SPEED 64
+
 /* From the descriptors, for every endpoint except 0. Only the first setting of each interface is ever used. */
 static void usb_set_maxpacket(struct usb_device* dev) {
+    const int limit = dev->speed == USB_SPEED_LOW ? MAX_PACKET_LOW_SPEED : MAX_PACKET_FULL_SPEED;
+
     for (int i = 0; i < dev->actconfig->desc.bNumInterfaces; i++) {
         const struct usb_host_interface* setting = &dev->actconfig->interface[i].altsetting[0];
 
         for (int j = 0; j < setting->desc.bNumEndpoints; j++) {
             const struct usb_endpoint_descriptor* endpoint = &setting->endpoint[j];
             const int                             number   = endpoint->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK;
-            const int                             size     = endpoint->wMaxPacketSize;
+            const int                             size     = endpoint->wMaxPacketSize < limit ? endpoint->wMaxPacketSize : limit;
 
             if ((endpoint->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_CONTROL) {
                 /* These go both ways */

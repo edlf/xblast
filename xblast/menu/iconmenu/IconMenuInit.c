@@ -25,7 +25,7 @@ static IconPicture getXeniumIconPicture(uint32_t bankSize) {
 }
 
 static ICON* createBankIcon(IconPicture picture, uint8_t bank, void (*boot)(void* bank)) {
-    ICON* icon            = calloc(1, sizeof(ICON));
+    ICON* icon            = allocateForMenu(sizeof(ICON));
 
     icon->picture         = picture;
     icon->bankID          = bank;
@@ -46,7 +46,7 @@ void IconMenuInit(void) {
         iconXeniumBankIcons[i] = createBankIcon(getXeniumIconPicture(xeniumBanks[i].size), xeniumBanks[i].bank, assertBankScriptExecBankBoot);
     }
 
-    advancedMenuIcon                  = calloc(1, sizeof(ICON));
+    advancedMenuIcon                  = allocateForMenu(sizeof(ICON));
     advancedMenuIcon->picture         = ICON_MENU;
     advancedMenuIcon->szCaption       = "Menu";
     advancedMenuIcon->bankID          = NOBNKID;
