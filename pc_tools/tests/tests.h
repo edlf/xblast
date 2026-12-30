@@ -34,6 +34,7 @@ void     addUsbFile(const char* name, uint32_t size); // To the root. Without it
 
 void     testBus(void);
 void     testCrypto(void);
+void     testDiscBrowser(void);
 void     testEeprom(void);
 void     testFatx(void);
 void     testFiles(void);

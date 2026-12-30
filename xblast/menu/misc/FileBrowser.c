@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "FileBrowser.h"
-#include "BootFAT.h"
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "BootInterrupts.h"
 #include "BootVideo.h"
+#include "Drive.h"
 #include "FileOperations.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
@@ -25,13 +25,12 @@
 
 #define MAX_FOLDER_ACTIONS 2 // Entries above the folders when selecting one
 
-// Partition, volume or disc, and folder currently shown. Only one can be browsed at a time.
+// Drive or disc, and folder currently shown. Only one can be browsed at a time.
 static const FileBrowserType*   browsedType; // NULL when selecting a folder
 static const FolderBrowserType* browsedFolderType;
 static bool                     isFolderUsed; // Close every menu of the browser
-static FATXPartition*           browsedPartition;
-static FATVolume*               browsedVolume;
-static ISODisc*                 browsedDisc;
+static Drive                    browsedDrive;
+static ISODisc*                 browsedDisc; // NULL if it's a drive
 static char                     browsedPath[256];
 
 static char*                    getTitle(void) {
@@ -60,10 +59,18 @@ static bool isDiscStillThere(void) {
     return true;
 }
 
+static bool readFile(const DirEntry* file, uint8_t* buffer) {
+    FilePosition position = {0};
+
+    if (browsedDisc != NULL) {
+        return ISOReadFile(browsedDisc, file, buffer);
+    }
+    return driveReadNext(&browsedDrive, file, &position, buffer, file->size);
+}
+
 static void openFile(void* data) {
     const DirEntry* file = data;
     uint8_t*        buffer;
-    bool            loaded;
 
     if (isDiscStillThere() == false) {
         return;
@@ -75,17 +82,7 @@ static void openFile(void* data) {
         return;
     }
 
-    if (browsedDisc != NULL) {
-        loaded = ISOReadFile(browsedDisc, file, buffer);
-    } else if (browsedVolume != NULL) {
-        loaded = FATReadFile(browsedVolume, file, buffer);
-    } else {
-        FilePosition position = {0};
-
-        loaded                = FATXReadNext(browsedPartition, file, &position, buffer, file->size);
-    }
-
-    if (loaded) {
+    if (readFile(file, buffer)) {
         browsedType->useFile(buffer, file->size, file->name);
     } else {
         free(buffer);
@@ -96,7 +93,7 @@ static void openFile(void* data) {
 static void openFolder(void* entry);
 
 static void useFolder(const DirEntry* folder, const bool isDefault) {
-    const BrowsedFolder selected = {.partition = browsedPartition, .volume = browsedVolume, .folder = folder, .path = browsedPath};
+    const BrowsedFolder selected = {.drive = &browsedDrive, .folder = folder, .path = browsedPath};
 
     isFolderUsed                 = browsedFolderType->useFolder(&selected, isDefault);
     closeIfUsed();
@@ -110,90 +107,124 @@ static void useDefaultFolder(void* root) {
     useFolder(root, true);
 }
 
+// The folders in it, and the files that can be used. The result has to be freed, it's NULL if it failed.
+static DirEntry* listFolder(const DirEntry* folder, int* count) {
+    DirEntry* entries = malloc(FOLDER_MAX_ENTRIES * sizeof(DirEntry));
+    int       found;
+
+    if (entries == NULL) {
+        showMessage("Not enough memory.");
+        return NULL;
+    }
+
+    if (browsedDisc != NULL) {
+        found = ISOReadDir(browsedDisc, folder, entries, FOLDER_MAX_ENTRIES);
+    } else {
+        found = driveReadFolder(&browsedDrive, folder, entries, FOLDER_MAX_ENTRIES);
+    }
+    if (found < 0) {
+        free(entries);
+        showMessage("Unable to read this folder.");
+        return NULL;
+    }
+
+    *count = 0;
+    for (int i = 0; i < found; i++) {
+        if (entries[i].isDirectory || (browsedType != NULL && browsedType->isMatchingSize(entries[i].size))) {
+            entries[*count] = entries[i];
+            (*count)++;
+        }
+    }
+    sortEntries(entries, *count);
+    return entries;
+}
+
+static void setFolderAction(TEXTMENUITEM* item, const char* text, void (*action)(void* folder), const DirEntry* folder) {
+    strncpy(item->szCaption, text, MENUCAPTIONSIZE);
+    item->functionPtr     = action;
+    item->functionDataPtr = (void*)folder;
+}
+
+// When selecting a folder. Returns how many there are.
+static int addFolderActions(TEXTMENUITEM* items, const DirEntry* folder) {
+    const bool isRoot = browsedPath[strlen(browsedPath) - 1] == '\\';
+    int        count  = 0;
+
+    if (isRoot) {
+        setFolderAction(&items[count], browsedFolderType->defaultText, useDefaultFolder, folder);
+        count++;
+    }
+    setFolderAction(&items[count], "Save here", useThisFolder, folder);
+    count++;
+    return count;
+}
+
+static void setEntryItem(TEXTMENUITEM* item, DirEntry* entry) {
+    char name[DIRENTRY_NAME_MAX + 3];
+
+    sprintf(name, entry->isDirectory ? "[%s]" : "%s", entry->name);
+    setFittingCaption(item->szCaption, name, MENU_INDENT);
+    item->functionPtr     = entry->isDirectory ? openFolder : openFile;
+    item->functionDataPtr = entry;
+}
+
+// The entries are copied. The result has to be freed, it's NULL if it failed.
+static TEXTMENUITEM* makeMenuItems(const DirEntry* folder, const DirEntry* entries, int entryCount) {
+    const int     maxItems = MAX_FOLDER_ACTIONS + entryCount + 1;
+    TEXTMENUITEM* items;
+    DirEntry*     shown;
+    int           count = 0;
+
+    // A single block for the whole menu. Every malloc takes at least 16KB, big folders would use all the memory.
+    items               = calloc(1, maxItems * sizeof(TEXTMENUITEM) + entryCount * sizeof(DirEntry));
+    if (items == NULL) {
+        showMessage("Not enough memory.");
+        return NULL;
+    }
+    shown = (DirEntry*)&items[maxItems]; // After the items
+    memcpy(shown, entries, entryCount * sizeof(DirEntry));
+
+    if (browsedType == NULL) {
+        count = addFolderActions(items, folder);
+    } else if (entryCount == 0) {
+        strcpy(items[0].szCaption, browsedType->emptyText);
+    }
+    for (int i = 0; i < entryCount; i++) {
+        setEntryItem(&items[count], &shown[i]);
+        count++;
+    }
+    for (int i = 1; i < count; i++) {
+        items[i].previousMenuItem = &items[i - 1];
+        items[i - 1].nextMenuItem = &items[i];
+    }
+    return items;
+}
+
 static void browseFolder(const DirEntry* folder) {
     TEXTMENU      menu;
     TEXTMENUITEM* items;
-    DirEntry *    entries, *shown;
-    int           count, kept = 0, first = 0;
-    char          name[DIRENTRY_NAME_MAX + 3];
+    DirEntry*     entries;
+    int           count;
 
     if (isDiscStillThere() == false) {
         return;
     }
 
-    entries = malloc(FOLDER_MAX_ENTRIES * sizeof(DirEntry));
+    entries = listFolder(folder, &count);
     if (entries == NULL) {
-        showMessage("Not enough memory.");
         return;
     }
-
-    if (browsedDisc != NULL) {
-        count = ISOReadDir(browsedDisc, folder, entries, FOLDER_MAX_ENTRIES);
-    } else if (browsedVolume != NULL) {
-        count = FATReadDir(browsedVolume, folder, entries, FOLDER_MAX_ENTRIES);
-    } else {
-        count = FATXReadDir(browsedPartition, folder->start, entries, FOLDER_MAX_ENTRIES);
-    }
-    if (count < 0) {
-        free(entries);
-        showMessage("Unable to read this folder.");
-        return;
-    }
-
-    // Only keep folders and what can be used.
-    for (int i = 0; i < count; i++) {
-        if (entries[i].isDirectory || (browsedType != NULL && browsedType->isMatchingSize(entries[i].size))) {
-            entries[kept++] = entries[i];
-        }
-    }
-    sortEntries(entries, kept);
-
-    // A single block for the whole menu. Every malloc takes at least 16KB, big folders would use all the memory.
-    items = calloc(1, (MAX_FOLDER_ACTIONS + kept + 1) * sizeof(TEXTMENUITEM) + kept * sizeof(DirEntry));
-    if (items == NULL) {
-        free(entries);
-        showMessage("Not enough memory.");
-        return;
-    }
-    shown = (DirEntry*)&items[MAX_FOLDER_ACTIONS + kept + 1];
-    memcpy(shown, entries, kept * sizeof(DirEntry));
+    items = makeMenuItems(folder, entries, count);
     free(entries);
+    if (items == NULL) {
+        return;
+    }
 
     memset(&menu, 0, sizeof(menu));
     menu.firstMenuItem = items;
     menu.visibleCount  = getFittingItemCount();
     menu.hasBorder     = true;
     setFittingCaption(menu.szCaption, browsedPath, TITLE_INDENT);
-
-    if (browsedType == NULL) {
-        if (browsedPath[strlen(browsedPath) - 1] == '\\') {
-            strncpy(items[first].szCaption, browsedFolderType->defaultText, MENUCAPTIONSIZE);
-            items[first].functionPtr = useDefaultFolder;
-            first++;
-        }
-        strcpy(items[first].szCaption, "Save here");
-        items[first].functionPtr = useThisFolder;
-        first++;
-        for (int i = 0; i < first; i++) {
-            items[i].functionDataPtr = (void*)folder;
-        }
-    }
-
-    for (int i = 0; i < kept; i++) {
-        TEXTMENUITEM* item = &items[first + i];
-
-        sprintf(name, shown[i].isDirectory ? "[%s]" : "%s", shown[i].name);
-        setFittingCaption(item->szCaption, name, MENU_INDENT);
-        item->functionPtr     = shown[i].isDirectory ? openFolder : openFile;
-        item->functionDataPtr = &shown[i];
-    }
-    for (int i = 1; i < first + kept; i++) {
-        items[i].previousMenuItem = &items[i - 1];
-        items[i - 1].nextMenuItem = &items[i];
-    }
-    if (first + kept == 0) {
-        strcpy(items[0].szCaption, browsedType->emptyText);
-    }
 
     TextMenu(&menu, menu.firstMenuItem);
     free(items);
@@ -214,87 +245,56 @@ static void openFolder(void* data) {
     closeIfUsed();
 }
 
-static void openDrive(void* letter) {
-    const char     drive = *(const char*)letter;
-    const DirEntry root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
+// Also closes it
+static void browseOpenDrive(void) {
+    sprintf(browsedPath, "%s\\", browsedDrive.root.name);
+    browseFolder(&browsedDrive.root);
+    closeIfUsed();
+    driveClose(&browsedDrive);
+}
 
-    browsedPartition     = FATXOpenDrive(0, drive);
-    if (browsedPartition == NULL) {
+static void browseHDDDrive(void* data) {
+    const char* name = data; // Starts with the drive letter
+
+    driveSetPartition(&browsedDrive, FATXOpenDrive(0, name[0]), name);
+    if (driveIsOpen(&browsedDrive) == false) {
         showMessage("No readable FATX partition on this drive.");
         return;
     }
-
-    sprintf(browsedPath, "%c:\\", drive);
-    browseFolder(&root);
-    closeIfUsed();
-
-    CloseFATXPartition(browsedPartition);
-    browsedPartition = NULL;
-}
-
-static void browseFATDrive(const uint32_t drive, const USB_STORAGE_INFO* info) {
-    browsedVolume = malloc(sizeof(FATVolume));
-    if (browsedVolume == NULL) {
-        showMessage("Not enough memory.");
-        return;
-    }
-
-    if (FATOpenUSBDrive(drive, info, browsedVolume)) {
-        browseFolder(&browsedVolume->root);
-        closeIfUsed();
-    } else {
-        showMessage("No readable FAT, exFAT or FATX file system on this drive.");
-    }
-
-    free(browsedVolume);
-    browsedVolume = NULL;
+    browseOpenDrive();
 }
 
 static void browseUSBDrive(void* data) {
-    const uint32_t   drive = *(const int*)data;
-    const DirEntry   root  = {.isDirectory = true, .start = FATX_ROOT_FAT_CLUSTER};
+    const uint32_t   number = *(const int*)data;
     USB_STORAGE_INFO info;
+    char             name[8];
 
-    if (openUSBDrive(drive, getTitle(), &info) == false) {
+    if (openUSBDrive(number, getTitle(), &info) == false) {
         return;
     }
 
-    sprintf(browsedPath, "usb%u:\\", drive);
-
-    // Memory units always use FATX, other drives can too.
-    browsedPartition = FATXOpenUSBDrive(drive, &info);
-    if (browsedPartition == NULL) {
-        browseFATDrive(drive, &info);
+    sprintf(name, "usb%u:", number);
+    if (driveOpenUSB(&browsedDrive, number, &info, name) == false) {
+        showMessage("No readable FAT, exFAT or FATX file system on this drive.");
         return;
     }
-
-    browseFolder(&root);
-    closeIfUsed();
-
-    CloseFATXPartition(browsedPartition);
-    browsedPartition = NULL;
-}
-
-static void addDrive(TEXTMENU* menu, const char* caption) {
-    addMenuItem(menu, caption, openDrive, (void*)caption); // Starts with the drive letter
-}
-
-static void addHDDDrives(TEXTMENU* menu) {
-    FATXPartition* partition;
-
-    addDrive(menu, "C:");
-    addDrive(menu, "E:");
-
-    // Not every HDD has these.
-    partition = FATXOpenDrive(0, 'F');
-    if (partition != NULL) {
-        CloseFATXPartition(partition);
-        addDrive(menu, "F:");
+    if (browsedDrive.volume != NULL) {
+        browsedDrive.volume->showHidden = false;
     }
-    partition = FATXOpenDrive(0, 'G');
+    browseOpenDrive();
+}
+
+static void addHDDDrive(TEXTMENU* menu, const char* name) {
+    addMenuItem(menu, name, browseHDDDrive, (void*)name);
+}
+
+// Not every HDD has these
+static void addExtendedDrive(TEXTMENU* menu, const char* name) {
+    FATXPartition* partition = FATXOpenDrive(0, name[0]);
+
     if (partition != NULL) {
         CloseFATXPartition(partition);
-        addDrive(menu, "G:");
+        addHDDDrive(menu, name);
     }
 }
 
@@ -302,9 +302,11 @@ static void browseDrives(const char* title) {
     TEXTMENU* menuPtr = newTextMenu(title);
 
     if (isHardDrive(0)) {
-        addHDDDrives(menuPtr);
+        addHDDDrive(menuPtr, "C:");
+        addHDDDrive(menuPtr, "E:");
+        addExtendedDrive(menuPtr, "F:");
+        addExtendedDrive(menuPtr, "G:");
     }
-
     addUSBDrives(menuPtr, browseUSBDrive);
 
     if (menuPtr->firstMenuItem == NULL) {
@@ -336,76 +338,64 @@ static bool waitForDisc(const int cdromId, ISODisc* disc, int attempts) {
     return false;
 }
 
-// Ask for a disc if there isn't one that can be read in the drive.
+static bool checkDisc(const int cdromId, ISODisc* disc, int attempts) {
+    VIDEO_ATTR = COLOR_GRAY;
+    printk("\nChecking disc");
+    dots();
+    return waitForDisc(cdromId, disc, attempts);
+}
+
+// Returns false if the user cancels
+static bool askForDisc(void) {
+    // Needs to be changed for non-xbox drives, which don't have an eject line
+    // Need to send ATA eject command.
+    smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
+    cromwellWarning();
+    VIDEO_ATTR = COLOR_WHITE;
+    printk("\nPlease insert a data disc, then press 'A' (keyboard: Enter).\nPress 'B' to cancel (keyboard: Esc).\n");
+    inputLED();
+
+    wait_ms(1000); // Wait for DVD to become responsive to inject command
+
+    while (cromwellLoop()) {
+        if (isAPressed()) {
+            smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
+            break; // Without waiting for the tray, other drives than the Xbox ones can't report that it's closing
+        }
+        if (isCancelPressed()) {
+            smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
+            return false;
+        }
+        if (trayState == TRAY_CLOSING) { // Pushed by the user, or with the eject button
+            break;
+        }
+        wait_ms(10);
+    }
+    wait_ms(500);
+    return true;
+}
+
+// Asks for a disc if there isn't one that can be read in the drive.
 static bool openDisc(const int cdromId, ISODisc* disc) {
     bool found;
 
     busyLED();
     UiHeader("CD");
 
-    // See if we already have a CDROM in the drive
-    // Try for 4 seconds - takes a while to 'spin up'.
     smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
-    VIDEO_ATTR = COLOR_GRAY;
-    printk("\nChecking disc");
-    dots();
-    found = waitForDisc(cdromId, disc, 16);
-
-    if (!found) {
-        // Needs to be changed for non-xbox drives, which don't have an eject line
-        // Need to send ATA eject command.
-        smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
-        cromwellWarning();
-        VIDEO_ATTR = COLOR_WHITE;
-        printk("\nPlease insert a data disc, then press 'A' (keyboard: Enter).\nPress 'B' to cancel (keyboard: Esc).\n");
-        inputLED();
-
-        wait_ms(1000); // Wait for DVD to become responsive to inject command
-
-        while (cromwellLoop()) {
-            // Make button 'A' close the DVD tray
-            if (isAPressed()) {
-                smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
-                // May as well break here too incase the drive is
-                // a non-standard Xbox drive and can't report whether the
-                // tray is closing or not.
-                wait_ms(500);
-                break;
-            }
-
-            if (isCancelPressed()) {
-                smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
-                initialSetLED(LPCmodSettings.OSsettings.LEDColor);
-                return false;
-            }
-
-            // If the drive is closing, exit the loop.  This accounts
-            // for people pushing the drive shut or even pressing the eject
-            // button.
-            if (trayState == TRAY_CLOSING) {
-                wait_ms(500);
-                break;
-            }
-            wait_ms(10);
-        }
-
+    found = checkDisc(cdromId, disc, 16); // 4 seconds, it takes a while to spin up
+    if (found == false && askForDisc()) {
         busyLED();
-        VIDEO_ATTR = COLOR_GRAY;
-        printk("\nChecking disc");
-        dots();
-        found = waitForDisc(cdromId, disc, 48);
-
-        if (!found) {
+        found = checkDisc(cdromId, disc, 48);
+        if (found == false) {
             cromwellError();
             printk("\n\nNo readable data disc found.\n");
             UIFooter();
-            initialSetLED(LPCmodSettings.OSsettings.LEDColor);
-            return false;
         }
     }
 
     initialSetLED(LPCmodSettings.OSsettings.LEDColor);
-    return true;
+    return found;
 }
 
 void browseCDFiles(const FileBrowserType* type, const int cdromId) {

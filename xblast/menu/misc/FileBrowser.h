@@ -3,16 +3,14 @@
 #ifndef MENU_MISC_FILEBROWSER_H_
 #define MENU_MISC_FILEBROWSER_H_
 
-#include "BootFAT.h"
-#include "BootFATX.h"
+#include "Drive.h"
 #include "dirEntry.h"
 #include <stdbool.h>
 #include <stdint.h>
 
 // A folder on the HDD or a USB drive
 typedef struct {
-    FATXPartition*  partition; // NULL if it isn't FATX, volume is used instead
-    FATVolume*      volume;
+    const Drive*    drive;
     const DirEntry* folder;
     const char*     path; // Ends with a backslash only if it's the root of the drive
 } BrowsedFolder;

@@ -83,6 +83,10 @@ bool driveMakeFolder(const Drive* drive, const DirEntry* parent, const char* nam
     return FATXMakeDir(drive->partition, parent->start, name) != -1 && FATXFind(drive->partition, parent->start, name, result) == 1;
 }
 
+bool driveWriteFile(const Drive* drive, const DirEntry* folder, const char* name, const uint8_t* data, uint32_t size) {
+    return drive->partition != NULL ? FATXWriteFile(drive->partition, folder->start, name, data, size) : FATWriteFile(drive->volume, folder, name, data, size);
+}
+
 bool driveWriteFileFrom(const Drive* drive, const DirEntry* folder, const char* name, const FileSource* source, uint32_t size) {
     return drive->partition != NULL ? FATXWriteFileFrom(drive->partition, folder->start, name, source, size)
                                     : FATWriteFileFrom(drive->volume, folder, name, source, size);

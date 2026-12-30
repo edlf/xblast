@@ -57,6 +57,7 @@ int main(void) {
     testSettings();
     testFatx();
     testFiles();
+    testDiscBrowser();
     testScripts();
     testSpi();
     testFlash();

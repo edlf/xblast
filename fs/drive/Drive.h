@@ -41,6 +41,7 @@ bool driveReadNext(const Drive* drive, const DirEntry* file, FilePosition* posit
 bool driveSeek(const Drive* drive, const DirEntry* file, FilePosition* position, uint32_t offset);
 
 bool driveMakeFolder(const Drive* drive, const DirEntry* parent, const char* name, DirEntry* result);
+bool driveWriteFile(const Drive* drive, const DirEntry* folder, const char* name, const uint8_t* data, uint32_t size);
 bool driveWriteFileFrom(const Drive* drive, const DirEntry* folder, const char* name, const FileSource* source, uint32_t size);
 bool driveDelete(const Drive* drive, const DirEntry* folder, const DirEntry* file);
 bool driveMove(const Drive* drive, const DirEntry* folder, const DirEntry* file, const DirEntry* newFolder, const char* newName);
