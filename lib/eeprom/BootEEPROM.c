@@ -356,17 +356,13 @@ uint8_t listEEPROMChanges(EEPROMChangeList* list) {
     return nbChanges;
 }
 
-void cleanEEPROMSettingsChangeListStruct(EEPROMChangeList* input) {
-    EEPROMChangeEntry_t* nextEntry;
-    EEPROMChangeEntry_t* curEntry = input->firstChangeEntry;
+void clearEEPROMChanges(EEPROMChangeList* list) {
+    while (list->firstChangeEntry != NULL) {
+        EEPROMChangeEntry_t* change = list->firstChangeEntry;
 
-    while (curEntry != NULL) {
-        nextEntry = curEntry->nextChange;
-        free(curEntry);
-        curEntry = nextEntry;
+        list->firstChangeEntry      = change->nextChange;
+        free(change);
     }
-
-    input->firstChangeEntry = NULL;
 }
 
 static void revertEncryptedField(EEPROMModItem item) {

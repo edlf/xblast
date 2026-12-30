@@ -10,6 +10,6 @@ void UncommittedChangesMenuDynamic(void* nothing) {
         changeReverted = false;
         ResetDrawChildTextMenu(generateMenuEntries());
     } while (changeReverted);
-    cleanOSSettingsChangeListStruct(&osSettingsChangeList);
-    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+    clearSettingsChanges(&osSettingsChangeList);
+    clearEEPROMChanges(&eepromChangeList);
 }

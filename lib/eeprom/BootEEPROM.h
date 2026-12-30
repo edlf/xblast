@@ -170,7 +170,7 @@ void                    encryptEEPROMData(const DecryptedEEPROM* decrypted, EEPR
 const EEPROMDATA*       getRecoveryImage(void);
 // Returns how many values are different from the ones read at boot, and adds them to the list if it isn't NULL
 uint8_t                 listEEPROMChanges(EEPROMChangeList* list);
-void                    cleanEEPROMSettingsChangeListStruct(EEPROMChangeList* input);
+void                    clearEEPROMChanges(EEPROMChangeList* list);
 void                    revertEEPROMItem(EEPROMModItem item);
 
 // Writes what was changed since boot to the chip

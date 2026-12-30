@@ -118,15 +118,11 @@ uint8_t countUncommittedChanges(void) {
     return listSettingsChanges(NULL) + listEEPROMChanges(NULL) + LPCMod_checkForBootScriptChanges() + LPCMod_checkForBackupEEPROMChange();
 }
 
-void cleanOSSettingsChangeListStruct(OSSettingsChangeList* input) {
-    OSSettingsChangeEntry_t* nextEntry;
-    OSSettingsChangeEntry_t* curEntry = input->firstChangeEntry;
+void clearSettingsChanges(OSSettingsChangeList* list) {
+    while (list->firstChangeEntry != NULL) {
+        OSSettingsChangeEntry_t* change = list->firstChangeEntry;
 
-    while (curEntry != NULL) {
-        nextEntry = curEntry->nextChange;
-        free(curEntry);
-        curEntry = nextEntry;
+        list->firstChangeEntry          = change->nextChange;
+        free(change);
     }
-
-    input->firstChangeEntry = NULL;
 }

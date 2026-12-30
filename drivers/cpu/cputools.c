@@ -5,7 +5,7 @@
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
 
-extern void cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx) {
+void cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx) {
     // Volatile, as it also updates the microcode revision MSR
     __asm__ __volatile__("pushl %%ebx\n\t"
                          "cpuid\n\t"
@@ -39,23 +39,19 @@ uint32_t getMicrocodeRevision(void) {
     return high;
 }
 
-extern void intel_interrupts_on() {
+void intel_interrupts_on(void) {
     uint32_t low, high;
 
-    /* this is so interrupts work. This is very limited scope --
-     * linux will do better later, we hope ...
-     */
+    // This is so interrupts work. This is very limited scope -- linux will do better later, we hope ...
     rdmsr(0x1b, low, high);
     low &= ~0x800;
     wrmsr(0x1b, low, high);
 }
 
-extern void cache_disable(void) {
+void cache_disable(void) {
     uint32_t tmp;
 
-    /* Disable cache */
-
-    /* Write back the cache and flush TLB */
+    // Write back the cache and flush TLB
     asm volatile("movl  %%cr0, %0\n\t"
                  "orl  $0x40000000, %0\n\t"
                  "wbinvd\n\t"
@@ -64,7 +60,7 @@ extern void cache_disable(void) {
                  : "=r"(tmp) : : "memory");
 }
 
-extern void cache_enable(void) {
+void cache_enable(void) {
     uint32_t tmp;
 
     asm volatile("movl  %%cr0, %0\n\t"
@@ -82,7 +78,7 @@ static uint64_t getCPUCycles(void) {
 }
 
 // In MHz
-extern uint32_t getCPUFreq(void) {
+uint32_t getCPUFreq(void) {
     const uint64_t startCycles = getCPUCycles();
     const uint32_t startTicks  = getTimerTicks();
     uint64_t       cycles;

@@ -302,7 +302,7 @@ static void testLongNames(void) {
     strcpy(LPCmodSettings.OSsettings.biosName512Bank, "ABCDEFGHIJKLMNOPQRST");
     CHECK(listSettingsChanges(&list) == 1);
     CHECK(strcmp(list.firstChangeEntry->changeString, "\"12345678901234567890\" -> \"ABCDEFGHIJKLMNOPQRST\"") == 0);
-    cleanOSSettingsChangeListStruct(&list);
+    clearSettingsChanges(&list);
 }
 
 static void testChangeList(void) {
@@ -359,7 +359,7 @@ static void testChangeList(void) {
     }
     CHECK(countUncommittedChanges() == 3 && listSettingsChanges(NULL) == 0);
     CHECK(strcmp(LPCmodSettings.OSsettings.biosName512Bank, "Saved") == 0);
-    cleanOSSettingsChangeListStruct(&list);
+    clearSettingsChanges(&list);
 }
 
 void testSettings(void) {

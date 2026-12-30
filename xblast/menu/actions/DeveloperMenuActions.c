@@ -73,58 +73,64 @@ typedef enum {
     LPCLine_Send
 } LPCLine;
 
+typedef struct {
+    LPCLine  line; // The selected one
+    uint16_t address;
+    uint8_t  data;
+} LPCPage;
+
+static void drawLPCWritePage(const LPCPage* page) {
+    startPage("Write LPC I/O");
+    setLineColor(page->line == LPCLine_Address);
+    printk("\n\n\2Address: 0x%04X", page->address);
+    setLineColor(page->line == LPCLine_Data);
+    printk("\n\n\2Data: 0x%02X", page->data);
+    setLineColor(page->line == LPCLine_Send);
+    printk("\n\n\2Send");
+}
+
+// The data can also be changed while "Send" is selected
+static void changeLPCValue(LPCPage* page, int change) {
+    if (page->line == LPCLine_Address) {
+        page->address += change;
+    } else {
+        page->data += change;
+    }
+}
+
 void LPCIOWrite(void* ignored) {
-    LPCLine  line    = LPCLine_Address;
-    uint16_t address = 0x00FF;
-    uint8_t  data    = 0x00;
+    LPCPage page = {.line = LPCLine_Address, .address = 0x00FF, .data = 0x00};
 
     while (true) {
-        startPage("Write LPC I/O");
-        setLineColor(line == LPCLine_Address);
-        printk("\n\n\2Address: 0x%04X", address);
-        setLineColor(line == LPCLine_Data);
-        printk("\n\n\2Data: 0x%02X", data);
-        setLineColor(line == LPCLine_Send);
-        printk("\n\n\2Send");
-
+        drawLPCWritePage(&page);
         switch (waitForButton()) {
         case PageButton_Run:
-            if (line == LPCLine_Address) {
-                address += 0x10;
-            } else if (line == LPCLine_Data) {
-                data += 0x10;
+            if (page.line == LPCLine_Send) {
+                WriteToIO(page.address, page.data);
             } else {
-                WriteToIO(address, data);
+                changeLPCValue(&page, 0x10);
             }
             break;
         case PageButton_Right:
-            if (line == LPCLine_Address) {
-                address++;
-            } else {
-                data++;
-            }
+            changeLPCValue(&page, 1);
             break;
         case PageButton_Left:
-            if (line == LPCLine_Address) {
-                address--;
-            } else {
-                data--;
-            }
+            changeLPCValue(&page, -1);
             break;
         case PageButton_Y:
-            address += 0x1000;
+            page.address += 0x1000;
             break;
         case PageButton_X:
-            address -= 0x1000;
+            page.address -= 0x1000;
             break;
         case PageButton_Down:
-            if (line < LPCLine_Send) {
-                line++;
+            if (page.line < LPCLine_Send) {
+                page.line++;
             }
             break;
         case PageButton_Up:
-            if (line > LPCLine_Address) {
-                line--;
+            if (page.line > LPCLine_Address) {
+                page.line--;
             }
             break;
         case PageButton_Back:

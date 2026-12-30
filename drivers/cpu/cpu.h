@@ -35,13 +35,13 @@ static inline void restoreInterrupts(uint32_t flags) {
     __asm__ __volatile__("pushl %0; popfl" : : "r"(flags) : "memory", "cc");
 }
 
-extern void     intel_interrupts_on(void);
-extern void     cache_disable(void);
-extern void     cache_enable(void);
-extern void     cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx);
-extern uint32_t getCPUFreq(void);
-uint32_t        getCPUPlatformMask(void);
-uint32_t        getMicrocodeRevision(void);
-void            display_cpuid_update_microcode(void);
+void     intel_interrupts_on(void);
+void     cache_disable(void);
+void     cache_enable(void);
+void     cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx);
+uint32_t getCPUFreq(void);
+uint32_t getCPUPlatformMask(void);
+uint32_t getMicrocodeRevision(void);
+void     display_cpuid_update_microcode(void);
 
 #endif

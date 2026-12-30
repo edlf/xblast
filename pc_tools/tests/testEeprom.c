@@ -68,7 +68,7 @@ static void testSingleChanges(void) {
         CHECK(listEEPROMChanges(NULL) == 0);
 
         changeItem(item);
-        cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+        clearEEPROMChanges(&eepromChangeList);
         CHECK(listEEPROMChanges(&eepromChangeList) == 1);
         CHECK(eepromChangeList.firstChangeEntry != NULL && eepromChangeList.firstChangeEntry->nextChange == NULL);
         if (eepromChangeList.firstChangeEntry != NULL) {
@@ -126,7 +126,7 @@ static void testAllTexts(void) {
     eeprom.DVDPlaybackKitZone[0] = 8;
     updateUserChecksum(&eeprom);
 
-    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+    clearEEPROMChanges(&eepromChangeList);
     CHECK(listEEPROMChanges(&eepromChangeList) == EEPROMModItem_UserSettings);
     checkText(EEPROMModItem_XBERegion, "\"NTSC-U\" -> \"PAL\"");
     checkText(EEPROMModItem_SerialNumber, "\"123456789012\" -> \"210987654321\"");
@@ -138,10 +138,10 @@ static void testAllTexts(void) {
     checkText(EEPROMModItem_VideoFlags_1080i, "\"No\" -> \"Yes\"");
     checkText(EEPROMModItem_DVDPlaybackKitZone, "\"USA (1)\" -> \"Airlines (8)\"");
 
-    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+    clearEEPROMChanges(&eepromChangeList);
     CHECK(listEEPROMChanges(&otherList) == EEPROMModItem_UserSettings);
     CHECK(eepromChangeList.firstChangeEntry == NULL && otherList.firstChangeEntry != NULL);
-    cleanEEPROMSettingsChangeListStruct(&otherList);
+    clearEEPROMChanges(&otherList);
 
     wipeEEPromUserSettings(NULL);
     listEEPROMChanges(&eepromChangeList);
@@ -167,7 +167,7 @@ static void testTexts(void) {
         }
         strcpy(&text[33], i ? "\"" : "\" -> ");
     }
-    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+    clearEEPROMChanges(&eepromChangeList);
     listEEPROMChanges(&eepromChangeList);
     CHECK(strcmp(eepromChangeList.firstChangeEntry->changeString, expected) == 0);
 
@@ -176,7 +176,7 @@ static void testTexts(void) {
     memcpy(origEeprom.SerialNumber, "111111111111", 12);
     memcpy(eeprom.SerialNumber, "222222222222", 12);
     updateFactoryChecksum(&eeprom);
-    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+    clearEEPROMChanges(&eepromChangeList);
     listEEPROMChanges(&eepromChangeList);
     CHECK(strcmp(eepromChangeList.firstChangeEntry->changeString, "\"111111111111\" -> \"222222222222\"") == 0);
 }

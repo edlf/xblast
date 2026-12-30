@@ -82,7 +82,7 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     memcpy(&eeprom, getRecoveryImage(), sizeof(EEPROMDATA));
     updateUserChecksum(&eeprom);
     memcpy(&origEeprom, &eeprom, sizeof(EEPROMDATA));
-    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+    clearEEPROMChanges(&eepromChangeList);
 }
 
 // Only visible to the tests, see the makefile

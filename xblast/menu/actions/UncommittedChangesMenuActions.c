@@ -37,8 +37,8 @@ TEXTMENU* generateMenuEntries(void) {
     TEXTMENUITEM* itemPtr;
     TEXTMENU*     menuPtr = newTextMenu("");
 
-    cleanOSSettingsChangeListStruct(&osSettingsChangeList);
-    cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
+    clearSettingsChanges(&osSettingsChangeList);
+    clearEEPROMChanges(&eepromChangeList);
     const bool bootScriptChange   = LPCMod_checkForBootScriptChanges();
     const bool backupEEPROMChange = LPCMod_checkForBackupEEPROMChange();
     int        totalChangesCount  = listSettingsChanges(&osSettingsChangeList);

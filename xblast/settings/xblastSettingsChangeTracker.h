@@ -38,6 +38,6 @@ bool                        LPCMod_checkForBackupEEPROMChange(void);
 
 // Everything that isn't saved yet: settings, boot script, EEPROM and its backup
 uint8_t                     countUncommittedChanges(void);
-void                        cleanOSSettingsChangeListStruct(OSSettingsChangeList* input);
+void                        clearSettingsChanges(OSSettingsChangeList* list);
 
 #endif /* XBLASTSETTINGSCHANGETRACKER_H_ */
