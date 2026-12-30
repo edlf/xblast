@@ -90,45 +90,13 @@ OBJECT-UNPACK = $(TOPDIR)/output/obj/unpack.o
 OBJECTS-XBE = $(TOPDIR)/output/obj/xbeboot.o
 OBJECTS-XBE += $(OBJECT-UNPACK)
 
-OBJECTS-ROMBOOT = $(addprefix $(TOPDIR)/output/obj/, \
-	2bBootStartup.o 2bPicResponseAction.o 2bBootStartBios.o sha1.o 2bBootLibrary.o)
+# The files that the Makefiles of these folders list in O_TARGET, on one line. Sorted, so that every computer builds the
+# same image. The linker scripts take care of what has to be first.
+folderObjects = $(addprefix $(TOPDIR)/output/obj/,$(sort $(filter %.o,$(shell grep -rh --include=Makefile '^O_TARGET' $(1)))))
 
-OBJECTS-CROM = $(addprefix $(TOPDIR)/output/obj/, \
-	Boot.o BootStartup.o BootResetAction.o i2cio.o pci.o PciSetup.o BootVgaInitialization.o VideoInitialization.o \
-	conexant.o focus.o xcalibur.o BootIde.o BootHddKey.o rc4.o sha1.o BootVideoHelpers.o Theme.o print.o string.o \
-	sortHelpers.o rand.o vsprintf.o timeManagement.o statusMessages.o LED.o IconMenu.o IconMenuInit.o TextMenu.o \
-	TextMenuInit.o BankSelectMenuInit.o VideoMenuInit.o ResetMenuInit.o HDDMenuInit.o LEDMenuInit.o \
-	SystemMenuInit.o EepromMenuInit.o DiagnosticsMenuInit.o DeveloperMenuInit.o ModchipMenuInit.o \
-	NetworkMenuInit.o LCDMenuInit.o EepromEditMenuInit.o XBlastScriptMenuInit.o UncommittedChangesMenuInit.o \
-	MenuActions.o VideoMenuActions.o InfoMenuActions.o ResetMenuActions.o FlashMenuActions.o \
-	HDDInfoMenuActions.o HDDLockMenuActions.o HDDFormatMenuActions.o HDDSpeedTest.o SMARTMenuActions.o \
-	CDMenuActions.o LEDMenuActions.o ToolsMenuActions.o RamTestMenuActions.o OnScreenKeyboard.o \
-	ModchipMenuActions.o LCDMenuActions.o SystemMenuActions.o DeveloperMenuActions.o NetworkMenuActions.o \
-	EepromEditMenuActions.o XBlastScriptMenuActions.o UncommittedChangesMenuActions.o iso9660.o Heap.o cputools.o \
-	microcode.o BootInterrupts.o InterruptStubs.o FlashLowLevel.o FlashDriver.o OSImage.o FlashUi.o BootEEPROM.o \
-	ModchipControl.o ModchipBanks.o Modxo.o ModxoLCD.o PrometheOS.o UserBanks.o Xenium.o XeniumOS.o BootLCD.o LCDRingBuffer.o BootFAT.o FATFolder.o BootFATX.o Drive.o \
-	ProgressBar.o ScrollBar.o ConfirmDialog.o DumpFile.o FileBrowser.o FileExplorer.o FileOperations.o \
-	USBDrives.o md5.o crc32.o strtol.o backgroundTasks.o xblastScriptEngine.o functionsAccessor.o xblastSettings.o \
-	xblastSettingsChangeTracker.o xblastSettingsDefs.o xblastSettingsImportExport.o PowerManagement.o \
-	HardwareIdentifier.o WebServerOps.o WebUpload.o FtpServer.o FtpFiles.o)
+OBJECTS-ROMBOOT := $(call folderObjects,boot_rom) $(TOPDIR)/output/obj/sha1.o
 
-# RAM test
-OBJECTS-CROM += $(addprefix $(TOPDIR)/output/obj/, \
-	ramtestEngine.o ramtestBlob.o)
-
-# Arith64
-OBJECTS-CROM += $(TOPDIR)/output/obj/arith64.o
-
-# USB
-OBJECTS-CROM += $(addprefix $(TOPDIR)/output/obj/, \
-	config.o hcd.o hub.o message.o ohci-hcd.o urb.o usb-debug.o usb.o BootUSB.o xpad.o xremote.o usbkey.o \
-	usbstorage.o risefall.o)
-
-# Network driver
-OBJECTS-CROM += $(TOPDIR)/output/obj/forcedeth.o
-
-OBJECTS-LWIP = $(addprefix $(TOPDIR)/output/obj/,def.o err.o ethernetif.o inet_chksum.o init.o mem.o memp.o netif.o pbuf.o raw.o stats.o sys.o tcp.o tcp_in.o tcp_out.o timeouts.o udp.o acd.o dhcp.o icmp.o ip4.o ip4_addr.o ip4_frag.o etharp.o fs.o httpd.o ethernet.o ip.o)
-OBJECTS-CROM += $(OBJECTS-LWIP)
+OBJECTS-CROM := $(call folderObjects,$(SUBDIRS))
 
 export INCLUDE
 export TOPDIR

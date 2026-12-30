@@ -88,37 +88,53 @@ static void setupSerialPort(void) {
 
 // What every PC has
 
+#define PIT_TIMER_0 0x40
+#define PIT_TIMER_1 0x41
+#define PIT_MODE    0x43
+
 static void setupTimers(void) {
-    IoOutputByte(0x43, 0x36); // Timer 0 (system time): mode 3
-    IoOutputByte(0x40, PIT_TICKS_PER_MS & 0xFF);
-    IoOutputByte(0x40, PIT_TICKS_PER_MS >> 8);
-    IoOutputByte(0x43, 0x54); // Timer 1 (ISA refresh): mode 2
-    IoOutputByte(0x41, 18);   // 62.5kHz (1.125MHz / 18)
+    IoOutputByte(PIT_MODE, 0x36); // Timer 0 (system time): mode 3
+    IoOutputByte(PIT_TIMER_0, PIT_TICKS_PER_MS & 0xFF);
+    IoOutputByte(PIT_TIMER_0, PIT_TICKS_PER_MS >> 8);
+    IoOutputByte(PIT_MODE, 0x54);  // Timer 1 (ISA refresh): mode 2
+    IoOutputByte(PIT_TIMER_1, 18); // 62.5kHz (1.125MHz / 18)
 }
 
 // ISA DMA. There are two controllers with 4 channels each. The ports of the second one are 2 apart.
+#define DMA1_FIRST_CHANNEL_PORT 0x00
+#define DMA1_LAST_CHANNEL_PORT  0x07
+#define DMA1_COMMAND            0x08
+#define DMA1_MODE               0x0B
+#define DMA1_ENABLE_CHANNELS    0x0E // All of them, with any value
+
+#define DMA2_FIRST_CHANNEL_PORT 0xC0
+#define DMA2_LAST_CHANNEL_PORT  0xCE
+#define DMA2_COMMAND            0xD0
+#define DMA2_CHANNEL_MASK       0xD4 // The number of a channel enables it, plus 4 disables it
+#define DMA2_MODE               0xD6
+
 static void setupDMA(void) {
     // The address and the length of each channel. They have 16 bits, written one half after the other.
-    for (int port = 0x00; port <= 0x07; port++) {
+    for (int port = DMA1_FIRST_CHANNEL_PORT; port <= DMA1_LAST_CHANNEL_PORT; port++) {
         IoOutputByte(port, 0);
         IoOutputByte(port, 0);
     }
     for (int channel = 0; channel < 4; channel++) {
-        IoOutputByte(0x0B, 0x40 | channel); // Single mode, verify transfer
+        IoOutputByte(DMA1_MODE, 0x40 | channel); // Single mode, verify transfer
     }
-    IoOutputByte(0x08, 0); // Enable the controller
+    IoOutputByte(DMA1_COMMAND, 0); // Enable the controller
 
-    for (int port = 0xC0; port <= 0xCE; port += 2) {
+    for (int port = DMA2_FIRST_CHANNEL_PORT; port <= DMA2_LAST_CHANNEL_PORT; port += 2) {
         IoOutputByte(port, 0);
         IoOutputByte(port, 0);
     }
     for (int channel = 0; channel < 4; channel++) {
-        IoOutputByte(0xD6, 0xC0 | channel); // Cascade mode
+        IoOutputByte(DMA2_MODE, 0xC0 | channel); // Cascade mode
     }
-    IoOutputByte(0xD0, 0); // Enable the controller
+    IoOutputByte(DMA2_COMMAND, 0); // Enable the controller
 
-    IoOutputByte(0x0E, 0); // Enable all channels of the first one
-    IoOutputByte(0xD4, 0); // Enable channel 0 of the second one, the first controller is connected to it
+    IoOutputByte(DMA1_ENABLE_CHANNELS, 0);
+    IoOutputByte(DMA2_CHANNEL_MASK, 0); // Enable channel 0, the first controller is connected to it
 }
 
 // Real time clock

@@ -11,8 +11,6 @@ MEMORY
 
 RAM_CODE = 0x00100000;
 
-/* this should be changed depending the actual size of the rom */
-ROM_SIZE = 256K;
 LOW_ROM = 0xff000000;
 
 SECTIONS {
@@ -26,6 +24,7 @@ SECTIONS {
     .text (RAM_CODE) : AT( SIZEOF(.low_rom) ) {
         _ram_location = .;
         _start_ramcopy = _end_rom;
+        */2bBootStartup.o(.text); /* Starts with the hash that imagebld writes */
         *(.text);
         *(.text.*);
         _start_checksum = _start_ramcopy - LOW_ROM;

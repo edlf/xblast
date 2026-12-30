@@ -12,13 +12,13 @@ MEMORY
 	rom (rx)  : ORIGIN = 0x03800000, LENGTH = 4M
 }
 
-/* this should be changed depending the actual size of the rom */
-LOW_ROM = 0x03800000; /* 56MB */
+LOW_ROM = 0x03800000; /* 56MB. Where the loader unpacks it, same as CODE_LOC_START in memory_layout.h. */
 FRAMEBUFFER = 0x03C00000; /* 60MB */
 
 SECTIONS {
 	/* ROM allocations */
 	.text LOW_ROM : AT ( 0 ){
+		*/BootStartup.o(.text); /* The loader jumps to the start */
 		*(.text);
 		*(.text.*)
 	}

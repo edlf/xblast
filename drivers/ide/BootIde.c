@@ -24,7 +24,7 @@
 #define ATAPI_PACKET_SIZE 12
 
 // The registers. The master and the slave share them, IDE_REG_DEVICE says which one has to listen.
-#define IDE_BASE         0x1F0
+// IDE_BASE and IDE_REG_STATUS are in BootIde.h.
 #define IDE_REG_DATA     (IDE_BASE + 0) // Word
 #define IDE_REG_ERROR    (IDE_BASE + 1) // When read
 #define IDE_REG_FEATURE  (IDE_BASE + 1) // When written
@@ -33,7 +33,6 @@
 #define IDE_REG_LBA_MID  (IDE_BASE + 4)
 #define IDE_REG_LBA_HIGH (IDE_BASE + 5)
 #define IDE_REG_DEVICE   (IDE_BASE + 6)
-#define IDE_REG_STATUS   (IDE_BASE + 7)     // When read
 #define IDE_REG_COMMAND  (IDE_BASE + 7)     // When written
 #define IDE_REG_CONTROL  (IDE_BASE + 0x206) // When written
 #define IDE_REG_STATUS_2 (IDE_BASE + 0x206) // When read. Same as IDE_REG_STATUS, can be read during a DMA transfer

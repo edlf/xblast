@@ -5,10 +5,6 @@
  *
  * adapted from the Free Bios project
  * and work by Johan Rydberg and Daniel Kahlin.
- *
- *
- *
- *
  */
 
 OUTPUT_FORMAT ("elf32-i386");
@@ -18,8 +14,6 @@ MEMORY
 	ram (rwx) : ORIGIN = 0, LENGTH = 64M
 	rom (rx)  : ORIGIN = 0x10000, LENGTH = 16M
 }
-
-//RAM_BASE = 0x10000; /* overwrite XBE header with variables */
 
 HEADER = 0x10000;
 HEADER_LOAD = 0;

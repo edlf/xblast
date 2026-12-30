@@ -9,13 +9,6 @@
 #
 .PHONY: dummy
 
-#
-# Special variables which should not be exported
-#
-unexport subdirs
-
-comma	:= ,
-
 OBJECTS := $(addprefix $(TOPDIR)/output/obj/,$(sort $(O_TARGET)))
 
 #

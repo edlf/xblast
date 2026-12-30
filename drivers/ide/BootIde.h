@@ -9,6 +9,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// The other registers are in BootIde.c. The interrupt handler needs this one.
+#define IDE_BASE       0x1F0
+#define IDE_REG_STATUS (IDE_BASE + 7) // When read
+
 // What is known about a drive after BootIdeInit()
 typedef struct {
     bool     exists;

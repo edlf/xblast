@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "BootInterrupts.h"
+#include "BootIde.h"
 #include "BootVideo.h"
 #include "PciSetup.h"
 #include "cpu.h"
@@ -185,7 +186,7 @@ void handleInterrupt(const uint32_t irq) {
 
     case IRQ_IDE:
         if (isHardwareReady) {
-            IoInputByte(0x1f7); // Reading the status is enough, transfers are polled
+            IoInputByte(IDE_REG_STATUS); // Reading the status is enough, transfers are polled
         }
         break;
 
