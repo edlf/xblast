@@ -27,6 +27,15 @@ typedef struct {
     const char* shiftedKeys[ROWS];
 } Keyboard;
 
+// What's being edited, and with what
+typedef struct {
+    uint8_t            kbType;
+    const char* const* keys; // The ones on the screen, shifted or not
+    int                x, y; // The selected key
+    char*              string;
+    uint8_t            maxLength;
+} Editor;
+
 // Keys that are a space can't be selected
 // clang-format off
 static const Keyboard keyboards[] = {
@@ -40,11 +49,11 @@ static const Keyboard keyboards[] = {
 };
 // clang-format on
 
-static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int selectedX, int selectedY, const char* string, uint8_t maxLength) {
+static void drawKeyboard(const Editor* editor) {
     BootVideoClearScreen(0, 0xffff);
 
     VIDEO_ATTR = COLOR_WHITE;
-    if (keyboard == &keyboards[FULL_KEYBOARD]) {
+    if (editor->kbType == FULL_KEYBOARD) {
         centerScreenPrintk(56, "Back=Cancel   Start=Confirm   B=Backspace   X=Space   Y=Shift");
     } else {
         centerScreenPrintk(56, "Back=Cancel   Start=Confirm   B=Backspace");
@@ -52,21 +61,21 @@ static void drawKeyboard(const Keyboard* keyboard, const char* const* keys, int 
     centerScreenPrintk(72, "Keyboard: type the text   Esc=Cancel   Enter=Confirm");
 
     VIDEO_ATTR = COLOR_ORANGE;
-    if (maxLength <= BIG_TEXT_LENGTH) {
-        centerScreenPrintk(TEXT_TOP, "\2%s", string);
+    if (editor->maxLength <= BIG_TEXT_LENGTH) {
+        centerScreenPrintk(TEXT_TOP, "\2%s", editor->string);
     } else {
         // The length is hard to see when it's this long
-        centerScreenPrintk(TEXT_TOP, "%s", string);
-        centerScreenPrintk(TEXT_TOP + 32, "%u / %u", strlen(string), maxLength);
+        centerScreenPrintk(TEXT_TOP, "%s", editor->string);
+        centerScreenPrintk(TEXT_TOP + 32, "%u / %u", strlen(editor->string), editor->maxLength);
     }
     for (int y = 0; y < ROWS; y++) {
-        const int columns = strlen(keys[y]);
+        const int columns = strlen(editor->keys[y]);
 
         for (int x = 0; x < columns; x++) {
             const int middle = vmode.width / 2 + (2 * x - (columns - 1)) * COLUMN_WIDTH / 2;
 
-            VIDEO_ATTR       = (x == selectedX && y == selectedY) ? COLOR_YELLOW : COLOR_WHITE;
-            centerPrintK(middle, KEYS_TOP + y * ROW_HEIGHT, "\2%c", keys[y][x]);
+            VIDEO_ATTR       = (x == editor->x && y == editor->y) ? COLOR_YELLOW : COLOR_WHITE;
+            centerPrintK(middle, KEYS_TOP + y * ROW_HEIGHT, "\2%c", editor->keys[y][x]);
         }
     }
 }
@@ -137,122 +146,128 @@ static bool isOnKeyboard(const Keyboard* keyboard, char character) {
     return false;
 }
 
-static void typeCharacter(char* string, uint8_t maxLength, uint8_t kbType, char character) {
-    if (kbType == HEX_KEYPAD && character >= 'a' && character <= 'f') {
-        character -= 'a' - 'A';
+static void addKey(Editor* editor, char key) {
+    if (editor->kbType == IP_KEYPAD) {
+        addIPCharacter(editor->string, editor->maxLength, key);
+    } else {
+        addCharacter(editor->string, editor->maxLength, key);
+    }
+}
+
+// From a USB keyboard. Returns true if there was something typed.
+static bool useTypedCharacter(Editor* editor, char typed) {
+    if (typed == 0) {
+        return false;
+    }
+    if (editor->kbType == HEX_KEYPAD && typed >= 'a' && typed <= 'f') {
+        typed -= 'a' - 'A';
     }
 
-    if (character == ' ') { // In the layouts, it's where there's no key
-        if (kbType == FULL_KEYBOARD) {
-            addCharacter(string, maxLength, character);
+    if (typed == '\b') {
+        removeCharacter(editor->string, editor->kbType);
+    } else if (typed == ' ') { // In the layouts, it's where there's no key
+        if (editor->kbType == FULL_KEYBOARD) {
+            addKey(editor, ' ');
         }
-    } else if (isOnKeyboard(&keyboards[kbType], character)) {
-        if (kbType == IP_KEYPAD) {
-            addIPCharacter(string, maxLength, character);
-        } else {
-            addCharacter(string, maxLength, character);
+    } else if (isOnKeyboard(&keyboards[editor->kbType], typed)) {
+        addKey(editor, typed);
+    }
+    return true;
+}
+
+// Selects the next key in that direction. At the edges, it continues from the other side.
+static void moveSelection(Editor* editor, int moveX, int moveY) {
+    const int columns = strlen(editor->keys[0]);
+
+    do {
+        editor->x = (editor->x + moveX + columns) % columns;
+        editor->y = (editor->y + moveY + ROWS) % ROWS;
+    } while (editor->keys[editor->y][editor->x] == ' ');
+}
+
+static void toggleShift(Editor* editor) {
+    const Keyboard* keyboard = &keyboards[editor->kbType];
+
+    editor->keys             = editor->keys == keyboard->keys ? keyboard->shiftedKeys : keyboard->keys;
+}
+
+// Returns true if one was pressed
+static bool useButtons(Editor* editor) {
+    bool isPressed = false;
+
+    if (editor->kbType == FULL_KEYBOARD) {
+        if (isYPressed()) {
+            toggleShift(editor);
+            isPressed = true;
+        }
+        if (isXPressed()) {
+            addKey(editor, ' ');
+            isPressed = true;
         }
     }
+    if (isBPressed()) {
+        removeCharacter(editor->string, editor->kbType);
+        isPressed = true;
+    }
+    if (isAPressed()) {
+        addKey(editor, editor->keys[editor->y][editor->x]);
+        isPressed = true;
+    }
+
+    if (isUpPressed()) {
+        moveSelection(editor, 0, -1);
+        isPressed = true;
+    }
+    if (isDownPressed()) {
+        moveSelection(editor, 0, 1);
+        isPressed = true;
+    }
+    if (isLeftPressed()) {
+        moveSelection(editor, -1, 0);
+        isPressed = true;
+    }
+    if (isRightPressed()) {
+        moveSelection(editor, 1, 0);
+        isPressed = true;
+    }
+    return isPressed;
 }
 
 // maxLength doesn't include the terminating character. "string" must be at least 1 byte longer.
 bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbType) {
-    const Keyboard*    keyboard = &keyboards[kbType];
-    const char* const* keys     = keyboard->keys;
-    const int          columns  = strlen(keys[0]);
-    int                x        = 0;
-    int                y        = 0;
-    bool               refresh  = true;
-    bool               accepted = false;
-    char               typed;
-    char               oldString[KEYBOARD_MAX_LENGTH + 1];
+    Editor editor    = {.kbType = kbType, .keys = keyboards[kbType].keys, .string = string, .maxLength = maxLength};
+    bool   isChanged = true;
+    bool   accepted  = false;
+    char   oldString[KEYBOARD_MAX_LENGTH + 1];
 
     strncpy(oldString, string, sizeof(oldString) - 1); // In case the user cancels
     oldString[sizeof(oldString) - 1] = '\0';
 
     while (cromwellLoop()) {
-        if (refresh) {
-            drawKeyboard(keyboard, keys, x, y, string, maxLength);
+        char typed;
+
+        if (isChanged) {
+            drawKeyboard(&editor);
             if (xLCD.enable && xLCD.LineOwner[line] != SCRIPT_OWNER) {
                 WriteLCDLine(line, JUSTIFYLEFT, string);
             }
-            refresh = false;
         }
 
         // Before the buttons, which some of these keys are used for in the menus
         typed = UsbKeyBoardGetCharacter();
 
-        if (typed == '\x1b' || isBackPressed()) { // Cancel
+        if (typed == '\x1b' || isBackPressed()) { // Escape
             strcpy(string, oldString);
             break;
         }
-
-        if (typed == '\n' || isStartPressed()) { // Accept
+        if (typed == '\n' || isStartPressed()) {
             accepted = true;
             break;
         }
 
-        if (typed == '\b') {
-            removeCharacter(string, kbType);
-            refresh = true;
-        } else if (typed != 0) {
-            typeCharacter(string, maxLength, kbType, typed);
-            refresh = true;
-        }
-
-        if (kbType == FULL_KEYBOARD) {
-            if (isYPressed()) { // Shift
-                keys    = (keys == keyboard->keys) ? keyboard->shiftedKeys : keyboard->keys;
-                refresh = true;
-            }
-
-            if (isXPressed()) { // Space
-                addCharacter(string, maxLength, ' ');
-                refresh = true;
-            }
-        }
-
-        if (isBPressed()) { // Backspace
-            removeCharacter(string, kbType);
-            refresh = true;
-        }
-
-        if (isAPressed()) { // Select character
-            if (kbType == IP_KEYPAD) {
-                addIPCharacter(string, maxLength, keys[y][x]);
-            } else {
-                addCharacter(string, maxLength, keys[y][x]);
-            }
-            refresh = true;
-        }
-
-        // At the edges, continue from the other side
-        if (isUpPressed()) {
-            do {
-                y = (y + ROWS - 1) % ROWS;
-            } while (keys[y][x] == ' ');
-            refresh = true;
-        }
-
-        if (isDownPressed()) {
-            do {
-                y = (y + 1) % ROWS;
-            } while (keys[y][x] == ' ');
-            refresh = true;
-        }
-
-        if (isLeftPressed()) {
-            do {
-                x = (x + columns - 1) % columns;
-            } while (keys[y][x] == ' ');
-            refresh = true;
-        }
-
-        if (isRightPressed()) {
-            do {
-                x = (x + 1) % columns;
-            } while (keys[y][x] == ' ');
-            refresh = true;
+        isChanged = useTypedCharacter(&editor, typed);
+        if (useButtons(&editor)) {
+            isChanged = true;
         }
     }
 
