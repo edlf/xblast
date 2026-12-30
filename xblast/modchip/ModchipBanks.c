@@ -2,9 +2,9 @@
 
 #include "ModchipBanks.h"
 #include "Modxo.h"
+#include "PrometheOS.h"
 #include "UserBanks.h"
 #include "Xenium.h"
-#include "XeniumBanks.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include <stddef.h>
@@ -165,7 +165,7 @@ void updateBankList(FlashBank bank, bool hasBIOS) {
 
 const char* getBankListProblem(void) {
     if (hasUserBanks() && UserBanks_isSaveFailed()) {
-        return XeniumBanks_getSaveProblem();
+        return PrometheOS_getSaveProblem();
     }
     return NULL;
 }

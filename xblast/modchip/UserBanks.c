@@ -6,7 +6,8 @@
 #include "FlashLowLevel.h"
 #include "ModchipBanks.h"
 #include "Modxo.h"
-#include "XeniumBanks.h"
+#include "PrometheOS.h"
+#include "XeniumOS.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #ifdef DEV_FEATURES
@@ -245,6 +246,8 @@ static void checkBlocks(void) {
 }
 
 void UserBanks_scan(void) {
+    PrometheOSList list;
+
     if (Flash_getProgress().currentFlashOp != FlashOp_Idle) {
         return; // Keep what is already known
     }
@@ -274,8 +277,10 @@ void UserBanks_scan(void) {
     }
     switchOSBank(FlashBank_OSBank);
 
-    if (isXenium()) {
-        isListTrusted = XeniumBanks_readList();
+    list          = PrometheOS_readList();
+    isListTrusted = list == PrometheOSList_Trusted;
+    if (list == PrometheOSList_None && isXenium()) { // XeniumOS has something else there. Its settings can be left from before.
+        XeniumOS_readList();
     }
     if (isListTrusted == false) {
         checkBlocks();
@@ -312,7 +317,7 @@ void UserBanks_setContent(FlashBank bank, bool hasBIOS) {
             if (hasBIOS) {
                 UserBanks_addToList(i, nextName);
             }
-            isSaveFailed = XeniumBanks_saveList(i, hasBIOS) == false;
+            isSaveFailed = PrometheOS_saveList(i, hasBIOS) == false;
         }
         banks[i].isListed = hasBIOS;
     }

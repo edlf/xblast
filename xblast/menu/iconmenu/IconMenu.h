@@ -14,7 +14,7 @@
 typedef struct ICON {
     IconPicture picture;
     uint8_t     bankID;
-    const char* caption;
+    const char* name; // Of the BIOS, NULL if it has none
     void (*action)(void*);
     void*        actionData;
     struct ICON* previousIcon;

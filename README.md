@@ -183,9 +183,9 @@ Only images of XBlast OS are accepted for these two, so save them first with "Du
 Notable features on Modxo
 
 * Boot, flash, save and erase the user banks. They are where PrometheOS has its own, from the second MB of the flash chip: 4x 256KB, 2x 512KB or 1MB with 2MB of flash, twice as many with 4MB, 3 times with 8MB and 4 times with 16MB. As on a Xenium, they share the same flash
-* The boot menu shows the banks that seem to have a complete BIOS. The list of banks of PrometheOS isn't read or updated yet, so a BIOS that XBlast OS flashes doesn't show up in PrometheOS
+* The list of banks of PrometheOS (1.4 to 1.6) is used and updated as on a Xenium. Without it, the boot menu shows the banks that seem to have a complete BIOS
 * Boot the onboard BIOS. The modchip is off until the console is turned off and on again
 * From the main bank, settings are saved in flash. From a user bank, it's the same as on a Xenium
 
-The BIOS version can be flashed to the main bank, which starts when the console is turned on, over USB (at 0x40000) or from the flash menu. It then starts instead of PrometheOS or your BIOS. The first 256KB of the flash chip, where the firmware of the modchip is, are never written: if something goes wrong, another BIOS can be flashed over USB. The LCD and the RGB LEDs of the modchip aren't supported yet. This was written from the source code of Modxo and only tested with a fake one so far.
+The BIOS version can be flashed to the main bank, which starts when the console is turned on, over USB (at 0x40000) or from the flash menu. It then starts instead of PrometheOS or your BIOS. XBlast OS writes nothing else out of the user banks, except for the list of banks of PrometheOS. The first 256KB of the flash chip, where the firmware of the modchip is, are never written: if something goes wrong, another BIOS can be flashed over USB. The LCD and the RGB LEDs of the modchip aren't supported yet. This was written from the source code of Modxo and only tested with a fake one so far.
 

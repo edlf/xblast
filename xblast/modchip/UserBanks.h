@@ -8,7 +8,7 @@
 
 // Finds out how the user banks of a Xenium or a Modxo are used. The modchip doesn't know, but:
 // - PrometheOS saves the bank and the name of each BIOS it flashes. When this list is there, only what it has is reported.
-//   It's updated with what we flash and erase. Only done for the Xenium.
+//   It's updated with what we flash and erase.
 // - XeniumOS has a list too. The user can change it, so it's only used for the names, and never written.
 // - Without the list of PrometheOS, the content of the banks is checked. A BIOS has a startup table at its start, so the banks without one are a part of a bigger BIOS.
 // When there is no way to tell, all the possible banks are reported.

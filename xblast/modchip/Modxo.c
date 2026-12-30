@@ -15,10 +15,11 @@
 #define BANKS_PER_MB  7 // 4, 2 and 1 of each size
 
 // Values of the bank register
-#define MAIN_BANK     0x01u
-#define FIRMWARE_BANK 0x00u
-#define NUMBER_MASK   0x3Fu
-#define SIZE_SHIFT    6
+#define MAIN_BANK       0x01u
+#define FIRMWARE_BANK   0x00u
+#define PROMETHEOS_BANK 0x03u // The end of PrometheOS
+#define NUMBER_MASK     0x3Fu
+#define SIZE_SHIFT      6
 
 const UserBank modxoBanks[MODXO_BANK_COUNT] = {
     { (FlashBank)MODXO_256KB_BANK(1), 0x100000,  256 * KB,  "256KB bank 1",  "BNKMODXO256_1",  "256_1"},
@@ -179,6 +180,10 @@ void Modxo_selectBank(FlashBank bank) {
     if (isBankValid(value)) {
         WriteToIO(MODXO_BANK, value);
     }
+}
+
+void Modxo_selectPrometheOS(void) {
+    WriteToIO(MODXO_BANK, PROMETHEOS_BANK);
 }
 
 void Modxo_selectBootBank(FlashBank bank) {

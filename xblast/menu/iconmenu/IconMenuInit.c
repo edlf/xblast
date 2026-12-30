@@ -49,7 +49,7 @@ void IconMenuInit(void) {
 
     advancedMenuIcon             = allocateForMenu(sizeof(ICON));
     advancedMenuIcon->picture    = ICON_MENU;
-    advancedMenuIcon->caption    = "Menu";
+    advancedMenuIcon->name       = "Menu";
     advancedMenuIcon->bankID     = NOBNKID;
     advancedMenuIcon->action     = AdvancedMenu;
     advancedMenuIcon->actionData = TextMenuInit();

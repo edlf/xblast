@@ -22,9 +22,9 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/PrometheOS.h"
 #include "xblast/modchip/UserBanks.h"
 #include "xblast/modchip/Xenium.h"
-#include "xblast/modchip/XeniumBanks.h"
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 #include <stdlib.h>
@@ -1014,7 +1014,7 @@ static void testPrometheOSSave(void) {
     flashMemory[LIST_START + 700] ^= 1;
     CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError);
     CHECK(isOnlyChange(0x080000, 256 * KB) && UserBanks_isSaveFailed());
-    CHECK(strncmp(XeniumBanks_getSaveProblem(), "Can't read it: ", 15) == 0 && contains(XeniumBanks_getSaveProblem(), "version 1.6.0."));
+    CHECK(strncmp(PrometheOS_getSaveProblem(), "Can't read it: ", 15) == 0 && contains(PrometheOS_getSaveProblem(), "version 1.6.0."));
 
     // Failed flash: the list isn't updated
     startXenium(1, false);
@@ -1054,7 +1054,7 @@ static void testPrometheOSSave(void) {
     UserBanks_scan();
     flash.stuckByte = LIST_START + 100;
     setBankContent(0, true);
-    CHECK(UserBanks_isSaveFailed() && strcmp(XeniumBanks_getSaveProblem(), "Can't erase it.") == 0 && xeniumBank == 1);
+    CHECK(UserBanks_isSaveFailed() && strcmp(PrometheOS_getSaveProblem(), "Can't erase it.") == 0 && xeniumBank == 1);
 
     startXenium(1, false);
     fillBlocks("ABCD");

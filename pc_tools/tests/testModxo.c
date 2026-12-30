@@ -12,6 +12,7 @@
 #include "fakeFlash.h"
 #include "fakes.h"
 #include "flashImage.h"
+#include "lib/misc/crc32.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
@@ -411,6 +412,161 @@ static void testBankContent(void) {
     CHECK(finishFlash() == FlashErrorcodes_NoError && contains(getBanksInMenu(), "512KB bank 2;") == false);
 }
 
+#define LIST_START      0xFF000
+#define LIST_ENTRY_SIZE 68
+
+static uint8_t* getEntry(int block) {
+    return &flashMemory[LIST_START + 8 + block * LIST_ENTRY_SIZE];
+}
+
+static uint32_t getListChecksum(uint32_t size) {
+    uint32_t state = 0xFFFFFFFF;
+
+    for (int i = 4; i < size; i++) {
+        state = crc32update(state, flashMemory[LIST_START + i]);
+    }
+    return ~state;
+}
+
+// As PrometheOS does. There are 16 entries, whatever the size of the flash is. slots has the ones that are used.
+static void savePrometheOS(uint8_t minor, uint32_t size, const char* slots) {
+    uint32_t checksum;
+
+    memset(&flashMemory[LIST_START], 0xFF, MODXO_SECTOR_SIZE);
+    memset(&flashMemory[LIST_START], 0x00, size);
+    flashMemory[LIST_START + 4] = 1;
+    flashMemory[LIST_START + 5] = minor;
+    for (int i = 0; slots[i] != '\0'; i++) {
+        getEntry(i)[1] = slots[i] - '0';
+        if (slots[i] != '0') {
+            sprintf((char*)&getEntry(i)[4], "BIOS %d", i);
+        }
+    }
+    flashMemory[LIST_START + size - 1] = 0x33;
+    checksum                           = getListChecksum(size);
+    memcpy(&flashMemory[LIST_START], &checksum, sizeof(checksum));
+}
+
+// Valid, with these entries, and nothing else has changed
+static bool isListValid(uint32_t size, const char* slots) {
+    const uint32_t end = 8 + 16 * LIST_ENTRY_SIZE;
+    uint32_t       checksum;
+
+    memcpy(&checksum, &flashMemory[LIST_START], sizeof(checksum));
+    for (int i = 0; i < 16; i++) {
+        if (getEntry(i)[1] != (i < strlen(slots) ? slots[i] - '0' : 0)) {
+            print("  Block %u has %u slots\n", i, getEntry(i)[1]);
+            return false;
+        }
+    }
+    return checksum == getListChecksum(size) && memcmp(&flashMemory[LIST_START + 4], &before[LIST_START + 4], 4) == 0 &&
+           memcmp(&flashMemory[LIST_START + end], &before[LIST_START + end], MODXO_SECTOR_SIZE - end) == 0;
+}
+
+static bool isBankAndListChange(uint32_t start, uint32_t size) {
+    return memcmp(flashMemory, before, LIST_START) == 0 &&
+           memcmp(&flashMemory[1 * MB], &before[1 * MB], start - 1 * MB) == 0 &&
+           memcmp(&flashMemory[start + size], &before[start + size], flash.size - start - size) == 0;
+}
+
+static void testPrometheOS(void) {
+    static const uint32_t listSizes[] = {1273, 1275, 1553}; // Versions 1.4 to 1.6
+    const char*           name;
+
+    startTest("Modxo: the list of banks of PrometheOS");
+    makeOSImage();
+    for (int i = 0; i < sizeof(listSizes) / sizeof(listSizes[0]); i++) {
+        const uint32_t size = listSizes[i];
+
+        startModxo(0x01, 16 * MB, false);
+        savePrometheOS(4 + i, size, "1020400010000001");
+        memcpy(before, flashMemory, flash.size);
+        UserBanks_scan();
+        CHECK(strcmp(getBanksInMenu(), "256KB bank 1;512KB bank 2;1MB bank 2;256KB bank 9;256KB bank 16;") == 0);
+        name = UserBanks_getName(MODXO_1MB_BANK(2));
+        CHECK(name != NULL && strcmp(name, "BIOS 4") == 0 && modxoBank == 0x01 && isOnlyChange(0, 0));
+    }
+
+    // Each bank, flashed then erased
+    startModxo(0x01, 16 * MB, false);
+    for (int i = 0; i < getUserBankCount(); i++) {
+        const UserBank* bank    = getUserBank(i);
+        const int       block   = (bank->start - 1 * MB) / (256 * KB);
+        FlashBank       toErase = bank->bank;
+        char            slots[17];
+
+        savePrometheOS(6, 1553, "1111111111111111");
+        UserBanks_scan();
+        UserBanks_setNextName("Evox M8+ v1.6.bin");
+        CHECK(flashBank(bank->bank, 256 * KB) == FlashErrorcodes_NoError && UserBanks_isSaveFailed() == false && getBankListProblem() == NULL);
+        CHECK(modxoBank == 0x01 && isBankAndListChange(bank->start, bank->size));
+        strcpy(slots, "1111111111111111");
+        memset(&slots[block], '0', bank->size / (256 * KB));
+        slots[block] = '0' + bank->size / (256 * KB);
+        CHECK(isListValid(1553, slots) && strcmp((char*)&getEntry(block)[4], "Evox M8+ v1.6") == 0);
+        UserBanks_scan(); // As once restarted
+        name = UserBanks_getName(bank->bank);
+        CHECK(UserBanks_hasBIOS(bank->bank) && name != NULL && strcmp(name, "Evox M8+ v1.6") == 0);
+
+        memcpy(before, flashMemory, flash.size);
+        eraseBank(&toErase);
+        slots[block] = '0';
+        CHECK(isListValid(1553, slots) && isBankAndListChange(bank->start, bank->size) && modxoBank == 0x01);
+        UserBanks_scan();
+        CHECK(UserBanks_hasBIOS(bank->bank) == false && UserBanks_getName(bank->bank) == NULL);
+    }
+
+    // The same BIOS again: the list stays as it is
+    startModxo(0x01, 4 * MB, false);
+    savePrometheOS(6, 1553, "10000000");
+    UserBanks_scan();
+    CHECK(flashBank(MODXO_256KB_BANK(3), 256 * KB) == FlashErrorcodes_NoError && isListValid(1553, "10100000"));
+    flashEraseCount = 0;
+    CHECK(flashBank(MODXO_256KB_BANK(3), 256 * KB) == FlashErrorcodes_NoError && flashEraseCount == 0 && isOnlyChange(0, 0));
+
+    // XBlast OS in the main bank, and its settings, don't change the list
+    CHECK(flashOS(FlashBank_OSBank) == FlashErrorcodes_NoError && isOnlyChange(MAIN_START, 256 * KB));
+
+    // None, damaged, too old for this flash chip, or newer: nothing is written there
+    for (int i = 0; i < 4; i++) {
+        startModxo(0x01, 4 * MB, false);
+        memset(&flashMemory[LIST_START], 0xFF, MODXO_SECTOR_SIZE);
+        if (i != 0) {
+            savePrometheOS(i == 2 ? 3 : i == 3 ? 7
+                                               : 6,
+                           1553, "10000000");
+        }
+        if (i == 1) {
+            flashMemory[LIST_START + 700] ^= 1;
+        }
+        UserBanks_scan();
+        CHECK(flashBank(MODXO_256KB_BANK(3), 256 * KB) == FlashErrorcodes_NoError);
+        CHECK(isOnlyChange(0x180000, 256 * KB) && UserBanks_isSaveFailed() == false && UserBanks_hasBIOS(MODXO_256KB_BANK(3)));
+    }
+
+    // The BIOS is fine, but not the list
+    for (int i = 0; i < 4; i++) {
+        startModxo(0x01, 4 * MB, false);
+        savePrometheOS(6, 1553, "11000000");
+        UserBanks_scan();
+        flash.readTime  = 1;
+        flash.staysBusy = i & 1;
+        if (i < 2) {
+            flash.stuckByte = LIST_START + 100;
+        } else {
+            flash.brokenByte = LIST_START + 8 + 5;
+        }
+        memcpy(before, flashMemory, flash.size);
+        currentFlashBank = MODXO_256KB_BANK(2);
+        clearScreen();
+        __real_FlashFileFromBuffer(image, 256 * KB, true);
+        CHECK(contains(screen, "Flashing successful") && contains(screen, "Unable to update the list of PrometheOS."));
+        CHECK(contains(screen, (i & 1) ? "The chip stays busy." : i == 0 ? "Can't erase it."
+                                                                         : "Byte 13 has changed: "));
+        CHECK(isBankAndListChange(0x140000, 256 * KB) && modxoBank == 0x01);
+    }
+}
+
 static bool loadCFG(void) {
     _LPCmodSettings settings;
 
@@ -448,5 +604,6 @@ void testModxo(void) {
     testBoot();
     testModxoMenus();
     testBankContent();
+    testPrometheOS();
     testSettingsFile();
 }

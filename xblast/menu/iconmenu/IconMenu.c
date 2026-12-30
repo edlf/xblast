@@ -32,6 +32,7 @@
 #define LIST_HEIGHT  (vmode.height - 38 - LIST_TOP) // Up to the text at the bottom
 #define CAPTION_GAP  12                             // Next to the icon
 #define SMALL_LETTER 16                             // Height in pixels
+#define LINE_HEIGHT  20                             // Of the two next to an icon
 
 // Opacity
 #define NOT_SELECTED 0x30
@@ -71,25 +72,17 @@ static void     addIcon(ICON* icon) {
 }
 
 // The name is the one from the settings, empty if there is none
-static void addBankIcon(ICON* icon, const char* name, const char* defaultCaption) {
-    icon->caption = name[0] != '\0' ? name : defaultCaption;
+static void addBankIcon(ICON* icon, const char* name) {
+    icon->name = name[0] != '\0' ? name : NULL;
     addIcon(icon);
 }
 
 static void addUserBankIcons(void) {
-    static char captions[USER_BANK_COUNT_MAX][50];
-
     for (int i = 0; i < getUserBankCount(); i++) {
-        const UserBank* bank = getUserBank(i);
-        const char*     name = UserBanks_getName(bank->bank);
+        const FlashBank bank = getUserBank(i)->bank;
 
-        if (UserBanks_isInMenu(bank->bank)) {
-            if (name != NULL) {
-                sprintf(captions[i], "%s (%s)", name, bank->name);
-            } else {
-                sprintf(captions[i], "Boot %s", bank->name);
-            }
-            iconUserBankIcons[i]->caption = captions[i];
+        if (UserBanks_isInMenu(bank)) {
+            iconUserBankIcons[i]->name = UserBanks_getName(bank);
             addIcon(iconUserBankIcons[i]);
         }
     }
@@ -97,10 +90,10 @@ static void addUserBankIcons(void) {
 
 static void addTSOPIcons(void) {
     if (isPureXBlast() && LPCmodSettings.OSsettings.TSOPcontrol) {
-        addBankIcon(iconSplitTSOPBank0Icon, LPCmodSettings.OSsettings.biosNameTSOPFullSplit0, "Boot OnBoard Bank0");
-        addBankIcon(iconSplitTSOPBank1Icon, LPCmodSettings.OSsettings.biosNameTSOPSplit1, "Boot OnBoard Bank1");
+        addBankIcon(iconSplitTSOPBank0Icon, LPCmodSettings.OSsettings.biosNameTSOPFullSplit0);
+        addBankIcon(iconSplitTSOPBank1Icon, LPCmodSettings.OSsettings.biosNameTSOPSplit1);
     } else {
-        addBankIcon(iconFullTSOPBankIcon, LPCmodSettings.OSsettings.biosNameTSOPFullSplit0, "Boot OnBoard BIOS");
+        addBankIcon(iconFullTSOPBankIcon, LPCmodSettings.OSsettings.biosNameTSOPFullSplit0);
     }
 }
 
@@ -110,8 +103,8 @@ static void listIcons(void) {
 
     if (TSOPRecoveryMode == false) { // Do not try to boot anything if in TSOP recovery.
         if (isXBlastCompatible()) {
-            addBankIcon(icon512BankIcon, LPCmodSettings.OSsettings.biosName512Bank, "Boot 512KB bank");
-            addBankIcon(icon256BankIcon, LPCmodSettings.OSsettings.biosName256Bank, "Boot 256KB bank");
+            addBankIcon(icon512BankIcon, LPCmodSettings.OSsettings.biosName512Bank);
+            addBankIcon(icon256BankIcon, LPCmodSettings.OSsettings.biosName256Bank);
         }
         addUserBankIcons();
         if (LPCmodSettings.OSsettings.TSOPhide == false) {
@@ -147,14 +140,32 @@ static int getFirstVisible(int selected, int visibleCount, int count) {
     return first > count - visibleCount ? count - visibleCount : first;
 }
 
+// The name of the BIOS, then its bank. Without a name, only the bank, in the middle.
+static void drawIconText(const ICON* icon, int left, int top) {
+    const char* bankName = getBankName(icon->bankID); // NULL for the menu
+
+    textColor            = icon == selectedIcon ? getTheme()->text : getTheme()->dimText;
+    textX                = left;
+    textY                = top + (ICON_HEIGHT - SMALL_LETTER) / 2;
+    if (icon->name == NULL) {
+        printk("Boot %s", bankName);
+    } else if (bankName == NULL) {
+        printk("%s", icon->name);
+    } else {
+        textY = top + (ICON_HEIGHT - LINE_HEIGHT - SMALL_LETTER) / 2;
+        printk("%s", icon->name);
+        textColor = getTheme()->dimText;
+        textX     = left;
+        textY += LINE_HEIGHT;
+        printk("%s", bankName);
+    }
+}
+
 static void drawIcon(const ICON* icon, int left, int top) {
     const bool isSelected = icon == selectedIcon;
 
     BootVideoDrawIcon(icon->picture, left, top, isSelected ? SELECTED : NOT_SELECTED);
-    textColor = isSelected ? getTheme()->text : getTheme()->dimText;
-    textX     = left + ICON_WIDTH + CAPTION_GAP;
-    textY     = top + (ICON_HEIGHT - SMALL_LETTER) / 2;
-    printk("%s", icon->caption);
+    drawIconText(icon, left + ICON_WIDTH + CAPTION_GAP, top);
 }
 
 // From top to bottom, on the left. The scroll bar is on the right, as in the other menus.

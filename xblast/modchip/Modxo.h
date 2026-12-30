@@ -10,7 +10,7 @@
 // Modchips that run Modxo, from its source code (Team-Resurgent/Modxo on GitHub). The flash chip has:
 // - 256KB: Modxo itself and its settings. Never written, the modchip would need a USB cable to work again.
 // - 256KB: the main bank, which starts when the console is turned on
-// - 512KB: PrometheOS, if it's used
+// - 512KB: PrometheOS, if it's used. The last 4KB have its settings.
 // - 1MB to 4MB: the user banks, at the same place as in PrometheOS. A 2MB chip has the same 7 as a Xenium.
 
 #define MODXO_BANK_COUNT  28 // The first 7 are the ones of the first MB, and so on
@@ -39,6 +39,9 @@ uint32_t              Modxo_getFlashSize(void);
 
 // Make one of these banks readable.
 void                  Modxo_selectBank(FlashBank bank);
+
+// Same, for the bank that has the settings of PrometheOS. It has no FlashBank, so that nothing else can be flashed there.
+void                  Modxo_selectPrometheOS(void);
 
 // To call right before a reboot. All the TSOP banks are the same here: the modchip goes silent until a power cycle.
 void                  Modxo_selectBootBank(FlashBank bank);

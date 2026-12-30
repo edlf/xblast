@@ -25,6 +25,7 @@
 
 static char        icons[200];  // "[" and "]" around the selected one. If there are more: index of the first one, "/" and how many.
 static char        prompt[100]; // Above the icons
+static char        texts[500];  // Next to the icons: "text at position;", from the top of the icon
 static char        lcdLines[4][30];
 static char        opened[100];  // Everything that was opened, and when
 static const char* presses;      // One for each step: u, d, A, S (start), or a space for none
@@ -67,6 +68,17 @@ static void drawFakeIcon(IconPicture picture, int left, int top, uint8_t opacity
     iconPosition = top;
 }
 
+static void printText(const char* format, ...) {
+    char*   end = &texts[strlen(texts)];
+    va_list arguments;
+
+    CHECK(textX == vmode.xmargin + MAIN_MENU_MARGIN + ICON_WIDTH + 12);
+    va_start(arguments, format);
+    vsprintf(end, format, arguments);
+    va_end(arguments);
+    sprintf(&end[strlen(end)], " at %u;", textY - iconPosition);
+}
+
 static void drawFakeScrollBar(uint32_t left, uint32_t top, uint32_t height, uint32_t first, uint32_t visibleCount, uint32_t count) {
     CHECK(left + SCROLL_BAR_WIDTH <= vmode.width && top + height <= vmode.height - 30);
     if (count > visibleCount) {
@@ -81,6 +93,7 @@ static void printPrompt(int y, const char* format, ...) {
     if (y == vmode.height - 30) {
         icons[0]  = '\0';
         prompt[0] = '\0';
+        texts[0]  = '\0';
         return;
     }
     va_start(arguments, format);
@@ -132,6 +145,7 @@ static _xLCD menuLCD;
 #define BootVideoDrawIcon            drawFakeIcon
 #define drawScrollBar                drawFakeScrollBar
 #define centerScreenPrintk           printPrompt
+#define printk                       printText
 #define xLCD                         menuLCD
 #define WriteLCDLine                 printMenuLCD
 #define WriteLCDClearLine            clearMenuLCD
@@ -141,6 +155,7 @@ static _xLCD menuLCD;
 #define AdvancedMenu                 openMenu
 #include "xblast/menu/iconmenu/IconMenu.c"
 #include "xblast/menu/iconmenu/IconMenuInit.c"
+#undef printk
 
 #define KB 1024
 
@@ -173,7 +188,11 @@ static const char* getIcons(void) {
     listIcons();
     for (const ICON* icon = firstIcon; icon != NULL; previous = icon, icon = icon->nextIcon) {
         CHECK(icon->previousIcon == previous);
-        sprintf(&text[strlen(text)], "%s;", icon->caption);
+        if (icon->name == NULL) {
+            sprintf(&text[strlen(text)], "Boot %s;", getBankName(icon->bankID));
+        } else {
+            sprintf(&text[strlen(text)], "%s;", icon->name);
+        }
     }
     return text;
 }
@@ -286,6 +305,31 @@ static void testSelection(void) {
     CHECK(strcmp(runMenu("", 0), "[T]M") == 0 && iconPosition == 160 + ICON_HEIGHT && prompt[0] != '\0');
 }
 
+static void testText(void) {
+    startTest("Icon menu: the name of the BIOS, and its bank below");
+    startMenu(MODCHIP_ID_V1, BNK512, 0);
+    runMenu("", 0);
+    CHECK(strcmp(texts, "Boot 512KB bank at 24;Boot 256KB bank at 24;Boot OnBoard BIOS at 24;Menu at 24;") == 0);
+    strcpy(LPCmodSettings.OSsettings.biosName256Bank, "Evox M8+");
+    strcpy(LPCmodSettings.OSsettings.biosNameTSOPFullSplit0, "Stock");
+    runMenu("", 0);
+    CHECK(strcmp(texts, "Boot 512KB bank at 24;Evox M8+ at 14;256KB bank at 34;Stock at 14;OnBoard BIOS at 34;Menu at 24;") == 0);
+    LPCmodSettings.OSsettings.TSOPcontrol = 1;
+    runMenu("dd", 0);
+    CHECK(contains(texts, "Stock at 14;OnBoard Bank0 at 34;Boot OnBoard Bank1 at 24;"));
+
+    // The names of PrometheOS
+    resetXbox(NO_MODCHIP, false);
+    resetXeniumFlash(1);
+    formatDisk();
+    startOS();
+    UserBanks_addToList(1, "iND-BiOS 5003");
+    LPCmodSettings.OSsettings.activeBank = BNKOS;
+    runMenu("", 0);
+    CHECK(contains(texts, "iND-BiOS 5003 at 14;256KB bank 2 at 34;"));
+    freeIcons();
+}
+
 static void testLongList(void) {
     startTest("Icon menu: more icons than fit on the screen");
     startMenu(MODCHIP_ID_V1, BNK512, 0);
@@ -356,6 +400,7 @@ static void testCountdown(void) {
 void testIconMenu(void) {
     testErasedBank();
     testSelection();
+    testText();
     testLongList();
     testTheme();
     testCountdown();
