@@ -862,8 +862,11 @@ static void testCentering(void) {
 static void testCenteredText(void) {
     startTest("Pages: text in the center");
     watchedText = "abcd";
-    centerScreenPrintk(100, "\nab\n\nabcd\n");
+    CHECK(centerScreenPrintk(100, "\nab\n\nabcd\n") == 100 + 4 * 16);
     CHECK(watchedLeft == (640 - 5 * 8) / 2 && watchedTop == 100 + 3 * 16); // Line breaks are 8 pixels wide here too
+    CHECK(centerPrintK(200, 50, "%d\n%scd", 1234, "ab") == 50 + 16 && watchedLeft == 200 - 4 * 8 / 2 && watchedTop == 50 + 16);
+    centerScreenPrintk(100, "%s", "%d"); // Only the first text is a format
+    CHECK(centerScreenPrintk(100, "") == 100);
 
     printCenteredBlock("\nab\n\nabcdefgh\n");
     CHECK(watchedLeft == (640 - 8 * 8) / 2);

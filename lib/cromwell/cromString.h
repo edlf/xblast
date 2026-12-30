@@ -13,9 +13,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-int      printk(const char* szFormat, ...);
-uint32_t centerPrintK(int XPos, int YPos, const char* szFormat, ...);
-uint32_t centerScreenPrintk(int YPos, const char* szFormat, ...);
+// A line break goes back to the left margin. Texts can be up to 1023 characters long.
+int      printk(const char* format, ...);
+
+// The middle of each line is at x, or in the middle of the screen. They return where the next text goes.
+uint32_t centerPrintK(int x, int y, const char* format, ...);
+uint32_t centerScreenPrintk(int y, const char* format, ...);
+
 // Two parts of a line in the center, each in its own color
 void     centerScreenPrintTwoColors(const char* first, uint32_t firstColor, const char* second, uint32_t secondColor);
 
