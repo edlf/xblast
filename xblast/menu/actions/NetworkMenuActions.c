@@ -9,28 +9,28 @@
 static void editAddress(uint8_t address[4], char* itemStr);
 
 void        toggleUseDHCP(void* itemStr) {
-    (LPCmodSettings.OSsettings.useDHCP) = (LPCmodSettings.OSsettings.useDHCP) ? 0 : 1;
-    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.useDHCP);
+    (xblastSettings.OSsettings.useDHCP) = (xblastSettings.OSsettings.useDHCP) ? 0 : 1;
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.useDHCP);
 }
 
 void editStaticIP(void* itemStr) {
-    editAddress(LPCmodSettings.OSsettings.staticIP, itemStr);
+    editAddress(xblastSettings.OSsettings.staticIP, itemStr);
 }
 
 void editStaticMask(void* itemStr) {
-    editAddress(LPCmodSettings.OSsettings.staticMask, itemStr);
+    editAddress(xblastSettings.OSsettings.staticMask, itemStr);
 }
 
 void editStaticGateway(void* itemStr) {
-    editAddress(LPCmodSettings.OSsettings.staticGateway, itemStr);
+    editAddress(xblastSettings.OSsettings.staticGateway, itemStr);
 }
 
 void editStaticDNS1(void* itemStr) {
-    editAddress(LPCmodSettings.OSsettings.staticDNS1, itemStr);
+    editAddress(xblastSettings.OSsettings.staticDNS1, itemStr);
 }
 
 void editStaticDNS2(void* itemStr) {
-    editAddress(LPCmodSettings.OSsettings.staticDNS2, itemStr);
+    editAddress(xblastSettings.OSsettings.staticDNS2, itemStr);
 }
 
 static void editAddress(uint8_t address[4], char* itemStr) {

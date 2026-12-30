@@ -11,7 +11,7 @@ static TEXTMENU* newEepromMenu(void) {
 
     if (areSettingsInFlash()) {
         addMenuItem(menuPtr, "Save EEPROM to modchip", saveEEPromToFlash, NULL);
-        if (EepromSanityCheck(&LPCmodSettings.bakeeprom) != EEPROM_EncryptInvalid) {
+        if (EepromSanityCheck(&xblastSettings.bakeeprom) != EEPROM_EncryptInvalid) {
             addMenuItem(menuPtr, "Restore EEPROM from modchip", restoreEEPromFromFlash, NULL);
 #ifdef DEV_FEATURES
             addMenuItem(menuPtr, "Erase EEPROM from modchip", eraseEEPromFromFlash, NULL);

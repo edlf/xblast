@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// What can be done with the flash banks, whichever modchip it is. BootLPCMod.h has the functions that switch to them, and
+// What can be done with the flash banks, whichever modchip it is. ModchipControl.h has the functions that switch to them, and
 // UserBanks.h knows what is in them.
 
 // XBlast OS can select, flash and start the banks of this modchip.

@@ -16,11 +16,11 @@
 #include "string.h"
 #include "xblast/PowerManagement.h"
 #include "xblast/modchip/BootLCD.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 
 bool gpiFunction(uint8_t port) {
-    LPCMod_ReadIO();
+    readModchipPins();
     if (port) {
         return GenPurposeIOs.GPI1;
     }
@@ -28,7 +28,7 @@ bool gpiFunction(uint8_t port) {
 }
 
 bool gpoFunction(uint8_t port, uint8_t value) {
-    LPCMod_WriteIO(port, value);
+    changeModchipPins(port, value);
     return true;
 }
 
@@ -107,7 +107,7 @@ bool lcdBacklightFunction(uint8_t value) {
     return true;
 }
 bool lcdPowerFunction(uint8_t value) {
-    LPCmodSettings.LCDsettings.enable5V = (value ? 1 : 0);
+    xblastSettings.LCDsettings.enable5V = (value ? 1 : 0);
     assertInitLCD();
     return true;
 }
@@ -117,21 +117,20 @@ uint8_t SPIRead(void) {
     uint8_t result = 0;
 
     for (int i = 0; i < 8; i++) {
-        LPCMod_FastWriteIO(0x2, 0); // Reset CLK to 0
-        LPCMod_FastWriteIO(0x2, 0x2);
-        LPCMod_ReadIO();
+        changeModchipPinsFast(SPI_CLOCK, 0);
+        changeModchipPinsFast(SPI_CLOCK, SPI_CLOCK);
+        readModchipPins();
         result = result << 1 | GenPurposeIOs.GPI1;
     }
     return result;
 }
 
 bool SPIWrite(uint8_t data) {
-    char i;
-    for (i = 7; i >= 0; i--) {
-        LPCMod_FastWriteIO(0x3, (data >> i) & 0x01);
-        LPCMod_FastWriteIO(0x2, 0x2);
+    for (int i = 7; i >= 0; i--) {
+        changeModchipPinsFast(SPI_CLOCK | SPI_DATA, (data >> i) & SPI_DATA); // Clock to 0, with the next bit
+        changeModchipPinsFast(SPI_CLOCK, SPI_CLOCK);
     }
-    LPCMod_FastWriteIO(0x3, 0);
+    changeModchipPinsFast(SPI_CLOCK | SPI_DATA, 0);
     return true;
 }
 

@@ -6,9 +6,9 @@
 // includes a proportional bitmap font (n x 16 pixel, 1bpp)
 
 #include "BootVideo.h"
+#include "ModchipRegisters.h"
 #include "defaulticons.h"
 #include "fontvga.h"
-#include "lpcmod_v1.h"
 #include "memory_layout.h"
 #include "string.h"
 #include "video.h"

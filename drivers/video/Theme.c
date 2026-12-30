@@ -21,7 +21,7 @@ static const Theme themes[THEME_COUNT] = {
 };
 
 const Theme* getTheme(void) {
-    const uint8_t number = LPCmodSettings.OSsettings.theme;
+    const uint8_t number = xblastSettings.OSsettings.theme;
 
     return &themes[number < THEME_COUNT ? number : 0];
 }

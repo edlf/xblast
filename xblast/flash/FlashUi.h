@@ -10,7 +10,7 @@
 #ifndef FLASHUI_H_
 #define FLASHUI_H_
 
-#include "lpcmod_v1.h"
+#include "ModchipRegisters.h"
 #include <stdbool.h>
 #include <stdint.h>
 

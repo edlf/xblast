@@ -2,14 +2,14 @@
 
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
+#include "ModchipRegisters.h"
 #include "ResetMenuActions.h"
 #include "config.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/FileExplorer.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 
 TEXTMENU* TextMenuInit(void) {
     TEXTMENU* menuPtr = newTextMenu("XBlast Mod settings");
@@ -22,7 +22,7 @@ TEXTMENU* TextMenuInit(void) {
 #ifdef FLASH
     if (hasModchipBanks()) {
         addChildMenu(menuPtr, "Flash menu", BankSelectMenuInit());
-    } else if (isXBlastOnTSOP() && LPCmodSettings.OSsettings.TSOPcontrol) {
+    } else if (isXBlastOnTSOP() && xblastSettings.OSsettings.TSOPcontrol) {
         addMenuItem(menuPtr, "Flash menu", TSOPBankSelectMenuDynamic, NULL);
     } else {
         // Nothing to select. Also shown when no XBlast modchip is detected.

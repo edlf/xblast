@@ -2,9 +2,9 @@
 
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
+#include "ModchipRegisters.h"
 #include "ToolsMenuActions.h"
 #include "config.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/ModchipBanks.h"
@@ -17,7 +17,7 @@ static bool canEditModchipSettings(void) {
 
 // Only for motherboards 1.0/1.1, with TSOP split enabled.
 static bool canForceTSOPBank(void) {
-    return isTSOPSplitCapable() && LPCmodSettings.OSsettings.TSOPcontrol;
+    return isTSOPSplitCapable() && xblastSettings.OSsettings.TSOPcontrol;
 }
 
 bool hasBootSettings(void) {
@@ -29,7 +29,7 @@ static void addForcedBank(TEXTMENU* menu) {
 }
 
 static void addTSOPhide(TEXTMENU* menu) {
-    addMenuToggle(menu, "Hide TSOP boot icon ", LPCmodSettings.OSsettings.TSOPhide, toggleTSOPhide);
+    addMenuToggle(menu, "Hide TSOP boot icon ", xblastSettings.OSsettings.TSOPhide, toggleTSOPhide);
 }
 
 static TEXTMENU* newBootSettingsMenu(void) {
@@ -45,11 +45,11 @@ static TEXTMENU* newBootSettingsMenu(void) {
         return menuPtr;
     }
 
-    sprintf(value, "%ds", LPCmodSettings.OSsettings.bootTimeout);
+    sprintf(value, "%ds", xblastSettings.OSsettings.bootTimeout);
     addMenuSlider(menuPtr, "Idle timeout ", value, decrementbootTimeout, incrementbootTimeout);
-    addMenuToggle(menuPtr, "Quickboot ", LPCmodSettings.OSsettings.Quickboot, toggleQuickboot);
-    addMenuSetting(menuPtr, "Power button boot ", getBankName(LPCmodSettings.OSsettings.activeBank), incrementActiveBank, decrementActiveBank, incrementActiveBank);
-    addMenuSetting(menuPtr, "Eject button boot ", getBankName(LPCmodSettings.OSsettings.altBank), incrementAltBank, decrementAltBank, incrementAltBank);
+    addMenuToggle(menuPtr, "Quickboot ", xblastSettings.OSsettings.Quickboot, toggleQuickboot);
+    addMenuSetting(menuPtr, "Power button boot ", getBankName(xblastSettings.OSsettings.activeBank), incrementActiveBank, decrementActiveBank, incrementActiveBank);
+    addMenuSetting(menuPtr, "Eject button boot ", getBankName(xblastSettings.OSsettings.altBank), incrementAltBank, decrementAltBank, incrementAltBank);
 
     if (isTSOPSplitCapable()) {
         addMenuItem(menuPtr, "TSOP", TSOPMenuDynamic, NULL);
@@ -73,16 +73,16 @@ void BootSettingsMenuDynamic(void* unused) {
     uint8_t oldTSOPcontrol;
 
     do {
-        oldTSOPcontrol = LPCmodSettings.OSsettings.TSOPcontrol;
+        oldTSOPcontrol = xblastSettings.OSsettings.TSOPcontrol;
         ResetDrawChildTextMenu(newBootSettingsMenu());
-    } while (oldTSOPcontrol != LPCmodSettings.OSsettings.TSOPcontrol);
+    } while (oldTSOPcontrol != xblastSettings.OSsettings.TSOPcontrol);
 }
 
 static TEXTMENU* newTSOPMenu(void) {
     TEXTMENU* menuPtr       = newTextMenu("TSOP");
 
     menuPtr->hasValueColumn = true;
-    addMenuToggle(menuPtr, "Control Xbox TSOP ", LPCmodSettings.OSsettings.TSOPcontrol, toggleTSOPcontrol);
+    addMenuToggle(menuPtr, "Control Xbox TSOP ", xblastSettings.OSsettings.TSOPcontrol, toggleTSOPcontrol);
     addTSOPhide(menuPtr);
     if (canForceTSOPBank()) {
         addForcedBank(menuPtr);
@@ -98,15 +98,15 @@ static TEXTMENU* newTSOPMenu(void) {
 }
 
 void TSOPMenuDynamic(void* unused) {
-    const uint8_t firstTSOPcontrol = LPCmodSettings.OSsettings.TSOPcontrol;
+    const uint8_t firstTSOPcontrol = xblastSettings.OSsettings.TSOPcontrol;
     uint8_t       oldTSOPcontrol;
 
     do {
-        oldTSOPcontrol = LPCmodSettings.OSsettings.TSOPcontrol;
+        oldTSOPcontrol = xblastSettings.OSsettings.TSOPcontrol;
         ResetDrawChildTextMenu(newTSOPMenu());
-    } while (oldTSOPcontrol != LPCmodSettings.OSsettings.TSOPcontrol);
+    } while (oldTSOPcontrol != xblastSettings.OSsettings.TSOPcontrol);
 
-    if (firstTSOPcontrol != LPCmodSettings.OSsettings.TSOPcontrol) {
+    if (firstTSOPcontrol != xblastSettings.OSsettings.TSOPcontrol) {
         breakOutOfMenu = 1; // BootSettingsMenuDynamic opens a new menu
     }
 }
@@ -116,7 +116,7 @@ void BIOSNamesMenuDynamic(void* unused) {
 
     addMenuItemWithValue(menuPtr, "Bank0 (512KB)", editBIOSName, FlashBank_512Bank);
     addMenuItemWithValue(menuPtr, "Bank1 (256KB)", editBIOSName, FlashBank_256Bank);
-    if (LPCmodSettings.OSsettings.TSOPcontrol) {
+    if (xblastSettings.OSsettings.TSOPcontrol) {
         addMenuItemWithValue(menuPtr, "TSOP bank0", editBIOSName, FlashBank_SplitTSOP0Bank);
         addMenuItemWithValue(menuPtr, "TSOP bank1", editBIOSName, FlashBank_SplitTSOP1Bank);
     } else {

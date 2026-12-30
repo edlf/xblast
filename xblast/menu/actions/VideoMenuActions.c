@@ -66,13 +66,13 @@ void toggle1080i(void* itemStr) {
 }
 
 void toggleVGA(void* itemStr) {
-    if (LPCmodSettings.OSsettings.enableVGA) {
-        LPCmodSettings.OSsettings.enableVGA = 0;
+    if (xblastSettings.OSsettings.enableVGA) {
+        xblastSettings.OSsettings.enableVGA = 0;
     } else {
-        LPCmodSettings.OSsettings.enableVGA = 1;
+        xblastSettings.OSsettings.enableVGA = 1;
     }
 
     initVideo();
 
-    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.enableVGA);
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.enableVGA);
 }

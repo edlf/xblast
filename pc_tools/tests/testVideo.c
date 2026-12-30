@@ -29,7 +29,7 @@ static void testThemes(void) {
     startTest("Video: themes");
     resetXbox(MODCHIP_ID_V1, false);
     for (int i = 0; i < THEME_COUNT; i++) {
-        LPCmodSettings.OSsettings.theme = i;
+        xblastSettings.OSsettings.theme = i;
         const Theme* theme              = getTheme();
 
         CHECK(strcmp(theme->name, getThemeName(i)) == 0);
@@ -42,7 +42,7 @@ static void testThemes(void) {
         CHECK(getShownPixel(100 + 32, 100 + 20) == 0xff000000 + (mixColors(theme->selected >> 16, 0, 0xff) << 16) +
                                                        (mixColors(theme->selected >> 8, 0, 0xff) << 8) + mixColors(theme->selected, 0, 0xff));
     }
-    LPCmodSettings.OSsettings.theme = THEME_COUNT;
+    xblastSettings.OSsettings.theme = THEME_COUNT;
     CHECK(getThemeName(THEME_COUNT) == NULL && strcmp(getTheme()->name, "Graphite") == 0);
 }
 

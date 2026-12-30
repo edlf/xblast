@@ -16,12 +16,12 @@ TEXTMENU* NetworkMenuInit(void) {
     TEXTMENU* menuPtr       = newTextMenu("Network Settings Menu");
 
     menuPtr->hasValueColumn = true;
-    addMenuToggle(menuPtr, "Use DHCP ", LPCmodSettings.OSsettings.useDHCP, toggleUseDHCP);
-    addAddress(menuPtr, "Static IP ", LPCmodSettings.OSsettings.staticIP, editStaticIP);
-    addAddress(menuPtr, "Static Mask ", LPCmodSettings.OSsettings.staticMask, editStaticMask);
-    addAddress(menuPtr, "Static Gateway ", LPCmodSettings.OSsettings.staticGateway, editStaticGateway);
-    addAddress(menuPtr, "Static DNS1 ", LPCmodSettings.OSsettings.staticDNS1, editStaticDNS1);
-    addAddress(menuPtr, "Static DNS2 ", LPCmodSettings.OSsettings.staticDNS2, editStaticDNS2);
+    addMenuToggle(menuPtr, "Use DHCP ", xblastSettings.OSsettings.useDHCP, toggleUseDHCP);
+    addAddress(menuPtr, "Static IP ", xblastSettings.OSsettings.staticIP, editStaticIP);
+    addAddress(menuPtr, "Static Mask ", xblastSettings.OSsettings.staticMask, editStaticMask);
+    addAddress(menuPtr, "Static Gateway ", xblastSettings.OSsettings.staticGateway, editStaticGateway);
+    addAddress(menuPtr, "Static DNS1 ", xblastSettings.OSsettings.staticDNS1, editStaticDNS1);
+    addAddress(menuPtr, "Static DNS2 ", xblastSettings.OSsettings.staticDNS2, editStaticDNS2);
 
     return menuPtr;
 }

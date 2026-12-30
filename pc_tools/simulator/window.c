@@ -6,7 +6,7 @@
 #include "lib/misc/fontvga.h"
 #include "shared.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/lpcmod_v1.h"
+#include "xblast/modchip/ModchipRegisters.h"
 #include <SDL.h>
 #include <stdbool.h>
 #include <stdio.h>

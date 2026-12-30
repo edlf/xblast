@@ -6,10 +6,10 @@
 #include "EepromEditMenuActions.h"
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
+#include "ModchipRegisters.h"
 #include "ToolsMenuActions.h"
 #include "XBlastScriptMenuActions.h"
 #include "fakes.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/settings/xblastSettingsDefs.h"
@@ -130,7 +130,7 @@ static void saveScript(const char* text) {
 }
 
 static bool isSaved(const char* text) {
-    return LPCmodSettings.flashScript.scriptSize == strlen(text) + 1 && strcmp((char*)LPCmodSettings.flashScript.scriptData, text) == 0;
+    return xblastSettings.flashScript.scriptSize == strlen(text) + 1 && strcmp((char*)xblastSettings.flashScript.scriptData, text) == 0;
 }
 
 static void testSaveScript(void) {
@@ -162,7 +162,7 @@ static void testSaveScript(void) {
     big[maxSize - 1] = '\n';
     writeFile('C', "scripts", "fits.script", big, maxSize);
     SELECT("C:|[XBlast]|[scripts]|fits.script", saveScriptToFlash(NULL));
-    CHECK(LPCmodSettings.flashScript.scriptSize == maxSize);
+    CHECK(xblastSettings.flashScript.scriptSize == maxSize);
 }
 
 static void testScriptMenu(void) {
@@ -192,8 +192,8 @@ static void testScriptMenu(void) {
     CHECK(contains(menusShown, "Enable Bank script") == false);
 
     // What is enabled can always be disabled
-    LPCmodSettings.OSsettings.runBootScript = 1;
-    LPCmodSettings.OSsettings.runBankScript = 1;
+    xblastSettings.OSsettings.runBootScript = 1;
+    xblastSettings.OSsettings.runBankScript = 1;
     clearScreen();
     XBlastScriptMenuDynamic(NULL);
     CHECK(contains(menusShown, "Save script to flash;Enable Boot script : ;Enable Bank script : ;"));

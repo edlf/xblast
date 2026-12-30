@@ -721,12 +721,12 @@ static void testWriteMultiple(void) {
         drives[0].identify[49] = i == 1 ? 0 : 0x0600;
         BootIdeInit();
         drives[0].refusedCommand          = i == 2 ? IDE_CMD_SET_FEATURES : 0;
-        LPCmodSettings.OSsettings.useUDMA = i != 3;
+        xblastSettings.OSsettings.useUDMA = i != 3;
         CHECK(canWriteMultiple(0, 100, 40) && isUDMAWrite() == false && usesUDMA(0) == false);
         CHECK(canReadMultiple(0, 100, 40) && drives[0].lastCommand == IDE_CMD_READ);
         CHECK(i != 3 || drives[0].udmaMode != 0x42); // The drive isn't changed either
     }
-    LPCmodSettings.OSsettings.useUDMA = 1; // Without a restart
+    xblastSettings.OSsettings.useUDMA = 1; // Without a restart
     CHECK(canWriteMultiple(0, 100, 40) && isUDMAWrite() && usesUDMA(0));
 }
 

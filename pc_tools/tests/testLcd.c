@@ -12,12 +12,12 @@ static void     setPins(void);
 static void     passTime(void);
 
 // The makefile hides everything defined here from the other tests, they have an empty reloadLCDSettings()
-#define WriteToIO                 fakeLcdWrite
-#define getTimerTicks             getTime
-#define getTicksForUS             getSameTime
-#define wait_ms(ms)               sendAll()
-#define LPCMod_WriteGenPurposeIOs setPins
-#define runBackgroundTasks        passTime
+#define WriteToIO          fakeLcdWrite
+#define getTimerTicks      getTime
+#define getTicksForUS      getSameTime
+#define wait_ms(ms)        sendAll()
+#define writeModchipPins   setPins
+#define runBackgroundTasks passTime
 #include "xblast/menu/actions/LCDMenuActions.c"
 #include "xblast/menu/textmenu/TextMenu.c"
 #include "xblast/modchip/BootLCD.c"
@@ -52,11 +52,11 @@ static void sendAll(void) {
 
 static void startLCDType(uint16_t modchip, int count, int length, uint8_t type, uint8_t address) {
     resetXbox(modchip, false);
-    LPCmodSettings.LCDsettings.lcdType    = type;
-    LPCmodSettings.LCDsettings.i2cAddress = address;
-    LPCmodSettings.LCDsettings.nbLines    = count;
-    LPCmodSettings.LCDsettings.lineLength = length;
-    LPCmodSettings.LCDsettings.enable5V   = 1;
+    xblastSettings.LCDsettings.lcdType    = type;
+    xblastSettings.LCDsettings.i2cAddress = address;
+    xblastSettings.LCDsettings.nbLines    = count;
+    xblastSettings.LCDsettings.lineLength = length;
+    xblastSettings.LCDsettings.enable5V   = 1;
     resetFakeLcd();
     BootLCDInit();
     assertInitLCD();
@@ -104,11 +104,11 @@ static void testText(void) {
 static void testCustomText(void) {
     startTest("LCD: custom text");
     startLCD(MODCHIP_ID_V1, 4, 20);
-    LPCmodSettings.LCDsettings.customTextBoot = 1;
+    xblastSettings.LCDsettings.customTextBoot = 1;
     for (int i = 0; i < 4; i++) {
         sprintf(getLCDCustomString(i), "Custom %d", i);
     }
-    CHECK(strcmp(LPCmodSettings.LCDsettings.customString2, "Custom 2") == 0);
+    CHECK(strcmp(xblastSettings.LCDsettings.customString2, "Custom 2") == 0);
     initialLCDPrint();
     sendAll();
     CHECK(strcmp(getLine(0), "Custom 0            ") == 0 && strcmp(getLine(3), "Custom 3            ") == 0);
@@ -203,11 +203,11 @@ static void testModxoDisplays(void) {
                 fakeLcdTime += 100;
                 updateLCDRingBuffer();
             }
-            LPCmodSettings.LCDsettings.enable5V = 0;
+            xblastSettings.LCDsettings.enable5V = 0;
             assertInitLCD();
             sendAll();
             CHECK(fakeLcd.isOff && fakeLcd.isBacklightOn == false && xLCD.enable == 0);
-            LPCmodSettings.LCDsettings.enable5V = 1;
+            xblastSettings.LCDsettings.enable5V = 1;
             assertInitLCD();
             sendAll();
             CHECK(prints(JUSTIFYLEFT, "On", "On                  ") && fakeLcd.isOff == false);
@@ -216,7 +216,7 @@ static void testModxoDisplays(void) {
 
     // Nobody answers
     startLCD(MODCHIP_ID_MODXO, 4, 20);
-    LPCmodSettings.LCDsettings.i2cAddress = 0x20;
+    xblastSettings.LCDsettings.i2cAddress = 0x20;
     reloadLCDSettings();
     memset(fakeLcd.memory, 0, sizeof(fakeLcd.memory));
     CHECK(prints(JUSTIFYLEFT, "Text", ""));
@@ -229,13 +229,13 @@ static void testModxoMenu(void) {
     startLCD(MODCHIP_ID_MODXO, 4, 20);
     for (int address = 0x28 + 0x10; address <= 0x3F; address++) {
         LCDIncreaseAddress(value);
-        CHECK(strtol(value, NULL, 0) == address && LPCmodSettings.LCDsettings.i2cAddress == address);
+        CHECK(strtol(value, NULL, 0) == address && xblastSettings.LCDsettings.i2cAddress == address);
     }
     LCDIncreaseAddress(value);
     CHECK(strcmp(value, "0x3F") == 0);
     for (int i = 0; i < 20; i++) {
         LCDDecreaseAddress(value);
-        CHECK(isLCDAddress(LPCmodSettings.LCDsettings.i2cAddress));
+        CHECK(isLCDAddress(xblastSettings.LCDsettings.i2cAddress));
     }
     CHECK(strcmp(value, "0x20") == 0);
 
@@ -243,7 +243,7 @@ static void testModxoMenu(void) {
     CHECK(strcmp(value, "KS0073") == 0);
     LCDChangeLCDType(value);
     CHECK(strcmp(value, "US2066") == 0);
-    LPCmodSettings.LCDsettings.i2cAddress = FAKE_US2066_ADDRESS - 1;
+    xblastSettings.LCDsettings.i2cAddress = FAKE_US2066_ADDRESS - 1;
     resetFakeLcd();
     LCDIncreaseAddress(value);
     sendAll();
@@ -253,12 +253,12 @@ static void testModxoMenu(void) {
 
     // Off: it only changes the settings
     startLCD(MODCHIP_ID_MODXO, 4, 20);
-    LPCmodSettings.LCDsettings.enable5V = 0;
+    xblastSettings.LCDsettings.enable5V = 0;
     assertInitLCD();
     sendAll();
     LCDChangeLCDType(value);
     LCDIncreaseAddress(value);
-    CHECK(isLCDRingBufferBusy() == false && xLCD.enable == 0 && LPCmodSettings.LCDsettings.lcdType == LCDTYPE_KS0073);
+    CHECK(isLCDRingBufferBusy() == false && xLCD.enable == 0 && xblastSettings.LCDsettings.lcdType == LCDTYPE_KS0073);
 }
 
 static void testFullQueue(void) {
@@ -272,7 +272,7 @@ static void testFullQueue(void) {
     CHECK(prints(JUSTIFYLEFT, "Next", "Next                "));
 
     // Off
-    LPCmodSettings.LCDsettings.enable5V = 0;
+    xblastSettings.LCDsettings.enable5V = 0;
     assertInitLCD();
     WriteLCDLine(0, JUSTIFYLEFT, "Text");
     WriteLCDCommand(DISP_CLEAR);
@@ -295,20 +295,20 @@ static void testNewSettings(void) {
     for (int wasOn = 0; wasOn < 2; wasOn++) {
         startLCD(MODCHIP_ID_V1, 4, 20);
         if (wasOn == 0) {
-            LPCmodSettings.LCDsettings.enable5V = 0;
+            xblastSettings.LCDsettings.enable5V = 0;
             reloadLCDSettings();
             CHECK(xLCD.enable == 0);
 
-            LPCmodSettings.LCDsettings.lineLength = 255;
+            xblastSettings.LCDsettings.lineLength = 255;
             reloadLCDSettings();
-            CHECK(LPCmodSettings.LCDsettings.lineLength == HDD4780_DEFAULT_LINELGTH);
+            CHECK(xblastSettings.LCDsettings.lineLength == HDD4780_DEFAULT_LINELGTH);
         }
         resetFakeLcd();
-        LPCmodSettings.LCDsettings.enable5V       = 1;
-        LPCmodSettings.LCDsettings.nbLines        = 2;
-        LPCmodSettings.LCDsettings.lineLength     = 16;
-        LPCmodSettings.LCDsettings.lcdType        = LCDTYPE_KS0073;
-        LPCmodSettings.LCDsettings.customTextBoot = 1;
+        xblastSettings.LCDsettings.enable5V       = 1;
+        xblastSettings.LCDsettings.nbLines        = 2;
+        xblastSettings.LCDsettings.lineLength     = 16;
+        xblastSettings.LCDsettings.lcdType        = LCDTYPE_KS0073;
+        xblastSettings.LCDsettings.customTextBoot = 1;
         strcpy(getLCDCustomString(1), "Custom");
         reloadLCDSettings();
         sendAll();

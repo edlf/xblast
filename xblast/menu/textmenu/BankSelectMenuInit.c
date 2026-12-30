@@ -4,12 +4,12 @@
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
 #include "MenuInits.h"
+#include "ModchipRegisters.h"
 #include "WebServerOps.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 
 
 // In the menu, with the bank to flash or dump
@@ -107,7 +107,7 @@ void BankSelectDynamic(void* bank) {
 
         selectFlashBank(target);
     } else if (isXBlastOnTSOP()) {
-        if (LPCmodSettings.OSsettings.TSOPcontrol) {
+        if (xblastSettings.OSsettings.TSOPcontrol) {
             if (target == FlashBank_SplitTSOP0Bank) {
                 strcpy(menuPtr->caption, "Flash menu : TSOP bank0");
             } else if (target == FlashBank_SplitTSOP1Bank) {

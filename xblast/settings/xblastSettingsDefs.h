@@ -25,14 +25,14 @@
 // Current settings version
 // Change when newer version is made
 // Migrate settings to current version(if necessary) on fetch from flash to avoid issues.
-typedef _LPCmodSettings_V1 _LPCmodSettings;
+typedef XBlastSettings_V1 XBlastSettings;
 #define CurrentSettingsVersionNumber 1
 
 // Globals
-extern _LPCmodSettings LPCmodSettings;
-extern _LPCmodSettings LPCmodSettingsOrigFromFlash;
+extern XBlastSettings xblastSettings;
+extern XBlastSettings savedSettings;
 
-// How a setting is written in xblast.cfg, and what it takes in _LPCmodSettings
+// How a setting is written in xblast.cfg, and what it takes in XBlastSettings
 typedef enum {
     SettingKind_Number,    // 1 byte. Also the ones that are on or off.
     SettingKind_IPAddress, // 4 bytes
@@ -50,7 +50,7 @@ typedef enum {
 typedef struct {
     const char* name; // In xblast.cfg, with the equal sign
     SettingKind kind;
-    uint32_t    offset; // In _LPCmodSettings
+    uint32_t    offset; // In XBlastSettings
 } SettingInfo;
 
 #define SETTING_COUNT 38
@@ -59,6 +59,6 @@ typedef struct {
 extern const SettingInfo settingInfos[SETTING_COUNT];
 
 // Where the value of a setting is. setting is its index in settingInfos.
-void*                    getSetting(_LPCmodSettings* settings, int setting);
+void*                    getSetting(XBlastSettings* settings, int setting);
 
 #endif /* XBLASTSETTINGSDEFS_H_ */

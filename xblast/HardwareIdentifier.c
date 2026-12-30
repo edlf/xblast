@@ -11,15 +11,15 @@
 #include "BootVideo.h"
 #include "FlashDriver.h"
 #include "FlashLowLevel.h"
+#include "ModchipRegisters.h"
 #include "PciSetup.h"
 #include "boot.h"
 #include "cpu.h"
 #include "encoder.h"
 #include "gpu.h"
 #include "i2c.h"
-#include "lpcmod_v1.h"
 #include "pci.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/Modxo.h"
 #include "xblast/modchip/Xenium.h"
 #include <stddef.h>
@@ -146,7 +146,7 @@ void identifyModchipHardware(void) {
         WriteToIO(XODUS_CONTROL, RELEASED0); // Make sure D0/A15 is not grounded.
     }
     if (isPureXBlast()) {
-        LPCMod_ReadIO();
+        readModchipPins();
     }
     debugSPIPrint(DEBUG_HW_ID, "XBlast detected on LPC bus. Modchip ID: 0x%04X\n", modchipId);
 }

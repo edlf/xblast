@@ -13,9 +13,9 @@
 #include <stdlib.h>
 #include <string.h>
 #else
+#include "ModchipRegisters.h"
 #include "drivers/usb/sys/xpad.h"
 #include "lib/misc/backgroundTasks.h"
-#include "lpcmod_v1.h"
 #include "stdlib.h"
 #include "string.h"
 #include "xblast/modchip/BootLCD.h"

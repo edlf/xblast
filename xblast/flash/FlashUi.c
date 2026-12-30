@@ -12,19 +12,19 @@
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
 #include "MenuActions.h"
+#include "ModchipRegisters.h"
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
 #include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
-#include "lpcmod_v1.h"
 #include "statusMessages.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/menu/misc/ProgressBar.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/UserBanks.h"
 
 static bool mustRestart = false; // After the job, if it worked
@@ -225,11 +225,11 @@ void EraseUserBank(FlashBank bank) {
         }
     }
 
-    if (isBootBankErased(bank, LPCmodSettings.OSsettings.activeBank)) {
+    if (isBootBankErased(bank, xblastSettings.OSsettings.activeBank)) {
         sprintf(&question[strlen(question)], "\n\2Power button boot uses it!");
     }
 
-    if (isBootBankErased(bank, LPCmodSettings.OSsettings.altBank)) {
+    if (isBootBankErased(bank, xblastSettings.OSsettings.altBank)) {
         sprintf(&question[strlen(question)], "\n\2Eject button boot uses it!");
     }
 
@@ -323,7 +323,7 @@ static bool runSettingsJob(void) {
 }
 
 bool SaveXBlastOSSettings(void) {
-    if (memcmp(&LPCmodSettings, &LPCmodSettingsOrigFromFlash, sizeof(_LPCmodSettings)) == 0) {
+    if (memcmp(&xblastSettings, &savedSettings, sizeof(XBlastSettings)) == 0) {
         debugSPIPrint(DEBUG_FLASH_UI, "No setting changed since last boot. Skipping save to flash.\n");
         return true;
     }
@@ -460,7 +460,7 @@ static void startTSOPFlash(const uint8_t* data, uint32_t size) {
     char*     question = "Confirm TSOP (whole)?";
     bool      verified = true;
 
-    if (LPCmodSettings.OSsettings.TSOPcontrol) {
+    if (xblastSettings.OSsettings.TSOPcontrol) {
         target = currentFlashBank;
 
         printk("\nChecking TSOP banks...");
@@ -472,7 +472,7 @@ static void startTSOPFlash(const uint8_t* data, uint32_t size) {
 
         question = (target == FlashBank_SplitTSOP0Bank) ? "Confirm TSOP bank0(512KB)?" : "Confirm TSOP bank1(512KB)?";
     } else {
-        LPCMod_ReadIO();
+        readModchipPins();
         if (GenPurposeIOs.A19BufEn) {
             setTSOPBootBank(FlashBank_FullTSOPBank); // Still split from boot. Release it to reach the whole chip.
         }

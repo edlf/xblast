@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#ifndef lpcmod_v1_h
-#define lpcmod_v1_h
+#ifndef MODCHIPREGISTERS_H_
+#define MODCHIPREGISTERS_H_
 
 #include <stdbool.h>
 #include <stdint.h>

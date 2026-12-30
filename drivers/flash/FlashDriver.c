@@ -9,14 +9,14 @@
 
 #include "FlashDriver.h"
 #include "FlashLowLevel.h"
+#include "ModchipRegisters.h"
 #include "OSImage.h"
 #include "lib/misc/crc32.h"
 #include "lib/time/timeManagement.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/Xenium.h"
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettings.h"
@@ -110,24 +110,24 @@ static uint32_t getSettingsOffsetInFlash(void) {
     return OSImage_getSettingsOffset(&id);
 }
 
-static uint32_t getSettingsCRC32(const _LPCmodSettings* settings) {
-    return crc32buf((const uint8_t*)settings, sizeof(_LPCmodSettings) - sizeof(_CRC32SettingsValue));
+static uint32_t getSettingsCRC32(const XBlastSettings* settings) {
+    return crc32buf((const uint8_t*)settings, sizeof(XBlastSettings) - sizeof(_CRC32SettingsValue));
 }
 
 // offset is in the bank. biosBuffer can have only a part of it.
-static void putSettingsInBuffer(uint32_t offset, _LPCmodSettings* settings) {
+static void putSettingsInBuffer(uint32_t offset, XBlastSettings* settings) {
     if (offset == 0) {
         return;
     }
     settings->crc32Value = getSettingsCRC32(settings);
-    memcpy(biosBuffer + offset % biosBufferSize, settings, sizeof(_LPCmodSettings));
+    memcpy(biosBuffer + offset % biosBufferSize, settings, sizeof(XBlastSettings));
 }
 
 // Of the selected bank
-static bool readBankSettings(_LPCmodSettings* settings) {
-    const uint32_t  offset = getSettingsOffsetInFlash();
-    _LPCmodSettings read;
-    uint8_t*        bytes = (uint8_t*)&read;
+static bool readBankSettings(XBlastSettings* settings) {
+    const uint32_t offset = getSettingsOffsetInFlash();
+    XBlastSettings read;
+    uint8_t*       bytes = (uint8_t*)&read;
 
     if (offset == 0) {
         return false;
@@ -144,7 +144,7 @@ static bool readBankSettings(_LPCmodSettings* settings) {
     return true;
 }
 
-static bool readSettings(_LPCmodSettings* settings) {
+static bool readSettings(XBlastSettings* settings) {
     // When its write protection is on, the chip of a Xecuter 3 can be read but not identified
     if (FlashLowLevel_ReadDevice() == false && isXecuter3() == false) {
         return false;
@@ -156,17 +156,17 @@ static bool readSettings(_LPCmodSettings* settings) {
 bool bootReadXBlastOSSettings(void) {
     bool isRead;
 
-    populateSettingsStructWithDefault(&LPCmodSettings);
+    populateSettingsStructWithDefault(&xblastSettings);
 
     if (isXBE() == false && areSettingsInFlash() == false) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "No settings in this bank. They are read from the HDD later.\n");
-        memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(_LPCmodSettings));
+        memcpy(&savedSettings, &xblastSettings, sizeof(XBlastSettings));
         return true;
     }
 
-    isRead = readSettings(&LPCmodSettings);
-    validateSettings(&LPCmodSettings);
-    memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(_LPCmodSettings));
+    isRead = readSettings(&xblastSettings);
+    validateSettings(&xblastSettings);
+    memcpy(&savedSettings, &xblastSettings, sizeof(XBlastSettings));
     Flash_freeFlashFSM();
     return isRead;
 }
@@ -423,7 +423,7 @@ static void readStep(void) {
 
     position = 0;
     if (currentFlashTask == FlashTask_WriteSettings) {
-        putSettingsInBuffer(getSettingsOffsetInFlash(), &LPCmodSettings);
+        putSettingsInBuffer(getSettingsOffsetInFlash(), &xblastSettings);
         startPart(0);
         currentFlashOp = FlashOp_EraseInProgress;
     } else {
@@ -626,17 +626,17 @@ static void keepRecoveryData(void) {
 static void prepareSettings(uint32_t offset, FlashBank bank) {
     if (isXenium() && Xenium_isRecoveryBank(bank)) {
         if (offset != 0) {
-            memset(&biosBuffer[offset], 0xFF, sizeof(_LPCmodSettings)); // An image that was read from another bank can have some
+            memset(&biosBuffer[offset], 0xFF, sizeof(XBlastSettings)); // An image that was read from another bank can have some
         }
         keepRecoveryData();
     } else if (bank != FlashBank_OSBank) {
-        static _LPCmodSettings settings; // Too big for the stack
+        static XBlastSettings settings; // Too big for the stack
 
-        settings = LPCmodSettings;
+        settings = xblastSettings;
         readBankSettings(&settings); // Keep the ones it already has
         putSettingsInBuffer(offset, &settings);
     } else if (areSettingsInFlash()) {
-        putSettingsInBuffer(offset, &LPCmodSettings);
+        putSettingsInBuffer(offset, &xblastSettings);
     }
 }
 
@@ -733,7 +733,7 @@ FlashErrorcodes Flash_checkTSOPBanks(FlashBank target, bool* verified) {
     }
 
     // Remember what is visible now, then look at both banks.
-    LPCMod_ReadIO();
+    readModchipPins();
     isDriven = GenPurposeIOs.A19BufEn;
     for (uint32_t i = 0; i < 512 * KB; i++) {
         biosBuffer[i] = FlashLowLevel_ReadByte(i);

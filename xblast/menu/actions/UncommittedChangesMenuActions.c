@@ -39,8 +39,8 @@ TEXTMENU* generateMenuEntries(void) {
 
     clearSettingsChanges(&osSettingsChangeList);
     clearEEPROMChanges(&eepromChangeList);
-    const bool bootScriptChange   = LPCMod_checkForBootScriptChanges();
-    const bool backupEEPROMChange = LPCMod_checkForBackupEEPROMChange();
+    const bool bootScriptChange   = isBootScriptChanged();
+    const bool backupEEPROMChange = isBackupEEPROMChanged();
     int        totalChangesCount  = listSettingsChanges(&osSettingsChangeList);
     totalChangesCount += listEEPROMChanges(&eepromChangeList);
     totalChangesCount += bootScriptChange + backupEEPROMChange;
@@ -107,14 +107,14 @@ static void revertOSChange(void* change) {
 
 static void revertBootScriptChange(void* ignored) {
     if (ConfirmDialog("Revert change :\nBoot script in flash modified")) {
-        memcpy(&LPCmodSettings.flashScript, &LPCmodSettingsOrigFromFlash.flashScript, sizeof(LPCmodSettings.flashScript));
+        memcpy(&xblastSettings.flashScript, &savedSettings.flashScript, sizeof(xblastSettings.flashScript));
         refreshMenu();
     }
 }
 
 static void revertBackupEEPROMChange(void* ignored) {
     if (ConfirmDialog("Revert change :\nBackup EEPROM modified")) {
-        memcpy(&LPCmodSettings.bakeeprom, &LPCmodSettingsOrigFromFlash.bakeeprom, sizeof(EEPROMDATA));
+        memcpy(&xblastSettings.bakeeprom, &savedSettings.bakeeprom, sizeof(EEPROMDATA));
         refreshMenu();
     }
 }

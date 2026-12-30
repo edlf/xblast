@@ -300,7 +300,7 @@ void TestHDDSpeed(void* drive) {
     }
     if (driveInfo[driveId].exists) {
         printk("\n\nOutside of this test, XBlast OS uses %s for this drive.", usesUDMA(driveId) ? "UDMA2" : "PIO");
-        if (LPCmodSettings.OSsettings.useUDMA == 0) {
+        if (xblastSettings.OSsettings.useUDMA == 0) {
             printk("\nUDMA is turned off in the system settings.");
         }
     }

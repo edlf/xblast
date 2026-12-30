@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Modxo.h"
-#include "BootLPCMod.h"
 #include "FlashLowLevel.h"
 #include "ModchipBanks.h"
+#include "ModchipControl.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include <stddef.h>

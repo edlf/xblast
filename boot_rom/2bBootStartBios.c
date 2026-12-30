@@ -7,7 +7,7 @@
  */
 
 #include "2bload.h"
-#include "lpcmod_v1.h"
+#include "ModchipRegisters.h"
 #include "memory_layout.h"
 #include "sha1.h"
 #include "smc.h"

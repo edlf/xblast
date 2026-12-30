@@ -93,7 +93,7 @@ const char* AvCableName(void) {
 
 // Frosty's VGA mod plugs in as an HDTV cable
 static bool isVGAModEnabled(void) {
-    return LPCmodSettings.OSsettings.enableVGA;
+    return xblastSettings.OSsettings.enableVGA;
 }
 
 static void setVideoMode(uint32_t width, uint32_t height, uint32_t margin) {
@@ -400,7 +400,7 @@ void initVideo(void) {
 
     detectVideoEncoder();
     if (isFrostySupport() == false) {
-        LPCmodSettings.OSsettings.enableVGA = 0;
+        xblastSettings.OSsettings.enableVGA = 0;
     }
     avPack                    = smcRead(SMC_REG_AV_PACK);
 

@@ -101,8 +101,8 @@ uint8_t listSettingsChanges(OSSettingsChangeList* list) {
     uint8_t count = 0;
 
     for (int i = 0; i < SETTING_COUNT; i++) {
-        void* original = getSetting(&LPCmodSettingsOrigFromFlash, i);
-        void* current  = getSetting(&LPCmodSettings, i);
+        void* original = getSetting(&savedSettings, i);
+        void* current  = getSetting(&xblastSettings, i);
 
         if (isChanged(i, original, current)) {
             count++;
@@ -115,17 +115,17 @@ uint8_t listSettingsChanges(OSSettingsChangeList* list) {
     return count;
 }
 
-bool LPCMod_checkForBootScriptChanges(void) {
-    return LPCmodSettings.flashScript.scriptSize != LPCmodSettingsOrigFromFlash.flashScript.scriptSize ||
-           memcmp(LPCmodSettings.flashScript.scriptData, LPCmodSettingsOrigFromFlash.flashScript.scriptData, ScriptSavedInFlashMaxSizeInBytes) != 0;
+bool isBootScriptChanged(void) {
+    return xblastSettings.flashScript.scriptSize != savedSettings.flashScript.scriptSize ||
+           memcmp(xblastSettings.flashScript.scriptData, savedSettings.flashScript.scriptData, ScriptSavedInFlashMaxSizeInBytes) != 0;
 }
 
-bool LPCMod_checkForBackupEEPROMChange(void) {
-    return memcmp(&LPCmodSettings.bakeeprom, &LPCmodSettingsOrigFromFlash.bakeeprom, sizeof(EEPROMDATA)) != 0;
+bool isBackupEEPROMChanged(void) {
+    return memcmp(&xblastSettings.bakeeprom, &savedSettings.bakeeprom, sizeof(EEPROMDATA)) != 0;
 }
 
 uint8_t countUncommittedChanges(void) {
-    return listSettingsChanges(NULL) + listEEPROMChanges(NULL) + LPCMod_checkForBootScriptChanges() + LPCMod_checkForBackupEEPROMChange();
+    return listSettingsChanges(NULL) + listEEPROMChanges(NULL) + isBootScriptChanged() + isBackupEEPROMChanged();
 }
 
 void clearSettingsChanges(OSSettingsChangeList* list) {

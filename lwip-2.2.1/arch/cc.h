@@ -47,7 +47,7 @@ extern int rand (void);
 #include "xblast/modchip/xblastDebug.h"
 #if DEBUG_LWIP >= 1
 #define LWIP_DEBUG
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #endif
 
 /* Define (sn)printf formatters for these lwIP types */

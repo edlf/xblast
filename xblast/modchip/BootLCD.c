@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "BootLCD.h"
+#include "ModchipRegisters.h"
 #include "lib/misc/backgroundTasks.h"
 #include "lib/time/timeManagement.h"
-#include "lpcmod_v1.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/LCDRingBuffer.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/ModxoLCD.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
@@ -27,20 +27,20 @@ void  BootLCDInit(void) {
 // These come from flash or from xblast.cfg. Everything here assumes they are sane,
 // a length of 0 would even cause a division by zero.
 static void validateLCDSettings(void) {
-    if (LPCmodSettings.LCDsettings.lineLength < 8 || LPCmodSettings.LCDsettings.lineLength > 20) {
-        LPCmodSettings.LCDsettings.lineLength = HDD4780_DEFAULT_LINELGTH;
+    if (xblastSettings.LCDsettings.lineLength < 8 || xblastSettings.LCDsettings.lineLength > 20) {
+        xblastSettings.LCDsettings.lineLength = HDD4780_DEFAULT_LINELGTH;
     }
-    if (LPCmodSettings.LCDsettings.nbLines < 1 || LPCmodSettings.LCDsettings.nbLines > 4) {
-        LPCmodSettings.LCDsettings.nbLines = HDD4780_DEFAULT_NBLINES;
+    if (xblastSettings.LCDsettings.nbLines < 1 || xblastSettings.LCDsettings.nbLines > 4) {
+        xblastSettings.LCDsettings.nbLines = HDD4780_DEFAULT_NBLINES;
     }
 }
 
 void BootLCDSwitchType(void) {
     validateLCDSettings();
-    xLCD.LineSize = LPCmodSettings.LCDsettings.lineLength;
-    xLCD.nbLines  = LPCmodSettings.LCDsettings.nbLines;
+    xLCD.LineSize = xblastSettings.LCDsettings.lineLength;
+    xLCD.nbLines  = xblastSettings.LCDsettings.nbLines;
 
-    switch (LPCmodSettings.LCDsettings.lcdType) {
+    switch (xblastSettings.LCDsettings.lcdType) {
     case LCDTYPE_KS0073:
     case LCDTYPE_US2066:
         xLCD.LineStart[0] = 0x00;
@@ -51,14 +51,14 @@ void BootLCDSwitchType(void) {
     default:                      // HD44780 by default
         xLCD.LineStart[0] = 0x00; // 4 lines config is good for smaller LCD too.
         xLCD.LineStart[1] = 0x40;
-        xLCD.LineStart[2] = xLCD.LineStart[0] + LPCmodSettings.LCDsettings.lineLength;
-        xLCD.LineStart[3] = xLCD.LineStart[1] + LPCmodSettings.LCDsettings.lineLength;
+        xLCD.LineStart[2] = xLCD.LineStart[0] + xblastSettings.LCDsettings.lineLength;
+        xLCD.LineStart[3] = xLCD.LineStart[1] + xblastSettings.LCDsettings.lineLength;
     }
 }
 
 static void toggleEN5V(uint8_t value) {
     GenPurposeIOs.EN_5V = value;
-    LPCMod_WriteGenPurposeIOs(); // Write to LPC register
+    writeModchipPins(); // Write to LPC register
 }
 
 // The registers go from 0 to 127
@@ -102,7 +102,7 @@ static void WriteLCDInit(void) {
         WriteToIO(X3_DISP_O_DIR_CMD, 0x07);
     } else if (isModxo()) {
         ModxoLCD_init();
-        if (LPCmodSettings.LCDsettings.lcdType == LCDTYPE_US2066) {
+        if (xblastSettings.LCDsettings.lcdType == LCDTYPE_US2066) {
             ModxoLCD_startUS2066();
             return;
         }
@@ -131,9 +131,9 @@ static void turnOn(void) {
     wait_ms(10); // Wait a precautionary 10ms before initializing the LCD to let power stabilize.
     WriteLCDInit();
     if (isLCDContrastSupport()) {
-        setLCDContrast(LPCmodSettings.LCDsettings.contrast);
+        setLCDContrast(xblastSettings.LCDsettings.contrast);
     }
-    setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
+    setLCDBacklight(xblastSettings.LCDsettings.backlight);
     initialLCDPrint();
 }
 
@@ -156,9 +156,9 @@ static void turnOff(void) {
 
 void assertInitLCD(void) {
     validateLCDSettings(); // The menus use them even when it's off
-    if (LPCmodSettings.LCDsettings.enable5V == 0) {
+    if (xblastSettings.LCDsettings.enable5V == 0) {
         turnOff();
-    } else if (LPCmodSettings.LCDsettings.enable5V == 1 && xLCD.enable == 0) {
+    } else if (xblastSettings.LCDsettings.enable5V == 1 && xLCD.enable == 0) {
         turnOn();
     }
 }
@@ -212,14 +212,14 @@ void WriteLCDClearLine(uint8_t line) {
 }
 
 char* getLCDCustomString(uint8_t line) {
-    char* const customStrings[4] = {LPCmodSettings.LCDsettings.customString0, LPCmodSettings.LCDsettings.customString1,
-                                    LPCmodSettings.LCDsettings.customString2, LPCmodSettings.LCDsettings.customString3};
+    char* const customStrings[4] = {xblastSettings.LCDsettings.customString0, xblastSettings.LCDsettings.customString1,
+                                    xblastSettings.LCDsettings.customString2, xblastSettings.LCDsettings.customString3};
 
     return customStrings[line];
 }
 
 void initialLCDPrint(void) {
-    if (LPCmodSettings.LCDsettings.customTextBoot == 1) {
+    if (xblastSettings.LCDsettings.customTextBoot == 1) {
         for (int line = 0; line < 4; line++) {
             WriteLCDLine(line, JUSTIFYLEFT, getLCDCustomString(line));
         }
@@ -236,7 +236,7 @@ void BootLCDUpdateLinesOwnership(uint8_t line, uint8_t fromScript) {
     }
 
     if (xLCD.LineOwner[line] != SCRIPT_OWNER) {
-        if (LPCmodSettings.LCDsettings.customTextBoot && getLCDCustomString(line)[0] != '\0') {
+        if (xblastSettings.LCDsettings.customTextBoot && getLCDCustomString(line)[0] != '\0') {
             xLCD.LineOwner[line] = CUSTOM_OWNER;
         } else {
             xLCD.LineOwner[line] = SYSTEM_OWNER;

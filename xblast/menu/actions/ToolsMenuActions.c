@@ -6,14 +6,14 @@
 #include "HDDLockMenuActions.h"
 #include "MenuActions.h"
 #include "MenuInits.h"
+#include "ModchipRegisters.h"
 #include "NetworkMenuActions.h"
 #include "ResetMenuActions.h"
 #include "lib/misc/print.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/menu/misc/DumpFile.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 #include <stdlib.h>
 
@@ -27,10 +27,10 @@ static void refreshEepromMenu(void) {
 }
 
 void saveEEPromToFlash(void* ignored) {
-    const bool hasBackup = decryptEEPROMData(&LPCmodSettings.bakeeprom, NULL) != EEPROM_EncryptInvalid;
+    const bool hasBackup = decryptEEPROMData(&xblastSettings.bakeeprom, NULL) != EEPROM_EncryptInvalid;
 
     if (hasBackup == false || ConfirmDialog("Overwrite back up EEProm content?")) {
-        memcpy(&LPCmodSettings.bakeeprom, &eeprom, sizeof(EEPROMDATA));
+        memcpy(&xblastSettings.bakeeprom, &eeprom, sizeof(EEPROMDATA));
         UiHeader("Back up to flash successful");
         UIFooter();
         refreshEepromMenu();
@@ -53,7 +53,7 @@ void restoreEEPromFromFlash(void* ignored) {
         return;
     }
 
-    if (loadEEPROMImage((uint8_t*)&LPCmodSettings.bakeeprom, sizeof(EEPROMDATA), false)) {
+    if (loadEEPROMImage((uint8_t*)&xblastSettings.bakeeprom, sizeof(EEPROMDATA), false)) {
         replaceEEPROMContentFromBuffer(editeeprom);
     }
 
@@ -63,7 +63,7 @@ void restoreEEPromFromFlash(void* ignored) {
 
 #ifdef DEV_FEATURES
 void eraseEEPromFromFlash(void* ignored) {
-    memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
+    memset(&xblastSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
     UiHeader("EEPROM backup on modchip erased.");
     UIFooter();
     refreshEepromMenu();
@@ -115,7 +115,7 @@ void TSOPRecoveryReboot(void *ignored){
 #ifdef DEV_FEATURES
 void saveXBlastcfg(void* ignored) {
     if (ConfirmDialog("Write C:\\XBlast\\xblast.cfg?")) {
-        switch (LPCMod_SaveCFGToHDD()) {
+        switch (saveSettingsFile()) {
         case CFGResult_OK:
             UiHeader("Success");
             printk("\nSettings saved to \"C:\\XBlast\\xblast.cfg\".");
@@ -135,14 +135,14 @@ void saveXBlastcfg(void* ignored) {
 #endif
 
 void loadXBlastcfg(void* ignored) {
-    CFGResult       result;
-    _LPCmodSettings tempSettings;
+    CFGResult      result;
+    XBlastSettings tempSettings;
 
     if (ConfirmDialog("Restore settings from \"xblast.cfg\"?") == false) {
         return;
     }
 
-    result = LPCMod_ReadCFGFromHDD(&tempSettings);
+    result = readSettingsFile(&tempSettings);
     if (result == CFGResult_OK) {
         importNewSettingsFromCFGLoad(&tempSettings);
         refreshSystemMenu();

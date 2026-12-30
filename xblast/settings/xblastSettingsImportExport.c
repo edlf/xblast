@@ -11,10 +11,10 @@
 #include "BootFATX.h"
 #include "BootVideo.h"
 #include "LEDMenuActions.h"
+#include "ModchipRegisters.h"
 #include "NetworkMenuActions.h"
 #include "i2c.h"
 #include "lib/misc/backgroundTasks.h"
-#include "lpcmod_v1.h"
 #include "stdlib.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
@@ -104,7 +104,7 @@ static void loadText(char* setting, const char* text) {
     setting[SETTING_TEXT_LENGTH] = '\0';
 }
 
-static void loadSetting(_LPCmodSettings* settings, int setting, char* text) {
+static void loadSetting(XBlastSettings* settings, int setting, char* text) {
     void* value = getSetting(settings, setting);
 
     switch (settingInfos[setting].kind) {
@@ -134,7 +134,7 @@ static void loadSetting(_LPCmodSettings* settings, int setting, char* text) {
 }
 
 // "name=value". Only the first line of a setting counts.
-static void loadLine(_LPCmodSettings* settings, bool isLoaded[SETTING_COUNT], char* line) {
+static void loadLine(XBlastSettings* settings, bool isLoaded[SETTING_COUNT], char* line) {
     char* equalSign = strchr(line, '=');
 
     if (line[0] == '#' || equalSign == NULL || equalSign - line < MIN_NAME_LENGTH) {
@@ -151,7 +151,7 @@ static void loadLine(_LPCmodSettings* settings, bool isLoaded[SETTING_COUNT], ch
     }
 }
 
-static void loadFile(_LPCmodSettings* settings, const char* text, int size) {
+static void loadFile(XBlastSettings* settings, const char* text, int size) {
     bool isLoaded[SETTING_COUNT] = {false};
     int  end;
 
@@ -178,13 +178,13 @@ static void loadFile(_LPCmodSettings* settings, const char* text, int size) {
     }
 }
 
-CFGResult LPCMod_ReadCFGFromHDD(_LPCmodSettings* newSettings) {
+CFGResult readSettingsFile(XBlastSettings* newSettings) {
     FATXFILEINFO   file;
     FATXPartition* partition;
     CFGResult      result = CFGResult_OK;
 
     // What isn't in the file stays as it is
-    memcpy(newSettings, &LPCmodSettings, sizeof(LPCmodSettings));
+    memcpy(newSettings, &xblastSettings, sizeof(xblastSettings));
 
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
     if (partition == NULL) {
@@ -217,7 +217,7 @@ static const char* getBankCFGName(uint8_t bank) {
     return NULL;
 }
 
-bool getCFGLine(_LPCmodSettings* settings, int setting, char line[CFG_LINE_SIZE]) {
+bool getCFGLine(XBlastSettings* settings, int setting, char line[CFG_LINE_SIZE]) {
     const char*    name  = settingInfos[setting].name;
     const uint8_t* value = getSetting(settings, setting);
     const char*    valueName;
@@ -256,7 +256,7 @@ bool getCFGLine(_LPCmodSettings* settings, int setting, char line[CFG_LINE_SIZE]
     return valueName != NULL;
 }
 
-CFGResult LPCMod_SaveCFGToHDD(void) {
+CFGResult saveSettingsFile(void) {
     FATXPartition* partition;
     char           text[SETTING_COUNT * CFG_LINE_SIZE];
     char*          cursor = text;
@@ -266,7 +266,7 @@ CFGResult LPCMod_SaveCFGToHDD(void) {
     for (int i = 0; i < SETTING_COUNT; i++) {
         char line[CFG_LINE_SIZE];
 
-        if (getCFGLine(&LPCmodSettings, i, line)) { // Loading keeps the current value of a setting that isn't in the file
+        if (getCFGLine(&xblastSettings, i, line)) { // Loading keeps the current value of a setting that isn't in the file
             cursor += sprintf(cursor, "%s\n", line);
         }
     }
@@ -283,29 +283,29 @@ CFGResult LPCMod_SaveCFGToHDD(void) {
     return written ? CFGResult_OK : CFGResult_WriteError;
 }
 
-void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings) {
-    uint8_t vgaAlreadyset = LPCmodSettings.OSsettings.enableVGA;
+void importNewSettingsFromCFGLoad(XBlastSettings* newSettings) {
+    uint8_t vgaAlreadyset = xblastSettings.OSsettings.enableVGA;
 
-    memcpy(&LPCmodSettings, newSettings, sizeof(_LPCmodSettings));
-    validateSettings(&LPCmodSettings);
+    memcpy(&xblastSettings, newSettings, sizeof(XBlastSettings));
+    validateSettings(&xblastSettings);
 
-    LPCmodSettings.OSsettings.fanSpeed = limitFanSpeed(LPCmodSettings.OSsettings.fanSpeed); // The file can hold anything
-    I2CSetFanSpeed(LPCmodSettings.OSsettings.fanSpeed);
-    initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+    xblastSettings.OSsettings.fanSpeed = limitFanSpeed(xblastSettings.OSsettings.fanSpeed); // The file can hold anything
+    I2CSetFanSpeed(xblastSettings.OSsettings.fanSpeed);
+    initialSetLED(xblastSettings.OSsettings.LEDColor);
     // Stuff to do right after loading persistent settings from file.
     if (isLCDSupported()) {
         reloadLCDSettings();
     }
 
     if (isFrostySupport()) {
-        if ((vgaAlreadyset > 0) != (LPCmodSettings.OSsettings.enableVGA > 0)) {
+        if ((vgaAlreadyset > 0) != (xblastSettings.OSsettings.enableVGA > 0)) {
             initVideo();
         }
     } else {
-        LPCmodSettings.OSsettings.enableVGA = 0;
+        xblastSettings.OSsettings.enableVGA = 0;
     }
 
     if (isTSOPSplitCapable() == false) {
-        LPCmodSettings.OSsettings.TSOPcontrol = 0;
+        xblastSettings.OSsettings.TSOPcontrol = 0;
     }
 }

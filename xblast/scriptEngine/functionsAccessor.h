@@ -10,7 +10,7 @@
 #ifndef FUNCTIONSACCESSOR_H_
 #define FUNCTIONSACCESSOR_H_
 
-#include "lpcmod_v1.h"
+#include "ModchipRegisters.h"
 #include <stdbool.h>
 #include <stdint.h>
 

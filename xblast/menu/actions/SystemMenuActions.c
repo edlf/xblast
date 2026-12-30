@@ -12,7 +12,7 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 
 static void changeTheme(int direction, char* text) {
-    uint8_t* theme = &LPCmodSettings.OSsettings.theme;
+    uint8_t* theme = &xblastSettings.OSsettings.theme;
 
     *theme         = (*theme + direction + THEME_COUNT) % THEME_COUNT;
     strcpy(text, getTheme()->name);
@@ -27,33 +27,33 @@ void previousTheme(void* itemStr) {
 }
 
 static void updateFanSpeed(char* text) {
-    sprintf(text, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
-    I2CSetFanSpeed(LPCmodSettings.OSsettings.fanSpeed); // Send new speed to PIC
+    sprintf(text, "%d%%", xblastSettings.OSsettings.fanSpeed);
+    I2CSetFanSpeed(xblastSettings.OSsettings.fanSpeed); // Send new speed to PIC
 }
 
 void incrementFanSpeed(void* itemStr) {
-    if (LPCmodSettings.OSsettings.fanSpeed < 99) { // Logic
-        LPCmodSettings.OSsettings.fanSpeed += 2;   // Actual value range of PIC is from 0 to 50 which maps to 0 to 100 here.
+    if (xblastSettings.OSsettings.fanSpeed < 99) { // Logic
+        xblastSettings.OSsettings.fanSpeed += 2;   // Actual value range of PIC is from 0 to 50 which maps to 0 to 100 here.
     }
-    if (LPCmodSettings.OSsettings.fanSpeed % 2) { // Failsafe in the near-impossible event that the value of fanSpeed would be odd.
-        LPCmodSettings.OSsettings.fanSpeed -= 1;
+    if (xblastSettings.OSsettings.fanSpeed % 2) { // Failsafe in the near-impossible event that the value of fanSpeed would be odd.
+        xblastSettings.OSsettings.fanSpeed -= 1;
     }
     updateFanSpeed(itemStr);
 }
 
 void decrementFanSpeed(void* itemStr) {
-    if (LPCmodSettings.OSsettings.fanSpeed > 11) { // For now, I won't allow anyone to set their fan below 10% speed. Come on...
-        LPCmodSettings.OSsettings.fanSpeed -= 2;
+    if (xblastSettings.OSsettings.fanSpeed > 11) { // For now, I won't allow anyone to set their fan below 10% speed. Come on...
+        xblastSettings.OSsettings.fanSpeed -= 2;
     }
-    if (LPCmodSettings.OSsettings.fanSpeed % 2) { // Failsafe in the near-impossible event that the value of fanSpeed would be odd.
-        LPCmodSettings.OSsettings.fanSpeed += 1;
+    if (xblastSettings.OSsettings.fanSpeed % 2) { // Failsafe in the near-impossible event that the value of fanSpeed would be odd.
+        xblastSettings.OSsettings.fanSpeed += 1;
     }
     updateFanSpeed(itemStr);
 }
 
 void toggleUDMA(void* itemStr) {
-    LPCmodSettings.OSsettings.useUDMA = LPCmodSettings.OSsettings.useUDMA ? 0 : 1;
-    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.useUDMA);
+    xblastSettings.OSsettings.useUDMA = xblastSettings.OSsettings.useUDMA ? 0 : 1;
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.useUDMA);
 }
 
 static void changeGameRegion(char* text, int direction) {

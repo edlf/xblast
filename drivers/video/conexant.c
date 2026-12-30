@@ -187,7 +187,7 @@ bool conexant_calc_vga_mode(xbox_av_type av_type, uint8_t pll_int, void** reg_pt
 bool conexant_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, uint8_t pll_int, void** reg_ptr) {
     uint8_t* regs;
 
-    if (LPCmodSettings.OSsettings.enableVGA) { // Frosty's VGA mod
+    if (xblastSettings.OSsettings.enableVGA) { // Frosty's VGA mod
         *reg_ptr = createDirectRegisters(pll_int, IN_MODE_RGB);
         return *reg_ptr != NULL;
     }

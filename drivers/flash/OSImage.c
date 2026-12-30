@@ -75,7 +75,7 @@ uint32_t OSImage_getSettingsOffset(const struct BiosIdentifier* id) {
 
     // Next 4KB sector after the BIOS, if there is room left before the BiosIdentifier
     offset = (id->BiosSize + SECTOR_SIZE - 1) & ~(SECTOR_SIZE - 1);
-    if (offset + sizeof(_LPCmodSettings) > OS_IMAGE_SIZE - sizeof(struct BiosIdentifier)) {
+    if (offset + sizeof(XBlastSettings) > OS_IMAGE_SIZE - sizeof(struct BiosIdentifier)) {
         return 0;
     }
     return offset;

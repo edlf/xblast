@@ -8,7 +8,7 @@
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/Modxo.h"
 #include "xblast/modchip/Xenium.h"
 

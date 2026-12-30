@@ -14,14 +14,14 @@
 #include "BootVideo.h"
 #include "FlashUi.h"
 #include "MenuActions.h"
+#include "ModchipRegisters.h"
 #include "XBlastScriptMenuActions.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
 #include "lib/misc/print.h"
-#include "lpcmod_v1.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 #include <stdlib.h>
 
@@ -29,7 +29,7 @@
 static void runBankScript(int bank) {
     FATXFILEINFO file;
 
-    if (LPCmodSettings.OSsettings.runBankScript && loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &file)) {
+    if (xblastSettings.OSsettings.runBankScript && loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &file)) {
         runScript(file.buffer, file.fileSize, 1, &bank);
         free(file.buffer);
     }

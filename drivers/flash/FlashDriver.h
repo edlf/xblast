@@ -12,7 +12,7 @@
 
 #include "BiosIdentifier.h"
 #include "FlashHelpers.h"
-#include "lpcmod_v1.h"
+#include "ModchipRegisters.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
 typedef enum {
@@ -74,7 +74,7 @@ FlashProgress         Flash_SimpleBIOSBankFlash(const uint8_t* image, uint32_t s
 // Same as a write call, but leaves the bank empty. Only if canEraseBank() is true.
 FlashProgress         Flash_eraseUserBank(FlashBank bank);
 
-// Into LPCmodSettings. Returns false if there are none, it has the default ones then.
+// Into xblastSettings. Returns false if there are none, it has the default ones then.
 bool                  bootReadXBlastOSSettings(void);
 
 FlashProgress         Flash_SaveXBlastOSSettings(void);

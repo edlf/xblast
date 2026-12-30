@@ -12,7 +12,7 @@
 #include "stdio.h"
 #include "string.h"
 #include "tests.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #include <stdlib.h>
 
 #define FILE_SIZE  1000

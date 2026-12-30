@@ -17,6 +17,7 @@
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
 #include "MenuInits.h"
+#include "ModchipRegisters.h"
 #include "PciSetup.h"
 #include "XBlastScriptMenuActions.h"
 #include "boot.h"
@@ -26,15 +27,14 @@
 #include "i2c.h"
 #include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
-#include "lpcmod_v1.h"
 #include "memory_layout.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/modchip/BootLCD.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/UserBanks.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 #include "xblast/settings/xblastSettings.h"
@@ -92,8 +92,8 @@ void printMainMenuHeader(void) {
 static void initRegisterCopies(void) {
 #ifdef SPITRACE
     // Required to populate GenPurposeIOs before toggling GPIOs.
-    WriteToIO(XBLAST_CONTROL, FlashBank_OSBank); // switch to proper bank
-    LPCMod_WriteIO(0x4, 0x4);                    // /CS to '1'
+    WriteToIO(XBLAST_CONTROL, FlashBank_OSBank);         // switch to proper bank
+    changeModchipPins(SPI_CHIP_SELECT, SPI_CHIP_SELECT); // Nothing is selected
 #endif
 
     debugSPIPrint(DEBUG_ALWAYS_SHOW, "XBlast OS is starting.\n");
@@ -103,7 +103,7 @@ static void initRegisterCopies(void) {
                                                    // Should return 0x04 on normal boot, 0x08 on TSOP recovery.
     TSOPRecoveryMode  = 0;                         // We'll check later if TSOP flash is accessible.
 
-#ifndef SPITRACE // LPCMod_WriteIO() has just set them
+#ifndef SPITRACE // changeModchipPins() has just set them
     memset(&GenPurposeIOs, 0, sizeof(GenPurposeIOs));
 #endif
 }
@@ -124,16 +124,16 @@ static void initFanSpeed(void) {
         followSMCFanSpeed(); // Get previously set fan speed
     } else {
         // Make sure fan speed is always within normal values.
-        LPCmodSettings.OSsettings.fanSpeed = limitFanSpeed(LPCmodSettings.OSsettings.fanSpeed);
-        I2CSetFanSpeed(LPCmodSettings.OSsettings.fanSpeed); // Else we're booting in ROM mode and have a fan speed to set.
+        xblastSettings.OSsettings.fanSpeed = limitFanSpeed(xblastSettings.OSsettings.fanSpeed);
+        I2CSetFanSpeed(xblastSettings.OSsettings.fanSpeed); // Else we're booting in ROM mode and have a fan speed to set.
     }
     debugSPIPrint(DEBUG_BOOT_LOG, "Fan speed adjustment if needed.\n");
 }
 
 // Sets it in what's saved too, so that it doesn't show as a change made by the user
 static void setTSOPControl(uint8_t value) {
-    LPCmodSettings.OSsettings.TSOPcontrol              = value;
-    LPCmodSettingsOrigFromFlash.OSsettings.TSOPcontrol = value;
+    xblastSettings.OSsettings.TSOPcontrol = value;
+    savedSettings.OSsettings.TSOPcontrol  = value;
 }
 
 // Returns false if there were none, or if the user has reset them: it's the first boot then.
@@ -188,29 +188,29 @@ static void runBootScript(uint8_t* script, uint32_t size) {
 
 // Starts a bank without showing the menu. Returns if there's none to start.
 static void quickbootIfEnabled(bool isEjectPressed) {
-    if (LPCmodSettings.OSsettings.Quickboot == 0) {
+    if (xblastSettings.OSsettings.Quickboot == 0) {
         return;
     }
     debugSPIPrint(DEBUG_BOOT_LOG, "Check any Quickboot or EjectButton boot rule.\n");
 
     if (isEjectPressed) {
-        if (LPCmodSettings.OSsettings.altBank != BNKOS) {
+        if (xblastSettings.OSsettings.altBank != BNKOS) {
             debugSPIPrint(DEBUG_BOOT_LOG, "Eject button press boot detected.\n");
             debugSPIPrint(DEBUG_BOOT_LOG, "Going to alt Quickboot.\n");
-            quickboot(LPCmodSettings.OSsettings.altBank);
+            quickboot(xblastSettings.OSsettings.altBank);
         }
-    } else if (trayState == TRAY_NO_EVENT && LPCmodSettings.OSsettings.activeBank != BNKOS) { // Eject wasn't pressed since then
+    } else if (trayState == TRAY_NO_EVENT && xblastSettings.OSsettings.activeBank != BNKOS) { // Eject wasn't pressed since then
         debugSPIPrint(DEBUG_BOOT_LOG, "Going to Power Button Quickboot.\n");
-        quickboot(LPCmodSettings.OSsettings.activeBank);
+        quickboot(xblastSettings.OSsettings.activeBank);
     }
 }
 
 // The boot script and quickboot. Not on the first boot, to be sure that the menu can be opened once.
 static void runBootActions(bool isEjectPressed) {
-    if (LPCmodSettings.OSsettings.runBootScript && isXBE() == false) {
+    if (xblastSettings.OSsettings.runBootScript && isXBE() == false) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Running boot script.\n");
-        if (LPCmodSettings.flashScript.scriptSize > 0) {
-            runBootScript(LPCmodSettings.flashScript.scriptData, LPCmodSettings.flashScript.scriptSize);
+        if (xblastSettings.flashScript.scriptSize > 0) {
+            runBootScript(xblastSettings.flashScript.scriptData, xblastSettings.flashScript.scriptSize);
         }
         debugSPIPrint(DEBUG_BOOT_LOG, "Boot script execution done.\n");
     }
@@ -221,7 +221,7 @@ static void runBootActions(bool isEjectPressed) {
     }
 
     debugSPIPrint(DEBUG_BOOT_LOG, "No Quickboot or EjectButton boot this time.\n");
-    initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+    initialSetLED(xblastSettings.OSsettings.LEDColor);
 }
 
 static void initMACAddress(void) {
@@ -253,10 +253,10 @@ static void disableMissingScripts(void) {
 
     if (findFolder(partition, FATX_ROOT_FAT_CLUSTER, "XBlast", &folder) && findFolder(partition, folder.start, "scripts", &scripts)) {
         if (hasScript(partition, &scripts, "bank.script") == false) {
-            LPCmodSettings.OSsettings.runBankScript = 0;
+            xblastSettings.OSsettings.runBankScript = 0;
         }
         if (hasScript(partition, &scripts, "boot.script") == false) {
-            LPCmodSettings.OSsettings.runBootScript = 0;
+            xblastSettings.OSsettings.runBootScript = 0;
         }
     }
     CloseFATXPartition(partition);
@@ -264,21 +264,21 @@ static void disableMissingScripts(void) {
 
 // For the hardware that can't keep them in flash
 static void loadSettingsFromHDD(void) {
-    _LPCmodSettings settings;
-    FATXFILEINFO    script;
+    XBlastSettings settings;
+    FATXFILEINFO   script;
 
     debugSPIPrint(DEBUG_BOOT_LOG, "Trying to load settings from cfg file on HDD.\n");
-    if (LPCMod_ReadCFGFromHDD(&settings) != CFGResult_OK) {
+    if (readSettingsFile(&settings) != CFGResult_OK) {
         return;
     }
     importNewSettingsFromCFGLoad(&settings);
     printMainMenuHeader(); // With the theme of the file
     disableMissingScripts();
     // That's what is saved. Only what the user changes from now on is uncommitted.
-    memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(LPCmodSettings));
+    memcpy(&savedSettings, &xblastSettings, sizeof(xblastSettings));
 
     // One in flash is used instead
-    if (LPCmodSettings.OSsettings.runBootScript && LPCmodSettings.flashScript.scriptSize == 0) {
+    if (xblastSettings.OSsettings.runBootScript && xblastSettings.flashScript.scriptSize == 0) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Running boot script.\n");
         if (loadScriptFromHDD("\\XBlast\\scripts\\boot.script", &script)) {
             runBootScript(script.buffer, script.fileSize);

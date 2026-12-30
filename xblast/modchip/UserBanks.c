@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "UserBanks.h"
-#include "BootLPCMod.h"
 #include "FlashDriver.h"
 #include "FlashLowLevel.h"
 #include "ModchipBanks.h"
+#include "ModchipControl.h"
 #include "Modxo.h"
 #include "PrometheOS.h"
 #include "XeniumOS.h"
@@ -383,7 +383,7 @@ bool UserBanks_hasBIOS(FlashBank bank) {
 
 bool UserBanks_isInMenu(FlashBank bank) {
     for (int i = 0; i < getUserBankCount(); i++) {
-        if (getUserBank(i)->bank == bank && bank == LPCmodSettings.OSsettings.activeBank && canStart(i)) {
+        if (getUserBank(i)->bank == bank && bank == xblastSettings.OSsettings.activeBank && canStart(i)) {
             return true;
         }
     }
@@ -423,7 +423,7 @@ void UserBanks_print(void) {
         return;
     }
 
-    printk("\nChecked:%u  Power button:%02X  XBE:%u  List:%u", isScanned, LPCmodSettings.OSsettings.activeBank, isXBE(), isListTrusted);
+    printk("\nChecked:%u  Power button:%02X  XBE:%u  List:%u", isScanned, xblastSettings.OSsettings.activeBank, isXBE(), isListTrusted);
     printk("\nBytes that aren't FF, with the 1MB bank and the 256KB one:");
     for (int i = 0; i < getBlockCount(); i++) {
         printk("\n%u %s", i + 1, blocks[i].isEmpty ? "empty" : blocks[i].isStart ? "start"

@@ -17,7 +17,7 @@
 #include "pci.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 
 #define IDE_SECTOR_SIZE   512
 #define ATAPI_SECTOR_SIZE 2048

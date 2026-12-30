@@ -113,9 +113,9 @@ static ip4_addr_t toAddress(const uint8_t bytes[4]) {
 
 // The one from the settings, without DHCP or when it doesn't answer
 static void useStaticAddress(void) {
-    const ip4_addr_t ip      = toAddress(LPCmodSettings.OSsettings.staticIP);
-    const ip4_addr_t mask    = toAddress(LPCmodSettings.OSsettings.staticMask);
-    const ip4_addr_t gateway = toAddress(LPCmodSettings.OSsettings.staticGateway);
+    const ip4_addr_t ip      = toAddress(xblastSettings.OSsettings.staticIP);
+    const ip4_addr_t mask    = toAddress(xblastSettings.OSsettings.staticMask);
+    const ip4_addr_t gateway = toAddress(xblastSettings.OSsettings.staticGateway);
 
     dhcp_stop(&netif); // Not necessary, but polite
     netif_set_addr(&netif, &ip, &mask, &gateway);
@@ -132,7 +132,7 @@ static void startInterface(void) {
     netif_add(&netif, IP4_ADDR_ANY4, IP4_ADDR_ANY4, IP4_ADDR_ANY4, NULL, ethernetif_init, ethernet_input);
     netif_set_up(&netif);
 
-    if (LPCmodSettings.OSsettings.useDHCP) {
+    if (xblastSettings.OSsettings.useDHCP) {
         printk("\nStarting DHCP. ");
         dhcp_start(&netif);
         printSuccessMark();

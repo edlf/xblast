@@ -139,7 +139,7 @@ static void openBank(void* bank) {
 
 static void openMenu(void* menu) {
     sprintf(&opened[strlen(opened)], "Menu at %u;", menuTime);
-    LPCmodSettings.OSsettings.theme = themeFromMenu;
+    xblastSettings.OSsettings.theme = themeFromMenu;
 }
 
 static void setFakeSafeMode(bool isSafeMode) {
@@ -215,13 +215,13 @@ static const char* getIcons(void) {
 
 // What BootResetAction() does, up to the menu
 static void startOS(void) {
-    _LPCmodSettings settings;
+    XBlastSettings settings;
 
     Flash_Init();
     identifyModchipHardware();
     bootReadXBlastOSSettings();
     if (areSettingsInFlash() == false) {
-        if (LPCMod_ReadCFGFromHDD(&settings) == 0) {
+        if (readSettingsFile(&settings) == 0) {
             importNewSettingsFromCFGLoad(&settings);
         }
     }
@@ -250,10 +250,10 @@ static void testErasedBank(void) {
         memcpy(&flashMemory[512 * KB], "\x09\x00\x00\xFF\x08\x00\x00\xFF", 8);
         formatDisk();
         startOS();
-        LPCmodSettings.OSsettings.activeBank = activeBanks[options / 4];
-        CHECK(LPCMod_SaveCFGToHDD() == 0);
+        xblastSettings.OSsettings.activeBank = activeBanks[options / 4];
+        CHECK(saveSettingsFile() == 0);
         startOS();
-        CHECK(LPCmodSettings.OSsettings.activeBank == (areSettingsInFlash() ? BNKOS : activeBanks[options / 4])); // Not in this file then
+        CHECK(xblastSettings.OSsettings.activeBank == (areSettingsInFlash() ? BNKOS : activeBanks[options / 4])); // Not in this file then
         CHECK(hasIcon("Boot 512KB bank 2;") && hasIcon("Boot OnBoard BIOS;Menu;"));
 
         eraseBank(&bank);
@@ -285,10 +285,10 @@ static const char* runMenu(const char* steps, uint32_t time) {
 
 static void startMenu(uint16_t modchip, uint8_t activeBank, uint8_t timeout) {
     resetXbox(modchip, false);
-    LPCmodSettings.OSsettings.activeBank  = activeBank;
-    LPCmodSettings.OSsettings.bootTimeout = timeout;
-    LPCmodSettings.OSsettings.TSOPcontrol = 0;
-    LPCmodSettings.OSsettings.TSOPhide    = 0;
+    xblastSettings.OSsettings.activeBank  = activeBank;
+    xblastSettings.OSsettings.bootTimeout = timeout;
+    xblastSettings.OSsettings.TSOPcontrol = 0;
+    xblastSettings.OSsettings.TSOPhide    = 0;
     menuLCD.enable                        = 1;
 }
 
@@ -311,18 +311,18 @@ static void testSelection(void) {
     startMenu(MODCHIP_ID_V1, BNKFULLTSOP, 0);
     CHECK(strcmp(runMenu("", 0), "52[T]M") == 0);
     CHECK(strcmp(runMenu("dAuAS", 1), "52[T]M") == 0 && strcmp(opened, "Menu at 5002;00 at 5004;00 at 5005;") == 0);
-    LPCmodSettings.OSsettings.TSOPcontrol = 1;
-    LPCmodSettings.OSsettings.activeBank  = BNKTSOPSPLIT1;
+    xblastSettings.OSsettings.TSOPcontrol = 1;
+    xblastSettings.OSsettings.activeBank  = BNKTSOPSPLIT1;
     CHECK(strcmp(runMenu("A", 0), "1/5 2T[T]M") == 0 && strcmp(opened, "18 at 5000;") == 0);
 
     // It has no icon
-    LPCmodSettings.OSsettings.TSOPhide = 1;
+    xblastSettings.OSsettings.TSOPhide = 1;
     CHECK(strcmp(runMenu("", 0), "[5]2M") == 0);
     startMenu(NO_MODCHIP, BNK512, 0);
     CHECK(strcmp(runMenu("", 0), "[T]M") == 0 && iconPosition == 160 + ICON_HEIGHT && prompt[0] != '\0');
 
     // Only the menu
-    LPCmodSettings.OSsettings.TSOPhide = 1;
+    xblastSettings.OSsettings.TSOPhide = 1;
     CHECK(strcmp(runMenu("dud", 0), "[M]") == 0);
 }
 
@@ -331,11 +331,11 @@ static void testText(void) {
     startMenu(MODCHIP_ID_V1, BNK512, 0);
     runMenu("", 0);
     CHECK(strcmp(texts, "Boot 512KB bank at 24;Boot 256KB bank at 24;Boot OnBoard BIOS at 24;Menu at 24;") == 0);
-    strcpy(LPCmodSettings.OSsettings.biosName256Bank, "Evox M8+");
-    strcpy(LPCmodSettings.OSsettings.biosNameTSOPFullSplit0, "Stock");
+    strcpy(xblastSettings.OSsettings.biosName256Bank, "Evox M8+");
+    strcpy(xblastSettings.OSsettings.biosNameTSOPFullSplit0, "Stock");
     runMenu("", 0);
     CHECK(strcmp(texts, "Boot 512KB bank at 24;Evox M8+ at 14;256KB bank at 34;Stock at 14;OnBoard BIOS at 34;Menu at 24;") == 0);
-    LPCmodSettings.OSsettings.TSOPcontrol = 1;
+    xblastSettings.OSsettings.TSOPcontrol = 1;
     runMenu("dd", 0);
     CHECK(contains(texts, "Stock at 14;OnBoard Bank0 at 34;Boot OnBoard Bank1 at 24;"));
 
@@ -345,7 +345,7 @@ static void testText(void) {
     formatDisk();
     startOS();
     UserBanks_addToList(1, "iND-BiOS 5003");
-    LPCmodSettings.OSsettings.activeBank = BNKOS;
+    xblastSettings.OSsettings.activeBank = BNKOS;
     runMenu("", 0);
     CHECK(contains(texts, "iND-BiOS 5003 at 14;256KB bank 2 at 34;"));
     freeIcons();
@@ -354,7 +354,7 @@ static void testText(void) {
 static void testLongList(void) {
     startTest("Icon menu: more icons than fit on the screen");
     startMenu(MODCHIP_ID_V1, BNK512, 0);
-    LPCmodSettings.OSsettings.TSOPcontrol = 1;
+    xblastSettings.OSsettings.TSOPcontrol = 1;
     CHECK(strcmp(runMenu("", 0), "0/5 [5]2TT") == 0);
     CHECK(strcmp(runMenu("d", 0), "0/5 5[2]TT") == 0);
     CHECK(strcmp(runMenu("dd", 0), "0/5 52[T]T") == 0);
@@ -401,19 +401,19 @@ static void testCountdown(void) {
     // Up and down stop it
     runMenu("u         ", 1000);
     CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false && strcmp(lcdLines[1], "512KB bank") == 0 && lcdLines[2][0] == '\0');
-    LPCmodSettings.OSsettings.activeBank = BNK512;
+    xblastSettings.OSsettings.activeBank = BNK512;
     runMenu("u         ", 1000);
     CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false);
 
     // Nothing to boot
-    LPCmodSettings.OSsettings.activeBank = BNKOS;
+    xblastSettings.OSsettings.activeBank = BNKOS;
     runMenu("          ", 1000);
     CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false);
-    LPCmodSettings.OSsettings.activeBank = BNKFULLTSOP;
-    LPCmodSettings.OSsettings.TSOPhide   = 1;
+    xblastSettings.OSsettings.activeBank = BNKFULLTSOP;
+    xblastSettings.OSsettings.TSOPhide   = 1;
     runMenu("          ", 1000);
     CHECK(strcmp(opened, "") == 0);
-    LPCmodSettings.OSsettings.TSOPhide = 0;
+    xblastSettings.OSsettings.TSOPhide = 0;
     runMenu("          ", 1000);
     CHECK(strcmp(opened, "00 at 8000;") == 0);
     freeIcons();

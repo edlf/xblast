@@ -6,21 +6,21 @@
 #include "FlashUi.h"
 #include "LEDMenuActions.h"
 #include "MenuActions.h"
+#include "ModchipRegisters.h"
 #include "WebServerOps.h"
 #include "config.h"
 #include "drivers/ethernet/forcedeth.h"
 #include "drivers/usb/sys/xpad.h"
 #include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
-#include "lpcmod_v1.h"
 #include "statusMessages.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/DumpFile.h"
 #include "xblast/menu/misc/FileBrowser.h"
 #include "xblast/menu/misc/ProgressBar.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/UserBanks.h"
 #include <stdlib.h>
 
@@ -62,7 +62,7 @@ static bool switchToBank(const FlashBank bank) {
         switchOSBank(bank);
 
     } else if (isXBlastOnTSOP()) {
-        LPCMod_ReadIO();
+        readModchipPins();
         if (bank != FlashBank_FullTSOPBank || GenPurposeIOs.A19BufEn) {
             // Also finds out which bank to go back to.
             bool verified;
@@ -140,7 +140,7 @@ void dumpBank(void* bank) {
     textColor = getTheme()->dimText;
     printk("\nReading flash...");
     size = readBank(source, &data);
-    initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+    initialSetLED(xblastSettings.OSsettings.LEDColor);
 
     if (size != 0) {
         saveDump("bios", getDumpName(source), data, size);
@@ -195,5 +195,5 @@ void openFTPServer(void* unused) {
 
 void FlashFooter(void) {
     UIFooter();
-    initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+    initialSetLED(xblastSettings.OSsettings.LEDColor);
 }

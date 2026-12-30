@@ -20,7 +20,7 @@
 #include "statusMessages.h"
 #include "string.h"
 #include "video.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #include <stdlib.h>
 
 #define MAX_FOLDER_ACTIONS 2 // Entries above the folders when selecting one
@@ -395,7 +395,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
         }
     }
 
-    initialSetLED(LPCmodSettings.OSsettings.LEDColor);
+    initialSetLED(xblastSettings.OSsettings.LEDColor);
     return found;
 }
 

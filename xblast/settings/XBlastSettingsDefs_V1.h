@@ -82,6 +82,6 @@ typedef struct {
     EEPROMDATA          bakeeprom;
     _scriptEntry_V1     flashScript;
     _CRC32SettingsValue crc32Value;
-} __attribute__((packed)) _LPCmodSettings_V1;
+} __attribute__((packed)) XBlastSettings_V1;
 
 #endif /* XBLASTSETTINGSDEFS_V1_H_ */

@@ -3,7 +3,7 @@
 #ifndef _UserBank_H_
 #define _UserBank_H_
 
-#include "lpcmod_v1.h"
+#include "ModchipRegisters.h"
 #include <stdint.h>
 
 // One of the many banks of a Xenium or a Modxo, for the BIOS of the user. The 256KB, 512KB and 1MB ones share the same flash.

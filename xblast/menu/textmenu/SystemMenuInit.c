@@ -3,9 +3,9 @@
 #include "BootEEPROM.h"
 #include "BootVideo.h"
 #include "MenuInits.h"
+#include "ModchipRegisters.h"
 #include "SystemMenuActions.h"
 #include "ToolsMenuActions.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/settings/xblastSettings.h"
@@ -20,9 +20,9 @@ static TEXTMENU* newSystemMenu(void) {
         addChildMenu(menuPtr, "LCD settings", LCDMenuInit());
     }
     addChildMenu(menuPtr, "LED", LEDMenuInit());
-    sprintf(value, "%d%%", LPCmodSettings.OSsettings.fanSpeed);
+    sprintf(value, "%d%%", xblastSettings.OSsettings.fanSpeed);
     addMenuSlider(menuPtr, "Fan speed : ", value, decrementFanSpeed, incrementFanSpeed);
-    addMenuToggle(menuPtr, "Use UDMA for hard drives : ", LPCmodSettings.OSsettings.useUDMA, toggleUDMA);
+    addMenuToggle(menuPtr, "Use UDMA for hard drives : ", xblastSettings.OSsettings.useUDMA, toggleUDMA);
     addMenuSetting(menuPtr, "Theme : ", getTheme()->name, nextTheme, previousTheme, nextTheme);
 #ifdef DEV_FEATURES
     addMenuItem(menuPtr, "Save C:\\XBlast\\xblast.cfg", saveXBlastcfg, NULL);

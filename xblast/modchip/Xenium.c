@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "Xenium.h"
-#include "BootLPCMod.h"
 #include "LEDMenuActions.h"
 #include "ModchipBanks.h"
+#include "ModchipControl.h"
 #include "xblast/HardwareIdentifier.h"
 #include <stddef.h>
 

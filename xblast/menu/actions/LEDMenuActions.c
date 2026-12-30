@@ -12,7 +12,7 @@ static void setLEDColor(char* pattern, uint8_t color) {
     if (isXenium()) {
         Xenium_setLED(color);
     }
-    LPCmodSettings.OSsettings.LEDColor = color;
+    xblastSettings.OSsettings.LEDColor = color;
 }
 
 void LEDGreen(void* whatever) {

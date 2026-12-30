@@ -4,9 +4,9 @@
 // The web server of lwIP calls the httpd_post_ and fs_ functions. Was a part of its httpd.c.
 
 #include "WebUpload.h"
-#include "BootLPCMod.h"
 #include "FlashDriver.h"
 #include "FlashLowLevel.h"
+#include "ModchipControl.h"
 #include "WebServerOps.h"
 #include "httpd.h"
 #include "lwip/apps/fs.h"
@@ -118,7 +118,7 @@ static const char* getFlashedBankName(void) {
     if (hasUserBanks()) {
         return getModchipBankName(currentFlashBank);
     }
-    if ((isXBlastCompatible() || isXBlastOnTSOP()) && getBankName(currentFlashBank) != NULL) {
+    if (isXBlastCompatible() && getBankName(currentFlashBank) != NULL) {
         return getBankName(currentFlashBank);
     }
     return "Active bank";
@@ -246,14 +246,14 @@ static bool isGoodSize(const uint32_t size) {
 static char* getSavedName(void) {
     switch (currentFlashBank) {
     case FlashBank_512Bank:
-        return LPCmodSettings.OSsettings.biosName512Bank;
+        return xblastSettings.OSsettings.biosName512Bank;
     case FlashBank_256Bank:
-        return LPCmodSettings.OSsettings.biosName256Bank;
+        return xblastSettings.OSsettings.biosName256Bank;
     case FlashBank_SplitTSOP0Bank:
     case FlashBank_FullTSOPBank:
-        return LPCmodSettings.OSsettings.biosNameTSOPFullSplit0;
+        return xblastSettings.OSsettings.biosNameTSOPFullSplit0;
     case FlashBank_SplitTSOP1Bank:
-        return LPCmodSettings.OSsettings.biosNameTSOPSplit1;
+        return xblastSettings.OSsettings.biosNameTSOPSplit1;
     default:
         return NULL;
     }

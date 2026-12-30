@@ -33,8 +33,8 @@ void                        settingsTrackerInit(void);
 
 // Returns how many settings are different from the saved ones, and adds them to the list if it isn't NULL
 uint8_t                     listSettingsChanges(OSSettingsChangeList* list);
-bool                        LPCMod_checkForBootScriptChanges(void);
-bool                        LPCMod_checkForBackupEEPROMChange(void);
+bool                        isBootScriptChanged(void);
+bool                        isBackupEEPROMChanged(void);
 
 // Everything that isn't saved yet: settings, boot script, EEPROM and its backup
 uint8_t                     countUncommittedChanges(void);

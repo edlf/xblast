@@ -13,6 +13,7 @@
 #include "MenuActions.h"
 #include "MenuInits.h"
 #include "ModchipMenuActions.h"
+#include "ModchipRegisters.h"
 #include "NetworkMenuActions.h"
 #include "SMARTMenuActions.h"
 #include "SystemMenuActions.h"
@@ -22,7 +23,6 @@
 #include "host.h"
 #include "i2c.h"
 #include "lib/misc/print.h"
-#include "lpcmod_v1.h"
 #include "misc/ConfirmDialog.h"
 #include "misc/ScrollBar.h"
 #include "string.h"
@@ -94,10 +94,10 @@ static void testAllMenus(void) {
         for (uint32_t options = 0; options < 32; options++) {
             resetXbox(modchips[i], options & 1);
             xbox.canSplitTSOP                     = options & 2;
-            LPCmodSettings.OSsettings.TSOPcontrol = (options & 2) != 0;
-            LPCmodSettings.flashScript.scriptSize = (options & 4) ? 5 : 0;
+            xblastSettings.OSsettings.TSOPcontrol = (options & 2) != 0;
+            xblastSettings.flashScript.scriptSize = (options & 4) ? 5 : 0;
             if (options & 4) {
-                memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
+                memset(&xblastSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
                 setModchip(modchips[i], true);
             }
 
@@ -136,7 +136,7 @@ static void testHardwareEntries(void) {
     CHECK(contains(menusShown, "Restore from file;") && contains(menusShown, "Dump EEPROM to HDD/USB;") && contains(menusShown, "Dump BIOS to HDD/USB;"));
     driveInfo[0].exists = true;
 
-    memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
+    memset(&xblastSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
     showAllMenus();
     CHECK(contains(menusShown, "Save EEPROM to modchip;Edit EEPROM content;"));
 
@@ -148,13 +148,13 @@ static void testHardwareEntries(void) {
     breakOutOfMenu = 0;
     CHECK(contains(menusShown, "<EEPROM>Save EEPROM to modchip;Edit EEPROM content;"));
     CHECK(contains(menusShown, "<EEPROM>Save EEPROM to modchip;Restore EEPROM from modchip;"));
-    CHECK(memcmp(&LPCmodSettings.bakeeprom, &eeprom, sizeof(EEPROMDATA)) == 0);
+    CHECK(memcmp(&xblastSettings.bakeeprom, &eeprom, sizeof(EEPROMDATA)) == 0);
 
     // Settings of a modchip that isn't in use
     resetXbox(MODCHIP_ID_V1_TSOP, false);
     showAllMenus();
     CHECK(contains(menusShown, "Boot settings") == false && contains(menusShown, "<XBlast Mod settings>System settings;"));
-    LPCmodSettings.OSsettings.TSOPcontrol = 1;
+    xblastSettings.OSsettings.TSOPcontrol = 1;
     showAllMenus();
     CHECK(contains(menusShown, "<Boot settings>TSOP recover force bank ;<System settings>"));
 
@@ -350,11 +350,11 @@ static void testMainMenu(void) {
 static void testRefresh(void) {
     startTest("Menus: entries that change others");
     resetXbox(MODCHIP_ID_V1, false);
-    LPCmodSettings.OSsettings.activeBank = BNKFULLTSOP;
+    xblastSettings.OSsettings.activeBank = BNKFULLTSOP;
     breakOutOfMenu                       = 0;
     SELECT("TSOP|Control Xbox TSOP ", BootSettingsMenuDynamic(NULL));
     CHECK(contains(menusShown, "<TSOP>Control Xbox TSOP ;Hide TSOP boot icon ;<TSOP>Control Xbox TSOP ;Hide TSOP boot icon ;TSOP recover force bank ;<Boot settings>"));
-    CHECK(breakOutOfMenu == 1 && LPCmodSettings.OSsettings.activeBank == BNKTSOPSPLIT0);
+    CHECK(breakOutOfMenu == 1 && xblastSettings.OSsettings.activeBank == BNKTSOPSPLIT0);
 
     breakOutOfMenu = 0;
     SELECT("Reset system settings", SystemMenuDynamic(NULL));
@@ -374,9 +374,9 @@ static void testUncommittedChanges(void) {
 
     clearScreen();
     wipeEEPromUserSettings(NULL);
-    LPCmodSettings.OSsettings.Quickboot ^= 1;
-    LPCmodSettings.flashScript.scriptSize = 5;
-    LPCmodSettings.bakeeprom.MACAddress[0] ^= 1;
+    xblastSettings.OSsettings.Quickboot ^= 1;
+    xblastSettings.flashScript.scriptSize = 5;
+    xblastSettings.bakeeprom.MACAddress[0] ^= 1;
     UncommittedChangesMenuDynamic(NULL);
     CHECK(contains(menusShown, "Boot script in flash modified;Backup EEPROM modified;SystemSettings=;"));
     CHECK(contains(menusShown, "No uncommitted change.") == false);
@@ -392,33 +392,33 @@ static void testBanks(void) {
     startTest("Menus: banks");
     resetXbox(MODCHIP_ID_V1_TSOP, false);
     for (int split = 0; split < 2; split++) {
-        LPCmodSettings.OSsettings.TSOPcontrol = split;
-        LPCmodSettings.OSsettings.activeBank  = order[split][0];
-        LPCmodSettings.OSsettings.altBank     = order[split][0];
+        xblastSettings.OSsettings.TSOPcontrol = split;
+        xblastSettings.OSsettings.activeBank  = order[split][0];
+        xblastSettings.OSsettings.altBank     = order[split][0];
         for (int i = 1; i < 5; i++) {
             incrementActiveBank(text);
-            CHECK(LPCmodSettings.OSsettings.activeBank == order[split][i]);
+            CHECK(xblastSettings.OSsettings.activeBank == order[split][i]);
             CHECK(strcmp(text, getBankName(order[split][i])) == 0);
             incrementAltBank(text);
-            CHECK(LPCmodSettings.OSsettings.altBank == order[split][i]);
+            CHECK(xblastSettings.OSsettings.altBank == order[split][i]);
         }
         for (int i = 3; i >= 0; i--) {
             decrementActiveBank(text);
-            CHECK(LPCmodSettings.OSsettings.activeBank == order[split][i]);
+            CHECK(xblastSettings.OSsettings.activeBank == order[split][i]);
             decrementAltBank(text);
-            CHECK(LPCmodSettings.OSsettings.altBank == order[split][i]);
+            CHECK(xblastSettings.OSsettings.altBank == order[split][i]);
         }
     }
 
     // Banks without a name use the text of the setting
-    LPCmodSettings.OSsettings.biosName512Bank[0]        = '\0';
-    LPCmodSettings.OSsettings.biosNameTSOPFullSplit0[0] = '\0';
-    LPCmodSettings.OSsettings.TSOPcontrol               = 0;
-    CHECK(strcmp(LPCMod_LCDBankString(BNK512), getBankName(BNK512)) == 0);
-    CHECK(strcmp(LPCMod_LCDBankString(BNKTSOPSPLIT0), getBankName(BNKFULLTSOP)) == 0);
-    CHECK(strcmp(LPCMod_LCDBankString(BNKOS), "Menu") == 0);
-    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "12345678901234567890");
-    CHECK(strcmp(LPCMod_LCDBankString(BNK512), "12345678901234567890") == 0);
+    xblastSettings.OSsettings.biosName512Bank[0]        = '\0';
+    xblastSettings.OSsettings.biosNameTSOPFullSplit0[0] = '\0';
+    xblastSettings.OSsettings.TSOPcontrol               = 0;
+    CHECK(strcmp(getLCDBankName(BNK512), getBankName(BNK512)) == 0);
+    CHECK(strcmp(getLCDBankName(BNKTSOPSPLIT0), getBankName(BNKFULLTSOP)) == 0);
+    CHECK(strcmp(getLCDBankName(BNKOS), "Menu") == 0);
+    strcpy(xblastSettings.OSsettings.biosName512Bank, "12345678901234567890");
+    CHECK(strcmp(getLCDBankName(BNK512), "12345678901234567890") == 0);
 }
 
 static void testToggles(void) {
@@ -435,15 +435,15 @@ static void testToggles(void) {
     CHECK(strcmp(text, "Yes") == 0);
     CHECK(eeprom.VideoFlags[2] == (EEPROM_VidScreenLetterbox | EEPROM_VidResolutionEnable480p | EEPROM_VidResolutionEnable1080i));
 
-    CHECK(LPCmodSettings.OSsettings.useUDMA == 1); // The default
+    CHECK(xblastSettings.OSsettings.useUDMA == 1); // The default
     toggleUDMA(text);
-    CHECK(strcmp(text, "No") == 0 && LPCmodSettings.OSsettings.useUDMA == 0);
+    CHECK(strcmp(text, "No") == 0 && xblastSettings.OSsettings.useUDMA == 0);
     toggleUDMA(text);
-    CHECK(strcmp(text, "Yes") == 0 && LPCmodSettings.OSsettings.useUDMA == 1);
+    CHECK(strcmp(text, "Yes") == 0 && xblastSettings.OSsettings.useUDMA == 1);
 
-    LPCmodSettings.OSsettings.Quickboot = 1;
+    xblastSettings.OSsettings.Quickboot = 1;
     toggleQuickboot(text);
-    CHECK(strcmp(text, "No") == 0 && LPCmodSettings.OSsettings.Quickboot == 0);
+    CHECK(strcmp(text, "No") == 0 && xblastSettings.OSsettings.Quickboot == 0);
 }
 
 #ifdef DEV_FEATURES
@@ -460,9 +460,9 @@ static void     revertFirstEntry(TEXTMENU* menu) {
 static void testRevert(void) {
     startTest("Menus: reverting all the changes one by one");
     resetXbox(MODCHIP_ID_V1, false);
-    LPCmodSettings.OSsettings.staticIP[2] = 9;
-    LPCmodSettings.flashScript.scriptSize = 5;
-    LPCmodSettings.bakeeprom.MACAddress[0] ^= 1;
+    xblastSettings.OSsettings.staticIP[2] = 9;
+    xblastSettings.flashScript.scriptSize = 5;
+    xblastSettings.bakeeprom.MACAddress[0] ^= 1;
     setGameRegionValue(EEPROM_XBERegionJapan);
     eeprom.SerialNumber[0] ^= 1;
     updateFactoryChecksum(&eeprom);
@@ -471,7 +471,7 @@ static void testRevert(void) {
     onMenu      = revertFirstEntry;
     UncommittedChangesMenuDynamic(NULL);
     CHECK(menusOpened == 6); // 5 changes, and the empty menu
-    CHECK(memcmp(&LPCmodSettings, &LPCmodSettingsOrigFromFlash, sizeof(LPCmodSettings)) == 0);
+    CHECK(memcmp(&xblastSettings, &savedSettings, sizeof(xblastSettings)) == 0);
     CHECK(memcmp(&eeprom, &origEeprom, sizeof(eeprom)) == 0);
 }
 #endif
@@ -662,28 +662,28 @@ static void testStaticAddresses(void) {
         void (*edit)(void*);
         uint8_t* setting;
     } addresses[] = {
-        {     editStaticIP,      LPCmodSettings.OSsettings.staticIP},
-        {   editStaticMask,    LPCmodSettings.OSsettings.staticMask},
-        {editStaticGateway, LPCmodSettings.OSsettings.staticGateway},
-        {   editStaticDNS1,    LPCmodSettings.OSsettings.staticDNS1},
-        {   editStaticDNS2,    LPCmodSettings.OSsettings.staticDNS2},
+        {     editStaticIP,      xblastSettings.OSsettings.staticIP},
+        {   editStaticMask,    xblastSettings.OSsettings.staticMask},
+        {editStaticGateway, xblastSettings.OSsettings.staticGateway},
+        {   editStaticDNS1,    xblastSettings.OSsettings.staticDNS1},
+        {   editStaticDNS2,    xblastSettings.OSsettings.staticDNS2},
     };
 
     startTest("Menus: editing the network addresses");
     for (int i = 0; i < sizeof(addresses) / sizeof(addresses[0]); i++) {
-        _LPCmodSettings expected;
-        char            text[50] = "old";
+        XBlastSettings expected;
+        char           text[50] = "old";
 
         resetXbox(MODCHIP_ID_V1, false);
-        memcpy(&expected, &LPCmodSettings, sizeof(expected));
+        memcpy(&expected, &xblastSettings, sizeof(expected));
         typedText = "10.20.30";
         addresses[i].edit(text);
-        CHECK(strcmp(text, "old") == 0 && memcmp(&expected, &LPCmodSettings, sizeof(expected)) == 0);
+        CHECK(strcmp(text, "old") == 0 && memcmp(&expected, &xblastSettings, sizeof(expected)) == 0);
 
         typedText = "10.20.30.244";
         addresses[i].edit(text);
-        memcpy((uint8_t*)&expected + (addresses[i].setting - (uint8_t*)&LPCmodSettings), "\x0A\x14\x1E\xF4", 4);
-        CHECK(strcmp(text, "10.20.30.244") == 0 && memcmp(&expected, &LPCmodSettings, sizeof(expected)) == 0);
+        memcpy((uint8_t*)&expected + (addresses[i].setting - (uint8_t*)&xblastSettings), "\x0A\x14\x1E\xF4", 4);
+        CHECK(strcmp(text, "10.20.30.244") == 0 && memcmp(&expected, &xblastSettings, sizeof(expected)) == 0);
         typedText = NULL;
     }
 }
@@ -1095,15 +1095,15 @@ static void testCancel(void) {
         {               saveXBlastcfg,    NULL,          "Write C:\\XBlast\\xblast.cfg?"},
 #endif
     };
-    _LPCmodSettings settings;
-    EEPROMDATA      oldEeprom, edited;
+    XBlastSettings settings;
+    EEPROMDATA     oldEeprom, edited;
 
     startTest("Menus: nothing happens when a question is cancelled");
     resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
-    LPCmodSettings.OSsettings.fanSpeed = 55;
+    xblastSettings.OSsettings.fanSpeed = 55;
     eeprom.MACAddress[0] ^= 1;
-    memcpy(&settings, &LPCmodSettings, sizeof(settings));
+    memcpy(&settings, &xblastSettings, sizeof(settings));
     memcpy(&oldEeprom, &eeprom, sizeof(oldEeprom));
     memset(&edited, 0x55, sizeof(edited));
     editeeprom      = &edited;
@@ -1116,7 +1116,7 @@ static void testCancel(void) {
         entries[i].function(entries[i].data);
         CHECK(strcmp(screen, entries[i].question) == 0 && menusShown[0] == '\0');
         CHECK(xbox.writesLeft == 1000000 && strcmp(text, "old") == 0);
-        CHECK(memcmp(&settings, &LPCmodSettings, sizeof(settings)) == 0);
+        CHECK(memcmp(&settings, &xblastSettings, sizeof(settings)) == 0);
         CHECK(memcmp(&oldEeprom, &eeprom, sizeof(eeprom)) == 0);
         CHECK(editeeprom == &edited && edited.Checksum2[0] == 0x55);
     }
@@ -1135,9 +1135,9 @@ static void testCancel(void) {
     editeeprom = NULL;
 
 #ifdef DEV_FEATURES
-    LPCmodSettings.flashScript.scriptSize = 5;
-    LPCmodSettings.bakeeprom.MACAddress[0] ^= 1;
-    memcpy(&settings, &LPCmodSettings, sizeof(settings));
+    xblastSettings.flashScript.scriptSize = 5;
+    xblastSettings.bakeeprom.MACAddress[0] ^= 1;
+    memcpy(&settings, &xblastSettings, sizeof(settings));
     isDialogRefused = true;
     menusOpened     = 0;
     onMenu          = runEveryEntry;
@@ -1146,7 +1146,7 @@ static void testCancel(void) {
     onMenu          = NULL;
     isDialogRefused = false;
     CHECK(contains(screen, "Boot script in flash modified") && contains(screen, "Backup EEPROM modified") && menusOpened == 1);
-    CHECK(memcmp(&settings, &LPCmodSettings, sizeof(settings)) == 0 && memcmp(&oldEeprom, &eeprom, sizeof(eeprom)) == 0);
+    CHECK(memcmp(&settings, &xblastSettings, sizeof(settings)) == 0 && memcmp(&oldEeprom, &eeprom, sizeof(eeprom)) == 0);
 #endif
 }
 
@@ -1301,7 +1301,7 @@ static void testWrites(void) {
     resetXbox(MODCHIP_ID_V1, false);
     driveInfo[0].udmaModes            = 0x3F;
     driveInfo[0].hasLBA               = true;
-    LPCmodSettings.OSsettings.useUDMA = 0;
+    xblastSettings.OSsettings.useUDMA = 0;
     clearScreen();
     TestHDDSpeed(&drive);
     CHECK(contains(screen, "Reading with UDMA2 : 32.7 MB/s") && contains(screen, "uses PIO for this drive.\nUDMA is turned off in the system settings."));

@@ -2,9 +2,9 @@
 
 #include "ModxoLCD.h"
 #include "BootLCD.h"
-#include "BootLPCMod.h"
 #include "LCDRingBuffer.h"
-#include "lpcmod_v1.h"
+#include "ModchipControl.h"
+#include "ModchipRegisters.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
 // Commands of the modchip
@@ -33,12 +33,12 @@
 static bool isBacklightOn;
 
 static bool isUS2066(void) {
-    return LPCmodSettings.LCDsettings.lcdType == LCDTYPE_US2066;
+    return xblastSettings.LCDsettings.lcdType == LCDTYPE_US2066;
 }
 
 void ModxoLCD_init(void) {
     WriteToIO(MODXO_LCD_COMMAND, SELECT_I2C);
-    WriteToIO(MODXO_LCD_COMMAND, LPCmodSettings.LCDsettings.i2cAddress);
+    WriteToIO(MODXO_LCD_COMMAND, xblastSettings.LCDsettings.i2cAddress);
     if (isUS2066() == false) {
         WriteToIO(MODXO_LCD_COMMAND, REMOVE_PREFIX);
     }

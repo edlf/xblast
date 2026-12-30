@@ -4,14 +4,14 @@
 #include "BootVideo.h"
 #include "FlashDriver.h"
 #include "MenuActions.h"
+#include "ModchipRegisters.h"
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
 #include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "video.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/UserBanks.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 
@@ -293,7 +293,7 @@ void SMBusRead(void* ignored) {
 
 void GPIORead(void* ignored) {
     UiHeader("Read GPI/O");
-    LPCMod_ReadIO();
+    readModchipPins();
     printk("\n\n\2GPO : 0b%u%u%u%u", GenPurposeIOs.GPO3, GenPurposeIOs.GPO2, GenPurposeIOs.GPO1, GenPurposeIOs.GPO0);
     printk("\n\n\2GPI : 0b%u%u", GenPurposeIOs.GPI1, GenPurposeIOs.GPI0);
     printk("\n\n\2A19Ctrl : 0b%u", GenPurposeIOs.A19BufEn);
@@ -314,7 +314,7 @@ void settingsPrintData(void* ignored) {
     for (int i = 0; i < SETTING_COUNT; i++) {
         char line[CFG_LINE_SIZE];
 
-        getCFGLine(&LPCmodSettings, i, line);
+        getCFGLine(&xblastSettings, i, line);
         if (hasRoom && textX < secondColumn && secondColumn + BootVideoGetStringTotalWidth(line) <= vmode.width - vmode.xmargin) {
             textX   = secondColumn;
             hasRoom = false;

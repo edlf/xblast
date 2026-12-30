@@ -4,11 +4,11 @@
 #include "BootFATX.h"
 #include "DeveloperMenuActions.h"
 #include "LEDMenuActions.h"
+#include "ModchipRegisters.h"
 #include "SystemMenuActions.h"
 #include "damage.h"
 #include "drivers/video/Theme.h"
 #include "fakes.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/settings/xblastSettings.h"
@@ -35,9 +35,9 @@ static void writeCFG(const char* text) {
 
 // Like at startup
 static bool loadCFG(void) {
-    _LPCmodSettings loaded;
+    XBlastSettings loaded;
 
-    if (LPCMod_ReadCFGFromHDD(&loaded) != 0) {
+    if (readSettingsFile(&loaded) != 0) {
         return false;
     }
     importNewSettingsFromCFGLoad(&loaded);
@@ -45,27 +45,27 @@ static bool loadCFG(void) {
 }
 
 static void testSaveAndLoad(void) {
-    _LPCmodSettings saved;
+    XBlastSettings saved;
 
     startTest("xblast.cfg: what is saved can be loaded");
     resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
-    LPCmodSettings.OSsettings.Quickboot     = 1;
-    LPCmodSettings.OSsettings.fanSpeed      = 46;
-    LPCmodSettings.OSsettings.bootTimeout   = 30;
-    LPCmodSettings.OSsettings.activeBank    = BNK256;
-    LPCmodSettings.OSsettings.staticIP[3]   = 77;
-    LPCmodSettings.OSsettings.staticDNS2[0] = 8;
-    LPCmodSettings.LCDsettings.lcdType      = LCDTYPE_KS0073;
-    LPCmodSettings.LCDsettings.i2cAddress   = 0x3F;
-    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "My BIOS");
-    strcpy(LPCmodSettings.LCDsettings.customString3, "12345678901234567890");
-    memcpy(&saved, &LPCmodSettings, sizeof(saved));
-    CHECK(LPCMod_SaveCFGToHDD() == 0);
+    xblastSettings.OSsettings.Quickboot     = 1;
+    xblastSettings.OSsettings.fanSpeed      = 46;
+    xblastSettings.OSsettings.bootTimeout   = 30;
+    xblastSettings.OSsettings.activeBank    = BNK256;
+    xblastSettings.OSsettings.staticIP[3]   = 77;
+    xblastSettings.OSsettings.staticDNS2[0] = 8;
+    xblastSettings.LCDsettings.lcdType      = LCDTYPE_KS0073;
+    xblastSettings.LCDsettings.i2cAddress   = 0x3F;
+    strcpy(xblastSettings.OSsettings.biosName512Bank, "My BIOS");
+    strcpy(xblastSettings.LCDsettings.customString3, "12345678901234567890");
+    memcpy(&saved, &xblastSettings, sizeof(saved));
+    CHECK(saveSettingsFile() == 0);
 
-    memcpy(&LPCmodSettings, &LPCmodSettingsOrigFromFlash, sizeof(LPCmodSettings));
+    memcpy(&xblastSettings, &savedSettings, sizeof(xblastSettings));
     CHECK(loadCFG());
-    CHECK(memcmp(&saved, &LPCmodSettings, sizeof(saved)) == 0);
+    CHECK(memcmp(&saved, &xblastSettings, sizeof(saved)) == 0);
     CHECK(xbox.fanSpeed == 46);
 }
 
@@ -82,13 +82,13 @@ static void testSettingList(void) {
 static void testShownSettings(void) {
     startTest("Settings screen of the developer menu: same text as xblast.cfg");
     resetXbox(MODCHIP_ID_V1, false);
-    LPCmodSettings.OSsettings.Quickboot   = 1;
-    LPCmodSettings.OSsettings.staticIP[3] = 77;
-    LPCmodSettings.OSsettings.activeBank  = BNK256;
-    LPCmodSettings.OSsettings.altBank     = FlashBank_Xenium256Bank3;
-    LPCmodSettings.OSsettings.LEDColor    = LED_ORANGE;
-    LPCmodSettings.LCDsettings.lcdType    = 0x55;
-    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "My BIOS");
+    xblastSettings.OSsettings.Quickboot   = 1;
+    xblastSettings.OSsettings.staticIP[3] = 77;
+    xblastSettings.OSsettings.activeBank  = BNK256;
+    xblastSettings.OSsettings.altBank     = FlashBank_Xenium256Bank3;
+    xblastSettings.OSsettings.LEDColor    = LED_ORANGE;
+    xblastSettings.LCDsettings.lcdType    = 0x55;
+    strcpy(xblastSettings.OSsettings.biosName512Bank, "My BIOS");
 
     clearScreen();
     settingsPrintData(NULL);
@@ -101,9 +101,9 @@ static void testShownSettings(void) {
     // The longest texts still fit on the screen
     for (int i = 0; i < SETTING_COUNT; i++) {
         if (settingInfos[i].kind == SettingKind_Text) {
-            strcpy(getSetting(&LPCmodSettings, i), "WWWWWWWWWWWWWWWWWWWW");
+            strcpy(getSetting(&xblastSettings, i), "WWWWWWWWWWWWWWWWWWWW");
         } else if (settingInfos[i].kind == SettingKind_IPAddress) {
-            memset(getSetting(&LPCmodSettings, i), 255, 4);
+            memset(getSetting(&xblastSettings, i), 255, 4);
         }
     }
     clearScreen();
@@ -124,9 +124,9 @@ static void testLoadedFiles(void) {
 
     writeCFG("# comment\r\n\r\nfanspeed=60\r\nstaticip=10.0.0.9\r\nquickboot=yes");
     CHECK(loadCFG());
-    CHECK(LPCmodSettings.OSsettings.fanSpeed == 60);
-    CHECK(LPCmodSettings.OSsettings.staticIP[0] == 10 && LPCmodSettings.OSsettings.staticIP[3] == 9);
-    CHECK(LPCmodSettings.OSsettings.Quickboot == 1);
+    CHECK(xblastSettings.OSsettings.fanSpeed == 60);
+    CHECK(xblastSettings.OSsettings.staticIP[0] == 10 && xblastSettings.OSsettings.staticIP[3] == 9);
+    CHECK(xblastSettings.OSsettings.Quickboot == 1);
     CHECK(countChanges() == 3); // Anything else kept its value
 
     memset(line, 'x', sizeof(line) - 1);
@@ -134,33 +134,33 @@ static void testLoadedFiles(void) {
     strcpy(&line[350], "\nfanspeed=70\n");
     writeCFG(line);
     CHECK(loadCFG());
-    CHECK(LPCmodSettings.OSsettings.fanSpeed == 70);
+    CHECK(xblastSettings.OSsettings.fanSpeed == 70);
 }
 
 static bool loadText(const char* text) {
-    memcpy(&LPCmodSettings, &LPCmodSettingsOrigFromFlash, sizeof(LPCmodSettings));
+    memcpy(&xblastSettings, &savedSettings, sizeof(xblastSettings));
     writeCFG(text);
     return loadCFG();
 }
 
 static void testLoadedValues(void) {
-    const _LPCmodSettings* loaded = &LPCmodSettings;
+    const XBlastSettings* loaded = &xblastSettings;
 
     startTest("xblast.cfg: what can be written for each kind of setting");
     resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
 
-    LPCmodSettingsOrigFromFlash.OSsettings.useDHCP       = 1;
-    LPCmodSettingsOrigFromFlash.OSsettings.enableNetwork = 1;
+    savedSettings.OSsettings.useDHCP       = 1;
+    savedSettings.OSsettings.enableNetwork = 1;
     CHECK(loadText("quickboot=Yes\nrunbankscript=true\nrunbootscript=1\nenablenetwork=no\nusedhcp=False\n"));
     CHECK(loaded->OSsettings.Quickboot == 1 && loaded->OSsettings.runBankScript == 1 && loaded->OSsettings.runBootScript == 1);
     CHECK(loaded->OSsettings.enableNetwork == 0 && loaded->OSsettings.useDHCP == 0);
 
     CHECK(loadText("useudma=no\n") && loaded->OSsettings.useUDMA == 0 && countChanges() == 1);
     CHECK(loadText("useudma=5\n") && loaded->OSsettings.useUDMA == 1);
-    LPCmodSettingsOrigFromFlash.OSsettings.useUDMA = 0xFF; // Saved by an older version
+    savedSettings.OSsettings.useUDMA = 0xFF; // Saved by an older version
     CHECK(loadText("fanspeed=20\n") && loaded->OSsettings.useUDMA == 1);
-    LPCmodSettingsOrigFromFlash.OSsettings.useUDMA = 1;
+    savedSettings.OSsettings.useUDMA = 1;
     CHECK(loadText("lcdaddress=0x28\n") && loaded->LCDsettings.i2cAddress == 0x27); // No display can have it
 
     CHECK(loadText("fanspeed=0x20\nboottimeout=300\ncontrast=\nbacklight=-5\nusedhcp=maybe\n"));
@@ -186,7 +186,7 @@ static void testLoadedValues(void) {
 static void testIPAddresses(void) {
     static const char* const wrong[] = {"300.1.1.1", "1.1.1.256", "1.2.3.4294967297", ".1.2.3", "1.2.3", "1.2.3.", "1.2.3.4.", "1.2.3.4.5",
                                         "1..2.3", "1.2.3.x", "1.2.3.4 ", "-1.2.3.4", "...", ".", ""};
-    const uint8_t*           address = LPCmodSettings.OSsettings.staticIP;
+    const uint8_t*           address = xblastSettings.OSsettings.staticIP;
     char                     line[60];
 
     startTest("xblast.cfg: IP addresses");
@@ -231,11 +231,11 @@ static void testLEDColors(void) {
     startTest("xblast.cfg: LED colors");
     resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
-    LPCmodSettingsOrigFromFlash.OSsettings.LEDColor = 77;
+    savedSettings.OSsettings.LEDColor = 77;
     for (int i = 0; i < sizeof(colors) / sizeof(colors[0]); i++) {
         sprintf(text, "ledcolor=%s\n", colors[i].text);
         CHECK(loadText(text));
-        CHECK(LPCmodSettings.OSsettings.LEDColor == colors[i].color);
+        CHECK(xblastSettings.OSsettings.LEDColor == colors[i].color);
     }
 }
 
@@ -247,11 +247,11 @@ static void testLoadedLines(void) {
     CHECK(loadText("#quickboot=1\n quickboot=1\nQuickboot=1\nunknown=1\n=1\nquick=1\n\n\r\n"));
     CHECK(countChanges() == 0);
     CHECK(loadText("fanspeed=61\nfanspeed=62\n")); // The first one counts
-    CHECK(LPCmodSettings.OSsettings.fanSpeed == 61);
+    CHECK(xblastSettings.OSsettings.fanSpeed == 61);
     CHECK(loadText("quickbo=1\nboottime=33\n")); // Short names work
-    CHECK(LPCmodSettings.OSsettings.Quickboot == 1 && LPCmodSettings.OSsettings.bootTimeout == 33);
+    CHECK(xblastSettings.OSsettings.Quickboot == 1 && xblastSettings.OSsettings.bootTimeout == 33);
     CHECK(loadText("fanspeed=61\nquickboot\n")); // No value
-    CHECK(LPCmodSettings.OSsettings.fanSpeed == 61 && LPCmodSettings.OSsettings.Quickboot == 0);
+    CHECK(xblastSettings.OSsettings.fanSpeed == 61 && xblastSettings.OSsettings.Quickboot == 0);
 }
 
 static void testFanLimits(void) {
@@ -277,31 +277,31 @@ static void testTheme(void) {
 
     startTest("Settings: themes");
     resetXbox(MODCHIP_ID_V1, false);
-    populateSettingsStructWithDefault(&LPCmodSettings);
+    populateSettingsStructWithDefault(&xblastSettings);
     CHECK(strcmp(getTheme()->name, "Graphite") == 0);
     formatDisk();
     for (int i = 0; i < THEME_COUNT; i++) {
         sprintf(text, "colortheme=%s\n", getThemeName(i));
-        CHECK(loadText(text) && LPCmodSettings.OSsettings.theme == i);
+        CHECK(loadText(text) && xblastSettings.OSsettings.theme == i);
     }
 
     // The menu goes around at both ends
-    LPCmodSettings.OSsettings.theme = 0;
+    xblastSettings.OSsettings.theme = 0;
     previousTheme(text);
-    CHECK(LPCmodSettings.OSsettings.theme == THEME_COUNT - 1 && strcmp(text, "Solarized") == 0);
+    CHECK(xblastSettings.OSsettings.theme == THEME_COUNT - 1 && strcmp(text, "Solarized") == 0);
     nextTheme(text);
-    CHECK(LPCmodSettings.OSsettings.theme == 0 && strcmp(text, "Graphite") == 0);
+    CHECK(xblastSettings.OSsettings.theme == 0 && strcmp(text, "Graphite") == 0);
     nextTheme(text);
-    CHECK(LPCmodSettings.OSsettings.theme == 1 && strcmp(text, "Purple") == 0);
+    CHECK(xblastSettings.OSsettings.theme == 1 && strcmp(text, "Purple") == 0);
 
     // Keeps the current one, also with the setting of older versions
-    LPCmodSettingsOrigFromFlash.OSsettings.theme = 1;
-    CHECK(loadText("colortheme=Something\n") && LPCmodSettings.OSsettings.theme == 1);
-    CHECK(loadText("bgcolor=0\n") && LPCmodSettings.OSsettings.theme == 1);
+    savedSettings.OSsettings.theme = 1;
+    CHECK(loadText("colortheme=Something\n") && xblastSettings.OSsettings.theme == 1);
+    CHECK(loadText("bgcolor=0\n") && xblastSettings.OSsettings.theme == 1);
 
-    LPCmodSettings.OSsettings.theme = 0xFF;
-    validateSettings(&LPCmodSettings);
-    CHECK(LPCmodSettings.OSsettings.theme == 0);
+    xblastSettings.OSsettings.theme = 0xFF;
+    validateSettings(&xblastSettings);
+    CHECK(xblastSettings.OSsettings.theme == 0);
 }
 
 static void testFanSpeedOfSMC(void) {
@@ -309,17 +309,17 @@ static void testFanSpeedOfSMC(void) {
     resetXbox(NO_MODCHIP, true);
     xbox.fanSpeed = 36;
     followSMCFanSpeed();
-    CHECK(LPCmodSettings.OSsettings.fanSpeed == 36 && countChanges() == 0);
+    CHECK(xblastSettings.OSsettings.fanSpeed == 36 && countChanges() == 0);
 
-    LPCmodSettings.OSsettings.fanSpeed = 50;
+    xblastSettings.OSsettings.fanSpeed = 50;
     followSMCFanSpeed();
-    CHECK(LPCmodSettings.OSsettings.fanSpeed == 50 && countChanges() == 1);
+    CHECK(xblastSettings.OSsettings.fanSpeed == 50 && countChanges() == 1);
 
     // The saved speed is used with a modchip
     resetXbox(MODCHIP_ID_V1, true);
     xbox.fanSpeed = 36;
     followSMCFanSpeed();
-    CHECK(LPCmodSettings.OSsettings.fanSpeed == LPCmodSettingsOrigFromFlash.OSsettings.fanSpeed);
+    CHECK(xblastSettings.OSsettings.fanSpeed == savedSettings.OSsettings.fanSpeed);
 }
 
 static void testLongNames(void) {
@@ -327,8 +327,8 @@ static void testLongNames(void) {
 
     startTest("Settings: changes with long names");
     resetXbox(MODCHIP_ID_V1, false);
-    strcpy(LPCmodSettingsOrigFromFlash.OSsettings.biosName512Bank, "12345678901234567890");
-    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "ABCDEFGHIJKLMNOPQRST");
+    strcpy(savedSettings.OSsettings.biosName512Bank, "12345678901234567890");
+    strcpy(xblastSettings.OSsettings.biosName512Bank, "ABCDEFGHIJKLMNOPQRST");
     CHECK(listSettingsChanges(&list) == 1);
     CHECK(strcmp(list.firstChangeEntry->changeString, "\"12345678901234567890\" -> \"ABCDEFGHIJKLMNOPQRST\"") == 0);
     clearSettingsChanges(&list);
@@ -357,19 +357,19 @@ static void testChangeList(void) {
     resetXbox(MODCHIP_ID_V1, false);
     CHECK(countUncommittedChanges() == 0);
 
-    LPCmodSettingsOrigFromFlash.OSsettings.Quickboot        = 0;
-    LPCmodSettings.OSsettings.Quickboot                     = 1;
-    LPCmodSettingsOrigFromFlash.OSsettings.staticGateway[3] = 1;
-    LPCmodSettings.OSsettings.staticGateway[3]              = 254;
-    LPCmodSettingsOrigFromFlash.OSsettings.altBank          = BNK512;
-    LPCmodSettings.OSsettings.altBank                       = FlashBank_Xenium256Bank3;
-    LPCmodSettingsOrigFromFlash.OSsettings.LEDColor         = LED_GREEN;
-    LPCmodSettings.OSsettings.LEDColor                      = LED_ORANGE;
-    LPCmodSettingsOrigFromFlash.LCDsettings.lcdType         = LCDTYPE_HD44780;
-    LPCmodSettings.LCDsettings.lcdType                      = 0x55;
-    strcpy(LPCmodSettingsOrigFromFlash.OSsettings.biosName512Bank, "Saved");
-    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "A longer name");
-    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "New"); // Leaves the end of the longer one
+    savedSettings.OSsettings.Quickboot         = 0;
+    xblastSettings.OSsettings.Quickboot        = 1;
+    savedSettings.OSsettings.staticGateway[3]  = 1;
+    xblastSettings.OSsettings.staticGateway[3] = 254;
+    savedSettings.OSsettings.altBank           = BNK512;
+    xblastSettings.OSsettings.altBank          = FlashBank_Xenium256Bank3;
+    savedSettings.OSsettings.LEDColor          = LED_GREEN;
+    xblastSettings.OSsettings.LEDColor         = LED_ORANGE;
+    savedSettings.LCDsettings.lcdType          = LCDTYPE_HD44780;
+    xblastSettings.LCDsettings.lcdType         = 0x55;
+    strcpy(savedSettings.OSsettings.biosName512Bank, "Saved");
+    strcpy(xblastSettings.OSsettings.biosName512Bank, "A longer name");
+    strcpy(xblastSettings.OSsettings.biosName512Bank, "New"); // Leaves the end of the longer one
 
     CHECK(listSettingsChanges(&list) == 6);
     for (change = list.firstChangeEntry; change != NULL && i < 12; change = change->nextChange, i += 2) {
@@ -377,8 +377,8 @@ static void testChangeList(void) {
     }
     CHECK(change == NULL && i == 12);
 
-    LPCmodSettings.flashScript.scriptSize++;
-    LPCmodSettings.bakeeprom.MACAddress[0] ^= 1;
+    xblastSettings.flashScript.scriptSize++;
+    xblastSettings.bakeeprom.MACAddress[0] ^= 1;
     eeprom.MACAddress[0] ^= 1;
     updateFactoryChecksum(&eeprom);
     CHECK(countUncommittedChanges() == 9);
@@ -387,7 +387,7 @@ static void testChangeList(void) {
         memcpy(change->newSetting, change->origSettings, change->settingSize);
     }
     CHECK(countUncommittedChanges() == 3 && listSettingsChanges(NULL) == 0);
-    CHECK(strcmp(LPCmodSettings.OSsettings.biosName512Bank, "Saved") == 0);
+    CHECK(strcmp(xblastSettings.OSsettings.biosName512Bank, "Saved") == 0);
     clearSettingsChanges(&list);
 }
 
@@ -396,8 +396,8 @@ static void testNoMemory(void) {
 
     startTest("Unsaved settings: not enough memory");
     resetXbox(MODCHIP_ID_V1, false);
-    LPCmodSettings.OSsettings.Quickboot ^= 1;
-    LPCmodSettings.OSsettings.fanSpeed++;
+    xblastSettings.OSsettings.Quickboot ^= 1;
+    xblastSettings.OSsettings.fanSpeed++;
     failingAllocation = 1;
     CHECK(listSettingsChanges(&list) == 2);
     CHECK(list.firstChangeEntry != NULL && list.firstChangeEntry->nextChange == NULL);
@@ -413,7 +413,7 @@ static void testDamagedFiles(void) {
     startTest("xblast.cfg: damaged files");
     resetXbox(MODCHIP_ID_V1, false);
     formatDisk();
-    CHECK(LPCMod_SaveCFGToHDD() == 0);
+    CHECK(saveSettingsFile() == 0);
     partition = FATXOpenDrive(0, 'C');
     CHECK(LoadFATXFile(partition, "XBlast\\xblast.cfg", &saved) && saved.fileSize < sizeof(text) / 2);
     CloseFATXPartition(partition);

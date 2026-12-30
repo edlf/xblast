@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "PrometheOS.h"
-#include "BootLPCMod.h"
 #include "FlashLowLevel.h"
 #include "ModchipBanks.h"
+#include "ModchipControl.h"
 #include "Modxo.h"
 #include "UserBanks.h"
 #include "Xenium.h"

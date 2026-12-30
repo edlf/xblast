@@ -14,7 +14,7 @@ static bool    readFlashID(void);
 // The makefile hides everything defined here from the other tests
 #define IoInputByte(port)         readPort(port)
 #define IoOutputByte(port, value) writePort(port, value)
-#include "xblast/modchip/BootLPCMod.c"
+#include "xblast/modchip/ModchipControl.c"
 #define I2CTransmitByteGetReturn(address, offset) readX3(address, offset)
 #define Flash_ReadDeviceInfo                      readFlashID
 #include "xblast/HardwareIdentifier.c"
@@ -118,20 +118,20 @@ static void testPins(void) {
     startTest("Modchip: pins");
     start(MODCHIP_ID_V1, true);
     modchip.pins = 0xAB; // GPO3, GPO1, GPI1, A19 and 5V
-    LPCMod_ReadIO();
+    readModchipPins();
     CHECK(GenPurposeIOs.GPO3 && GenPurposeIOs.GPO1 && GenPurposeIOs.GPI1 && GenPurposeIOs.A19BufEn && GenPurposeIOs.EN_5V);
     CHECK((GenPurposeIOs.GPO2 || GenPurposeIOs.GPO0 || GenPurposeIOs.GPI0) == false);
 
     // Only what's asked changes
-    LPCMod_WriteIO(0x6, 0xC);
+    changeModchipPins(0x6, 0xC);
     CHECK(modchip.pins == 0xCB && GenPurposeIOs.GPO2 && GenPurposeIOs.GPO1 == false && GenPurposeIOs.GPI1);
 
     // This one doesn't know what changed since
     modchip.pins = 0x01;
-    LPCMod_FastWriteIO(0x1, 0x1);
+    changeModchipPinsFast(0x1, 0x1);
     CHECK(modchip.pins == 0xD1);
     modchip.pins = 0x01;
-    LPCMod_WriteIO(0x1, 0x1);
+    changeModchipPins(0x1, 0x1);
     CHECK(modchip.pins == 0x11);
 }
 

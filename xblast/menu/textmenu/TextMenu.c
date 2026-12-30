@@ -234,7 +234,7 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     const char* caption = selectedItem->caption;
     bool        isOver  = false;
 
-    if (xLCD.enable == 0 || LPCmodSettings.LCDsettings.customTextBoot != 0) {
+    if (xLCD.enable == 0 || xblastSettings.LCDsettings.customTextBoot != 0) {
         return;
     }
 
@@ -249,7 +249,7 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     }
 
     WriteLCDLine(1, JUSTIFYLEFT, menu->caption);
-    if (LPCmodSettings.LCDsettings.nbLines >= 4) {
+    if (xblastSettings.LCDsettings.nbLines >= 4) {
         WriteLCDLine(2, JUSTIFYLEFT, line);
         if (selectedItem->value[0] != '\0') {
             int length = strlen(selectedItem->value);
@@ -263,7 +263,7 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
         } else {
             WriteLCDClearLine(3);
         }
-    } else if (LPCmodSettings.LCDsettings.nbLines == 2) {
+    } else if (xblastSettings.LCDsettings.nbLines == 2) {
         WriteLCDLine(1, JUSTIFYLEFT, line); // Instead of the title
     }
 }

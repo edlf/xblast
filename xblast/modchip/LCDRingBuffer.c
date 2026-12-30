@@ -10,7 +10,7 @@
 #include "LCDRingBuffer.h"
 #include "lib/time/timeManagement.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/ModxoLCD.h"
 
 // XBlast and SmartXX: everything is in LCD_DATA

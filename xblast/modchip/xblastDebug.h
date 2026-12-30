@@ -7,8 +7,8 @@
  *      Author: bennyboy
  */
 
-#ifndef LIB_LPCMOD_XBLASTDEBUG_H_
-#define LIB_LPCMOD_XBLASTDEBUG_H_
+#ifndef XBLASTDEBUG_H_
+#define XBLASTDEBUG_H_
 
 #ifdef SPITRACE
 #define DEBUG_ALWAYS_SHOW    1
@@ -48,4 +48,4 @@ extern void printTextSPI(const char* functionName, char* buffer, ...) __attribut
 #define debugSPIPrintInt(...)
 #endif
 
-#endif /* LIB_LPCMOD_XBLASTDEBUG_H_ */
+#endif /* XBLASTDEBUG_H_ */

@@ -9,15 +9,15 @@
 
 #include "xblastSettings.h"
 #include "LEDMenuActions.h"
+#include "ModchipRegisters.h"
 #include "config.h"
 #include "drivers/usb/sys/xpad.h"
 #include "drivers/video/Theme.h"
 #include "i2c.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/UserBanks.h"
 
 #include "xblastSettingsDefs.h"
@@ -32,11 +32,11 @@ static void setIPAddress(uint8_t address[4], uint8_t first, uint8_t second, uint
 }
 
 // What isn't set here, like the backup of the EEPROM, is the same as in erased flash.
-void populateSettingsStructWithDefault(_LPCmodSettings* settings) {
+void populateSettingsStructWithDefault(XBlastSettings* settings) {
     _OSsettings_V1*  os  = &settings->OSsettings;
     _LCDsettings_V1* lcd = &settings->LCDsettings;
 
-    memset(settings, 0xFF, sizeof(_LPCmodSettings));
+    memset(settings, 0xFF, sizeof(XBlastSettings));
     settings->settingsVersion        = CurrentSettingsVersionNumber;
     settings->flashScript.scriptSize = 0;
 
@@ -84,7 +84,7 @@ void populateSettingsStructWithDefault(_LPCmodSettings* settings) {
     }
 }
 
-void validateSettings(_LPCmodSettings* settings) {
+void validateSettings(XBlastSettings* settings) {
     if (isBankOfThisModchip(settings->OSsettings.activeBank) == false) {
         settings->OSsettings.activeBank = BNKOS;
     }
@@ -102,23 +102,23 @@ void validateSettings(_LPCmodSettings* settings) {
     }
 }
 
-const char* LPCMod_LCDBankString(uint8_t bankID) {
+const char* getLCDBankName(uint8_t bankID) {
     const char* name;
 
     switch (bankID) {
     case BNK512:
-        name = LPCmodSettings.OSsettings.biosName512Bank;
+        name = xblastSettings.OSsettings.biosName512Bank;
         break;
     case BNK256:
-        name = LPCmodSettings.OSsettings.biosName256Bank;
+        name = xblastSettings.OSsettings.biosName256Bank;
         break;
     case BNKTSOPSPLIT0:
     case BNKFULLTSOP:
-        name   = LPCmodSettings.OSsettings.biosNameTSOPFullSplit0;
-        bankID = LPCmodSettings.OSsettings.TSOPcontrol ? BNKTSOPSPLIT0 : BNKFULLTSOP;
+        name   = xblastSettings.OSsettings.biosNameTSOPFullSplit0;
+        bankID = xblastSettings.OSsettings.TSOPcontrol ? BNKTSOPSPLIT0 : BNKFULLTSOP;
         break;
     case BNKTSOPSPLIT1:
-        name = LPCmodSettings.OSsettings.biosNameTSOPSplit1;
+        name = xblastSettings.OSsettings.biosNameTSOPSplit1;
         break;
     default:
         if (findUserBank(bankID) == NULL) {
@@ -202,13 +202,13 @@ void followSMCFanSpeed(void) {
     if (isXBE() == false || isXBlastOnLPC()) {
         return; // The saved speed is used
     }
-    if (LPCmodSettings.OSsettings.fanSpeed != LPCmodSettingsOrigFromFlash.OSsettings.fanSpeed) {
+    if (xblastSettings.OSsettings.fanSpeed != savedSettings.OSsettings.fanSpeed) {
         return; // Set by the user
     }
 
-    fanSpeed                                        = limitFanSpeed(I2CGetFanSpeed());
-    LPCmodSettings.OSsettings.fanSpeed              = fanSpeed;
-    LPCmodSettingsOrigFromFlash.OSsettings.fanSpeed = fanSpeed;
+    fanSpeed                           = limitFanSpeed(I2CGetFanSpeed());
+    xblastSettings.OSsettings.fanSpeed = fanSpeed;
+    savedSettings.OSsettings.fanSpeed  = fanSpeed;
 }
 
 bool emergencyRecoverSettings(void) {
@@ -216,7 +216,7 @@ bool emergencyRecoverSettings(void) {
         isLeftTriggerHeld() &&
         isXPressed() &&
         isYPressed()) {
-        populateSettingsStructWithDefault(&LPCmodSettings);
+        populateSettingsStructWithDefault(&xblastSettings);
 
         return true;
     }

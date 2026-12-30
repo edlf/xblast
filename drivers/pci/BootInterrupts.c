@@ -11,7 +11,7 @@
 #include "lib/time/timeManagement.h"
 #include "memory_layout.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 
 #define EXCEPTION_COUNT 20
 #define IRQ_COUNT       16

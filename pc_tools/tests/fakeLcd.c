@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "fakeLcd.h"
-#include "lpcmod_v1.h"
+#include "ModchipRegisters.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"

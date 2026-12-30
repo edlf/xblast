@@ -5,6 +5,7 @@
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "BootVideo.h"
+#include "ModchipRegisters.h"
 #include "ToolsMenuActions.h"
 #include "boot.h"
 #include "drivers/usb/core/usb.h"
@@ -12,7 +13,6 @@
 #include "encoder.h"
 #include "host.h"
 #include "i2c.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "tests.h"
 #include "video.h"
@@ -20,7 +20,7 @@
 #include "xblast/menu/misc/ProgressBar.h"
 #include "xblast/menu/misc/ScrollBar.h"
 #include "xblast/modchip/BootLCD.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"
 #include "xblast/settings/xblastSettingsDefs.h"
@@ -74,10 +74,10 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     driveInfo[0].sectorCount = SECTOR_EXTEND;
     hostNewDisk();
 
-    populateSettingsStructWithDefault(&LPCmodSettings);
-    memcpy(&LPCmodSettings.bakeeprom, getRecoveryImage(), sizeof(EEPROMDATA));
-    memset(LPCmodSettings.flashScript.scriptData, 0, sizeof(LPCmodSettings.flashScript.scriptData));
-    memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(LPCmodSettings));
+    populateSettingsStructWithDefault(&xblastSettings);
+    memcpy(&xblastSettings.bakeeprom, getRecoveryImage(), sizeof(EEPROMDATA));
+    memset(xblastSettings.flashScript.scriptData, 0, sizeof(xblastSettings.flashScript.scriptData));
+    memcpy(&savedSettings, &xblastSettings, sizeof(xblastSettings));
     settingsTrackerInit();
 
     memcpy(&eeprom, getRecoveryImage(), sizeof(EEPROMDATA));
@@ -331,7 +331,7 @@ void setTSOPBootBank(FlashBank bank) {
 }
 
 // GenPurposeIOs is already right
-void LPCMod_ReadIO(void) {
+void readModchipPins(void) {
 }
 
 void BootVideoClearScreen(int start, int end) {

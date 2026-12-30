@@ -106,7 +106,7 @@ OBJECTS-CROM = $(addprefix $(TOPDIR)/output/obj/, \
 	ModchipMenuActions.o LCDMenuActions.o SystemMenuActions.o DeveloperMenuActions.o NetworkMenuActions.o \
 	EepromEditMenuActions.o XBlastScriptMenuActions.o UncommittedChangesMenuActions.o iso9660.o Heap.o cputools.o \
 	microcode.o BootInterrupts.o InterruptStubs.o FlashLowLevel.o FlashDriver.o OSImage.o FlashUi.o BootEEPROM.o \
-	BootLPCMod.o ModchipBanks.o Modxo.o ModxoLCD.o PrometheOS.o UserBanks.o Xenium.o XeniumOS.o BootLCD.o LCDRingBuffer.o BootFAT.o FATFolder.o BootFATX.o Drive.o \
+	ModchipControl.o ModchipBanks.o Modxo.o ModxoLCD.o PrometheOS.o UserBanks.o Xenium.o XeniumOS.o BootLCD.o LCDRingBuffer.o BootFAT.o FATFolder.o BootFATX.o Drive.o \
 	ProgressBar.o ScrollBar.o ConfirmDialog.o DumpFile.o FileBrowser.o FileExplorer.o FileOperations.o \
 	USBDrives.o md5.o crc32.o strtol.o backgroundTasks.o xblastScriptEngine.o functionsAccessor.o xblastSettings.o \
 	xblastSettingsChangeTracker.o xblastSettingsDefs.o xblastSettingsImportExport.o PowerManagement.o \

@@ -83,12 +83,12 @@ static void saveScriptFile(uint8_t* buffer, uint32_t size, const char* name) {
         UiHeader("Cannot save boot script.");
         printk("\nScript size is too big for flash space left available.");
         printk("\nScript requires %u bytes and only %u bytes are available.", size, ScriptSavedInFlashMaxSizeInBytes);
-    } else if (LPCmodSettings.flashScript.scriptSize == size && memcmp(LPCmodSettings.flashScript.scriptData, buffer, size) == 0) {
+    } else if (xblastSettings.flashScript.scriptSize == size && memcmp(xblastSettings.flashScript.scriptData, buffer, size) == 0) {
         UiHeader("Boot script already saved.");
         printk("\nSelected script file is already present in flash.");
     } else {
-        LPCmodSettings.flashScript.scriptSize = size;
-        memcpy(LPCmodSettings.flashScript.scriptData, buffer, size);
+        xblastSettings.flashScript.scriptSize = size;
+        memcpy(xblastSettings.flashScript.scriptData, buffer, size);
         UiHeader("Saved boot script to flash.");
         printk("\nScript occupies %u bytes of %u bytes available.", size, ScriptSavedInFlashMaxSizeInBytes);
     }
@@ -115,19 +115,19 @@ void saveScriptToFlash(void* ignored) {
         .useFile        = saveScriptFile,
     };
 
-    const bool hadScript = LPCmodSettings.flashScript.scriptSize > 0;
+    const bool hadScript = xblastSettings.flashScript.scriptSize > 0;
 
     browseDriveFiles(&saveBrowser);
-    if (hadScript == false && LPCmodSettings.flashScript.scriptSize > 0) {
+    if (hadScript == false && xblastSettings.flashScript.scriptSize > 0) {
         breakOutOfMenu = 1; // XBlastScriptMenuDynamic opens a new menu
     }
 }
 
 void loadScriptFromFlash(void* ignored) {
-    if (LPCmodSettings.flashScript.scriptSize > 0) {
+    if (xblastSettings.flashScript.scriptSize > 0) {
         UiHeader("Running script...");
         printk("\nPress both triggers, Start and White buttons\nat the same time to force quit.");
-        runScript(LPCmodSettings.flashScript.scriptData, LPCmodSettings.flashScript.scriptSize, 0, NULL); // No param for now
+        runScript(xblastSettings.flashScript.scriptData, xblastSettings.flashScript.scriptSize, 0, NULL); // No param for now
     } else {
         UiHeader("Cannot run script.");
         printk("\nError reading script from flash.");
@@ -140,11 +140,11 @@ void loadScriptFromFlash(void* ignored) {
 
 void toggleRunBootScript(void* itemStr) {
 
-    if (LPCmodSettings.OSsettings.runBootScript) {
-        LPCmodSettings.OSsettings.runBootScript = 0;
+    if (xblastSettings.OSsettings.runBootScript) {
+        xblastSettings.OSsettings.runBootScript = 0;
     } else {
-        if (LPCmodSettings.flashScript.scriptSize > 0) {
-            LPCmodSettings.OSsettings.runBootScript = 1;
+        if (xblastSettings.flashScript.scriptSize > 0) {
+            xblastSettings.OSsettings.runBootScript = 1;
         } else {
             BootVideoClearScreen(0, 0xffff);
             UiHeader("Cannot activate boot script.");
@@ -152,30 +152,30 @@ void toggleRunBootScript(void* itemStr) {
             UIFooter();
         }
     }
-    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.runBootScript);
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.runBootScript);
 }
 
 void toggleRunBankScript(void* itemStr) {
     FATXFILEINFO fileinfo;
 
-    if (LPCmodSettings.OSsettings.runBankScript) {
-        LPCmodSettings.OSsettings.runBankScript = 0;
+    if (xblastSettings.OSsettings.runBankScript) {
+        xblastSettings.OSsettings.runBankScript = 0;
     } else {
         BootVideoClearScreen(0, 0xffff);
         if (loadScriptFromHDD("\\XBlast\\scripts\\bank.script", &fileinfo)) {
             free(fileinfo.buffer);
-            LPCmodSettings.OSsettings.runBankScript = 1;
+            xblastSettings.OSsettings.runBankScript = 1;
         } else {
             UiHeader("Cannot activate bank script.");
             printk("\n\"C:\\XBlast\\scripts\\bank.script\" not found on HDD.");
             UIFooter();
         }
     }
-    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.runBankScript);
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.runBankScript);
 }
 
 void deleteFlashScriptFromFlash(void* ignored) {
-    LPCmodSettings.flashScript.scriptSize = 0;
+    xblastSettings.flashScript.scriptSize = 0;
     UiHeader("Boot script deleted from flash.");
     UIFooter();
     breakOutOfMenu = 1; // XBlastScriptMenuDynamic opens a new menu

@@ -67,7 +67,7 @@ static inline bool isHardDrive(const int driveId) {
 static inline bool usesUDMA(const int driveId) {
     const DriveInfo* info = &driveInfo[driveId];
 
-    if (LPCmodSettings.OSsettings.useUDMA == 0) {
+    if (xblastSettings.OSsettings.useUDMA == 0) {
         return false;
     }
     return isHardDrive(driveId) && info->hasLBA && (info->udmaModes & (1 << UDMA_MODE)) && info->udmaFailures < MAX_UDMA_FAILURES;

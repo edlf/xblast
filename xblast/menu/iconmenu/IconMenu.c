@@ -22,8 +22,8 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/ScrollBar.h"
 #include "xblast/modchip/BootLCD.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/UserBanks.h"
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsChangeTracker.h"
@@ -96,11 +96,11 @@ static void addUserBankIcons(void) {
 }
 
 static void addTSOPIcons(void) {
-    if (isPureXBlast() && LPCmodSettings.OSsettings.TSOPcontrol) {
-        addBankIcon(iconSplitTSOPBank0Icon, LPCmodSettings.OSsettings.biosNameTSOPFullSplit0);
-        addBankIcon(iconSplitTSOPBank1Icon, LPCmodSettings.OSsettings.biosNameTSOPSplit1);
+    if (isPureXBlast() && xblastSettings.OSsettings.TSOPcontrol) {
+        addBankIcon(iconSplitTSOPBank0Icon, xblastSettings.OSsettings.biosNameTSOPFullSplit0);
+        addBankIcon(iconSplitTSOPBank1Icon, xblastSettings.OSsettings.biosNameTSOPSplit1);
     } else {
-        addBankIcon(iconFullTSOPBankIcon, LPCmodSettings.OSsettings.biosNameTSOPFullSplit0);
+        addBankIcon(iconFullTSOPBankIcon, xblastSettings.OSsettings.biosNameTSOPFullSplit0);
     }
 }
 
@@ -110,11 +110,11 @@ static void listIcons(void) {
 
     if (TSOPRecoveryMode == false) { // Do not try to boot anything if in TSOP recovery.
         if (isXBlastCompatible()) {
-            addBankIcon(icon512BankIcon, LPCmodSettings.OSsettings.biosName512Bank);
-            addBankIcon(icon256BankIcon, LPCmodSettings.OSsettings.biosName256Bank);
+            addBankIcon(icon512BankIcon, xblastSettings.OSsettings.biosName512Bank);
+            addBankIcon(icon256BankIcon, xblastSettings.OSsettings.biosName256Bank);
         }
         addUserBankIcons();
-        if (LPCmodSettings.OSsettings.TSOPhide == false) {
+        if (xblastSettings.OSsettings.TSOPhide == false) {
             addTSOPIcons();
         }
     }
@@ -126,7 +126,7 @@ static void checkSelectedIcon(void) {
     ICON* icon = firstIcon;
 
     if (selectedIcon == NULL) {
-        while (icon != NULL && icon->bankID != LPCmodSettings.OSsettings.activeBank) {
+        while (icon != NULL && icon->bankID != xblastSettings.OSsettings.activeBank) {
             icon = icon->nextIcon;
         }
     } else {
@@ -217,10 +217,10 @@ static void drawFooter(void) {
 static void showOnLCD(void) {
     char text[21];
 
-    if (xLCD.enable == 0 || LPCmodSettings.LCDsettings.customTextBoot) {
+    if (xLCD.enable == 0 || xblastSettings.LCDsettings.customTextBoot) {
         return;
     }
-    WriteLCDLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
+    WriteLCDLine(1, CENTERSTRING, getLCDBankName(selectedIcon->bankID));
     if (isCountingDown) {
         sprintf(text, "Auto boot in %us", secondsLeft);
         WriteLCDLine(2, CENTERSTRING, text);
@@ -235,11 +235,11 @@ static void showBootOnLCD(void) {
     if (xLCD.enable == 0) {
         return;
     }
-    if (LPCmodSettings.LCDsettings.displayMsgBoot == 0) {
+    if (xblastSettings.LCDsettings.displayMsgBoot == 0) {
         WriteLCDCommand(DISP_CLEAR);
-    } else if (LPCmodSettings.LCDsettings.customTextBoot == 0) {
-        if (LPCmodSettings.LCDsettings.displayBIOSNameBoot) {
-            WriteLCDLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
+    } else if (xblastSettings.LCDsettings.customTextBoot == 0) {
+        if (xblastSettings.LCDsettings.displayBIOSNameBoot) {
+            WriteLCDLine(1, CENTERSTRING, getLCDBankName(selectedIcon->bankID));
         } else {
             WriteLCDClearLine(1);
         }
@@ -269,16 +269,16 @@ static void drawMenu(void) {
 }
 
 static bool isCountdownAllowed(void) {
-    const uint8_t bank = LPCmodSettings.OSsettings.activeBank;
+    const uint8_t bank = xblastSettings.OSsettings.activeBank;
 
-    if (LPCmodSettings.OSsettings.bootTimeout == 0 || isXBE() || bank == BNKOS) {
+    if (xblastSettings.OSsettings.bootTimeout == 0 || isXBE() || bank == BNKOS) {
         return false;
     }
     // The bank was erased, it would boot another one
     if (findUserBank(bank) != NULL && UserBanks_isInMenu(bank) == false) {
         return false;
     }
-    if (isTSOPBank(bank) && LPCmodSettings.OSsettings.TSOPhide) {
+    if (isTSOPBank(bank) && xblastSettings.OSsettings.TSOPhide) {
         return false;
     }
     return true;
@@ -301,14 +301,14 @@ static void openSelectedIcon(bool isSafeMode) {
 }
 
 void IconMenu(void) {
-    const uint32_t countdownTime = LPCmodSettings.OSsettings.bootTimeout * 1000;
+    const uint32_t countdownTime = xblastSettings.OSsettings.bootTimeout * 1000;
     const Theme*   shownTheme    = getTheme();
     uint32_t       startTime;
 
     saveScreen(); // Without the menu
 
     isCountingDown = isCountdownAllowed();
-    secondsLeft    = LPCmodSettings.OSsettings.bootTimeout;
+    secondsLeft    = xblastSettings.OSsettings.bootTimeout;
     drawMenu();
     startTime = getMS();
 

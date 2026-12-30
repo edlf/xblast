@@ -7,8 +7,8 @@
  *      Author: cromwelldev
  */
 
-#ifndef LIB_LPCMOD_LCDRINGBUFFER_H_
-#define LIB_LPCMOD_LCDRINGBUFFER_H_
+#ifndef LCDRINGBUFFER_H_
+#define LCDRINGBUFFER_H_
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -21,4 +21,4 @@ void LCDRingBufferInit(void);
 void updateLCDRingBuffer(void); // Does one step, if the display is ready
 bool isLCDRingBufferBusy(void); // If there is something left to send
 
-#endif /* LIB_LPCMOD_LCDRINGBUFFER_H_ */
+#endif /* LCDRINGBUFFER_H_ */

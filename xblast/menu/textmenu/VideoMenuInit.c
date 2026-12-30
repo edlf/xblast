@@ -24,7 +24,7 @@ TEXTMENU* VideoMenuInit(void) {
     addMenuToggle(menuPtr, "Enable 720p ", flags & EEPROM_VidResolutionEnable720p, toggle720p);
     addMenuToggle(menuPtr, "Enable 1080i ", flags & EEPROM_VidResolutionEnable1080i, toggle1080i);
     if (isFrostySupport()) {
-        addMenuToggle(menuPtr, "Enable VGA ", LPCmodSettings.OSsettings.enableVGA, toggleVGA);
+        addMenuToggle(menuPtr, "Enable VGA ", xblastSettings.OSsettings.enableVGA, toggleVGA);
     }
     addMenuSetting(menuPtr, "DVD region ", getDVDRegionText(eeprom.DVDPlaybackKitZone[0]), NULL, decrementDVDRegion, incrementDVDRegion);
     addMenuSetting(menuPtr, "Game region ", getGameRegionText(getGameRegionValue(&eeprom)), NULL, decrementGameRegion, incrementGameRegion);

@@ -114,8 +114,8 @@ static void changeLock(const char* name, int drive, const EEPROMDATA* source) {
 
 static void start(WebServerOps operation, bool useDHCP) {
     resetXbox(NO_MODCHIP, false);
-    LPCmodSettings.OSsettings.useDHCP = useDHCP;
-    memcpy(LPCmodSettings.OSsettings.staticIP, "\xC0\xA8\x01\x22", 4);
+    xblastSettings.OSsettings.useDHCP = useDHCP;
+    memcpy(xblastSettings.OSsettings.staticIP, "\xC0\xA8\x01\x22", 4);
     isQuitPressed  = false;
     isAddressGiven = false;
     isFlashing     = false;

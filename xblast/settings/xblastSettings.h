@@ -15,12 +15,12 @@
 #define MIN_FAN_SPEED 10 // In percent. Never stop the fan.
 #define MAX_FAN_SPEED 100
 
-void        populateSettingsStructWithDefault(_LPCmodSettings* settings);
+void        populateSettingsStructWithDefault(XBlastSettings* settings);
 
 // Settings can come from another modchip or an older version. Banks that this one doesn't have are replaced by the menu.
-void        validateSettings(_LPCmodSettings* settings);
+void        validateSettings(XBlastSettings* settings);
 
-const char* LPCMod_LCDBankString(uint8_t bankID);
+const char* getLCDBankName(uint8_t bankID);
 
 // As shown to the user. NULL if it's not a valid value.
 const char* getBankName(uint8_t bank);

@@ -2,9 +2,9 @@
 
 #include "ModchipMenuActions.h"
 #include "MenuActions.h"
+#include "ModchipRegisters.h"
 #include "ResetMenuActions.h"
 #include "TextMenu.h"
-#include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
@@ -44,15 +44,15 @@ static uint8_t getNextBank(uint8_t bank, int direction) {
     if (hasUserBanks()) {
         return getNextUserBank(bank, direction);
     }
-    if (LPCmodSettings.OSsettings.TSOPcontrol) {
+    if (xblastSettings.OSsettings.TSOPcontrol) {
         return getNextChoice(splitBanks, sizeof(splitBanks) / sizeof(splitBanks[0]), bank, direction);
     }
     return getNextChoice(banks, sizeof(banks) / sizeof(banks[0]), bank, direction);
 }
 
 static void changeActiveBank(char* text, int direction) {
-    LPCmodSettings.OSsettings.activeBank = getNextBank(LPCmodSettings.OSsettings.activeBank, direction);
-    strcpy(text, getBankName(LPCmodSettings.OSsettings.activeBank));
+    xblastSettings.OSsettings.activeBank = getNextBank(xblastSettings.OSsettings.activeBank, direction);
+    strcpy(text, getBankName(xblastSettings.OSsettings.activeBank));
 }
 
 void decrementActiveBank(void* itemStr) {
@@ -64,8 +64,8 @@ void incrementActiveBank(void* itemStr) {
 }
 
 static void changeAltBank(char* text, int direction) {
-    LPCmodSettings.OSsettings.altBank = getNextBank(LPCmodSettings.OSsettings.altBank, direction);
-    strcpy(text, getBankName(LPCmodSettings.OSsettings.altBank));
+    xblastSettings.OSsettings.altBank = getNextBank(xblastSettings.OSsettings.altBank, direction);
+    strcpy(text, getBankName(xblastSettings.OSsettings.altBank));
 }
 
 void decrementAltBank(void* itemStr) {
@@ -77,27 +77,27 @@ void incrementAltBank(void* itemStr) {
 }
 
 void decrementbootTimeout(void* itemStr) {
-    if (LPCmodSettings.OSsettings.bootTimeout > 0) {
-        LPCmodSettings.OSsettings.bootTimeout -= 1;
+    if (xblastSettings.OSsettings.bootTimeout > 0) {
+        xblastSettings.OSsettings.bootTimeout -= 1;
     }
-    sprintf(itemStr, "%ds", LPCmodSettings.OSsettings.bootTimeout);
+    sprintf(itemStr, "%ds", xblastSettings.OSsettings.bootTimeout);
 }
 
 void incrementbootTimeout(void* itemStr) {
-    if (LPCmodSettings.OSsettings.bootTimeout < 240) { // I've got to set a limit there.
-        LPCmodSettings.OSsettings.bootTimeout += 1;
+    if (xblastSettings.OSsettings.bootTimeout < 240) { // I've got to set a limit there.
+        xblastSettings.OSsettings.bootTimeout += 1;
     }
-    sprintf(itemStr, "%ds", LPCmodSettings.OSsettings.bootTimeout);
+    sprintf(itemStr, "%ds", xblastSettings.OSsettings.bootTimeout);
 }
 
 void toggleQuickboot(void* itemStr) {
-    (LPCmodSettings.OSsettings.Quickboot) = (LPCmodSettings.OSsettings.Quickboot) ? 0 : 1;
-    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.Quickboot);
+    (xblastSettings.OSsettings.Quickboot) = (xblastSettings.OSsettings.Quickboot) ? 0 : 1;
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.Quickboot);
 }
 
 void resetSettings(void* ignored) {
     if (ConfirmDialog("Confirm reset XBlast OS settings?")) {
-        populateSettingsStructWithDefault(&LPCmodSettings);
+        populateSettingsStructWithDefault(&xblastSettings);
         SlowReboot(NULL);
     }
 }
@@ -105,56 +105,56 @@ void resetSettings(void* ignored) {
 void editBIOSName(void* bankID) {
     switch (*(uint8_t*)bankID) {
     case FlashBank_512Bank:
-        OnScreenKeyboard(LPCmodSettings.OSsettings.biosName512Bank, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
+        OnScreenKeyboard(xblastSettings.OSsettings.biosName512Bank, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
         break;
     case FlashBank_256Bank:
-        OnScreenKeyboard(LPCmodSettings.OSsettings.biosName256Bank, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
+        OnScreenKeyboard(xblastSettings.OSsettings.biosName256Bank, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
         break;
     case FlashBank_SplitTSOP0Bank:
     case FlashBank_FullTSOPBank:
-        OnScreenKeyboard(LPCmodSettings.OSsettings.biosNameTSOPFullSplit0, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
+        OnScreenKeyboard(xblastSettings.OSsettings.biosNameTSOPFullSplit0, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
         break;
     case FlashBank_SplitTSOP1Bank:
-        OnScreenKeyboard(LPCmodSettings.OSsettings.biosNameTSOPSplit1, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
+        OnScreenKeyboard(xblastSettings.OSsettings.biosNameTSOPSplit1, BIOSNAMEMAXLENGTH, 3, FULL_KEYBOARD);
         break;
     }
-    if (LPCmodSettings.LCDsettings.customTextBoot) {
-        WriteLCDLine(3, JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString3);
+    if (xblastSettings.LCDsettings.customTextBoot) {
+        WriteLCDLine(3, JUSTIFYLEFT, xblastSettings.LCDsettings.customString3);
     }
 }
 
 
 void toggleTSOPcontrol(void* itemStr) {
-    if (LPCmodSettings.OSsettings.TSOPcontrol) // If already active
+    if (xblastSettings.OSsettings.TSOPcontrol) // If already active
     {
-        LPCmodSettings.OSsettings.TSOPcontrol = 0x00; // turn OFF.
-        if (LPCmodSettings.OSsettings.altBank == BNKTSOPSPLIT0 ||
-            LPCmodSettings.OSsettings.altBank == BNKTSOPSPLIT1) // If altBank setting was set to TSOP bank 0 or 1.
+        xblastSettings.OSsettings.TSOPcontrol = 0x00; // turn OFF.
+        if (xblastSettings.OSsettings.altBank == BNKTSOPSPLIT0 ||
+            xblastSettings.OSsettings.altBank == BNKTSOPSPLIT1) // If altBank setting was set to TSOP bank 0 or 1.
         {
-            LPCmodSettings.OSsettings.altBank = BNKFULLTSOP; // Single TSOP bank so make sure altBank is properly set.
+            xblastSettings.OSsettings.altBank = BNKFULLTSOP; // Single TSOP bank so make sure altBank is properly set.
         }
-        if (LPCmodSettings.OSsettings.activeBank == BNKTSOPSPLIT0 ||
-            LPCmodSettings.OSsettings.activeBank == BNKTSOPSPLIT1) // If activeBank setting was set to TSOP bank 0 or 1.
+        if (xblastSettings.OSsettings.activeBank == BNKTSOPSPLIT0 ||
+            xblastSettings.OSsettings.activeBank == BNKTSOPSPLIT1) // If activeBank setting was set to TSOP bank 0 or 1.
         {
-            LPCmodSettings.OSsettings.activeBank = BNKFULLTSOP; // Single TSOP bank so make sure activeBank is properly set.
+            xblastSettings.OSsettings.activeBank = BNKFULLTSOP; // Single TSOP bank so make sure activeBank is properly set.
         }
     } else {
-        LPCmodSettings.OSsettings.TSOPcontrol = 0x01;         // Make sure to toggle only bit1.
-        if (LPCmodSettings.OSsettings.altBank == BNKFULLTSOP) // If altBank setting was set to TSOP FULL.
+        xblastSettings.OSsettings.TSOPcontrol = 0x01;         // Make sure to toggle only bit1.
+        if (xblastSettings.OSsettings.altBank == BNKFULLTSOP) // If altBank setting was set to TSOP FULL.
         {
-            LPCmodSettings.OSsettings.altBank = BNKTSOPSPLIT0;
+            xblastSettings.OSsettings.altBank = BNKTSOPSPLIT0;
         }
-        if (LPCmodSettings.OSsettings.activeBank == BNKFULLTSOP) // If activeBank setting was set to TSOP FULL.
+        if (xblastSettings.OSsettings.activeBank == BNKFULLTSOP) // If activeBank setting was set to TSOP FULL.
         {
-            LPCmodSettings.OSsettings.activeBank = BNKTSOPSPLIT0;
+            xblastSettings.OSsettings.activeBank = BNKTSOPSPLIT0;
         }
     }
 
-    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.TSOPcontrol);
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.TSOPcontrol);
     breakOutOfMenu = 1; // TSOPMenuDynamic opens a new menu
 }
 
 void toggleTSOPhide(void* itemStr) {
-    LPCmodSettings.OSsettings.TSOPhide = LPCmodSettings.OSsettings.TSOPhide ? 0 : 1;
-    setMenuToggleText(itemStr, LPCmodSettings.OSsettings.TSOPhide);
+    xblastSettings.OSsettings.TSOPhide = xblastSettings.OSsettings.TSOPhide ? 0 : 1;
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.TSOPhide);
 }

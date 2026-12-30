@@ -7,15 +7,15 @@
 #include "FlashLowLevel.h"
 #include "FlashMenuActions.h"
 #include "FlashUi.h"
+#include "ModchipRegisters.h"
 #include "config.h"
 #include "fakeFlash.h"
 #include "fakes.h"
-#include "lpcmod_v1.h"
 #include "md5.h"
 #include "string.h"
 #include "tests.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdlib.h>
 
@@ -116,8 +116,8 @@ static void testEraseBank(void) {
 
     startTest("Flash: erasing the user banks");
     resetWithFlash(MODCHIP_ID_V1);
-    LPCmodSettings.OSsettings.activeBank = BNKOS;
-    LPCmodSettings.OSsettings.altBank    = BNK256;
+    xblastSettings.OSsettings.activeBank = BNKOS;
+    xblastSettings.OSsettings.altBank    = BNK256;
     memset(flashMemory, 0x25, FLASH_SIZE);
     memcpy(before, flashMemory, sizeof(before));
     clearScreen();
@@ -316,13 +316,13 @@ static void testBrokenChip(void) {
     flashOnScreen();
     CHECK(contains(screen, "Programming failed, please reflash."));
 
-    LPCmodSettings.OSsettings.fanSpeed = 44;
+    xblastSettings.OSsettings.fanSpeed = 44;
     flash.brokenByte                   = -1;
     CHECK(flashOS() == FlashErrorcodes_NoError);
     flash.stuckByte = BANKOS_START + 192 * KB;
     Flash_SaveXBlastOSSettings();
     CHECK(finish() == FlashErrorcodes_NoError); // Nothing to erase
-    LPCmodSettings.OSsettings.fanSpeed = 99;
+    xblastSettings.OSsettings.fanSpeed = 99;
     Flash_SaveXBlastOSSettings();
     CHECK(finish() == FlashErrorcodes_FailedErase);
 
@@ -352,10 +352,10 @@ static void testErrorScreen(void) {
     // Also when saving settings, over older ones
     flash.hasNoVpp = false;
     memcpy(&flashMemory[BANKOS_START], image, 256 * KB);
-    LPCmodSettings.OSsettings.fanSpeed = 50;
+    xblastSettings.OSsettings.fanSpeed = 50;
     CHECK(SaveXBlastOSSettings());
     flash.hasNoVpp                     = true;
-    LPCmodSettings.OSsettings.fanSpeed = 60;
+    xblastSettings.OSsettings.fanSpeed = 60;
     clearScreen();
     CHECK(SaveXBlastOSSettings() == false);
     CHECK(contains(screen, "Erasing failed") && contains(screen, "+5V on pin 11"));
@@ -421,7 +421,7 @@ static void testCancel(void) {
     // Split TSOP, with the same in both banks
     resetWithFlash(MODCHIP_ID_V1_TSOP);
     memset(flashMemory, 0x25, FLASH_SIZE);
-    LPCmodSettings.OSsettings.TSOPcontrol = 1;
+    xblastSettings.OSsettings.TSOPcontrol = 1;
     currentFlashBank                      = FlashBank_SplitTSOP0Bank;
     CHECK(isCancelled(true, "Both TSOP banks are the same.") && contains(screen, "Confirm TSOP") == false);
 
@@ -437,7 +437,7 @@ static void testCancel(void) {
     CHECK(isCancelled(false, "Downgrade XBlast OS version?") && contains(screen, "Confirm update") == false);
 
     resetWithFlash(MODCHIP_ID_V1);
-    LPCmodSettings.OSsettings.activeBank = BNKOS;
+    xblastSettings.OSsettings.activeBank = BNKOS;
     memset(flashMemory, 0x25, FLASH_SIZE);
     memcpy(before, flashMemory, sizeof(before));
     clearScreen();
@@ -568,7 +568,7 @@ static void test28xxx(void) {
 }
 
 static void testOSUpdate(void) {
-    _LPCmodSettings saved;
+    XBlastSettings saved;
 
     startTest("Flash: XBlast OS updates are checked, and keep the settings");
     resetWithFlash(MODCHIP_ID_V1);
@@ -581,15 +581,15 @@ static void testOSUpdate(void) {
     CHECK(isUnchanged(0, FLASH_SIZE));
 
     makeOSImage(150 * KB);
-    LPCmodSettings.OSsettings.fanSpeed = 44;
+    xblastSettings.OSsettings.fanSpeed = 44;
     CHECK(flashOS() == FlashErrorcodes_NoError);
     CHECK(memcmp(&flashMemory[BANKOS_START], image, 150 * KB) == 0);
     CHECK(isUnchanged(BANK512_START, 512 * KB) && isUnchanged(BANK256_START, 256 * KB));
 
-    memcpy(&saved, &LPCmodSettings, sizeof(saved));
-    memset(&LPCmodSettings, 0, sizeof(LPCmodSettings));
+    memcpy(&saved, &xblastSettings, sizeof(saved));
+    memset(&xblastSettings, 0, sizeof(xblastSettings));
     CHECK(bootReadXBlastOSSettings());
-    CHECK(memcmp(&saved, &LPCmodSettings, sizeof(saved)) == 0);
+    CHECK(memcmp(&saved, &xblastSettings, sizeof(saved)) == 0);
 
     // The BIOS can't be larger than the file
     makeOSImage(150 * KB);
@@ -614,15 +614,15 @@ static void testSaveSettings(void) {
         for (int speed = 30; speed < 36; speed++) {
             memcpy(expected, &flashMemory[BANKOS_START], sizeof(expected));
             memcpy(before, flashMemory, sizeof(before));
-            LPCmodSettings.OSsettings.fanSpeed = speed;
+            xblastSettings.OSsettings.fanSpeed = speed;
             Flash_SaveXBlastOSSettings();
             CHECK(finish() == FlashErrorcodes_NoError);
-            memcpy(&expected[offset], &LPCmodSettings, sizeof(LPCmodSettings));
+            memcpy(&expected[offset], &xblastSettings, sizeof(xblastSettings));
             CHECK(memcmp(&flashMemory[BANKOS_START], expected, sizeof(expected)) == 0);
             CHECK(isUnchanged(0, BANKOS_START));
 
-            LPCmodSettings.OSsettings.fanSpeed = 0;
-            CHECK(bootReadXBlastOSSettings() && LPCmodSettings.OSsettings.fanSpeed == speed);
+            xblastSettings.OSsettings.fanSpeed = 0;
+            CHECK(bootReadXBlastOSSettings() && xblastSettings.OSsettings.fanSpeed == speed);
         }
     }
 
@@ -630,7 +630,7 @@ static void testSaveSettings(void) {
     memcpy(before, flashMemory, sizeof(before));
     flash.sectorErase                  = false;
     flash.blockErase                   = false;
-    LPCmodSettings.OSsettings.fanSpeed = 60;
+    xblastSettings.OSsettings.fanSpeed = 60;
     Flash_SaveXBlastOSSettings();
     CHECK(finish() == FlashErrorcodes_FailedErase);
     CHECK(isUnchanged(0, FLASH_SIZE));
@@ -638,7 +638,7 @@ static void testSaveSettings(void) {
     // Damaged settings are replaced by the default ones
     flashMemory[BANKOS_START + 204 * KB + 20] ^= 1;
     CHECK(bootReadXBlastOSSettings() == false);
-    CHECK(LPCmodSettings.settingsVersion == CurrentSettingsVersionNumber);
+    CHECK(xblastSettings.settingsVersion == CurrentSettingsVersionNumber);
 
     // It's fine when the chip only has XBlast OS
     resetWithFlash(NO_MODCHIP);
@@ -647,11 +647,11 @@ static void testSaveSettings(void) {
     CHECK(flashOS() == FlashErrorcodes_NoError);
     flash.sectorErase                  = false;
     flash.blockErase                   = false;
-    LPCmodSettings.OSsettings.fanSpeed = 60;
+    xblastSettings.OSsettings.fanSpeed = 60;
     Flash_SaveXBlastOSSettings();
     CHECK(finish() == FlashErrorcodes_NoError);
     CHECK(memcmp(flashMemory, image, 150 * KB) == 0);
-    CHECK(bootReadXBlastOSSettings() && LPCmodSettings.OSsettings.fanSpeed == 60);
+    CHECK(bootReadXBlastOSSettings() && xblastSettings.OSsettings.fanSpeed == 60);
 
     // Another BIOS in this bank
     resetWithFlash(MODCHIP_ID_V1);

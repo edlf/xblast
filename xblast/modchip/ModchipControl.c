@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include "BootLPCMod.h"
+#include "ModchipControl.h"
 #include "ModchipBanks.h"
+#include "ModchipRegisters.h"
 #include "Modxo.h"
 #include "Xenium.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
-#include "lpcmod_v1.h"
 #include "stdio.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
@@ -24,7 +24,7 @@ uint8_t          A19controlModBoot;
 
 _GenPurposeIOs   GenPurposeIOs;
 
-void             LPCMod_ReadIO(void) {
+void             readModchipPins(void) {
     uint8_t value = 0;
 
     if (isPureXBlast()) { // Others probably return 0xff
@@ -41,7 +41,7 @@ void             LPCMod_ReadIO(void) {
     GenPurposeIOs.EN_5V    = value & IO_ENABLE_5V;
 }
 
-void LPCMod_FastWriteIO(uint8_t port, uint8_t value) {
+void changeModchipPinsFast(uint8_t port, uint8_t value) {
     if (port & 0x08) {
         GenPurposeIOs.GPO3 = value & 0x08;
     }
@@ -55,15 +55,15 @@ void LPCMod_FastWriteIO(uint8_t port, uint8_t value) {
         GenPurposeIOs.GPO0 = value & 0x01;
     }
 
-    LPCMod_WriteGenPurposeIOs();
+    writeModchipPins();
 }
 
-void LPCMod_WriteIO(uint8_t port, uint8_t value) {
-    LPCMod_ReadIO();
-    LPCMod_FastWriteIO(port, value);
+void changeModchipPins(uint8_t port, uint8_t value) {
+    readModchipPins();
+    changeModchipPinsFast(port, value);
 }
 
-void LPCMod_WriteGenPurposeIOs(void) {
+void writeModchipPins(void) {
     uint8_t value = 0;
 
     if (GenPurposeIOs.GPO3) {
@@ -161,16 +161,16 @@ uint8_t ReadFromIO(uint16_t address) {
 }
 
 #ifdef SPITRACE
-// Through the pins of the modchip: GPO0 is the data, GPO1 the clock and GPO2 the chip select
+// Through the pins of the modchip. The device reads a bit when the clock goes to 1, and the highest bit comes first.
 static void sendTextSPI(const char* text) {
     for (; *text != '\0'; text++) {
-        LPCMod_FastWriteIO(0x4, 0); // Chip select to 0
+        changeModchipPinsFast(SPI_CHIP_SELECT, 0);
         for (int i = 7; i >= 0; i--) {
-            LPCMod_FastWriteIO(0x3, (*text >> i) & 0x01); // Clock to 0, and the next bit
-            LPCMod_FastWriteIO(0x2, 0x2);                 // Clock to 1
+            changeModchipPinsFast(SPI_CLOCK | SPI_DATA, (*text >> i) & SPI_DATA); // Clock to 0, with the next bit
+            changeModchipPinsFast(SPI_CLOCK, SPI_CLOCK);
         }
-        LPCMod_FastWriteIO(0x2, 0);   // Clock to 0
-        LPCMod_FastWriteIO(0x4, 0x4); // Chip select to 1
+        changeModchipPinsFast(SPI_CLOCK, 0);
+        changeModchipPinsFast(SPI_CHIP_SELECT, SPI_CHIP_SELECT);
     }
 }
 
@@ -178,7 +178,7 @@ void printTextSPI(const char* functionName, char* buffer, ...) {
     char    text[300];
     va_list args;
 
-    LPCMod_FastWriteIO(0x2, 0); // Clock to 0
+    changeModchipPinsFast(SPI_CLOCK, 0);
     sendTextSPI("[");
     sendTextSPI(functionName);
     if (buffer != NULL) {

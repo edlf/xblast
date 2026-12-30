@@ -3,12 +3,12 @@
 #include "MenuInits.h"
 #include "XBlastScriptMenuActions.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
+#include "xblast/modchip/ModchipControl.h"
 #include <stddef.h>
 
 
 static bool hasFlashScript(void) {
-    return LPCmodSettings.flashScript.scriptSize > 0;
+    return xblastSettings.flashScript.scriptSize > 0;
 }
 
 static TEXTMENU* newScriptMenu(void) {
@@ -27,11 +27,11 @@ static TEXTMENU* newScriptMenu(void) {
         addMenuItem(menuPtr, "Run script from flash", loadScriptFromFlash, NULL);
     }
     // Without a script these can't be enabled, only disabled.
-    if (canSave && (hasScript || LPCmodSettings.OSsettings.runBootScript)) {
-        addMenuToggle(menuPtr, "Enable Boot script : ", LPCmodSettings.OSsettings.runBootScript, toggleRunBootScript);
+    if (canSave && (hasScript || xblastSettings.OSsettings.runBootScript)) {
+        addMenuToggle(menuPtr, "Enable Boot script : ", xblastSettings.OSsettings.runBootScript, toggleRunBootScript);
     }
-    if (LPCmodSettings.OSsettings.runBankScript || hasBankScript()) {
-        addMenuToggle(menuPtr, "Enable Bank script : ", LPCmodSettings.OSsettings.runBankScript, toggleRunBankScript);
+    if (xblastSettings.OSsettings.runBankScript || hasBankScript()) {
+        addMenuToggle(menuPtr, "Enable Bank script : ", xblastSettings.OSsettings.runBankScript, toggleRunBankScript);
     }
 
     return menuPtr;

@@ -16,8 +16,8 @@
 #include "string.h"
 #include "tests.h"
 #include "xblast/HardwareIdentifier.h"
-#include "xblast/modchip/BootLPCMod.h"
 #include "xblast/modchip/ModchipBanks.h"
+#include "xblast/modchip/ModchipControl.h"
 #include "xblast/modchip/Modxo.h"
 #include "xblast/modchip/UserBanks.h"
 #include "xblast/settings/xblastSettings.h"
@@ -41,8 +41,8 @@ static void    startModxo(uint8_t bootBank, uint32_t size, bool isXBE) {
     identifyModchipHardware();
     CHECK(isModxo() && modxoBank == bootBank);
 
-    populateSettingsStructWithDefault(&LPCmodSettings);
-    memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(LPCmodSettings));
+    populateSettingsStructWithDefault(&xblastSettings);
+    memcpy(&savedSettings, &xblastSettings, sizeof(xblastSettings));
     memcpy(before, flashMemory, size);
 }
 
@@ -257,7 +257,7 @@ static void testMainBank(void) {
 
         makeOSImage();
         startModxo(bootBank, 2 * MB, i == 1);
-        LPCmodSettings.OSsettings.fanSpeed = 44;
+        xblastSettings.OSsettings.fanSpeed = 44;
         CHECK(flashOS(bank) == FlashErrorcodes_NoError);
         CHECK(modxoBank == bootBank && isOnlyChange(MAIN_START, 256 * KB));
         CHECK(memcmp(&flashMemory[MAIN_START], image, 150 * KB) == 0 && memcmp(&flashMemory[MAIN_START + 255 * KB], &image[255 * KB], KB) == 0);
@@ -267,12 +267,12 @@ static void testMainBank(void) {
         startModxo(0x01, 2 * MB, false);
         memcpy(flashMemory, chip, sizeof(chip));
         memcpy(before, chip, sizeof(chip));
-        CHECK(bootReadXBlastOSSettings() && LPCmodSettings.OSsettings.fanSpeed == 44);
-        LPCmodSettings.OSsettings.fanSpeed = 61;
+        CHECK(bootReadXBlastOSSettings() && xblastSettings.OSsettings.fanSpeed == 44);
+        xblastSettings.OSsettings.fanSpeed = 61;
         flashEraseCount                    = 0;
         CHECK(SaveXBlastOSSettings() && flashEraseCount == 1 && isOnlyChange(MAIN_START, 0) == false && isOnlyChange(MAIN_START + 150 * KB, 105 * KB));
-        LPCmodSettings.OSsettings.fanSpeed = 20;
-        CHECK(bootReadXBlastOSSettings() && LPCmodSettings.OSsettings.fanSpeed == 61);
+        xblastSettings.OSsettings.fanSpeed = 20;
+        CHECK(bootReadXBlastOSSettings() && xblastSettings.OSsettings.fanSpeed == 61);
     }
 
     // Only a valid image
@@ -282,7 +282,7 @@ static void testMainBank(void) {
     CHECK(flashOS(FlashBank_ModxoMain) == FlashErrorcodes_MD5Mismatch && isOnlyChange(0, 0));
 
     // Settings are never saved in a user bank
-    LPCmodSettings.OSsettings.fanSpeed = 50;
+    xblastSettings.OSsettings.fanSpeed = 50;
     CHECK(SaveXBlastOSSettings());
     Flash_SaveXBlastOSSettings();
     CHECK(finishFlash() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
@@ -342,15 +342,15 @@ static void testModxoMenus(void) {
 
     // Quickboot
     startModxo(0x01, 4 * MB, false);
-    CHECK(LPCmodSettings.OSsettings.activeBank == BNKOS);
+    CHECK(xblastSettings.OSsettings.activeBank == BNKOS);
     for (int i = 0; i < 14; i++) {
         incrementActiveBank(text);
-        CHECK(LPCmodSettings.OSsettings.activeBank == modxoBanks[i].bank && strcmp(text, modxoBanks[i].name) == 0);
+        CHECK(xblastSettings.OSsettings.activeBank == modxoBanks[i].bank && strcmp(text, modxoBanks[i].name) == 0);
     }
     incrementActiveBank(text);
-    CHECK(LPCmodSettings.OSsettings.activeBank == BNKFULLTSOP);
+    CHECK(xblastSettings.OSsettings.activeBank == BNKFULLTSOP);
     incrementActiveBank(text);
-    CHECK(LPCmodSettings.OSsettings.activeBank == BNKOS);
+    CHECK(xblastSettings.OSsettings.activeBank == BNKOS);
 
     formatDisk();
     FlashBank      bank = MODXO_512KB_BANK(4);
@@ -568,9 +568,9 @@ static void testPrometheOS(void) {
 }
 
 static bool loadCFG(void) {
-    _LPCmodSettings settings;
+    XBlastSettings settings;
 
-    if (LPCMod_ReadCFGFromHDD(&settings) != 0) {
+    if (readSettingsFile(&settings) != 0) {
         return false;
     }
     importNewSettingsFromCFGLoad(&settings);
@@ -582,15 +582,15 @@ static void testSettingsFile(void) {
     startModxo(0x01, 4 * MB, false);
     formatDisk();
     for (int i = 0; i < getUserBankCount(); i++) {
-        LPCmodSettings.OSsettings.activeBank = getUserBank(i)->bank;
-        CHECK(LPCMod_SaveCFGToHDD() == 0);
-        LPCmodSettings.OSsettings.activeBank = BNKOS;
-        CHECK(loadCFG() && LPCmodSettings.OSsettings.activeBank == getUserBank(i)->bank);
+        xblastSettings.OSsettings.activeBank = getUserBank(i)->bank;
+        CHECK(saveSettingsFile() == 0);
+        xblastSettings.OSsettings.activeBank = BNKOS;
+        CHECK(loadCFG() && xblastSettings.OSsettings.activeBank == getUserBank(i)->bank);
     }
 
-    LPCmodSettings.OSsettings.activeBank = FlashBank_Xenium256Bank2;
-    CHECK(LPCMod_SaveCFGToHDD() == 0 && loadCFG());
-    CHECK(LPCmodSettings.OSsettings.activeBank == BNKOS);
+    xblastSettings.OSsettings.activeBank = FlashBank_Xenium256Bank2;
+    CHECK(saveSettingsFile() == 0 && loadCFG());
+    CHECK(xblastSettings.OSsettings.activeBank == BNKOS);
 }
 
 void testModxo(void) {

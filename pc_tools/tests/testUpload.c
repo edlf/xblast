@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include "BootLPCMod.h"
 #include "FlashDriver.h"
+#include "ModchipControl.h"
 #include "WebServerOps.h"
 #include "WebUpload.h"
 #include "fakeFlash.h"
@@ -171,9 +171,9 @@ static void testSizes(void) {
     start(WebServerOps_BIOSFlash);
     addFile("biosname", 256 * 1024);
     addEnd();
-    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "old");
+    strcpy(xblastSettings.OSsettings.biosName512Bank, "old");
     currentFlashBank = FlashBank_512Bank;
-    CHECK(upload("/ok.html") && isReceived(256 * 1024) && strcmp(LPCmodSettings.OSsettings.biosName512Bank, "biosname") == 0);
+    CHECK(upload("/ok.html") && isReceived(256 * 1024) && strcmp(xblastSettings.OSsettings.biosName512Bank, "biosname") == 0);
 }
 
 static bool uploadNamed(const char* typed, const char* fileName, const char* result) {
@@ -194,7 +194,7 @@ static void testNames(void) {
         const int kept = length < 20 ? length : 20;
 
         start(WebServerOps_BIOSFlash);
-        strcpy(LPCmodSettings.OSsettings.biosName256Bank, "old");
+        strcpy(xblastSettings.OSsettings.biosName256Bank, "old");
         memcpy(text, name, length);
         text[length] = '\0';
         if (length % 2) { // Any order
@@ -207,28 +207,28 @@ static void testNames(void) {
         addEnd();
         CHECK(upload("/ok.html") && isReceived(256 * 1024));
         text[kept] = '\0';
-        CHECK(strcmp(LPCmodSettings.OSsettings.biosName256Bank, length == 0 ? "bios" : text) == 0);
+        CHECK(strcmp(xblastSettings.OSsettings.biosName256Bank, length == 0 ? "bios" : text) == 0);
     }
 
     // The name isn't changed without a new BIOS
     start(WebServerOps_BIOSFlash);
-    strcpy(LPCmodSettings.OSsettings.biosName256Bank, "old");
+    strcpy(xblastSettings.OSsettings.biosName256Bank, "old");
     addName("new");
     addFile("bios.bin", 10);
     addEnd();
-    CHECK(upload("/fail.html") && strcmp(LPCmodSettings.OSsettings.biosName256Bank, "old") == 0);
+    CHECK(upload("/fail.html") && strcmp(xblastSettings.OSsettings.biosName256Bank, "old") == 0);
 
     // The settings only have the names of these banks
     start(WebServerOps_BIOSFlash);
     currentFlashBank = FlashBank_Xenium256Bank2;
-    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "old");
+    strcpy(xblastSettings.OSsettings.biosName512Bank, "old");
     addName("new");
     addFile("bios.bin", 256 * 1024);
     addEnd();
-    CHECK(upload("/ok.html") && strcmp(LPCmodSettings.OSsettings.biosName256Bank, "old") == 0 && strcmp(LPCmodSettings.OSsettings.biosName512Bank, "old") == 0);
+    CHECK(upload("/ok.html") && strcmp(xblastSettings.OSsettings.biosName256Bank, "old") == 0 && strcmp(xblastSettings.OSsettings.biosName512Bank, "old") == 0);
     CHECK(strcmp(UserBanks_getNextName(), "new") == 0); // For the list of PrometheOS
     currentFlashBank = FlashBank_OSBank;
-    CHECK(uploadNamed("name", "xblast.bin", "name") && strcmp(LPCmodSettings.OSsettings.biosName512Bank, "old") == 0);
+    CHECK(uploadNamed("name", "xblast.bin", "name") && strcmp(xblastSettings.OSsettings.biosName512Bank, "old") == 0);
     currentFlashBank = FlashBank_512Bank;
 }
 
@@ -249,9 +249,9 @@ static void testFileNames(void) {
     startTest("Net flash: a BIOS gets the name of its file, if none was typed");
     currentFlashBank = FlashBank_512Bank;
     for (int i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-        strcpy(LPCmodSettings.OSsettings.biosName512Bank, "BIOS");
+        strcpy(xblastSettings.OSsettings.biosName512Bank, "BIOS");
         CHECK(uploadNamed(names[i][0], names[i][1], names[i][2]));
-        CHECK(strncmp(LPCmodSettings.OSsettings.biosName512Bank, names[i][2], 20) == 0 && LPCmodSettings.OSsettings.biosName512Bank[20] == '\0');
+        CHECK(strncmp(xblastSettings.OSsettings.biosName512Bank, names[i][2], 20) == 0 && xblastSettings.OSsettings.biosName512Bank[20] == '\0');
     }
 
     // Without the name of the file
@@ -260,8 +260,8 @@ static void testFileNames(void) {
     add(file, 256 * 1024);
     addText("\r\n");
     addEnd();
-    strcpy(LPCmodSettings.OSsettings.biosName512Bank, "old");
-    CHECK(upload("/ok.html") && strcmp(UserBanks_getNextName(), "BIOS") == 0 && strcmp(LPCmodSettings.OSsettings.biosName512Bank, "old") == 0);
+    strcpy(xblastSettings.OSsettings.biosName512Bank, "old");
+    CHECK(upload("/ok.html") && strcmp(UserBanks_getNextName(), "BIOS") == 0 && strcmp(xblastSettings.OSsettings.biosName512Bank, "old") == 0);
 }
 
 static void testBadUploads(void) {

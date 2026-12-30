@@ -10,7 +10,7 @@ static void    writePort(uint16_t port, uint8_t value);
 // The makefile hides everything defined here from the other tests
 #define IoInputByte(port)         readPort(port)
 #define IoOutputByte(port, value) writePort(port, value)
-#include "xblast/modchip/BootLPCMod.c"
+#include "xblast/modchip/ModchipControl.c"
 #include "xblast/scriptEngine/functionsAccessor.c"
 
 // In the register of the pins

@@ -12,6 +12,7 @@
 #include "FlashLowLevel.h"
 #include "Heap.h"
 #include "MenuActions.h"
+#include "ModchipRegisters.h"
 #include "OSImage.h"
 #include "PciSetup.h"
 #include "RamTestMenuActions.h"
@@ -27,7 +28,6 @@
 #include "i2cRegisters.h"
 #include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
-#include "lpcmod_v1.h"
 #include "pc_tools/tests/fakeDrive.h"
 #include "pc_tools/tests/fakeLcd.h"
 #include "pc_tools/tests/host.h"
@@ -659,7 +659,7 @@ static void writeSampleFiles(void) {
 }
 
 static void formatDrive(void) {
-    populateSettingsStructWithDefault(&LPCmodSettings); // Or it would be slow, without UDMA
+    populateSettingsStructWithDefault(&xblastSettings); // Or it would be slow, without UDMA
     BootIdeInit();
     FATXFormatDriveC(0, false);
     FATXFormatDriveE(0, false);

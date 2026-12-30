@@ -21,14 +21,14 @@ typedef enum {
 } CFGResult;
 
 // The file is C:\XBlast\xblast.cfg
-CFGResult LPCMod_ReadCFGFromHDD(_LPCmodSettings* newSettings); // The current ones, with what's in the file
-CFGResult LPCMod_SaveCFGToHDD(void);
+CFGResult readSettingsFile(XBlastSettings* newSettings); // The current ones, with what's in the file
+CFGResult saveSettingsFile(void);
 
 #define CFG_LINE_SIZE 48 // The longest one is 36 characters
 
 // Makes the line of a setting in the file, setting is its index in settingInfos. Without the end of the line. Returns false if the value isn't a valid one.
-bool getCFGLine(_LPCmodSettings* settings, int setting, char line[CFG_LINE_SIZE]);
+bool getCFGLine(XBlastSettings* settings, int setting, char line[CFG_LINE_SIZE]);
 
-void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings);
+void importNewSettingsFromCFGLoad(XBlastSettings* newSettings);
 
 #endif /* XBLASTSETTINGSIMPORTEXPORT_H_ */
