@@ -12,8 +12,8 @@
 #include "BootVideo.h"
 #include "MenuActions.h"
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "memory_layout.h"
 #include "stdio.h"
@@ -32,14 +32,14 @@ static uint32_t    stepTime;     // Added for each step
 static uint32_t    iconPosition; // Of the last one
 static bool        isScreenSaved;
 static uint8_t     shownColor; // Of the background
+static intptr_t    afterMenu[5];
 
-static uint8_t     nextStep(void) {
+static void        nextStep(void) {
     menuTime += stepTime;
     if (*presses == '\0') {
-        return 0; // Only ends in the tests
+        __builtin_longjmp(afterMenu, 1); // Only ends in the tests
     }
     presses++;
-    return 1;
 }
 
 bool isButtonPressed(uint8_t button) {
@@ -116,7 +116,7 @@ static void updateColor(void) {
 
 static _xLCD menuLCD;
 
-#define cromwellLoop                   nextStep
+#define runBackgroundTasks             nextStep
 #define BootVideoUpdateBackgroundColor updateColor
 #define getMS                          getMenuTime
 #define BootVideoDrawIcon              drawFakeIcon
@@ -231,7 +231,9 @@ static const char* runMenu(const char* steps, uint32_t time) {
     menuTime      = 5000;
     freeIcons();
     IconMenuInit();
-    IconMenu();
+    if (__builtin_setjmp(afterMenu) == 0) {
+        IconMenu();
+    }
     return icons;
 }
 

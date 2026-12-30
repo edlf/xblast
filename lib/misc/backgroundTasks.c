@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 /*
- * system.c
+ * backgroundTasks.c
  *
  *  Created on: Jan 30, 2017
  *      Author: cromwelldev
@@ -13,7 +13,7 @@
 #include "xblast/modchip/BootLCD.h"
 #include "xblast/modchip/LCDRingBuffer.h"
 
-uint8_t cromwellLoop(void) {
+void runBackgroundTasks(void) {
     smcPowerOffIfRequested();
 
     if (currentNetworkState != NetworkState_Idle) {
@@ -25,9 +25,4 @@ uint8_t cromwellLoop(void) {
     }
 
     USBPoll();
-
-    // debugSPIPrint loop
-    // LCD loop
-
-    return 1;
 }

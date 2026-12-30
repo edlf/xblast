@@ -6,7 +6,7 @@
 #include "fakes.h"
 #include "i2c.h"
 #include "iso_fs.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
 #include "lib/time/timeManagement.h"
 #include "statusMessages.h"
 #include "stdio.h"
@@ -57,11 +57,14 @@ static void addTime(uint32_t ms) {
     waitedTime += ms;
 }
 
-static uint8_t nextStep(void) {
+static void nextStep(void) {
     CHECK(presses[steps] != '\0');
+    if (presses[steps] == '\0') { // Cancels, or it would wait forever
+        presses = "B";
+        steps   = 0;
+    }
     fakeTray = presses[steps] == 'c' ? TRAY_CLOSING : TRAY_OPEN_OR_OPENING;
     steps++;
-    return presses[steps - 1] != '\0';
 }
 
 bool isButtonPressed(uint8_t button) {
@@ -115,18 +118,18 @@ static bool readFakeFile(const ISODisc* disc, const DirEntry* file, uint8_t* buf
 }
 
 // The code to test. The makefile hides everything defined here from the other tests.
-#define trayState     fakeTray
-#define smcWrite      writeSMC
-#define busyLED       showBusy
-#define inputLED      showInput
-#define initialSetLED showNormal
-#define cromwellError showError
-#define wait_ms       addTime
-#define cromwellLoop  nextStep
-#define ISOOpenDisc   openFakeDisc
-#define ISOIsSameDisc isSameFakeDisc
-#define ISOReadDir    readFakeFolder
-#define ISOReadFile   readFakeFile
+#define trayState          fakeTray
+#define smcWrite           writeSMC
+#define busyLED            showBusy
+#define inputLED           showInput
+#define initialSetLED      showNormal
+#define printErrorMark     showError
+#define wait_ms            addTime
+#define runBackgroundTasks nextStep
+#define ISOOpenDisc        openFakeDisc
+#define ISOIsSameDisc      isSameFakeDisc
+#define ISOReadDir         readFakeFolder
+#define ISOReadFile        readFakeFile
 #include "xblast/menu/misc/FileBrowser.c"
 
 static bool isRightSize(uint32_t size) {

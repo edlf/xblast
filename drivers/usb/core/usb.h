@@ -4,7 +4,7 @@
 #define __LINUX_USB_H
 
 #include "errno.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "list.h"
 #include "string.h"

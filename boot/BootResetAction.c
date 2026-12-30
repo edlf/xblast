@@ -24,7 +24,7 @@
 #include "cpu.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "lpcmod_v1.h"
 #include "memory_layout.h"

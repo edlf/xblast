@@ -6,7 +6,7 @@
 #include "BootVideo.h"
 #include "HDDInfoMenuActions.h"
 #include "MenuActions.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "stdlib.h"
 #include "string.h"

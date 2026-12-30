@@ -303,7 +303,7 @@ void wait_ms(uint32_t ms) {
 char     progressBar[100][8];
 uint32_t loopTime;
 
-uint8_t  cromwellLoop(void) {
+void     runBackgroundTasks(void) {
     if (loopsBeforeButtons > 0) {
         loopsBeforeButtons--;
     }
@@ -316,7 +316,6 @@ uint8_t  cromwellLoop(void) {
         buttons            = "";
         loopsWithoutButton = 0;
     }
-    return 1;
 }
 
 // Debug builds
@@ -363,15 +362,15 @@ void dots(void) {
     append(screen, sizeof(screen), "... ");
 }
 
-void cromwellSuccess(void) {
+void printSuccessMark(void) {
     append(screen, sizeof(screen), "[ ok ]\n");
 }
 
-void cromwellWarning(void) {
+void printWarningMark(void) {
     append(screen, sizeof(screen), "[ !! ]\n");
 }
 
-void cromwellError(void) {
+void printErrorMark(void) {
 }
 
 void busyLED(void) {

@@ -13,8 +13,7 @@
 
 struct xLCD xLCD = {20};
 
-uint8_t     cromwellLoop(void) {
-    return 1;
+void        runBackgroundTasks(void) {
 }
 
 bool gpiFunction(uint8_t port) {

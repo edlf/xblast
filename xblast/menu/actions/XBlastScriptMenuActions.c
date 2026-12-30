@@ -4,7 +4,7 @@
 #include "BootIde.h"
 #include "MenuActions.h"
 #include "TextMenu.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "statusMessages.h"
 #include "string.h"
 #include "video.h"
@@ -26,7 +26,7 @@ bool loadScriptFromHDD(const char* path, FATXFILEINFO* fileinfo) {
     if (!res) {
         printk("\n\n\n\n\nLoading script failed");
         dots();
-        cromwellError();
+        printErrorMark();
         fileinfo->fileSize = 0;
         fileinfo->buffer   = NULL;
         return false;

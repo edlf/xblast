@@ -7,7 +7,7 @@
 #include "MenuActions.h"
 #include "cpu.h"
 #include "i2c.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "video.h"
 #include "xblast/HardwareIdentifier.h"
 #include <stddef.h>

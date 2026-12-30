@@ -2,7 +2,7 @@
 
 #include "BootVideo.h"
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/modchip/BootLCD.h"
@@ -47,7 +47,7 @@ static void printLCD(uint8_t line, bool centered, const char* text) {
     }
 }
 
-static uint8_t pressNext(void) {
+static void pressNext(void) {
     static const char buttons[] = {TRIGGER_XPAD_PAD_UP, TRIGGER_XPAD_PAD_DOWN, TRIGGER_XPAD_PAD_LEFT,
                                    TRIGGER_XPAD_PAD_RIGHT, TRIGGER_XPAD_KEY_Y, TRIGGER_XPAD_KEY_A};
     const char        wanted    = *presses;
@@ -55,11 +55,11 @@ static uint8_t pressNext(void) {
     pressed                     = -1;
     pressedState                = -1;
     if (*typedKeys != '\0') {
-        return 1;
+        return;
     }
     drawing = !drawing;
     if (drawing) {
-        return 1; // What the last button did is only shown now
+        return; // What the last button did is only shown now
     }
 
     if (wanted == ACCEPT[0] || wanted == '\0') {
@@ -83,13 +83,12 @@ static uint8_t pressNext(void) {
             CHECK(!"the key exists");
             pressedState = XPAD_STATE_START;
         }
-        return 1;
+        return;
     }
     searchedKeys = 0;
     if (wanted != '\0') {
         presses++;
     }
-    return 1;
 }
 
 static char nextTypedKey(void) {
@@ -105,7 +104,7 @@ bool isStatePressed(uint8_t state) {
 }
 
 #define OnScreenKeyboard           keyboardUnderTest
-#define cromwellLoop               pressNext
+#define runBackgroundTasks         pressNext
 #define UsbKeyBoardGetCharacter    nextTypedKey
 #define printk                     printKeyboard
 #define centerScreenPrintk(y, ...) printKeyboard(__VA_ARGS__)

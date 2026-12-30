@@ -13,7 +13,7 @@
 #include "LEDMenuActions.h"
 #include "NetworkMenuActions.h"
 #include "i2c.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
 #include "lpcmod_v1.h"
 #include "stdlib.h"
 #include "string.h"
@@ -145,10 +145,11 @@ static void loadFile(_LPCmodSettings* settings, const char* text, int size) {
     bool isLoaded[SETTING_COUNT] = {false};
     int  end;
 
-    for (int start = 0; start < size && cromwellLoop(); start = end + 1) {
+    for (int start = 0; start < size; start = end + 1) {
         char line[100]; // Longer than any valid setting, the rest is ignored
         int  length;
 
+        runBackgroundTasks();
         end = start;
         while (end < size && text[end] != '\n') {
             end++;

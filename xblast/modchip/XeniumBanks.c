@@ -9,7 +9,7 @@
 #include "string.h"
 #ifdef DEV_FEATURES
 #include "BootLPCMod.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "xblast/HardwareIdentifier.h"
 #endif
 

@@ -11,7 +11,7 @@
 #include "LED.h"
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
 #include "xblast/PowerManagement.h"
@@ -36,7 +36,8 @@ bool waitFunction(int ms) {
 
     uint32_t startTime = getMS();
 
-    while (cromwellLoop()) {
+    while (true) {
+        runBackgroundTasks();
         if (getMS() >= (startTime + ms)) {
             break;
         }

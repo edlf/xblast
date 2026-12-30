@@ -6,7 +6,7 @@
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "BootVideo.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "sortHelpers.h"
 #include "statusMessages.h"
 #include "stdlib.h"
@@ -1164,7 +1164,7 @@ bool FATXSetBRFR(const uint8_t driveId) {
     for (uint32_t sector = 1; sector < 1024; sector++) { // The rest of the first 512KB
         if (BootIdeWriteSector(driveId, buffer, sector, DEFAULT_WRITE_RETRY)) {
             printk("\nFATXSetBRFR: Write error, sector %u   ", sector);
-            cromwellWarning();
+            printWarningMark();
             return false;
         }
     }
@@ -1173,7 +1173,7 @@ bool FATXSetBRFR(const uint8_t driveId) {
     memcpy(buffer, "BRFR", 4);
     if (BootIdeWriteSector(driveId, buffer, BRFR_SECTOR, DEFAULT_WRITE_RETRY)) {
         printk("\nFATXSetBRFR: Write error, sector %u   ", BRFR_SECTOR);
-        cromwellWarning();
+        printWarningMark();
         return false;
     }
 
@@ -1333,7 +1333,7 @@ bool FATXCheckMBR(const uint8_t driveId) {
 static bool writeTable(const uint8_t driveId, const uint64_t sector, const XboxPartitionTable* table) {
     if (BootIdeWriteSector(driveId, table, sector, DEFAULT_WRITE_RETRY)) {
         printk("\nFATXSetMBR: Write error, sector %u   ", (uint32_t)sector);
-        cromwellWarning();
+        printWarningMark();
         return false;
     }
     return true;
@@ -1626,7 +1626,7 @@ typedef struct {
 
 static bool failedWrite(const uint64_t sector) {
     printk("\nWrite error, sector %u   ", (uint32_t)sector);
-    cromwellWarning();
+    printWarningMark();
     return false;
 }
 
@@ -1640,7 +1640,7 @@ static bool fillSectors(const uint8_t driveId, uint64_t sector, uint32_t count, 
 
     if (buffer == NULL) {
         printk("\nOut of memory   ");
-        cromwellWarning();
+        printWarningMark();
         return false;
     }
     memset(buffer, value, MAX_WRITE_SECTORS * 512);
@@ -1669,7 +1669,7 @@ static void startStep(const FormatParams* params, const char* step) {
 
 static void endStep(const FormatParams* params) {
     if (params->verbose) {
-        cromwellSuccess();
+        printSuccessMark();
     }
 }
 
@@ -1850,7 +1850,7 @@ static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partitio
     } else if (FATXReadPartitionTable(driveId, &table) == false) {
         VIDEO_ATTR = COLOR_RED;
         printk("\n\1                Unable to read Partition Table sector");
-        cromwellWarning();
+        printWarningMark();
         return false;
     }
 
@@ -1868,7 +1868,7 @@ static bool setPartitionTableEntry(const uint8_t driveId, const uint8_t partitio
     if (FATXSetMBR(driveId, &table) == false) {
         return false;
     }
-    cromwellSuccess();
+    printSuccessMark();
     return true;
 }
 
@@ -1889,14 +1889,14 @@ static void formatExtendedDrive(const uint8_t driveId, const uint8_t partition, 
     if (partition >= XboxPartitionTableEntryCount) {
         VIDEO_ATTR = COLOR_RED;
         printk("\n\1                Partition index out of bounds");
-        cromwellWarning();
+        printWarningMark();
         return;
     }
 
     if (firstClusterSector(&params) - lbaStart + params.clearSize > lbaSize) {
         VIDEO_ATTR = COLOR_RED;
         printk("\n\1                Partition is too small");
-        cromwellWarning();
+        printWarningMark();
         return;
     }
 
@@ -1917,7 +1917,7 @@ void FATXFormatExistingDrive(const uint8_t driveId, const uint8_t partition) {
     if (FATXReadPartitionTable(driveId, &table) == false || FATXIsExtendedPartition(driveId, &table, partition) == false) {
         VIDEO_ATTR = COLOR_RED;
         printk("\n\1                Partition not found");
-        cromwellWarning();
+        printWarningMark();
         return;
     }
     formatExtendedDrive(driveId, partition, FATXGetEntryStart(&table.TableEntries[partition]), FATXGetEntrySize(&table.TableEntries[partition]), true);

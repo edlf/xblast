@@ -37,7 +37,6 @@ INCLUDE = \
 	-I$(TOPDIR)/fs/drive \
 	-I$(TOPDIR)/fs/fat \
 	-I$(TOPDIR)/fs/fatx \
-	-I$(TOPDIR)/lib/cromwell/font \
 	-I$(TOPDIR)/lib/crypt \
 	-I$(TOPDIR)/lib/eeprom \
 	-I$(TOPDIR)/lib/misc \
@@ -96,7 +95,7 @@ OBJECTS-ROMBOOT = $(addprefix $(TOPDIR)/output/obj/, \
 
 OBJECTS-CROM = $(addprefix $(TOPDIR)/output/obj/, \
 	Boot.o BootStartup.o BootResetAction.o i2cio.o pci.o PciSetup.o BootVgaInitialization.o VideoInitialization.o \
-	conexant.o focus.o xcalibur.o BootIde.o BootHddKey.o rc4.o sha1.o BootVideoHelpers.o cromString.o string.o \
+	conexant.o focus.o xcalibur.o BootIde.o BootHddKey.o rc4.o sha1.o BootVideoHelpers.o print.o string.o \
 	sortHelpers.o rand.o vsprintf.o timeManagement.o statusMessages.o LED.o IconMenu.o IconMenuInit.o TextMenu.o \
 	TextMenuInit.o BankSelectMenuInit.o VideoMenuInit.o ResetMenuInit.o HDDMenuInit.o LEDMenuInit.o \
 	SystemMenuInit.o EepromMenuInit.o DiagnosticsMenuInit.o DeveloperMenuInit.o ModchipMenuInit.o \
@@ -109,7 +108,7 @@ OBJECTS-CROM = $(addprefix $(TOPDIR)/output/obj/, \
 	microcode.o BootInterrupts.o InterruptStubs.o FlashLowLevel.o FlashDriver.o OSImage.o FlashUi.o BootEEPROM.o \
 	BootLPCMod.o Xenium.o XeniumBanks.o BootLCD.o LCDRingBuffer.o BootFAT.o FATFolder.o BootFATX.o Drive.o \
 	ProgressBar.o ScrollBar.o ConfirmDialog.o DumpFile.o FileBrowser.o FileExplorer.o FileOperations.o \
-	USBDrives.o md5.o crc32.o strtol.o cromSystem.o xblastScriptEngine.o functionsAccessor.o xblastSettings.o \
+	USBDrives.o md5.o crc32.o strtol.o backgroundTasks.o xblastScriptEngine.o functionsAccessor.o xblastSettings.o \
 	xblastSettingsChangeTracker.o xblastSettingsDefs.o xblastSettingsImportExport.o PowerManagement.o \
 	HardwareIdentifier.o WebServerOps.o WebUpload.o FtpServer.o FtpFiles.o)
 

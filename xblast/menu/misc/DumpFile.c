@@ -4,7 +4,7 @@
 #include "BootFATX.h"
 #include "FileBrowser.h"
 #include "MenuActions.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "string.h"
 
 #define DUMP_FOLDER     "XBlast"

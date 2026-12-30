@@ -10,8 +10,8 @@
 #include "config.h"
 #include "drivers/ethernet/forcedeth.h"
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "lpcmod_v1.h"
 #include "statusMessages.h"
 #include "video.h"
@@ -87,7 +87,7 @@ static uint32_t readBank(const FlashBank bank, const uint8_t** data) {
 
     progress = Flash_ReadBIOSBank(bank);
     while (progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error) {
-        cromwellLoop();
+        runBackgroundTasks();
         for (int i = 0; i < 1024; i++) { // Each call reads a single byte at most
             Flash_executeFlashFSM();
         }
@@ -172,10 +172,11 @@ static void runServer(const WebServerOps operation) {
     VIDEO_ATTR = COLOR_GRAY;
 
     if (eth_start()) {
-        cromwellSuccess();
+        printSuccessMark();
         debugSPIPrint(DEBUG_GENERAL_UI, "Starting network service\n");
         startNetFlash(operation);
-        while (cromwellLoop()) {
+        while (true) {
+            runBackgroundTasks();
             if (netflashPostProcess()) {
                 debugSPIPrint(DEBUG_GENERAL_UI, "Killing network service\n");
                 break;
@@ -185,7 +186,7 @@ static void runServer(const WebServerOps operation) {
     } else {
         printk("\n\nStarting network interface failed.\nPress B or Back to return (keyboard: Esc).");
         while (isCancelPressed() == false) {
-            cromwellLoop();
+            runBackgroundTasks();
         }
     }
 }

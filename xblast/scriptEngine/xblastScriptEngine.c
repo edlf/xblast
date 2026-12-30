@@ -14,7 +14,7 @@
 #include <string.h>
 #else
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
 #include "lpcmod_v1.h"
 #include "stdlib.h"
 #include "string.h"
@@ -967,8 +967,12 @@ void runScript(uint8_t* file, uint32_t fileSize, int paramCount, int* param) {
     addFirstVariables(&state, paramCount, param);
     findLabels(&state);
     if (findIfStatements(&state)) {
-        while (state.position < fileSize && cromwellLoop() && runLine(&state))
-            ;
+        while (state.position < fileSize) {
+            runBackgroundTasks();
+            if (runLine(&state) == false) {
+                break;
+            }
+        }
     }
 
     freeLists(&state);

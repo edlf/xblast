@@ -4,8 +4,8 @@
 #include "BootVideo.h"
 #include "MenuActions.h"
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "misc/ConfirmDialog.h"
 #include "misc/ScrollBar.h"
@@ -52,8 +52,9 @@ void* allocateForMenu(size_t size) {
     if (memory == NULL) {
         UiHeader("Not enough memory.");
         printk("\n\nPlease turn off the console.");
-        while (cromwellLoop()) // The power button still works
-            ;
+        while (true) {
+            runBackgroundTasks(); // The power button still works
+        }
     }
     return memory;
 }
@@ -495,7 +496,8 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     TextMenuDraw(menu, firstVisible, selected);
     stopButtonRepeat();
 
-    while (cromwellLoop()) {
+    while (true) {
+        runBackgroundTasks();
         if (isUpPressedOrRepeated()) {
             if (selected->previousMenuItem != NULL) {
                 if (selected == firstVisible) {

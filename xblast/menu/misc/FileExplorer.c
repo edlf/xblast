@@ -11,8 +11,8 @@
 #include "ScrollBar.h"
 #include "USBDrives.h"
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
 #include "video.h"
@@ -359,7 +359,7 @@ static bool showProgress(const char* name, uint64_t done, uint64_t total) {
     const int percent = total != 0 ? done * 100 / total : 0;
     char      text[DIRENTRY_NAME_MAX + 10];
 
-    cromwellLoop(); // Reads the controllers
+    runBackgroundTasks(); // Reads the controllers
     if (progress.isShown && getElapsedTimeSince(progress.time) < 100) {
         return isBPressed() == false;
     }
@@ -588,7 +588,8 @@ static void explore(void) {
     draw();
     stopButtonRepeat();
 
-    while (cromwellLoop()) {
+    while (true) {
+        runBackgroundTasks();
         if (isUpPressedOrRepeated()) {
             selectPrevious();
         } else if (isDownPressedOrRepeated()) {

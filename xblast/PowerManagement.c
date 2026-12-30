@@ -17,7 +17,7 @@
 #include "XBlastScriptMenuActions.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "lpcmod_v1.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"

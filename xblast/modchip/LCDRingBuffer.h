@@ -13,7 +13,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// The display gets these later, from cromwellLoop(). They are lost when there are already too many.
+// The display gets these later, from runBackgroundTasks(). They are lost when there are already too many.
 // delay: how long the display needs for it, in us.
 void putInLCDRingBuffer(uint8_t data, bool isText, uint16_t delay);
 

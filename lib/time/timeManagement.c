@@ -10,7 +10,7 @@
 #include "timeManagement.h"
 #include "BootInterrupts.h"
 #include "ioports.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
 
 uint32_t getTimerTicks(void) {
     return IoInputDword(TIMER_PORT);
@@ -38,7 +38,8 @@ void wait_ms_blocking(uint32_t ms) {
 void wait_ms(uint32_t ms) {
     const uint32_t start = getMS();
 
-    while (cromwellLoop()) {
+    while (true) {
+        runBackgroundTasks();
         if (getElapsedTimeSince(start) >= ms) {
             break;
         }

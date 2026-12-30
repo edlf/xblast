@@ -8,7 +8,7 @@
 #include "MenuInits.h"
 #include "NetworkMenuActions.h"
 #include "ResetMenuActions.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "xblast/menu/misc/ConfirmDialog.h"

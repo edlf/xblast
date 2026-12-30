@@ -14,8 +14,8 @@
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
 #include "iso_fs.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "statusMessages.h"
 #include "string.h"
@@ -350,14 +350,15 @@ static bool askForDisc(void) {
     // Needs to be changed for non-xbox drives, which don't have an eject line
     // Need to send ATA eject command.
     smcWrite(SMC_REG_TRAY, SMC_TRAY_EJECT);
-    cromwellWarning();
+    printWarningMark();
     VIDEO_ATTR = COLOR_WHITE;
     printk("\nPlease insert a data disc, then press 'A' (keyboard: Enter).\nPress 'B' to cancel (keyboard: Esc).\n");
     inputLED();
 
     wait_ms(1000); // Wait for DVD to become responsive to inject command
 
-    while (cromwellLoop()) {
+    while (true) {
+        runBackgroundTasks();
         if (isAPressed()) {
             smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
             break; // Without waiting for the tray, other drives than the Xbox ones can't report that it's closing
@@ -388,7 +389,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
         busyLED();
         found = checkDisc(cdromId, disc, 48);
         if (found == false) {
-            cromwellError();
+            printErrorMark();
             printk("\n\nNo readable data disc found.\n");
             UIFooter();
         }

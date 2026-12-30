@@ -14,8 +14,8 @@
 #include "MenuActions.h"
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "lpcmod_v1.h"
 #include "statusMessages.h"
 #include "string.h"
@@ -37,7 +37,7 @@ static bool isJobRunning(FlashProgress progress) {
 }
 
 static FlashProgress doNextStep(void) {
-    cromwellLoop();
+    runBackgroundTasks();
     Flash_executeFlashFSM();
     return Flash_getProgress();
 }
@@ -98,7 +98,7 @@ static void showSuccess(void) {
     UiHeader(isErasing ? "Erasing success..." : "Flashing success...");
     VIDEO_ATTR = COLOR_WHITE;
     printk("\n");
-    cromwellSuccess();
+    printSuccessMark();
     printk("\n%s successful", isErasing ? "Erasing" : "Flashing");
     if (isXenium() && XeniumBanks_isSaveFailed()) {
         VIDEO_ATTR = COLOR_YELLOW;
@@ -157,9 +157,9 @@ static void showError(FlashErrorcodes error) {
     printk("\n");
 
     if (text == NULL || isFlashDamaged(error) || error == FlashErrorcodes_FlashContentError) {
-        cromwellError();
+        printErrorMark();
     } else {
-        cromwellWarning();
+        printWarningMark();
     }
 
     if (text == NULL) {
@@ -379,7 +379,8 @@ static bool isBiosAccepted(const uint8_t* data) {
     printk("\n");
     printk("\nPress X, Y, and A to ignore and continue (NOT RECOMMENDED).");
     printk("\nPress B to quit (keyboard: Esc).");
-    while (cromwellLoop()) {
+    while (true) {
+        runBackgroundTasks();
         if (isAHeld() && isXHeld() && isYHeld()) {
             return true;
         }

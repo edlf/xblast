@@ -13,7 +13,7 @@ TESTS := tests damage fakes fakeDrive fakeFlash testBus testCrypto testDiscBrows
 
 # The code to test
 FIRMWARE := \
-	BootFAT FATFolder BootFATX Drive BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf cromString string sortHelpers strtol \
+	BootFAT FATFolder BootFATX Drive BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf print string sortHelpers strtol \
 	FlashDriver FlashLowLevel OSImage FlashUi HardwareIdentifier xblastScriptEngine \
 	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
 	Xenium XeniumBanks TextMenu ConfirmDialog ScrollBar DumpFile FileBrowser FileExplorer FileOperations USBDrives usbstorage \

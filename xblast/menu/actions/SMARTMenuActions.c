@@ -6,7 +6,7 @@
 #include "HDDInfoMenuActions.h"
 #include "MenuActions.h"
 #include "TextMenu.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "string.h"
 #include "video.h"
 

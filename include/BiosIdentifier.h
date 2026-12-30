@@ -17,7 +17,7 @@
                            // BiosSize in identifier is always 256KB.
 
 #define HeaderVersionV2 2U // MD5 hash is calculated on the real used range inside the 256KB bin image.
-                           // BiosSize in identifier is the size in bytes of the compressed cromwell image.
+                           // BiosSize in identifier is the size in bytes of the compressed XBlast OS image.
 
 #define CurrentHeaderVersion HeaderVersionV2
 

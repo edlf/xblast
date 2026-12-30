@@ -5,7 +5,7 @@
 #include "MenuActions.h"
 #include "TextMenu.h"
 #include "i2c.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/menu/misc/ConfirmDialog.h"

@@ -7,7 +7,7 @@
 
 #include "BootVideo.h"
 #include "LED.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 
 static void errorLED(void) {
@@ -32,7 +32,7 @@ void dots(void) {
     wait_ms(100);
 }
 
-void cromwellError(void) {
+void printErrorMark(void) {
     VIDEO_ATTR = COLOR_LIGHT_GRAY;
     printk("\t[ ");
     VIDEO_ATTR = COLOR_RED;
@@ -42,7 +42,7 @@ void cromwellError(void) {
     errorLED();
 }
 
-void cromwellWarning(void) {
+void printWarningMark(void) {
     VIDEO_ATTR = COLOR_LIGHT_GRAY;
     printk("\t[ ");
     VIDEO_ATTR = COLOR_ORANGE;
@@ -52,7 +52,7 @@ void cromwellWarning(void) {
     errorLED();
 }
 
-void cromwellSuccess(void) {
+void printSuccessMark(void) {
     VIDEO_ATTR = COLOR_LIGHT_GRAY;
     printk("\t[ ");
     VIDEO_ATTR = COLOR_GREEN;

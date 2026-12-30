@@ -21,7 +21,7 @@
 #include "fakes.h"
 #include "host.h"
 #include "i2c.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "lpcmod_v1.h"
 #include "misc/ConfirmDialog.h"
 #include "misc/ScrollBar.h"

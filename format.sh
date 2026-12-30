@@ -4,5 +4,5 @@
 
 cd "$(dirname "$0")" || exit 1
 
-git ls-files -z --cached --others --exclude-standard -- '*.c' '*.cpp' '*.h' \
+git ls-files -z --cached --others --exclude-standard -- '*.c' '*.h' \
     ':!lwip-*' | xargs -0 clang-format "${@:--i}"

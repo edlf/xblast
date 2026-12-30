@@ -31,7 +31,7 @@
 #include "forcedeth.h"
 #include "forcedethRegisters.h"
 #include "ioports.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "pci.h"
 #include "string.h"

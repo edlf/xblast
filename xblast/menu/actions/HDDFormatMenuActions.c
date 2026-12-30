@@ -6,7 +6,7 @@
 #include "BootVideo.h"
 #include "MenuActions.h"
 #include "TextMenu.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "statusMessages.h"
 #include "stdlib.h"
 #include "string.h"
@@ -156,11 +156,11 @@ void WritePartitionTable(void* drive) {
     VIDEO_ATTR = COLOR_WHITE;
     if (isRead == false) {
         printk("\n\n\nUnable to read the drive, nothing was written.");
-        cromwellWarning();
+        printWarningMark();
     } else {
         printk("\n\n\nWriting partition table.   ");
         if (FATXSetMBR(driveId, &table)) {
-            cromwellSuccess();
+            printSuccessMark();
             partitionsReplaced = true;
             breakOutOfMenu     = 1; // HDDFormatMenuDynamic opens a new menu
         }

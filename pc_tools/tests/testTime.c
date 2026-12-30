@@ -3,7 +3,7 @@
 #include "BootInterrupts.h"
 #include "fakes.h"
 #include "ioports.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
 #include "lib/time/timeManagement.h"
 #include "stdlib.h"
 #include "tests.h"
@@ -16,15 +16,14 @@ static uint32_t readTimer(uint16_t port) {
 }
 
 // The main loop. Interrupts go on in the meantime.
-static uint8_t passTime(void) {
+static void passTime(void) {
     BIOS_TICK_COUNT++;
-    return true;
 }
 
 // The makefile hides everything defined here from the other tests, they have their own clock
-#define IoInputDword readTimer
-#define cromwellLoop passTime
-#define rand         testedRand
+#define IoInputDword       readTimer
+#define runBackgroundTasks passTime
+#define rand               testedRand
 #include "lib/misc/rand.c"
 #include "lib/time/timeManagement.c"
 

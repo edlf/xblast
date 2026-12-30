@@ -27,7 +27,7 @@ struct xLCD {
 };
 extern struct xLCD xLCD;
 
-uint8_t            cromwellLoop(void);
+void               runBackgroundTasks(void);
 
 // Look at every line once, and report the errors instead of stopping
 #define CHECK_ONLY true

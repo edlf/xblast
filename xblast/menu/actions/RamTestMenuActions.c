@@ -9,8 +9,8 @@
 #include "cpu.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "lib/ramtest/ramtestEngine.h"
 #include "lib/ramtest/ramtestStandalone.h"
 #include "lib/time/timeManagement.h"
@@ -40,7 +40,7 @@ bool        ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const 
         return false;
     }
     DisplayProgressBar(done, total, COLOR_PURPLE);
-    cromwellLoop();
+    runBackgroundTasks();
     return isCancelPressed();
 }
 

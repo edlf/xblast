@@ -4,8 +4,8 @@
 #include "BootVideo.h"
 #include "drivers/usb/sys/usbkey.h"
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/BootLCD.h"
@@ -242,8 +242,10 @@ bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbT
     strncpy(oldString, string, sizeof(oldString) - 1); // In case the user cancels
     oldString[sizeof(oldString) - 1] = '\0';
 
-    while (cromwellLoop()) {
+    while (true) {
         char typed;
+
+        runBackgroundTasks();
 
         if (isChanged) {
             drawKeyboard(&editor);

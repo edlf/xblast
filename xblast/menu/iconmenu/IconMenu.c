@@ -12,8 +12,8 @@
 #include "config.h"
 #include "drivers/usb/sys/xpad.h"
 #include "gitHash.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "string.h"
 #include "video.h"
@@ -283,8 +283,10 @@ void IconMenu(void) {
     drawMenu();
     startTime = getMS();
 
-    while (cromwellLoop()) {
+    while (true) {
         bool isChanged = false, isOpened = false;
+
+        runBackgroundTasks();
 
         // Left and right stop the countdown, even at the end of the list
         if (isRightPressed()) {

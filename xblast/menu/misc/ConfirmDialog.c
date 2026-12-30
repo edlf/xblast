@@ -3,8 +3,8 @@
 #include "ConfirmDialog.h"
 #include "BootVideo.h"
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/xblastDebug.h"
@@ -22,7 +22,8 @@ bool ConfirmDialog(char* question) {
     yPos       = centerScreenPrintk(yPos, "Hold Start to confirm (keyboard: F1, remote: Play)\n");
     centerScreenPrintk(yPos, "Press Back to cancel (keyboard: Esc)");
 
-    while (cromwellLoop()) {
+    while (true) {
+        runBackgroundTasks();
         if (isStartPressed()) {
             debugSPIPrint(DEBUG_GENERAL_UI, "All correct buttons pressed. Accepting.\n");
             isConfirmed = true;

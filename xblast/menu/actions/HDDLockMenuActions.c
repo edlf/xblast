@@ -8,7 +8,7 @@
 #include "HDDInfoMenuActions.h"
 #include "MenuActions.h"
 #include "WebServerOps.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "statusMessages.h"
 #include "string.h"
 #include "video.h"
@@ -73,7 +73,7 @@ bool LockHDD(int driveId, bool verbose, const EEPROMDATA* source) {
 
     if (BootIdeSetPassword(driveId, password)) {
         centerScreenPrintk(VIDEO_CURSOR_POSY, "\nLocking drive failed");
-        cromwellError();
+        printErrorMark();
         UIFooter();
         return false;
     }

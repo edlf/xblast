@@ -3,8 +3,8 @@
 #include "BootVideo.h"
 #include "MenuInits.h"
 #include "drivers/usb/sys/xpad.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/xblastDebug.h"
@@ -151,7 +151,8 @@ void UIFooterWithUpdates(void (*update)(void* context), void* context) {
     }
     VIDEO_ATTR = COLOR_GRAY;
     centerScreenPrintk(top, "Press Button 'B' or 'Back' to return (keyboard: Esc).");
-    while (cromwellLoop()) {
+    while (true) {
+        runBackgroundTasks();
         if (isCancelPressed()) {
             break;
         }

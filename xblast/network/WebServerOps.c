@@ -22,7 +22,7 @@
 #include "drivers/usb/sys/xpad.h"
 #include "ethernetif.h"
 #include "httpd.h"
-#include "lib/cromwell/cromString.h"
+#include "lib/misc/print.h"
 #include "lwip/dhcp.h"
 #include "lwip/init.h"
 #include "lwip/priv/tcp_priv.h"
@@ -124,7 +124,7 @@ static void useStaticAddress(void) {
 static void startInterface(void) {
     printk("\nTCP/IP initialization. ");
     lwip_init();
-    cromwellSuccess();
+    printSuccessMark();
 
     etharp_cleanup_netif(&netif); // What it knew about the network in the last session
     // The addresses are set later
@@ -134,7 +134,7 @@ static void startInterface(void) {
     if (LPCmodSettings.OSsettings.useDHCP) {
         printk("\nStarting DHCP. ");
         dhcp_start(&netif);
-        cromwellSuccess();
+        printSuccessMark();
         printk("\nPress B or Back to cancel (keyboard: Esc).");
         printk("\nAcquiring IP address. ");
         dhcpStartTime = sys_now();
@@ -153,11 +153,11 @@ static void waitForAddress(void) {
     if (netFlashOver) {
         startServerShutdown();
     } else if (dhcp_supplied_address(&netif)) {
-        cromwellSuccess();
+        printSuccessMark();
         setState(NetworkState_ServerInit);
     } else if (sys_now() - dhcpStartTime > DHCP_TIMEOUT_MS) {
         useStaticAddress();
-        cromwellWarning();
+        printWarningMark();
         setState(NetworkState_ServerInit);
     }
 }
@@ -216,7 +216,7 @@ static void waitForFlash(void) {
     }
 }
 
-// One step. cromwellLoop() calls it all the time while the network is used.
+// One step. runBackgroundTasks() calls it all the time while the network is used.
 void run_lwip(void) {
     switch (currentNetworkState) {
     case NetworkState_Idle:

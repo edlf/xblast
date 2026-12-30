@@ -10,7 +10,7 @@
 void busyLED(void);
 void inputLED(void);
 void dots(void);
-void cromwellError(void);
-void cromwellWarning(void);
-void cromwellSuccess(void);
+void printErrorMark(void);
+void printWarningMark(void);
+void printSuccessMark(void);
 #endif

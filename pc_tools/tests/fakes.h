@@ -42,7 +42,7 @@ extern uint32_t    scrollBarsDrawn;
 extern const char* watchedText; // Where the last line that has it was drawn
 extern uint32_t    watchedLeft, watchedTop, watchedColor;
 extern uint32_t    fakeTime;          // In ms, what getMS() returns
-extern uint32_t    loopTime;          // In ms, how long each cromwellLoop() takes
+extern uint32_t    loopTime;          // In ms, how long each runBackgroundTasks() takes
 extern char        menusShown[16384]; // "<Title>entry;entry;" for each menu
 extern uint8_t     lastScript[65536];
 extern uint32_t    lastScriptSize;

@@ -6,8 +6,8 @@
 #include "MenuActions.h"
 #include "drivers/usb/sys/xpad.h"
 #include "i2c.h"
-#include "lib/cromwell/cromString.h"
-#include "lib/cromwell/cromSystem.h"
+#include "lib/misc/backgroundTasks.h"
+#include "lib/misc/print.h"
 #include "lpcmod_v1.h"
 #include "string.h"
 #include "video.h"
@@ -28,7 +28,8 @@ typedef enum {
 } PageButton;
 
 static PageButton waitForButton(void) {
-    while (cromwellLoop()) {
+    while (true) {
+        runBackgroundTasks();
         if (isAcceptPressed()) {
             return PageButton_Run;
         }
