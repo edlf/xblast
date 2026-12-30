@@ -9,7 +9,7 @@ DEPEND := -MMD -MP
 # A folder for each set of options
 BUILD := $(TOPDIR)/output/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
-TESTS := tests damage fakes fakeDrive fakeFlash testBus testCrypto testDiscBrowser testEeprom testFatx testFiles testFlash testFtp testHeap testIconMenu testIde testInterruptStubs testIso testKeyboard testLcd testLoader testMenus testModchip testNetwork testNumbers testScripts testSettings testSpi testTime testUnpack testUpload testUsb testUsbKeyboard testUsbStorage testVideo testWebServer testXenium
+TESTS := tests damage fakes fakeDrive fakeFlash fakeLcd testBus testCrypto testDiscBrowser testEeprom testFatx testFiles testFlash testFtp testHeap testIconMenu testIde testInterruptStubs testIso testKeyboard testLcd testLoader testMenus testModchip testNetwork testNumbers testScripts testSettings testSpi testTime testUnpack testUpload testUsb testUsbKeyboard testUsbStorage testVideo testWebServer testXenium
 
 # The code to test
 FIRMWARE := \

@@ -102,6 +102,19 @@ Only what changed is compiled again, also after changing options like `DEBUG=1`.
 
 Startup, switching TSOP banks and anything else that needs the real hardware isn't covered. The fake flash chip understands the commands of 29xxx and 28xxx chips, but not their timing.
 
+### Simulator ###
+
+`make simulator`, then `bin/simulator`. Shows XBlast OS in a window on the PC, to look at the menus without a console. It's the real code, with a simulated Xbox and modchip below it. SDL2 is needed (on Debian and Ubuntu: `sudo apt install libsdl2-dev`).
+
+* `bin/simulator --modchip xenium --revision 1.6` is another modchip and Xbox. `bin/simulator --help` lists all the options
+* The keys are the same as on a USB keyboard, see above. F12 saves the picture. The text of the LCD and the front LED are below the picture
+* The settings, the EEPROM, the flash chips and the hard drive are files in `output/simulator`, so nothing can break. `--new` starts again without them. The new hard drive has a few scripts in `C:\XBlast\scripts` and BIOS files for flashing in `E:\BIOS`, they aren't real ones
+* `make simulator DEBUG=1` is the developer version. The debug messages that are turned on in `xblast/modchip/xblastDebug.h` go to the terminal
+* Memory problems and undefined behavior end it, with a message in the terminal
+* `bin/simulator --keys "Right,Return,F12"` presses keys by itself
+
+There are no controllers, USB drives, discs, RAM tests or network connections, and rebooting always starts XBlast OS again. Problems with the real hardware, the video output or the timing don't show up here.
+
 ### PC tools ###
 
 * Script checker: `make scriptchecker`, then `bin/scriptChecker file.script`. Lists the mistakes in a script with their line number. There are examples in `docs/example_scripts`

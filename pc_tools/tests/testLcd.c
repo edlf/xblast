@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "fakeLcd.h"
 #include "fakes.h"
 #include "string.h"
 #include "tests.h"
 
-static void     writePort(uint16_t port, uint8_t value);
 static uint32_t getTime(void);
 static uint32_t getSameTime(uint32_t us);
 static void     sendAll(void);
 static void     setPins(void);
 
 // The makefile hides everything defined here from the other tests, they have an empty reloadLCDSettings()
-#define WriteToIO                 writePort
+#define WriteToIO                 fakeLcdWrite
 #define getTimerTicks             getTime
 #define getTicksForUS             getSameTime
 #define wait_ms(ms)               sendAll()
@@ -21,84 +21,13 @@ static void     setPins(void);
 #include "xblast/modchip/BootLCD.c"
 #include "xblast/modchip/LCDRingBuffer.c"
 
-// An HD44780, connected like on a real modchip
-static struct {
-    uint8_t  pins, command; // The last values of the ports
-    bool     is4Bit, hasHighNibble;
-    bool     isExtended; // The commands have another meaning
-    uint8_t  highNibble;
-    uint8_t  address;
-    char     memory[128];
-    uint32_t readyTime;
-    uint32_t earlyCount; // What it got while it was still busy
-} display;
-
-static uint32_t now; // In us
-
 static uint32_t getTime(void) {
-    return now;
+    return fakeLcdTime;
 }
 
 // It has 1 tick per us
 static uint32_t getSameTime(uint32_t us) {
     return us;
-}
-
-static void runCommand(uint8_t command) {
-    display.readyTime = now + (command <= 0x03 ? 1520 : 37);
-    if (command & 0x80) {
-        display.address = command & 0x7F;
-    } else if ((command & 0xE0) == 0x20) {
-        display.isExtended = command & 0x04;
-        if (command & 0x10) {
-            display.readyTime = now + 100;
-        }
-    } else if (command == 0x01 && display.isExtended == false) {
-        memset(display.memory, ' ', sizeof(display.memory));
-        display.address = 0;
-    }
-}
-
-static void readPins(uint8_t nibble, bool isText) {
-    if (now < display.readyTime) {
-        display.earlyCount++;
-    }
-    if (display.is4Bit == false) {
-        CHECK(isText == false && (nibble == 3 || nibble == 2));
-        display.is4Bit = nibble == 2;
-        runCommand(nibble << 4);
-    } else if (display.hasHighNibble == false) {
-        display.highNibble    = nibble;
-        display.hasHighNibble = true;
-    } else {
-        const uint8_t value   = display.highNibble << 4 | nibble;
-
-        display.hasHighNibble = false;
-        if (isText) {
-            display.memory[display.address] = value;
-            display.address                 = (display.address + 1) % 128;
-            display.readyTime               = now + 37;
-        } else {
-            runCommand(value);
-        }
-    }
-}
-
-// The display reads its pins when E (0x04) goes back to 0
-static void writePort(uint16_t port, uint8_t value) {
-    if (port == LCD_DATA && isXecuter3() == false) {
-        if ((display.pins & 0x04) && (value & 0x04) == 0) {
-            readPins((value & 0x20) >> 2 | (value & 0x40) >> 4 | (value & 0x08) >> 2 | (value & 0x10) >> 4, value & 0x02);
-        }
-        display.pins = value;
-    } else if (port == X3_DISP_O_DAT && isXecuter3()) {
-        display.pins = value;
-    } else if (port == X3_DISP_O_CMD && isXecuter3()) {
-        if ((display.command & 0x04) && (value & 0x04) == 0) {
-            readPins(display.pins >> 4, value & 0x01);
-        }
-        display.command = value;
-    }
 }
 
 static void setPins(void) {
@@ -107,7 +36,7 @@ static void setPins(void) {
 
 static void sendAll(void) {
     for (int i = 0; i < 100000; i++) {
-        now += 5;
+        fakeLcdTime += 5;
         updateLCDRingBuffer();
     }
     CHECK(operationCount == 0 && step == Step_NextOperation);
@@ -118,28 +47,28 @@ static void startLCD(uint16_t modchip, int count, int length) {
     LPCmodSettings.LCDsettings.nbLines    = count;
     LPCmodSettings.LCDsettings.lineLength = length;
     LPCmodSettings.LCDsettings.enable5V   = 1;
-    memset(&display, 0, sizeof(display));
+    resetFakeLcd();
     BootLCDInit();
     assertInitLCD();
     sendAll();
-    CHECK(display.is4Bit && display.hasHighNibble == false && display.isExtended == false && display.earlyCount == 0);
-    CHECK(strncmp(&display.memory[(length - 13 > 0) ? (length - 13) / 2 : 0], "XBlast mod V1", length < 13 ? length : 13) == 0);
-    memset(display.memory, 0, sizeof(display.memory));
+    CHECK(fakeLcd.is4Bit && fakeLcd.hasHighNibble == false && fakeLcd.isExtended == false && fakeLcd.earlyCount == 0);
+    CHECK(strncmp(&fakeLcd.memory[(length - 13 > 0) ? (length - 13) / 2 : 0], "XBlast mod V1", length < 13 ? length : 13) == 0);
+    memset(fakeLcd.memory, 0, sizeof(fakeLcd.memory));
 }
 
 static const char* getLine(int line) {
     static char text[21];
 
-    memcpy(text, &display.memory[xLCD.LineStart[line]], xLCD.LineSize);
+    memcpy(text, &fakeLcd.memory[xLCD.LineStart[line]], xLCD.LineSize);
     text[xLCD.LineSize] = '\0';
     return text;
 }
 
 static bool prints(bool centered, const char* text, const char* expected) {
-    memset(display.memory, 0, sizeof(display.memory));
+    memset(fakeLcd.memory, 0, sizeof(fakeLcd.memory));
     WriteLCDLine(1, centered, text);
     sendAll();
-    return strcmp(getLine(1), expected) == 0 && getLine(0)[0] == '\0' && getLine(2)[0] == '\0' && display.earlyCount == 0;
+    return strcmp(getLine(1), expected) == 0 && getLine(0)[0] == '\0' && getLine(2)[0] == '\0' && fakeLcd.earlyCount == 0;
 }
 
 static void testText(void) {
@@ -205,7 +134,7 @@ static void testFullQueue(void) {
         WriteLCDLine(i % 4, JUSTIFYLEFT, "First");
     }
     sendAll();
-    CHECK(strncmp(getLine(0), "First ", 6) == 0 && display.hasHighNibble == false && display.earlyCount == 0);
+    CHECK(strncmp(getLine(0), "First ", 6) == 0 && fakeLcd.hasHighNibble == false && fakeLcd.earlyCount == 0);
     CHECK(prints(JUSTIFYLEFT, "Next", "Next                "));
 
     // Off
@@ -240,8 +169,8 @@ static void testNewSettings(void) {
             reloadLCDSettings();
             CHECK(LPCmodSettings.LCDsettings.lineLength == HDD4780_DEFAULT_LINELGTH);
         }
-        memset(&display, 0, sizeof(display));
-        display.is4Bit                            = wasOn;
+        resetFakeLcd();
+        fakeLcd.is4Bit                            = wasOn;
         LPCmodSettings.LCDsettings.enable5V       = 1;
         LPCmodSettings.LCDsettings.nbLines        = 2;
         LPCmodSettings.LCDsettings.lineLength     = 16;
@@ -251,7 +180,7 @@ static void testNewSettings(void) {
         reloadLCDSettings();
         sendAll();
         CHECK(xLCD.enable && xLCD.nbLines == 2 && xLCD.LineSize == 16 && xLCD.LineStart[1] == 0x20);
-        CHECK(strcmp(getLine(1), "Custom          ") == 0 && display.earlyCount == 0);
+        CHECK(strcmp(getLine(1), "Custom          ") == 0 && fakeLcd.earlyCount == 0);
     }
 }
 
@@ -262,12 +191,12 @@ static void testTurnedOnAgain(void) {
         startLCD(MODCHIP_ID_V1, 4, 20);
         WriteLCDLine(1, JUSTIFYLEFT, "Text");
         for (int i = 0; i < steps; i++) {
-            now += 20;
+            fakeLcdTime += 20;
             updateLCDRingBuffer();
         }
         assertInitLCD();
         sendAll();
-        CHECK(strcmp(getLine(1), "Text                ") == 0 && display.earlyCount == 0);
+        CHECK(strcmp(getLine(1), "Text                ") == 0 && fakeLcd.earlyCount == 0);
     }
 }
 

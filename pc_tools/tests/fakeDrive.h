@@ -41,6 +41,7 @@ typedef struct {
     uint8_t  lastCommand;
     int      blocksWritten;
 
+    bool     isOnDisk; // What it has is in the file of host.h, instead of here
     uint64_t sectorNumbers[FAKE_SECTORS];
     uint8_t  sectors[FAKE_SECTORS][2048];
     int      sectorCount;

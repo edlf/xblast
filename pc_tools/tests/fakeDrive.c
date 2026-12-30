@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "fakeDrive.h"
+#include "host.h"
 #include "string.h"
 #include "tests.h"
 
@@ -102,6 +103,28 @@ uint8_t* getFakeSector(FakeDrive* drive, uint64_t number) {
     return drive->sectors[i];
 }
 
+// To data
+static void readSectors(FakeDrive* drive, uint32_t count) {
+    if (drive->isOnDisk) {
+        CHECK(hostReadDisk(drive->lastSector * 512, data, count * 512));
+        return;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        memcpy(&data[i * 512], getFakeSector(drive, drive->lastSector + i), 512);
+    }
+}
+
+// From data, the sectors from first to end - 1 of the command
+static void writeSectors(FakeDrive* drive, uint32_t first, uint32_t end) {
+    if (drive->isOnDisk) {
+        CHECK(hostWriteDisk((drive->lastSector + first) * 512, &data[first * 512], (end - first) * 512));
+        return;
+    }
+    for (uint32_t i = first; i < end; i++) {
+        memcpy(getFakeSector(drive, drive->lastSector + i), &data[i * 512], 512);
+    }
+}
+
 static void fail(void) {
     status   = STATUS_READY | STATUS_ERROR;
     error    = ERROR_ABORTED;
@@ -148,9 +171,7 @@ static void startSectors(FakeDrive* drive, bool is48bits, bool isWrite, uint32_t
         return;
     }
     if (!isWrite) {
-        for (uint32_t i = 0; i < count; i++) {
-            memcpy(&data[i * 512], getFakeSector(drive, drive->lastSector + i), 512);
-        }
+        readSectors(drive, count);
     }
     startData(count * 512, block * 512, isWrite);
 }
@@ -210,9 +231,7 @@ static void runUDMA(FakeDrive* drive) {
         }
     }
     if (isReceiving && udmaError != UDMA_BAD_CHECKSUM) {
-        for (uint32_t i = 0; i < position / 512; i++) {
-            memcpy(getFakeSector(drive, drive->lastSector + i), &data[i * 512], 512);
-        }
+        writeSectors(drive, 0, position / 512);
     }
     isUDMAWaiting = false;
     busyReads     = 2;
@@ -455,9 +474,7 @@ static void receiveData(FakeDrive* drive) {
         return;
     }
     drive->blocksWritten++;
-    for (uint32_t i = (dataPosition - 1) / blockSize * blockSize / 512; i < dataPosition / 512; i++) {
-        memcpy(getFakeSector(drive, drive->lastSector + i), &data[i * 512], 512);
-    }
+    writeSectors(drive, (dataPosition - 1) / blockSize * blockSize / 512, dataPosition / 512);
     if (isEnd) {
         status = STATUS_READY;
     }

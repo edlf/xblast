@@ -133,7 +133,7 @@ OBJECTS-CROM += $(OBJECTS-LWIP)
 export INCLUDE
 export TOPDIR
 
-.PHONY: all clean test scriptchecker xdecoder dummy cromsubdirs 2blsubdirs
+.PHONY: all clean test simulator scriptchecker xdecoder dummy cromsubdirs 2blsubdirs
 .DELETE_ON_ERROR:
 
 # Only what changed is compiled again. "make clean" starts over.
@@ -179,6 +179,7 @@ clean:
 	rm -f $(TOPDIR)/output/*.xbe
 	rm -f $(TOPDIR)/bin/imagebld
 	rm -f $(TOPDIR)/bin/scriptChecker
+	rm -f $(TOPDIR)/bin/simulator $(TOPDIR)/bin/simulatorXbox
 	rm -f $(TOPDIR)/bin/xdecoder
 	rm -f $(TOPDIR)/bin/makefsdata
 	rm -f $(TOPDIR)/bin/xbedump
@@ -232,6 +233,10 @@ $(FSDATA): bin/makefsdata $(shell find $(WEBPAGES))
 	mv fsdata.c $@
 
 -include $(wildcard output/obj/xbeboot.d output/obj/unpack.d output/obj/host_*.d output/obj/makefsdata.d)
+
+# The menus in a window on this computer: bin/simulator --help
+simulator: $(GIT_HASH_H) $(FSDATA)
+	@$(MAKE) --no-print-directory CFLAGS="$(CFLAGS) $(CROM_CFLAGS)" FIRMWARE="$(basename $(notdir $(OBJECTS-CROM)))" -C pc_tools/simulator
 
 # Finds mistakes in a script: bin/scriptChecker file.script
 SCRIPTCHECKER := pc_tools/scriptChecker/scriptChecker.c pc_tools/scriptChecker/functionsAccessor.c xblast/scriptEngine/xblastScriptEngine.c
