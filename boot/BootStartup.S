@@ -4,7 +4,6 @@
  *  BIOS ROM Startup Assembler
  */
 
-#include "consts.h"
 #include "memory_layout.h"
 
     .code32

@@ -184,7 +184,7 @@ void printTextSPI(const char* functionName, char* buffer, ...) {
     } else {
         sendTextSPI("]\n");
     }
-    // If you miss characters, add delay function here (wait_us()). A couple microseconds should give enough time for the Arduino to catchup.
+    // Gives the Arduino time to catch up. Use more if characters are missing.
     wait_us_blocking(50);
 }
 #endif

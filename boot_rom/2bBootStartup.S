@@ -110,7 +110,6 @@
     xcode_pciout(0x80000914, 0x0000c001);
     xcode_pciout(0x80000918, 0x0000c201);
     xcode_goto_label(common_init);
-    // xcode_goto_label(xcalibur_init); //Not very useful! Probably leftover from debugging...
 
 common_init:
     xcode_poke(0x0f0010b0, 0x07633461);
@@ -179,7 +178,7 @@ common_init_ending: // Ultimately, all of the above code merge back to here.
 focus_init_part2: // focus phase 2
     xcode_outb(SMBUS, 0x00000010);
     SMB_xcode_Write(0x0000000d, 0x00000020);
-    xcode_goto_label(focus_init_part3); // Oops, missed that one.
+    xcode_goto_label(focus_init_part3);
 
 connexant_init: // Connexant init attempt.
     xcode_outb(SMBUS, 0x00000010);
@@ -195,10 +194,7 @@ connexant_init: // Connexant init attempt.
     xcode_outb(SMBUS, 0x000000ff);               // Abandon connexant.
     xcode_outb(SMBUS, 0x00000010);
 
-    // xcode_outb(SMBUS+4, 0x000000e0);
-    // SMB_xcode_Write(0x00000000, 0x00000000);
-    // SMB_xcode_Write(0x000000b8, 0x00000000);
-    xcode_goto_label(xcalibur_init); // to 1.6 init?
+    xcode_goto_label(xcalibur_init); // Neither of them answered, so it should be a 1.6
 
 connexant_init_part2: // Connexant phase 2
     xcode_outb(SMBUS, 0x00000010);
@@ -209,26 +205,20 @@ connexant_init_part2: // Connexant phase 2
     SMB_xcode_Write(0x00000032, 0x00000008);
     SMB_xcode_Write(0x000000c4, 0x00000001);
 
-// VIDEND - Encoder 'init' complete.
+// The video encoder is done
 
-// PIC SLAVE Address (Write)
 focus_init_part3: // Connexant, focus common phase 3.
-    xcode_outb(SMBUS+4, 0x00000020);
-    // I2Ctransmit(0x20,0x1,0x0);
+    // Read the first character of the SMC version
+    xcode_outb(SMBUS+4, 0x00000020); // Select SMC in write mode
     SMB_xcode_Write(0x00000001, 0x00000000);
-
-    // PIC SLAVE Address (Read)
-    xcode_outb(SMBUS+4, 0x00000021);
-
-    // I2Cgetbyte(0x8a,0x1);
+    xcode_outb(SMBUS+4, 0x00000021); // Select SMC in read mode
     xcode_outb(SMBUS+8, 0x00000001);
     xcode_outb(SMBUS+2, 0x0000000a);
     xcode_inb(SMBUS);
     xcode_ifngoto(0x00000010, -1); // retry
     xcode_outb(SMBUS, 0x00000010);
 
-    // If SMC version does not match ... ?????
-    xcode_inb(SMBUS+6);
+    xcode_inb(SMBUS+6); // Nothing uses the answer
 
     // Not going to add markers in this section. Pointless since self-contained.
     xcode_poke(0x0f680500, 0x00011c01);
@@ -586,30 +576,21 @@ ram_setup_exit:
     // This is the Main Entry point
     .org ASM_START
 
-    // Good Morning CPU
+    // The jump that the X-codes wrote to address 0 leads here. This still runs from flash.
 
-    // NOTE:
-    // We come here form the high rom section Jump
-
-    // Clear Intel Interrupts in Processor Register
-    // Everytime very good, specially when comming out of a running envoronment
-
+    // Turn off the interrupt controller of the CPU (APIC)
     movl    $0x1b, %ecx
     xor     %eax, %eax
     xor     %edx, %edx
     wrmsr
 
-    // Interrupts now Dead
-
-    // kill the cache  = Disable bit 30 + 29 = CD + NW
-    // CD = Cache Disable (disable = 1)
-    // NW Not write through (disable = 1)
+    // Turn off the cache, with bits 30 (CD, cache disable) and 29 (NW, not write through)
     mov     %cr0, %eax
     orl     $0x60000000, %eax
     mov     %eax, %cr0
     wbinvd
 
-    // We clear the cr3 register
+    // Flush the TLB. The value doesn't matter, paging is off.
     mov     %eax, %eax
     mov     %eax, %cr3
 
@@ -618,8 +599,6 @@ ram_setup_exit:
     xor     %eax, %eax
     xor     %edx, %edx
     wrmsr
-
-    // We are setting the Ram Init's now to set up the Regions in the Ram
 
     // MTRR for RAM
     // from address 0, Writeback Caching, 256MB range
@@ -675,10 +654,7 @@ mtrr_loop:
     movl    $0x800, %eax
     wrmsr
 
-    /* turn on normal cache */
-    //  bit 30 + 29 = CD + NW
-    // CD = Cache Disable (disable = 1)
-    // NW Not write through (disable = 1)
+    // Turn on the cache
     movl    %cr0, %eax
     mov     %eax, %ebx
     andl    $0x9FFFFFFF, %eax
@@ -809,8 +785,8 @@ challenge_loop:
     mov     $_ram_location, %edi
     mov     $_start_ramcopy, %esi
     mov     $(_size_ramcopy + 6), %ecx
-    shr     $2, %ecx // We dividy / 4, as we copy Dword oriented
-    rep movsl        // Move ecx dwords from [esi] to [edi]
+    shr     $2, %ecx // 4 bytes at a time
+    rep movsl
 
     jmp     initaftermemcpy
 
@@ -835,7 +811,7 @@ challenge_loop:
     jmp addr; \
     3:
 
-// Seeded pseudo-random number generator
+// Seeded pseudo-random number generator, in ecx
 #define LFSR_SEED     0x149E22C1
 #define TEST_MIN_ADDR 0x00000000
 #define TEST_MAX_ADDR 0x00400000 // Testing the whole of RAM would take an extremely long time. This still exercises all address pins
@@ -844,17 +820,85 @@ challenge_loop:
     xor $0x80200003, %ecx; \
     1:;
 
+// SMC register 8 is the LED pattern: 4 steps, red in the upper half and green in the lower half. Register 7 turns it on.
+.macro SHOW_LED pattern
+    mov     $(0x0800 + \pattern), %ax
+    CALL_CUSTOM(smbus_send)
+    mov     $0x0701, %ax
+    CALL_CUSTOM(smbus_send)
+.endm
+
+// Shows ebx to whoever listens to the bus: the lowest byte goes to 0x8F, the other ones to 0x8E
+.macro SEND_EBX
+    mov     $0x8F, %ah
+    mov     %bl, %al
+    CALL_CUSTOM(smbus_send)
+    mov     $0x8E, %ah
+    mov     %bh, %al
+    CALL_CUSTOM(smbus_send)
+    shr     $16, %ebx
+    mov     $0x8E, %ah
+    mov     %bl, %al
+    CALL_CUSTOM(smbus_send)
+    mov     $0x8E, %ah
+    mov     %bh, %al
+    CALL_CUSTOM(smbus_send)
+.endm
+
+// ebx is the address under test, ecx is the value
+.macro START_BANK offset, seed
+    mov     $TEST_MIN_ADDR, %ebx
+    .if \offset
+    add     $\offset, %ebx
+    .endif
+    mov     $LFSR_SEED+\seed, %ecx
+.endm
+
+// Fills a bank with random numbers, then reads them back. Each group of 0x40 bytes has 0x10 of every bank.
+.macro TEST_BANK offset, seed
+    START_BANK \offset, \seed
+2:
+    mov     %ecx, (%ebx)
+    LFSR_STEP()
+    mov     %ecx, 4(%ebx)
+    LFSR_STEP()
+    mov     %ecx, 8(%ebx)
+    LFSR_STEP()
+    mov     %ecx, 12(%ebx)
+    LFSR_STEP()
+
+    add     $0x40, %ebx
+    cmp     $TEST_MAX_ADDR, %ebx
+    jl      2b
+
+    wbinvd // Or it would be read from the cache
+    START_BANK \offset, \seed
+2:
+    cmp     %ecx, (%ebx)
+    jne     bad_result
+    LFSR_STEP()
+    cmp     %ecx, 4(%ebx)
+    jne     bad_result_word1
+    LFSR_STEP()
+    cmp     %ecx, 8(%ebx)
+    jne     bad_result_word2
+    LFSR_STEP()
+    cmp     %ecx, 12(%ebx)
+    jne     bad_result_word3
+    LFSR_STEP()
+
+    add     $0x40, %ebx
+    cmp     $TEST_MAX_ADDR, %ebx
+    jl      2b
+.endm
+
 flash_code:
     // This is the code that tests the lower half of RAM and reports back if it works or not
 
     x86code_pciout(0x80000084, 0x0FFFFFFF) // Allow the full 256MB
     x86code_outb(SMBUS+4, 0x20)            // Select SMC in write mode
 
-    // 25% flash LED orange
-    mov     $0x0888, %ax
-    CALL_CUSTOM(smbus_send)
-    mov     $0x0701, %ax
-    CALL_CUSTOM(smbus_send)
+    SHOW_LED 0x88 // Orange, 25% of the time
 
     // Disable cache
     mov     %cr0, %eax
@@ -881,235 +925,17 @@ flash_code:
     wbinvd
 #endif
 
-    // 50% flash LED orange
-    mov     $0x08CC, %ax
-    CALL_CUSTOM(smbus_send)
-    mov     $0x0701, %ax
-    CALL_CUSTOM(smbus_send)
+    SHOW_LED 0xCC // Orange, 50% of the time
 
-    ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // RAM test - bank 0
-    mov     $TEST_MIN_ADDR, %ebx // ebx is the pointer to the address under test
-    mov     $LFSR_SEED+0, %ecx   // ecx is the LFSR value
+    TEST_BANK 0x00, 0
+    SHOW_LED 0x82 // Red, off, green, off
+    TEST_BANK 0x10, 5
+    SHOW_LED 0xC3 // Red, red, green, green
+    TEST_BANK 0x20, 29
+    SHOW_LED 0xAF // Orange, green, orange, green
+    TEST_BANK 0x30, 76
 
-////////////////////// Populate RAM //////////////////////
-pop_loop:
-    mov     %ecx, (%ebx)
-    LFSR_STEP()
-    mov     %ecx, 4(%ebx)
-    LFSR_STEP()
-    mov     %ecx, 8(%ebx)
-    LFSR_STEP()
-    mov     %ecx, 12(%ebx)
-    LFSR_STEP()
-
-    add     $0x40, %ebx // Go to next group
-    cmp     $TEST_MAX_ADDR, %ebx
-    jl      pop_loop // jump if ebx < TEST_MAX_ADDR
-
-    ////////////////////// Read back and test //////////////////////
-    wbinvd
-
-    mov     $TEST_MIN_ADDR, %ebx // ebx is the pointer to the address under test
-    mov     $LFSR_SEED+0, %ecx   // ecx is the LFSR value
-
-// Test RAM
-test_loop:
-    cmp     %ecx, (%ebx)
-    jne     bad_result
-    LFSR_STEP()
-
-    cmp     %ecx, 4(%ebx)
-    jne     bad_result_word1
-    LFSR_STEP()
-
-    cmp     %ecx, 8(%ebx)
-    jne     bad_result_word2
-    LFSR_STEP()
-
-    cmp     %ecx, 12(%ebx)
-    jne     bad_result_word3
-    LFSR_STEP()
-
-    // next_addr:
-    add     $0x40, %ebx
-    cmp     $TEST_MAX_ADDR, %ebx
-    jl      test_loop // jump if ebx < TEST_MAX_ADDR
-
-    ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // LED = rxgx
-    mov     $0x0882, %ax
-    CALL_CUSTOM(smbus_send)
-    mov     $0x0701, %ax
-    CALL_CUSTOM(smbus_send)
-    // RAM test - bank 1
-    mov     $TEST_MIN_ADDR, %ebx // ebx is the pointer to the address under test
-    add     $0x10, %ebx
-    mov     $LFSR_SEED+5, %ecx // ecx is the LFSR value
-
-////////////////////// Populate RAM //////////////////////
-pop_loop2:
-    mov     %ecx, (%ebx)
-    LFSR_STEP()
-    mov     %ecx, 4(%ebx)
-    LFSR_STEP()
-    mov     %ecx, 8(%ebx)
-    LFSR_STEP()
-    mov     %ecx, 12(%ebx)
-    LFSR_STEP()
-
-    add     $0x40, %ebx // Go to next group
-    cmp     $TEST_MAX_ADDR, %ebx
-    jl      pop_loop2 // jump if ebx < TEST_MAX_ADDR
-
-    ////////////////////// Read back and test //////////////////////
-    wbinvd
-
-    mov     $TEST_MIN_ADDR, %ebx // ebx is the pointer to the address under test
-    add     $0x10, %ebx
-    mov     $LFSR_SEED+5, %ecx // ecx is the LFSR value
-
-// Test RAM
-test_loop2:
-    cmp     %ecx, (%ebx)
-    jne     bad_result
-    LFSR_STEP()
-
-    cmp     %ecx, 4(%ebx)
-    jne     bad_result_word1
-    LFSR_STEP()
-
-    cmp     %ecx, 8(%ebx)
-    jne     bad_result_word2
-    LFSR_STEP()
-
-    cmp     %ecx, 12(%ebx)
-    jne     bad_result_word3
-    LFSR_STEP()
-
-    // next_addr:
-    add     $0x40, %ebx
-    cmp     $TEST_MAX_ADDR, %ebx
-    jl      test_loop2 // jump if ebx < TEST_MAX_ADDR
-
-    ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // LED = rrgg
-    mov     $0x08C3, %ax
-    CALL_CUSTOM(smbus_send)
-    mov     $0x0701, %ax
-    CALL_CUSTOM(smbus_send)
-    // RAM test - bank 2
-    mov     $TEST_MIN_ADDR, %ebx // ebx is the pointer to the address under test
-    add     $0x20, %ebx
-    mov     $LFSR_SEED+29, %ecx // ecx is the LFSR value
-
-////////////////////// Populate RAM //////////////////////
-pop_loop3:
-    mov     %ecx, (%ebx)
-    LFSR_STEP()
-    mov     %ecx, 4(%ebx)
-    LFSR_STEP()
-    mov     %ecx, 8(%ebx)
-    LFSR_STEP()
-    mov     %ecx, 12(%ebx)
-    LFSR_STEP()
-
-    add     $0x40, %ebx // Go to next group
-    cmp     $TEST_MAX_ADDR, %ebx
-    jl      pop_loop3 // jump if ebx < TEST_MAX_ADDR
-
-    ////////////////////// Read back and test //////////////////////
-    wbinvd
-
-    mov     $TEST_MIN_ADDR, %ebx // ebx is the pointer to the address under test
-    add     $0x20, %ebx
-    mov     $LFSR_SEED+29, %ecx // ecx is the LFSR value
-
-// Test RAM
-test_loop3:
-    cmp     %ecx, (%ebx)
-    jne     bad_result
-    LFSR_STEP()
-
-    cmp     %ecx, 4(%ebx)
-    jne     bad_result_word1
-    LFSR_STEP()
-
-    cmp     %ecx, 8(%ebx)
-    jne     bad_result_word2
-    LFSR_STEP()
-
-    cmp     %ecx, 12(%ebx)
-    jne     bad_result_word3
-    LFSR_STEP()
-
-    // next_addr:
-    add     $0x40, %ebx
-    cmp     $TEST_MAX_ADDR, %ebx
-    jl      test_loop3 // jump if ebx < TEST_MAX_ADDR
-
-    ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-    // LED = ogog
-    mov     $0x08AF, %ax
-    CALL_CUSTOM(smbus_send)
-    mov     $0x0701, %ax
-    CALL_CUSTOM(smbus_send)
-    // RAM test - bank 3
-    mov     $TEST_MIN_ADDR, %ebx // ebx is the pointer to the address under test
-    add     $0x30, %ebx
-    mov     $LFSR_SEED+76, %ecx // ecx is the LFSR value
-
-////////////////////// Populate RAM //////////////////////
-pop_loop4:
-    mov     %ecx, (%ebx)
-    LFSR_STEP()
-    mov     %ecx, 4(%ebx)
-    LFSR_STEP()
-    mov     %ecx, 8(%ebx)
-    LFSR_STEP()
-    mov     %ecx, 12(%ebx)
-    LFSR_STEP()
-
-    add     $0x40, %ebx // Go to next group
-    cmp     $TEST_MAX_ADDR, %ebx
-    jl      pop_loop4 // jump if ebx < TEST_MAX_ADDR
-
-    ////////////////////// Read back and test //////////////////////
-    wbinvd
-
-    mov     $TEST_MIN_ADDR, %ebx // ebx is the pointer to the address under test
-    add     $0x30, %ebx
-    mov     $LFSR_SEED+76, %ecx // ecx is the LFSR value
-
-// Test RAM
-test_loop4:
-    cmp     %ecx, (%ebx)
-    jne     bad_result
-    LFSR_STEP()
-
-    cmp     %ecx, 4(%ebx)
-    jne     bad_result_word1
-    LFSR_STEP()
-
-    cmp     %ecx, 8(%ebx)
-    jne     bad_result_word2
-    LFSR_STEP()
-
-    cmp     %ecx, 12(%ebx)
-    jne     bad_result_word3
-    LFSR_STEP()
-
-    // next_addr:
-    add     $0x40, %ebx
-    cmp     $TEST_MAX_ADDR, %ebx
-    jl      test_loop4 // jump if ebx < TEST_MAX_ADDR
-
-    // Done
-    // Fast flash LED green
-    mov     $0x0805, %ax
-    CALL_CUSTOM(smbus_send)
-    mov     $0x0701, %ax
-    CALL_CUSTOM(smbus_send)
+    SHOW_LED 0x05 // Done: green, blinks fast
     jmp     infloop
 
 // ebx points at the first word of the group. Move it to the word that failed
@@ -1121,8 +947,7 @@ bad_result_word1:
     add     $4, %ebx
 bad_result:
     // Report error
-    // Save ebx
-    movl    %ebx, %esp
+    movl    %ebx, %esp // Save ebx, there's no stack here
 
     // Look at bits 5:4 of %ebx
     and     $0x30, %bl
@@ -1142,53 +967,17 @@ bad_result:
 
     movl    %esp, %ebx
 
-    // Address of fault
-    mov     $0x8F, %ah
-    mov     %bl, %al
-    CALL_CUSTOM(smbus_send)
-    mov     $0x8E, %ah
-    mov     %bh, %al
-    CALL_CUSTOM(smbus_send)
-    shr     $16, %ebx
-    mov     $0x8E, %ah
-    mov     %bl, %al
-    CALL_CUSTOM(smbus_send)
-    mov     $0x8E, %ah
-    mov     %bh, %al
-    CALL_CUSTOM(smbus_send)
+    // Address of the fault
+    SEND_EBX
 
     // Actual data
     movl    %esp, %ebx // The address was shifted out while sending it
     mov     (%ebx), %ebx
-    mov     $0x8F, %ah
-    mov     %bl, %al
-    CALL_CUSTOM(smbus_send)
-    mov     $0x8E, %ah
-    mov     %bh, %al
-    CALL_CUSTOM(smbus_send)
-    shr     $16, %ebx
-    mov     $0x8E, %ah
-    mov     %bl, %al
-    CALL_CUSTOM(smbus_send)
-    mov     $0x8E, %ah
-    mov     %bh, %al
-    CALL_CUSTOM(smbus_send)
+    SEND_EBX
 
     // Expected data
-    mov     %ecx, %ebx // reuse ebx based code (laziness)
-    mov     $0x8F, %ah
-    mov     %bl, %al
-    CALL_CUSTOM(smbus_send)
-    mov     $0x8E, %ah
-    mov     %bh, %al
-    CALL_CUSTOM(smbus_send)
-    shr     $16, %ebx
-    mov     $0x8E, %ah
-    mov     %bl, %al
-    CALL_CUSTOM(smbus_send)
-    mov     $0x8E, %ah
-    mov     %bh, %al
-    CALL_CUSTOM(smbus_send)
+    mov     %ecx, %ebx
+    SEND_EBX
 
 infloop:
     jmp     infloop
@@ -1224,24 +1013,16 @@ smbus_send: // Sends ah then al over SMBus
     // return
     jmp     *%ebp
 
-    // We leave Flash at this point, we never come back to it anymore.
-    // the following ASM instructions below, already are linked to memory
-    // (look to the ldscript in this case)
+    // Everything below was copied to RAM and runs from there, see bootrom.ld
 
     .section .text, "ax"
 
-    // Note: We are in Memory here, not in Flash anylonger,
-    // we have been copy'd here and linked for memory, as we reside in section .text
-    // Look to LDscript
-
-    .global MemoryChecksum
-MemoryChecksum:
-    // The SHA-1 Hashsum is dumped here after with ImageBLD
+    // Imagebld writes the SHA-1 hash of the loader here, the C code checks it
     .byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
     .byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
     .long _size_2bl
 
-    .org 0x19 // We have linkbase for this programm = 0x100000 + 0x40 = divisable /4 .. so CPU likes it
+    .org 0x19
 tableGdt:
 
     .byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 // 0x00 dummy
@@ -1256,34 +1037,25 @@ tableGdtDescriptor:
 
     .word 0x30
     .long tableGdt
-    .word 0x0 // fill Word, so we get alliged again
+    .word 0x0 // Padding
 
 tableIdtDescriptor:
 
     .word 2048
     .long 0x400000
-    .word 0x0 // fill Word, so we get alliged again
+    .word 0x0 // Padding
 
 initaftermemcpy:
-    // These Init Codes Can be found in the 2'nd Bootloader
-
-    // We set up a GDT now, this is not necessary needed,
-    // but it is preferred, as we have more ability with commands
-
-    // We clear the IDT in RAM
+    // Clear the IDT and what comes after it, 80KB
     xor     %eax, %eax
-    // Below is equivalent to memset(0x400000, 0, 0x5000/4);
-    mov     $0x5000, %ecx
+    mov     $0x5000, %ecx // 4 bytes at a time
     mov     $0x400000, %edi
     rep stosl
 
-    // The memory at CODE_LOC_START isn't cleared here. We'll do that once PIC challenge has been resolved.
-    // Fix issue for 1.0 strict timing.
-
     lidt    tableIdtDescriptor
     lgdt    tableGdtDescriptor
-    // set up selectors for everything
 
+    // Kill the LDT, if any
     xor     %eax, %eax
     lldt    %ax
 
@@ -1323,7 +1095,7 @@ reload_cs:
     movl    $0x40000000, %eax
     outl    %eax, %dx
 
-    // CPU Whoami   ? sesless ?
+    // Another setting of the chipset, what it does isn't documented
     mov     $0x80000080, %eax
     movw    $0xcf8, %dx
     outl    %eax, %dx
@@ -1331,5 +1103,4 @@ reload_cs:
     movl    $0x100, %eax
     outl    %eax, %dx
 
-    // this can be found in 2bBootStartBios.c
-    jmp     BootStartBiosLoader
+    jmp     BootStartBiosLoader // In 2bBootStartBios.c

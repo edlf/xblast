@@ -9,7 +9,6 @@
 
 #include "PciSetup.h"
 #include "boot.h"
-#include "consts.h"
 #include "i2c.h"
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
@@ -58,6 +57,9 @@ static void setBaseAddress(uint32_t device, int index, uint32_t address) {
 #define LPC_INTERRUPT 0x70
 
 #define LPC_DEVICE_SERIAL 0x04
+
+#define SERIAL_PORT 0x3F8
+#define SERIAL_IRQ  4
 
 static void lpcSelect(const uint8_t reg) {
     IoOutputByte(LPC_INDEX_PORT, reg);

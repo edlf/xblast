@@ -3,7 +3,6 @@
 #include "BootIde.h"
 #include "BootVideo.h"
 #include "boot.h"
-#include "consts.h"
 #include "i2c.h"
 #include "ioports.h"
 #include "string.h"
