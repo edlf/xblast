@@ -421,6 +421,6 @@ static struct usb_driver xpad_driver = {
 
 void XPADInit(void) {
     memset(&XPAD_current, 0, sizeof(struct xpad_data));
-    risefall_xpad_reset();
+    forgetPressedButtons();
     usb_register(&xpad_driver);
 }

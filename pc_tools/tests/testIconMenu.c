@@ -43,13 +43,13 @@ static uint8_t     nextStep(void) {
     return 1;
 }
 
-static bool isPressed(uint8_t button) {
+bool isButtonPressed(uint8_t button) {
     const char key = presses[-1];
 
     return (button == TRIGGER_XPAD_PAD_LEFT && key == 'l') || (button == TRIGGER_XPAD_PAD_RIGHT && key == 'r') || (button == TRIGGER_XPAD_KEY_A && key == 'A');
 }
 
-static bool isStatePressed(uint8_t state) {
+bool isStatePressed(uint8_t state) {
     return state == XPAD_STATE_START && presses[-1] == 'S';
 }
 
@@ -110,8 +110,6 @@ static _xLCD menuLCD;
 #define FB_SIZE                      sizeof(fakeScreen)
 #define videosavepage                savedScreen
 #define cromwellLoop                 nextStep
-#define risefall_xpad_BUTTON         isPressed
-#define risefall_xpad_STATE          isStatePressed
 #define getMS                        getMenuTime
 #define BootVideoDrawIcon            drawFakeIcon
 #define centerScreenPrintk           printPrompt

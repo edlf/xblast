@@ -23,22 +23,6 @@ extern struct xpad_data XPAD_current;
 
 void                    XPADInit(void);
 
-/*
- * These are for the TRIGGER_XPAD_ and XPAD_STATE_ values below. They also look
- * at the keyboard and the DVD remote.
- */
-
-/* True once each time the button gets pressed. The triggers are true for as long as they are held down. */
-bool                    risefall_xpad_BUTTON(uint8_t button);
-/* Same for Start and Back */
-bool                    risefall_xpad_STATE(uint8_t state);
-/* Same as risefall_xpad_BUTTON, but true again at regular intervals while a direction is held */
-bool                    repeat_xpad_BUTTON(uint8_t button);
-/* The button has to be pressed again before it repeats. Call it when changing screen. */
-void                    repeat_xpad_stop(void);
-/* Forgets what was pressed */
-void                    risefall_xpad_reset(void);
-
 #define XPAD_PAD_UP    1
 #define XPAD_PAD_DOWN  2
 #define XPAD_PAD_LEFT  4
@@ -71,5 +55,134 @@ void                    risefall_xpad_reset(void);
 // Only on a keyboard
 #define TRIGGER_XPAD_HOME 15
 #define TRIGGER_XPAD_END  16
+
+/*
+ * What menus use to see if something is pressed, also on the keyboard and the DVD remote.
+ *
+ * For one of the TRIGGER_XPAD_ or XPAD_STATE_ values. Most code can use the functions below that have the name of
+ * the button.
+ */
+
+// True once each time the button gets pressed. The triggers are true for as long as they are held down.
+bool               isButtonPressed(uint8_t button);
+// The same for Start and Back
+bool               isStatePressed(uint8_t state);
+// Same as isButtonPressed, but true again at regular intervals while a direction is held
+bool               isButtonPressedOrRepeated(uint8_t button);
+// The button has to be pressed again before it repeats. Call it when changing screen.
+void               stopButtonRepeat(void);
+// Forgets what was pressed
+void               forgetPressedButtons(void);
+
+// True once each time it gets pressed
+static inline bool isAPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_KEY_A);
+}
+
+static inline bool isBPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_KEY_B);
+}
+
+static inline bool isXPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_KEY_X);
+}
+
+static inline bool isYPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_KEY_Y);
+}
+
+static inline bool isBlackPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_KEY_BLACK);
+}
+
+static inline bool isWhitePressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_KEY_WHITE);
+}
+
+static inline bool isUpPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_PAD_UP);
+}
+
+static inline bool isDownPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_PAD_DOWN);
+}
+
+static inline bool isLeftPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_PAD_LEFT);
+}
+
+static inline bool isRightPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_PAD_RIGHT);
+}
+
+static inline bool isStartPressed(void) {
+    return isStatePressed(XPAD_STATE_START);
+}
+
+static inline bool isBackPressed(void) {
+    return isStatePressed(XPAD_STATE_BACK);
+}
+
+// Only on a keyboard
+static inline bool isHomePressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_HOME);
+}
+
+static inline bool isEndPressed(void) {
+    return isButtonPressed(TRIGGER_XPAD_END);
+}
+
+// A or Start
+static inline bool isAcceptPressed(void) {
+    return isAPressed() || isStartPressed();
+}
+
+// B or Back
+static inline bool isCancelPressed(void) {
+    return isBPressed() || isBackPressed();
+}
+
+// True when it gets pressed, then again at regular intervals while it's held down
+static inline bool isUpPressedOrRepeated(void) {
+    return isButtonPressedOrRepeated(TRIGGER_XPAD_PAD_UP);
+}
+
+static inline bool isDownPressedOrRepeated(void) {
+    return isButtonPressedOrRepeated(TRIGGER_XPAD_PAD_DOWN);
+}
+
+static inline bool isStickUpPressedOrRepeated(void) {
+    return isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_UP);
+}
+
+static inline bool isStickDownPressedOrRepeated(void) {
+    return isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_DOWN);
+}
+
+// True for as long as it's held down. Once each time it gets pressed on a keyboard, with Page Up and Page Down.
+static inline bool isLeftTriggerHeld(void) {
+    return isButtonPressed(TRIGGER_XPAD_TRIGGER_LEFT);
+}
+
+static inline bool isRightTriggerHeld(void) {
+    return isButtonPressed(TRIGGER_XPAD_TRIGGER_RIGHT);
+}
+
+// The same, only on a controller. Even if it's only pressed a little.
+static inline bool isAHeld(void) {
+    return XPAD_current.keys[TRIGGER_XPAD_KEY_A] != 0;
+}
+
+static inline bool isXHeld(void) {
+    return XPAD_current.keys[TRIGGER_XPAD_KEY_X] != 0;
+}
+
+static inline bool isYHeld(void) {
+    return XPAD_current.keys[TRIGGER_XPAD_KEY_Y] != 0;
+}
+
+static inline bool isWhiteHeld(void) {
+    return XPAD_current.keys[TRIGGER_XPAD_KEY_WHITE] != 0;
+}
 
 #endif

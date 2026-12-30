@@ -224,7 +224,7 @@ bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbT
 
 struct xpad_data XPAD_current;
 
-bool             risefall_xpad_STATE(uint8_t state) {
+bool             isStatePressed(uint8_t state) {
     if (buttons != NULL && *buttons == 'S' && state == XPAD_STATE_START) {
         buttons++;
         loopsWithoutButton = 0;
@@ -235,7 +235,7 @@ bool             risefall_xpad_STATE(uint8_t state) {
 
 uint32_t loopsBeforeButtons;
 
-bool     risefall_xpad_BUTTON(uint8_t button) {
+bool     isButtonPressed(uint8_t button) {
     static const char names[] = "ABXYKWudlr?><^vhe";
 
     if (loopsBeforeButtons > 0) {
@@ -253,11 +253,11 @@ bool     risefall_xpad_BUTTON(uint8_t button) {
     return true;
 }
 
-bool repeat_xpad_BUTTON(uint8_t button) {
-    return risefall_xpad_BUTTON(button);
+bool isButtonPressedOrRepeated(uint8_t button) {
+    return isButtonPressed(button);
 }
 
-void repeat_xpad_stop(void) {
+void stopButtonRepeat(void) {
 }
 
 void wait_ms(uint32_t ms) {

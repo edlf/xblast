@@ -176,18 +176,18 @@ static bool controller_pressed(uint8_t button) {
     return false;
 }
 
-void risefall_xpad_reset(void) {
+void forgetPressedButtons(void) {
     memset(was_pressed, 0, sizeof(was_pressed));
     last_state = 0;
 }
 
-bool risefall_xpad_BUTTON(uint8_t button) {
+bool isButtonPressed(uint8_t button) {
     return keyboard_pressed(keyboard_buttons, ARRAY_LENGTH(keyboard_buttons), button) ||
            remote_pressed(remote_buttons, ARRAY_LENGTH(remote_buttons), button) ||
            controller_pressed(button);
 }
 
-bool risefall_xpad_STATE(uint8_t state) {
+bool isStatePressed(uint8_t state) {
     if (keyboard_pressed(keyboard_states, ARRAY_LENGTH(keyboard_states), state) ||
         remote_pressed(remote_states, ARRAY_LENGTH(remote_states), state)) {
         return true;
@@ -220,8 +220,8 @@ static bool     is_button_held(uint8_t button) {
     return is_direction_held(button);
 }
 
-bool repeat_xpad_BUTTON(uint8_t button) {
-    if (risefall_xpad_BUTTON(button)) {
+bool isButtonPressedOrRepeated(uint8_t button) {
+    if (isButtonPressed(button)) {
         repeat_button = button;
         repeat_time   = getMS();
         repeat_wait   = REPEAT_DELAY_MS;
@@ -244,6 +244,6 @@ bool repeat_xpad_BUTTON(uint8_t button) {
     return true;
 }
 
-void repeat_xpad_stop(void) {
+void stopButtonRepeat(void) {
     repeat_button = REPEAT_NO_BUTTON;
 }

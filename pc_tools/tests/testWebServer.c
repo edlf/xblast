@@ -86,8 +86,7 @@ static void changeLock(const char* name, int drive, const EEPROMDATA* source) {
 
 // The makefile hides everything defined here from the other tests
 #define currentWebServerOp                       testedOperation
-#define risefall_xpad_BUTTON(button)             (isQuitPressed ? 1 : 0)
-#define risefall_xpad_STATE(state)               0
+#define isCancelPressed()                        isQuitPressed
 #define sys_now()                                now
 #define sys_check_timeouts()                     ((void)0)
 #define lwip_init()                              add("lwip")

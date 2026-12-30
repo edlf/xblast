@@ -361,7 +361,7 @@ static bool showProgress(const char* name, uint64_t done, uint64_t total) {
 
     cromwellLoop(); // Reads the controllers
     if (progress.isShown && getElapsedTimeSince(progress.time) < 100) {
-        return risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) != 1;
+        return isBPressed() == false;
     }
     progress.time = getMS();
     fitText(text, name, vmode.width - 200);
@@ -386,7 +386,7 @@ static bool showProgress(const char* name, uint64_t done, uint64_t total) {
     }
     progress.percent = percent;
     progress.isShown = true;
-    return risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) != 1;
+    return isBPressed() == false;
 }
 
 static void startProgress(const char* title) {
@@ -569,48 +569,48 @@ static void openSelected(void) {
 // Same buttons as the file manager of UnleashX. Left and right are for keyboards and remotes, they have no triggers.
 static void explore(void) {
     draw();
-    repeat_xpad_stop();
+    stopButtonRepeat();
 
     while (cromwellLoop()) {
-        if (repeat_xpad_BUTTON(TRIGGER_XPAD_PAD_UP) == 1) {
+        if (isUpPressedOrRepeated()) {
             select(active->selected - 1);
-        } else if (repeat_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 1) {
+        } else if (isDownPressedOrRepeated()) {
             select(active->selected + 1);
-        } else if (repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_UP) == 1) { // Before the triggers, Page Up is both
+        } else if (isStickUpPressedOrRepeated()) { // Before the triggers, Page Up is both
             select(active->selected - getVisibleCount());
-        } else if (repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == 1) {
+        } else if (isStickDownPressedOrRepeated()) {
             select(active->selected + getVisibleCount());
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 1) {
+        } else if (isHomePressed()) {
             select(0);
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_END) == 1) {
+        } else if (isEndPressed()) {
             select(active->count - 1);
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) == 1 || risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) == 1) {
+        } else if (isLeftTriggerHeld() || isLeftPressed()) {
             if (active == &panels[0]) {
                 continue; // The triggers keep coming while they're held
             }
             activate(0);
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT) == 1 || risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) == 1) {
+        } else if (isRightTriggerHeld() || isRightPressed()) {
             if (active == &panels[1]) {
                 continue;
             }
             activate(1);
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_X) == 1) {
+        } else if (isXPressed()) {
             toggleMark();
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_BLACK) == 1) {
+        } else if (isBlackPressed()) {
             invertMarks();
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) {
+        } else if (isAPressed()) {
             openSelected();
-            repeat_xpad_stop();
-        } else if (risefall_xpad_STATE(XPAD_STATE_START) == 1 || risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_WHITE) == 1) {
+            stopButtonRepeat();
+        } else if (isStartPressed() || isWhitePressed()) {
             if (active->drive != NULL) {
                 showActions();
-                repeat_xpad_stop();
+                stopButtonRepeat();
             }
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1) {
+        } else if (isBPressed()) {
             if (leaveFolder() == false) {
                 return;
             }
-        } else if (risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
+        } else if (isBackPressed()) {
             return;
         } else {
             continue; // Nothing to draw

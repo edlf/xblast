@@ -213,10 +213,10 @@ void followSMCFanSpeed(void) {
 }
 
 bool emergencyRecoverSettings(void) {
-    if (risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT) &&
-        risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) &&
-        risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_X) &&
-        risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_Y)) {
+    if (isRightTriggerHeld() &&
+        isLeftTriggerHeld() &&
+        isXPressed() &&
+        isYPressed()) {
         populateSettingsStructWithDefault(&LPCmodSettings);
 
         return true;

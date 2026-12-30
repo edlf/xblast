@@ -474,10 +474,10 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     menu->left  = 0; // It's in the center again each time it's opened
     menu->width = 0;
     TextMenuDraw(menu, firstVisible, selected);
-    repeat_xpad_stop();
+    stopButtonRepeat();
 
     while (cromwellLoop()) {
-        if (repeat_xpad_BUTTON(TRIGGER_XPAD_PAD_UP) == 1) {
+        if (isUpPressedOrRepeated()) {
             if (selected->previousMenuItem == NULL) {
                 continue;
             }
@@ -486,7 +486,7 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
                 BootVideoClearScreen(0, 0xffff);
             }
             selected = selected->previousMenuItem;
-        } else if (repeat_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 1) {
+        } else if (isDownPressedOrRepeated()) {
             if (canMoveDown(selected) == false) {
                 continue;
             }
@@ -495,46 +495,46 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
                 BootVideoClearScreen(0, 0xffff);
             }
             selected = selected->nextMenuItem;
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 1) {
+        } else if (isHomePressed()) {
             selected     = menu->firstMenuItem;
             firstVisible = selected;
             BootVideoClearScreen(0, 0xffff);
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_END) == 1) {
+        } else if (isEndPressed()) {
             while (canMoveDown(selected)) {
                 selected = selected->nextMenuItem;
             }
             firstVisible = getFirstVisible(menu, selected);
             BootVideoClearScreen(0, 0xffff);
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1 || risefall_xpad_STATE(XPAD_STATE_START) == 1) {
+        } else if (isAcceptPressed()) {
             clearMenu();
             if (selected->functionPtr != NULL) {
                 selected->functionPtr(selected->functionDataPtr);
-                repeat_xpad_stop();
+                stopButtonRepeat();
                 clearMenu();
             }
             // Even without a function: DrawLargeHDDTextMenu() sets the flag before it opens the menu
             if (mustClose()) {
                 return;
             }
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) == 1) {
+        } else if (isLeftPressed()) {
             if (runSideAction(selected->functionLeftPtr, selected->functionLeftDataPtr)) {
                 return;
             }
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) == 1) {
+        } else if (isRightPressed()) {
             if (runSideAction(selected->functionRightPtr, selected->functionRightDataPtr)) {
                 return;
             }
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT) == 1) {
+        } else if (isRightTriggerHeld()) {
             wait_ms(50); // Limits the speed, holding a trigger repeats without a delay
             if (runSideAction(selected->functionRTPtr, selected->functionRTDataPtr)) {
                 return;
             }
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) == 1) {
+        } else if (isLeftTriggerHeld()) {
             wait_ms(50);
             if (runSideAction(selected->functionLTPtr, selected->functionLTDataPtr)) {
                 return;
             }
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
+        } else if (isCancelPressed()) {
             clearMenu();
             lastConfirmedQuestion[0] = 0;
             return;

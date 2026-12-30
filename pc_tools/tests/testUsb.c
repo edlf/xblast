@@ -1514,27 +1514,33 @@ static void testRemoteButtons(void) {
     for (int i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
         for (int button = TRIGGER_XPAD_KEY_A; button <= TRIGGER_XPAD_PAD_RIGHT; button++) {
             pressRemote(keys[i].key, false);
-            CHECK(risefall_xpad_BUTTON(button) == (button == keys[i].button));
-            CHECK(button != keys[i].button || risefall_xpad_BUTTON(button) == 0); // Only once
+            CHECK(isButtonPressed(button) == (button == keys[i].button));
+            CHECK(button != keys[i].button || isButtonPressed(button) == 0); // Only once
             pressRemote(keys[i].key, true);
-            CHECK(risefall_xpad_BUTTON(button) == 0);
+            CHECK(isButtonPressed(button) == 0);
         }
         for (int state = XPAD_STATE_START; state <= XPAD_STATE_BACK; state++) {
             pressRemote(keys[i].key, false);
-            CHECK(risefall_xpad_STATE(state) == (state == keys[i].state));
-            CHECK(state != keys[i].state || risefall_xpad_STATE(state) == 0);
+            CHECK(isStatePressed(state) == (state == keys[i].state));
+            CHECK(state != keys[i].state || isStatePressed(state) == 0);
             pressRemote(keys[i].key, true);
-            CHECK(risefall_xpad_STATE(state) == 0);
+            CHECK(isStatePressed(state) == 0);
         }
+        pressRemote(keys[i].key, false);
+        CHECK(isAcceptPressed() == (keys[i].button == TRIGGER_XPAD_KEY_A || keys[i].state == XPAD_STATE_START));
+        CHECK(isAcceptPressed() == false);
+        pressRemote(keys[i].key, false);
+        CHECK(isCancelPressed() == (keys[i].button == TRIGGER_XPAD_KEY_B || keys[i].state == XPAD_STATE_BACK));
+        CHECK(isCancelPressed() == false);
     }
 
     // Pressed where nothing uses it, it doesn't confirm a dialog that's shown later.
     pressRemote(RC_KEY_PLAY, false);
     runFor(400);
-    CHECK(risefall_xpad_STATE(XPAD_STATE_START) == 1);
+    CHECK(isStatePressed(XPAD_STATE_START) == 1);
     pressRemote(RC_KEY_PLAY, false);
     runFor(600);
-    CHECK(risefall_xpad_STATE(XPAD_STATE_START) == 0);
+    CHECK(isStatePressed(XPAD_STATE_START) == 0);
     plug(false);
     runFor(1000);
     stop();
@@ -1544,40 +1550,40 @@ static void testLeftStick(void) {
     startTest("USB: left stick used as buttons");
     newController(false);
     memset(&XPAD_current, 0, sizeof(XPAD_current));
-    risefall_xpad_reset();
-    repeat_xpad_stop();
+    forgetPressedButtons();
+    stopButtonRepeat();
     for (int button = TRIGGER_XPAD_STICK_UP; button <= TRIGGER_XPAD_STICK_DOWN; button++) {
         const int sign            = button == TRIGGER_XPAD_STICK_UP ? 1 : -1;
 
         XPAD_current.stick_left_y = sign * 10000; // Not enough
-        CHECK(repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_UP) == 0 && repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == 0);
+        CHECK(isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_UP) == 0 && isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_DOWN) == 0);
         XPAD_current.stick_left_y = sign * 32767;
-        CHECK(repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_UP) == (sign == 1) && repeat_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == (sign == -1));
-        CHECK(repeat_xpad_BUTTON(button) == 0);
+        CHECK(isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_UP) == (sign == 1) && isButtonPressedOrRepeated(TRIGGER_XPAD_STICK_DOWN) == (sign == -1));
+        CHECK(isButtonPressedOrRepeated(button) == 0);
         now += 500 * 1000;
-        CHECK(repeat_xpad_BUTTON(button) == 1 && repeat_xpad_BUTTON(button) == 0);
+        CHECK(isButtonPressedOrRepeated(button) == 1 && isButtonPressedOrRepeated(button) == 0);
         XPAD_current.stick_left_y = 0;
         now += 500 * 1000;
-        CHECK(repeat_xpad_BUTTON(button) == 0);
+        CHECK(isButtonPressedOrRepeated(button) == 0);
     }
-    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_UP) == 0 && risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 0);
+    CHECK(isButtonPressed(TRIGGER_XPAD_PAD_UP) == 0 && isButtonPressed(TRIGGER_XPAD_PAD_DOWN) == 0);
 
     // Page Up and Page Down go to the first one that's checked
     pending_key      = 0x4B;
     pending_key_time = getMS();
-    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == 0 && risefall_xpad_BUTTON(TRIGGER_XPAD_STICK_UP) == 1);
-    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT) == 0);
+    CHECK(isButtonPressed(TRIGGER_XPAD_STICK_DOWN) == 0 && isButtonPressed(TRIGGER_XPAD_STICK_UP) == 1);
+    CHECK(isButtonPressed(TRIGGER_XPAD_TRIGGER_RIGHT) == 0);
     pending_key      = 0x4E;
     pending_key_time = getMS();
-    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) == 1 && risefall_xpad_BUTTON(TRIGGER_XPAD_STICK_DOWN) == 0);
+    CHECK(isButtonPressed(TRIGGER_XPAD_TRIGGER_LEFT) == 1 && isButtonPressed(TRIGGER_XPAD_STICK_DOWN) == 0);
 
     // Home and End
     pending_key      = 0x4A;
     pending_key_time = getMS();
-    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_END) == 0 && risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 1 && risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 0);
+    CHECK(isButtonPressed(TRIGGER_XPAD_END) == 0 && isButtonPressed(TRIGGER_XPAD_HOME) == 1 && isButtonPressed(TRIGGER_XPAD_HOME) == 0);
     pending_key      = 0x4D;
     pending_key_time = getMS();
-    CHECK(risefall_xpad_BUTTON(TRIGGER_XPAD_HOME) == 0 && risefall_xpad_BUTTON(TRIGGER_XPAD_END) == 1);
+    CHECK(isButtonPressed(TRIGGER_XPAD_HOME) == 0 && isButtonPressed(TRIGGER_XPAD_END) == 1);
 }
 
 static void testStalledRemote(void) {

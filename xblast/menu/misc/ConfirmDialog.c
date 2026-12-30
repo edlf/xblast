@@ -23,13 +23,13 @@ bool ConfirmDialog(char* question) {
     centerScreenPrintk(yPos, "Press Back to cancel (keyboard: Esc)");
 
     while (cromwellLoop()) {
-        if (risefall_xpad_STATE(XPAD_STATE_START)) {
+        if (isStartPressed()) {
             debugSPIPrint(DEBUG_GENERAL_UI, "All correct buttons pressed. Accepting.\n");
             isConfirmed = true;
             break;
         }
 
-        if (risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
+        if (isBackPressed()) {
             break;
         }
     }

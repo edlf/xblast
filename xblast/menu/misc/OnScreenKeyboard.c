@@ -182,12 +182,12 @@ bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbT
         // Before the buttons, which some of these keys are used for in the menus
         typed = UsbKeyBoardGetCharacter();
 
-        if (typed == '\x1b' || risefall_xpad_STATE(XPAD_STATE_BACK)) { // Cancel
+        if (typed == '\x1b' || isBackPressed()) { // Cancel
             strcpy(string, oldString);
             break;
         }
 
-        if (typed == '\n' || risefall_xpad_STATE(XPAD_STATE_START)) { // Accept
+        if (typed == '\n' || isStartPressed()) { // Accept
             accepted = true;
             break;
         }
@@ -201,23 +201,23 @@ bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbT
         }
 
         if (kbType == FULL_KEYBOARD) {
-            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_Y) == 1) { // Shift
+            if (isYPressed()) { // Shift
                 keys    = (keys == keyboard->keys) ? keyboard->shiftedKeys : keyboard->keys;
                 refresh = true;
             }
 
-            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_X) == 1) { // Space
+            if (isXPressed()) { // Space
                 addCharacter(string, maxLength, ' ');
                 refresh = true;
             }
         }
 
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1) { // Backspace
+        if (isBPressed()) { // Backspace
             removeCharacter(string, kbType);
             refresh = true;
         }
 
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) { // Select character
+        if (isAPressed()) { // Select character
             if (kbType == IP_KEYPAD) {
                 addIPCharacter(string, maxLength, keys[y][x]);
             } else {
@@ -227,28 +227,28 @@ bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbT
         }
 
         // At the edges, continue from the other side
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_UP) == 1) {
+        if (isUpPressed()) {
             do {
                 y = (y + ROWS - 1) % ROWS;
             } while (keys[y][x] == ' ');
             refresh = true;
         }
 
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN) == 1) {
+        if (isDownPressed()) {
             do {
                 y = (y + 1) % ROWS;
             } while (keys[y][x] == ' ');
             refresh = true;
         }
 
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) == 1) {
+        if (isLeftPressed()) {
             do {
                 x = (x + columns - 1) % columns;
             } while (keys[y][x] == ' ');
             refresh = true;
         }
 
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) == 1) {
+        if (isRightPressed()) {
             do {
                 x = (x + 1) % columns;
             } while (keys[y][x] == ' ');

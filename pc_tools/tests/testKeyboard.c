@@ -96,19 +96,17 @@ static char nextTypedKey(void) {
     return *typedKeys != '\0' ? *typedKeys++ : 0;
 }
 
-static int isPressed(uint8_t button) {
+bool isButtonPressed(uint8_t button) {
     return button == pressed;
 }
 
-static int isStatePressed(uint8_t state) {
+bool isStatePressed(uint8_t state) {
     return state == pressedState;
 }
 
 #define OnScreenKeyboard           keyboardUnderTest
 #define cromwellLoop               pressNext
 #define UsbKeyBoardGetCharacter    nextTypedKey
-#define risefall_xpad_BUTTON       isPressed
-#define risefall_xpad_STATE        isStatePressed
 #define printk                     printKeyboard
 #define centerScreenPrintk(y, ...) printKeyboard(__VA_ARGS__)
 #define centerPrintK(x, y, ...)    ((void)(x), (void)(y), printKeyboard(__VA_ARGS__))

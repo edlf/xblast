@@ -29,28 +29,28 @@ typedef enum {
 
 static PageButton waitForButton(void) {
     while (cromwellLoop()) {
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) || risefall_xpad_STATE(XPAD_STATE_START)) {
+        if (isAcceptPressed()) {
             return PageButton_Run;
         }
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) || risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT)) {
+        if (isRightPressed() || isRightTriggerHeld()) {
             return PageButton_Right;
         }
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) || risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT)) {
+        if (isLeftPressed() || isLeftTriggerHeld()) {
             return PageButton_Left;
         }
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_Y)) {
+        if (isYPressed()) {
             return PageButton_Y;
         }
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_X)) {
+        if (isXPressed()) {
             return PageButton_X;
         }
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_DOWN)) {
+        if (isDownPressed()) {
             return PageButton_Down;
         }
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_UP)) {
+        if (isUpPressed()) {
             return PageButton_Up;
         }
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) || risefall_xpad_STATE(XPAD_STATE_BACK)) {
+        if (isCancelPressed()) {
             break;
         }
     }

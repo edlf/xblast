@@ -299,20 +299,20 @@ bool IconMenu(void) {
         bool isChanged = false, isOpened = false;
 
         // Left and right stop the countdown, even at the end of the list
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_RIGHT) == 1) {
+        if (isRightPressed()) {
             if (selectedIcon->nextIcon != NULL) {
                 selectedIcon = selectedIcon->nextIcon;
             }
             isCountingDown = false;
             isChanged      = true;
-        } else if (risefall_xpad_BUTTON(TRIGGER_XPAD_PAD_LEFT) == 1) {
+        } else if (isLeftPressed()) {
             if (selectedIcon->previousIcon != NULL) {
                 selectedIcon = selectedIcon->previousIcon;
             }
             isCountingDown = false;
             isChanged      = true;
         }
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1 || risefall_xpad_STATE(XPAD_STATE_START) == 1) {
+        if (isAcceptPressed()) {
             isOpened = true;
         }
 

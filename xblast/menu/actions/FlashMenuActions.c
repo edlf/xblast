@@ -184,7 +184,7 @@ static void runServer(const WebServerOps operation) {
 
     } else {
         printk("\n\nStarting network interface failed.\nPress B or Back to return (keyboard: Esc).");
-        while (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) != 1 && risefall_xpad_STATE(XPAD_STATE_BACK) != 1) {
+        while (isCancelPressed() == false) {
             cromwellLoop();
         }
     }

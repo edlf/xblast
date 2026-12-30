@@ -137,7 +137,7 @@ bool SPIWrite(uint8_t data) {
 uint8_t XPADRead(int xpadVariable) {
     xpadVariable--;
     if (xpadVariable >= TRIGGER_XPAD_KEY_A && xpadVariable <= TRIGGER_XPAD_KEY_WHITE) {
-        if (risefall_xpad_BUTTON(xpadVariable) == 1) {
+        if (isButtonPressed(xpadVariable)) {
             return xpadVariable + 1;
         }
     }
@@ -145,10 +145,10 @@ uint8_t XPADRead(int xpadVariable) {
 }
 
 bool emergencyEscape(void) {
-    if (risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_RIGHT) &&
-        risefall_xpad_BUTTON(TRIGGER_XPAD_TRIGGER_LEFT) &&
-        risefall_xpad_STATE(XPAD_STATE_START) &&
-        XPAD_current.keys[5]) {
+    if (isRightTriggerHeld() &&
+        isLeftTriggerHeld() &&
+        isStartPressed() &&
+        isWhiteHeld()) {
         return true;
     }
 

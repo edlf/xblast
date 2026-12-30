@@ -45,7 +45,7 @@ bool        ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const 
     }
     DisplayProgressBar(done, total, COLOR_PURPLE);
     cromwellLoop();
-    return risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1;
+    return isCancelPressed();
 }
 
 bool ramtestHold(uint32_t ms) {

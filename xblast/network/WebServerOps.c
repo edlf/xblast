@@ -64,7 +64,7 @@ static void         setState(NetworkState state) {
 }
 
 static void checkQuitButtons(void) {
-    if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
+    if (isCancelPressed()) {
         netFlashOver       = true;
         currentWebServerOp = WebServerOps_NoOp; // Don't attempt to flash anything
     }

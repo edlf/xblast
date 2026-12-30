@@ -380,10 +380,10 @@ static bool isBiosAccepted(const uint8_t* data) {
     printk("\nPress X, Y, and A to ignore and continue (NOT RECOMMENDED).");
     printk("\nPress B to quit (keyboard: Esc).");
     while (cromwellLoop()) {
-        if (XPAD_current.keys[0] /*A key*/ && XPAD_current.keys[2] /*X key*/ && XPAD_current.keys[3] /*Y key*/) {
+        if (isAHeld() && isXHeld() && isYHeld()) {
             return true;
         }
-        if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) || risefall_xpad_STATE(XPAD_STATE_BACK)) {
+        if (isCancelPressed()) {
             break;
         }
     }

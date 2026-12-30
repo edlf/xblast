@@ -364,7 +364,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
 
         while (cromwellLoop()) {
             // Make button 'A' close the DVD tray
-            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_A) == 1) {
+            if (isAPressed()) {
                 smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
                 // May as well break here too incase the drive is
                 // a non-standard Xbox drive and can't report whether the
@@ -373,7 +373,7 @@ static bool openDisc(const int cdromId, ISODisc* disc) {
                 break;
             }
 
-            if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
+            if (isCancelPressed()) {
                 smcWrite(SMC_REG_TRAY, SMC_TRAY_CLOSE);
                 initialSetLED(LPCmodSettings.OSsettings.LEDColor);
                 return false;
