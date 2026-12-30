@@ -37,7 +37,7 @@ SECTIONS {
 
 		/* Imagebld adds the compressed image here. The link fails if there isn't enough space before it. */
 		. = 0x3000;
-		kernel = . ;
+		compressedOS = . ;
 	}
 		/* ram allocations */
 

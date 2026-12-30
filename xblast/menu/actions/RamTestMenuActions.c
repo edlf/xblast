@@ -33,10 +33,6 @@
 #define MTRR_MASK_64MB     0xFC000800
 #define MTRR_MASK_256MB    0xF0000800
 
-// Nothing uses this part of the RAM, see docs/Memorymap.txt
-#define FREE_RAM_START KERNEL_PM_CODE
-#define FREE_RAM_END   MAX_INITRD_END
-
 static bool drawProgress;
 
 bool        ramtestProgress(uint32_t step, uint32_t done, uint32_t total, const RamTestResult* result) {

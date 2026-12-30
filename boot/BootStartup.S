@@ -11,7 +11,7 @@
 
     .section .text, "ax"
     .org 0x00
-    jmp     start_linux
+    jmp     start
 
     .global XBlastConfig
 XBlastConfig:
@@ -55,8 +55,7 @@ tableIdtDescriptor:
     // We are dword aligned now
 
     .align 16
-    .globl start_linux
-start_linux:
+start:
 
     // Make SURE the IRQs are turned off
     cli
@@ -87,10 +86,7 @@ start_linux:
     mov     %eax, %dr2
     mov     %eax, %dr3
 
-    // IMPORTANT!  Linux expects the GDT located at a specific position,
-    // 0xA0000, so we have to move it there.
-
-    // Copy the GDT to its final location
+    // Copy the GDT to its final location, 0xA0000
     movl    $GDT_LOC, %edi
     movl    $tableGdt, %esi
     movl    $(tableGdtEnd-tableGdt)/4, %ecx

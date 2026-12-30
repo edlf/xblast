@@ -31,8 +31,8 @@
 #define LOADER_START_OFFSET 0x40 // _start_checksum in 2bBootStartup.S
 
 // The XBE: headers, then its only section. That one has the code of xbeboot.S, and the OS.
-#define XBE_OS_SIZE_OFFSET 0x1084 // cromwellsize in xbeboot.S
-#define XBE_OS_START       0x3000 // cromwellstart in xbeboot.S
+#define XBE_OS_SIZE_OFFSET 0x1084 // compressedOSSize in xbeboot.S
+#define XBE_OS_START       0x3000 // compressedOSStart in xbeboot.S
 #define XBE_MAX_OS_SIZE    (1024 * KB)
 #define XBE_PADDING        32
 

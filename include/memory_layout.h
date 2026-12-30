@@ -9,16 +9,15 @@
 #define GDT_LOC 0xA0000
 /* place IDT at 0xB0000 */
 #define IDT_LOC 0xB0000
-/* the protected mode part of the kernel has to reside at 1 MB in RAM */
-#define KERNEL_PM_CODE 0x00100000
-
-#define MAX_INITRD_END 0x01A00000
+/* nothing uses the RAM between these, see docs/Memorymap.txt */
+#define FREE_RAM_START 0x00100000
+#define FREE_RAM_END   0x01A00000
 
 /* the heap, for malloc() */
-#define MEMORYMANAGERSTART MAX_INITRD_END
+#define MEMORYMANAGERSTART FREE_RAM_END
 #define MEMORYMANAGERSIZE  (22 * 1024 * 1024)
 
-#define CODE_LOC_START 0x03800000 /* Decompressed cromwell binary get puts at that offset in RAM */
+#define CODE_LOC_START 0x03800000 /* XBlast OS is unpacked here */
 
 #define STACK_TOP CODE_LOC_START /* Stack is going down on x86 */
 

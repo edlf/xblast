@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Xbox Linux XBE Bootloader
+// Loader of the XBE: unpacks XBlast OS and starts it.
+// Made from the Xbox Linux XBE Bootloader
 //
 //  Copyright (C) 2002 Michael Steil & anonymous
 //
@@ -16,14 +17,10 @@
 #define PAGE_SIZE                 4096
 // Win32 read/write protection mode.  x86 has no flag for executability.
 #define PAGE_READWRITE            4
-// Final address of Linux kernel in RAM
-#define KERNEL_ADDRESS            0x00100000
-// Minimum physical address at which the kernel can reside temporarily
-#define MIN_KERNEL_ADDRESS        KERNEL_ADDRESS
-// Memory reserved to the kernel (4 MB at the moment)
-#define KERNEL_MAX_SIZE           0x00400000 // 4MB maximum Kernel for Cromwell
-// Location of kernel in RAM
-#define KERNEL_RAM_ADDRESS        CODE_LOC_START
+// Memory for the unpacked XBlast OS
+#define OS_MEMORY_SIZE            0x00400000
+// Lowest physical address where it can be unpacked. It's copied to CODE_LOC_START after that
+#define MIN_UNPACK_ADDRESS        0x00500000
 // Size of memory on a retail XBOX unit
 #define RETAIL_RAM_SIZE           0x04000000
 // Reserve pages in address space
@@ -62,10 +59,10 @@ NtAllocateVirtualMemory:
     .long 0 // end of table
 
     .org 0x1080
-cromwellstart:
-    .long 0x3000 // Start of the ROM image
-cromwellsize:
-    .long 0x00060000 // Size  of the ROM image, compressed with LZMA   (this Value will be overwritten by Imagebld)
+compressedOSStart:
+    .long 0x3000 // In the XBE file
+compressedOSSize:
+    .long 0x00060000 // Imagebld replaces this with the real size
 
     .org 0x1100
 entry: // this should be 0x11100
@@ -91,58 +88,58 @@ _start:
     mov     eax, NtAllocateVirtualMemory
     call    strhexout
 
-    lea     esi, text_kernel
-    mov     eax, offset kernel
+    lea     esi, textCompressedOS
+    mov     eax, offset compressedOS
     call    strhexout
 #endif
 
     // 1. use MmAllocateContiguousMemoryEx to allocate physical memory
-    //    somewhere between 1 and 32 MB for the kernel
+    //    somewhere between 5 and 32 MB, to unpack XBlast OS
     push    ebx
     push    ecx
 
     push    PAGE_READWRITE
     push    0
     push    RETAIL_RAM_SIZE / 2 - 1
-    push    MIN_KERNEL_ADDRESS + (KERNEL_MAX_SIZE)
-    push    (KERNEL_MAX_SIZE)
+    push    MIN_UNPACK_ADDRESS
+    push    (OS_MEMORY_SIZE)
     call    dword ptr [MmAllocateContiguousMemoryEx]
-    mov     [kernelram], eax
+    mov     [unpackedOS], eax
 
     pop     ecx
     pop     ebx
 
 #ifdef DebugOut
     push    eax
-    lea     esi, text_kernelram
+    lea     esi, textUnpackedOS
     call    strhexout
-    pop     eax // kernelram
+    pop     eax // unpackedOS
 #endif
 
     // 2. MmGetPhysicalAddress that memory
     push    ebx
     push    ecx
 
-    push    dword ptr [kernelram]
+    push    dword ptr [unpackedOS]
     call    dword ptr [MmGetPhysicalAddress]
-    mov     [phys_kernelram], eax
+    mov     [unpackedOSPhysical], eax
 
     pop     ecx
     pop     ebx
 
 #ifdef DebugOut
-    lea     esi, text_phys_kernelram
+    lea     esi, textUnpackedOSPhysical
     call    strhexout
 #endif
 
-    // 3. unpack the kernel there. See unpack.c
+    // 3. unpack XBlast OS there. See unpack.c
 
     push    ecx
 
-    push    (KERNEL_MAX_SIZE)
-    push    dword ptr [kernelram]
-    push    dword ptr [cromwellsize]
-    push    offset kernel
+    push    (OS_MEMORY_SIZE)
+    push    dword ptr [unpackedOS]
+    push    dword ptr [compressedOSSize]
+    push    offset compressedOS
     cld
     call    unpackLZMA
     add     esp, 16
@@ -150,7 +147,7 @@ _start:
     pop     ecx
 
     test    eax, eax // damaged file
-    jz      newflash
+    jz      showError
 
     // 4. use MmAllocateContiguousMemoryEx to allocate 4096 bytes of memory
     //      for the boot loader between 16 MB and 32 MB (virtual memory should
@@ -164,13 +161,13 @@ _start:
     push    RETAIL_RAM_SIZE / 4
     push    PAGE_SIZE
     call    dword ptr [MmAllocateContiguousMemoryEx]
-    mov     [bootloaderram], eax
+    mov     [bootloader], eax
 
     pop     ecx
     pop     ebx
 
 #ifdef DebugOut
-    lea     esi, text_bootloaderram
+    lea     esi, textBootloader
     call    strhexout
 #endif
 
@@ -178,23 +175,23 @@ _start:
     push    ebx
     push    ecx
 
-    push    dword ptr [bootloaderram]
+    push    dword ptr [bootloader]
     call    dword ptr [MmGetPhysicalAddress]
-    mov     [phys_bootloaderram], eax
+    mov     [bootloaderPhysical], eax
 
     pop     ecx
     pop     ebx
 
 #ifdef DebugOut
-    lea     esi, text_phys_bootloaderram
+    lea     esi, textBootloaderPhysical
     call    strhexout
 #endif
 
     // 6. use NtAllocateVirtualMemory to allocate virtual memory at that virtual address
     //    NtAllocateVirtualMemory(
-    //        (PVOID*) &phys_bootloaderram,
+    //        (PVOID*) &bootloaderPhysical,
     //              (ULONG) 0,
-    //        (PULONG) PAGE_SIZE,    *****BUG***** POINTER!!
+    //        (PULONG) &ptr_PAGE_SIZE,
     //        (ULONG) MEM_RESERVE | MEM_COMMIT,
     //        (ULONG) PAGE_READWRITE);
 
@@ -205,14 +202,14 @@ _start:
     push    MEM_RESERVE + MEM_COMMIT // sum = 3000
     push    offset ptr_PAGE_SIZE
     push    0 // 0 is used when the caller determines address
-    push    offset phys_bootloaderram
+    push    offset bootloaderPhysical
     call    dword ptr [NtAllocateVirtualMemory]
 
     pop     ecx
     pop     ebx
 
 #ifdef DebugOut
-    lea     esi, text_allocvirt
+    lea     esi, textAllocateVirtual
     call    strhexout
 #endif
 
@@ -221,22 +218,22 @@ _start:
     // Copy to #4
     cld
     mov     esi, offset blentry
-    mov     edi, [bootloaderram]
+    mov     edi, [bootloader]
     mov     ecx, PAGE_SIZE / 4
     rep movsb
 
     // Copy to #6
-    // The phys_bootloaderram looks strange, but it's correct.  It was made into
+    // The bootloaderPhysical looks strange, but it's correct.  It was made into
     // a virtual address by NtAllocateVirtualMemory.
 
     mov     esi, offset blentry
-    mov     edi, [phys_bootloaderram]
+    mov     edi, [bootloaderPhysical]
     mov     ecx, PAGE_SIZE / 4
     rep movsb
 
-    mov     esi, dword ptr [phys_kernelram] // kernel information structure
+    mov     esi, dword ptr [unpackedOSPhysical]
 
-    mov     edx, [phys_bootloaderram]; // we'll need it again later
+    mov     edx, [bootloaderPhysical]; // we'll need it again later
     mov     ecx, edx;
     sub     ecx, offset blentry;
 
@@ -254,7 +251,7 @@ _start:
 // this is the bootloader code
 
 // ecx = ("blentry" in real memory) - (blentry in original memory)
-// esi = phys_kernelram
+// esi = unpackedOSPhysical
 blentry:
     cli;
     // turn off paging
@@ -297,26 +294,22 @@ ptr_newloc:
     .word 0x0008
 
 newloc:
-    // copy the Cromwell to it's new position
-    mov     edi, KERNEL_RAM_ADDRESS
-    mov     ecx, KERNEL_MAX_SIZE
+    // copy XBlast OS to its final position
+    mov     edi, CODE_LOC_START
+    mov     ecx, OS_MEMORY_SIZE
     rep movsb
 
-    // Kill Interrupt Handler
-
+    // turn off the interrupts
     cli
 
-    // Interrupt Handler Now Dead
-
-    // Jump into Cromwell & start Kernel
+    // jump to the first byte of XBlast OS, see BootStartup.S
     .byte 0xea //  = ljmp
 
-    .long KERNEL_RAM_ADDRESS // Basically, jump to the first Byte in the Cromwell image...
+    .long CODE_LOC_START
     .word 0x0008
 
-newflash:
-// flash the LEDs
-// use this as debug code to check whether control reaches a certain point
+showError:
+// Flashes the LEDs and stops. Can also be used to check whether the code reaches a certain point
 #define LED_RED_C0   0x80
 #define LED_RED_C1   0x40
 #define LED_RED_C2   0x20
@@ -342,9 +335,9 @@ newflash:
     out     dx, al
 
     mov     eax, 1000000
-l2:
+errorWait:
     dec     eax
-    jne     l2
+    jne     errorWait
 
     mov     dx, 0xc004
     mov     al, 0x20
@@ -361,8 +354,8 @@ l2:
     mov     dx, 0xc002
     mov     al, 0x1a
     out     dx, al
-lx:
-    jmp     lx
+errorEnd:
+    jmp     errorEnd
 
     // taken from linux/arch/i386/boot/boot.S
     // SS entry was added
@@ -504,22 +497,22 @@ text2:
 text3:
     .ascii "NtAllocateVirtualMemory: 0x"
     .byte 0
-text_kernel:
-    .ascii "kernel: 0x"
+textCompressedOS:
+    .ascii "compressedOS: 0x"
     .byte 0
-text_kernelram:
-    .ascii "kernelram: 0x"
+textUnpackedOS:
+    .ascii "unpackedOS: 0x"
     .byte 0
-text_phys_kernelram:
-    .ascii "phys_kernelram: 0x"
+textUnpackedOSPhysical:
+    .ascii "unpackedOSPhysical: 0x"
     .byte 0
-text_bootloaderram:
-    .ascii "bootloaderram: 0x"
+textBootloader:
+    .ascii "bootloader: 0x"
     .byte 0
-text_phys_bootloaderram:
-    .ascii "phys_bootloaderram: 0x"
+textBootloaderPhysical:
+    .ascii "bootloaderPhysical: 0x"
     .byte 0
-text_allocvirt:
+textAllocateVirtual:
     .ascii "NtAllocateVirtualMemory(...) = 0x"
     .byte 0
 #endif // DebugOut
@@ -531,21 +524,21 @@ ptr_PAGE_SIZE:
 
     .align 4
 
-// Virtual address of the kernel's allocated physical memory
-kernelram:
+// Virtual address of the memory for the unpacked XBlast OS
+unpackedOS:
     .long 0
-// Physical address of kernelram
-phys_kernelram:
+// Physical address of unpackedOS
+unpackedOSPhysical:
     .long 0
-// Virtual address of the bootloaders's allocated physical memory
-bootloaderram:
+// Virtual address of the bootloader's allocated physical memory
+bootloader:
     .long 0
 // Physical address of bootloader _and_ virtual address of a second copy
-phys_bootloaderram:
+bootloaderPhysical:
     .long 0
 
 #ifdef DebugOut
 #include "font.S"
 #endif
 
-// "kernel" comes after unpack.c, see xbeboot.ld
+// compressedOS comes after unpack.c, see xbeboot.ld
