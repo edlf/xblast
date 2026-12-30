@@ -66,9 +66,9 @@ typedef uint16_t          _ScriptSize;
 
 typedef struct {
     _ScriptSize scriptSize;
-#define Flash4KBSectorSizeInBytes        4 * 1024
+#define Flash4KBSectorSizeInBytes        (4 * 1024)
 #define BIOSFooterReservedSpace          0x100
-#define ScriptSavedInFlashMaxSizeInBytes Flash4KBSectorSizeInBytes - BIOSFooterReservedSpace - sizeof(_SettingsVersion) - sizeof(_OSsettings_V1) - sizeof(_LCDsettings_V1) - sizeof(EEPROMDATA) - sizeof(_ScriptSize) - sizeof(_CRC32SettingsValue)
+#define ScriptSavedInFlashMaxSizeInBytes (Flash4KBSectorSizeInBytes - BIOSFooterReservedSpace - sizeof(_SettingsVersion) - sizeof(_OSsettings_V1) - sizeof(_LCDsettings_V1) - sizeof(EEPROMDATA) - sizeof(_ScriptSize) - sizeof(_CRC32SettingsValue))
 
     uint8_t scriptData[ScriptSavedInFlashMaxSizeInBytes];
 } __attribute__((packed)) _scriptEntry_V1;

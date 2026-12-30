@@ -61,6 +61,16 @@ static void testSaveAndLoad(void) {
     CHECK(xbox.fanSpeed == 46);
 }
 
+static void testSettingList(void) {
+    startTest("Settings: the list is complete, and none is there twice");
+    for (int i = 0; i < SETTING_COUNT; i++) {
+        CHECK(settingInfos[i].name != NULL && contains(settingInfos[i].name, "="));
+        for (int j = 0; j < i; j++) {
+            CHECK(settingInfos[i].offset != settingInfos[j].offset && strcmp(settingInfos[i].name, settingInfos[j].name) != 0);
+        }
+    }
+}
+
 static void testShownSettings(void) {
     startTest("Settings screen of the developer menu: same text as xblast.cfg");
     resetXbox(MODCHIP_ID_V1, false);
@@ -81,11 +91,12 @@ static void testShownSettings(void) {
     CHECK(contains(screen, "ledcolor=Orange") && contains(screen, "\nlcdtype=Error!"));
 
     // The longest texts still fit on the screen
-    for (int i = 0; i < SPECIALPARAMGROUP - TEXTPARAMGROUP; i++) {
-        strcpy(settingsPtrStruct.textSettingsPtrArray[i], "WWWWWWWWWWWWWWWWWWWW");
-    }
-    for (int i = 0; i < TEXTPARAMGROUP - IPTEXTPARAMGROUP; i++) {
-        memset(settingsPtrStruct.IPsettingsPtrArray[i], 255, 4);
+    for (int i = 0; i < SETTING_COUNT; i++) {
+        if (settingInfos[i].kind == SettingKind_Text) {
+            strcpy(getSetting(&LPCmodSettings, i), "WWWWWWWWWWWWWWWWWWWW");
+        } else if (settingInfos[i].kind == SettingKind_IPAddress) {
+            memset(getSetting(&LPCmodSettings, i), 255, 4);
+        }
     }
     clearScreen();
     watchedText = "lcdtype="; // The last one
@@ -225,6 +236,20 @@ static void testFanLimits(void) {
     CHECK(xbox.fanSpeed == 10);
 }
 
+static void testBackgroundColor(void) {
+    static const uint8_t loaded[] = {0, 1, 0, 0}; // The last two aren't colors
+    char                 text[30];
+
+    startTest("Settings: a background color that doesn't exist becomes blue");
+    resetXbox(MODCHIP_ID_V1_PRE_EDITION, false);
+    formatDisk();
+    for (int i = 0; i < sizeof(loaded); i++) {
+        sprintf(text, "bgcolor=%u\n", i == 3 ? 255 : i);
+        CHECK(loadText(text));
+        CHECK(LPCmodSettings.OSsettings.backgroundColorPreset == loaded[i]);
+    }
+}
+
 static void testFanSpeedOfSMC(void) {
     startTest("Fan speed: only a change made by the user is one");
     resetXbox(NO_MODCHIP, true);
@@ -313,6 +338,7 @@ static void testChangeList(void) {
 }
 
 void testSettings(void) {
+    testSettingList();
     testSaveAndLoad();
     testShownSettings();
     testLoadedFiles();
@@ -320,6 +346,7 @@ void testSettings(void) {
     testLEDColors();
     testLoadedLines();
     testFanLimits();
+    testBackgroundColor();
     testFanSpeedOfSMC();
     testLongNames();
     testChangeList();

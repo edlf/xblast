@@ -6,7 +6,7 @@
 #include <stddef.h>
 
 static void addColor(TEXTMENU* menu, uint8_t color, void (*function)(void*)) {
-    addMenuItem(menu, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_LEDColor, color), function, NULL);
+    addMenuItem(menu, getLEDColorName(color), function, NULL);
 }
 
 TEXTMENU* LEDMenuInit(void) {

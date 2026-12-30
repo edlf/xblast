@@ -104,11 +104,11 @@ void TSOPRecoveryReboot(void *ignored){
 void saveXBlastcfg(void* ignored) {
     if (ConfirmDialog("Write C:\\XBlast\\xblast.cfg?")) {
         switch (LPCMod_SaveCFGToHDD()) {
-        case 0:
+        case CFGResult_OK:
             UiHeader("Success");
             printk("\nSettings saved to \"C:\\XBlast\\xblast.cfg\".");
             break;
-        case 2:
+        case CFGResult_NoPartition:
             UiHeader("Error");
             printk("\nUnable to open partition. Is drive formatted?");
             break;
@@ -123,7 +123,7 @@ void saveXBlastcfg(void* ignored) {
 #endif
 
 void loadXBlastcfg(void* ignored) {
-    int             result;
+    CFGResult       result;
     _LPCmodSettings tempSettings;
 
     if (ConfirmDialog("Restore settings from \"xblast.cfg\"?") == false) {
@@ -131,7 +131,7 @@ void loadXBlastcfg(void* ignored) {
     }
 
     result = LPCMod_ReadCFGFromHDD(&tempSettings);
-    if (result == 0) {
+    if (result == CFGResult_OK) {
         importNewSettingsFromCFGLoad(&tempSettings);
         refreshSystemMenu();
         UiHeader("Success.");
@@ -141,13 +141,13 @@ void loadXBlastcfg(void* ignored) {
         switch (result) {
         default:
             break;
-        case 2:
+        case CFGResult_NoPartition:
             printk("\nUnable to open partition. Is drive formatted?");
             break;
-        case 3:
+        case CFGResult_NoFile:
             printk("\nFile \"C:\\XBlast\\xblast.cfg\" not found.");
             break;
-        case 4:
+        case CFGResult_ReadError:
             printk("\nUnable to open \"C:\\XBlast\\xblast.cfg\".");
             break;
         }

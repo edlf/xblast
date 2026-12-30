@@ -147,7 +147,6 @@ static void startOS(void) {
     Flash_Init();
     identifyModchipHardware();
     bootReadXBlastOSSettings();
-    setCFGFileTransferPtr(&LPCmodSettings, &settingsPtrStruct);
     if (areSettingsInFlash() == false) {
         if (LPCMod_ReadCFGFromHDD(&settings) == 0) {
             importNewSettingsFromCFGLoad(&settings);

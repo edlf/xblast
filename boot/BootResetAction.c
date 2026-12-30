@@ -122,12 +122,7 @@ static void initFanSpeed(void) {
         followSMCFanSpeed(); // Get previously set fan speed
     } else {
         // Make sure fan speed is always within normal values.
-        if (LPCmodSettings.OSsettings.fanSpeed < 10) {
-            LPCmodSettings.OSsettings.fanSpeed = 10;
-        } else if (LPCmodSettings.OSsettings.fanSpeed > 100) {
-            LPCmodSettings.OSsettings.fanSpeed = 100;
-        }
-
+        LPCmodSettings.OSsettings.fanSpeed = limitFanSpeed(LPCmodSettings.OSsettings.fanSpeed);
         I2CSetFanSpeed(LPCmodSettings.OSsettings.fanSpeed); // Else we're booting in ROM mode and have a fan speed to set.
     }
     debugSPIPrint(DEBUG_BOOT_LOG, "Fan speed adjustment if needed.\n");
@@ -271,7 +266,7 @@ static void loadSettingsFromHDD(void) {
     FATXFILEINFO    script;
 
     debugSPIPrint(DEBUG_BOOT_LOG, "Trying to load settings from cfg file on HDD.\n");
-    if (LPCMod_ReadCFGFromHDD(&settings) != 0) {
+    if (LPCMod_ReadCFGFromHDD(&settings) != CFGResult_OK) {
         return;
     }
     importNewSettingsFromCFGLoad(&settings);
@@ -391,7 +386,6 @@ void BootResetAction(void) {
     smcWrite(SMC_REG_SCRATCH, SMC_SCRATCH_SKIP_ANIMATION);
 
     settingsTrackerInit();
-    setCFGFileTransferPtr(&LPCmodSettings, &settingsPtrStruct);
 
     memset((void*)FB_START, 0x00, FB_SIZE);
     initVideo();

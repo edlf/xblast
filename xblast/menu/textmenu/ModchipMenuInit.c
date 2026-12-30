@@ -47,8 +47,8 @@ static TEXTMENU* newBootSettingsMenu(void) {
     sprintf(value, "%ds", LPCmodSettings.OSsettings.bootTimeout);
     addMenuSlider(menuPtr, "Idle timeout ", value, decrementbootTimeout, incrementbootTimeout);
     addMenuToggle(menuPtr, "Quickboot ", LPCmodSettings.OSsettings.Quickboot, toggleQuickboot);
-    addMenuSetting(menuPtr, "Power button boot ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank), incrementActiveBank, decrementActiveBank, incrementActiveBank);
-    addMenuSetting(menuPtr, "Eject button boot ", getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank), incrementAltBank, decrementAltBank, incrementAltBank);
+    addMenuSetting(menuPtr, "Power button boot ", getBankName(LPCmodSettings.OSsettings.activeBank), incrementActiveBank, decrementActiveBank, incrementActiveBank);
+    addMenuSetting(menuPtr, "Eject button boot ", getBankName(LPCmodSettings.OSsettings.altBank), incrementAltBank, decrementAltBank, incrementAltBank);
 
     if (isTSOPSplitCapable()) {
         addMenuItem(menuPtr, "TSOP", TSOPMenuDynamic, NULL);

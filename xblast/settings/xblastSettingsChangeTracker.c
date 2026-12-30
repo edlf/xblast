@@ -15,55 +15,49 @@
 #include "xblastSettingsImportExport.h"
 #include <stddef.h>
 
-#define TEXT_SIZE sizeof(LPCmodSettings.OSsettings.biosName512Bank) // Same for every text setting
-
 OSSettingsChangeList osSettingsChangeList;
 
 void                 settingsTrackerInit(void) {
     osSettingsChangeList.firstChangeEntry = NULL;
 }
 
-// setting: index in xblastcfgstrings, here and below
-static bool isTextSetting(int setting) {
-    return setting >= TEXTPARAMGROUP && setting < SPECIALPARAMGROUP;
-}
-
-static void* getSetting(const _settingsPtrStruct* settings, int setting) {
-    if (setting < IPTEXTPARAMGROUP) {
-        return settings->settingsPtrArray[setting];
-    }
-    if (setting < TEXTPARAMGROUP) {
-        return settings->IPsettingsPtrArray[setting - IPTEXTPARAMGROUP];
-    }
-    if (setting < SPECIALPARAMGROUP) {
-        return settings->textSettingsPtrArray[setting - TEXTPARAMGROUP];
-    }
-    return settings->specialCasePtrArray[setting - SPECIALPARAMGROUP];
-}
-
+// setting is an index in settingInfos, here and below
 static uint8_t getSettingSize(int setting) {
-    if (isTextSetting(setting)) {
-        return TEXT_SIZE;
+    switch (settingInfos[setting].kind) {
+    case SettingKind_Text:
+        return SETTING_TEXT_SIZE;
+    case SettingKind_IPAddress:
+        return 4;
+    default:
+        return 1;
     }
-    return (setting >= IPTEXTPARAMGROUP && setting < TEXTPARAMGROUP) ? 4 : 1; // An IP address, or a number
 }
 
-static void getSettingText(int setting, const void* value, char* text) {
-    const uint8_t* bytes = value;
-
-    if (setting < IPTEXTPARAMGROUP) {
-        sprintf(text, "%u", bytes[0]);
-    } else if (setting < TEXTPARAMGROUP) {
-        sprintf(text, "\"%u.%u.%u.%u\"", bytes[0], bytes[1], bytes[2], bytes[3]);
-    } else if (setting < SPECIALPARAMGROUP) {
+static void getSettingText(int setting, const uint8_t* value, char* text) {
+    switch (settingInfos[setting].kind) {
+    case SettingKind_Number:
+        sprintf(text, "%u", value[0]);
+        break;
+    case SettingKind_IPAddress:
+        sprintf(text, "\"%u.%u.%u.%u\"", value[0], value[1], value[2], value[3]);
+        break;
+    case SettingKind_Text:
         sprintf(text, "\"%.20s\"", (const char*)value);
-    } else {
-        sprintf(text, "\"%s\"", getSpecialSettingString(setting - SPECIALPARAMGROUP, bytes[0]));
+        break;
+    case SettingKind_Bank:
+        sprintf(text, "\"%s\"", getBankName(value[0]));
+        break;
+    case SettingKind_LEDColor:
+        sprintf(text, "\"%s\"", getLEDColorName(value[0]));
+        break;
+    case SettingKind_LCDType:
+        sprintf(text, "\"%s\"", getLCDTypeName(value[0]));
+        break;
     }
 }
 
 static bool isChanged(int setting, const void* original, const void* current) {
-    if (isTextSetting(setting)) {
+    if (settingInfos[setting].kind == SettingKind_Text) {
         return strcmp(original, current) != 0; // What's after the end of the text doesn't matter
     }
     return memcmp(original, current, getSettingSize(setting)) != 0;
@@ -71,12 +65,12 @@ static bool isChanged(int setting, const void* original, const void* current) {
 
 static void addChange(OSSettingsChangeList* list, int setting, void* original, void* current) {
     OSSettingsChangeEntry_t* change = calloc(1, sizeof(OSSettingsChangeEntry_t));
-    char                     originalText[TEXT_SIZE + 2], currentText[TEXT_SIZE + 2]; // With the quotes
+    char                     originalText[SETTING_TEXT_SIZE + 2], currentText[SETTING_TEXT_SIZE + 2]; // With the quotes
 
     getSettingText(setting, original, originalText);
     getSettingText(setting, current, currentText);
     sprintf(change->changeString, "%s -> %s", originalText, currentText);
-    change->label        = xblastcfgstrings[setting];
+    change->label        = settingInfos[setting].name;
     change->origSettings = original;
     change->newSetting   = current;
     change->settingSize  = getSettingSize(setting);
@@ -94,14 +88,11 @@ static void addChange(OSSettingsChangeList* list, int setting, void* original, v
 }
 
 uint8_t listSettingsChanges(OSSettingsChangeList* list) {
-    _settingsPtrStruct originalSettings;
-    uint8_t            count = 0;
+    uint8_t count = 0;
 
-    setCFGFileTransferPtr(&LPCmodSettingsOrigFromFlash, &originalSettings);
-
-    for (int i = 0; i < NBTXTPARAMS; i++) {
-        void* original = getSetting(&originalSettings, i);
-        void* current  = getSetting(&settingsPtrStruct, i);
+    for (int i = 0; i < SETTING_COUNT; i++) {
+        void* original = getSetting(&LPCmodSettingsOrigFromFlash, i);
+        void* current  = getSetting(&LPCmodSettings, i);
 
         if (isChanged(i, original, current)) {
             count++;

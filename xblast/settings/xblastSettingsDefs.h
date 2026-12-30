@@ -25,30 +25,31 @@ typedef _LPCmodSettings_V1 _LPCmodSettings;
 extern _LPCmodSettings LPCmodSettings;
 extern _LPCmodSettings LPCmodSettingsOrigFromFlash;
 
-// Items below should always follow the current settings version
-#define NBTXTPARAMS       37
-#define MINPARAMLENGTH    7
-#define IPTEXTPARAMGROUP  20 // Starting offset
-#define TEXTPARAMGROUP    (IPTEXTPARAMGROUP + 5)
-#define SPECIALPARAMGROUP (TEXTPARAMGROUP + 8)
+// How a setting is written in xblast.cfg, and what it takes in _LPCmodSettings
+typedef enum {
+    SettingKind_Number,    // 1 byte. Also the ones that are on or off.
+    SettingKind_IPAddress, // 4 bytes
+    SettingKind_Text,      // SETTING_TEXT_SIZE bytes
+    SettingKind_Bank,      // The others are 1 byte, with a name for each value
+    SettingKind_LEDColor,
+    SettingKind_LCDType
+} SettingKind;
 
+#define SETTING_TEXT_LENGTH 20
+#define SETTING_TEXT_SIZE   (SETTING_TEXT_LENGTH + 1)
 
 typedef struct {
-    uint8_t* settingsPtrArray[IPTEXTPARAMGROUP];
-    uint8_t* IPsettingsPtrArray[TEXTPARAMGROUP - IPTEXTPARAMGROUP];
-    char*    textSettingsPtrArray[SPECIALPARAMGROUP - TEXTPARAMGROUP];
-    uint8_t* specialCasePtrArray[NBTXTPARAMS - SPECIALPARAMGROUP];
-} _settingsPtrStruct;
+    const char* name; // In xblast.cfg, with the equal sign
+    SettingKind kind;
+    uint32_t    offset; // In _LPCmodSettings
+} SettingInfo;
 
-enum SpecialSettingsPtrArrayIndexName {
-    SpecialSettingsPtrArrayIndexName_ActiveBank = 0u,
-    SpecialSettingsPtrArrayIndexName_AltBank,
-    SpecialSettingsPtrArrayIndexName_LEDColor,
-    SpecialSettingsPtrArrayIndexName_LCDType
-};
+#define SETTING_COUNT 37
 
-extern _settingsPtrStruct settingsPtrStruct;
+// In the order they are saved and shown. To add a setting: a line there, one more in SETTING_COUNT, and its default value.
+extern const SettingInfo settingInfos[SETTING_COUNT];
 
-extern const char*        xblastcfgstrings[NBTXTPARAMS];
+// Where the value of a setting is. setting is its index in settingInfos.
+void*                    getSetting(_LPCmodSettings* settings, int setting);
 
 #endif /* XBLASTSETTINGSDEFS_H_ */

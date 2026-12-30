@@ -22,87 +22,73 @@
 
 #define DEFAULT_FANSPEED 20
 
-// Sets default values to most important settings.
-void populateSettingsStructWithDefault(_LPCmodSettings* inout) {
-    memset(inout, 0xFF, sizeof(_LPCmodSettings));
+static void setIPAddress(uint8_t address[4], uint8_t first, uint8_t second, uint8_t third, uint8_t fourth) {
+    address[0] = first;
+    address[1] = second;
+    address[2] = third;
+    address[3] = fourth;
+}
 
-    inout->settingsVersion = CurrentSettingsVersionNumber;
-
+static uint8_t getDefaultBank(void) {
     if (isXBlastCompatible()) {
-        inout->OSsettings.activeBank = BNK512;
-    } else if (isXenium()) {
-        inout->OSsettings.activeBank = BNKOS; // Until the user picks one, there is no way to tell which banks have a BIOS
-    } else {
-        inout->OSsettings.activeBank = NOBNKID;
+        return BNK512;
     }
-    inout->OSsettings.altBank          = BNKOS;
-    inout->OSsettings.Quickboot        = 0;
-    inout->OSsettings.selectedMenuItem = BNK512;
-    inout->OSsettings.fanSpeed         = DEFAULT_FANSPEED;
-    inout->OSsettings.bootTimeout      = BOOT_TIMEWAIT;
-    inout->OSsettings.LEDColor         = LED_GREEN; // Set for next boot
-    inout->OSsettings.TSOPcontrol      = 0;
-    inout->OSsettings.TSOPhide         = 0;
-    inout->OSsettings.runBankScript    = 0;
-    inout->OSsettings.runBootScript    = 0;
+    if (isXenium()) {
+        return BNKOS; // Until the user picks one, there is no way to tell which banks have a BIOS
+    }
+    return NOBNKID;
+}
+
+// What isn't set here, like the backup of the EEPROM, is the same as in erased flash.
+void populateSettingsStructWithDefault(_LPCmodSettings* settings) {
+    _OSsettings_V1*  os  = &settings->OSsettings;
+    _LCDsettings_V1* lcd = &settings->LCDsettings;
+
+    memset(settings, 0xFF, sizeof(_LPCmodSettings));
+    settings->settingsVersion        = CurrentSettingsVersionNumber;
+    settings->flashScript.scriptSize = 0;
+
+    os->activeBank                   = getDefaultBank();
+    os->altBank                      = BNKOS;
+    os->Quickboot                    = 0;
+    os->selectedMenuItem             = BNK512;
+    os->fanSpeed                     = DEFAULT_FANSPEED;
+    os->bootTimeout                  = BOOT_TIMEWAIT;
+    os->LEDColor                     = LED_GREEN; // Set for next boot
+    os->TSOPcontrol                  = 0;
+    os->TSOPhide                     = 0;
+    os->runBankScript                = 0;
+    os->runBootScript                = 0;
 #ifdef DEFAULT_ENABLE_VGA
-    inout->OSsettings.enableVGA = 1;
+    os->enableVGA = 1;
 #else
-    inout->OSsettings.enableVGA = 0;
+    os->enableVGA = 0;
 #endif
-    if (isPreEdition()) {
-        inout->OSsettings.backgroundColorPreset = 1; // Purple
-    } else {
-        inout->OSsettings.backgroundColorPreset = 0;
+    os->backgroundColorPreset = isPreEdition() ? 1 : 0; // Purple or blue
+    os->enableNetwork         = 1;
+    os->useDHCP               = 1;
+    os->useUDMA               = 1;
+    setIPAddress(os->staticIP, 192, 168, 0, 250);
+    setIPAddress(os->staticGateway, 192, 168, 0, 1);
+    setIPAddress(os->staticMask, 255, 255, 255, 0);
+    setIPAddress(os->staticDNS1, 192, 168, 0, 1);
+    setIPAddress(os->staticDNS2, 192, 168, 0, 1);
+
+    lcd->enable5V            = 0;
+    lcd->lcdType             = LCDTYPE_HD44780;
+    lcd->nbLines             = HDD4780_DEFAULT_NBLINES;
+    lcd->lineLength          = HDD4780_DEFAULT_LINELGTH;
+    lcd->backlight           = 50;
+    lcd->contrast            = 20;
+    lcd->displayMsgBoot      = 0;
+    lcd->customTextBoot      = 0;
+    lcd->displayBIOSNameBoot = 0;
+
+    for (int i = 0; i < SETTING_COUNT; i++) {
+        if (settingInfos[i].kind == SettingKind_Text) {
+            memset(getSetting(settings, i), 0, SETTING_TEXT_SIZE);
+        }
     }
-    inout->OSsettings.enableNetwork        = 1;
-    inout->OSsettings.useDHCP              = 1;
-    inout->OSsettings.useUDMA              = 1;
-    inout->OSsettings.staticIP[0]          = 192;
-    inout->OSsettings.staticIP[1]          = 168;
-    inout->OSsettings.staticIP[2]          = 0;
-    inout->OSsettings.staticIP[3]          = 250;
-    inout->OSsettings.staticGateway[0]     = 192;
-    inout->OSsettings.staticGateway[1]     = 168;
-    inout->OSsettings.staticGateway[2]     = 0;
-    inout->OSsettings.staticGateway[3]     = 1;
-    inout->OSsettings.staticMask[0]        = 255;
-    inout->OSsettings.staticMask[1]        = 255;
-    inout->OSsettings.staticMask[2]        = 255;
-    inout->OSsettings.staticMask[3]        = 0;
-    inout->OSsettings.staticDNS1[0]        = 192;
-    inout->OSsettings.staticDNS1[1]        = 168;
-    inout->OSsettings.staticDNS1[2]        = 0;
-    inout->OSsettings.staticDNS1[3]        = 1;
-    inout->OSsettings.staticDNS2[0]        = 192;
-    inout->OSsettings.staticDNS2[1]        = 168;
-    inout->OSsettings.staticDNS2[2]        = 0;
-    inout->OSsettings.staticDNS2[3]        = 1;
-
-
-    inout->LCDsettings.enable5V            = 0;
-    inout->LCDsettings.lcdType             = 0;
-    inout->LCDsettings.nbLines             = HDD4780_DEFAULT_NBLINES;
-    inout->LCDsettings.lineLength          = HDD4780_DEFAULT_LINELGTH;
-    inout->LCDsettings.backlight           = 50;
-    inout->LCDsettings.contrast            = 20;
-    inout->LCDsettings.displayMsgBoot      = 0;
-    inout->LCDsettings.customTextBoot      = 0;
-    inout->LCDsettings.displayBIOSNameBoot = 0;
-
-    for (uint8_t i = 0; i < (HDD4780_DEFAULT_LINELGTH + 1); i++) {
-        inout->OSsettings.biosName512Bank[i]        = 0;
-        inout->OSsettings.biosName256Bank[i]        = 0;
-        inout->OSsettings.biosNameTSOPFullSplit0[i] = 0;
-        inout->OSsettings.biosNameTSOPSplit1[i]     = 0;
-
-        inout->LCDsettings.customString0[i]         = 0;
-        inout->LCDsettings.customString1[i]         = 0;
-        inout->LCDsettings.customString2[i]         = 0;
-        inout->LCDsettings.customString3[i]         = 0;
-    }
-
-    inout->flashScript.scriptSize = 0;
 }
 
 static bool isBankOfThisModchip(uint8_t bank) {
@@ -121,6 +107,9 @@ void validateSettings(_LPCmodSettings* settings) {
     }
     if (settings->OSsettings.useUDMA > 1) { // 0xFF if saved by a version that didn't have this setting
         settings->OSsettings.useUDMA = 1;
+    }
+    if (settings->OSsettings.backgroundColorPreset > 1) {
+        settings->OSsettings.backgroundColorPreset = 0; // Blue
     }
 }
 
@@ -146,56 +135,64 @@ const char* LPCMod_LCDBankString(uint8_t bankID) {
         return getXeniumBank(bankID) != NULL ? getXeniumBank(bankID)->name : "Menu";
     }
 
-    return (name[0] != '\0') ? name : getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, bankID);
+    return (name[0] != '\0') ? name : getBankName(bankID);
 }
 
-const char* getSpecialSettingString(uint8_t SpecialSettingindex, uint8_t value) {
-    switch (SpecialSettingindex) {
-    case SpecialSettingsPtrArrayIndexName_ActiveBank:
-    case SpecialSettingsPtrArrayIndexName_AltBank:
-        switch (value) {
-        case BNK512:
-            return "512KB bank";
-        case BNK256:
-            return "256KB bank";
-        case BNKTSOPSPLIT0:
-            return "OnBoard Bank0";
-        case BNKFULLTSOP:
-            return "OnBoard BIOS";
-        case BNKTSOPSPLIT1:
-            return "OnBoard Bank1";
-        case BNKOS:
-            return "XBlast OS";
-        }
-        if (getXeniumBank(value) != NULL) {
-            return getXeniumBank(value)->name;
-        }
-        break;
-    case SpecialSettingsPtrArrayIndexName_LEDColor:
-        switch (value) {
-        case LED_OFF:
-            return "Off";
-        case LED_GREEN:
-            return "Green";
-        case LED_RED:
-            return "Red";
-        case LED_ORANGE:
-            return "Orange";
-        case LED_CYCLE:
-            return "Cycle";
-        }
-        break;
-    case SpecialSettingsPtrArrayIndexName_LCDType:
-        switch (value) {
-        case LCDTYPE_HD44780:
-            return "HD44780";
-        case LCDTYPE_KS0073:
-            return "KS0073";
-        }
-        break;
+const char* getBankName(uint8_t bank) {
+    switch (bank) {
+    case BNK512:
+        return "512KB bank";
+    case BNK256:
+        return "256KB bank";
+    case BNKTSOPSPLIT0:
+        return "OnBoard Bank0";
+    case BNKFULLTSOP:
+        return "OnBoard BIOS";
+    case BNKTSOPSPLIT1:
+        return "OnBoard Bank1";
+    case BNKOS:
+        return "XBlast OS";
+    default:
+        return getXeniumBank(bank) != NULL ? getXeniumBank(bank)->name : NULL;
     }
+}
 
-    return NULL;
+const char* getLEDColorName(uint8_t color) {
+    switch (color) {
+    case LED_OFF:
+        return "Off";
+    case LED_GREEN:
+        return "Green";
+    case LED_RED:
+        return "Red";
+    case LED_ORANGE:
+        return "Orange";
+    case LED_CYCLE:
+        return "Cycle";
+    default:
+        return NULL;
+    }
+}
+
+const char* getLCDTypeName(uint8_t type) {
+    switch (type) {
+    case LCDTYPE_HD44780:
+        return "HD44780";
+    case LCDTYPE_KS0073:
+        return "KS0073";
+    default:
+        return NULL;
+    }
+}
+
+uint8_t limitFanSpeed(uint8_t speed) {
+    if (speed < MIN_FAN_SPEED) {
+        return MIN_FAN_SPEED;
+    }
+    if (speed > MAX_FAN_SPEED) {
+        return MAX_FAN_SPEED;
+    }
+    return speed;
 }
 
 // Without a modchip there is no saved fan speed, and the SMC can change the speed by itself at any time.
@@ -210,12 +207,7 @@ void followSMCFanSpeed(void) {
         return; // Set by the user
     }
 
-    fanSpeed = I2CGetFanSpeed();
-    if (fanSpeed < 10) {
-        fanSpeed = 10;
-    } else if (fanSpeed > 100) {
-        fanSpeed = 100;
-    }
+    fanSpeed                                        = limitFanSpeed(I2CGetFanSpeed());
     LPCmodSettings.OSsettings.fanSpeed              = fanSpeed;
     LPCmodSettingsOrigFromFlash.OSsettings.fanSpeed = fanSpeed;
 }

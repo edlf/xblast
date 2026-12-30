@@ -52,7 +52,7 @@ static uint8_t getNextBank(uint8_t bank, int direction) {
 
 static void changeActiveBank(char* text, int direction) {
     LPCmodSettings.OSsettings.activeBank = getNextBank(LPCmodSettings.OSsettings.activeBank, direction);
-    strcpy(text, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
+    strcpy(text, getBankName(LPCmodSettings.OSsettings.activeBank));
 }
 
 void decrementActiveBank(void* itemStr) {
@@ -65,7 +65,7 @@ void incrementActiveBank(void* itemStr) {
 
 static void changeAltBank(char* text, int direction) {
     LPCmodSettings.OSsettings.altBank = getNextBank(LPCmodSettings.OSsettings.altBank, direction);
-    strcpy(text, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
+    strcpy(text, getBankName(LPCmodSettings.OSsettings.altBank));
 }
 
 void decrementAltBank(void* itemStr) {

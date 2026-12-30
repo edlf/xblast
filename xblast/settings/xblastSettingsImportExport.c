@@ -24,15 +24,13 @@
 #include <stddef.h>
 
 #define CFG_FILE_PATH   "/XBlast/xblast.cfg"
-#define MAX_TEXT_LENGTH 20 // Of the bank names and custom strings
+#define MIN_NAME_LENGTH 7
 
-typedef struct {
-    const char* text;
-    uint8_t     value;
-} NamedValue;
-
-// How the values are written in the file. The Xenium ones are in xeniumBanks.
-static const NamedValue bankNames[] = {
+// How the banks are written in the file. The Xenium ones are in xeniumBanks.
+static const struct {
+    const char* name;
+    uint8_t     bank;
+} bankNames[] = {
     {       "BNK512",        BNK512},
     {       "BNK256",        BNK256},
     {"BNKTSOPSPLIT0", BNKTSOPSPLIT0},
@@ -41,68 +39,7 @@ static const NamedValue bankNames[] = {
     {        "BNKOS",         BNKOS},
 };
 
-static const NamedValue ledColorNames[] = {
-    {   "Off",    LED_OFF},
-    { "Green",  LED_GREEN},
-    {   "Red",    LED_RED},
-    {"Orange", LED_ORANGE},
-    { "Cycle",  LED_CYCLE},
-};
-
-static const NamedValue lcdTypeNames[] = {
-    {"HD44780", LCDTYPE_HD44780},
-    { "KS0073",  LCDTYPE_KS0073},
-};
-
 #define COUNT_OF(array) (sizeof(array) / sizeof((array)[0]))
-
-const char* xblastcfgstrings[NBTXTPARAMS] = {
-    // Contains boolean values.
-    "quickboot=",
-    "tsopcontrol=",
-    "tsophide=",
-    "runbankscript=",
-    "runbootscript=",
-    "enablenetwork=",
-    "usedhcp=",
-    "enablevga=",
-    "enable5v=",
-    "displaybootmsg=",
-    "customtextboot=",
-    "displaybiosnameboot=",
-    "useudma=",
-
-    // Contains numerical values
-    "bgcolor=",
-    "fanspeed=",
-    "boottimeout=",
-    "nblines=",
-    "linelength=",
-    "backlight=",
-    "contrast=",
-
-    // Contains IP text strings.
-    "staticip=",
-    "staticgateway=",
-    "staticmask=",
-    "staticdns1=",
-    "staticdns2=",
-
-    // Contains text strings.
-    "512kbname=",
-    "256kbname=",
-    "tsop0name=",
-    "tsop1name=",
-    "customstring0=",
-    "customstring1=",
-    "customstring2=",
-    "customstring3=",
-
-    // Special case.
-    "activebank=",
-    "altbank=",
-    "ledcolor=",
-    "lcdtype="};
 
 // The load functions below keep the current value if the text isn't a valid one
 
@@ -126,8 +63,8 @@ static void loadNumber(uint8_t* setting, const char* text) {
 
 static void loadBank(uint8_t* setting, const char* text) {
     for (int i = 0; i < COUNT_OF(bankNames); i++) {
-        if (strcmp(text, bankNames[i].text) == 0) {
-            *setting = bankNames[i].value;
+        if (strcmp(text, bankNames[i].name) == 0) {
+            *setting = bankNames[i].bank;
         }
     }
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
@@ -139,65 +76,64 @@ static void loadBank(uint8_t* setting, const char* text) {
 
 // The first letter is enough, except for Off and Orange
 static void loadLEDColor(uint8_t* setting, const char* text) {
-    for (int i = 0; i < COUNT_OF(ledColorNames); i++) {
-        const char* name = ledColorNames[i].text;
+    for (int color = LED_OFF; color <= LED_CYCLE; color++) {
+        const char* name = getLEDColorName(color);
 
         if (tolower(text[0]) == tolower(name[0]) && (name[0] != 'O' || text[1] == name[1])) {
-            *setting = ledColorNames[i].value;
+            *setting = color;
         }
     }
 }
 
 static void loadLCDType(uint8_t* setting, const char* text) {
-    for (int i = 0; i < COUNT_OF(lcdTypeNames); i++) {
-        if (strcmp(text, lcdTypeNames[i].text) == 0) {
-            *setting = lcdTypeNames[i].value;
+    for (int type = LCDTYPE_HD44780; type <= LCDTYPE_KS0073; type++) {
+        if (strcmp(text, getLCDTypeName(type)) == 0) {
+            *setting = type;
         }
     }
 }
 
-static void loadSpecialCase(int setting, uint8_t* output, const char* text) {
-    switch (setting) {
-    case SpecialSettingsPtrArrayIndexName_ActiveBank:
-    case SpecialSettingsPtrArrayIndexName_AltBank:
-        loadBank(output, text);
-        break;
-    case SpecialSettingsPtrArrayIndexName_LEDColor:
-        loadLEDColor(output, text);
-        break;
-    case SpecialSettingsPtrArrayIndexName_LCDType:
-        loadLCDType(output, text);
-        break;
-    }
+static void loadText(char* setting, const char* text) {
+    strncpy(setting, text, SETTING_TEXT_LENGTH);
+    setting[SETTING_TEXT_LENGTH] = '\0';
 }
 
-// setting: index in xblastcfgstrings
-static void loadSetting(const _settingsPtrStruct* settings, int setting, char* text) {
-    if (setting < IPTEXTPARAMGROUP) {
-        loadNumber(settings->settingsPtrArray[setting], text);
-    } else if (setting < TEXTPARAMGROUP) {
-        assertCorrectIPString(settings->IPsettingsPtrArray[setting - IPTEXTPARAMGROUP], text);
-    } else if (setting < SPECIALPARAMGROUP) {
-        char* output = settings->textSettingsPtrArray[setting - TEXTPARAMGROUP];
+static void loadSetting(_LPCmodSettings* settings, int setting, char* text) {
+    void* value = getSetting(settings, setting);
 
-        strncpy(output, text, MAX_TEXT_LENGTH);
-        output[MAX_TEXT_LENGTH] = '\0';
-    } else {
-        loadSpecialCase(setting - SPECIALPARAMGROUP, settings->specialCasePtrArray[setting - SPECIALPARAMGROUP], text);
+    switch (settingInfos[setting].kind) {
+    case SettingKind_Number:
+        loadNumber(value, text);
+        break;
+    case SettingKind_IPAddress:
+        assertCorrectIPString(value, text);
+        break;
+    case SettingKind_Text:
+        loadText(value, text);
+        break;
+    case SettingKind_Bank:
+        loadBank(value, text);
+        break;
+    case SettingKind_LEDColor:
+        loadLEDColor(value, text);
+        break;
+    case SettingKind_LCDType:
+        loadLCDType(value, text);
+        break;
     }
 }
 
 // "name=value". Only the first line of a setting counts.
-static void loadLine(const _settingsPtrStruct* settings, bool isLoaded[NBTXTPARAMS], char* line) {
+static void loadLine(_LPCmodSettings* settings, bool isLoaded[SETTING_COUNT], char* line) {
     char* equalSign = strchr(line, '=');
 
-    if (line[0] == '#' || equalSign == NULL || equalSign - line < MINPARAMLENGTH) {
+    if (line[0] == '#' || equalSign == NULL || equalSign - line < MIN_NAME_LENGTH) {
         return;
     }
 
-    for (int i = 0; i < NBTXTPARAMS; i++) {
+    for (int i = 0; i < SETTING_COUNT; i++) {
         // The end of the name can be missing
-        if (isLoaded[i] == false && strncmp(line, xblastcfgstrings[i], equalSign - line) == 0) {
+        if (isLoaded[i] == false && strncmp(line, settingInfos[i].name, equalSign - line) == 0) {
             isLoaded[i] = true;
             loadSetting(settings, i, equalSign + 1);
             return;
@@ -205,8 +141,8 @@ static void loadLine(const _settingsPtrStruct* settings, bool isLoaded[NBTXTPARA
     }
 }
 
-static void loadText(const _settingsPtrStruct* settings, const char* text, int size) {
-    bool isLoaded[NBTXTPARAMS] = {false};
+static void loadFile(_LPCmodSettings* settings, const char* text, int size) {
+    bool isLoaded[SETTING_COUNT] = {false};
     int  end;
 
     for (int start = 0; start < size && cromwellLoop(); start = end + 1) {
@@ -231,27 +167,25 @@ static void loadText(const _settingsPtrStruct* settings, const char* text, int s
     }
 }
 
-int LPCMod_ReadCFGFromHDD(_LPCmodSettings* newSettings) {
-    _settingsPtrStruct settings;
-    FATXFILEINFO       file;
-    FATXPartition*     partition;
-    int                result = 0;
+CFGResult LPCMod_ReadCFGFromHDD(_LPCmodSettings* newSettings) {
+    FATXFILEINFO   file;
+    FATXPartition* partition;
+    CFGResult      result = CFGResult_OK;
 
     // What isn't in the file stays as it is
     memcpy(newSettings, &LPCmodSettings, sizeof(LPCmodSettings));
-    setCFGFileTransferPtr(newSettings, &settings);
 
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
     if (partition == NULL) {
-        return 2;
+        return CFGResult_NoPartition;
     }
 
     if (FATXFindFile(partition, CFG_FILE_PATH, FATX_ROOT_FAT_CLUSTER, &file) == false) {
-        result = 3;
+        result = CFGResult_NoFile;
     } else if (LoadFATXFile(partition, CFG_FILE_PATH, &file) == false) {
-        result = 4;
+        result = CFGResult_ReadError;
     } else {
-        loadText(&settings, (const char*)file.buffer, file.fileSize);
+        loadFile(newSettings, (const char*)file.buffer, file.fileSize);
         free(file.buffer);
     }
 
@@ -259,130 +193,77 @@ int LPCMod_ReadCFGFromHDD(_LPCmodSettings* newSettings) {
     return result;
 }
 
-static const char* findName(const NamedValue* names, int count, uint8_t value) {
-    for (int i = 0; i < count; i++) {
-        if (names[i].value == value) {
-            return names[i].text;
+// As loadBank() reads it. NULL if there's no such bank.
+static const char* getBankCFGName(uint8_t bank) {
+    if (getXeniumBank(bank) != NULL) {
+        return getXeniumBank(bank)->cfgName;
+    }
+    for (int i = 0; i < COUNT_OF(bankNames); i++) {
+        if (bankNames[i].bank == bank) {
+            return bankNames[i].name;
         }
     }
     return NULL;
 }
 
-// Text of the settings that aren't a number, as LPCMod_ReadCFGFromHDD reads it. NULL if the value has no text.
-static const char* getSpecialCaseCFGText(const int setting, const uint8_t value) {
-    switch (setting) {
-    case SpecialSettingsPtrArrayIndexName_ActiveBank:
-    case SpecialSettingsPtrArrayIndexName_AltBank:
-        if (getXeniumBank(value) != NULL) {
-            return getXeniumBank(value)->cfgName;
-        }
-        return findName(bankNames, COUNT_OF(bankNames), value);
-    case SpecialSettingsPtrArrayIndexName_LEDColor:
-        return findName(ledColorNames, COUNT_OF(ledColorNames), value);
-    case SpecialSettingsPtrArrayIndexName_LCDType:
-        return findName(lcdTypeNames, COUNT_OF(lcdTypeNames), value);
+bool getCFGLine(_LPCmodSettings* settings, int setting, char line[CFG_LINE_SIZE]) {
+    const char*    name  = settingInfos[setting].name;
+    const uint8_t* value = getSetting(settings, setting);
+    const char*    valueName;
+
+    switch (settingInfos[setting].kind) {
+    case SettingKind_Number:
+        sprintf(line, "%s%u", name, value[0]);
+        return true;
+    case SettingKind_IPAddress:
+        sprintf(line, "%s%u.%u.%u.%u", name, value[0], value[1], value[2], value[3]);
+        return true;
+    case SettingKind_Text:
+        sprintf(line, "%s%.20s", name, (const char*)value);
+        return true;
+    case SettingKind_Bank:
+        valueName = getBankCFGName(value[0]);
+        break;
+    case SettingKind_LEDColor:
+        valueName = getLEDColorName(value[0]);
+        break;
+    case SettingKind_LCDType:
+        valueName = getLCDTypeName(value[0]);
+        break;
+    default:
+        valueName = NULL;
+        break;
     }
-    return NULL;
+
+    sprintf(line, "%s%s", name, valueName != NULL ? valueName : "Error!");
+    return valueName != NULL;
 }
 
-bool getCFGLine(const _settingsPtrStruct* settings, int setting, char line[CFG_LINE_SIZE]) {
-    const char* name = xblastcfgstrings[setting];
+CFGResult LPCMod_SaveCFGToHDD(void) {
+    FATXPartition* partition;
+    char           text[SETTING_COUNT * CFG_LINE_SIZE];
+    char*          cursor = text;
+    int            folderCluster;
+    bool           written;
 
-    if (setting < IPTEXTPARAMGROUP) {
-        sprintf(line, "%s%u", name, *settings->settingsPtrArray[setting]);
-    } else if (setting < TEXTPARAMGROUP) {
-        const uint8_t* ip = settings->IPsettingsPtrArray[setting - IPTEXTPARAMGROUP];
-        sprintf(line, "%s%u.%u.%u.%u", name, ip[0], ip[1], ip[2], ip[3]);
-    } else if (setting < SPECIALPARAMGROUP) {
-        sprintf(line, "%s%.20s", name, settings->textSettingsPtrArray[setting - TEXTPARAMGROUP]);
-    } else {
-        const char* value = getSpecialCaseCFGText(setting - SPECIALPARAMGROUP, *settings->specialCasePtrArray[setting - SPECIALPARAMGROUP]);
-
-        sprintf(line, "%s%s", name, value != NULL ? value : "Error!");
-        return value != NULL;
-    }
-    return true;
-}
-
-int LPCMod_SaveCFGToHDD(void) {
-    _settingsPtrStruct settings;
-    FATXPartition*     partition;
-    char               text[NBTXTPARAMS * CFG_LINE_SIZE];
-    char*              cursor = text;
-    int                folderCluster;
-    bool               written;
-
-    setCFGFileTransferPtr(&LPCmodSettings, &settings);
-
-    for (int i = 0; i < NBTXTPARAMS; i++) {
+    for (int i = 0; i < SETTING_COUNT; i++) {
         char line[CFG_LINE_SIZE];
 
-        if (getCFGLine(&settings, i, line)) { // Loading keeps the current value of a setting that isn't in the file
+        if (getCFGLine(&LPCmodSettings, i, line)) { // Loading keeps the current value of a setting that isn't in the file
             cursor += sprintf(cursor, "%s\n", line);
         }
     }
 
     partition = OpenFATXPartition(0, SECTOR_SYSTEM, SYSTEM_SIZE);
     if (partition == NULL) {
-        return 2;
+        return CFGResult_NoPartition;
     }
 
     folderCluster = FATXMakeDir(partition, FATX_ROOT_FAT_CLUSTER, "XBlast");
     written       = folderCluster != -1 && FATXWriteFile(partition, folderCluster, "xblast.cfg", (uint8_t*)text, cursor - text);
     CloseFATXPartition(partition);
 
-    return written ? 0 : 5;
-}
-
-// In the same order as xblastcfgstrings
-void setCFGFileTransferPtr(_LPCmodSettings* tempLPCmodSettings, _settingsPtrStruct* settingsStruct) {
-    int i                                     = 0;
-    // Boolean values
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.Quickboot);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.TSOPcontrol);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.TSOPhide);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.runBankScript);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.runBootScript);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.enableNetwork);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.useDHCP);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.enableVGA);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.enable5V);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.displayMsgBoot);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.customTextBoot);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.displayBIOSNameBoot);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.useUDMA);
-
-    // Numerical values
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.backgroundColorPreset);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.fanSpeed);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->OSsettings.bootTimeout);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.nbLines);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.lineLength);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.backlight);
-    settingsStruct->settingsPtrArray[i++]     = &(tempLPCmodSettings->LCDsettings.contrast);
-
-    i                                         = 0;
-    settingsStruct->IPsettingsPtrArray[i++]   = tempLPCmodSettings->OSsettings.staticIP;
-    settingsStruct->IPsettingsPtrArray[i++]   = tempLPCmodSettings->OSsettings.staticGateway;
-    settingsStruct->IPsettingsPtrArray[i++]   = tempLPCmodSettings->OSsettings.staticMask;
-    settingsStruct->IPsettingsPtrArray[i++]   = tempLPCmodSettings->OSsettings.staticDNS1;
-    settingsStruct->IPsettingsPtrArray[i++]   = tempLPCmodSettings->OSsettings.staticDNS2;
-
-    i                                         = 0;
-    settingsStruct->textSettingsPtrArray[i++] = tempLPCmodSettings->OSsettings.biosName512Bank;
-    settingsStruct->textSettingsPtrArray[i++] = tempLPCmodSettings->OSsettings.biosName256Bank;
-    settingsStruct->textSettingsPtrArray[i++] = tempLPCmodSettings->OSsettings.biosNameTSOPFullSplit0;
-    settingsStruct->textSettingsPtrArray[i++] = tempLPCmodSettings->OSsettings.biosNameTSOPSplit1;
-    settingsStruct->textSettingsPtrArray[i++] = tempLPCmodSettings->LCDsettings.customString0;
-    settingsStruct->textSettingsPtrArray[i++] = tempLPCmodSettings->LCDsettings.customString1;
-    settingsStruct->textSettingsPtrArray[i++] = tempLPCmodSettings->LCDsettings.customString2;
-    settingsStruct->textSettingsPtrArray[i++] = tempLPCmodSettings->LCDsettings.customString3;
-
-    i                                         = 0;
-    settingsStruct->specialCasePtrArray[i++]  = &(tempLPCmodSettings->OSsettings.activeBank);
-    settingsStruct->specialCasePtrArray[i++]  = &(tempLPCmodSettings->OSsettings.altBank);
-    settingsStruct->specialCasePtrArray[i++]  = &(tempLPCmodSettings->OSsettings.LEDColor);
-    settingsStruct->specialCasePtrArray[i++]  = &(tempLPCmodSettings->LCDsettings.lcdType);
+    return written ? CFGResult_OK : CFGResult_WriteError;
 }
 
 void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings) {
@@ -391,12 +272,7 @@ void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings) {
     memcpy(&LPCmodSettings, newSettings, sizeof(_LPCmodSettings));
     validateSettings(&LPCmodSettings);
 
-    // The file can hold anything, never stop the fan.
-    if (LPCmodSettings.OSsettings.fanSpeed < 10) {
-        LPCmodSettings.OSsettings.fanSpeed = 10;
-    } else if (LPCmodSettings.OSsettings.fanSpeed > 100) {
-        LPCmodSettings.OSsettings.fanSpeed = 100;
-    }
+    LPCmodSettings.OSsettings.fanSpeed = limitFanSpeed(LPCmodSettings.OSsettings.fanSpeed); // The file can hold anything
     I2CSetFanSpeed(LPCmodSettings.OSsettings.fanSpeed);
     initialSetLED(LPCmodSettings.OSsettings.LEDColor);
     // Stuff to do right after loading persistent settings from file.

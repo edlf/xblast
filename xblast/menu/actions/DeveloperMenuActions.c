@@ -314,10 +314,10 @@ void settingsPrintData(void* ignored) {
     UiHeader("Persistent settings");
     VIDEO_ATTR = COLOR_GRAY;
 
-    for (int i = 0; i < NBTXTPARAMS; i++) {
+    for (int i = 0; i < SETTING_COUNT; i++) {
         char line[CFG_LINE_SIZE];
 
-        getCFGLine(&settingsPtrStruct, i, line);
+        getCFGLine(&LPCmodSettings, i, line);
         if (hasRoom && VIDEO_CURSOR_POSX < secondColumn && secondColumn + BootVideoGetStringTotalWidth(line) <= vmode.width - vmode.xmargin) {
             VIDEO_CURSOR_POSX = secondColumn;
             hasRoom           = false;

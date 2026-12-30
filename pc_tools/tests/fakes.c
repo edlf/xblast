@@ -77,7 +77,6 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     memcpy(&LPCmodSettings.bakeeprom, getRecoveryImage(), sizeof(EEPROMDATA));
     memset(LPCmodSettings.flashScript.scriptData, 0, sizeof(LPCmodSettings.flashScript.scriptData));
     memcpy(&LPCmodSettingsOrigFromFlash, &LPCmodSettings, sizeof(LPCmodSettings));
-    setCFGFileTransferPtr(&LPCmodSettings, &settingsPtrStruct);
     settingsTrackerInit();
 
     memcpy(&eeprom, getRecoveryImage(), sizeof(EEPROMDATA));

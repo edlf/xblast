@@ -12,18 +12,22 @@
 
 #include "xblastSettingsDefs.h"
 
-// The file is C:\XBlast\xblast.cfg. These return 0 if it worked, 2 if the partition can't be opened, 3 if there's no file, 4 if it
-// can't be read, or 5 if it can't be written.
-int  LPCMod_ReadCFGFromHDD(_LPCmodSettings* newSettings); // The current ones, with what's in the file
-int  LPCMod_SaveCFGToHDD(void);
+typedef enum {
+    CFGResult_OK,
+    CFGResult_NoPartition, // It can't be opened
+    CFGResult_NoFile,
+    CFGResult_ReadError,
+    CFGResult_WriteError
+} CFGResult;
 
-// Makes the pointers go to these settings, in the order of xblastcfgstrings
-void setCFGFileTransferPtr(_LPCmodSettings* tempLPCmodSettings, _settingsPtrStruct* settingsStruct);
+// The file is C:\XBlast\xblast.cfg
+CFGResult LPCMod_ReadCFGFromHDD(_LPCmodSettings* newSettings); // The current ones, with what's in the file
+CFGResult LPCMod_SaveCFGToHDD(void);
 
 #define CFG_LINE_SIZE 48 // The longest one is 36 characters
 
-// Makes the line of a setting in the file, without the end of the line. Returns false if the value isn't a valid one.
-bool getCFGLine(const _settingsPtrStruct* settings, int setting, char line[CFG_LINE_SIZE]);
+// Makes the line of a setting in the file, setting is its index in settingInfos. Without the end of the line. Returns false if the value isn't a valid one.
+bool getCFGLine(_LPCmodSettings* settings, int setting, char line[CFG_LINE_SIZE]);
 
 void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings);
 

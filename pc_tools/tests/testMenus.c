@@ -379,7 +379,7 @@ static void testBanks(void) {
         for (int i = 1; i < 5; i++) {
             incrementActiveBank(text);
             CHECK(LPCmodSettings.OSsettings.activeBank == order[split][i]);
-            CHECK(strcmp(text, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, order[split][i])) == 0);
+            CHECK(strcmp(text, getBankName(order[split][i])) == 0);
             incrementAltBank(text);
             CHECK(LPCmodSettings.OSsettings.altBank == order[split][i]);
         }
@@ -395,8 +395,8 @@ static void testBanks(void) {
     LPCmodSettings.OSsettings.biosName512Bank[0]        = '\0';
     LPCmodSettings.OSsettings.biosNameTSOPFullSplit0[0] = '\0';
     LPCmodSettings.OSsettings.TSOPcontrol               = 0;
-    CHECK(strcmp(LPCMod_LCDBankString(BNK512), getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, BNK512)) == 0);
-    CHECK(strcmp(LPCMod_LCDBankString(BNKTSOPSPLIT0), getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, BNKFULLTSOP)) == 0);
+    CHECK(strcmp(LPCMod_LCDBankString(BNK512), getBankName(BNK512)) == 0);
+    CHECK(strcmp(LPCMod_LCDBankString(BNKTSOPSPLIT0), getBankName(BNKFULLTSOP)) == 0);
     CHECK(strcmp(LPCMod_LCDBankString(BNKOS), "Menu") == 0);
     strcpy(LPCmodSettings.OSsettings.biosName512Bank, "12345678901234567890");
     CHECK(strcmp(LPCMod_LCDBankString(BNK512), "12345678901234567890") == 0);
