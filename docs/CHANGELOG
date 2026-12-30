@@ -23,6 +23,8 @@ Not released yet
 -After too many wrong passwords, it says that the hard drive is locked out
 -Saving the settings again after it failed clears the screen first
 -SmartXX modchips are detected again, and their LCD works again
+-LCD: changing its type in the menu works right away, and all of its settings in xblast.cfg are used
+-LCD: fixed garbled text when a script turned it on again
 -(XBE)The file is compressed, a lot smaller
 -Reorganized the menus: boot settings, drives, scripts and diagnostics each have their own. EEPROM is in diagnostics
 -Renamed "Eject CD" and "Inject CD" to "Open tray" and "Close tray"

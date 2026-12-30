@@ -147,7 +147,7 @@ void editBIOSName(void* bankID) {
         break;
     }
     if (LPCmodSettings.LCDsettings.customTextBoot) {
-        xLCD.PrintLine(3, JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString3);
+        WriteLCDLine(3, JUSTIFYLEFT, LPCmodSettings.LCDsettings.customString3);
     }
 }
 

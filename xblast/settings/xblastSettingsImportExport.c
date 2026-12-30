@@ -401,7 +401,7 @@ void importNewSettingsFromCFGLoad(_LPCmodSettings* newSettings) {
     initialSetLED(LPCmodSettings.OSsettings.LEDColor);
     // Stuff to do right after loading persistent settings from file.
     if (isLCDSupported()) {
-        assertInitLCD(); // Function in charge of checking if a init of LCD is needed.
+        reloadLCDSettings();
     }
 
     if (isFrostySupport()) {

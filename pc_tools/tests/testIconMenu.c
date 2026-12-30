@@ -102,7 +102,7 @@ static void openMenu(void* menu) {
     sprintf(&opened[strlen(opened)], "Menu at %u;", menuTime);
 }
 
-static _xLCD menuLCD = {.PrintLine = printMenuLCD, .ClearLine = clearMenuLCD, .Command = sendLCDCommand};
+static _xLCD menuLCD;
 
 #undef FB_START
 #undef FB_SIZE
@@ -116,6 +116,9 @@ static _xLCD menuLCD = {.PrintLine = printMenuLCD, .ClearLine = clearMenuLCD, .C
 #define BootVideoDrawIcon            drawFakeIcon
 #define centerScreenPrintk           printPrompt
 #define xLCD                         menuLCD
+#define WriteLCDLine                 printMenuLCD
+#define WriteLCDClearLine            clearMenuLCD
+#define WriteLCDCommand              sendLCDCommand
 #define assertBankScriptExecBankBoot openBank
 #define assertBankScriptExecTSOPBoot openBank
 #define AdvancedMenu                 openMenu

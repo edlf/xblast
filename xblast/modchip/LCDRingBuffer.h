@@ -10,11 +10,14 @@
 #ifndef LIB_LPCMOD_LCDRINGBUFFER_H_
 #define LIB_LPCMOD_LCDRINGBUFFER_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
-void putInLCDRingBuffer(uint8_t data, uint8_t RS, uint16_t delay);
+// The display gets these later, from cromwellLoop(). They are lost when there are already too many.
+// delay: how long the display needs for it, in us.
+void putInLCDRingBuffer(uint8_t data, bool isText, uint16_t delay);
 
 void LCDRingBufferInit(void);
-void updateLCDRingBuffer(void);
+void updateLCDRingBuffer(void); // Does one step, if the display is ready
 
 #endif /* LIB_LPCMOD_LCDRINGBUFFER_H_ */

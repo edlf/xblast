@@ -12,149 +12,93 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/BootLPCMod.h"
 
+// XBlast and SmartXX: everything is in LCD_DATA
+#define DISPLAY_RS 0x02 // Text, instead of a command
+// Xecuter 3: X3_DISP_O_CMD has these, X3_DISP_O_DAT the data
+#define X3_DISPLAY_RS 0x01
+// Same for all of them. The display reads the data when it goes back to 0.
 #define DISPLAY_E 0x04
 
-typedef struct
-{
-    uint8_t  dataToWrite;
-    uint8_t  rsFlag;
+#define MAX_OPERATIONS 256
+
+typedef struct {
+    uint8_t  data;
+    bool     isText;
     uint16_t delayInUs;
-} DataOperation_t;
+} Operation;
 
 typedef enum {
-    InternalOp_ReadyForNewOp,
-    InternalOp_WriteHighNibble,
-    InternalOp_WriteLowNibble
-} InternalOp;
+    Step_NextOperation,
+    Step_WriteHighNibble,
+    Step_WriteLowNibble
+} Step;
 
-#define _ringBufSize 1024
-static const uint16_t  ringBufSize = _ringBufSize;
-static uint8_t         ringBuf[_ringBufSize];
-static uint16_t        inPos      = 0;
-static uint16_t        outPos     = 0;
-static bool            rollOver   = false;
-static InternalOp      internalOp = InternalOp_ReadyForNewOp;
-static DataOperation_t currentOp;
-static uint32_t        systickStartValue = 0;
+static Operation operations[MAX_OPERATIONS];
+static uint32_t  firstOperation;
+static uint32_t  operationCount;
 
-static void            putInBuf(DataOperation_t* input);
-static void            getFromBuf(DataOperation_t* output);
-static void            xecuter3LCDWrite(uint8_t data, uint8_t RSFlag);
-static void            smartXXLCDwrite(uint8_t data);
+static Operation currentOperation;
+static Step      step;
+static uint32_t  lastWriteTime; // In us
 
-void                   putInLCDRingBuffer(uint8_t data, uint8_t RS, uint16_t delay) {
-    DataOperation_t operation;
-    operation.dataToWrite = data;
-    operation.rsFlag      = RS;
-    operation.delayInUs   = delay;
-
-    putInBuf(&operation);
+void             LCDRingBufferInit(void) {
+    firstOperation             = 0;
+    operationCount             = 0;
+    step                       = Step_NextOperation;
+    lastWriteTime              = 0;
+    currentOperation.delayInUs = 0;
 }
 
-void LCDRingBufferInit(void) {
-    inPos               = 0;
-    outPos              = 0;
-    rollOver            = false;
-    internalOp          = InternalOp_ReadyForNewOp;
-    systickStartValue   = 0;
-    currentOp.delayInUs = 0;
+void putInLCDRingBuffer(uint8_t data, bool isText, uint16_t delay) {
+    if (operationCount == MAX_OPERATIONS) {
+        debugSPIPrint(DEBUG_MISC, "LCD RingBuf overflow.\n");
+        return;
+    }
+    operations[(firstOperation + operationCount) % MAX_OPERATIONS] = (Operation){data, isText, delay};
+    operationCount++;
+}
+
+// These displays get 4 bits at a time
+static void writeNibble(uint8_t nibble, bool isText) {
+    if (isXecuter3()) {
+        const uint8_t command = isText ? X3_DISPLAY_RS : 0;
+
+        WriteToIO(X3_DISP_O_DAT, nibble << 4);
+        WriteToIO(X3_DISP_O_CMD, command);
+        WriteToIO(X3_DISP_O_CMD, command | DISPLAY_E);
+        WriteToIO(X3_DISP_O_CMD, command);
+    } else {
+        // Bits 6 to 3 are bits 2, 3, 0 and 1 of the nibble
+        const uint8_t value = ((nibble << 4) & 0x50) | ((nibble << 2) & 0x28) | (isText ? DISPLAY_RS : 0);
+
+        WriteToIO(LCD_DATA, value);
+        WriteToIO(LCD_DATA, value | DISPLAY_E);
+        WriteToIO(LCD_DATA, value);
+    }
+    lastWriteTime = getUS();
 }
 
 void updateLCDRingBuffer(void) {
-    if (getElapseMicroSecondsSince(systickStartValue) >= currentOp.delayInUs) {
-        switch (internalOp) {
-        default:
-        case InternalOp_ReadyForNewOp:
-            if (outPos != inPos || rollOver) {
-                getFromBuf(&currentOp);
-                internalOp = InternalOp_WriteHighNibble;
-            }
-            // Do nothing
-            break;
-        case InternalOp_WriteHighNibble:
-            if (isXecuter3()) {
-                xecuter3LCDWrite(currentOp.dataToWrite & 0xF0, currentOp.rsFlag);
-            } else {
-                // Maps     0,b6,b7,b4,b5,E,RS,0
-                uint8_t highNibble = ((currentOp.dataToWrite >> 2) & 0x28) | currentOp.rsFlag;
-                highNibble |= (currentOp.dataToWrite >> 0) & 0x50;
-                smartXXLCDwrite(highNibble);
-            }
-
-            systickStartValue = getUS();
-            internalOp        = InternalOp_WriteLowNibble;
-            break;
-        case InternalOp_WriteLowNibble:
-            if (isXecuter3()) {
-                xecuter3LCDWrite(currentOp.dataToWrite << 4, currentOp.rsFlag);
-            } else {
-                // Maps     0,b2,b3,b0,b1,E,RS,0
-                uint8_t lowNibble = ((currentOp.dataToWrite << 2) & 0x28) | currentOp.rsFlag;
-                lowNibble |= (currentOp.dataToWrite << 4) & 0x50;
-                smartXXLCDwrite(lowNibble);
-            }
-
-            systickStartValue = getUS();
-            internalOp        = InternalOp_ReadyForNewOp;
-            break;
-        }
-    }
-}
-
-static void putInBuf(DataOperation_t* input) {
-    uint8_t*       data = (uint8_t*)input;
-    uint8_t        i;
-
-    const uint16_t projectedEnd = inPos + sizeof(DataOperation_t);
-
-    // Drop if no space left.
-    if ((rollOver && (projectedEnd > outPos)) ||
-        (rollOver == false && (projectedEnd % ringBufSize) < projectedEnd && (projectedEnd % ringBufSize) > outPos)) {
-        debugSPIPrint(DEBUG_MISC, "LCD RingBuf overflow. inPos=%u  outPos=%u    rollOver=%u\n", inPos, outPos, rollOver);
+    if (getElapseMicroSecondsSince(lastWriteTime) < currentOperation.delayInUs) {
         return;
     }
 
-    for (i = 0; i < sizeof(DataOperation_t); i++) {
-        ringBuf[inPos] = data[i];
-        inPos++;
-        if (inPos >= ringBufSize) {
-            inPos    = 0;
-            rollOver = true;
+    switch (step) {
+    case Step_NextOperation:
+        if (operationCount > 0) {
+            currentOperation = operations[firstOperation];
+            firstOperation   = (firstOperation + 1) % MAX_OPERATIONS;
+            operationCount--;
+            step = Step_WriteHighNibble;
         }
+        break;
+    case Step_WriteHighNibble:
+        writeNibble(currentOperation.data >> 4, currentOperation.isText);
+        step = Step_WriteLowNibble;
+        break;
+    case Step_WriteLowNibble:
+        writeNibble(currentOperation.data & 0x0F, currentOperation.isText);
+        step = Step_NextOperation;
+        break;
     }
-}
-
-static void getFromBuf(DataOperation_t* output) {
-    uint8_t* ptr = (uint8_t*)output;
-    uint8_t  i;
-
-    for (i = 0; i < sizeof(DataOperation_t); i++) {
-        ptr[i] = ringBuf[outPos];
-        outPos++;
-        if (outPos >= ringBufSize) {
-            outPos   = 0;
-            rollOver = false;
-        }
-    }
-}
-
-static void xecuter3LCDWrite(uint8_t data, uint8_t RSFlag) {
-    WriteToIO(X3_DISP_O_DAT, data); // Place b6,b7,b4,b5,x,x,x,x
-    WriteToIO(X3_DISP_O_CMD, RSFlag);
-    // Raise E signal line
-    // 2
-    WriteToIO(X3_DISP_O_CMD, RSFlag | DISPLAY_E);
-    // Drop E signal line
-    // 3
-    WriteToIO(X3_DISP_O_CMD, RSFlag);
-}
-
-static void smartXXLCDwrite(uint8_t data) {
-    WriteToIO(LCD_DATA, data); // Place bit7,bit6,bit5,bit4,E,RS,x
-    data |= DISPLAY_E;
-    // Raise E signal line
-    WriteToIO(LCD_DATA, data); // Place bit7,bit6,bit5,bit4,E,RS,x
-    data ^= DISPLAY_E;
-    // Drop E signal line
-    WriteToIO(LCD_DATA, data); // Place bit7,bit6,bit5,bit4,E,RS,x
 }

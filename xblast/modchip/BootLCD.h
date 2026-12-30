@@ -10,36 +10,13 @@ typedef struct _xLCD {
     int     enable;
     int     LineSize;
     int     nbLines;
-    int     TimingCMD;
-    int     TimingData;
-
-    uint8_t LineStart[4];
-
+    uint8_t LineStart[4]; // Address of its first character
     uint8_t LineOwner[4];
-
-    void (*Init)(void);
-    void (*Command)(uint8_t value);
-    void (*Data)(uint8_t value);
-
-    void (*WriteIO)(uint8_t data, uint8_t RS, uint16_t wait);
-
-    // Lines that the display doesn't have are ignored. Text that is too long is cut.
-    void (*PrintLine)(uint8_t line, bool centered, const char* lineText);
-
-    void (*ClearLine)(uint8_t line);
 } __attribute__((packed)) _xLCD; // Will be know as xLCD from now on.
 
 extern _xLCD              xLCD;
 
-// Various predefined values to write to LCD to init.
-// bit1 = RS
-// bit2 = E
-// bit3 = D4
-// bit4 = D5
-// bit5 = D6
-// bit6 = D7
-#define DISPLAY_E           0x04 // Mapped for LPCMod output format.
-#define DISPLAY_RS          0x02 // Mapped for LPCMod output format.
+// Commands
 #define DISP_CLEAR          0x01 // cmd: clear display command
 #define DISP_HOME           0x02 // cmd: return cursor to home
 #define DISP_ENTRY_MODE_SET 0x04 // cmd: enable cursor moving direction and enable the shift of entire display
@@ -65,11 +42,6 @@ extern _xLCD              xLCD;
 #define DISP_SEGRAM_SET     0x40 // RE_FLAG = 1
 #define DISP_DDRAM_SET      0x80 // cmd: set DDRAM address in address counter
 
-// Xecuter 3 specific
-#define X3_DISPLAY_RS 0x01
-// #define X3_DISPLAY_RW      0x02   //not used, we only write.
-// #define X3_DISPLAY_E       0x04     //Same as others
-
 #define CENTERSTRING 1
 #define JUSTIFYLEFT  0
 
@@ -89,10 +61,14 @@ void  setLCDBacklight(uint8_t value);
 
 char* getLCDCustomString(uint8_t line);
 
-void  assertInitLCD(void);
+void  assertInitLCD(void);     // Turns it on or off, if that setting has changed
+void  reloadLCDSettings(void); // Same, when all the other settings can be different too
 void  initialLCDPrint(void);
 
+// These do nothing when the LCD is off
 void  WriteLCDCommand(uint8_t value);
+// Lines that the display doesn't have are ignored. Text that is too long is cut.
+void  WriteLCDLine(uint8_t line, bool centered, const char* lineText);
 void  WriteLCDClearLine(uint8_t line);
 
 #endif // _BootLCD_H_

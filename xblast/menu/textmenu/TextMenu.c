@@ -223,7 +223,7 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
     const char* caption  = selectedItem->szCaption;
     bool        hasValue = false;
 
-    if (xLCD.enable != 1 || LPCmodSettings.LCDsettings.customTextBoot != 0) {
+    if (xLCD.enable == 0 || LPCmodSettings.LCDsettings.customTextBoot != 0) {
         return;
     }
 
@@ -237,9 +237,9 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
         hasValue = caption[i] == ':' && i >= 7;
     }
 
-    xLCD.PrintLine(1, JUSTIFYLEFT, menu->szCaption);
+    WriteLCDLine(1, JUSTIFYLEFT, menu->szCaption);
     if (LPCmodSettings.LCDsettings.nbLines >= 4) {
-        xLCD.PrintLine(2, JUSTIFYLEFT, line);
+        WriteLCDLine(2, JUSTIFYLEFT, line);
         if (hasValue) {
             int length = strlen(selectedItem->szParameter);
 
@@ -248,12 +248,12 @@ static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
             }
             memset(line, ' ', xLCD.LineSize);
             memcpy(&line[xLCD.LineSize - length], selectedItem->szParameter, length); // On the right
-            xLCD.PrintLine(3, JUSTIFYLEFT, line);
+            WriteLCDLine(3, JUSTIFYLEFT, line);
         } else {
-            xLCD.ClearLine(3);
+            WriteLCDClearLine(3);
         }
     } else if (LPCmodSettings.LCDsettings.nbLines == 2) {
-        xLCD.PrintLine(1, JUSTIFYLEFT, line); // Instead of the title
+        WriteLCDLine(1, JUSTIFYLEFT, line); // Instead of the title
     }
 }
 

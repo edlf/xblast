@@ -173,8 +173,8 @@ bool OnScreenKeyboard(char* string, uint8_t maxLength, uint8_t line, uint8_t kbT
     while (cromwellLoop()) {
         if (refresh) {
             drawKeyboard(keyboard, keys, x, y, string, maxLength);
-            if (xLCD.enable == 1 && xLCD.LineOwner[line] != SCRIPT_OWNER) {
-                xLCD.PrintLine(line, JUSTIFYLEFT, string);
+            if (xLCD.enable && xLCD.LineOwner[line] != SCRIPT_OWNER) {
+                WriteLCDLine(line, JUSTIFYLEFT, string);
             }
             refresh = false;
         }

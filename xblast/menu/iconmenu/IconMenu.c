@@ -200,33 +200,33 @@ static void drawFooter(void) {
 static void showOnLCD(void) {
     char text[21];
 
-    if (xLCD.enable != 1 || LPCmodSettings.LCDsettings.customTextBoot) {
+    if (xLCD.enable == 0 || LPCmodSettings.LCDsettings.customTextBoot) {
         return;
     }
-    xLCD.PrintLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
+    WriteLCDLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
     if (isCountingDown) {
         sprintf(text, "Auto boot in %us", secondsLeft);
-        xLCD.PrintLine(2, CENTERSTRING, text);
+        WriteLCDLine(2, CENTERSTRING, text);
     } else {
-        xLCD.ClearLine(2);
+        WriteLCDClearLine(2);
     }
-    xLCD.ClearLine(3);
+    WriteLCDClearLine(3);
 }
 
 // What stays on the LCD while the bank boots
 static void showBootOnLCD(void) {
-    if (xLCD.enable != 1) {
+    if (xLCD.enable == 0) {
         return;
     }
     if (LPCmodSettings.LCDsettings.displayMsgBoot == 0) {
-        xLCD.Command(DISP_CLEAR);
+        WriteLCDCommand(DISP_CLEAR);
     } else if (LPCmodSettings.LCDsettings.customTextBoot == 0) {
         if (LPCmodSettings.LCDsettings.displayBIOSNameBoot) {
-            xLCD.PrintLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
+            WriteLCDLine(1, CENTERSTRING, LPCMod_LCDBankString(selectedIcon->bankID));
         } else {
-            xLCD.ClearLine(1);
+            WriteLCDClearLine(1);
         }
-        xLCD.ClearLine(2); // Countdown
+        WriteLCDClearLine(2); // Countdown
     }
 }
 

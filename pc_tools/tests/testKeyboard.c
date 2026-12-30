@@ -113,6 +113,7 @@ static int isStatePressed(uint8_t state) {
 #define centerScreenPrintk(y, ...) printKeyboard(__VA_ARGS__)
 #define centerPrintK(x, y, ...)    ((void)(x), (void)(y), printKeyboard(__VA_ARGS__))
 #define xLCD                       keyboardLCD
+#define WriteLCDLine               printLCD
 #include "xblast/menu/misc/OnScreenKeyboard.c"
 
 static bool wasAccepted;
@@ -226,8 +227,7 @@ static void testTyping(void) {
 
 static void testLCD(void) {
     startTest("Keyboard: LCD");
-    keyboardLCD.enable    = 1;
-    keyboardLCD.PrintLine = printLCD;
+    keyboardLCD.enable = 1;
     CHECK(gives(FULL_KEYBOARD, "AB", 20, "C", "ABC") && strcmp(lcdText, "ABC") == 0);
     keyboardLCD.LineOwner[2] = SCRIPT_OWNER;
     CHECK(gives(FULL_KEYBOARD, "AB", 20, "C", "ABC") && lcdText[0] == '\0');

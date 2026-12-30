@@ -15,8 +15,9 @@ void LCDToggleEN5V(void* itemStr) {
 }
 
 void LCDChangeLCDType(void* itemStr) {
-    BootLCDSwitchType();
     LPCmodSettings.LCDsettings.lcdType = LPCmodSettings.LCDsettings.lcdType ? LCDTYPE_HD44780 : LCDTYPE_KS0073;
+    BootLCDSwitchType();
+    initialLCDPrint();
     strcpy(itemStr, LPCmodSettings.LCDsettings.lcdType ? "KS0073" : "HD44780");
 }
 
@@ -82,9 +83,9 @@ void editCustomString(void* lineNumber) {
 
     // The text is only shown where it goes when custom text is used
     OnScreenKeyboard(string, LPCmodSettings.LCDsettings.lineLength, LPCmodSettings.LCDsettings.customTextBoot ? line : 3, FULL_KEYBOARD);
-    BootLCDUpdateLinesOwnership(line, 0);
+    BootLCDUpdateLinesOwnership(line, SYSTEM_OWNER);
     if (LPCmodSettings.LCDsettings.customTextBoot && xLCD.LineOwner[line] != SCRIPT_OWNER) {
-        xLCD.PrintLine(line, JUSTIFYLEFT, string);
+        WriteLCDLine(line, JUSTIFYLEFT, string);
     }
 }
 

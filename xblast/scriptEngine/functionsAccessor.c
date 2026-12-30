@@ -85,7 +85,7 @@ bool lcdPrintFunction(uint8_t line, const char* text, uint8_t stringLength) {
     tempString[stringLength] = '\0';
 
     BootLCDUpdateLinesOwnership(line, SCRIPT_OWNER);
-    xLCD.PrintLine(line, JUSTIFYLEFT, tempString);
+    WriteLCDLine(line, JUSTIFYLEFT, tempString);
 
     return true;
 }
@@ -98,7 +98,7 @@ bool lcdClearLineFunction(uint8_t line) {
     return true;
 }
 bool lcdResetFunction(void) {
-    WriteLCDCommand(0x01); // CLEAR command
+    WriteLCDCommand(DISP_CLEAR);
     return true;
 }
 bool lcdBacklightFunction(uint8_t value) {

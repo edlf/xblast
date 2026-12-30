@@ -8,32 +8,18 @@
 #include "xblast/modchip/LCDRingBuffer.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
-static void WriteLCDData(uint8_t value);
-static void WriteLCDIO(uint8_t data, uint8_t RS, uint16_t wait);
-static void WriteLCDInit(void);
-static void WriteLCDLine(uint8_t line, bool centered, const char* lineText);
+// In us
+#define COMMAND_TIME 1700 // Arbitrary but safe.
+#define DATA_TIME    50
 
-_xLCD       xLCD;
+_xLCD xLCD;
 
-void        BootLCDInit(void) {
-    xLCD.enable     = 0;    // Set it unintialized for now.
-    xLCD.TimingCMD  = 1700; // Arbitrary but safe.
-    xLCD.TimingData = 50;
-
+void  BootLCDInit(void) {
+    xLCD.enable = 0; // Set it unintialized for now.
     for (int line = 0; line < 4; line++) {
-        BootLCDUpdateLinesOwnership(line, 0);
+        BootLCDUpdateLinesOwnership(line, SYSTEM_OWNER);
     }
     BootLCDSwitchType();
-
-    // Function pointers included in struct for easier access throughout the program.
-    xLCD.Init      = WriteLCDInit;
-    xLCD.Command   = WriteLCDCommand;
-    xLCD.Data      = WriteLCDData;
-
-    xLCD.WriteIO   = WriteLCDIO;
-
-    xLCD.PrintLine = WriteLCDLine;
-    xLCD.ClearLine = WriteLCDClearLine;
 }
 
 // These come from flash or from xblast.cfg. Everything here assumes they are sane,
@@ -49,8 +35,8 @@ static void validateLCDSettings(void) {
 
 void BootLCDSwitchType(void) {
     validateLCDSettings();
-    xLCD.LineSize = LPCmodSettings.LCDsettings.lineLength; // Defaults to 4 lines LCDs
-    xLCD.nbLines  = LPCmodSettings.LCDsettings.nbLines;    // Defaults to 20 chars/line
+    xLCD.LineSize = LPCmodSettings.LCDsettings.lineLength;
+    xLCD.nbLines  = LPCmodSettings.LCDsettings.nbLines;
 
     switch (LPCmodSettings.LCDsettings.lcdType) {
     case LCDTYPE_KS0073:
@@ -72,70 +58,26 @@ static void toggleEN5V(uint8_t value) {
     LPCMod_WriteGenPurposeIOs(); // Write to LPC register
 }
 
+// The registers go from 0 to 127
+static uint8_t convertPercent(uint8_t percent) {
+    const uint8_t value = percent * 127 / 100;
+
+    return value == 63 ? 64 : value;
+}
+
 void setLCDContrast(uint8_t value) {
-    float fContrast = ((float)value) / 100.0f;
-    fContrast *= 127.0f;
-    uint8_t newValue = (uint8_t)fContrast;
-    if (newValue == 63) {
-        newValue = 64;
-    }
-    WriteToIO(LCD_CT, newValue);
+    WriteToIO(LCD_CT, convertPercent(value));
 }
 
 void setLCDBacklight(uint8_t value) {
-    if (isXecuter3() == false) // Everything but Xecuter 3
-    {
-        float fBackLight = ((float)value) / 100.0f;
-        fBackLight *= 127.0f;
-        uint8_t newValue = (uint8_t)fBackLight;
-        if (newValue == 63) {
-            newValue = 64;
-        }
-        WriteToIO(LCD_BL, newValue);
-    } else // Xecuter 3
-    {
+    if (isXecuter3()) {
         WriteToIO(X3_DISP_O_LIGHT, (uint8_t)(2.55 * (double)value));
+    } else {
+        WriteToIO(LCD_BL, convertPercent(value));
     }
 }
-
-void assertInitLCD(void) {
-    validateLCDSettings();
-    LCDRingBufferInit();
-
-    if (LPCmodSettings.LCDsettings.enable5V == 1 && xLCD.enable != 1) // Display should be ON but is not initialized.
-    {
-        if (isPureXBlast()) // XBlast Mod only.
-        {
-            toggleEN5V(LPCmodSettings.LCDsettings.enable5V);
-        }
-
-        xLCD.enable = 1;
-
-        if (isLCDContrastSupport()) {
-            setLCDContrast(LPCmodSettings.LCDsettings.contrast);
-        }
-
-        setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
-        wait_ms(10); // Wait a precautionary 10ms before initializing the LCD to let power stabilize.
-        WriteLCDInit();
-        xLCD.LineSize = LPCmodSettings.LCDsettings.lineLength;
-        initialLCDPrint();
-    }
-    if (LPCmodSettings.LCDsettings.enable5V == 0) {
-        xLCD.enable = 0;
-        toggleEN5V(LPCmodSettings.LCDsettings.enable5V);
-        setLCDContrast(0);
-        setLCDBacklight(0);
-    }
-}
-
 
 static void WriteLCDInit(void) {
-    if (xLCD.enable != 1) {
-        return;
-    }
-
-    // Xecuter 3 only
     if (isXecuter3()) {
         // initialize GP/IO
         WriteToIO(X3_DISP_O_DAT, 0);
@@ -143,46 +85,80 @@ static void WriteLCDInit(void) {
         WriteToIO(X3_DISP_O_DIR_DAT, 0xFF);
         WriteToIO(X3_DISP_O_DIR_CMD, 0x07);
     }
-    // It's been at least ~15ms since boot.
-    // Start of init, with delay
-    xLCD.WriteIO(0x33, 0, 4100); // Use a single call to write twice function set 0b0011 with 4.1ms delay
 
-    xLCD.WriteIO(0x32, 0, 100); // Again a single call to write but this time write 0b0011 in first and 0b0010 in second
+    // It gets 4 bits at a time, but starts in 8-bit mode: each half is a whole command until the 4-bit mode is on.
+    putInLCDRingBuffer(0x33, false, 4100); // 8-bit mode, twice
+    putInLCDRingBuffer(0x32, false, 100);  // 8-bit mode, then 4-bit mode
 
-    // LCD is now in 4-bit mode.
-    xLCD.Command(DISP_FUNCTION_SET | DISP_N_FLAG | DISP_RE_FLAG); // 2 lines and 5x8 dots character resolution.
-    xLCD.Command(DISP_SEGRAM_SET);                                // Display OFF, Cursor OFF, Cursor blink OFF.
-    xLCD.Command(DISP_EXT_CONTROL | DISP_NW_FLAG);
-    xLCD.Command(DISP_FUNCTION_SET | DISP_N_FLAG); // Entry mode,Increment cursor, shift right
-    xLCD.Command(DISP_CONTROL | DISP_D_FLAG);      // Display ON.
-    xLCD.Command(DISP_CLEAR);
-    xLCD.Command(DISP_ENTRY_MODE_SET | DISP_ID_FLAG);
-    xLCD.Command(DISP_HOME);
+    WriteLCDCommand(DISP_FUNCTION_SET | DISP_N_FLAG | DISP_RE_FLAG); // The next two are extended commands
+    WriteLCDCommand(DISP_SEGRAM_SET);
+    WriteLCDCommand(DISP_EXT_CONTROL | DISP_NW_FLAG);
+    WriteLCDCommand(DISP_FUNCTION_SET | DISP_N_FLAG); // Back to the normal ones. 2 lines and 5x8 dots character resolution.
+    WriteLCDCommand(DISP_CONTROL | DISP_D_FLAG);      // Display on, no cursor
+    WriteLCDCommand(DISP_CLEAR);
+    WriteLCDCommand(DISP_ENTRY_MODE_SET | DISP_ID_FLAG); // The cursor goes to the right
+    WriteLCDCommand(DISP_HOME);
+}
+
+static void turnOn(void) {
+    BootLCDSwitchType();
+    LCDRingBufferInit();
+    if (isPureXBlast()) {
+        toggleEN5V(1);
+    }
+    xLCD.enable = 1;
+
+    if (isLCDContrastSupport()) {
+        setLCDContrast(LPCmodSettings.LCDsettings.contrast);
+    }
+    setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
+    wait_ms(10); // Wait a precautionary 10ms before initializing the LCD to let power stabilize.
+    WriteLCDInit();
+    initialLCDPrint();
+}
+
+static void turnOff(void) {
+    xLCD.enable = 0;
+    LCDRingBufferInit();
+    toggleEN5V(0);
+    setLCDContrast(0);
+    setLCDBacklight(0);
+}
+
+void assertInitLCD(void) {
+    validateLCDSettings(); // The menus use them even when it's off
+    if (LPCmodSettings.LCDsettings.enable5V == 0) {
+        turnOff();
+    } else if (LPCmodSettings.LCDsettings.enable5V == 1 && xLCD.enable == 0) {
+        turnOn();
+    }
+}
+
+void reloadLCDSettings(void) {
+    const bool wasOn = xLCD.enable;
+
+    assertInitLCD();
+    if (wasOn && xLCD.enable) {
+        BootLCDSwitchType();
+        if (isLCDContrastSupport()) {
+            setLCDContrast(LPCmodSettings.LCDsettings.contrast);
+        }
+        setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
+        initialLCDPrint();
+    }
 }
 
 void WriteLCDCommand(uint8_t value) {
-    if (xLCD.enable != 1) {
-        return;
+    if (xLCD.enable) {
+        putInLCDRingBuffer(value, false, COMMAND_TIME);
     }
-    xLCD.WriteIO(value, 0, xLCD.TimingCMD); // RS=0 for commands.
 }
 
-static void WriteLCDData(uint8_t value) {
-    if (xLCD.enable != 1) {
-        return;
-    }
-    xLCD.WriteIO(value, isXecuter3() ? X3_DISPLAY_RS : DISPLAY_RS, xLCD.TimingData);
-}
-
-static void WriteLCDIO(uint8_t data, uint8_t RS, uint16_t wait) {
-    putInLCDRingBuffer(data, RS, wait);
-}
-
-static void WriteLCDLine(uint8_t line, bool centered, const char* lineText) {
+void WriteLCDLine(uint8_t line, bool centered, const char* lineText) {
     int length = 0;
     int indent = 0;
 
-    if (xLCD.enable != 1 || line >= xLCD.nbLines) {
+    if (xLCD.enable == 0 || line >= xLCD.nbLines) {
         return;
     }
 
@@ -197,9 +173,9 @@ static void WriteLCDLine(uint8_t line, bool centered, const char* lineText) {
         indent = (xLCD.LineSize - length) / 2;
     }
 
-    xLCD.Command(DISP_DDRAM_SET | xLCD.LineStart[line]);
+    WriteLCDCommand(DISP_DDRAM_SET | xLCD.LineStart[line]);
     for (int i = 0; i < xLCD.LineSize; i++) {
-        xLCD.Data((i >= indent && i < indent + length) ? lineText[i - indent] : ' ');
+        putInLCDRingBuffer((i >= indent && i < indent + length) ? lineText[i - indent] : ' ', true, DATA_TIME);
     }
 }
 
@@ -217,11 +193,11 @@ char* getLCDCustomString(uint8_t line) {
 void initialLCDPrint(void) {
     if (LPCmodSettings.LCDsettings.customTextBoot == 1) {
         for (int line = 0; line < 4; line++) {
-            xLCD.PrintLine(line, JUSTIFYLEFT, getLCDCustomString(line));
+            WriteLCDLine(line, JUSTIFYLEFT, getLCDCustomString(line));
         }
     } else {
-        xLCD.Command(DISP_CLEAR);
-        xLCD.PrintLine(0, CENTERSTRING, "XBlast mod V1");
+        WriteLCDCommand(DISP_CLEAR);
+        WriteLCDLine(0, CENTERSTRING, "XBlast mod V1");
     }
 }
 

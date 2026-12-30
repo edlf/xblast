@@ -361,7 +361,7 @@ void initialSetLED(uint8_t color) {
 
 _xLCD xLCD; // Disabled
 
-void  assertInitLCD(void) {
+void  reloadLCDSettings(void) {
 }
 
 // Drive
