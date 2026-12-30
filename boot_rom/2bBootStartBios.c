@@ -2,6 +2,8 @@
 
 /*
  * 2003-04-27 hamtitampti
+ *
+ * The loader. 2bBootStartup.S copies it from flash to RAM and starts it. It unpacks XBlast OS and starts that.
  */
 
 #include "2bload.h"
@@ -10,127 +12,99 @@
 #include "sha1.h"
 #include "smc.h"
 #include "unpack.h"
+#include <stdbool.h>
 
-/* -------------------------  Main Entry for after the ASM sequences ------------------------ */
-// do not change this, this is linked to many many scipts
+#define KB 1024
 
-#define CROMWELL_Memory_pos       CODE_LOC_START
-#define CROMWELL_Memory_size      0x400000 // The video memory comes after it
-#define PROGRAMM_Memory_2bl       0x00100000
-#define CROMWELL_compress_temploc 0x02000000
-#define compressed_image_start    (BL_END_ADDR + 0x18) // Start offset is just after 20 bytes SHA1 + binsize(unsigned int)
+#define ROM_SIZE     (256 * KB)
+#define ROM_RESERVED (4 * KB) // The settings, at the end
 
-#define SHA1Length 20
+#define OS_MIN_SIZE    50000 // Of the compressed one, anything smaller is a mistake
+#define OS_MAX_SIZE    (ROM_SIZE - ROM_RESERVED - BL_END_ADDR - sizeof(HashedSize))
+#define OS_MEMORY_SIZE (4096 * KB) // The video memory comes after it
+#define OS_START_MODE  0x20        // See BootStartup.S
 
-extern void BootStartBiosLoader(void) {
-    const uint16_t     modchipreg       = MODCHIP_ID_REG;
-    const uint16_t     xodusreg         = XODUS_CONTROL;
-    const uint16_t     xblastreg        = XBLAST_CONTROL;
-    uint32_t           cromwellidentify = 1;
+#define READ_TRIES 10
 
-    uint8_t            sysID, bankReg;
+// The image builder writes it before the loader and before the compressed OS
+typedef struct {
+    uint8_t  hash[SHA1HashSize];
+    uint32_t size;
+} HashedSize;
 
-    struct SHA1Context context;
-    uint8_t            SHA1_result[SHA1Length];
+extern uint8_t _size_code_2bl; // The linker puts it where the loader ends
 
-    uint8_t            bootloaderChecksum[SHA1Length];
-    uint32_t           bootloadersize;
+static bool    isHashRight(const uint8_t expected[SHA1HashSize], const uint8_t* data, uint32_t size) {
+    SHA1Context context;
+    uint8_t     hash[SHA1HashSize];
 
-    uint8_t            compressedKernelChecksum[SHA1Length];
-    uint32_t           loadretry;
-    uint32_t           compressed_image_size;
-
-    extern int         _size_code_2bl;
-
-    // Get data put there by imagebld
-    memcpy(&bootloaderChecksum[0], (void*)PROGRAMM_Memory_2bl, SHA1Length);
-    memcpy(&bootloadersize, (void*)(PROGRAMM_Memory_2bl + SHA1Length), sizeof(uint32_t));
-
-    // Check reported size against actual size of data in RAM (excluding bss)
-    if (bootloadersize != (int)&_size_code_2bl - PROGRAMM_Memory_2bl) {
-        goto kill;
-    }
-
-    // Check SHA1 of 2bl code in RAM.
     SHA1Reset(&context);
-    SHA1Input(&context, (void*)(PROGRAMM_Memory_2bl + SHA1Length + sizeof(uint32_t)), bootloadersize - SHA1Length - sizeof(uint32_t));
-    SHA1Result(&context, SHA1_result);
+    SHA1Input(&context, data, size);
+    SHA1Result(&context, hash);
+    return memcmp(hash, expected, sizeof(hash)) == 0;
+}
 
-    // Avoid further 2bl execution if mismatch. Avoid potential freeze.
-    if (memcmp(&bootloaderChecksum[0], &SHA1_result[0], SHA1Length)) {
-        // Bad, the checksum does not match, but we can nothing do now. Hope we'll jump successfully to "kill"!
-        goto kill;
-    }
-    // HEHE, the Image we copy'd into ram is SHA-1 hash identical, this is Optimum
-    // Sets the Graphics Card to 60 MB start address
-    (*(uint32_t*)0xFD600800) = FB_START;
+// The copy in RAM. Its size includes the HashedSize.
+static bool isLoaderGood(void) {
+    HashedSize loader;
 
-    // Lets go, we have finished, the Most important Startup, we have now a valid Micro-loder im Ram
-    // we are quite happy now
+    memcpy(&loader, (void*)LOADER_START, sizeof(loader));
+    return loader.size == (uint32_t)&_size_code_2bl - LOADER_START &&
+           isHashRight(loader.hash, (uint8_t*)LOADER_START + sizeof(loader), loader.size - sizeof(loader));
+}
 
-    for (loadretry = 0; loadretry < 10; loadretry++) {
-        // Copy From Flash To RAM
-        // Copy Kernel SHA-1 checksum
-        memcpy(&compressedKernelChecksum[0], (void*)(LPCFlashadress + BL_END_ADDR), SHA1Length); // Kernel data always starts at offset BL_END_ADDR in flash.
-        memcpy(&compressed_image_size, (void*)(LPCFlashadress + BL_END_ADDR + SHA1Length), sizeof(uint32_t));
+// From flash to CODE_LOC_START. Tries again if something was read wrong.
+static bool loadOS(void) {
+    const uint8_t* flash = (uint8_t*)(LPCFlashadress + BL_END_ADDR);
+    HashedSize     os;
 
-        // Arbitrary size validation
-        if (compressed_image_size < 50000 || compressed_image_size > (256 * 1024 - compressed_image_start - (4 * 1024))) {
-            goto kill;
+    for (int i = 0; i < READ_TRIES; i++) {
+        memcpy(&os, flash, sizeof(os));
+        if (os.size < OS_MIN_SIZE || os.size > OS_MAX_SIZE) {
+            return false;
         }
 
-        // Copy GZipped Kernel
-        memcpy((void*)CROMWELL_compress_temploc, (void*)(LPCFlashadress + compressed_image_start), compressed_image_size);
-
-        // Lets Look, if we have got a Valid thing from Flash
-        SHA1Reset(&context);
-        SHA1Input(&context, (void*)(CROMWELL_compress_temploc), compressed_image_size);
-        SHA1Result(&context, SHA1_result);
-
-
-        if (memcmp(&compressedKernelChecksum[0], SHA1_result, SHA1Length) == 0) {
-            // The Checksum is good
-            memset((void*)CROMWELL_Memory_pos, 0x00, CROMWELL_Memory_size);
-            if (unpackGzip((uint8_t*)CROMWELL_compress_temploc, compressed_image_size, (uint8_t*)CROMWELL_Memory_pos, CROMWELL_Memory_size) == 0) {
-                continue; // Damaged, try again
+        memcpy((void*)COMPRESSED_OS, flash + sizeof(os), os.size);
+        if (isHashRight(os.hash, (uint8_t*)COMPRESSED_OS, os.size)) {
+            memset((void*)CODE_LOC_START, 0, OS_MEMORY_SIZE);
+            if (unpackGzip((uint8_t*)COMPRESSED_OS, os.size, (uint8_t*)CODE_LOC_START, OS_MEMORY_SIZE) != 0) {
+                return true;
             }
-            // We start the Cromwell immediatly
-
-            // Tells XBlast that it was started from flash (ROM) and not as an XBE. It reads it into start_mode.
-            memcpy((void*)(CROMWELL_Memory_pos + 0x20), &cromwellidentify, sizeof(cromwellidentify));
-
-            // We now jump to the cromwell, Good bye 2bl loader
-            // This means: jmp CROMWELL_Memory_pos == 0x03800000
-            __asm __volatile__(
-                "cld\n"
-                "ljmp $0x10, $0x03800000\n");
-            // We are not Longer here
-            break;
         }
     }
+    return false;
+}
 
-    // Bad, we did not get a valid image to RAM
-kill:
+static bool isOnOSBank(void) {
+    const uint8_t id = IoInputByte(MODCHIP_ID_REG);
 
-    // Compatible modchip?
-    __asm__ __volatile__("inb %w1,%0" : "=a"(sysID) : "Nd"(modchipreg));
-
-    if (sysID == MODCHIP_ID_V1 || sysID == MODCHIP_ID_V1_PRE_EDITION || sysID == MODCHIP_ID_XT) {
-        // On OS bank? (or close enough)
-        __asm__ __volatile__("inb %w1,%0" : "=a"(bankReg) : "Nd"(xodusreg));
-        if (bankReg == 0x0C) {
-            // Boot 512KB bank
-            __asm__("out %%al, %%dx" : : "a"(BNK512), "d"(xblastreg));
-            while (smcWrite(SMC_REG_POWER, SMC_POWER_RESET) != ERR_SUCCESS)
-                ; // Nothing else can be done here, so try until it works
-            while (1)
-                ;
-        }
+    if (id != MODCHIP_ID_V1 && id != MODCHIP_ID_V1_PRE_EDITION && id != MODCHIP_ID_XT) {
+        return false;
     }
+    return IoInputByte(XODUS_CONTROL) == 0x0C; // Or close enough
+}
 
-    // Power_cycle
-    while (smcWrite(SMC_REG_POWER, SMC_POWER_CYCLE) != ERR_SUCCESS)
-        ;
+static void __attribute__((noreturn)) restart(uint8_t command) {
+    while (smcWrite(SMC_REG_POWER, command) != ERR_SUCCESS)
+        ; // Nothing else can be done here, so try until it works
     while (1)
         ;
+}
+
+void BootStartBiosLoader(void) {
+    if (isLoaderGood()) {
+        NV_PCRTC_START = FB_START;
+        if (loadOS()) {
+            // Tells XBlast that it was started from flash (ROM) and not as an XBE. It reads it into start_mode.
+            *(uint32_t*)(CODE_LOC_START + OS_START_MODE) = 1;
+            startOS();
+        }
+    }
+
+    // XBlast OS is damaged. Try the BIOS in the 512KB bank.
+    if (isOnOSBank()) {
+        IoOutputByte(XBLAST_CONTROL, BNK512);
+        restart(SMC_POWER_RESET);
+    }
+    restart(SMC_POWER_CYCLE);
 }
