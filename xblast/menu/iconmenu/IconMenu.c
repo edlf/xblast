@@ -252,10 +252,6 @@ static void drawMenu(void) {
     showOnLCD();
 }
 
-static bool isTSOPBank(uint8_t bank) {
-    return bank == BNKFULLTSOP || bank == BNKTSOPSPLIT0 || bank == BNKTSOPSPLIT1;
-}
-
 static bool isCountdownAllowed(void) {
     const uint8_t bank = LPCmodSettings.OSsettings.activeBank;
 

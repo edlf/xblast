@@ -3,65 +3,126 @@
 #ifndef lpcmod_v1_h
 #define lpcmod_v1_h
 
-// 0x00FE always read 0xAA if no physical tampering with SW1-2 port.
-#define READPSW1 0x80
-#define READPSw2 0x20
+#include <stdbool.h>
+#include <stdint.h>
 
-// 0x00FF register bits configuration
-#define KILL_MOD  0x20 // Completely mute modchip until a power cycle
-#define GROUNDA15 0x08 // Enable bit to ground TSOP signal
-#define GROUNDD0  0x04 // Enable bit to ground TSOP signal
-#define RELEASED0 0x00 // Does not interfere with A19control and A19value
-// Values used in Evolution-X dash to toggle banks.
-#define XODUSFULLTSOP 0x40 // Make sure to drop D0, A19control and A19value(while we're at it)
-#define XODUSBNK0TSOP 0x45 // Values on XODUS_CONTROL register to switch banks on TSOP.
-#define XODUSBNK1TSOP 0x47 // D0 signal must be set to '1' when TSOP is split
-#define XODUSBNK0MOD  0x44 // Values on XODUS_CONTROL register to switch user banks on XBlast Mod.
-#define XODUSBNK1MOD  0x46 // D0 signal must be set to '1'
-#define BOOTFROMTSOP  0x50 // Delimiter in logic to differentiate booting from TSOP and from on board flash.
+// The registers of the modchips, on the I/O ports of the LPC bus. Some names aren't used, they are here to know what the
+// hardware can do. The ones of the XBlast Lite are also in "docs/XBlastMod register map.xlsx".
 
-// 0x00FF read register bits
-#define READISW1VALUE  0x10
-#define READA19CTRL    0x20
-#define READISW2VALUE  0x40
-#define READA19VALUE   0x01
-#define READA15CONTROL 0x02
-#define READCHAMMODE1  0x04
-#define READCHAMMODE0  0x08
-#define READCHAMMODE   0x0C
+// ---- XBlast Lite and Aladdin XT ----
 
-// 0xF70D read
-#define READGPO        0xF0
-#define READGPO3       0x80
-#define READGPO2       0x40
-#define READGPO1       0x20
-#define READGPO0       0x10
-#define READGPI        0x0C
-#define READGPI1       0x08
-#define READGPI0       0x04
-#define READOSTSOPCTRL 0x02
-#define READ5V         0x01
-
-// 0xF70D write register bits configuration
-#define GPO3_ON   0x80u
-#define GPO2_ON   0x40u
-#define GPO1_ON   0x20u
-#define GPO0_ON   0x10u
-#define ENABLE_5V 0x01u
-
-// 0xF70F write register bits configuration
-#define OSBNKCTRLBIT   0x80u // Bit that must be sent when selecting a flash bank other than BNKOS
+// Write: selects the flash bank. Values are the BNK... below, made of these bits.
+#define XBLAST_CONTROL 0xF70Fu
+#define OSBNKCTRLBIT   0x80u // Use the flash of the modchip, with the bank of the last 2 bits
 #define OSKILLMOD      0x20u // Completely mute modchip until a power cycle
-#define TSOPA19CTRLBIT 0x10u // Bit to enable manual drive of the TSOP's A19 pin.
-#define OSGROUNDD0     0x04u // Won't be used much here.
-#define BNKFULLTSOP    0x00u
-#define BNKTSOPSPLIT0  0x10u
-#define BNKTSOPSPLIT1  0x18u
-#define NOBNKID        0xFF
-// XBlast Mod bank toggle values
-#define BNK512 0x84u
-#define BNK256 0x86u
-#define BNKOS  0x87u
+#define TSOPA19CTRLBIT 0x10u // Drive the A19 line of the TSOP
+#define TSOPA19VALUE   0x08u // What to drive it to: the bank of a split TSOP
+#define OSGROUNDD0     0x04u // Ground D0 of the TSOP. Set for all the banks of the modchip.
+#define OSBNKSW1       0x02u // iSW1 and iSW2: the bank of the modchip
+#define OSBNKSW2       0x01u
+
+// Banks of the TSOP
+#define BNKFULLTSOP   0x00u
+#define BNKTSOPSPLIT0 TSOPA19CTRLBIT
+#define BNKTSOPSPLIT1 (TSOPA19CTRLBIT | TSOPA19VALUE)
+// Banks of the modchip
+#define BNK512 (OSBNKCTRLBIT | OSGROUNDD0)
+#define BNK256 (OSBNKCTRLBIT | OSGROUNDD0 | OSBNKSW1)
+#define BNKOS  (OSBNKCTRLBIT | OSGROUNDD0 | OSBNKSW1 | OSBNKSW2)
+
+// Read and write: the pins of an XBlast Lite. GPO are outputs, GPI are inputs.
+#define XBLAST_IO      0xF70Du
+#define IO_GPO3        0x80u // GPO3 and GPO2 only work when the bank is BNKOS
+#define IO_GPO2        0x40u
+#define IO_GPO1        0x20u
+#define IO_GPO0        0x10u
+#define IO_GPI1        0x08u // Read only
+#define IO_GPI0        0x04u // Read only
+#define IO_A19_CONTROL 0x02u // Read only: it drives the A19 line of the TSOP
+#define IO_ENABLE_5V   0x01u // Power of the LCD
+
+// These two are the same as on a Xodus Chameleon, so that Evolution-X can use the modchip.
+#define XODUS_CONTROL 0x00FFu
+// Bits to write
+#define XODUS_LATCH 0x40 // The last 2 bits are ignored without it
+#define KILL_MOD    0x20 // Completely mute modchip until a power cycle
+#define GROUNDA15   0x08 // Ground A15 of the TSOP
+#define GROUNDD0    0x04 // Ground D0 of the TSOP
+#define RELEASED0   0x00 // Grounds nothing, and doesn't change A19
+// Values that Evolution-X writes to change bank. D0 has to be set, except for the full TSOP.
+#define XODUSFULLTSOP 0x40
+#define XODUSBNK0TSOP 0x45
+#define XODUSBNK1TSOP 0x47
+#define XODUSBNK0MOD  0x44
+#define XODUSBNK1MOD  0x46
+// Bits to read
+#define READISW2VALUE  0x40
+#define READA19CTRL    0x20
+#define READISW1VALUE  0x10 // Or A19, if it's driven
+#define READCHAMMODE   0x0C // Evolution-X finds out the mode with these 2 bits
+#define READCHAMMODE0  0x08 // 0 if A19 is driven
+#define READCHAMMODE1  0x04
+#define READA15CONTROL 0x02
+#define READA19VALUE   0x01 // The register map says that it's a switch, iSW1
+
+// Read: always 0xAA, unless something changes the port of the 2 switches.
+#define XODUS_ID        0x00FEu
+#define MODCHIP_ID_CHAM 0xAAu
+#define READPSW1        0x80
+#define READPSW2        0x20
+
+// ---- LCD of XBlast Lite and SmartXX ----
+
+#define LCD_DATA 0xF700u
+#define LCD_BL   0xF701u // Write: backlight. Read: MODCHIP_ID_REG
+#define LCD_CT   0xF703u // Contrast
+
+// ---- SmartXX ----
+
+#define SMARTXX_FLASH_WRITEPROTECT 0xF704
+
+// ---- Xecuter 3 ----
+
+// Only for the LCD
+#define X3_DISP_O_LIGHT   0xF503u
+#define X3_DISP_O_DAT     0xF504u
+#define X3_DISP_O_CMD     0xF505u
+#define X3_DISP_O_DIR_DAT 0xF506u
+#define X3_DISP_O_DIR_CMD 0xF507u
+
+// ---- Xenium ----
+
+#define XENIUM_LED            0x00EEu // Write: bit0=red, bit1=green, bit2=blue
+#define XENIUM_LED_READ_VALUE 0x55u
+#define XENIUM_CONTROL        0x00EFu // Lower half is the flash bank. It keeps its value when the console reboots.
+
+// ---- Which modchip it is ----
+
+// Read: ID of the modchip. These used to be called SYSCON_REG and SYSCON_ID_...
+#define MODCHIP_ID_REG            0xF701u
+#define MODCHIP_ID_V1             0x15u // XBlast Lite. The lower half is the one of a SmartXX OPX, the upper half is different.
+#define MODCHIP_ID_V1_PRE_EDITION 0x55u // The "Pre-Edition" of the XBlast Lite V1
+#define MODCHIP_ID_XT             0x11u // Aladdin XT Diamond mod
+#define MODCHIP_ID_XX1            0xF1u // SmartXX
+#define MODCHIP_ID_XX2            0xF2u
+#define MODCHIP_ID_XXOPX          0xF5u
+#define MODCHIP_ID_XX3            0xF8u
+
+// Not from the register, only used by XBlast OS
+#define MODCHIP_ID_UNKNOWN 0x00u
+#define MODCHIP_ID_X3      0x2Au
+#define MODCHIP_ID_XT_TSOP 0x1011u // The modchip is there, but we booted from the TSOP
+#define MODCHIP_ID_V1_TSOP 0x1015u
+#define MODCHIP_ID_XENIUM  0x2055u
+
+// Flash chips of other modchips: manufacturer, then device
+#define FLASH_ID_XECUTER3 0x01ADu
+#define FLASH_ID_XECUTER2 0x01D5u
+#define FLASH_ID_XENIUM   0x01C4u
+
+// ---- Flash banks of all the modchips ----
+
+#define NOBNKID 0xFF
 
 // Xenium user banks. The lower half is the value of its register.
 #define XENIUM_BANK_FLAG 0x90u
@@ -83,65 +144,9 @@ typedef enum {
     FlashBank_NoBank         = NOBNKID
 } FlashBank;
 
-
-// XBlast Mod and SmartXX LPC registers to drive LCD
-#define XBLAST_IO      0xF70Du
-#define XBLAST_CONTROL 0xF70Fu
-#define XODUS_CONTROL  0x00FFu
-#define LCD_DATA       0xF700u
-#define LCD_BL         0xF701u
-#define LCD_CT         0xF703u
-#define XODUS_ID       0x00FEu
-
-#define SMARTXX_FLASH_WRITEPROTECT 0xF704
-
-// Xecuter 3 LPC registers to drive LCD
-#define X3_DISP_O_DAT     0xF504u
-#define X3_DISP_O_CMD     0xF505u
-#define X3_DISP_O_DIR_DAT 0xF506u
-#define X3_DISP_O_DIR_CMD 0xF507u
-#define X3_DISP_O_LIGHT   0xF503u
-
-
-// Xenium LPC registers
-#define XENIUM_LED            0x00EEu // Write: bit0=red, bit1=green, bit2=blue
-#define XENIUM_LED_READ_VALUE 0x55u
-#define XENIUM_CONTROL        0x00EFu // Lower half is the flash bank. It keeps its value when the console reboots.
-
-// ID of the modchip. These used to be called SYSCON_REG and SYSCON_ID_...
-#define MODCHIP_ID_REG 0xF701u
-// For XBlast Lite
-#define MODCHIP_ID_V1             0x15u // Spoof SmartXX OPX using lower nibble. Highest nibble is what's different from SmartXX.
-#define MODCHIP_ID_V1_PRE_EDITION 0x55u // Special ID for the special "Pre-Edition" of the XBlast Lite V1.
-// Other revision will have to be identified here.
-#define MODCHIP_ID_V1_TSOP 0x1015u // Arbitrary value, constant used to specify to program that XBlast mod was
-// detected but active flash device detected is not SST49LF080A which suggest a TSOP boot
-#define MODCHIP_ID_XT      0x11u // Aladdin XT Diamond mod.
-#define MODCHIP_ID_XT_TSOP 0x1011u
-
-// SmartXX chip id
-#define MODCHIP_ID_XX1   0xF1u
-#define MODCHIP_ID_XX2   0xF2u
-#define MODCHIP_ID_XXOPX 0xF5u
-#define MODCHIP_ID_XX3   0xF8u
-
-#define MODCHIP_ID_X3 0x2Au
-
-#define MODCHIP_ID_XENIUM 0x2055u // Arbitrary value, it doesn't have this register.
-
-#define MODCHIP_ID_CHAM 0xAAu // Xodus Chameleon ID at 0x00FE
-
-#define MODCHIP_ID_UNKNOWN      0x00u
-#define MODCHIP_ID_UNKNOWN_TSOP 0x1000u
-
-// Other modchips ID by flash type.
-#define FLASH_ID_XECUTER3 0x01ADu
-#define FLASH_ID_XECUTER2 0x01D5u
-#define FLASH_ID_XENIUM   0x01C4u
-
-
-#define LCDTYPE_HD44780 0x0u
-#define LCDTYPE_KS0073  0x1u
-
+// Also true for OSKILLMOD, the console starts from the TSOP then. The banks of the modchips start at 0x84.
+static inline bool isTSOPBank(uint8_t bank) {
+    return bank < 0x50;
+}
 
 #endif

@@ -263,7 +263,7 @@ static void testRegisters(void) {
     Xenium_selectBootBank(FlashBank_FullTSOPBank);
     CHECK(xeniumBank == 0);
     xeniumBank = 4;
-    Xenium_selectBootBank(KILL_MOD); // For the other modchips on a 1.6
+    Xenium_selectBootBank(OSKILLMOD); // For the other modchips on a 1.6
     CHECK(xeniumBank == 0);
 
     Xenium_setLED(LED_RED);

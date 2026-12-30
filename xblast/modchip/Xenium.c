@@ -92,7 +92,7 @@ void Xenium_leaveRecoveryBank(void) {
 }
 
 void Xenium_selectBootBank(FlashBank bank) {
-    if (bank < BOOTFROMTSOP) {
+    if (isTSOPBank(bank)) {
         writeBankRegister(XENIUM_BANK_TSOP);
     } else {
         Xenium_selectBank(bank);

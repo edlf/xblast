@@ -29,14 +29,14 @@ void             LPCMod_ReadIO(void) {
         value = ReadFromIO(XBLAST_IO);
     }
 
-    GenPurposeIOs.GPO3     = value & READGPO3;
-    GenPurposeIOs.GPO2     = value & READGPO2;
-    GenPurposeIOs.GPO1     = value & READGPO1;
-    GenPurposeIOs.GPO0     = value & READGPO0;
-    GenPurposeIOs.GPI1     = value & READGPI1;
-    GenPurposeIOs.GPI0     = value & READGPI0;
-    GenPurposeIOs.A19BufEn = value & READOSTSOPCTRL;
-    GenPurposeIOs.EN_5V    = value & READ5V;
+    GenPurposeIOs.GPO3     = value & IO_GPO3;
+    GenPurposeIOs.GPO2     = value & IO_GPO2;
+    GenPurposeIOs.GPO1     = value & IO_GPO1;
+    GenPurposeIOs.GPO0     = value & IO_GPO0;
+    GenPurposeIOs.GPI1     = value & IO_GPI1;
+    GenPurposeIOs.GPI0     = value & IO_GPI0;
+    GenPurposeIOs.A19BufEn = value & IO_A19_CONTROL;
+    GenPurposeIOs.EN_5V    = value & IO_ENABLE_5V;
 }
 
 void LPCMod_FastWriteIO(uint8_t port, uint8_t value) {
@@ -65,30 +65,30 @@ void LPCMod_WriteGenPurposeIOs(void) {
     uint8_t value = 0;
 
     if (GenPurposeIOs.GPO3) {
-        value |= GPO3_ON;
+        value |= IO_GPO3;
     }
     if (GenPurposeIOs.GPO2) {
-        value |= GPO2_ON;
+        value |= IO_GPO2;
     }
     if (GenPurposeIOs.GPO1) {
-        value |= GPO1_ON;
+        value |= IO_GPO1;
     }
     if (GenPurposeIOs.GPO0) {
-        value |= GPO0_ON;
+        value |= IO_GPO0;
     }
     if (GenPurposeIOs.EN_5V) {
-        value |= ENABLE_5V;
+        value |= IO_ENABLE_5V;
     }
     WriteToIO(XBLAST_IO, value);
 }
 
 void quickboot(uint8_t bank) {
-    if (bank > BOOTFROMTSOP) {
+    if (isTSOPBank(bank) == false) {
         debugSPIPrint(DEBUG_BOOT_LOG, "Booting XBlast flash bank\n");
     } else {
         debugSPIPrint(DEBUG_BOOT_LOG, "Booting TSOP flash bank\n");
         if (getMotherboardRevision() == XboxMotherboardRevision_1_6 || getMotherboardRevision() == XboxMotherboardRevision_UNKNOWN) {
-            bank = KILL_MOD; // Otherwise the modchip keeps listening to the LPC bus
+            bank = OSKILLMOD; // Otherwise the modchip keeps listening to the LPC bus
         }
     }
     switchBootBank(bank);
@@ -137,7 +137,7 @@ void switchBootBank(FlashBank bank) {
     if (isXBlastCompatible()) {
         uint8_t value = bank;
 
-        if (bank > BOOTFROMTSOP) {
+        if (isTSOPBank(bank) == false) {
             value |= A19controlModBoot; // Apply custom A19 control (if need be).
         }
         WriteToIO(XBLAST_CONTROL, value);

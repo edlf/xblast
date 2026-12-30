@@ -56,7 +56,7 @@ void BootOriginalBios(FlashBank bank) {
 
         if (isXBlastCompatible()) {
             if (getMotherboardRevision() == XboxMotherboardRevision_1_6 || getMotherboardRevision() == XboxMotherboardRevision_UNKNOWN) {
-                switchBootBank(KILL_MOD); // switch to original bios. Mute modchip.
+                switchBootBank(OSKILLMOD); // switch to original bios. Mute modchip.
             } else {
                 switchBootBank(bank); // switch to original bios but modchip listen to LPC commands.
             }
