@@ -10,7 +10,6 @@ struct TEXTMENUITEM;
 struct TEXTMENU;
 
 #define MENUCAPTIONSIZE 73
-#define NOSELECTERROR   1
 
 // In pixels
 #define MENU_MARGIN 50                                                    // On both sides of what's in a menu
@@ -33,8 +32,7 @@ typedef struct TEXTMENUITEM {
     void (*rightTriggerAction)(void*);
     void*                leftTriggerData;
     void*                rightTriggerData;
-    uint8_t              noSelect;
-    bool                 isWarning; // Drawn in red, but can still be selected
+    bool                 isWarning; // Drawn in red
     // Next / previous menu items within this menu
     struct TEXTMENUITEM* previousMenuItem;
     struct TEXTMENUITEM* nextMenuItem;

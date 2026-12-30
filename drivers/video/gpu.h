@@ -21,6 +21,10 @@ static inline void gpuWrite8(uint32_t offset, uint8_t value) {
     *(volatile uint8_t*)(GPU_BASE + offset) = value;
 }
 
+static inline uint32_t gpuRead(uint32_t offset) {
+    return *(volatile uint32_t*)(GPU_BASE + offset);
+}
+
 static inline uint8_t gpuRead8(uint32_t offset) {
     return *(volatile uint8_t*)(GPU_BASE + offset);
 }

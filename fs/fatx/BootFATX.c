@@ -56,18 +56,18 @@ static uint64_t clusterOffset(const FATXPartition* partition, const uint32_t clu
 
 // offset is in bytes from the start of the partition, a multiple of 512
 static bool readPartition(const FATXPartition* partition, const uint64_t offset, void* buffer, const uint32_t length) {
-    if (partition->nDriveIndex >= FATX_FIRST_USB_DRIVE) {
-        return UsbStorageReadBytes(partition->nDriveIndex - FATX_FIRST_USB_DRIVE, partition->partitionStart * 512 + offset, length, buffer) == 0;
+    if (partition->driveId >= FATX_FIRST_USB_DRIVE) {
+        return UsbStorageReadBytes(partition->driveId - FATX_FIRST_USB_DRIVE, partition->partitionStart * 512 + offset, length, buffer) == 0;
     }
 
     const uint64_t sector = partition->partitionStart + offset / 512;
     const uint32_t count  = length / 512;
     const uint32_t rest   = length % 512; // The end of a file
 
-    if (BootIdeReadMultiple(partition->nDriveIndex, buffer, sector, count)) {
+    if (BootIdeReadMultiple(partition->driveId, buffer, sector, count)) {
         return false;
     }
-    if (rest != 0 && BootIdeReadSector(partition->nDriveIndex, (uint8_t*)buffer + count * 512, sector + count, 0, rest)) {
+    if (rest != 0 && BootIdeReadSector(partition->driveId, (uint8_t*)buffer + count * 512, sector + count, 0, rest)) {
         printk("Unable to read sector %u\n", (uint32_t)(sector + count));
         return false;
     }
@@ -145,7 +145,7 @@ static bool readChainMapEntry(FATXPartition* partition, const uint32_t clusterId
 
 // The cluster size in the header is in sectors of the drive, everything else here uses 512-byte sectors.
 static FATXPartition* openPartition(const uint8_t driveId, uint64_t partitionOffset, uint64_t partitionSize, uint32_t sectorSize) {
-    FATXPartition   partition = {.nDriveIndex = driveId, .partitionStart = partitionOffset, .partitionSize = partitionSize};
+    FATXPartition   partition = {.driveId = driveId, .partitionStart = partitionOffset, .partitionSize = partitionSize};
     FATXPartition*  result;
     PARTITIONHEADER header;
     uint64_t        clusterCount;
@@ -467,14 +467,14 @@ static bool writePartition(const FATXPartition* partition, const uint64_t offset
     if (offset + length > partition->partitionSize) {
         return false;
     }
-    if (partition->nDriveIndex >= FATX_FIRST_USB_DRIVE) {
-        return UsbStorageWriteBytes(partition->nDriveIndex - FATX_FIRST_USB_DRIVE, partition->partitionStart * 512 + offset, length, data) == 0;
+    if (partition->driveId >= FATX_FIRST_USB_DRIVE) {
+        return UsbStorageWriteBytes(partition->driveId - FATX_FIRST_USB_DRIVE, partition->partitionStart * 512 + offset, length, data) == 0;
     }
     for (uint32_t i = 0; i < length; i += MAX_WRITE_SECTORS * 512) {
         const uint32_t remaining = (length - i) / 512;
         const uint32_t count     = remaining < MAX_WRITE_SECTORS ? remaining : MAX_WRITE_SECTORS;
 
-        if (BootIdeWriteMultiple(partition->nDriveIndex, &data[i], partition->partitionStart + (offset + i) / 512, count, DEFAULT_WRITE_RETRY)) {
+        if (BootIdeWriteMultiple(partition->driveId, &data[i], partition->partitionStart + (offset + i) / 512, count, DEFAULT_WRITE_RETRY)) {
             return false;
         }
     }
@@ -500,10 +500,10 @@ static bool flushPartition(FATXPartition* partition) {
     if (saveChainMap(partition) == false) {
         return false;
     }
-    if (partition->nDriveIndex >= FATX_FIRST_USB_DRIVE) {
-        return UsbStorageFlush(partition->nDriveIndex - FATX_FIRST_USB_DRIVE) == 0;
+    if (partition->driveId >= FATX_FIRST_USB_DRIVE) {
+        return UsbStorageFlush(partition->driveId - FATX_FIRST_USB_DRIVE) == 0;
     }
-    return BootIdeFlushCache(partition->nDriveIndex) == 0;
+    return BootIdeFlushCache(partition->driveId) == 0;
 }
 
 static bool setChainMapEntry(FATXPartition* partition, const uint32_t clusterId, const uint32_t entry) {

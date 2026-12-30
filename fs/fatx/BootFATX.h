@@ -90,7 +90,7 @@
 
 // This structure describes a FATX partition
 typedef struct {
-    int      nDriveIndex;
+    int      driveId; // From FATX_FIRST_USB_DRIVE on, it's a USB drive
 
     // The starting byte of the partition
     uint64_t partitionStart;

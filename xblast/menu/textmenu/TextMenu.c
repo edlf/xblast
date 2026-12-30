@@ -272,7 +272,7 @@ static uint32_t getItemColor(const TEXTMENUITEM* item, bool isSelected) {
     if (isSelected) {
         return item->isWarning ? COLOR_ORANGE : COLOR_YELLOW; // Orange so that a warning still stands out, or yellow
     }
-    if (item->isWarning || item->noSelect == NOSELECTERROR) {
+    if (item->isWarning) {
         return COLOR_LIGHT_RED;
     }
     return COLOR_WHITE;
@@ -446,12 +446,8 @@ static TEXTMENUITEM* getFirstVisible(const TEXTMENU* menu, TEXTMENUITEM* last) {
     return first;
 }
 
-static bool canMoveDown(const TEXTMENUITEM* item) {
-    return item->nextMenuItem != NULL && item->nextMenuItem->noSelect == 0;
-}
-
-static TEXTMENUITEM* getLastSelectable(TEXTMENUITEM* item) {
-    while (canMoveDown(item)) {
+static TEXTMENUITEM* getLastItem(TEXTMENUITEM* item) {
+    while (item->nextMenuItem != NULL) {
         item = item->nextMenuItem;
     }
     return item;
@@ -508,12 +504,12 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
             } else if (isButtonRepeated()) {
                 continue;
             } else { // Around to the last one
-                selected     = getLastSelectable(selected);
+                selected     = getLastItem(selected);
                 firstVisible = getFirstVisible(menu, selected);
                 BootVideoClearScreen(0, 0xffff);
             }
         } else if (isDownPressedOrRepeated()) {
-            if (canMoveDown(selected)) {
+            if (selected->nextMenuItem != NULL) {
                 if (selected == getLastVisible(menu, firstVisible)) {
                     firstVisible = firstVisible->nextMenuItem;
                     BootVideoClearScreen(0, 0xffff);
@@ -531,7 +527,7 @@ void TextMenu(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
             firstVisible = selected;
             BootVideoClearScreen(0, 0xffff);
         } else if (isEndPressed()) {
-            selected     = getLastSelectable(selected);
+            selected     = getLastItem(selected);
             firstVisible = getFirstVisible(menu, selected);
             BootVideoClearScreen(0, 0xffff);
         } else if (isAcceptPressed()) {

@@ -2,8 +2,10 @@
 
 #include "BootInterrupts.h"
 #include "BootVideo.h"
+#include "PciSetup.h"
 #include "cpu.h"
 #include "drivers/usb/sys/BootUSB.h"
+#include "gpu.h"
 #include "i2c.h"
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
@@ -172,14 +174,13 @@ void handleInterrupt(const uint32_t irq) {
         break;
 
     case IRQ_VSYNC:
-        *(volatile uint32_t*)0xfd600100 = 1; // Seen
+        gpuWrite(GPU_PCRTC + 0x100, 1); // Seen
         break;
 
     case IRQ_SMC:
-        // Writing back the bits that are set clears them
-        IoOutputWord(0x8000, IoInputWord(0x8000));
+        IoOutputWord(PM_STATUS_1, IoInputWord(PM_STATUS_1));
         handleSmcEvents();
-        IoOutputWord(0x8020, IoInputWord(0x8020) | 0x0200); // The EXTSMI# pin
+        IoOutputWord(PM_STATUS_2, IoInputWord(PM_STATUS_2) | PM_STATUS_2_EXTSMI);
         break;
 
     case IRQ_IDE:

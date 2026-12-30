@@ -825,12 +825,6 @@ static void testMenuScrolling(void) {
     menu->visibleCount = 3;
     CHECK(isMenuDoing(menu, "dddA", "d"));
     CHECK(contains(screen, "Entry a.") == false && contains(screen, "Entry b.") && contains(screen, "Entry d.") && contains(screen, "Entry e.") == false);
-
-    menu->firstMenuItem->nextMenuItem->nextMenuItem->noSelect = NOSELECTERROR;
-    CHECK(isMenuDoing(menu, "dAdAdA", "bab")); // Can't go past it
-    CHECK(isMenuDoing(menu, "uA", "b"));
-    CHECK(isMenuDoing(menu, "eA", "b"));
-    CHECK(contains(screen, "Entry a.") && contains(screen, "Entry c.") && contains(screen, "Entry d.") == false);
     freeTextMenuAllocMem(menu);
 }
 
