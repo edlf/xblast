@@ -8,10 +8,10 @@
 #include "BootFATX.h"
 #include "BootIde.h"
 #include "BootInterrupts.h"
-#include "BootLibrary.h"
 #include "BootVideo.h"
 #include "FlashDriver.h"
 #include "FlashMenuActions.h"
+#include "Heap.h"
 #include "IconMenu.h"
 #include "LED.h"
 #include "LEDMenuActions.h"
@@ -355,9 +355,7 @@ void BootResetAction(void) {
     VIDEO_ATTR        = COLOR_WHITE;
     isHardwareReady   = false;
 
-    // init malloc() and free() structures
-    MemoryManagementInitialization((void*)MEMORYMANAGERSTART, MEMORYMANAGERSIZE);
-    debugSPIPrint(DEBUG_BOOT_LOG, "Init soft MMU.\n");
+    initHeap();
 
     BootInterruptsWriteIdt();
     BootPciPeripheralInitialization();
@@ -369,7 +367,7 @@ void BootResetAction(void) {
     }
 
     /* Here, the interrupts are Switched on now */
-    BootPciInterruptEnable();
+    enableInterrupts();
     isHardwareReady = true;
 
     BootStartUSB();

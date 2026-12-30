@@ -7,7 +7,12 @@
  *      Author: bennyboy
  */
 
+// 20040924 - Updated by dmp to include more str functions, and use ASM
+// where possible. ASM shamelessly stolen from linux-2.6.8.1
+// include/asm-i386/string.h
+
 #include "string.h"
+#include "stdlib.h"
 #include <stdint.h>
 
 void* memset(void* __s, int __c, size_t __n) {
@@ -182,4 +187,11 @@ char* strchr(const char* s, int c) {
         }
     }
     return (char*)s;
+}
+
+int tolower(int ch) {
+    if (isupper(ch)) {
+        return ch + 'a' - 'A';
+    }
+    return ch;
 }

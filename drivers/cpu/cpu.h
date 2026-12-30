@@ -19,6 +19,22 @@
                          : "c"(msr), "a"(val1), "d"(val2))
 
 
+static inline void enableInterrupts(void) {
+    __asm__ __volatile__("sti" : : : "memory");
+}
+
+// Returns what restoreInterrupts() needs. They stay disabled after that if they already were before.
+static inline uint32_t disableInterrupts(void) {
+    uint32_t flags;
+
+    __asm__ __volatile__("pushfl; popl %0; cli" : "=r"(flags) : : "memory");
+    return flags;
+}
+
+static inline void restoreInterrupts(uint32_t flags) {
+    __asm__ __volatile__("pushl %0; popfl" : : "r"(flags) : "memory", "cc");
+}
+
 extern void     intel_interrupts_on(void);
 extern void     cache_disable(void);
 extern void     cache_enable(void);

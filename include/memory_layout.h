@@ -14,14 +14,13 @@
 
 #define MAX_INITRD_END 0x01A00000
 
+/* the heap, for malloc() */
 #define MEMORYMANAGERSTART MAX_INITRD_END
-#define MEMORYMANAGEREND   0x02FFFFFF
+#define MEMORYMANAGERSIZE  (22 * 1024 * 1024)
 
 #define CODE_LOC_START 0x03800000 /* Decompressed cromwell binary get puts at that offset in RAM */
 
 #define STACK_TOP CODE_LOC_START /* Stack is going down on x86 */
-
-#define MEMORYMANAGERSIZE (MEMORYMANAGEREND - MEMORYMANAGERSTART)
 
 /* the size of the framebuffer (defaults to 4 MB) */
 #define FB_SIZE 0x00400000

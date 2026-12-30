@@ -62,6 +62,7 @@ int main(void) {
     testFlash();
     testFtp();
     testUpload();
+    testHeap();
     testIde();
     testKeyboard();
     testLcd();

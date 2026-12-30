@@ -55,10 +55,9 @@ bool ramtestHold(uint32_t ms) {
 
 // Only the first 128MB are cached normally. The rest takes minutes to test without cache.
 static uint32_t setCachedRamMask(uint32_t mask) {
-    uint32_t flags;
-    uint32_t oldMask, high;
+    const uint32_t flags = disableInterrupts();
+    uint32_t       oldMask, high;
 
-    asm volatile("pushfl; popl %0; cli" : "=r"(flags) : : "memory");
     cache_disable();
     asm volatile("wrmsr" : : "c"(MSR_MTRR_DEF_TYPE), "a"(0), "d"(0));
     asm volatile("rdmsr" : "=a"(oldMask), "=d"(high) : "c"(MSR_MTRR_PHYSMASK0));
@@ -66,7 +65,7 @@ static uint32_t setCachedRamMask(uint32_t mask) {
     asm volatile("wbinvd" : : : "memory");
     asm volatile("wrmsr" : : "c"(MSR_MTRR_DEF_TYPE), "a"(0x800), "d"(0));
     cache_enable();
-    asm volatile("pushl %0; popfl" : : "r"(flags) : "memory", "cc");
+    restoreInterrupts(flags);
     return oldMask;
 }
 

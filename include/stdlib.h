@@ -18,9 +18,10 @@ int           tolower(int ch);
 long          strtol(const char* nptr, char** ptr, int base);
 unsigned long strtoul(const char* nptr, char** ptr, int base);
 
-void          free(void* ptr);
+// Up to 5MB, aligned to 16KB. NULL if there is no room for it.
 void*         malloc(size_t size);
-void*         calloc(size_t __nmemb, size_t __size);
+void*         calloc(size_t count, size_t size);
+void          free(void* pointer);
 
 #define RAND_MAX INT_MAX
 int rand(void);
