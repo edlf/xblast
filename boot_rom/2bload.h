@@ -6,48 +6,10 @@
 
 #pragma once
 
+#include "drivers/pci/i2c.h"
+#include "ioports.h"
 #include <stddef.h>
 #include <stdint.h>
-
-///////////////////////////////
-/* BIOS-wide error codes        all have b31 set  */
-
-enum {
-    ERR_SUCCESS           = 0, // completed without error
-
-    ERR_I2C_ERROR_TIMEOUT = 0x80000001, // I2C action failed because it did not complete in a reasonable time
-    ERR_I2C_ERROR_BUS     = 0x80000002, // I2C action failed due to non retryable bus error
-};
-
-
-/* ----------------------------  IO primitives -----------------------------------------------------------
- */
-
-static __inline void IoOutputByte(uint16_t wAds, uint8_t bValue) {
-    __asm__ __volatile__("outb %b0,%w1" : : "a"(bValue), "Nd"(wAds));
-}
-
-static __inline void IoOutputWord(uint16_t wAds, uint16_t wValue) {
-    __asm__ __volatile__("outw %0,%w1" : : "a"(wValue), "Nd"(wAds));
-}
-
-static __inline uint8_t IoInputByte(uint16_t wAds) {
-    uint8_t _v;
-    __asm__ __volatile__("inb %w1,%0" : "=a"(_v) : "Nd"(wAds));
-    return _v;
-}
-
-static __inline uint16_t IoInputWord(uint16_t wAds) {
-    uint16_t _v;
-    __asm__ __volatile__("inw %w1,%0" : "=a"(_v) : "Nd"(wAds));
-    return _v;
-}
-
-static __inline uint32_t IoInputDword(uint16_t wAds) {
-    uint32_t _v;
-    __asm__ __volatile__("inl %w1,%0" : "=a"(_v) : "Nd"(wAds));
-    return _v;
-}
 
 /* ----------------------------  Memory  ----------------------------------------------------------- */
 
@@ -67,9 +29,7 @@ static inline void __attribute__((noreturn)) startOS(void) {
 
 void  BootStartBiosLoader(void) __attribute__((noreturn));
 
-///////// 2bPicResponseAction.c
-
-int   I2CTransmitWord(const uint8_t address, const uint16_t registerAndValue);
+///////// 2bPicResponseAction.c has its own I2CTransmitWord(), see i2c.h
 
 ///////// 2bBootLibrary.c
 

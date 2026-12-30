@@ -11,10 +11,10 @@
 
 #include "../../include/BiosIdentifier.h"
 #include "../../include/config.h"
+#include "../xbedump/xbestructure.h"
 #include "gitHash.h"
 #include "md5.h"
 #include "sha1.h"
-#include "xbe-header.h"
 
 #define KB 1024
 
@@ -183,7 +183,7 @@ static void hashSection(XBE_SECTION* section, const uint8_t* xbe) {
     SHA1Reset(&context);
     SHA1Input(&context, (const uint8_t*)&section->FileSize, sizeof(section->FileSize));
     SHA1Input(&context, &xbe[section->FileAddress], section->FileSize);
-    SHA1Result(&context, (uint8_t*)section->ShaHash);
+    SHA1Result(&context, section->ShaHash);
 }
 
 static void makeXBE(const char* xbeName, const char* osName) {
@@ -211,7 +211,7 @@ static void makeXBE(const char* xbeName, const char* osName) {
     printf("File address             : 0x%08X\n", section->FileAddress);
     printf("File size                : 0x%08X\n", section->FileSize);
     printf("Section hash             : ");
-    printHash((const uint8_t*)section->ShaHash, sizeof(section->ShaHash));
+    printHash(section->ShaHash, sizeof(section->ShaHash));
     writeFile(xbeName, xbe, xbeSize);
 
     free(os);

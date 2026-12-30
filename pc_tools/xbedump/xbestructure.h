@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+// The headers of an XBE. The image builder, pc_tools/imagebld, uses them too.
+
 // XBE header information
 typedef struct {
     // 000 "XBEH"
