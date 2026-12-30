@@ -146,6 +146,7 @@ Notable features available on both versions are:
 * Copy, move and delete files and folders. Same buttons as UnleashX: LT/RT (or Left/Right): panel, A: open, X: select, Black: invert the selection, Start/White: options, B: up. The left stick (or PgUp/PgDn) moves a page at a time. It never replaces an existing file
 * Support for Xbox memory units and USB drives. Supports FATX, FAT32/16/12 and exFAT (MBR/GPT/no partition table)
 * Access the HDD and USB drives over FTP. It only runs while its screen is open, and uses the usual user name and password (`xbox` and `xbox`). FTP isn't encrypted, only use it on a network you trust. Up to 4 connections at once, for clients that browse and transfer several files at the same time.
+* Load the settings from `C:\XBlast\xblast.cfg`. There is an [example](xblast.cfg) with all of them
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
 * Boot a bank in safe mode with X instead of A, as in PrometheOS. It only asks the BIOS for it, with a bit in the SMC (0x20 in register 0x1B). A BIOS without support for it starts as usual
 * LCD output supported on all SmartXX/Xecuter3, XBlast mod and Modxo

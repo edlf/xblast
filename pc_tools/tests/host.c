@@ -39,3 +39,19 @@ bool hostReadDisk(uint64_t offset, void* buffer, uint32_t size) {
 bool hostWriteDisk(uint64_t offset, const void* buffer, uint32_t size) {
     return pwrite(fileno(disk), buffer, size, offset) == size;
 }
+
+uint32_t hostReadFile(const char* path, void* buffer, uint32_t size) {
+    FILE*    file   = fopen(path, "rb");
+    uint32_t length = 0;
+
+    if (file != NULL) {
+        length = fread(buffer, 1, size, file);
+        fclose(file);
+    }
+    if (length == 0 || length == size) {
+        printf("Unable to read %s, or it's too big.\n", path);
+        fflush(stdout);
+        exit(1);
+    }
+    return length;
+}

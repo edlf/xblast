@@ -42,6 +42,7 @@ Not released yet
 -A hard drive that was unlocked with a master password can be used without restarting
 -After too many wrong passwords, it says that the hard drive is locked out
 -Saving the settings again after it failed clears the screen first
+-The example xblast.cfg has all settings, with their default values and what can be chosen
 -Wrong IP addresses in xblast.cfg are ignored, some were saved as another address
 -SmartXX modchips are detected again, and their LCD works again
 -LCD: the values in the network, LCD and other settings are shown

@@ -9,6 +9,7 @@
 #include "damage.h"
 #include "drivers/video/Theme.h"
 #include "fakes.h"
+#include "host.h"
 #include "string.h"
 #include "tests.h"
 #include "xblast/settings/xblastSettings.h"
@@ -135,6 +136,43 @@ static void testLoadedFiles(void) {
     writeCFG(line);
     CHECK(loadCFG());
     CHECK(xblastSettings.OSsettings.fanSpeed == 70);
+}
+
+// The one in the main folder, that users copy. Remember to add new settings to it.
+static void testExampleFile(void) {
+    static char    text[16 * 1024];
+    const uint32_t size = hostReadFile("../../xblast.cfg", text, sizeof(text) - 1);
+    XBlastSettings defaults, loaded;
+
+    startTest("xblast.cfg: the example has all settings, with their default values");
+    text[size] = '\0';
+    resetXbox(MODCHIP_ID_V1, false);
+    formatDisk();
+    writeCFG(text);
+    populateSettingsStructWithDefault(&defaults);
+    defaults.OSsettings.enableVGA = 0;                     // Not the default when built with VGA=1
+    memset(&xblastSettings, 0x55, sizeof(xblastSettings)); // What isn't in the file stays like this
+    CHECK(readSettingsFile(&loaded) == CFGResult_OK);
+    for (int i = 0; i < SETTING_COUNT; i++) {
+        char expected[CFG_LINE_SIZE], line[CFG_LINE_SIZE], name[CFG_LINE_SIZE];
+
+        CHECK(getCFGLine(&defaults, i, expected));
+        getCFGLine(&loaded, i, line);
+        CHECK(strcmp(line, expected) == 0);
+        sprintf(name, "\n%s", settingInfos[i].name); // The whole name, loading also accepts a part of it
+        CHECK(contains(text, name));
+    }
+
+    startTest("xblast.cfg: the example lists what can be chosen");
+    for (int i = 0; i < THEME_COUNT; i++) {
+        CHECK(contains(text, getThemeName(i)));
+    }
+    for (int i = 0; i < LCDTYPE_COUNT; i++) {
+        CHECK(contains(text, getLCDTypeName(i)));
+    }
+    for (int i = LED_OFF; i <= LED_CYCLE; i++) {
+        CHECK(contains(text, getLEDColorName(i)));
+    }
 }
 
 static bool loadText(const char* text) {
@@ -434,6 +472,7 @@ void testSettings(void) {
     testSaveAndLoad();
     testShownSettings();
     testLoadedFiles();
+    testExampleFile();
     testLoadedValues();
     testIPAddresses();
     testLEDColors();
