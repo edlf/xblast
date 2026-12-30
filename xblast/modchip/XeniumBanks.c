@@ -67,6 +67,10 @@ static void addToList(int bank, const char* name) {
 #define PROMETHEOS_NAME_SIZE   39 // The longest that it saves
 #define PROMETHEOS_LED_GREEN   2
 
+#define READ_TRIES   3
+#define ERASE_CHECKS 10000 // Each one waits until the chip looks ready
+#define WRITE_TRIES  10    // Of each byte
+
 typedef struct {
     uint8_t firstMinor; // Of version 1.x
     uint8_t entryCount;
@@ -84,6 +88,7 @@ static const PrometheOSFormat prometheOSFormats[] = {
 static uint8_t  prometheOS[PROMETHEOS_SECTOR_SIZE]; // Copy of the sector
 static bool     isPrometheOSUsed;                   // Its list is trusted, and updated
 static bool     isSaveFailed;
+static char     saveProblem[60];
 static char     nextName[PROMETHEOS_NAME_SIZE + 1];
 
 // Size of the settings, 0 if they're not valid. It isn't saved, and depends on the version.
@@ -149,24 +154,61 @@ static bool waitForFlash(void) {
     return false;
 }
 
-// Same as what PrometheOS does. Only this sector is erased, not what is next to it.
-static bool writePrometheOS(void) {
+static bool isPrometheOSErased(void) {
+    for (uint32_t i = 0; i < PROMETHEOS_SECTOR_SIZE; i++) {
+        if (FlashLowLevel_ReadByte(PROMETHEOS_OFFSET + i) != 0xFF) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Only this sector, not what is next to it. The chip can look ready too early, and ignores everything until it's done.
+static bool erasePrometheOS(void) {
     FlashLowLevel_EraseSector(PROMETHEOS_OFFSET);
-    if (waitForFlash() == false) {
+    for (int checks = 0; checks < ERASE_CHECKS; checks++) {
+        if (waitForFlash() == false) {
+            FlashLowLevel_Reset();
+            strcpy(saveProblem, "The chip stays busy.");
+            return false;
+        }
+        if (isPrometheOSErased()) {
+            return true;
+        }
+    }
+    strcpy(saveProblem, "Can't erase it.");
+    return false;
+}
+
+static bool writePrometheOSByte(uint32_t position) {
+    const uint32_t address = PROMETHEOS_OFFSET + position;
+    const uint8_t  byte    = prometheOS[position];
+
+    for (int tries = 0; tries < WRITE_TRIES && FlashLowLevel_ReadByte(address) != byte; tries++) {
+        FlashLowLevel_WriteByte(address, byte);
+        if (waitForFlash() == false) {
+            FlashLowLevel_Reset();
+            break;
+        }
+    }
+    return FlashLowLevel_ReadByte(address) == byte;
+}
+
+static bool writePrometheOS(void) {
+    if (erasePrometheOS() == false) {
         return false;
     }
-
     for (uint32_t i = 0; i < PROMETHEOS_SECTOR_SIZE; i++) {
-        if (prometheOS[i] != 0xFF) {
-            FlashLowLevel_WriteByte(PROMETHEOS_OFFSET + i, prometheOS[i]);
-            if (waitForFlash() == false) {
-                return false;
-            }
+        if (writePrometheOSByte(i) == false) {
+            sprintf(saveProblem, "Can't write byte %u: %02X instead of %02X.", i, FlashLowLevel_ReadByte(PROMETHEOS_OFFSET + i), prometheOS[i]);
+            return false;
         }
     }
 
+    // Everything once more, in case a write has changed another byte
     for (uint32_t i = 0; i < PROMETHEOS_SECTOR_SIZE; i++) {
         if (FlashLowLevel_ReadByte(PROMETHEOS_OFFSET + i) != prometheOS[i]) {
+            sprintf(saveProblem, "Byte %u has changed: %02X instead of %02X.", i, FlashLowLevel_ReadByte(PROMETHEOS_OFFSET + i), prometheOS[i]);
             return false;
         }
     }
@@ -207,14 +249,18 @@ static bool updatePrometheOS(const PrometheOSFormat* format, uint32_t size, int 
 }
 
 static bool savePrometheOSList(int bank, bool hasBIOS) {
-    const PrometheOSFormat* format;
+    const PrometheOSFormat* format = NULL;
     uint32_t                size;
     bool                    isSaved = false;
 
-    Xenium_selectRecoveryBank();
     // Being able to read valid settings is also what proves that the right sector is about to be erased.
-    format = loadPrometheOS(&size);
-    if (format != NULL && prometheOS[5] <= PROMETHEOS_LAST_MINOR) {
+    for (int tries = 0; tries < READ_TRIES && format == NULL; tries++) {
+        Xenium_selectRecoveryBank();
+        format = loadPrometheOS(&size);
+    }
+    if (format == NULL || prometheOS[5] > PROMETHEOS_LAST_MINOR) {
+        sprintf(saveProblem, "Can't read it: %02X %02X %02X %02X, version %u.%u.%u.", prometheOS[0], prometheOS[1], prometheOS[2], prometheOS[3], prometheOS[4], prometheOS[5], prometheOS[6]);
+    } else {
         isSaved = updatePrometheOS(format, size, bank, hasBIOS) == false;
         for (int tries = 0; tries < 3 && isSaved == false; tries++) {
             isSaved = writePrometheOS();
@@ -253,6 +299,10 @@ void XeniumBanks_setNextName(const char* fileName) {
 
 bool XeniumBanks_isSaveFailed(void) {
     return isSaveFailed;
+}
+
+const char* XeniumBanks_getSaveProblem(void) {
+    return saveProblem;
 }
 
 // Settings of XeniumOS: size of the text (32 bits), its MD5 in hexadecimal, 0, then a "Key=value" text.

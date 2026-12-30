@@ -1020,6 +1020,7 @@ static void testPrometheOSSave(void) {
     flashMemory[LIST_START + 700] ^= 1;
     CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError);
     CHECK(isOnlyChange(0x080000, 256 * KB) && XeniumBanks_isSaveFailed());
+    CHECK(strncmp(XeniumBanks_getSaveProblem(), "Can't read it: ", 15) == 0 && contains(XeniumBanks_getSaveProblem(), "version 1.6.0."));
 
     // Failed flash: the list isn't updated
     startXenium(1, false);
@@ -1028,6 +1029,15 @@ static void testPrometheOSSave(void) {
     XeniumBanks_scan();
     flash.brokenByte = 0x080000 + 100;
     CHECK(flashBank(FlashBank_Xenium512Bank2, 256 * KB) == FlashErrorcodes_FailedVerify && isOnlyChange(0x080000, 512 * KB));
+
+    // The chip looks ready before the end of the erase
+    startXenium(1, false);
+    fillBlocks("ABCD");
+    savePrometheOS(6, 1553, "1111");
+    XeniumBanks_scan();
+    flash.isStatusUnsteady = true;
+    CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError && XeniumBanks_isSaveFailed() == false);
+    CHECK(isBankAndListChange(0x080000, 256 * KB) && isListValid(&listFormats[3], "1111"));
 
     // The BIOS is fine, but not the list. Then from a file, with its name.
     startXenium(1, false);
@@ -1040,7 +1050,17 @@ static void testPrometheOSSave(void) {
     currentFlashBank = FlashBank_Xenium256Bank1;
     __real_FlashFileFromBuffer(image, 256 * KB, true);
     CHECK(contains(screen, "Flashing successful") && contains(screen, "Unable to update the list of PrometheOS."));
+    CHECK(contains(screen, "Can't write byte 13: FF instead of "));
     CHECK(isBankAndListChange(0, 256 * KB) && xeniumBank == 1);
+
+    // The erase doesn't work
+    startXenium(1, false);
+    fillBlocks("ABCD");
+    savePrometheOS(6, 1553, "1111");
+    XeniumBanks_scan();
+    flash.stuckByte = LIST_START + 100;
+    setBankContent(0, true);
+    CHECK(XeniumBanks_isSaveFailed() && strcmp(XeniumBanks_getSaveProblem(), "Can't erase it.") == 0 && xeniumBank == 1);
 
     startXenium(1, false);
     fillBlocks("ABCD");

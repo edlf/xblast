@@ -24,6 +24,7 @@ void        XeniumBanks_setNextName(const char* fileName);
 
 // If the list of PrometheOS couldn't be updated by the last XeniumBanks_setContent()
 bool        XeniumBanks_isSaveFailed(void);
+const char* XeniumBanks_getSaveProblem(void); // Why, only if it has failed
 
 // If this bank seems to have a complete BIOS. The ones that XBlast OS runs from are never reported.
 bool        XeniumBanks_hasBIOS(FlashBank bank);

@@ -102,7 +102,7 @@ static void showSuccess(void) {
     printk("\n%s successful", isErasing ? "Erasing" : "Flashing");
     if (isXenium() && XeniumBanks_isSaveFailed()) {
         textColor = getTheme()->warning;
-        printk("\n\nUnable to update the list of PrometheOS.");
+        printk("\n\nUnable to update the list of PrometheOS.\n%s", XeniumBanks_getSaveProblem());
     }
 
 #ifndef DEV_FEATURES

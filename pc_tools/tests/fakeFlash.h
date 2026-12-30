@@ -21,11 +21,12 @@ typedef struct {
     bool     sectorErase;      // The erase commands that work. 28xxx chips only have blockErase.
     bool     blockErase;
     bool     chipErase;
-    uint32_t sectorSize; // 4KB, or 64KB on chips without small sectors
-    int      brokenByte; // Can't be written, if not negative
-    int      stuckByte;  // Can't be erased, if not negative
-    bool     staysBusy;  // Until it's reset, once one of these fails
-    uint32_t readTime;   // In ms, how long each read takes
+    uint32_t sectorSize;       // 4KB, or 64KB on chips without small sectors
+    int      brokenByte;       // Can't be written, if not negative
+    int      stuckByte;        // Can't be erased, if not negative
+    bool     staysBusy;        // Until it's reset, once one of these fails
+    bool     isStatusUnsteady; // Looks ready once during each erase, too early
+    uint32_t readTime;         // In ms, how long each read takes
 
     // Sharp 28xxx chips have other commands, and report what went wrong
     bool     is28xxx;

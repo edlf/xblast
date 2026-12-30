@@ -275,7 +275,7 @@ void FlashLowLevel_BusWrite(uint32_t address, uint8_t byte) {
         return;
     }
     if (busyReads != 0) {
-        if (flash.is28xxx == false || byte != 0x70) {
+        if (flash.isStatusUnsteady == false && (flash.is28xxx == false || byte != 0x70)) {
             CHECK(false); // Real chips ignore it
         }
         return;
@@ -298,6 +298,9 @@ uint8_t FlashLowLevel_ReadByte(uint32_t address) {
         busyReads--;
         if (flash.is28xxx) {
             return status & ~0x80;
+        }
+        if (flash.isStatusUnsteady && busyReads == 4) {
+            return status;
         }
         status ^= 0x40;
         return status;
