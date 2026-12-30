@@ -2,6 +2,7 @@
 
 #include "BiosIdentifier.h"
 #include "BootFATX.h"
+#include "DeveloperMenuActions.h"
 #include "FlashDriver.h"
 #include "FlashLowLevel.h"
 #include "FlashMenuActions.h"
@@ -1143,6 +1144,25 @@ static void testSettingsFile(void) {
     CHECK(LPCmodSettings.OSsettings.activeBank == BNKOS);
 }
 
+static void testLPCPages(void) {
+    startTest("Developer tools: read and write LPC registers");
+    resetXbox(NO_MODCHIP, false);
+    resetXeniumFlash(3);
+    xeniumLED = 0;
+
+    // 17 times left is 0xEE, the LED
+    clearScreen();
+    buttons = "llllllllllllllllldrrrrrdA";
+    LPCIOWrite(NULL);
+    CHECK(contains(screen, "Address: 0x00EE") && contains(screen, "Data: 0x05") && xeniumLED == 5);
+    clearScreen();
+    buttons = "YXllllllllllllllllldAuArlldS"; // A on the address adds 0x10
+    LPCIORead(NULL);
+    CHECK(contains(screen, "Address: 0x10FF") && contains(screen, "Data: 0x55"));
+    CHECK(contains(screen, "Address: 0x00FD") && contains(screen, "Data: 0xFF"));
+    buttons = NULL;
+}
+
 void testXenium(void) {
     testDetection();
     testFlashBanks();
@@ -1160,4 +1180,5 @@ void testXenium(void) {
     testStickyRecovery();
     testXeniumOS();
     testSettingsFile();
+    testLPCPages();
 }

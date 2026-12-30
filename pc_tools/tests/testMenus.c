@@ -16,6 +16,7 @@
 #include "VideoMenuActions.h"
 #include "fakes.h"
 #include "host.h"
+#include "i2c.h"
 #include "lib/cromwell/cromString.h"
 #include "lpcmod_v1.h"
 #include "misc/ConfirmDialog.h"
@@ -445,6 +446,19 @@ static void testRevert(void) {
 }
 #endif
 
+static uint32_t smbusReads;
+static uint8_t  failingRegister; // 0 if they all work
+
+int             ReadfromSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data) {
+    CHECK(size == 1);
+    smbusReads++;
+    if (failingRegister != 0 && deviceRegister == failingRegister) {
+        return ERR_I2C_ERROR_BUS;
+    }
+    *data = (address << 4 | deviceRegister) & 0xFF;
+    return ERR_SUCCESS;
+}
+
 // What's on screen after this label, once these buttons are pressed
 static bool isSMBusValue(const char* pressed, const char* label, const char* expected) {
     const char* value = NULL;
@@ -463,6 +477,45 @@ static bool isSMBusCount(const char* pressed, const char* expected) {
     return isSMBusValue(pressed, "Count: ", expected);
 }
 
+// How often the data or an error was drawn
+static int countSMBusResults(const char* pressed) {
+    int count = 0;
+
+    clearScreen();
+    buttons = pressed;
+    SMBusRead(NULL);
+    buttons = NULL;
+    for (const char* text = screen; (text = strstr(text, "Data: ")) != NULL; text++) {
+        count++;
+    }
+    return count;
+}
+
+static void testSMBusRead(void) {
+    startTest("Developer tools: read registers from the SMBus");
+    resetXbox(NO_MODCHIP, false);
+    smbusReads      = 0;
+    failingRegister = 0;
+
+    // Address 1, 3 registers starting with 2
+    CHECK(isSMBusValue("rdrrdrrA", "Data: \2", "12 13 14 ") && smbusReads == 3);
+    CHECK(isSMBusValue("rdrrdrrS", "Data: \2", "12 13 14 ") && smbusReads == 6);
+    failingRegister = 4;
+    CHECK(isSMBusValue("rdrrdrrA", "Data: ", "i2c bus error!") && smbusReads == 9);
+    failingRegister = 0;
+
+    // Only shown for what was read, but selecting another line doesn't change that
+    CHECK(isSMBusValue("", "Count: ", "0x01") && contains(screen, "Data") == false);
+    CHECK(isSMBusValue("rdrrdrrAuud", "Register: 0x02\n\n\2Count: 0x03\n\n\2Press A or Enter to execute.\n\n\n\n\n\2Data: \2", "12 13 14 "));
+    // Drawn again for each other line, until a value changes
+    CHECK(countSMBusResults("rdrrdrrAr") == 1);
+    CHECK(countSMBusResults("rdrrdrrAur") == 2);
+    CHECK(countSMBusResults("rdrrdrrAuur") == 3);
+    failingRegister = 4;
+    CHECK(countSMBusResults("rdrrdrrAl") == 1);
+    failingRegister = 0;
+}
+
 static void testSMBusAddress(void) {
     startTest("Menus: addresses to read from the SMBus stay valid");
     resetXbox(NO_MODCHIP, false);
@@ -477,7 +530,6 @@ static void testSMBusAddress(void) {
     CHECK(isSMBusValue("dlr", "Register: ", "0x00"));
     CHECK(isSMBusValue("dX", "Register: ", "0xF0"));
     CHECK(isSMBusValue("dYYYYYYYY", "Register: ", "0x80"));
-    CHECK(isSMBusValue("", "Data: \2", "00 "));
 }
 
 static void testStaticAddresses(void) {
@@ -521,6 +573,9 @@ static void testSMBusCount(void) {
     CHECK(isSMBusCount("ddrrrrrX", "0x02"));
     CHECK(isSMBusCount("ddrrrrrrrrrrrrrrrr", "0x10"));
     CHECK(isSMBusCount("ddrrrrrrrrrrrrrrrrX", "0x0C"));
+    CHECK(isSMBusCount("ddY", "0x05"));
+    CHECK(isSMBusCount("ddYYX", "0x05"));
+    CHECK(isSMBusCount("ddYYYY", "0x10"));
 }
 
 static char        actions[100]; // What the entries of the menu below did
@@ -1148,6 +1203,7 @@ void testMenus(void) {
     testToggles();
     testSMBusCount();
     testSMBusAddress();
+    testSMBusRead();
     testStaticAddresses();
     testMenuButtons();
     testMenuScrolling();
