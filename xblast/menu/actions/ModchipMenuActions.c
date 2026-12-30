@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "ModchipMenuActions.h"
+#include "MenuActions.h"
 #include "ResetMenuActions.h"
 #include "TextMenu.h"
 #include "lpcmod_v1.h"
@@ -36,86 +37,57 @@ static uint8_t getNextXeniumBank(uint8_t bank, int direction) {
     return position == count - 1 ? BNKFULLTSOP : xeniumBanks[position - 1].bank;
 }
 
-static uint8_t getPreviousBank(uint8_t bank) {
-    if (isXenium()) {
-        return getNextXeniumBank(bank, -1);
-    }
+static uint8_t getNextBank(uint8_t bank, int direction) {
+    static const uint32_t banks[]      = {BNKOS, BNK512, BNK256, BNKFULLTSOP};
+    static const uint32_t splitBanks[] = {BNKOS, BNK512, BNK256, BNKTSOPSPLIT0, BNKTSOPSPLIT1}; // With TSOP control
 
-    switch (bank) {
-    case BNKOS:
-        return LPCmodSettings.OSsettings.TSOPcontrol ? BNKTSOPSPLIT1 : BNKFULLTSOP;
-    case BNK512:
-        return BNKOS;
-    case BNK256:
-        return BNK512;
-    case BNKTSOPSPLIT0:
-    case BNKFULLTSOP:
-        return BNK256;
-    case BNKTSOPSPLIT1:
-        return BNKTSOPSPLIT0;
-    default:
-        return bank;
+    if (isXenium()) {
+        return getNextXeniumBank(bank, direction);
     }
+    if (LPCmodSettings.OSsettings.TSOPcontrol) {
+        return getNextChoice(splitBanks, sizeof(splitBanks) / sizeof(splitBanks[0]), bank, direction);
+    }
+    return getNextChoice(banks, sizeof(banks) / sizeof(banks[0]), bank, direction);
 }
 
-static uint8_t getNextBank(uint8_t bank) {
-    if (isXenium()) {
-        return getNextXeniumBank(bank, 1);
-    }
-
-    switch (bank) {
-    case BNKOS:
-        return BNK512;
-    case BNK512:
-        return BNK256;
-    case BNK256:
-        return LPCmodSettings.OSsettings.TSOPcontrol ? BNKTSOPSPLIT0 : BNKFULLTSOP;
-    case BNKTSOPSPLIT0:
-        return BNKTSOPSPLIT1;
-    case BNKTSOPSPLIT1:
-    case BNKFULLTSOP:
-        return BNKOS;
-    default:
-        return bank;
-    }
+static void changeActiveBank(char* text, int direction) {
+    LPCmodSettings.OSsettings.activeBank = getNextBank(LPCmodSettings.OSsettings.activeBank, direction);
+    strcpy(text, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
 }
 
 void decrementActiveBank(void* itemStr) {
-    LPCmodSettings.OSsettings.activeBank = getPreviousBank(LPCmodSettings.OSsettings.activeBank);
-    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
+    changeActiveBank(itemStr, -1);
 }
 
 void incrementActiveBank(void* itemStr) {
-    LPCmodSettings.OSsettings.activeBank = getNextBank(LPCmodSettings.OSsettings.activeBank);
-    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_ActiveBank, LPCmodSettings.OSsettings.activeBank));
+    changeActiveBank(itemStr, 1);
+}
+
+static void changeAltBank(char* text, int direction) {
+    LPCmodSettings.OSsettings.altBank = getNextBank(LPCmodSettings.OSsettings.altBank, direction);
+    strcpy(text, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
 }
 
 void decrementAltBank(void* itemStr) {
-    LPCmodSettings.OSsettings.altBank = getPreviousBank(LPCmodSettings.OSsettings.altBank);
-    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
+    changeAltBank(itemStr, -1);
 }
 
 void incrementAltBank(void* itemStr) {
-    LPCmodSettings.OSsettings.altBank = getNextBank(LPCmodSettings.OSsettings.altBank);
-    strcpy(itemStr, getSpecialSettingString(SpecialSettingsPtrArrayIndexName_AltBank, LPCmodSettings.OSsettings.altBank));
+    changeAltBank(itemStr, 1);
 }
 
 void decrementbootTimeout(void* itemStr) {
-    if (LPCmodSettings.OSsettings.bootTimeout > 0) // Logic
-    {
+    if (LPCmodSettings.OSsettings.bootTimeout > 0) {
         LPCmodSettings.OSsettings.bootTimeout -= 1;
     }
-
     sprintf(itemStr, "%ds", LPCmodSettings.OSsettings.bootTimeout);
-    return;
 }
+
 void incrementbootTimeout(void* itemStr) {
-    if (LPCmodSettings.OSsettings.bootTimeout < 240) // I've got to set a limit there.
-    {
+    if (LPCmodSettings.OSsettings.bootTimeout < 240) { // I've got to set a limit there.
         LPCmodSettings.OSsettings.bootTimeout += 1;
     }
     sprintf(itemStr, "%ds", LPCmodSettings.OSsettings.bootTimeout);
-    return;
 }
 
 void toggleQuickboot(void* itemStr) {

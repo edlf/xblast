@@ -45,8 +45,8 @@ void freeTextMenuAllocMem(TEXTMENU* menu) {
     }
 
     debugSPIPrint(DEBUG_GENERAL_UI, "freeing menu %s\n", menu->szCaption);
-    for (currentItem = menu->firstAllocatedItem; currentItem != NULL; currentItem = nextItem) {
-        nextItem = currentItem->nextAllocatedItem;
+    for (currentItem = menu->firstMenuItem; currentItem != NULL; currentItem = nextItem) {
+        nextItem = currentItem->nextMenuItem;
         debugSPIPrint(DEBUG_GENERAL_UI, "free menu item : %s\n", currentItem->szCaption);
         freeTextMenuAllocMem(currentItem->childMenu);
         if (currentItem->dataPtrAlloc) {
@@ -56,6 +56,15 @@ void freeTextMenuAllocMem(TEXTMENU* menu) {
         free(currentItem);
     }
     free(menu);
+}
+
+uint32_t getNextChoice(const uint32_t* choices, int count, uint32_t current, int direction) {
+    for (int i = 0; i < count; i++) {
+        if (choices[i] == current) {
+            return choices[(i + direction + count) % count];
+        }
+    }
+    return choices[0];
 }
 
 void drawTitle(const char* title, uint32_t color) {

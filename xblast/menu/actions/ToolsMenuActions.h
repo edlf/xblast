@@ -21,22 +21,15 @@ void wipeEEPromUserSettings(void* ignored);
 #ifdef DEV_FEATURES
 void saveXBlastcfg(void* ignored);
 #endif
-void                 loadXBlastcfg(void* ignored);
+void        loadXBlastcfg(void* ignored);
 
-const char*          getForcedBankText(void);
-void                 prevA19controlModBootValue(void* itemPtr);
-void                 nextA19controlModBootValue(void* itemPtr);
+const char* getForcedBankText(void);
+void        prevA19controlModBootValue(void* itemPtr);
+void        nextA19controlModBootValue(void* itemPtr);
 
-void                 replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr);
+void        replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr);
 
-extern bool          systemSettingsReplaced;
-
-extern TEXTMENUITEM* saveEEPROMPtr;
-extern TEXTMENUITEM* restoreEEPROMPtr;
-extern TEXTMENUITEM* editEEPROMPtr;
-
-#ifdef DEV_FEATURES
-extern TEXTMENUITEM* eraseEEPROMPtr;
-#endif
+extern bool systemSettingsReplaced;
+extern bool eepromBackupReplaced;
 
 #endif

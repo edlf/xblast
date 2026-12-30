@@ -3,83 +3,48 @@
 #include "VideoMenuActions.h"
 #include "BootEEPROM.h"
 #include "BootVideo.h"
+#include "MenuActions.h"
 #include "TextMenu.h"
 #include "string.h"
 
+static void changeVideoStandard(char* text, int direction) {
+    static const uint32_t standards[] = {EEPROM_VideoStandardNTSC_M, EEPROM_VideoStandardNTSC_J, EEPROM_VideoStandardPAL_I};
+    uint32_t              standard;
+
+    memcpy(&standard, eeprom.VideoStandard, sizeof(standard));
+    standard = getNextChoice(standards, sizeof(standards) / sizeof(standards[0]), standard, direction);
+    EepromSetVideoStandard(standard);
+    strcpy(text, getVideoStandardText(standard));
+}
+
 void incrementVideoStandard(void* itemStr) {
-    EEPROM_VideoStandard newValue = *((EEPROM_VideoStandard*)&eeprom.VideoStandard);
-
-    switch (newValue) {
-    case EEPROM_VideoStandardNTSC_M:
-        newValue = EEPROM_VideoStandardNTSC_J;
-        break;
-    case EEPROM_VideoStandardNTSC_J:
-        newValue = EEPROM_VideoStandardPAL_I;
-        break;
-    case EEPROM_VideoStandardPAL_I:
-        /* Fall through */
-    default:
-        newValue = EEPROM_VideoStandardNTSC_M;
-        break;
-    }
-
-    EepromSetVideoStandard(newValue);
-    strcpy(itemStr, getVideoStandardText(newValue));
+    changeVideoStandard(itemStr, 1);
 }
 
 void decrementVideoStandard(void* itemStr) {
-    EEPROM_VideoStandard newValue = *((EEPROM_VideoStandard*)&eeprom.VideoStandard);
+    changeVideoStandard(itemStr, -1);
+}
 
+static void changeVideoFormat(char* text, int direction) {
+    static const uint32_t formats[] = {EEPROM_VidScreenFullScreen, EEPROM_VidScreenWidescreen, EEPROM_VidScreenLetterbox};
+    uint32_t              format    = EEPROM_VidScreenFullScreen;
 
-    switch (newValue) {
-    case EEPROM_VideoStandardNTSC_M:
-        newValue = EEPROM_VideoStandardPAL_I;
-        break;
-    case EEPROM_VideoStandardPAL_I:
-        newValue = EEPROM_VideoStandardNTSC_J;
-        break;
-    case EEPROM_VideoStandardNTSC_J:
-        /* Fall through */
-    default:
-        newValue = EEPROM_VideoStandardNTSC_M;
-        break;
+    if (eeprom.VideoFlags[2] & EEPROM_VidScreenWidescreen) {
+        format = EEPROM_VidScreenWidescreen;
+    } else if (eeprom.VideoFlags[2] & EEPROM_VidScreenLetterbox) {
+        format = EEPROM_VidScreenLetterbox;
     }
-
-    EepromSetVideoStandard(newValue);
-    strcpy(itemStr, getVideoStandardText(newValue));
+    format = getNextChoice(formats, sizeof(formats) / sizeof(formats[0]), format, direction);
+    EepromSetVideoFormat(format);
+    strcpy(text, getScreenFormatText(format));
 }
 
 void incrementVideoformat(void* itemStr) {
-    EEPROM_VidScreenFormat format;
-
-    if (eeprom.VideoFlags[2] & EEPROM_VidScreenWidescreen) // Set to Letterbox
-    {
-        format = EEPROM_VidScreenLetterbox;
-    } else if (eeprom.VideoFlags[2] & EEPROM_VidScreenLetterbox) // Set to Fullscreen
-    {
-        format = EEPROM_VidScreenFullScreen;
-    } else {
-        format = EEPROM_VidScreenWidescreen;
-    }
-    EepromSetVideoFormat(format);
-
-    strcpy(itemStr, getScreenFormatText(format));
+    changeVideoFormat(itemStr, 1);
 }
 
 void decrementVideoformat(void* itemStr) {
-    EEPROM_VidScreenFormat format;
-
-    if (eeprom.VideoFlags[2] & EEPROM_VidScreenWidescreen) // Set to Fullscreen
-    {
-        format = EEPROM_VidScreenFullScreen;
-    } else if (eeprom.VideoFlags[2] & EEPROM_VidScreenLetterbox) // Set to Widescreen
-    {
-        format = EEPROM_VidScreenWidescreen;
-    } else {
-        format = EEPROM_VidScreenLetterbox; // Set to Letterbox
-    }
-    EepromSetVideoFormat(format);
-    strcpy(itemStr, getScreenFormatText(format));
+    changeVideoFormat(itemStr, -1);
 }
 
 static void toggleResolution(void* itemStr, uint8_t flag) {

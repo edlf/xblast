@@ -60,8 +60,6 @@ TEXTMENUITEM* addMenuItem(TEXTMENU* menu, const char* caption, void (*function)(
     item->functionPtr     = function;
     item->functionDataPtr = data;
     TextMenuAddItem(menu, item);
-    item->nextAllocatedItem  = menu->firstAllocatedItem;
-    menu->firstAllocatedItem = item;
     return item;
 }
 

@@ -44,8 +44,6 @@ typedef struct TEXTMENUITEM {
     struct TEXTMENUITEM* nextMenuItem;
     // Menu opened by this item, freed with it
     struct TEXTMENU*     childMenu;
-    // Next item to free
-    struct TEXTMENUITEM* nextAllocatedItem;
 } TEXTMENUITEM;
 
 // Where a column goes when a menu is drawn as a table
@@ -60,8 +58,6 @@ typedef struct TEXTMENU {
     // A pointer to the first item of the linked list of menuitems that
     // make up this menu.
     TEXTMENUITEM*         firstMenuItem;
-    // Every item that was added, including the ones that are hidden by changing the links between menu items
-    TEXTMENUITEM*         firstAllocatedItem;
     int                   visibleCount;
     bool                  smallChars;
     bool                  hideUncommittedChangesLabel;

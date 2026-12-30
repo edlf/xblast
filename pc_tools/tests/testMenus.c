@@ -42,6 +42,7 @@ static void (*const openers[])(void*) = {
     TSOPMenuDynamic,
     BIOSNamesMenuDynamic,
     SystemMenuDynamic,
+    EepromMenuDynamic,
     BankSelectDynamic,
     TSOPBankSelectMenuDynamic,
     XBlastScriptMenuDynamic,
@@ -134,6 +135,16 @@ static void testHardwareEntries(void) {
     memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
     showAllMenus();
     CHECK(contains(menusShown, "Save EEPROM to modchip;Edit EEPROM content;"));
+
+    // The menu is opened again when there's a backup
+    clearScreen();
+    startSelect("Save EEPROM to modchip");
+    EepromMenuDynamic(NULL);
+    endSelect();
+    breakOutOfMenu = 0;
+    CHECK(contains(menusShown, "<EEPROM>Save EEPROM to modchip;Edit EEPROM content;"));
+    CHECK(contains(menusShown, "<EEPROM>Save EEPROM to modchip;Restore EEPROM from modchip;"));
+    CHECK(memcmp(&LPCmodSettings.bakeeprom, &eeprom, sizeof(EEPROMDATA)) == 0);
 
     // Settings of a modchip that isn't in use
     resetXbox(MODCHIP_ID_V1_TSOP, false);

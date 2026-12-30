@@ -7,15 +7,19 @@
 #include <stdint.h>
 
 // For the icon->text menu jump
-void AdvancedMenu(void* menu);
+void     AdvancedMenu(void* menu);
 
 // Used to display child menus
-void DrawChildTextMenu(void* menu);
-void ResetDrawChildTextMenu(TEXTMENU* menu);
-void DrawLargeHDDTextMenu(uint8_t drive);
+void     DrawChildTextMenu(void* menu);
+void     ResetDrawChildTextMenu(TEXTMENU* menu);
+void     DrawLargeHDDTextMenu(uint8_t drive);
 
 // Also frees the menus added with addChildMenu()
-void freeTextMenuAllocMem(TEXTMENU* menu);
+void     freeTextMenuAllocMem(TEXTMENU* menu);
+
+// For settings that only have a few values. Direction is 1 for the next one or -1 for the previous one, and it starts again at the
+// other end. If the current value isn't one of them, it's the first one.
+uint32_t getNextChoice(const uint32_t* choices, int count, uint32_t current, int direction);
 
 // Where titles are, in pixels. The same for menus and all other pages. They are in the center.
 #define TITLE_INDENT 100 // What they leave free, for setFittingCaption()

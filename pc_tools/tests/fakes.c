@@ -65,10 +65,6 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     isFlashingAllowed = false;
     clearScreen();
 
-    // Set again if these entries exist
-    saveEEPROMPtr    = NULL;
-    restoreEEPROMPtr = NULL;
-
     setModchip(modchip, false);
     start_mode = isXBE ? XBE : ROM;
 

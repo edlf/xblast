@@ -21,23 +21,31 @@ void LCDChangeLCDType(void* itemStr) {
     strcpy(itemStr, LPCmodSettings.LCDsettings.lcdType ? "KS0073" : "HD44780");
 }
 
+static void updateBacklight(char* text) {
+    sprintf(text, "%d%%", LPCmodSettings.LCDsettings.backlight);
+    if (LPCmodSettings.LCDsettings.enable5V) {
+        setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
+    }
+}
+
 void LCDIncrementBacklight(void* itemStr) {
     if (LPCmodSettings.LCDsettings.backlight < 100) {
         LPCmodSettings.LCDsettings.backlight += 1;
     }
-    sprintf(itemStr, "%d%%", LPCmodSettings.LCDsettings.backlight);
-    if (LPCmodSettings.LCDsettings.enable5V) {
-        setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
-    }
+    updateBacklight(itemStr);
 }
 
 void LCDDecrementBacklight(void* itemStr) {
     if (LPCmodSettings.LCDsettings.backlight > 0) {
         LPCmodSettings.LCDsettings.backlight -= 1;
     }
-    sprintf(itemStr, "%d%%", LPCmodSettings.LCDsettings.backlight);
+    updateBacklight(itemStr);
+}
+
+static void updateContrast(char* text) {
+    sprintf(text, "%d%%", LPCmodSettings.LCDsettings.contrast);
     if (LPCmodSettings.LCDsettings.enable5V) {
-        setLCDBacklight(LPCmodSettings.LCDsettings.backlight);
+        setLCDContrast(LPCmodSettings.LCDsettings.contrast);
     }
 }
 
@@ -45,20 +53,14 @@ void LCDIncrementContrast(void* itemStr) {
     if (LPCmodSettings.LCDsettings.contrast < 100) {
         LPCmodSettings.LCDsettings.contrast += 1;
     }
-    sprintf(itemStr, "%d%%", LPCmodSettings.LCDsettings.contrast);
-    if (LPCmodSettings.LCDsettings.enable5V) {
-        setLCDContrast(LPCmodSettings.LCDsettings.contrast);
-    }
+    updateContrast(itemStr);
 }
 
 void LCDDecrementContrast(void* itemStr) {
     if (LPCmodSettings.LCDsettings.contrast > 0) {
         LPCmodSettings.LCDsettings.contrast -= 1;
     }
-    sprintf(itemStr, "%d%%", LPCmodSettings.LCDsettings.contrast);
-    if (LPCmodSettings.LCDsettings.enable5V) {
-        setLCDContrast(LPCmodSettings.LCDsettings.contrast);
-    }
+    updateContrast(itemStr);
 }
 
 void LCDToggleDisplayBootMsg(void* itemStr) {
@@ -89,16 +91,20 @@ void editCustomString(void* lineNumber) {
     }
 }
 
+// After the number of lines or their length changed
+static void updateSize(char* text, uint8_t size) {
+    BootLCDSwitchType();
+    initialLCDPrint();
+    sprintf(text, "%u", size);
+}
+
 void LCDDecreaseNbLines(void* itemStr) {
     if (LPCmodSettings.LCDsettings.nbLines > 1) {
         LPCmodSettings.LCDsettings.nbLines = LPCmodSettings.LCDsettings.nbLines >> 1;
     } else {
         LPCmodSettings.LCDsettings.nbLines = 1;
     }
-
-    BootLCDSwitchType();
-    initialLCDPrint();
-    sprintf(itemStr, "%u", LPCmodSettings.LCDsettings.nbLines);
+    updateSize(itemStr, LPCmodSettings.LCDsettings.nbLines);
 }
 
 void LCDIncreaseNbLines(void* itemStr) {
@@ -109,10 +115,7 @@ void LCDIncreaseNbLines(void* itemStr) {
     } else {
         LPCmodSettings.LCDsettings.nbLines = 4;
     }
-
-    BootLCDSwitchType();
-    initialLCDPrint();
-    sprintf(itemStr, "%u", LPCmodSettings.LCDsettings.nbLines);
+    updateSize(itemStr, LPCmodSettings.LCDsettings.nbLines);
 }
 
 void LCDDecreaseLineLength(void* itemStr) {
@@ -121,10 +124,7 @@ void LCDDecreaseLineLength(void* itemStr) {
     } else {
         LPCmodSettings.LCDsettings.lineLength = 8;
     }
-
-    BootLCDSwitchType();
-    initialLCDPrint();
-    sprintf(itemStr, "%u", LPCmodSettings.LCDsettings.lineLength);
+    updateSize(itemStr, LPCmodSettings.LCDsettings.lineLength);
 }
 
 void LCDIncreaseLineLength(void* itemStr) {
@@ -133,8 +133,5 @@ void LCDIncreaseLineLength(void* itemStr) {
     } else {
         LPCmodSettings.LCDsettings.lineLength = 20;
     }
-
-    BootLCDSwitchType();
-    initialLCDPrint();
-    sprintf(itemStr, "%u", LPCmodSettings.LCDsettings.lineLength);
+    updateSize(itemStr, LPCmodSettings.LCDsettings.lineLength);
 }

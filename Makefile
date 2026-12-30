@@ -91,146 +91,43 @@ OBJECT-UNPACK = $(TOPDIR)/output/obj/unpack.o
 OBJECTS-XBE = $(TOPDIR)/output/obj/xbeboot.o
 OBJECTS-XBE += $(OBJECT-UNPACK)
 
-OBJECTS-ROMBOOT = $(TOPDIR)/output/obj/2bBootStartup.o
-OBJECTS-ROMBOOT += $(TOPDIR)/output/obj/2bPicResponseAction.o
-OBJECTS-ROMBOOT += $(TOPDIR)/output/obj/2bBootStartBios.o
-OBJECTS-ROMBOOT += $(TOPDIR)/output/obj/sha1.o
-OBJECTS-ROMBOOT += $(TOPDIR)/output/obj/2bBootLibrary.o
+OBJECTS-ROMBOOT = $(addprefix $(TOPDIR)/output/obj/, \
+	2bBootStartup.o 2bPicResponseAction.o 2bBootStartBios.o sha1.o 2bBootLibrary.o)
 
-OBJECTS-CROM = $(TOPDIR)/output/obj/Boot.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootStartup.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootResetAction.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/i2cio.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/pci.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/PciSetup.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootVgaInitialization.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/VideoInitialization.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/conexant.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/focus.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/xcalibur.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootIde.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootHddKey.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/rc4.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/sha1.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootVideoHelpers.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/cromString.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/string.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/sortHelpers.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/rand.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/vsprintf.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/timeManagement.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/statusMessages.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/LED.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/IconMenu.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/IconMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/TextMenu.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/TextMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BankSelectMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/VideoMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ResetMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/HDDMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/LEDMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/SystemMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/EepromMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/DiagnosticsMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/DeveloperMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ModchipMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/NetworkMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/LCDMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/EepromEditMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/XBlastScriptMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/UncommittedChangesMenuInit.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/MenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/VideoMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/InfoMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ResetMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FlashMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/HDDMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/CDMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/LEDMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ToolsMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/RamTestMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/OnScreenKeyboard.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ModchipMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/LCDMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/SystemMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/DeveloperMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/NetworkMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/EepromEditMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/XBlastScriptMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/UncommittedChangesMenuActions.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/iso9660.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/Heap.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/cputools.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/microcode.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootInterrupts.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/InterruptStubs.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FlashLowLevel.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FlashDriver.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/OSImage.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FlashUi.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootEEPROM.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootLPCMod.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/Xenium.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/XeniumBanks.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootLCD.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/LCDRingBuffer.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootFAT.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FATFolder.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootFATX.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/Drive.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ProgressBar.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ScrollBar.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ConfirmDialog.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/DumpFile.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FileBrowser.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FileExplorer.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FileOperations.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/USBDrives.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/md5.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/crc32.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/strtol.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/cromSystem.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/xblastScriptEngine.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/functionsAccessor.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/xblastSettings.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/xblastSettingsChangeTracker.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/xblastSettingsDefs.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/xblastSettingsImportExport.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/PowerManagement.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/HardwareIdentifier.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/WebServerOps.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/WebUpload.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FtpServer.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/FtpFiles.o
+OBJECTS-CROM = $(addprefix $(TOPDIR)/output/obj/, \
+	Boot.o BootStartup.o BootResetAction.o i2cio.o pci.o PciSetup.o BootVgaInitialization.o VideoInitialization.o \
+	conexant.o focus.o xcalibur.o BootIde.o BootHddKey.o rc4.o sha1.o BootVideoHelpers.o cromString.o string.o \
+	sortHelpers.o rand.o vsprintf.o timeManagement.o statusMessages.o LED.o IconMenu.o IconMenuInit.o TextMenu.o \
+	TextMenuInit.o BankSelectMenuInit.o VideoMenuInit.o ResetMenuInit.o HDDMenuInit.o LEDMenuInit.o \
+	SystemMenuInit.o EepromMenuInit.o DiagnosticsMenuInit.o DeveloperMenuInit.o ModchipMenuInit.o \
+	NetworkMenuInit.o LCDMenuInit.o EepromEditMenuInit.o XBlastScriptMenuInit.o UncommittedChangesMenuInit.o \
+	MenuActions.o VideoMenuActions.o InfoMenuActions.o ResetMenuActions.o FlashMenuActions.o HDDMenuActions.o \
+	CDMenuActions.o LEDMenuActions.o ToolsMenuActions.o RamTestMenuActions.o OnScreenKeyboard.o \
+	ModchipMenuActions.o LCDMenuActions.o SystemMenuActions.o DeveloperMenuActions.o NetworkMenuActions.o \
+	EepromEditMenuActions.o XBlastScriptMenuActions.o UncommittedChangesMenuActions.o iso9660.o Heap.o cputools.o \
+	microcode.o BootInterrupts.o InterruptStubs.o FlashLowLevel.o FlashDriver.o OSImage.o FlashUi.o BootEEPROM.o \
+	BootLPCMod.o Xenium.o XeniumBanks.o BootLCD.o LCDRingBuffer.o BootFAT.o FATFolder.o BootFATX.o Drive.o \
+	ProgressBar.o ScrollBar.o ConfirmDialog.o DumpFile.o FileBrowser.o FileExplorer.o FileOperations.o \
+	USBDrives.o md5.o crc32.o strtol.o cromSystem.o xblastScriptEngine.o functionsAccessor.o xblastSettings.o \
+	xblastSettingsChangeTracker.o xblastSettingsDefs.o xblastSettingsImportExport.o PowerManagement.o \
+	HardwareIdentifier.o WebServerOps.o WebUpload.o FtpServer.o FtpFiles.o)
+
 # RAM test
-OBJECTS-CROM += $(TOPDIR)/output/obj/ramtestEngine.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ramtestBlob.o
+OBJECTS-CROM += $(addprefix $(TOPDIR)/output/obj/, \
+	ramtestEngine.o ramtestBlob.o)
+
 # Arith64
 OBJECTS-CROM += $(TOPDIR)/output/obj/arith64.o
 
-#USB
-OBJECTS-CROM += $(TOPDIR)/output/obj/config.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/hcd.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/hub.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/message.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/ohci-hcd.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/urb.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/usb-debug.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/usb.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/BootUSB.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/xpad.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/xremote.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/usbkey.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/usbstorage.o
-OBJECTS-CROM += $(TOPDIR)/output/obj/risefall.o
+# USB
+OBJECTS-CROM += $(addprefix $(TOPDIR)/output/obj/, \
+	config.o hcd.o hub.o message.o ohci-hcd.o urb.o usb-debug.o usb.o BootUSB.o xpad.o xremote.o usbkey.o \
+	usbstorage.o risefall.o)
 
 # Network driver
 OBJECTS-CROM += $(TOPDIR)/output/obj/forcedeth.o
 
 OBJECTS-LWIP = $(addprefix $(TOPDIR)/output/obj/,def.o err.o ethernetif.o inet_chksum.o init.o mem.o memp.o netif.o pbuf.o raw.o stats.o sys.o tcp.o tcp_in.o tcp_out.o timeouts.o udp.o acd.o dhcp.o icmp.o ip4.o ip4_addr.o ip4_frag.o etharp.o fs.o httpd.o ethernet.o ip.o)
-
-
 OBJECTS-CROM += $(OBJECTS-LWIP)
 
 export INCLUDE

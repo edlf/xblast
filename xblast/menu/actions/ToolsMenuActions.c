@@ -16,31 +16,24 @@
 #include "xblast/modchip/BootLPCMod.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
 #include <stdlib.h>
-bool          systemSettingsReplaced = false;
 
-TEXTMENUITEM* saveEEPROMPtr;
-TEXTMENUITEM* restoreEEPROMPtr;
-TEXTMENUITEM* editEEPROMPtr;
+bool        systemSettingsReplaced = false;
+bool        eepromBackupReplaced   = false;
 
-#ifdef DEV_FEATURES
-TEXTMENUITEM* eraseEEPROMPtr;
-#endif
+// Some entries need a backup. Close the menu, EepromMenuDynamic opens a new one.
+static void refreshEepromMenu(void) {
+    eepromBackupReplaced = true;
+    breakOutOfMenu       = 1;
+}
 
 void saveEEPromToFlash(void* ignored) {
     const bool hasBackup = decryptEEPROMData(&LPCmodSettings.bakeeprom, NULL) != EEPROM_EncryptInvalid;
 
     if (hasBackup == false || ConfirmDialog("Overwrite back up EEProm content?")) {
-        saveEEPROMPtr->nextMenuItem = restoreEEPROMPtr;
-#ifdef DEV_FEATURES
-        editEEPROMPtr->previousMenuItem = eraseEEPROMPtr;
-#else
-        editEEPROMPtr->previousMenuItem = restoreEEPROMPtr;
-#endif
-
-        memcpy(&(LPCmodSettings.bakeeprom), &eeprom, sizeof(EEPROMDATA));
+        memcpy(&LPCmodSettings.bakeeprom, &eeprom, sizeof(EEPROMDATA));
         UiHeader("Back up to flash successful");
-
         UIFooter();
+        refreshEepromMenu();
     }
 }
 
@@ -58,12 +51,9 @@ void restoreEEPromFromFlash(void* ignored) {
 #ifdef DEV_FEATURES
 void eraseEEPromFromFlash(void* ignored) {
     memset(&LPCmodSettings.bakeeprom, 0xFF, sizeof(EEPROMDATA));
-
-    saveEEPROMPtr->nextMenuItem     = editEEPROMPtr;
-    editEEPROMPtr->previousMenuItem = saveEEPROMPtr;
-
     UiHeader("EEPROM backup on modchip erased.");
     UIFooter();
+    refreshEepromMenu();
 }
 #endif
 
@@ -176,36 +166,19 @@ const char* getForcedBankText(void) {
     }
 }
 
+static void changeForcedBank(char* text, int direction) {
+    static const uint32_t banks[] = {BNKFULLTSOP, BNKTSOPSPLIT0, BNKTSOPSPLIT1};
+
+    A19controlModBoot             = getNextChoice(banks, sizeof(banks) / sizeof(banks[0]), A19controlModBoot, direction);
+    strcpy(text, getForcedBankText());
+}
+
 void nextA19controlModBootValue(void* itemPtr) {
-    switch (A19controlModBoot) {
-    case BNKFULLTSOP:
-        A19controlModBoot = BNKTSOPSPLIT0;
-        break;
-    case BNKTSOPSPLIT0:
-        A19controlModBoot = BNKTSOPSPLIT1;
-        break;
-    case BNKTSOPSPLIT1:
-    default:
-        A19controlModBoot = BNKFULLTSOP;
-        break;
-    }
-    strcpy(itemPtr, getForcedBankText());
+    changeForcedBank(itemPtr, 1);
 }
 
 void prevA19controlModBootValue(void* itemPtr) {
-    switch (A19controlModBoot) {
-    case BNKTSOPSPLIT1:
-        A19controlModBoot = BNKTSOPSPLIT0;
-        break;
-    case BNKFULLTSOP:
-        A19controlModBoot = BNKTSOPSPLIT1;
-        break;
-    case BNKTSOPSPLIT0:
-    default:
-        A19controlModBoot = BNKFULLTSOP;
-        break;
-    }
-    strcpy(itemPtr, getForcedBankText());
+    changeForcedBank(itemPtr, -1);
 }
 
 // Drives have to be unlocked with the old HDD key, and locked again with the new one
