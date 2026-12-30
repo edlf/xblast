@@ -748,14 +748,13 @@ int BootIdeSendPassword(const int driveId, const ide_command_t command, const vo
 
 // The EEPROM has a key, and every drive gets another password from it because of its model and serial number
 int CalculateDrivePassword(const int driveId, uint8_t* key, uint8_t* eepromPtr) {
-    uint8_t eepromKey[16], eepromStart[48];
+    uint8_t eepromKey[16];
 
     if (eepromPtr == NULL || key == NULL) {
         return 1;
     }
 
-    memcpy(eepromStart, eepromPtr, sizeof(eepromStart)); // It gets decrypted there
-    if (BootHddKeyGenerateEepromKeyData(eepromStart, eepromKey) == EEPROM_EncryptInvalid) {
+    if (BootHddKeyGenerateEepromKeyData((const EEPROMDATA*)eepromPtr, eepromKey) == EEPROM_EncryptInvalid) {
         return 1;
     }
 

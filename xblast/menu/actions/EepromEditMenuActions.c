@@ -11,116 +11,86 @@
 #include "xblast/menu/misc/FileBrowser.h"
 #include "xblast/menu/misc/OnScreenKeyboard.h"
 #include "xblast/modchip/xblastDebug.h"
-#include <stddef.h>
 #include <stdlib.h>
 
-static bool bruteForceFixEEprom(void);
-
-void        displayEditEEPROMBuffer(void* ignored) {
-    int     i;
-    uint8_t decryptedWholeBuffer[0x30];
-    uint8_t version;
-    char    serialString[13];
-    char    text[512], *end = text;
-
-    version = decryptEEPROMData((uint8_t*)editeeprom, decryptedWholeBuffer);
-    UiHeader("Modified EEPROM buffer content");
-
-    end += sprintf(end, "\nEEPROM version: %u", version);
-    if (version < EEPROM_EncryptV1_0 || version > EEPROM_EncryptV1_6) {
-        end += sprintf(end, " (corrupted!)");
+// Returns the new end
+static char* appendBytes(char* end, const uint8_t* bytes, uint32_t size) {
+    for (int i = 0; i < size; i++) {
+        end += sprintf(end, " %02X", bytes[i]);
     }
+    return end;
+}
+
+void displayEditEEPROMBuffer(void* ignored) {
+    DecryptedEEPROM             decrypted;
+    const EEPROM_EncryptVersion version = decryptEEPROMData(editeeprom, &decrypted);
+    const uint8_t*              mac     = editeeprom->MACAddress;
+    char                        serial[sizeof(editeeprom->SerialNumber) + 1];
+    char                        text[512], *end = text;
+
+    memcpy(serial, editeeprom->SerialNumber, sizeof(editeeprom->SerialNumber)); // Not terminated in the EEPROM
+    serial[sizeof(editeeprom->SerialNumber)] = '\0';
+
+    UiHeader("Modified EEPROM buffer content");
+    end += sprintf(end, "\nEEPROM version: %u%s", version, version == EEPROM_EncryptInvalid ? " (corrupted!)" : "");
 
     end += sprintf(end, "\nDecrypted Confounder:");
-    for (i = 0; i < 8; i++) {
-        end += sprintf(end, " %02X", decryptedWholeBuffer[20 + i]);
-    }
+    end = appendBytes(end, decrypted.confounder, sizeof(decrypted.confounder));
     end += sprintf(end, "\nDecrypted HDDKey:");
-    for (i = 0; i < 16; i++) {
-        end += sprintf(end, " %02X", decryptedWholeBuffer[28 + i]);
-    }
-
+    end = appendBytes(end, decrypted.HDDKey, sizeof(decrypted.HDDKey));
     end += sprintf(end, "\nDecrypted GameRegion:");
-    for (i = 0; i < 4; i++) {
-        end += sprintf(end, " %02X", decryptedWholeBuffer[44 + i]);
-    }
+    end = appendBytes(end, (const uint8_t*)&decrypted.gameRegion, sizeof(decrypted.gameRegion));
+    end += sprintf(end, " (%s)", getGameRegionText(decrypted.gameRegion & 0xFF)); // Hopefully, everything we need is in first byte.
 
-    end += sprintf(end, " (%s)", getGameRegionText((decryptedWholeBuffer[44] <= 4) ? decryptedWholeBuffer[44] : EEPROM_XBERegionInvalid)); // Hopefully, everything we need is in first byte.
-
-    end += sprintf(end, "\nMAC address: %02X:%02X:%02X:%02X:%02X:%02X",
-                          editeeprom->MACAddress[0], editeeprom->MACAddress[1], editeeprom->MACAddress[2],
-                          editeeprom->MACAddress[3], editeeprom->MACAddress[4], editeeprom->MACAddress[5]);
-
-    memcpy(serialString, editeeprom->SerialNumber, 12);
-    serialString[12] = '\0';
-    end += sprintf(end, "\nSerial Number: %s", serialString);
-
+    end += sprintf(end, "\nMAC address: %02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    end += sprintf(end, "\nSerial Number: %s", serial);
     end += sprintf(end, "\nOnline Key:");
-    for (i = 0; i < 16; i++) {
-        end += sprintf(end, " %02X", editeeprom->OnlineKey[i]);
-    }
+    end = appendBytes(end, editeeprom->OnlineKey, sizeof(editeeprom->OnlineKey));
 
     printCenteredBlock(text);
     UIFooter();
 }
 
-
 void LastResortRecovery(void* ignored) {
     if (ConfirmDialog("Overwrite EEPROM with generic image?")) {
-        const EEPROMDATA* data = getRecoveryImage();
-
         UiHeader("Last resort recovery");
-        updateEEPROMEditBufferFromInputBuffer((uint8_t*)data, sizeof(EEPROMDATA), true);
+        loadEEPROMImage((const uint8_t*)getRecoveryImage(), sizeof(EEPROMDATA), true);
         UIFooter();
     }
 }
 
-void bruteForceFixDisplayresult(void* ignored) {
-    uint8_t eepromVersion;
-
-    UiHeader("Brute Force Fix EEPROM");
-    eepromVersion = decryptEEPROMData((uint8_t*)editeeprom, NULL);
-
-    if (eepromVersion < EEPROM_EncryptV1_0 || eepromVersion > EEPROM_EncryptV1_6) {
-        if (bruteForceFixEEprom()) {
-            // success
-            printk("\n\nSuccessfully fixed!\n\n\n");
-        } else {
-            printk("\n\nEEPROM could not be fixed...\nUse \"Last resort recovery\" feature or try something else.\n\n\n");
-        }
-    } else {
-        printk("\n\nBrute force fix not useful here.\nAborting.\n\n\n");
-    }
-    UIFooter();
-}
-
+// Tries every value of each byte in the encrypted part, one byte at a time. This only fixes an EEPROM with a single
+// wrong byte there.
 static bool bruteForceFixEEprom(void) {
-    uint8_t  ver, bytepos;
-    int      bytecombinations;
-    uint8_t* teeprom;
-    teeprom = malloc(sizeof(EEPROMDATA));
+    EEPROMDATA     attempt;
+    uint8_t* const bytes = (uint8_t*)&attempt;
 
-    // Fix attempt to sucessfully decrypt 48 first bytes of EEPROM by
-    // trying to change a single byte in the buffer. all possible values
-    // of this byte are tried in the calculation. If this yields no
-    // positive result, next byte in buffer is given the same treatment.
-    // So, effectively, this technique can only recover a corrupt
-    // EEPROM with only a single corrupt byte in it's first 48 bytes.
-    for (bytepos = 0; bytepos < 0x30; bytepos++) {
-        for (bytecombinations = 0; bytecombinations < 0x100; bytecombinations++) {
-            memcpy(teeprom, editeeprom, sizeof(EEPROMDATA));
-            teeprom[bytepos] = bytecombinations;
-            ver              = decryptEEPROMData(teeprom, NULL);
-            if (ver >= EEPROM_EncryptV1_0 && ver <= EEPROM_EncryptV1_6) {
-                memcpy(editeeprom, teeprom, sizeof(EEPROMDATA));
-                free(teeprom);
+    memcpy(&attempt, editeeprom, sizeof(attempt));
+    for (int position = 0; position < sizeof(DecryptedEEPROM); position++) {
+        const uint8_t original = bytes[position];
+
+        for (int value = 0; value <= 0xFF; value++) {
+            bytes[position] = value;
+            if (decryptEEPROMData(&attempt, NULL) != EEPROM_EncryptInvalid) {
+                memcpy(editeeprom, &attempt, sizeof(attempt));
                 return true;
             }
         }
+        bytes[position] = original;
     }
+    return false;
+}
 
-    free(teeprom);
-    return false; // No Match found
+void bruteForceFixDisplayresult(void* ignored) {
+    UiHeader("Brute Force Fix EEPROM");
+    if (decryptEEPROMData(editeeprom, NULL) != EEPROM_EncryptInvalid) {
+        printk("\n\nBrute force fix not useful here.\nAborting.\n\n\n");
+    } else if (bruteForceFixEEprom()) {
+        printk("\n\nSuccessfully fixed!\n\n\n");
+    } else {
+        printk("\n\nEEPROM could not be fixed...\nUse \"Last resort recovery\" feature or try something else.\n\n\n");
+    }
+    UIFooter();
 }
 
 void confirmSaveToEEPROMChip(void* ignored) {
@@ -138,11 +108,6 @@ static void showWrongLength(uint32_t length, const char* characters) {
 
     sprintf(reason, "Exactly %u %s are needed.", length, characters);
     showNotChanged(reason);
-}
-
-// Serial number, MAC address, online key and video standard
-static void updateFactoryChecksum(void) {
-    EepromCRC(editeeprom->Checksum2, editeeprom->SerialNumber, 0x28);
 }
 
 static uint8_t hexDigitValue(char digit) {
@@ -173,13 +138,13 @@ static bool editHexField(uint8_t* bytes, uint32_t size) {
 
 void editMACAddress(void* ignored) {
     if (editHexField(editeeprom->MACAddress, sizeof(editeeprom->MACAddress))) {
-        updateFactoryChecksum();
+        updateFactoryChecksum(editeeprom);
     }
 }
 
 void editOnlineKey(void* ignored) {
     if (editHexField(editeeprom->OnlineKey, sizeof(editeeprom->OnlineKey))) {
-        updateFactoryChecksum();
+        updateFactoryChecksum(editeeprom);
     }
 }
 
@@ -205,12 +170,12 @@ void editSerialNumber(void* ignored) {
     }
 
     memcpy(editeeprom->SerialNumber, text, length); // Not terminated in the EEPROM
-    updateFactoryChecksum();
+    updateFactoryChecksum(editeeprom);
 }
 
 void editHDDKey(void* ignored) {
-    uint8_t                     decrypted[0x30];
-    const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t*)editeeprom, decrypted);
+    DecryptedEEPROM             decrypted;
+    const EEPROM_EncryptVersion version = decryptEEPROMData(editeeprom, &decrypted);
 
     if (version == EEPROM_EncryptInvalid) {
         showNotChanged("It can't be decrypted. Restore or fix it first.");
@@ -219,8 +184,8 @@ void editHDDKey(void* ignored) {
 
     // Connected drives are locked again with the new key when saving. Nothing can be done for the others.
     if (ConfirmDialog("Drives that aren't connected\n\2stay locked with the old key!")) {
-        if (editHexField(&decrypted[offsetof(EEPROMDATA, HDDKkey)], sizeof(editeeprom->HDDKkey))) {
-            encryptEEPROMData(decrypted, editeeprom, version);
+        if (editHexField(decrypted.HDDKey, sizeof(decrypted.HDDKey))) {
+            encryptEEPROMData(&decrypted, editeeprom, version);
         }
     }
 }
@@ -231,7 +196,7 @@ static bool isEEPROMSize(const uint32_t size) {
 
 static void useEEPROMFile(uint8_t* buffer, const uint32_t size, const char* name) {
     UiHeader("Load EEPROM image from file");
-    updateEEPROMEditBufferFromInputBuffer(buffer, size, true);
+    loadEEPROMImage(buffer, size, true);
     free(buffer);
     UIFooter();
 }
@@ -247,82 +212,68 @@ void restoreEEPROMFromFile(void* unused) {
     browseDriveFiles(&eepromBrowser);
 }
 
-int updateEEPROMEditBufferFromInputBuffer(uint8_t* buffer, uint32_t size, bool verbose) {
-    int                   res = 0;
-    EEPROM_EncryptVersion newVersion, hostVersion = EEPROM_EncryptInvalid;
-    uint8_t               decryptedData[0x30];
-    EEPROMDATA            result;
-
-    if (buffer == NULL) {
-        res = -4;
-    } else if (size != sizeof(EEPROMDATA)) {
-        res = -3;
-    } else {
-        newVersion = EepromSanityCheck((EEPROMDATA*)buffer);
-        debugSPIPrint(DEBUG_GENERAL_UI, "Input EEPROM image version : %u\n", newVersion);
-
-        if (newVersion >= EEPROM_EncryptV1_0 && newVersion <= EEPROM_EncryptV1_6) { // Current content in eeprom is valid.
-            memcpy(&result, buffer, sizeof(EEPROMDATA));
-            memset(decryptedData, 0, 0x30);
-            decryptEEPROMData((uint8_t*)&result, decryptedData);
-
-            // Prepare to encrypt for the right motherboard version
-            switch (getMotherboardRevision()) {
-            case XboxMotherboardRevision_DEBUGKIT:
-            case XboxMotherboardRevision_DEVKIT:
-            case XboxMotherboardRevision_1_0:
-                hostVersion = EEPROM_EncryptV1_0;
-                break;
-            case XboxMotherboardRevision_1_1:
-            case XboxMotherboardRevision_1_2:
-            case XboxMotherboardRevision_1_4:
-                hostVersion = EEPROM_EncryptV1_1;
-                break;
-            case XboxMotherboardRevision_1_6:
-                hostVersion = EEPROM_EncryptV1_6;
-                break;
-            case XboxMotherboardRevision_UNKNOWN:
-                hostVersion = EEPROM_EncryptInvalid;
-                res         = -4;
-                goto endExec;
-                break;
-            }
-
-            if (hostVersion == newVersion || ConfirmDialog("EEPROM versions mismatch!\n\2Continue anyway?")) {
-                debugSPIPrint(DEBUG_GENERAL_UI, "Encrypt new image into version : %u\n", hostVersion);
-                encryptEEPROMData(decryptedData, &result, hostVersion);
-
-                // Save back to EEprom
-                memcpy((uint8_t*)editeeprom, &result, sizeof(EEPROMDATA));
-
-                // Recalculate checksums to be nice.
-                EepromCRC((uint8_t*)editeeprom->Checksum2, (uint8_t*)editeeprom->SerialNumber, 0x28);
-                EepromCRC((uint8_t*)editeeprom->Checksum3, (uint8_t*)editeeprom->TimeZoneBias, 0x5b);
-            } else {
-                res = -2;
-            }
-        } else // Content of new EEPROM image is not valid.
-        {
-            res = -1; // loaded EEPROM image is not valid
-        }
+static EEPROM_EncryptVersion getConsoleVersion(void) {
+    switch (getMotherboardRevision()) {
+    case XboxMotherboardRevision_DEBUGKIT:
+    case XboxMotherboardRevision_DEVKIT:
+    case XboxMotherboardRevision_1_0:
+        return EEPROM_EncryptV1_0;
+    case XboxMotherboardRevision_1_1:
+    case XboxMotherboardRevision_1_2:
+    case XboxMotherboardRevision_1_4:
+        return EEPROM_EncryptV1_1;
+    case XboxMotherboardRevision_1_6:
+        return EEPROM_EncryptV1_6;
+    default:
+        return EEPROM_EncryptInvalid;
     }
-endExec:
+}
+
+// Returns NULL if it worked, or the reason why it didn't
+static const char* convertEEPROMImage(const uint8_t* image, uint32_t size) {
+    const EEPROMDATA*           newEeprom      = (const EEPROMDATA*)image;
+    const EEPROM_EncryptVersion consoleVersion = getConsoleVersion();
+    EEPROM_EncryptVersion       imageVersion;
+    DecryptedEEPROM             decrypted;
+
+    if (image == NULL) {
+        return "Unknown EEPROM error.";
+    }
+    if (size != sizeof(EEPROMDATA)) {
+        return "EEPROM image file size wrong.";
+    }
+
+    imageVersion = EepromSanityCheck(newEeprom);
+    debugSPIPrint(DEBUG_GENERAL_UI, "EEPROM image version : %u, console version : %u\n", imageVersion, consoleVersion);
+    if (imageVersion == EEPROM_EncryptInvalid) {
+        return "Invalid EEPROM image file.";
+    }
+    if (consoleVersion == EEPROM_EncryptInvalid) {
+        return "Unknown EEPROM error.";
+    }
+    if (imageVersion != consoleVersion && ConfirmDialog("EEPROM versions mismatch!\n\2Continue anyway?") == false) {
+        return "Aborted operation.";
+    }
+
+    memcpy(editeeprom, newEeprom, sizeof(EEPROMDATA));
+    decryptEEPROMData(newEeprom, &decrypted);
+    encryptEEPROMData(&decrypted, editeeprom, consoleVersion);
+
+    // They can be wrong in the image
+    updateFactoryChecksum(editeeprom);
+    updateUserChecksum(editeeprom);
+    return NULL;
+}
+
+bool loadEEPROMImage(const uint8_t* image, uint32_t size, bool verbose) {
+    const char* problem = convertEEPROMImage(image, size);
+
     if (verbose) {
-        if (res == 0) {
+        if (problem == NULL) {
             printk("\n\nSuccess!.\nEEPROM image successfully loaded to modified EEPROM buffer.");
         } else {
-            printk("\n\nError!");
-            if (res == -1) {
-                printk("\nInvalid EEPROM image file.");
-            } else if (res == -2) {
-                printk("\nAborted operation.");
-            } else if (res == -3) {
-                printk("\nEEPROM image file size wrong.");
-            } else {
-                printk("\nUnknown EEPROM error.");
-            }
+            printk("\n\nError!\n%s", problem);
         }
     }
-
-    return res;
+    return problem == NULL;
 }

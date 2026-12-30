@@ -301,7 +301,7 @@ static void testChangeList(void) {
     LPCmodSettings.flashScript.scriptSize++;
     LPCmodSettings.bakeeprom.MACAddress[0] ^= 1;
     eeprom.MACAddress[0] ^= 1;
-    EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
+    updateFactoryChecksum(&eeprom);
     CHECK(countUncommittedChanges() == 9);
 
     for (change = list.firstChangeEntry; change != NULL; change = change->nextChange) {

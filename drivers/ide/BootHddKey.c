@@ -158,19 +158,10 @@ void HMAC_hdd_calculation(int version, uint8_t* HMAC_result, ...) {
 }
 
 
-uint32_t BootHddKeyGenerateEepromKeyData(
-    uint8_t* pbEeprom_data,
-    uint8_t* pbResult
+uint32_t BootHddKeyGenerateEepromKeyData(const EEPROMDATA* eepromPtr, uint8_t* key) {
+    DecryptedEEPROM             decrypted;
+    const EEPROM_EncryptVersion version = decryptEEPROMData(eepromPtr, &decrypted);
 
-) {
-
-    uint8_t baEepromDataLocalCopy[0x30];
-    int     version = 0;
-
-    version         = decryptEEPROMData(pbEeprom_data, baEepromDataLocalCopy);
-
-    // copy out HDKey
-    memcpy(pbResult, &baEepromDataLocalCopy[28], 16);
-
+    memcpy(key, decrypted.HDDKey, sizeof(decrypted.HDDKey));
     return version;
 }

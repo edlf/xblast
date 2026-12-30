@@ -20,6 +20,7 @@ void editOnlineKey(void* ignored);
 
 void restoreEEPROMFromFile(void* unused);
 
-int  updateEEPROMEditBufferFromInputBuffer(uint8_t* buffer, uint32_t size, bool verbose);
+// Into editeeprom, encrypted for this console. Returns true if it worked. Verbose shows the result.
+bool loadEEPROMImage(const uint8_t* image, uint32_t size, bool verbose);
 
 #endif

@@ -105,11 +105,11 @@ void decrementGameRegion(void* itemStr) {
 }
 
 void incrementDVDRegion(void* itemStr) {
-    if (eeprom.DVDPlaybackKitZone[0] < 8) {
+    if (eeprom.DVDPlaybackKitZone[0] < EEPROM_DVDRegionAirlines) {
         eeprom.DVDPlaybackKitZone[0] += 1;
     }
     strcpy(itemStr, getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    updateUserChecksum(&eeprom);
 }
 
 void decrementDVDRegion(void* itemStr) {
@@ -117,5 +117,5 @@ void decrementDVDRegion(void* itemStr) {
         eeprom.DVDPlaybackKitZone[0] -= 1;
     }
     strcpy(itemStr, getDVDRegionText(eeprom.DVDPlaybackKitZone[0]));
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    updateUserChecksum(&eeprom);
 }

@@ -110,6 +110,14 @@ typedef struct {
     uint8_t MemoryTiming[64]; // 0xC0 - 0xFF Memory timing data for 1.6
 } __attribute__((packed)) EEPROMDATA;
 
+// The first part of the EEPROM (0x00 - 0x2F), once decrypted
+typedef struct {
+    uint8_t  hash[20];
+    uint8_t  confounder[8];
+    uint8_t  HDDKey[16];
+    uint32_t gameRegion; // EEPROM_XBERegion
+} __attribute__((packed)) DecryptedEEPROM;
+
 extern EEPROMDATA         eeprom;
 extern EEPROMDATA         origEeprom; // Populated at boot and nowhere else.
 extern EEPROMDATA*        editeeprom;
@@ -148,20 +156,26 @@ extern EEPROMChangeList eepromChangeList;
 
 void                    BootEepromReadEntireEEPROM(void);
 void                    eepromChangeTrackerInit(void);
-void                    EepromCRC(uint8_t* crc, uint8_t* data, int32_t dataLen);
+// To call after a change
+void                    updateFactoryChecksum(EEPROMDATA* eepromPtr); // Serial number, MAC address, online key and video standard
+void                    updateUserChecksum(EEPROMDATA* eepromPtr);    // Everything from the time zone to the DVD region
 void                    EepromSetVideoStandard(EEPROM_VideoStandard standard);
 void                    EepromSetVideoFormat(EEPROM_VidScreenFormat format);
-EEPROM_EncryptVersion   EepromSanityCheck(EEPROMDATA* eepromPtr);
-EEPROM_EncryptVersion   decryptEEPROMData(uint8_t* eepromPtr, uint8_t* decryptedBuf);
-void                    encryptEEPROMData(uint8_t decryptedInput[0x30], EEPROMDATA* targetEEPROMPtr, EEPROM_EncryptVersion targetVersion);
+// Like after leaving the factory. The Xbox asks for the language and the time again.
+void                    EepromResetUserSettings(void);
+// Both return EEPROM_EncryptInvalid if it can't be decrypted. The sanity check also looks at some of the values.
+EEPROM_EncryptVersion   EepromSanityCheck(const EEPROMDATA* eepromPtr);
+EEPROM_EncryptVersion   decryptEEPROMData(const EEPROMDATA* eepromPtr, DecryptedEEPROM* decrypted); // decrypted can be NULL
+void                    encryptEEPROMData(const DecryptedEEPROM* decrypted, EEPROMDATA* eepromPtr, EEPROM_EncryptVersion version);
 const EEPROMDATA*       getRecoveryImage(void);
 // Returns how many values are different from the ones read at boot, and adds them to the list if it isn't NULL
 uint8_t                 listEEPROMChanges(EEPROMChangeList* list);
 void                    cleanEEPROMSettingsChangeListStruct(EEPROMChangeList* input);
 void                    revertEEPROMItem(EEPROMModItem item);
 
+// Writes what was changed since boot to the chip
 void                    assertWriteEEPROM(void);
-int                     getGameRegionValue(EEPROMDATA* eepromPtr);
+EEPROM_XBERegion        getGameRegionValue(const EEPROMDATA* eepromPtr);
 bool                    setGameRegionValue(EEPROM_XBERegion region);
 
 const char*             getGameRegionText(EEPROM_XBERegion gameRegion);

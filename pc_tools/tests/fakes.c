@@ -86,7 +86,7 @@ void               resetXbox(uint16_t modchip, bool isXBE) {
     settingsTrackerInit();
 
     memcpy(&eeprom, getRecoveryImage(), sizeof(EEPROMDATA));
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    updateUserChecksum(&eeprom);
     memcpy(&origEeprom, &eeprom, sizeof(EEPROMDATA));
     cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
 }

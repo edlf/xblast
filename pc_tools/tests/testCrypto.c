@@ -59,8 +59,8 @@ static void testEepromEncryption(void) {
         {XboxMotherboardRevision_1_4, EEPROM_EncryptV1_1},
         {XboxMotherboardRevision_1_6, EEPROM_EncryptV1_6},
     };
-    EEPROMDATA copy;
-    uint8_t    decrypted[0x30];
+    EEPROMDATA      copy;
+    DecryptedEEPROM decrypted;
 
     startTest("EEPROM encryption of each console version");
     resetXbox(NO_MODCHIP, false);
@@ -69,8 +69,8 @@ static void testEepromEncryption(void) {
         memcpy(&copy, getRecoveryImage(), sizeof(copy));
 
         CHECK(EepromSanityCheck(&copy) == consoles[i].version);
-        CHECK(decryptEEPROMData((uint8_t*)&copy, decrypted) == consoles[i].version);
-        encryptEEPROMData(decrypted, &copy, consoles[i].version);
+        CHECK(decryptEEPROMData(&copy, &decrypted) == consoles[i].version);
+        encryptEEPROMData(&decrypted, &copy, consoles[i].version);
         CHECK(memcmp(&copy, getRecoveryImage(), sizeof(copy)) == 0);
 
         copy.HDDKkey[3] ^= 1;

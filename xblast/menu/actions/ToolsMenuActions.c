@@ -27,11 +27,7 @@ TEXTMENUITEM* eraseEEPROMPtr;
 #endif
 
 void saveEEPromToFlash(void* ignored) {
-    int  version;
-    bool hasBackup;
-
-    version   = decryptEEPROMData((uint8_t*)&(LPCmodSettings.bakeeprom), NULL);
-    hasBackup = version >= EEPROM_EncryptV1_0 && version <= EEPROM_EncryptV1_6;
+    const bool hasBackup = decryptEEPROMData(&LPCmodSettings.bakeeprom, NULL) != EEPROM_EncryptInvalid;
 
     if (hasBackup == false || ConfirmDialog("Overwrite back up EEProm content?")) {
         saveEEPROMPtr->nextMenuItem = restoreEEPROMPtr;
@@ -49,10 +45,9 @@ void saveEEPromToFlash(void* ignored) {
 }
 
 void restoreEEPromFromFlash(void* ignored) {
-
     editeeprom = (EEPROMDATA*)malloc(sizeof(EEPROMDATA));
 
-    if (updateEEPROMEditBufferFromInputBuffer((uint8_t*)&(LPCmodSettings.bakeeprom), sizeof(EEPROMDATA), false) == false) {
+    if (loadEEPROMImage((uint8_t*)&LPCmodSettings.bakeeprom, sizeof(EEPROMDATA), false)) {
         replaceEEPROMContentFromBuffer(editeeprom);
     }
 
@@ -95,8 +90,7 @@ static void refreshSystemMenu(void) {
 
 void wipeEEPromUserSettings(void* ignored) {
     if (ConfirmDialog("Reset user EEProm settings(safe)?")) {
-        memset(eeprom.Checksum3, 0xFF, 4);       // Checksum3 need to be 0xFFFFFFFF
-        memset(eeprom.TimeZoneBias, 0x00, 0x5b); // Start from Checksum3 address in struct and write 0x00 up to UNKNOWN6.
+        EepromResetUserSettings();
         UiHeader("User EEPROM settings reset");
         UIFooter();
         refreshSystemMenu();

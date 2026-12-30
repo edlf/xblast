@@ -435,7 +435,7 @@ static void testRevert(void) {
     LPCmodSettings.bakeeprom.MACAddress[0] ^= 1;
     setGameRegionValue(EEPROM_XBERegionJapan);
     eeprom.SerialNumber[0] ^= 1;
-    EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
+    updateFactoryChecksum(&eeprom);
 
     menusOpened = 0;
     onMenu      = revertFirstEntry;
@@ -1070,10 +1070,10 @@ static void testCancel(void) {
 
     // The image is for another revision
     xbox.revision = XboxMotherboardRevision_1_6;
-    CHECK(updateEEPROMEditBufferFromInputBuffer((uint8_t*)&eeprom, sizeof(eeprom), true) == -2);
+    CHECK(loadEEPROMImage((uint8_t*)&eeprom, sizeof(eeprom), true) == false);
     CHECK(contains(screen, "EEPROM versions mismatch!") && contains(screen, "Aborted operation.") && edited.Checksum2[0] == 0x55);
     isDialogRefused = false;
-    CHECK(updateEEPROMEditBufferFromInputBuffer((uint8_t*)&eeprom, sizeof(eeprom), true) == 0 && edited.Checksum2[0] != 0x55);
+    CHECK(loadEEPROMImage((uint8_t*)&eeprom, sizeof(eeprom), true) && edited.Checksum2[0] != 0x55);
     editeeprom = NULL;
 
 #ifdef DEV_FEATURES

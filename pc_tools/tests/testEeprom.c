@@ -10,11 +10,11 @@
 #include "tests.h"
 
 static void changeHDDKey(void) {
-    uint8_t                     decrypted[0x30];
-    const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t*)&eeprom, decrypted);
+    DecryptedEEPROM             decrypted;
+    const EEPROM_EncryptVersion version = decryptEEPROMData(&eeprom, &decrypted);
 
-    decrypted[offsetof(EEPROMDATA, HDDKkey) + 9] ^= 0x5A;
-    encryptEEPROMData(decrypted, &eeprom, version);
+    decrypted.HDDKey[9] ^= 0x5A;
+    encryptEEPROMData(&decrypted, &eeprom, version);
 }
 
 static void changeItem(EEPROMModItem item) {
@@ -53,8 +53,8 @@ static void changeItem(EEPROMModItem item) {
         wipeEEPromUserSettings(NULL);
         return;
     }
-    EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    updateFactoryChecksum(&eeprom);
+    updateUserChecksum(&eeprom);
 }
 
 static bool isOriginal(void) {
@@ -114,7 +114,7 @@ static void testAllTexts(void) {
     EepromSetVideoStandard(EEPROM_VideoStandardNTSC_M);
     eeprom.VideoFlags[2]         = EEPROM_VidScreenLetterbox | EEPROM_VidResolutionEnable720p;
     eeprom.DVDPlaybackKitZone[0] = 1;
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    updateUserChecksum(&eeprom);
     memcpy(&origEeprom, &eeprom, sizeof(EEPROMDATA));
 
     changeHDDKey();
@@ -124,7 +124,7 @@ static void testAllTexts(void) {
     EepromSetVideoStandard(EEPROM_VideoStandardNTSC_J);
     eeprom.VideoFlags[2]         = EEPROM_VidScreenWidescreen | EEPROM_VidResolutionEnable480p | EEPROM_VidResolutionEnable1080i;
     eeprom.DVDPlaybackKitZone[0] = 8;
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    updateUserChecksum(&eeprom);
 
     cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
     CHECK(listEEPROMChanges(&eepromChangeList) == EEPROMModItem_UserSettings);
@@ -150,7 +150,7 @@ static void testAllTexts(void) {
 
 static void testTexts(void) {
     static const char hexDigits[] = "0123456789ABCDEF";
-    uint8_t           decrypted[0x30];
+    DecryptedEEPROM   decrypted;
     char              expected[80] = "";
 
     startTest("EEPROM: text of the changes");
@@ -158,10 +158,10 @@ static void testTexts(void) {
     changeHDDKey();
     for (int i = 0; i < 2; i++) {
         char* text = &expected[i ? 38 : 0];
-        decryptEEPROMData((uint8_t*)(i ? &eeprom : &origEeprom), decrypted);
+        decryptEEPROMData(i ? &eeprom : &origEeprom, &decrypted);
         text[0] = '"';
         for (int j = 0; j < 16; j++) {
-            const uint8_t value = decrypted[offsetof(EEPROMDATA, HDDKkey) + j];
+            const uint8_t value = decrypted.HDDKey[j];
             text[1 + j * 2]     = hexDigits[value >> 4];
             text[2 + j * 2]     = hexDigits[value & 15];
         }
@@ -175,21 +175,18 @@ static void testTexts(void) {
     resetXbox(NO_MODCHIP, false);
     memcpy(origEeprom.SerialNumber, "111111111111", 12);
     memcpy(eeprom.SerialNumber, "222222222222", 12);
-    EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
+    updateFactoryChecksum(&eeprom);
     cleanEEPROMSettingsChangeListStruct(&eepromChangeList);
     listEEPROMChanges(&eepromChangeList);
     CHECK(strcmp(eepromChangeList.firstChangeEntry->changeString, "\"111111111111\" -> \"222222222222\"") == 0);
 }
 
-static bool hasValidChecksums(EEPROMDATA* data) {
-    uint8_t checksum[4];
+static bool hasValidChecksums(const EEPROMDATA* data) {
+    EEPROMDATA copy = *data;
 
-    EepromCRC(checksum, data->SerialNumber, 0x28);
-    if (memcmp(checksum, data->Checksum2, sizeof(checksum)) != 0) {
-        return false;
-    }
-    EepromCRC(checksum, data->TimeZoneBias, 0x5b);
-    return memcmp(checksum, data->Checksum3, sizeof(checksum)) == 0;
+    updateFactoryChecksum(&copy);
+    updateUserChecksum(&copy);
+    return memcmp(&copy, data, sizeof(copy)) == 0;
 }
 
 // Compares everything but one field, and what protects it
@@ -208,11 +205,11 @@ static void testEditors(void) {
 
     startTest("EEPROM editor: serial number, MAC address and online key");
     resetXbox(NO_MODCHIP, false);
-    EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
+    updateFactoryChecksum(&eeprom);
     editeeprom = &edited;
 
     memcpy(eeprom.SerialNumber, "111122223333", 12);
-    EepromCRC(eeprom.Checksum2, eeprom.SerialNumber, 0x28);
+    updateFactoryChecksum(&eeprom);
     memcpy(&edited, &eeprom, sizeof(edited));
     typedText = "012345678901";
     editSerialNumber(NULL);
@@ -249,7 +246,7 @@ static void bytesToHex(char* text, const uint8_t* bytes) {
 static void testHDDKeyEditor(void) {
     static const XboxMotherboardRevision revisions[] = {XboxMotherboardRevision_1_0, XboxMotherboardRevision_1_4, XboxMotherboardRevision_1_6};
     EEPROMDATA                           edited;
-    uint8_t                              before[0x30], after[0x30];
+    DecryptedEEPROM                      before, after;
     char                                 oldKey[33];
 
     startTest("EEPROM editor: HDD key of each console version");
@@ -258,18 +255,18 @@ static void testHDDKeyEditor(void) {
         resetXbox(NO_MODCHIP, false);
         xbox.revision = revisions[i];
         memcpy(&edited, getRecoveryImage(), sizeof(edited));
-        const EEPROM_EncryptVersion version = decryptEEPROMData((uint8_t*)&edited, before);
-        bytesToHex(oldKey, &before[offsetof(EEPROMDATA, HDDKkey)]);
+        const EEPROM_EncryptVersion version = decryptEEPROMData(&edited, &before);
+        bytesToHex(oldKey, before.HDDKey);
 
         typedText = "0123456789ABCDEFFEDCBA9876543210";
         editHDDKey(NULL);
         CHECK(strcmp(editedText, oldKey) == 0);
         CHECK(contains(screen, "old key"));
         CHECK(EepromSanityCheck(&edited) == version);
-        CHECK(decryptEEPROMData((uint8_t*)&edited, after) == version);
-        CHECK(memcmp(&after[offsetof(EEPROMDATA, HDDKkey)], "\x01\x23\x45\x67\x89\xAB\xCD\xEF\xFE\xDC\xBA\x98\x76\x54\x32\x10", 16) == 0);
-        CHECK(memcmp(&after[offsetof(EEPROMDATA, Confounder)], &before[offsetof(EEPROMDATA, Confounder)], 8) == 0);
-        CHECK(memcmp(&after[offsetof(EEPROMDATA, XBERegion)], &before[offsetof(EEPROMDATA, XBERegion)], 4) == 0);
+        CHECK(decryptEEPROMData(&edited, &after) == version);
+        CHECK(memcmp(after.HDDKey, "\x01\x23\x45\x67\x89\xAB\xCD\xEF\xFE\xDC\xBA\x98\x76\x54\x32\x10", 16) == 0);
+        CHECK(memcmp(after.confounder, before.confounder, 8) == 0);
+        CHECK(after.gameRegion == before.gameRegion);
         CHECK(memcmp(edited.Checksum2, getRecoveryImage()->Checksum2, sizeof(edited) - 0x30) == 0);
 
         // Typing the old one gives the same EEPROM
@@ -363,6 +360,56 @@ static void testRegions(void) {
     CHECK(contains(screen, "damaged") == false);
 }
 
+static bool isRefused(const uint8_t* image, uint32_t size, const char* reason) {
+    clearScreen();
+    return loadEEPROMImage(image, size, true) == false && contains(screen, reason) && editeeprom->SerialNumber[0] == 0xFF;
+}
+
+static void testLoadImage(void) {
+    const uint8_t* const image = (const uint8_t*)&eeprom;
+    EEPROMDATA           edited;
+
+    startTest("EEPROM editor: loading an image");
+    resetXbox(NO_MODCHIP, false);
+    memset(&edited, 0xFF, sizeof(edited));
+    editeeprom = &edited;
+    CHECK(isRefused(NULL, sizeof(eeprom), "Unknown EEPROM error."));
+    CHECK(isRefused(image, sizeof(eeprom) - 1, "EEPROM image file size wrong."));
+    eeprom.DVDPlaybackKitZone[0] = EEPROM_DVDRegionAirlines + 1;
+    CHECK(isRefused(image, sizeof(eeprom), "Invalid EEPROM image file."));
+    eeprom.DVDPlaybackKitZone[0] = 0;
+
+    // The checksums are repaired, and nothing is shown if it isn't asked
+    clearScreen();
+    CHECK(loadEEPROMImage(image, sizeof(eeprom), false) && screen[0] == '\0');
+    CHECK(hasValidChecksums(&edited));
+
+    // From another console: same values, encrypted for this one
+    memcpy(&eeprom, getRecoveryImage(), sizeof(eeprom));
+    xbox.revision = xbox.revision == XboxMotherboardRevision_1_6 ? XboxMotherboardRevision_1_0 : XboxMotherboardRevision_1_6;
+    CHECK(loadEEPROMImage(image, sizeof(eeprom), true) && contains(screen, "EEPROM versions mismatch!"));
+    DecryptedEEPROM original, loaded;
+    CHECK(decryptEEPROMData(&eeprom, &original) != decryptEEPROMData(&edited, &loaded));
+    CHECK(EepromSanityCheck(&edited) != EEPROM_EncryptInvalid && memcmp(original.HDDKey, loaded.HDDKey, 16) == 0);
+    editeeprom = NULL;
+}
+
+// The generic images already had their checksums, so they weren't calculated by this code
+static void testChecksums(void) {
+    static const XboxMotherboardRevision revisions[] = {XboxMotherboardRevision_1_0, XboxMotherboardRevision_1_4, XboxMotherboardRevision_1_6};
+
+    startTest("EEPROM: checksums");
+    for (int i = 0; i < 3; i++) {
+        resetXbox(NO_MODCHIP, false);
+        xbox.revision   = revisions[i];
+        EEPROMDATA copy = *getRecoveryImage();
+        updateFactoryChecksum(&copy);
+        CHECK(memcmp(copy.Checksum2, getRecoveryImage()->Checksum2, 4) == 0);
+        updateUserChecksum(&copy);
+        CHECK(memcmp(copy.Checksum3, getRecoveryImage()->Checksum3, 4) == 0);
+    }
+}
+
 static void testLastResort(void) {
     EEPROMDATA edited;
 
@@ -393,4 +440,6 @@ void testEeprom(void) {
     testDamagedRegion();
     testRegions();
     testLastResort();
+    testLoadImage();
+    testChecksums();
 }

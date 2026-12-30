@@ -335,7 +335,7 @@ bool netflashPostProcess(void) {
             break;
         case WebServerOps_EEPROMFlash:
             BootVideoClearScreen(0, 0xffff);
-            updateEEPROMEditBufferFromInputBuffer(postProcessBuf, postProcessBufSize, true);
+            loadEEPROMImage(postProcessBuf, postProcessBufSize, true);
             UIFooter();
             break;
         case WebServerOps_HDD0Lock:

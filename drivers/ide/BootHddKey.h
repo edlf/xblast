@@ -10,10 +10,12 @@
 #ifndef DRIVERS_IDE_BOOTHDDKEY_H_
 #define DRIVERS_IDE_BOOTHDDKEY_H_
 
+#include "BootEEPROM.h"
 #include <stdint.h>
 
 void     HMAC_hdd_calculation(int version, uint8_t* HMAC_result, ...);
-uint32_t BootHddKeyGenerateEepromKeyData(uint8_t* pbEeprom_data, uint8_t* pbResult);
+// key gets the 16 bytes of the EEPROM. Returns EEPROM_EncryptInvalid if it can't be decrypted.
+uint32_t BootHddKeyGenerateEepromKeyData(const EEPROMDATA* eepromPtr, uint8_t* key);
 int      copy_swap_trim(uint8_t* dst, uint8_t* src, int len);
 void     HMAC_SHA1(uint8_t* result,
                    uint8_t* key, int key_length,

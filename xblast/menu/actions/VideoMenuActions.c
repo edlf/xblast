@@ -84,7 +84,7 @@ void decrementVideoformat(void* itemStr) {
 
 static void toggleResolution(void* itemStr, uint8_t flag) {
     eeprom.VideoFlags[2] ^= flag;
-    EepromCRC(eeprom.Checksum3, eeprom.TimeZoneBias, 0x5b);
+    updateUserChecksum(&eeprom);
     setMenuToggleText(itemStr, eeprom.VideoFlags[2] & flag);
 }
 
