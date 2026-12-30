@@ -37,43 +37,42 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdint.h>
 
-static bool          netFlashOver;
-WebServerOps         currentWebServerOp;
-static uint8_t*      postProcessBuf;
-static uint32_t      postProcessBufSize;
-
-NetworkState         currentNetworkState = NetworkState_Idle;
-static struct netif* netif               = NULL;
-static uint32_t      dhcpStartTime;
-static uint32_t      shutdownStartTime;
-static uint32_t      connectionsTop; // Where the number of FTP connections is on the screen
-static int           connectionsShown;
-
 #define DHCP_TIMEOUT_MS 60000
 
-/* Time given to the browser to receive the end of the last page */
+// Time given to the browser to receive the end of the last page
 #define SERVER_SHUTDOWN_TIMEOUT_MS 1000
 
-/* Several clients send at the same time, as much as the network card can keep */
+// Several clients send at the same time, as much as the network card can keep
 #define FTP_PACKETS_PER_LOOP 16
 
-static bool quitRequested(void) {
+WebServerOps        currentWebServerOp;
+NetworkState        currentNetworkState = NetworkState_Idle;
+
+static bool         netFlashOver;   // The user wants to leave, or a file was uploaded
+static uint8_t*     postProcessBuf; // The file, NULL if there's none
+static uint32_t     postProcessBufSize;
+
+static struct netif netif;
+static uint32_t     dhcpStartTime;
+static uint32_t     shutdownStartTime;
+static uint32_t     connectionsTop; // Where the number of FTP connections is on the screen
+static int          connectionsShown;
+
+static void         setState(NetworkState state) {
+    currentNetworkState = state;
+    debugSPIPrint(DEBUG_LWIP, "Network state: %u\n", state);
+}
+
+static void checkQuitButtons(void) {
     if (risefall_xpad_BUTTON(TRIGGER_XPAD_KEY_B) == 1 || risefall_xpad_STATE(XPAD_STATE_BACK) == 1) {
         netFlashOver       = true;
         currentWebServerOp = WebServerOps_NoOp; // Don't attempt to flash anything
-        return true;
     }
-
-    return false;
 }
 
 static void startFtpServer(void) {
     if (ftpServerStart()) {
-        printk("\n\nGo to 'ftp://%u.%u.%u.%u' with an FTP client.",
-               ((netif->ip_addr.addr) & 0xff),
-               ((netif->ip_addr.addr) >> 8 & 0xff),
-               ((netif->ip_addr.addr) >> 16 & 0xff),
-               ((netif->ip_addr.addr) >> 24 & 0xff));
+        printk("\n\nGo to 'ftp://%s' with an FTP client.", ip4addr_ntoa(&netif.ip_addr));
         printk("\nUser name: " FTP_USER "\nPassword: " FTP_PASSWORD);
     } else {
         printk("\n\nUnable to start the FTP server.");
@@ -84,8 +83,8 @@ static void startFtpServer(void) {
 }
 
 static void updateFtpServer(void) {
-    for (int i = 1; i < FTP_PACKETS_PER_LOOP; i++) { // run_lwip() took the first one
-        ethernetif_input(netif);
+    for (int i = 1; i < FTP_PACKETS_PER_LOOP; i++) { // updateServer() took the first one
+        ethernetif_input(&netif);
     }
     ftpServerPoll();
 
@@ -100,9 +99,8 @@ static void updateFtpServer(void) {
 
 static void startServerShutdown(void) {
     ftpServerStop();
-    shutdownStartTime   = sys_now();
-    currentNetworkState = NetworkState_ServerShuttingDown;
-    debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerShuttingDown\n");
+    shutdownStartTime = sys_now();
+    setState(NetworkState_ServerShuttingDown);
 }
 
 static ip4_addr_t toAddress(const uint8_t bytes[4]) {
@@ -118,139 +116,128 @@ static void useStaticAddress(void) {
     const ip4_addr_t mask    = toAddress(LPCmodSettings.OSsettings.staticMask);
     const ip4_addr_t gateway = toAddress(LPCmodSettings.OSsettings.staticGateway);
 
-    dhcp_stop(netif); // Not necessary, but polite
-    netif_set_addr(netif, &ip, &mask, &gateway);
-    dhcp_inform(netif);
+    dhcp_stop(&netif); // Not necessary, but polite
+    netif_set_addr(&netif, &ip, &mask, &gateway);
+    dhcp_inform(&netif);
 }
 
-void run_lwip(void) {
+static void startInterface(void) {
+    printk("\nTCP/IP initialization. ");
+    lwip_init();
+    cromwellSuccess();
 
+    etharp_cleanup_netif(&netif); // What it knew about the network in the last session
+    // The addresses are set later
+    netif_add(&netif, IP4_ADDR_ANY4, IP4_ADDR_ANY4, IP4_ADDR_ANY4, NULL, ethernetif_init, ethernet_input);
+    netif_set_up(&netif);
+
+    if (LPCmodSettings.OSsettings.useDHCP) {
+        printk("\nStarting DHCP. ");
+        dhcp_start(&netif);
+        cromwellSuccess();
+        printk("\nPress B or Back to cancel (keyboard: Esc).");
+        printk("\nAcquiring IP address. ");
+        dhcpStartTime = sys_now();
+        setState(NetworkState_DHCPStart);
+    } else {
+        useStaticAddress();
+        setState(NetworkState_ServerInit);
+    }
+    netif_set_default(&netif);
+}
+
+static void waitForAddress(void) {
+    ethernetif_input(&netif);
+    checkQuitButtons();
+
+    if (netFlashOver) {
+        startServerShutdown();
+    } else if (dhcp_supplied_address(&netif)) {
+        cromwellSuccess();
+        setState(NetworkState_ServerInit);
+    } else if (sys_now() - dhcpStartTime > DHCP_TIMEOUT_MS) {
+        useStaticAddress();
+        cromwellWarning();
+        setState(NetworkState_ServerInit);
+    }
+}
+
+static void startWebServer(void) {
+    printk("\n\nGo to 'http://%s' to flash your BIOS.\n", ip4addr_ntoa(&netif.ip_addr));
+    httpd_init();
+    printk("\n\nPress B or Back to quit net flash (keyboard: Esc).");
+}
+
+static void startServer(void) {
+    if (currentWebServerOp == WebServerOps_FTP) {
+        startFtpServer();
+    } else {
+        startWebServer();
+    }
+    setState(NetworkState_ServerRunning);
+}
+
+static void updateServer(void) {
+    ethernetif_input(&netif);
+    checkQuitButtons();
+    if (webUploadIsOver()) {
+        netFlashOver = true;
+    }
+
+    if (netFlashOver) {
+        startServerShutdown();
+    } else if (currentWebServerOp == WebServerOps_FTP) {
+        updateFtpServer();
+    }
+}
+
+static void shutDownServer(void) {
+    // dhcp_stop() releases the address, which resets the connections that are still open.
+    ethernetif_input(&netif);
+    if (tcp_active_pcbs != NULL && sys_now() - shutdownStartTime < SERVER_SHUTDOWN_TIMEOUT_MS) {
+        return;
+    }
+    // Nothing else frees them once the network is stopped
+    while (tcp_active_pcbs != NULL) {
+        tcp_abort(tcp_active_pcbs);
+    }
+    while (tcp_tw_pcbs != NULL) {
+        tcp_abort(tcp_tw_pcbs);
+    }
+
+    dhcp_stop(&netif);
+    eth_stop();
+    setState(NetworkState_Cleanup);
+}
+
+static void waitForFlash(void) {
+    if (currentWebServerOp != WebServerOps_BIOSFlash || Flash_getProgress().currentFlashOp == FlashOp_Idle) {
+        setState(NetworkState_Idle);
+    }
+}
+
+// One step. cromwellLoop() calls it all the time while the network is used.
+void run_lwip(void) {
     switch (currentNetworkState) {
     case NetworkState_Idle:
-
         break;
     case NetworkState_Init:
-        printk("\nTCP/IP initialization. ");
-        lwip_init();
-        cromwellSuccess();
-
-        netif = netif_find("eb"); // Trying to find previously configured network interface
-
-        if (netif == NULL) {
-            debugSPIPrint(DEBUG_LWIP, "No configured network interface found. Creating one.\n");
-            netif = (struct netif*)malloc(sizeof(struct netif));
-            // Will never be removed for entire duration of program execution so no free()...
-
-            // The addresses are set later
-            netif_add(netif, IP4_ADDR_ANY4, IP4_ADDR_ANY4, IP4_ADDR_ANY4, NULL, ethernetif_init, ethernet_input);
-        } else {
-            debugSPIPrint(DEBUG_LWIP, "Found previously configured network interface.\n");
-        }
-
-        netif_set_up(netif);
-
-        if (LPCmodSettings.OSsettings.useDHCP) {
-            // Re-run DHCP discover anyways just in case lease was revoked.
-            printk("\nStarting DHCP. ");
-            dhcp_start(netif);
-            cromwellSuccess();
-            printk("\nPress B or Back to cancel (keyboard: Esc).");
-            printk("\nAcquiring IP address. ");
-            dhcpStartTime       = sys_now();
-            currentNetworkState = NetworkState_DHCPStart;
-            debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_DHCPStart\n");
-        } else {
-            useStaticAddress();
-
-            currentNetworkState = NetworkState_ServerInit;
-            debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerInit\n");
-        }
-        netif_set_default(netif);
+        startInterface();
         break;
     case NetworkState_DHCPStart:
-        ethernetif_input(netif);
-
-        if (quitRequested()) {
-            startServerShutdown();
-            break;
-        }
-
-        if (dhcp_supplied_address(netif)) {
-            currentNetworkState = NetworkState_ServerInit;
-            cromwellSuccess();
-            debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerInit\n");
-        } else if (sys_now() - dhcpStartTime > DHCP_TIMEOUT_MS) {
-            useStaticAddress();
-            currentNetworkState = NetworkState_ServerInit;
-            cromwellWarning();
-            debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerInit\n");
-        }
+        waitForAddress();
         break;
     case NetworkState_ServerInit:
-        if (currentWebServerOp == WebServerOps_FTP) {
-            startFtpServer();
-            currentNetworkState = NetworkState_ServerRunning;
-            break;
-        }
-
-        printk("\n\nGo to 'http://%u.%u.%u.%u' to flash your BIOS.\n",
-               ((netif->ip_addr.addr) & 0xff),
-               ((netif->ip_addr.addr) >> 8 & 0xff),
-               ((netif->ip_addr.addr) >> 16 & 0xff),
-               ((netif->ip_addr.addr) >> 24 & 0xff));
-
-        httpd_init();
-
-        printk("\n\nPress B or Back to quit net flash (keyboard: Esc).");
-
-        currentNetworkState = NetworkState_ServerRunning;
-        debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_ServerRunning\n");
+        startServer();
         break;
     case NetworkState_ServerRunning:
-        ethernetif_input(netif);
-
-        quitRequested();
-        if (webUploadIsOver()) {
-            netFlashOver = true;
-        }
-
-        if (netFlashOver) {
-            startServerShutdown();
-        } else if (currentWebServerOp == WebServerOps_FTP) {
-            updateFtpServer();
-        }
+        updateServer();
         break;
     case NetworkState_ServerShuttingDown:
-        // dhcp_stop() releases the address, which resets the connections that are still open.
-        ethernetif_input(netif);
-        if (tcp_active_pcbs != NULL && sys_now() - shutdownStartTime < SERVER_SHUTDOWN_TIMEOUT_MS) {
-            break;
-        }
-        // Nothing else frees them once the network is stopped
-        while (tcp_active_pcbs != NULL) {
-            tcp_abort(tcp_active_pcbs);
-        }
-        while (tcp_tw_pcbs != NULL) {
-            tcp_abort(tcp_tw_pcbs);
-        }
-
-        dhcp_stop(netif);
-        eth_stop();
-        currentNetworkState = NetworkState_Cleanup;
-        debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_Cleanup\n");
+        shutDownServer();
         break;
     case NetworkState_Cleanup:
-        switch (currentWebServerOp) {
-        case WebServerOps_BIOSFlash: {
-            FlashProgress flashProgress = Flash_getProgress();
-            if (flashProgress.currentFlashOp == FlashOp_Idle) {
-                currentNetworkState = NetworkState_Idle;
-            }
-        } break;
-        default:
-            currentNetworkState = NetworkState_Idle;
-            break;
-        }
+        waitForFlash();
         break;
     }
 
@@ -260,46 +247,38 @@ void run_lwip(void) {
 // Without waiting for open connections. For when the console isn't reset, everything else is.
 void stopNetwork(void) {
     ftpServerStop();
-    if (currentNetworkState != NetworkState_Idle && netif != NULL) {
-        dhcp_stop(netif);
+    if (currentNetworkState != NetworkState_Idle) {
+        dhcp_stop(&netif);
     }
     eth_stop();
     currentNetworkState = NetworkState_Idle;
 }
 
 void startNetFlash(WebServerOps flashType) {
-    if (currentNetworkState != NetworkState_Idle && netif != NULL) {
+    if (currentNetworkState != NetworkState_Idle) {
         // Previous session is not completely stopped yet.
-        dhcp_stop(netif);
+        dhcp_stop(&netif);
     }
 
-    currentWebServerOp          = flashType;
-    // Init a couple of Lwip globals because they seem to assume declared pointers are set to NULL by default.
-    // From tcp.c
+    // lwIP expects these to be NULL when it starts, but doesn't do it again for a second session
     tcp_bound_pcbs              = NULL;
     tcp_listen_pcbs.listen_pcbs = NULL;
     tcp_active_pcbs             = NULL;
     tcp_tw_pcbs                 = NULL;
-    // tcp_tmp_pcb = NULL; //Not needed anymore in 2.0.0
-
-    // from netif.c
     netif_list                  = NULL;
     netif_default               = NULL;
-
-    // From udp.c
     udp_pcbs                    = NULL;
 
-    currentNetworkState         = NetworkState_Init;
+    currentWebServerOp          = flashType;
     postProcessBuf              = NULL;
     postProcessBufSize          = 0;
     netFlashOver                = false;
     webUploadReset();
-    debugSPIPrint(DEBUG_LWIP, "currentNetworkState == NetworkState_Init\n");
+    setState(NetworkState_Init);
 }
 
 bool newPostProcessData(const uint8_t* buf, uint32_t size) {
-    // Do not overwrite a pending operation
-    if (postProcessBuf != NULL || postProcessBufSize != 0) {
+    if (postProcessBuf != NULL) { // There's already one
         return false;
     }
 
@@ -322,33 +301,34 @@ static void changeDriveLock(const int driveId) {
     }
 }
 
+static void useUploadedFile(void) {
+    BootVideoClearScreen(0, 0xffff);
+    switch (currentWebServerOp) {
+    case WebServerOps_BIOSFlash:
+        FlashFileFromBuffer(postProcessBuf, postProcessBufSize, false);
+        break;
+    case WebServerOps_EEPROMFlash:
+        loadEEPROMImage(postProcessBuf, postProcessBufSize, true);
+        UIFooter();
+        break;
+    case WebServerOps_HDD0Lock:
+        changeDriveLock(0);
+        break;
+    case WebServerOps_HDD1Lock:
+        changeDriveLock(1);
+        break;
+    default:
+        break;
+    }
+}
+
 bool netflashPostProcess(void) {
     if (netFlashOver == false) {
         return false;
     }
 
-    if (postProcessBuf != NULL) { // Otherwise it was cancelled
-        switch (currentWebServerOp) {
-        case WebServerOps_BIOSFlash:
-            BootVideoClearScreen(0, 0xffff);
-            FlashFileFromBuffer(postProcessBuf, postProcessBufSize, false);
-            break;
-        case WebServerOps_EEPROMFlash:
-            BootVideoClearScreen(0, 0xffff);
-            loadEEPROMImage(postProcessBuf, postProcessBufSize, true);
-            UIFooter();
-            break;
-        case WebServerOps_HDD0Lock:
-            BootVideoClearScreen(0, 0xffff);
-            changeDriveLock(0);
-            break;
-        case WebServerOps_HDD1Lock:
-            BootVideoClearScreen(0, 0xffff);
-            changeDriveLock(1);
-            break;
-        default:
-            break;
-        }
+    if (postProcessBuf != NULL && currentWebServerOp != WebServerOps_NoOp) { // Otherwise it was cancelled
+        useUploadedFile();
     }
 
     free(postProcessBuf);

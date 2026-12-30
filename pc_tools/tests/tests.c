@@ -75,6 +75,7 @@ int main(void) {
     testUsb();
     testUsbKeyboard();
     testUsbStorage();
+    testWebServer();
     testXenium();
     testIconMenu();
 

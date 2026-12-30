@@ -58,6 +58,7 @@ void     testUnpack(void);
 void     testUsb(void);
 void     testUsbKeyboard(void);
 void     testUsbStorage(void);
+void     testWebServer(void);
 void     testXenium(void);
 
 #endif /* TESTS_TESTS_H_ */

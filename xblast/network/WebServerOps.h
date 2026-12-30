@@ -14,13 +14,13 @@
 #include <stdint.h>
 
 typedef enum {
-    NetworkState_Idle               = 0U,
-    NetworkState_Init               = 1,
-    NetworkState_DHCPStart          = 2,
-    NetworkState_ServerInit         = 3,
-    NetworkState_ServerRunning      = 4,
-    NetworkState_ServerShuttingDown = 5,
-    NetworkState_Cleanup            = 6
+    NetworkState_Idle,
+    NetworkState_Init,
+    NetworkState_DHCPStart, // Waits for an address
+    NetworkState_ServerInit,
+    NetworkState_ServerRunning,
+    NetworkState_ServerShuttingDown, // Waits for the connections to close
+    NetworkState_Cleanup             // Waits for the flash
 } NetworkState;
 
 typedef enum {
