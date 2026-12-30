@@ -393,21 +393,40 @@ static bool isBiosAccepted(const uint8_t* data) {
 
 // The jobs below are only started if the user agrees. Otherwise it's an error, that runFlashJob() shows.
 
+static void flashOS(const uint8_t* data, uint32_t size, FlashBank bank) {
+    switchOSBank(bank); // Goes back to the OS bank once done
+    if (Flash_XBlastOSBankFlash(data, size, bank, false).flashErrorCode == FlashErrorcodes_DowngradeWarning) {
+        if (ConfirmDialog("Downgrade XBlast OS version?")) {
+            Flash_freeFlashFSM();
+            switchOSBank(bank);
+            Flash_XBlastOSBankFlash(data, size, bank, true);
+        } else {
+            Flash_forceUserAbort();
+        }
+    }
+}
+
 static void startOSUpdate(const uint8_t* data, uint32_t size, bool askConfirm) {
     if (askConfirm && ConfirmDialog("Confirm update XBlast OS?") == false) {
         Flash_forceUserAbort();
         return;
     }
-
     mustRestart = true;
-    if (Flash_XBlastOSBankFlash(data, size, false).flashErrorCode == FlashErrorcodes_DowngradeWarning) {
-        if (ConfirmDialog("Downgrade XBlast OS version?")) {
-            Flash_freeFlashFSM();
-            Flash_XBlastOSBankFlash(data, size, true);
-        } else {
-            Flash_forceUserAbort();
-        }
+    flashOS(data, size, FlashBank_OSBank);
+}
+
+// The main or recovery bank of a Xenium. Always ask, the console needs one of them to start.
+static void startSystemBankFlash(const uint8_t* data, uint32_t size) {
+    char* question = "Flash XBlast OS to the main bank?\n\2It will start instead of\n\2XeniumOS or PrometheOS!";
+
+    if (currentFlashBank == FlashBank_XeniumRecovery) {
+        question = "Flash XBlast OS to the recovery bank?\n\2XeniumOS or PrometheOS also use it\n\2and may stop working!";
     }
+    if (ConfirmDialog(question) == false) {
+        Flash_forceUserAbort();
+        return;
+    }
+    flashOS(data, size, currentFlashBank);
 }
 
 static void startUserBankFlash(const uint8_t* data, uint32_t size, bool askConfirm) {
@@ -496,6 +515,8 @@ void FlashFileFromBuffer(uint8_t* fileBuf, uint32_t fileSize, bool askConfirm) {
     } else if (isXBlastOnLPC() || isXenium()) {
         if (currentFlashBank == FlashBank_OSBank) {
             startOSUpdate(fileBuf, fileSize, askConfirm);
+        } else if (Xenium_isSystemBank(currentFlashBank)) {
+            startSystemBankFlash(fileBuf, fileSize);
         } else {
             startUserBankFlash(fileBuf, fileSize, askConfirm);
         }

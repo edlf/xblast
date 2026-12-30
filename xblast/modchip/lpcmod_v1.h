@@ -134,6 +134,7 @@ typedef enum {
     FlashBank_FullTSOPBank   = BNKFULLTSOP,
     FlashBank_SplitTSOP0Bank = BNKTSOPSPLIT0,
     FlashBank_SplitTSOP1Bank = BNKTSOPSPLIT1,
+    FlashBank_XeniumMain     = XENIUM_BANK_FLAG | 0x1u, // Starts when the console is turned on
     FlashBank_Xenium256Bank1 = XENIUM_BANK_FLAG | 0x3u,
     FlashBank_Xenium256Bank2 = XENIUM_BANK_FLAG | 0x4u,
     FlashBank_Xenium256Bank3 = XENIUM_BANK_FLAG | 0x5u,
@@ -141,6 +142,7 @@ typedef enum {
     FlashBank_Xenium512Bank1 = XENIUM_BANK_FLAG | 0x7u,
     FlashBank_Xenium512Bank2 = XENIUM_BANK_FLAG | 0x8u,
     FlashBank_Xenium1MBBank  = XENIUM_BANK_FLAG | 0x9u,
+    FlashBank_XeniumRecovery = XENIUM_BANK_FLAG | 0xAu, // Same, with the recovery switch
     FlashBank_NoBank         = NOBNKID
 } FlashBank;
 

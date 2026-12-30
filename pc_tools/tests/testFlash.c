@@ -67,7 +67,7 @@ static FlashErrorcodes finish(void) {
 static FlashErrorcodes flashOS(void) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(FlashBank_OSBank);
-    Flash_XBlastOSBankFlash(image, 256 * KB, false);
+    Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
     return finish();
 }
 

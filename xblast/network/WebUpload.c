@@ -176,6 +176,8 @@ static char* getBankName(void) {
     case FlashBank_Xenium512Bank1:
     case FlashBank_Xenium512Bank2:
     case FlashBank_Xenium1MBBank:
+    case FlashBank_XeniumMain:
+    case FlashBank_XeniumRecovery:
         return NULL;
     default:
         return LPCmodSettings.OSsettings.biosName512Bank;

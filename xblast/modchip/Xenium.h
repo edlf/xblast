@@ -30,17 +30,23 @@ bool                    Xenium_isDetected(void);
 // Remember which bank we were started from. To call once, before selecting another one or using the flash chip.
 void                    Xenium_init(void);
 
-// Size of a user bank or of the bank we were started from. 0 for the others.
+// The user bank we were started from. NULL if it was another bank, or the XBE.
+const XeniumBank*       Xenium_getUserBank(void);
+
+// The main and recovery banks. Only XBlast OS can be flashed there.
+bool                    Xenium_isSystemBank(FlashBank bank);
+
+// Also true for FlashBank_OSBank if we were started from the recovery bank. PrometheOS and XeniumOS have their settings there, ours never go there.
+bool                    Xenium_isRecoveryBank(FlashBank bank);
+
+// Of a user, main or recovery bank, also when it's the one we were started from
+const char*             Xenium_getBankName(FlashBank bank);
+
+// Size of one of these, of a user bank or of the bank we were started from. 0 for the others.
 uint32_t                Xenium_getBankSize(FlashBank bank);
 
-// Make a user bank, or the one we were started from, readable.
+// Make one of these banks readable.
 void                    Xenium_selectBank(FlashBank bank);
-
-// PrometheOS and XeniumOS have their settings there. Xenium_canWrite() refuses this bank, only XeniumBanks.c writes to the ones of PrometheOS.
-void                    Xenium_selectRecoveryBank(void);
-
-// Back to the bank we were started from. Don't select another one directly: a console kept reading the recovery bank after that.
-void                    Xenium_leaveRecoveryBank(void);
 
 // To call right before a reboot. All the TSOP banks are the same here: the modchip goes silent until a power cycle.
 void                    Xenium_selectBootBank(FlashBank bank);
@@ -51,10 +57,10 @@ bool                    Xenium_isSharing(FlashBank bank, FlashBank otherBank);
 // True if XBlast OS was started from this bank, or from one that shares a part of it.
 bool                    Xenium_isUsedByOS(FlashBank bank);
 
-// False for everything that isn't ours (XeniumOS, recovery...), if it would overwrite XBlast OS, or if the bank isn't the one that is selected.
+// False for the bank of XeniumOS, if it would overwrite XBlast OS, or if the bank isn't the one that is selected.
 bool                    Xenium_canWrite(FlashBank bank);
 
-// False if XBlast OS was started from a user bank. Only the BIOS goes there.
+// Only if XBlast OS was started from the main bank, or the one of XeniumOS
 bool                    Xenium_canSaveSettings(void);
 
 // Same colors as the front LED

@@ -31,6 +31,10 @@
 
 #define PART_SIZE (256 * KB)
 
+// In the recovery bank of a Xenium, see keepRecoveryData()
+#define RECOVERY_DATA_START (224 * KB)
+#define RECOVERY_DATA_BLOCK 512
+
 // An erase makes the chip busy for longer than this many reads. If it doesn't, the chip has ignored the command.
 #define ERASE_BUSY_COUNT_MIN 3
 
@@ -124,26 +128,20 @@ static uint32_t getSettingsCRC32(const _LPCmodSettings* settings) {
 }
 
 // offset is in the bank. biosBuffer can have only a part of it.
-static void putSettingsInBuffer(uint32_t offset) {
+static void putSettingsInBuffer(uint32_t offset, _LPCmodSettings* settings) {
     if (offset == 0) {
         return;
     }
-    LPCmodSettings.crc32Value = getSettingsCRC32(&LPCmodSettings);
-    memcpy(biosBuffer + offset % biosBufferSize, &LPCmodSettings, sizeof(_LPCmodSettings));
+    settings->crc32Value = getSettingsCRC32(settings);
+    memcpy(biosBuffer + offset % biosBufferSize, settings, sizeof(_LPCmodSettings));
 }
 
-static bool readSettings(_LPCmodSettings* settings) {
+// Of the selected bank
+static bool readBankSettings(_LPCmodSettings* settings) {
+    const uint32_t  offset = getSettingsOffsetInFlash();
     _LPCmodSettings read;
     uint8_t*        bytes = (uint8_t*)&read;
-    uint32_t        offset;
 
-    // When its write protection is on, the chip of a Xecuter 3 can be read but not identified
-    if (FlashLowLevel_ReadDevice() == false && isXecuter3() == false) {
-        return false;
-    }
-
-    switchOSBank(FlashBank_OSBank);
-    offset = getSettingsOffsetInFlash();
     if (offset == 0) {
         return false;
     }
@@ -157,6 +155,15 @@ static bool readSettings(_LPCmodSettings* settings) {
     }
     memcpy(settings, &read, sizeof(read));
     return true;
+}
+
+static bool readSettings(_LPCmodSettings* settings) {
+    // When its write protection is on, the chip of a Xecuter 3 can be read but not identified
+    if (FlashLowLevel_ReadDevice() == false && isXecuter3() == false) {
+        return false;
+    }
+    switchOSBank(FlashBank_OSBank);
+    return readBankSettings(settings);
 }
 
 bool bootReadXBlastOSSettings(void) {
@@ -413,7 +420,7 @@ static void readStep(void) {
 
     position = 0;
     if (currentFlashTask == FlashTask_WriteSettings) {
-        putSettingsInBuffer(getSettingsOffsetInFlash());
+        putSettingsInBuffer(getSettingsOffsetInFlash(), &LPCmodSettings);
         startPart(0);
         currentFlashOp = FlashOp_EraseInProgress;
     } else {
@@ -586,19 +593,61 @@ static FlashProgress finishRequest(FlashErrorcodes result) {
     return Flash_getProgress();
 }
 
-FlashProgress Flash_XBlastOSBankFlash(const uint8_t* image, uint32_t size, bool skipChecks) {
+static bool isEmpty(const uint8_t* data, uint32_t size) {
+    for (uint32_t i = 0; i < size; i++) {
+        if (data[i] != 0xFF) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The end of this bank also has the settings of XeniumOS and PrometheOS, and the EEPROM backup of XeniumOS. Our image is
+// nearly empty there.
+static void keepRecoveryData(void) {
+    for (uint32_t block = RECOVERY_DATA_START; block < OS_IMAGE_SIZE; block += RECOVERY_DATA_BLOCK) {
+        if (isEmpty(&biosBuffer[block], RECOVERY_DATA_BLOCK)) {
+            for (uint32_t i = block; i < block + RECOVERY_DATA_BLOCK; i++) {
+                biosBuffer[i] = FlashLowLevel_ReadByte(i);
+            }
+        }
+    }
+}
+
+// Once the image is in biosBuffer
+static void prepareSettings(uint32_t offset, FlashBank bank) {
+    if (isXenium() && Xenium_isRecoveryBank(bank)) {
+        if (offset != 0) {
+            memset(&biosBuffer[offset], 0xFF, sizeof(_LPCmodSettings)); // An image that was read from another bank can have some
+        }
+        keepRecoveryData();
+    } else if (bank != FlashBank_OSBank) {
+        static _LPCmodSettings settings; // Too big for the stack
+
+        settings = LPCmodSettings;
+        readBankSettings(&settings); // Keep the ones it already has
+        putSettingsInBuffer(offset, &settings);
+    } else if (areSettingsInFlash()) {
+        putSettingsInBuffer(offset, &LPCmodSettings);
+    }
+}
+
+FlashProgress Flash_XBlastOSBankFlash(const uint8_t* image, uint32_t size, FlashBank bank, bool skipChecks) {
     FlashErrorcodes result = skipChecks ? FlashErrorcodes_NoError : OSImage_check(image, size);
 
     if (result == FlashErrorcodes_NoError) {
-        result = prepareWrite(image, size, FlashBank_OSBank);
+        result = prepareWrite(image, size, bank);
     }
-    if (result == FlashErrorcodes_NoError && areSettingsInFlash() && size == OS_IMAGE_SIZE) {
-        putSettingsInBuffer(OSImage_getSettingsOffset((const struct BiosIdentifier*)(image + size - sizeof(struct BiosIdentifier))));
+    if (result == FlashErrorcodes_NoError && size == OS_IMAGE_SIZE) {
+        prepareSettings(OSImage_getSettingsOffset((const struct BiosIdentifier*)(image + size - sizeof(struct BiosIdentifier))), bank);
     }
     return finishRequest(result);
 }
 
 FlashProgress Flash_XBlastUserBankFlash(const uint8_t* image, uint32_t size, FlashBank bank) {
+    if (isXenium() && Xenium_isSystemBank(bank)) {
+        return finishRequest(FlashErrorcodes_WriteProtect); // Only for Flash_XBlastOSBankFlash()
+    }
     return finishRequest(prepareWrite(image, size, bank));
 }
 

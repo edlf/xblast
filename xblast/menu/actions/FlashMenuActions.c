@@ -133,6 +133,10 @@ static const char* getDumpName(const FlashBank bank) {
         return "512_2";
     case FlashBank_Xenium1MBBank:
         return "1mb";
+    case FlashBank_XeniumMain:
+        return "main";
+    case FlashBank_XeniumRecovery:
+        return "recovery";
     default:
         return "bios";
     }

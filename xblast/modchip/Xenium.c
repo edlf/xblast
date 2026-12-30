@@ -40,6 +40,9 @@ const XeniumBank* getXeniumBank(FlashBank bank) {
 
 // The other bits of the register go to the LCD connector. They are 0 at power up, and can't be read back.
 static void writeBankRegister(uint8_t value) {
+    if (selectedBank == XENIUM_BANK_RECOVERY && value != XENIUM_BANK_RECOVERY) {
+        WriteToIO(XENIUM_CONTROL, XENIUM_BANK_LOADER); // As PrometheOS does. A console kept reading the recovery bank without this.
+    }
     WriteToIO(XENIUM_CONTROL, value);
     selectedBank = value;
 }
@@ -64,7 +67,35 @@ void Xenium_init(void) {
     selectedBank = bootBank;
 }
 
+const XeniumBank* Xenium_getUserBank(void) {
+    return isXBE() ? NULL : getXeniumBank(XENIUM_BANK_FLAG | bootBank);
+}
+
+bool Xenium_isSystemBank(FlashBank bank) {
+    return bank == FlashBank_XeniumMain || bank == FlashBank_XeniumRecovery;
+}
+
+bool Xenium_isRecoveryBank(FlashBank bank) {
+    return bank == FlashBank_XeniumRecovery || (bank == FlashBank_OSBank && bootBank == XENIUM_BANK_RECOVERY);
+}
+
+const char* Xenium_getBankName(FlashBank bank) {
+    if (bank == FlashBank_OSBank) {
+        bank = XENIUM_BANK_FLAG | bootBank;
+    }
+    if (bank == FlashBank_XeniumMain) {
+        return "Main bank";
+    }
+    if (bank == FlashBank_XeniumRecovery) {
+        return "Recovery bank";
+    }
+    return getXeniumBank(bank) != NULL ? getXeniumBank(bank)->name : "XBlast OS bank";
+}
+
 uint32_t Xenium_getBankSize(FlashBank bank) {
+    if (Xenium_isSystemBank(bank)) {
+        return 256 * 1024;
+    }
     if (bank == FlashBank_OSBank) {
         const XeniumBank* userBank = getXeniumBank(XENIUM_BANK_FLAG | bootBank);
         return userBank != NULL ? userBank->size : 256 * 1024;
@@ -77,18 +108,9 @@ uint32_t Xenium_getBankSize(FlashBank bank) {
 void Xenium_selectBank(FlashBank bank) {
     if (bank == FlashBank_OSBank) {
         writeBankRegister(bootBank);
-    } else if (getXeniumBank(bank) != NULL) {
+    } else if (getXeniumBank(bank) != NULL || Xenium_isSystemBank(bank)) {
         writeBankRegister(bank & XENIUM_BANK_MASK);
     }
-}
-
-void Xenium_selectRecoveryBank(void) {
-    writeBankRegister(XENIUM_BANK_RECOVERY);
-}
-
-void Xenium_leaveRecoveryBank(void) {
-    writeBankRegister(XENIUM_BANK_LOADER); // As PrometheOS does
-    writeBankRegister(bootBank);
 }
 
 void Xenium_selectBootBank(FlashBank bank) {
@@ -108,7 +130,10 @@ bool Xenium_isSharing(FlashBank bank, FlashBank otherBank) {
 }
 
 bool Xenium_isUsedByOS(FlashBank bank) {
-    return isXBE() == false && Xenium_isSharing(bank, XENIUM_BANK_FLAG | bootBank);
+    if (isXBE()) {
+        return false;
+    }
+    return bank == (XENIUM_BANK_FLAG | bootBank) || Xenium_isSharing(bank, XENIUM_BANK_FLAG | bootBank);
 }
 
 bool Xenium_canWrite(FlashBank bank) {
@@ -116,11 +141,14 @@ bool Xenium_canWrite(FlashBank bank) {
         // Started from the XBE, this is the bank of the BIOS that was running. Could be XeniumOS.
         return isXBE() == false && readBankRegister() == bootBank;
     }
-    return getXeniumBank(bank) != NULL && Xenium_isUsedByOS(bank) == false && readBankRegister() == (bank & XENIUM_BANK_MASK);
+    if (getXeniumBank(bank) == NULL && Xenium_isSystemBank(bank) == false) {
+        return false;
+    }
+    return Xenium_isUsedByOS(bank) == false && readBankRegister() == (bank & XENIUM_BANK_MASK);
 }
 
 bool Xenium_canSaveSettings(void) {
-    return isXBE() == false && getXeniumBank(XENIUM_BANK_FLAG | bootBank) == NULL;
+    return isXBE() == false && Xenium_getUserBank() == NULL && Xenium_isRecoveryBank(FlashBank_OSBank) == false;
 }
 
 void Xenium_setLED(uint8_t ledColor) {

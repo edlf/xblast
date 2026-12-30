@@ -54,7 +54,13 @@ static void        checkXeniumBanks(void) {
 }
 
 void printMainMenuHeader(void) {
-    char first[100], second[100];
+    const XeniumBank* userBank = isXenium() ? Xenium_getUserBank() : NULL;
+    char              modchip[60], first[100], second[100];
+
+    strcpy(modchip, getModchipName());
+    if (userBank != NULL) {
+        sprintf(&modchip[strlen(modchip)], " (%s)", userBank->name);
+    }
 
     BootVideoClearScreen(0, 0xffff);
 
@@ -64,13 +70,13 @@ void printMainMenuHeader(void) {
 
     textY = vmode.ymargin + 64;
 #ifdef DEV_FEATURES
-    sprintf(first, "Modchip: %s    ID: 0x%04x   Pre-Edition: %s", getModchipName(), getModchipId(), isPreEdition() ? "yes" : "no");
+    sprintf(first, "Modchip: %s    ID: 0x%04x   Pre-Edition: %s", modchip, getModchipId(), isPreEdition() ? "yes" : "no");
     centerScreenPrintTwoColors(first, getTheme()->good, "", getTheme()->good);
     Flash_ReadDeviceInfo();
     sprintf(first, "Developer build, flash manID= %x  devID= %x", flashDevice.type.manufacturerId, flashDevice.type.deviceId);
     centerScreenPrintTwoColors(first, getTheme()->dimText, "", getTheme()->dimText);
 #else
-    centerScreenPrintTwoColors("Modchip: ", getTheme()->good, getModchipName(), isPreEdition() ? getTheme()->selected : getTheme()->good);
+    centerScreenPrintTwoColors("Modchip: ", getTheme()->good, modchip, isPreEdition() ? getTheme()->selected : getTheme()->good);
 #endif
 
     sprintf(first, "Xbox revision: %s ", getMotherboardRevisionString());

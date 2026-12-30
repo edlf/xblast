@@ -121,6 +121,20 @@ static void testDetection(void) {
     CHECK(Xenium_isDetected() == false);
 }
 
+static void testUserBank(void) {
+    startTest("Xenium: the user bank XBlast OS was started from");
+    for (int value = 1; value <= 10; value++) {
+        const XeniumBank* expected = getXeniumBank(XENIUM_BANK_FLAG | value);
+
+        startXenium(value, false);
+        CHECK(Xenium_getUserBank() == expected && (expected != NULL) == (value >= 3 && value <= 9));
+        Xenium_selectBank(FlashBank_Xenium1MBBank); // It's not about the selected one
+        CHECK(Xenium_getUserBank() == expected);
+        startXenium(value, true);
+        CHECK(Xenium_getUserBank() == NULL);
+    }
+}
+
 static void testFlashBanks(void) {
     startTest("Xenium: flashing each bank, without changing anything else");
     makeOSImage();
@@ -156,7 +170,7 @@ static void testProtection(void) {
         // The bank of a BIOS that started the XBE
         startXenium(bootBank, true);
         CHECK(flashBank(FlashBank_OSBank, 256 * KB) == FlashErrorcodes_WriteProtect);
-        Flash_XBlastOSBankFlash(image, 256 * KB, false);
+        Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
         CHECK(finish() == FlashErrorcodes_WriteProtect);
         Flash_SaveXBlastOSSettings();
         CHECK(finish() == FlashErrorcodes_WriteProtect);
@@ -207,7 +221,7 @@ static void testOSBank(void) {
         memcpy(&defaults, &LPCmodSettings, sizeof(defaults));
         LPCmodSettings.OSsettings.fanSpeed = 44;
         memcpy(before, flashMemory, sizeof(before));
-        Flash_XBlastOSBankFlash(image, 256 * KB, false);
+        Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
         CHECK(finish() == FlashErrorcodes_NoError);
         // All the copies are updated, the console starts from the last one
         for (uint32_t done = 0; done < size; done += 256 * KB) {
@@ -237,7 +251,7 @@ static void testOSBank(void) {
     makeOSImage();
     startXenium(1, false);
     LPCmodSettings.OSsettings.fanSpeed = 44;
-    Flash_XBlastOSBankFlash(image, 256 * KB, false);
+    Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
     CHECK(finish() == FlashErrorcodes_NoError);
     memcpy(image, &flashMemory[0x180000], 256 * KB);
     startXenium(3, false);
@@ -282,7 +296,7 @@ static void testXeniumMenus(void) {
     startTest("Xenium: menus");
     startXenium(1, false);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<Select flash bank>256KB bank 1;256KB bank 2;256KB bank 3;256KB bank 4;512KB bank 1;512KB bank 2;1MB bank;XBlast OS bank;"));
+    CHECK(contains(menusShown, "<Select flash bank>256KB bank 1;256KB bank 2;256KB bank 3;256KB bank 4;512KB bank 1;512KB bank 2;1MB bank;Main bank, in use;Recovery bank;"));
     CHECK(contains(menusShown, "Boot settings;") && contains(menusShown, "LCD settings;") == false);
     SELECT("Flash menu|512KB bank 2", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "<Flash menu : 512KB bank 2>") && currentFlashBank == FlashBank_Xenium512Bank2);
@@ -302,11 +316,20 @@ static void testXeniumMenus(void) {
     // Only what can be flashed
     startXenium(5, false);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<Select flash bank>256KB bank 1;256KB bank 2;256KB bank 4;512KB bank 1;XBlast OS bank;"));
+    CHECK(contains(menusShown, "<Select flash bank>256KB bank 1;256KB bank 2;256KB bank 3, in use;256KB bank 4;512KB bank 1;Main bank;Recovery bank;"));
     startXenium(5, true);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "256KB bank 3;") && contains(menusShown, "1MB bank;") && contains(menusShown, "XBlast OS bank") == false);
+    CHECK(contains(menusShown, "256KB bank 3;") && contains(menusShown, "1MB bank;Main bank;Recovery bank;") && contains(menusShown, "in use") == false);
     CHECK(contains(menusShown, "Boot settings") == false);
+    startXenium(10, false);
+    SELECT("Flash menu|Recovery bank, in use", ResetDrawChildTextMenu(TextMenuInit()));
+    CHECK(contains(menusShown, "1MB bank;Main bank;Recovery bank, in use;") && contains(menusShown, "<Flash menu : Recovery bank, in use>"));
+    CHECK(currentFlashBank == FlashBank_OSBank && contains(menusShown, "Boot settings") == false);
+    SELECT("Flash menu|Main bank", ResetDrawChildTextMenu(TextMenuInit()));
+    CHECK(currentFlashBank == FlashBank_XeniumMain && contains(menusShown, "<Flash menu : Main bank>") && contains(menusShown, "Erase bank") == false);
+    startXenium(2, false); // Where XeniumOS is
+    SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
+    CHECK(contains(menusShown, "1MB bank;XBlast OS bank, in use;Main bank;Recovery bank;"));
 
     // Quickboot
     startXenium(1, false);
@@ -1183,8 +1206,148 @@ static void testLPCPages(void) {
     buttons = NULL;
 }
 
+static FlashErrorcodes flashOS(FlashBank bank) {
+    memcpy(before, flashMemory, sizeof(before));
+    switchOSBank(bank);
+    Flash_XBlastOSBankFlash(image, 256 * KB, bank, false);
+    return finish();
+}
+
+static bool hasSettings(uint32_t start) {
+    return isErased(start + 192 * KB, 32 * KB) == false;
+}
+
+static void testSystemBanks(void) {
+    static const struct {
+        uint8_t bootBank;
+        bool    isXBE;
+    } starts[] = {
+        { 1, false},
+        { 4, false},
+        {10, false},
+        { 5,  true},
+        {10,  true}
+    };
+
+    startTest("Xenium: XBlast OS in the main and recovery banks");
+    for (int i = 0; i < sizeof(starts) / sizeof(starts[0]); i++) {
+        for (int isRecovery = 0; isRecovery <= 1; isRecovery++) {
+            const uint32_t start = isRecovery ? 0x1C0000 : 0x180000;
+            FlashBank      bank  = isRecovery ? FlashBank_XeniumRecovery : FlashBank_XeniumMain;
+
+            if (starts[i].isXBE == false && starts[i].bootBank == (isRecovery ? 10 : 1)) {
+                bank = FlashBank_OSBank; // An update
+            }
+            makeOSImage();
+            startXenium(starts[i].bootBank, starts[i].isXBE);
+            flash.isRecoverySticky = true;
+            fillBlocks("ABCD");
+            savePrometheOS(6, 1553, "1111");
+            saveXeniumOS("");
+            flashMemory[0x1FA123] = 0x12; // Unknown, but not ours
+            XeniumBanks_scan();
+            LPCmodSettings.OSsettings.fanSpeed = 44;
+            CHECK(flashOS(bank) == FlashErrorcodes_NoError);
+            CHECK(xeniumBank == starts[i].bootBank && isOnlyChange(start, 256 * KB));
+            CHECK(memcmp(&flashMemory[start], image, 150 * KB) == 0);
+            CHECK(memcmp(&flashMemory[start + 255 * KB], &image[255 * KB], KB) == 0);
+            CHECK(hasSettings(start) == (isRecovery == false));
+            if (isRecovery) {
+                CHECK(memcmp(&flashMemory[0x1F8000], &before[0x1F8000], 31 * KB) == 0);
+            }
+
+            // The list of PrometheOS still works
+            CHECK(flashBank(FlashBank_Xenium256Bank1, 256 * KB) == FlashErrorcodes_NoError && XeniumBanks_isSaveFailed() == false);
+            CHECK(isBankAndListChange(0, 256 * KB) && isListValid(&listFormats[3], "1111"));
+
+            // What it does once started from there
+            static uint8_t chip[XENIUM_FLASH_SIZE];
+            memcpy(chip, flashMemory, sizeof(chip));
+            startXenium(isRecovery ? 10 : 1, false);
+            memcpy(flashMemory, chip, sizeof(chip));
+            memcpy(before, chip, sizeof(before));
+            LPCmodSettings.OSsettings.fanSpeed = 20;
+            CHECK(areSettingsInFlash() == (isRecovery == false));
+            CHECK(bootReadXBlastOSSettings() && (LPCmodSettings.OSsettings.fanSpeed == 44) == (isRecovery == false));
+            LPCmodSettings.OSsettings.fanSpeed = 61;
+            CHECK(SaveXBlastOSSettings());
+            CHECK(isOnlyChange(start + 192 * KB, isRecovery ? 0 : 64 * KB));
+            if (isRecovery) {
+                Flash_SaveXBlastOSSettings();
+                CHECK(finish() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
+            }
+        }
+    }
+
+    // The main bank keeps the settings that it has
+    makeOSImage();
+    startXenium(1, false);
+    LPCmodSettings.OSsettings.fanSpeed = 44;
+    CHECK(flashOS(FlashBank_OSBank) == FlashErrorcodes_NoError);
+    static uint8_t withSettings[256 * KB];
+    memcpy(withSettings, &flashMemory[0x180000], sizeof(withSettings));
+    startXenium(4, false);
+    memcpy(&flashMemory[0x180000], withSettings, sizeof(withSettings));
+    LPCmodSettings.OSsettings.fanSpeed = 90;
+    CHECK(flashOS(FlashBank_XeniumMain) == FlashErrorcodes_NoError && memcmp(&flashMemory[0x180000], withSettings, sizeof(withSettings)) == 0);
+    CHECK(LPCmodSettings.OSsettings.fanSpeed == 90);
+
+    // An image that was dumped with settings: they don't go to the recovery bank
+    memcpy(image, withSettings, sizeof(withSettings));
+    CHECK(hasSettings(0x180000) && flashOS(FlashBank_XeniumRecovery) == FlashErrorcodes_NoError);
+    CHECK(hasSettings(0x1C0000) == false && memcmp(&flashMemory[0x1C0000], image, 150 * KB) == 0);
+    startXenium(10, false);
+    CHECK(flashOS(FlashBank_OSBank) == FlashErrorcodes_NoError && hasSettings(0x1C0000) == false);
+
+    // The ones of the main bank aren't used either
+    startXenium(10, false);
+    memcpy(&flashMemory[0x180000], withSettings, sizeof(withSettings));
+    memcpy(&flashMemory[0x1C0000], withSettings, sizeof(withSettings)); // From an older version
+    LPCmodSettings.OSsettings.fanSpeed = 90;
+    CHECK(bootReadXBlastOSSettings() && LPCmodSettings.OSsettings.fanSpeed != 44 && LPCmodSettings.OSsettings.fanSpeed != 90);
+
+    // Only XBlast OS, and only in the bank that is selected
+    for (int i = 0; i <= 1; i++) {
+        const FlashBank bank = i ? FlashBank_XeniumRecovery : FlashBank_XeniumMain;
+
+        makeOSImage();
+        startXenium(4, false);
+        CHECK(flashBank(bank, 256 * KB) == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
+        Flash_XBlastOSBankFlash(image, 256 * KB, bank, false);
+        CHECK(finish() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
+        image[1000] ^= 1;
+        CHECK(flashOS(bank) == FlashErrorcodes_MD5Mismatch && isOnlyChange(0, 0));
+        memset(&image[255 * KB], 0, KB);
+        CHECK(flashOS(bank) == FlashErrorcodes_InvalidUpdateFile && isOnlyChange(0, 0));
+
+        // From the menu
+        makeOSImage();
+        currentFlashBank = bank;
+        isDialogRefused  = true;
+        clearScreen();
+        __real_FlashFileFromBuffer(image, 256 * KB, false); // Always asks
+        CHECK(contains(screen, i ? "to the recovery bank?" : "to the main bank?") && contains(screen, "Flashing aborted.") && isOnlyChange(0, 0));
+        isDialogRefused = false;
+        clearScreen();
+        __real_FlashFileFromBuffer(image, 256 * KB, false);
+        CHECK(contains(screen, "Flashing successful") && isOnlyChange(i ? 0x1C0000 : 0x180000, 256 * KB) && isOnlyChange(0, 0) == false && xeniumBank == 4);
+    }
+
+    formatDisk();
+    FlashBank      bank = FlashBank_XeniumRecovery;
+    FATXPartition* partition;
+    FATXFILEINFO   file;
+    SELECT("E:|Save in \\XBlast\\bios", dumpBank(&bank));
+    partition = FATXOpenDrive(0, 'E');
+    CHECK(LoadFATXFile(partition, "\\XBlast\\bios\\recovery_1.bin", &file));
+    CHECK(file.fileSize == 256 * KB && memcmp(file.buffer, &flashMemory[0x1C0000], 256 * KB) == 0 && xeniumBank == 4);
+    free(file.buffer);
+    CloseFATXPartition(partition);
+}
+
 void testXenium(void) {
     testDetection();
+    testUserBank();
     testFlashBanks();
     testProtection();
     testOSBank();
@@ -1201,4 +1364,5 @@ void testXenium(void) {
     testXeniumOS();
     testSettingsFile();
     testLPCPages();
+    testSystemBanks();
 }

@@ -170,8 +170,13 @@ Notable features on Xenium and OpenXenium
 * With PrometheOS 1.3 to 1.6, the boot menu shows the banks that are in its list, with their names. What XBlast OS flashes and erases is updated there, and a BIOS gets the name of its file. A BIOS that was flashed by something else, or by an older version of XBlast OS, has to be flashed again to be in the list
 * Otherwise, the boot menu shows the banks that seem to have a complete BIOS, which takes longer to check. The names given in XeniumOS are shown too, but its settings are only read. Same thing for newer versions of PrometheOS
 * Boot the onboard BIOS
-* Settings are read from `C:\XBlast\xblast.cfg` at startup. They're never saved in the user banks, so Quickboot, the EEPROM backup and scripts in flash aren't available when XBlast OS runs from one of them
+* From the main bank, settings are saved in flash. From a user bank or the recovery bank, they're only read from `C:\XBlast\xblast.cfg` at startup, and Quickboot, the EEPROM backup and scripts in flash aren't available
 * RGB LED follows the front LED color
 
-To use the BIOS version, flash `XBlast OS.bin` to a 256KB user bank and start it from XeniumOS. XBlast OS never writes to XeniumOS, PrometheOS (except for its list of banks), their recovery, or the bank it's running from (other than its own updates). The LCD isn't supported. This was written from the source code of OpenXenium and mostly tested with a fake chip so far.
+To use the BIOS version, flash `XBlast OS.bin` to a 256KB user bank and start it from XeniumOS or PrometheOS. From there, or from the XBE, the flash menu can also flash it to:
+
+* The main bank, which starts when the console is turned on. XBlast OS then starts instead of XeniumOS or PrometheOS
+* The recovery bank, which starts with the recovery switch. XeniumOS and PrometheOS also have a part of their files there, and may stop working. Their settings, the list of banks and the EEPROM backup at the end of this bank are kept
+
+Only images of XBlast OS are accepted for these two, so save them first with "Dump BIOS to HDD/USB". Getting XeniumOS or PrometheOS back needs their own tools. XBlast OS writes nothing else out of the user banks, except for the list of banks of PrometheOS. The LCD isn't supported. This was written from the source code of OpenXenium and mostly tested with a fake chip so far.
 

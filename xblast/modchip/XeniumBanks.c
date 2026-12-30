@@ -255,7 +255,7 @@ static bool savePrometheOSList(int bank, bool hasBIOS) {
 
     // Being able to read valid settings is also what proves that the right sector is about to be erased.
     for (int tries = 0; tries < READ_TRIES && format == NULL; tries++) {
-        Xenium_selectRecoveryBank();
+        Xenium_selectBank(FlashBank_XeniumRecovery);
         format = loadPrometheOS(&size);
     }
     if (format == NULL || prometheOS[5] > PROMETHEOS_LAST_MINOR) {
@@ -266,7 +266,7 @@ static bool savePrometheOSList(int bank, bool hasBIOS) {
             isSaved = writePrometheOS();
         }
     }
-    Xenium_leaveRecoveryBank();
+    Xenium_selectBank(FlashBank_OSBank);
     return isSaved;
 }
 
@@ -537,7 +537,6 @@ void XeniumBanks_scan(void) {
     isSaveFailed     = false;
     XeniumBanks_setNextName(NULL);
 
-    // Before the recovery bank, see Xenium_leaveRecoveryBank()
     Xenium_selectBank(FlashBank_Xenium1MBBank);
 #ifdef DEV_FEATURES
     scanRegister = ReadFromIO(XENIUM_CONTROL);
@@ -551,11 +550,11 @@ void XeniumBanks_scan(void) {
     }
     Xenium_selectBank(FlashBank_OSBank);
 
-    Xenium_selectRecoveryBank();
+    Xenium_selectBank(FlashBank_XeniumRecovery);
     if (readPrometheOSList() == false) { // XeniumOS has something else there. Its settings can be left from before.
         readXeniumOSList();
     }
-    Xenium_leaveRecoveryBank();
+    Xenium_selectBank(FlashBank_OSBank);
 
     if (isPrometheOSUsed == false) {
         checkBlocks();
