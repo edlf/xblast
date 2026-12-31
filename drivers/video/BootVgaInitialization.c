@@ -33,6 +33,9 @@
 
 // The encoder turns the picture of the GPU into the signal for the TV. Which one is used depends on the motherboard.
 
+#define CONEXANT_TIMING_RST 0x80 // Of CONEXANT_TIMING_RESET
+#define CONEXANT_EN_OUT     0x01 // Of CONEXANT_OUTPUT
+
 #define XCALIBUR_OUTPUT 0x00
 #define XCALIBUR_DACS   0x04
 
@@ -216,10 +219,10 @@ static void loadConexant(const uint8_t* registers, bool isHDTV) {
 
     for (int i = CONEXANT_FIRST_REGISTER; i < 0x100; i += 2) {
         value = registers[(i - CONEXANT_FIRST_REGISTER) / 2];
-        if (i == CONEXANT_RESET) {
-            value &= ~0x80;
+        if (i == CONEXANT_TIMING_RESET) {
+            value &= ~CONEXANT_TIMING_RST;
         } else if (i == CONEXANT_OUTPUT) {
-            value &= ~0x01;
+            value &= ~CONEXANT_EN_OUT;
         }
         if (i != CONEXANT_AUTOCONFIG) {
             i2cWriteByte(CONEXANT_ADDRESS, i, value);
@@ -232,10 +235,10 @@ static void loadConexant(const uint8_t* registers, bool isHDTV) {
         wait_ms_blocking(75);
     }
 
-    value = i2cReadByte(CONEXANT_ADDRESS, CONEXANT_RESET);
-    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_RESET, value | 0x80);
+    value = i2cReadByte(CONEXANT_ADDRESS, CONEXANT_TIMING_RESET);
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_TIMING_RESET, value | CONEXANT_TIMING_RST);
     value = i2cReadByte(CONEXANT_ADDRESS, CONEXANT_OUTPUT);
-    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_OUTPUT, value | 0x01);
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_OUTPUT, value | CONEXANT_EN_OUT);
 }
 
 static void loadFocus(const uint8_t* registers) {
@@ -348,10 +351,10 @@ static void enableVerticalInterrupt(uint32_t block) {
 
 // ----------------------------------------------------------------------------
 
-static void setConexantLevels(uint8_t first, uint8_t second, uint8_t third) {
-    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_LEVELS, first);
-    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_LEVELS + 2, second);
-    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_LEVELS + 4, third);
+static void setConexantLevels(uint8_t cr, uint8_t cb, uint8_t y) {
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_LEVEL_CR, cr);
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_LEVEL_CB, cb);
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_LEVEL_Y, y);
 }
 
 static void enableOutput(const void* registers, bool isSupported, bool is720p) {

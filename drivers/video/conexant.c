@@ -36,13 +36,13 @@
 #define RASTER_SEL(selection) (selection)
 
 // CONEXANT_HIGHEST_BITS
-#define EN_32CLK 0x20 // 3:2 clocking mode
+#define PLL_32CLK 0x20 // 3:2 clocking mode
 
-// CONEXANT_RESET
-#define FLD_MODE  0x40
-#define EACTIVE   0x04
-#define EN_REG_RD 0x02
+// CONEXANT_TIMING_RESET
+#define EN_REG_RD 0x40
 #define EN_SCART  0x08
+#define EACTIVE   0x04
+#define FLD_MODE  0x02 // How it finds out which field it is, this is the default
 
 // CONEXANT_TV_STANDARD
 #define PAL_MD    0x20
@@ -158,10 +158,10 @@ static uint8_t* createDirectRegisters(uint8_t pll, uint8_t inputMode) {
         pll = 1;
     }
     regs[ADR(CONEXANT_INPUT_OPTIONS)]  = 0x48; // DRVS = 2, IN_MODE[3] = 1
-    regs[ADR(CONEXANT_INPUT_GAIN_Y)]   = 0x80;
-    regs[ADR(CONEXANT_INPUT_GAIN_U)]   = 0x80;
-    regs[ADR(CONEXANT_INPUT_GAIN_V)]   = 0x80;
-    regs[ADR(CONEXANT_RESET)]          = FLD_MODE | EACTIVE | EN_REG_RD;
+    regs[ADR(CONEXANT_OUTPUT_GAIN_Y)]  = 0x80;
+    regs[ADR(CONEXANT_OUTPUT_GAIN_U)]  = 0x80;
+    regs[ADR(CONEXANT_OUTPUT_GAIN_V)]  = 0x80;
+    regs[ADR(CONEXANT_TIMING_RESET)]   = FLD_MODE | EACTIVE | EN_REG_RD;
     regs[ADR(CONEXANT_PLL)]            = pll; // CONEXANT_PLL_FRACTION stays 0
     regs[ADR(CONEXANT_DACS)]           = SLAVER | DACDISD;
     regs[ADR(CONEXANT_INPUT_MODE)]     = inputMode;
@@ -209,8 +209,8 @@ bool conexant_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, uint8_t pll_int, void** r
     case HDTV_1080i: // Nothing uses this yet
         regs[ADR(CONEXANT_HDTV)] |= RASTER_SEL(3);
         regs[ADR(CONEXANT_INPUT_OPTIONS)] |= 0x01; // CSC_SEL
-        regs[ADR(CONEXANT_INPUT_GAIN_U)] = 0x48;
-        regs[ADR(CONEXANT_INPUT_GAIN_V)] = 0x5b;
+        regs[ADR(CONEXANT_OUTPUT_GAIN_U)] = 0x48;
+        regs[ADR(CONEXANT_OUTPUT_GAIN_V)] = 0x5b;
         break;
     }
     *reg_ptr = regs;
@@ -389,7 +389,7 @@ static void calculateBlanking(const xbox_video_mode* mode, const TVStandard* sta
 static void setTimingRegisters(uint8_t* regs, const xbox_video_mode* mode, const TVStandard* standard, const Timing* timing) {
     // TODO: Absolutely not sure about other modes than plain NTSC / PAL
     const uint32_t outputActiveLines = timing->outputActiveLines + (is625Lines(standard) ? 2 : 1);
-    const uint32_t activeClocks      = mode->xres + 5;
+    const uint32_t activePixels      = mode->xres + 5;
 
     regs[ADR(CONEXANT_INPUT_CLOCKS)] = timing->inputClocks;
     setBits(regs, CONEXANT_INPUT_CLOCKS_HIGH_BITS, 0x07, timing->inputClocks >> 8);
@@ -400,8 +400,8 @@ static void setTimingRegisters(uint8_t* regs, const xbox_video_mode* mode, const
     setBits(regs, CONEXANT_HIGHEST_BITS, 0x02, timing->inputLines >> 9);
     regs[ADR(CONEXANT_OUTPUT_ACTIVE_LINES)] = outputActiveLines;
     setBits(regs, CONEXANT_OUTPUT_HIGH_BITS, 0x80, outputActiveLines >> 1);
-    regs[ADR(CONEXANT_OUTPUT_ACTIVE_CLOCKS)] = activeClocks;
-    setBits(regs, CONEXANT_OUTPUT_HIGH_BITS, 0x70, activeClocks >> 4);
+    regs[ADR(CONEXANT_ACTIVE_PIXELS)] = activePixels;
+    setBits(regs, CONEXANT_OUTPUT_HIGH_BITS, 0x70, activePixels >> 4);
     regs[ADR(CONEXANT_INPUT_ACTIVE_LINES)] = mode->yres;
     setBits(regs, CONEXANT_INPUT_LINES_HIGH_BITS, 0x0c, mode->yres >> 6);
     regs[ADR(CONEXANT_INPUT_LINE_BLANK)] = timing->inputLineBlank;
@@ -428,7 +428,7 @@ static void setClockRegisters(uint8_t* regs, const TVStandard* standard, const T
     setBits(regs, CONEXANT_PLL, 0x3f, pll >> 16);
     regs[ADR(CONEXANT_PLL_FRACTION + 2)] = pll >> 8;
     regs[ADR(CONEXANT_PLL_FRACTION)]     = pll;
-    setBits(regs, CONEXANT_HIGHEST_BITS, EN_32CLK, timing->clockRatio > 1.1 ? EN_32CLK : 0);
+    setBits(regs, CONEXANT_HIGHEST_BITS, PLL_32CLK, timing->clockRatio > 1.1 ? PLL_32CLK : 0);
 
     regs[ADR(CONEXANT_BURST_START)] = burstStart;
     setBits(regs, CONEXANT_HIGHEST_BITS, 0x04, burstStart >> 6);
@@ -453,7 +453,7 @@ static void setOutputRegisters(uint8_t* regs, xbox_av_type avType) {
     case AV_COMPOSITE:
     case AV_SVIDEO:
         regs[ADR(CONEXANT_INPUT_MODE)]     = IN_MODE_YUV;
-        regs[ADR(CONEXANT_RESET)]          = FLD_MODE | EACTIVE | EN_REG_RD;
+        regs[ADR(CONEXANT_TIMING_RESET)]   = FLD_MODE | EACTIVE | EN_REG_RD;
         regs[ADR(CONEXANT_BRIGHTNESS)]     = 0x00;
         regs[ADR(CONEXANT_SYNC_LEVEL)]     = 0xe5;
         regs[ADR(CONEXANT_BURST_LEVEL)]    = 0x74;
@@ -462,7 +462,7 @@ static void setOutputRegisters(uint8_t* regs, xbox_av_type avType) {
         regs[ADR(CONEXANT_OUTPUT_MODE)]    = OUT_MODE_CVBS;
         break;
     case AV_SCART_RGB:
-        regs[ADR(CONEXANT_RESET)]          = FLD_MODE | EACTIVE | EN_SCART | EN_REG_RD;
+        regs[ADR(CONEXANT_TIMING_RESET)]   = FLD_MODE | EACTIVE | EN_SCART | EN_REG_RD;
         regs[ADR(CONEXANT_BRIGHTNESS)]     = 0xff;
         regs[ADR(CONEXANT_SYNC_LEVEL)]     = 0xe7;
         regs[ADR(CONEXANT_BURST_LEVEL)]    = 0x77;

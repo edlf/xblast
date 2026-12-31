@@ -221,7 +221,7 @@ connexant_init: // Connexant init attempt.
 
 connexant_init_part2: // Connexant phase 2
     xcode_outb(SMBUS, 0x00000010);
-    SMB_xcode_Write(CONEXANT_RESET, 0x00000046);
+    SMB_xcode_Write(CONEXANT_TIMING_RESET, 0x00000046);
     SMB_xcode_Write(CONEXANT_AUTOCONFIG, 0x00000000);
     SMB_xcode_Write(CONEXANT_OUTPUT_ROUTING, 0x00000019);
     SMB_xcode_Write(CONEXANT_INPUT_MODE, 0x0000009c);
