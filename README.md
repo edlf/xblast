@@ -96,6 +96,13 @@ Run `make`. The finished files are in `output/`:
 
 Only what changed is compiled again, also after changing options like `DEBUG=1`. `make -j4` is faster, `make clean` starts over.
 
+### Debug messages ###
+
+`make DEBUG=1` builds the developer version. It sends the messages that are turned on in `xblast/modchip/xblastDebug.h`:
+
+* To a serial port, if there is a Super I/O chip on the LPC bus: 115200 baud, 8N1. Modxo has one while the terminal is open on the PC, so open it before turning the console on
+* If there isn't, to the SPI pins of an XBlast Lite, for the Arduino in `Arduino_debugger`. `DEBUG_FORCE_ARDUINO` in the same file always uses these
+
 ### Tests ###
 
 `make test` runs parts of the code on the PC, with a fake Xbox, hard drive and flash chip: FATX, IDE, EEPROM, settings, scripts, flashing, unpacking the XBE, the on-screen keyboard, USB devices, network, FTP, LCD, Xenium, Modxo and all the menus. Use `make test DEBUG=1` for the developer version. They're in `pc_tools/tests` and need nothing more than the build does.

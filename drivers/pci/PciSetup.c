@@ -42,51 +42,6 @@ static void setBaseAddress(uint32_t device, int index, uint32_t address) {
     PciWriteDword(BUS_0, device, PCI_BASE_ADDRESS + index * 4, address);
 }
 
-// Serial port. It's in a Super I/O chip on the LPC bus, that normal consoles don't have.
-
-#define LPC_INDEX_PORT 0x2E
-#define LPC_DATA_PORT  0x2F
-
-#define LPC_CONFIGURATION_START 0x55 // Written like the number of a register
-#define LPC_CONFIGURATION_END   0xAA
-
-// Registers of the chip. All of them after the first one are of the selected device.
-#define LPC_DEVICE    0x07
-#define LPC_ENABLE    0x30
-#define LPC_PORT_HIGH 0x60
-#define LPC_PORT_LOW  0x61
-#define LPC_INTERRUPT 0x70
-
-#define LPC_DEVICE_SERIAL 0x04
-
-#define SERIAL_PORT 0x3F8
-#define SERIAL_IRQ  4
-
-static void lpcSelect(const uint8_t reg) {
-    IoOutputByte(LPC_INDEX_PORT, reg);
-}
-
-static uint8_t lpcRead(const uint8_t reg) {
-    lpcSelect(reg);
-    return IoInputByte(LPC_DATA_PORT);
-}
-
-static void lpcWrite(const uint8_t reg, const uint8_t value) {
-    lpcSelect(reg);
-    IoOutputByte(LPC_DATA_PORT, value);
-}
-
-static void setupSerialPort(void) {
-    lpcWrite(LPC_DEVICE, LPC_DEVICE_SERIAL);
-    if (lpcRead(LPC_ENABLE) != 0) {
-        return;
-    }
-    lpcWrite(LPC_PORT_LOW, SERIAL_PORT & 0xFF);
-    lpcWrite(LPC_PORT_HIGH, SERIAL_PORT >> 8);
-    lpcWrite(LPC_ENABLE, 1);
-    lpcWrite(LPC_INTERRUPT, SERIAL_IRQ);
-}
-
 // What every PC has
 
 #define PIT_TIMER_0 0x40
@@ -308,8 +263,6 @@ void BootPciPeripheralInitialization(void) {
 
     setupHostBridge();
 
-    lpcSelect(LPC_CONFIGURATION_START);
-    lpcSelect(0x26); // Nothing is written to it
     IoOutputByte(SYSTEM_CONTROL_PORT, 0xff);
     IoOutputByte(SYSTEM_CONTROL_PORT_2, 0x01);
     IoOutputByte(RESET_PORT, 0x00);
@@ -329,9 +282,6 @@ void BootPciPeripheralInitialization(void) {
     setupPowerManagementPins();
     setupAGPBridge();
     setupGPU();
-
-    setupSerialPort();
-    lpcSelect(LPC_CONFIGURATION_END);
 }
 
 void BootAGPBUSInitialization(void) {

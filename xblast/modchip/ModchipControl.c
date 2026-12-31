@@ -4,6 +4,7 @@
 #include "ModchipBanks.h"
 #include "ModchipRegisters.h"
 #include "Modxo.h"
+#include "SerialPort.h"
 #include "Xenium.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
@@ -174,22 +175,28 @@ static void sendTextSPI(const char* text) {
 }
 
 void printTextSPI(const char* functionName, const char* buffer, ...) {
+    const bool isSerial                 = hasSerialPort() && DEBUG_FORCE_ARDUINO == 0;
+    void (*const sendText)(const char*) = isSerial ? sendTextSerial : sendTextSPI;
     char    text[300];
     va_list args;
 
-    changeModchipPinsFast(SPI_CLOCK, 0);
-    sendTextSPI("[");
-    sendTextSPI(functionName);
+    if (isSerial == false) {
+        changeModchipPinsFast(SPI_CLOCK, 0);
+    }
+    sendText("[");
+    sendText(functionName);
     if (buffer != NULL) {
         va_start(args, buffer);
         vsprintf(text, buffer, args);
         va_end(args);
-        sendTextSPI("] ");
-        sendTextSPI(text);
+        sendText("] ");
+        sendText(text);
     } else {
-        sendTextSPI("]\n");
+        sendText("]\n");
     }
-    // Gives the Arduino time to catch up. Use more if characters are missing.
-    wait_us_blocking(50);
+    if (isSerial == false) {
+        // Gives the Arduino time to catch up. Use more if characters are missing.
+        wait_us_blocking(50);
+    }
 }
 #endif

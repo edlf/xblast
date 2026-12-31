@@ -9,7 +9,7 @@ DEPEND := -MMD -MP
 # A folder for each set of options
 BUILD := $(TOPDIR)/output/obj/tests-$(shell echo '$(CFLAGS) $(DEPEND)' | cksum | cut -d' ' -f1)
 
-TESTS := tests damage fakes fakeDrive fakeFlash fakeLcd flashImage testBus testCrypto testDiscBrowser testEeprom testFatx testFiles testFlash testFtp testHeap testIconMenu testIde testInterruptStubs testIso testKeyboard testLcd testLoader testMenus testModchip testModxo testNetwork testNumbers testRamTest testScripts testSettings testSpi testTime testUnpack testUpload testUsb testUsbKeyboard testUsbStorage testVideo testWebServer testXenium
+TESTS := tests damage fakes fakeDrive fakeFlash fakeLcd flashImage testBus testCrypto testDiscBrowser testEeprom testFatx testFiles testFlash testFtp testHeap testIconMenu testIde testInterruptStubs testIso testKeyboard testLcd testLoader testMenus testModchip testModxo testNetwork testNumbers testRamTest testScripts testSerialPort testSettings testSpi testTime testUnpack testUpload testUsb testUsbKeyboard testUsbStorage testVideo testWebServer testXenium
 
 # The code to test
 FIRMWARE := \
@@ -72,7 +72,7 @@ $(BUILD)/HardwareIdentifier.o: $(BUILD)/%.o: %.c Makefile | $(BUILD)
 	@objcopy --globalize-symbol=modchipId --globalize-symbol=isPreEditionFound $@
 
 # These include firmware code that has the same names as the fakes of other tests
-$(patsubst %,$(BUILD)/%.o,testBus testDiscBrowser testIconMenu testIso testKeyboard testLcd testLoader testModchip testSpi testTime testUsb testVideo testWebServer): $(BUILD)/%.o: %.c Makefile | $(BUILD)
+$(patsubst %,$(BUILD)/%.o,testBus testDiscBrowser testIconMenu testIso testKeyboard testLcd testLoader testModchip testSerialPort testSpi testTime testUsb testVideo testWebServer): $(BUILD)/%.o: %.c Makefile | $(BUILD)
 	@$(CC) $(TEST_CFLAGS) $(DEPEND) -c $< -o $@
 	@objcopy --keep-global-symbol=$* $@
 

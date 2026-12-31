@@ -18,6 +18,7 @@
 #include "MenuInits.h"
 #include "ModchipRegisters.h"
 #include "PciSetup.h"
+#include "SerialPort.h"
 #include "XBlastScriptMenuActions.h"
 #include "boot.h"
 #include "config.h"
@@ -383,6 +384,7 @@ static void initDrives(void) {
 void BootResetAction(void) {
     bool isEjectPressed, isFirstBoot;
 
+    initSerialPort(); // First, for the debug messages
     initRegisterCopies();
     readImageHeader();
     initTextPosition();

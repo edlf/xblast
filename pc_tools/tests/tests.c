@@ -60,6 +60,7 @@ int main(void) {
     testDiscBrowser();
     testScripts();
     testSpi();
+    testSerialPort();
     testFlash();
     testFtp();
     testUpload();

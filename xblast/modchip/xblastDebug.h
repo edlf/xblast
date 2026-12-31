@@ -11,6 +11,10 @@
 #define XBLASTDEBUG_H_
 
 #ifdef SPITRACE
+// The messages go to the serial port of a Super I/O chip. Without one, to the Arduino (see Arduino_debugger) on the SPI pins.
+#define DEBUG_FORCE_ARDUINO 0 // 1 = always to the Arduino
+
+// What to show
 #define DEBUG_ALWAYS_SHOW    1
 #define DEBUG_BOOT_LOG       0
 #define DEBUG_FLASH_DRIVER   0

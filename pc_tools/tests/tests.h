@@ -55,6 +55,7 @@ void     testNetwork(void);
 void     testNumbers(void);
 void     testRamTest(void);
 void     testScripts(void);
+void     testSerialPort(void);
 void     testSettings(void);
 void     testSpi(void);
 void     testTime(void);
