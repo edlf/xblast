@@ -22,6 +22,7 @@ static bool isQuitPressed;
 enum { DISCOVER = 1,
        OFFER    = 2,
        REQUEST  = 3,
+       DECLINE  = 4,
        ACK      = 5 };
 
 char           forcedeth_hw_addr[6] = {0x00, 0x50, 0xF2, 0x12, 0x34, 0x57};
@@ -30,7 +31,8 @@ static uint8_t answer[14 + DHCP_OFFSET + DHCP_SIZE]; // From the router
 static bool    isAnswerWaiting;
 static int     answerLength;
 static bool    isConnected, hasServer, isStarted;
-static int     discoverCount, requestCount;
+static bool    isTaken; // Another device has the address that the router gives
+static int     discoverCount, requestCount, declineCount;
 
 EthernetStart  eth_start(void) {
     isStarted = true;
@@ -82,16 +84,18 @@ static void answerWith(const uint8_t* request, uint8_t type) {
     answerLength    = sizeof(answer);
 }
 
-// The MAC address of the router. Requests with another one aren't sent before this.
+// The MAC address of the router, or of the other device with the same address. Requests to the router aren't sent before this.
 static void answerArp(const uint8_t* request) {
     static const uint8_t router[] = {2, 0, 0, 0, 0, 1, 10, 0, 0, 1};
+    static const uint8_t other[]  = {2, 0, 0, 0, 0, 2, 10, 0, 0, 7};
+    const uint8_t*       device   = isTaken && memcmp(&request[24], &other[6], 4) == 0 ? other : router;
 
-    if (memcmp(&request[24], &router[6], 4) != 0) {
+    if (memcmp(&request[24], &device[6], 4) != 0) {
         return;
     }
     memcpy(answer, forcedeth_hw_addr, 6);
     memcpy(&answer[6], "\x02\x00\x00\x00\x00\x01\x08\x06\x00\x01\x08\x00\x06\x04\x00\x02", 16);
-    memcpy(&answer[22], router, sizeof(router));
+    memcpy(&answer[22], device, sizeof(router));
     memcpy(&answer[32], &request[8], 10);
     isAnswerWaiting = true;
     answerLength    = 60;
@@ -121,6 +125,9 @@ void eth_transmit(const char* destination, uint32_t type, uint32_t size, const v
             answerWith(packet, ACK);
         }
         break;
+    case DECLINE:
+        declineCount++;
+        break;
     }
 }
 
@@ -138,8 +145,12 @@ static void runFor(uint32_t seconds) {
     }
 }
 
-static bool hasAddress(const char* address) {
-    return currentNetworkState == NetworkState_Ready && strcmp(ip4addr_ntoa(&netif.ip_addr), address) == 0;
+static bool hasAddress(void) {
+    return currentNetworkState == NetworkState_Ready && strcmp(ip4addr_ntoa(&netif.ip_addr), "10.0.0.7") == 0;
+}
+
+static bool hasNoAddress(void) {
+    return currentNetworkState == NetworkState_WaitingForAddress && ip4_addr_isany_val(netif.ip_addr);
 }
 
 // lwIP can't use anything of the heap afterwards, it starts over with "Restart XBlast OS"
@@ -156,10 +167,12 @@ static void begin(bool isCableConnected, bool isServerOn) {
     memcpy(xblastSettings.OSsettings.staticIP, "\xC0\xA8\x01\x22", 4);
     isConnected     = isCableConnected;
     hasServer       = isServerOn;
+    isTaken         = false;
     isAnswerWaiting = false;
     isQuitPressed   = false;
     discoverCount   = 0;
     requestCount    = 0;
+    declineCount    = 0;
     clearScreen();
     updateNetwork();
 }
@@ -169,9 +182,9 @@ static void testDhcp(void) {
     for (int i = 0; i < 3; i++) {
         begin(true, true);
         runFor(15);
-        CHECK(hasAddress("10.0.0.7") && discoverCount == 1 && screen[0] == '\0');
+        CHECK(hasAddress() && discoverCount == 1 && screen[0] == '\0');
         runFor(3 * 3600); // It has to be renewed
-        CHECK(hasAddress("10.0.0.7") && discoverCount == 1 && requestCount >= 6);
+        CHECK(hasAddress() && discoverCount == 1 && requestCount >= 6);
         stopNetwork();
         CHECK(isAllFreed() && isStarted == false);
     }
@@ -190,14 +203,14 @@ static void testLateCable(void) {
     CHECK(currentNetworkState == NetworkState_WaitingForAddress && discoverCount == 0);
     isConnected = true;
     runFor(15);
-    CHECK(hasAddress("10.0.0.7"));
+    CHECK(hasAddress());
 
     // The same address after a short interruption
     isConnected = false;
     runFor(10);
     isConnected = true;
     runFor(15);
-    CHECK(hasAddress("10.0.0.7"));
+    CHECK(hasAddress());
 
     // To a network that doesn't have the address anymore
     hasServer   = false;
@@ -205,28 +218,69 @@ static void testLateCable(void) {
     runFor(1);
     isConnected = true;
     runFor(1);
-    CHECK(currentNetworkState == NetworkState_WaitingForAddress);
-    runFor(61);
-    CHECK(hasAddress("192.168.1.34"));
+    CHECK(hasNoAddress());
+    runFor(600);
+    CHECK(hasNoAddress());
     stopNetwork();
     CHECK(isAllFreed());
 }
 
-static void testStaticAddress(void) {
-    startTest("Network: no DHCP server");
+static void testNoServer(void) {
+    startTest("Network: the router doesn't answer");
     begin(true, false);
-    runFor(59);
-    CHECK(currentNetworkState == NetworkState_WaitingForAddress);
-    runFor(3);
-    CHECK(hasAddress("192.168.1.34"));
-    hasServer = true;
-    runFor(100);
-    CHECK(hasAddress("192.168.1.34"));
-    isConnected = false;
+    runFor(14);
+    CHECK(hasNoAddress() && strcmp(getNetworkStatus(), "Connecting...") == 0);
     runFor(2);
-    isConnected = true;
-    runFor(15);
-    CHECK(hasAddress("10.0.0.7"));
+    CHECK(hasNoAddress() && strcmp(getNetworkStatus(), "No IP address") == 0);
+    runFor(3600);
+    CHECK(hasNoAddress() && discoverCount > 50);
+    hasServer = true; // Asked at least once a minute
+    runFor(65);
+    CHECK(hasAddress() && strcmp(getNetworkStatus(), "10.0.0.7") == 0);
+    stopNetwork();
+    CHECK(isAllFreed());
+}
+
+static void testConflict(void) {
+    startTest("Network: check for IP conflicts");
+    begin(true, true);
+    runFor(2);
+    CHECK(hasAddress()); // Not checked
+    runFor(60);
+    CHECK(hasAddress() && declineCount == 0);
+    begin(true, true);
+    isTaken = true;
+    runFor(60);
+    CHECK(hasAddress() && declineCount == 0);
+
+    begin(true, true);
+    xblastSettings.OSsettings.checkIPConflict = 1;
+    runFor(3);
+    CHECK(hasNoAddress());
+    runFor(12);
+    CHECK(hasAddress() && declineCount == 0);
+
+    // Used by another device, until that one is turned off
+    begin(true, true);
+    xblastSettings.OSsettings.checkIPConflict = 1;
+    isTaken                                   = true;
+    for (int i = 0; i < 60; i++) {
+        runFor(1);
+        CHECK(hasNoAddress());
+    }
+    CHECK(declineCount >= 2);
+    isTaken = false;
+    runFor(30);
+    CHECK(hasAddress());
+
+    // Turned off while it checks
+    begin(true, true);
+    xblastSettings.OSsettings.checkIPConflict = 1;
+    runFor(3);
+    CHECK(hasNoAddress());
+    xblastSettings.OSsettings.checkIPConflict = 0;
+    runFor(1);
+    CHECK(hasAddress());
     stopNetwork();
     CHECK(isAllFreed());
 }
@@ -234,22 +288,14 @@ static void testStaticAddress(void) {
 // Unlocking a drive can take minutes, and nothing else runs meanwhile
 static void testLongWork(void) {
     startTest("Network: long work while it waits for an address");
-    for (int start = 0; start < 12; start++) {
+    for (int start = 0; start < 24; start++) {
         begin(true, true);
-        runFor(start);
+        xblastSettings.OSsettings.checkIPConflict = start & 1;
+        runFor(start / 2);
         currentTime += 5 * 60 * 1000;
         runFor(20);
-        CHECK(hasAddress("10.0.0.7"));
+        CHECK(hasAddress());
     }
-
-    // The rest of the time still counts
-    begin(true, false);
-    runFor(30);
-    currentTime += 5 * 60 * 1000;
-    runFor(28);
-    CHECK(currentNetworkState == NetworkState_WaitingForAddress);
-    runFor(4);
-    CHECK(hasAddress("192.168.1.34"));
     stopNetwork();
     CHECK(isAllFreed());
 }
@@ -268,7 +314,7 @@ static void testPages(void) {
         isQuitPressed = false;
         CHECK(netflashPostProcess() && tcp_listen_pcbs.pcbs == NULL);
         runFor(1);
-        CHECK(hasAddress("10.0.0.7"));
+        CHECK(hasAddress());
     }
     startNetFlash(WebServerOps_BIOSFlash);
     run_lwip();
@@ -282,7 +328,8 @@ void testAddress(void) {
 
     testDhcp();
     testLateCable();
-    testStaticAddress();
+    testNoServer();
+    testConflict();
     testLongWork();
     testPages();
 }

@@ -94,10 +94,10 @@ static void testShownSettings(void) {
     clearScreen();
     settingsPrintData(NULL);
     CHECK(contains(screen, "\nquickboot=1tsopcontrol="));
-    CHECK(contains(screen, "staticip=192.168.0.77\nstaticgateway="));
-    CHECK(contains(screen, "\n512kbname=My BIOS256kbname="));
-    CHECK(contains(screen, "\nactivebank=BNK256altbank=BNKXENIUM256_3"));
-    CHECK(contains(screen, "\nledcolor=Orangelcdtype=Error!\nlcdaddress=0x27"));
+    CHECK(contains(screen, "\nstaticip=192.168.0.77staticgateway="));
+    CHECK(contains(screen, "512kbname=My BIOS\n256kbname="));
+    CHECK(contains(screen, "activebank=BNK256\naltbank=BNKXENIUM256_3"));
+    CHECK(contains(screen, "ledcolor=Orange") && contains(screen, "\nlcdtype=Error!lcdaddress=0x27"));
 
     // The longest texts still fit on the screen
     for (int i = 0; i < SETTING_COUNT; i++) {
@@ -202,7 +202,11 @@ static void testLoadedValues(void) {
     CHECK(loadText("screensaver=no\n") && loaded->OSsettings.screenSaver == 0 && countChanges() == 1);
     savedSettings.OSsettings.screenSaver = 0xFF; // Same here
     CHECK(loadText("fanspeed=20\n") && loaded->OSsettings.screenSaver == 1);
-    savedSettings.OSsettings.screenSaver = 1;
+    savedSettings.OSsettings.screenSaver     = 1;
+    savedSettings.OSsettings.checkIPConflict = 0xFF; // This one is off
+    CHECK(loadText("fanspeed=20\n") && loaded->OSsettings.checkIPConflict == 0);
+    savedSettings.OSsettings.checkIPConflict = 0;
+    CHECK(loadText("checkipconflict=yes\n") && loaded->OSsettings.checkIPConflict == 1 && countChanges() == 1);
     CHECK(loadText("lcdaddress=0x28\n") && loaded->LCDsettings.i2cAddress == 0x27); // No display can have it
 
     CHECK(loadText("fanspeed=0x20\nboottimeout=300\ncontrast=\nbacklight=-5\nusedhcp=maybe\n"));
@@ -451,6 +455,7 @@ static void testDamagedFiles(void) {
     OSSettingsChangeList list = {0};
     FATXPartition*       partition;
     FATXFILEINFO         saved;
+    uint32_t             size;
 
     startTest("xblast.cfg: damaged files");
     resetXbox(MODCHIP_ID_V1, false);
@@ -463,7 +468,11 @@ static void testDamagedFiles(void) {
     for (int i = 0; i < 1000; i++) {
         startRandom(i);
         memcpy(text, saved.buffer, saved.fileSize);
-        writeCFGData(text, damageText(text, saved.fileSize, sizeof(text)));
+        size = damageText(text, saved.fileSize, sizeof(text));
+        if (size == 0) { // Empty files can't be written
+            continue;
+        }
+        writeCFGData(text, size);
         loadCFG();
         listSettingsChanges(&list);
         clearSettingsChanges(&list);

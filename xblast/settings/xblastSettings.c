@@ -55,11 +55,12 @@ void populateSettingsStructWithDefault(XBlastSettings* settings) {
 #else
     os->enableVGA = 0;
 #endif
-    os->theme         = 0;
-    os->enableNetwork = 1;
-    os->useDHCP       = 1;
-    os->useUDMA       = 1;
-    os->screenSaver   = 1;
+    os->theme           = 0;
+    os->enableNetwork   = 1;
+    os->useDHCP         = 1;
+    os->useUDMA         = 1;
+    os->screenSaver     = 1;
+    os->checkIPConflict = 0;
     setIPAddress(os->staticIP, 192, 168, 0, 250);
     setIPAddress(os->staticGateway, 192, 168, 0, 1);
     setIPAddress(os->staticMask, 255, 255, 255, 0);
@@ -96,6 +97,9 @@ void validateSettings(XBlastSettings* settings) {
     }
     if (settings->OSsettings.screenSaver > 1) { // Same here
         settings->OSsettings.screenSaver = 1;
+    }
+    if (settings->OSsettings.checkIPConflict > 1) {
+        settings->OSsettings.checkIPConflict = 0;
     }
     if (settings->OSsettings.theme >= THEME_COUNT) {
         settings->OSsettings.theme = 0;

@@ -53,7 +53,7 @@ typedef struct {
     uint32_t    offset; // In XBlastSettings
 } SettingInfo;
 
-#define SETTING_COUNT 39
+#define SETTING_COUNT 40
 
 // In the order they are saved and shown. To add a setting: a line there, one more in SETTING_COUNT, and its default value.
 extern const SettingInfo settingInfos[SETTING_COUNT];

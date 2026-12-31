@@ -27,6 +27,7 @@
 #include "lwip/init.h"
 #include "lwip/ip4_frag.h"
 #include "lwip/priv/tcp_priv.h"
+#include "lwip/prot/dhcp.h"
 #include "lwip/sys.h"
 #include "lwip/timeouts.h"
 #include "netif/ethernet.h"
@@ -39,10 +40,8 @@
 #include "xblast/settings/xblastSettingsDefs.h"
 #include <stdint.h>
 
-#define DHCP_TIMEOUT_MS 60000
-
-// Something else took longer than this, like unlocking a drive. The router had no chance to answer.
-#define LONG_WORK_MS 1000
+// The user is told after this. lwIP keeps asking the router, at least once a minute.
+#define ADDRESS_TIMEOUT_MS 15000
 
 // It can take 3 seconds to come up
 #define LINK_TIMEOUT_MS 4000
@@ -57,7 +56,7 @@ WebServerOps    currentWebServerOp;
 NetworkState    currentNetworkState = NetworkState_Idle;
 
 static bool     isPageOpen; // The user waits for a server, or uses it
-static bool     isLinkMissingShown;
+static bool     isLinkMissingShown, isAddressMissingShown;
 static uint32_t pageStartTime;
 static bool     netFlashOver;   // The user wants to leave, or a file was uploaded
 static uint8_t* postProcessBuf; // The file, NULL if there's none
@@ -73,9 +72,8 @@ typedef struct {
 
 static AddressSettings usedSettings;
 static struct netif    netif;
-static bool            isDhcpMissing; // The static address is used instead
 static uint32_t        networkStartTime;
-static uint32_t        dhcpStartTime, lastDhcpCheck;
+static uint32_t        addressStartTime; // Waits for the router since then
 static uint32_t        shutdownStartTime;
 static uint32_t        connectionsTop; // Where the number of FTP connections is on the screen
 static int             connectionsShown;
@@ -133,27 +131,14 @@ static ip4_addr_t toAddress(const uint8_t bytes[4]) {
     return address;
 }
 
-// The one from the settings, without DHCP or when it doesn't answer
+// The one from the settings, only without DHCP
 static void useStaticAddress(void) {
     const ip4_addr_t ip      = toAddress(usedSettings.ip);
     const ip4_addr_t mask    = toAddress(usedSettings.mask);
     const ip4_addr_t gateway = toAddress(usedSettings.gateway);
 
-    dhcp_stop(&netif); // Not necessary, but polite
     netif_set_addr(&netif, &ip, &mask, &gateway);
     dhcp_inform(&netif);
-}
-
-static void restartDhcpTimeout(void) {
-    dhcpStartTime = sys_now();
-    lastDhcpCheck = dhcpStartTime;
-}
-
-static void startDhcp(void) {
-    isDhcpMissing = false;
-    restartDhcpTimeout();
-    dhcp_start(&netif); // Waits for the link
-    setState(NetworkState_WaitingForAddress);
 }
 
 static void startInterface(void) {
@@ -165,7 +150,9 @@ static void startInterface(void) {
     netif_set_up(&netif);
 
     if (usedSettings.useDHCP) {
-        startDhcp();
+        addressStartTime = sys_now();
+        dhcp_start(&netif); // Waits for the link
+        setState(NetworkState_WaitingForAddress);
     } else {
         useStaticAddress();
         setState(NetworkState_Ready);
@@ -206,33 +193,36 @@ static void checkLink(void) {
     }
 
     netif_set_link_up(&netif);
-    restartDhcpTimeout();
-    if (isDhcpMissing && currentNetworkState == NetworkState_Ready) { // Maybe it's another network
-        startDhcp();
+    addressStartTime = sys_now();
+}
+
+// lwIP always checks if another device has the address that the router gave. This ends the check right away, like lwIP does
+// when nothing answered.
+static void skipConflictCheck(void) {
+    struct dhcp* const dhcp = netif_dhcp_data(&netif);
+
+    if (xblastSettings.OSsettings.checkIPConflict == 0 && dhcp != NULL && dhcp->state == DHCP_STATE_CHECKING) {
+        acd_stop(&dhcp->acd);
+        dhcp->acd.acd_conflict_callback(&netif, ACD_IP_OK);
     }
 }
 
 static void waitForAddress(void) {
-    const uint32_t elapsed = sys_now() - lastDhcpCheck;
-
-    lastDhcpCheck += elapsed;
-    if (elapsed > LONG_WORK_MS) {
-        dhcpStartTime += elapsed; // Doesn't count
-    }
-
+    skipConflictCheck();
     if (dhcp_supplied_address(&netif)) {
-        setState(NetworkState_Ready);
-    } else if (netif_is_link_up(&netif) && sys_now() - dhcpStartTime > DHCP_TIMEOUT_MS) {
-        useStaticAddress();
-        isDhcpMissing = true;
         setState(NetworkState_Ready);
     }
 }
 
+static bool isAddressMissing(void) {
+    return currentNetworkState == NetworkState_WaitingForAddress && netif_is_link_up(&netif) && sys_now() - addressStartTime >= ADDRESS_TIMEOUT_MS;
+}
+
 // The router can take the address back, or it's another one after the cable was connected again
 static void checkAddress(void) {
-    if (usedSettings.useDHCP && isDhcpMissing == false && dhcp_supplied_address(&netif) == false) {
-        restartDhcpTimeout();
+    if (usedSettings.useDHCP && dhcp_supplied_address(&netif) == false) {
+        netif_set_addr(&netif, IP4_ADDR_ANY4, IP4_ADDR_ANY4, IP4_ADDR_ANY4); // lwIP keeps the old one after a new link
+        addressStartTime = sys_now();
         setState(NetworkState_WaitingForAddress);
     }
 }
@@ -250,6 +240,13 @@ static bool checkMissingLink(void) {
     return true;
 }
 
+static void showMissingAddress(void) {
+    if (isAddressMissing() && isAddressMissingShown == false) {
+        isAddressMissingShown = true;
+        printk("\nNo IP address from the router yet. ");
+    }
+}
+
 static void startWebServer(void) {
     printk("\n\nGo to 'http://%s' to flash your BIOS.\n", ip4addr_ntoa(&netif.ip_addr));
     httpd_init();
@@ -257,7 +254,7 @@ static void startWebServer(void) {
 }
 
 static void startServer(void) {
-    if (isDhcpMissing || netif_is_link_up(&netif) == false) {
+    if (netif_is_link_up(&netif) == false) {
         printWarningMark();
     } else {
         printSuccessMark();
@@ -309,6 +306,7 @@ static void updatePage(void) {
         closePage();
     } else if (currentNetworkState == NetworkState_WaitingForAddress) {
         checkMissingLink();
+        showMissingAddress();
     } else if (currentNetworkState == NetworkState_Ready) {
         if (checkMissingLink()) {
             startServer();
@@ -392,8 +390,7 @@ void stopNetwork(void) {
         freeTimersAndFragments();
     }
     eth_stop();
-    isPageOpen    = false;
-    isDhcpMissing = false;
+    isPageOpen = false;
     setState(NetworkState_Idle);
 }
 
@@ -431,6 +428,9 @@ const char* getNetworkStatus(void) {
     if (isCardUsed() && netif_is_link_up(&netif) == false && sys_now() - networkStartTime >= LINK_TIMEOUT_MS) {
         return "No network cable";
     }
+    if (isAddressMissing()) {
+        return "No IP address";
+    }
     if (currentNetworkState <= NetworkState_WaitingForAddress || netif_is_link_up(&netif) == false) {
         return "Connecting...";
     }
@@ -452,9 +452,10 @@ void startNetFlash(WebServerOps flashType) {
     netFlashOver       = false;
     webUploadReset();
 
-    isPageOpen         = true;
-    isLinkMissingShown = false;
-    pageStartTime      = sys_now();
+    isPageOpen            = true;
+    isLinkMissingShown    = false;
+    isAddressMissingShown = false;
+    pageStartTime         = sys_now();
     printk("\n\nPress B or Back to cancel (keyboard: Esc).\nAcquiring IP address. ");
 }
 

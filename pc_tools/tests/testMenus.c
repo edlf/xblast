@@ -445,6 +445,11 @@ static void testToggles(void) {
     CHECK(strcmp(text, "No") == 0 && xblastSettings.OSsettings.screenSaver == 0);
     toggleScreenSaver(text);
     CHECK(strcmp(text, "Yes") == 0 && xblastSettings.OSsettings.screenSaver == 1);
+    CHECK(xblastSettings.OSsettings.checkIPConflict == 0);
+    toggleIPConflictCheck(text);
+    CHECK(strcmp(text, "Yes") == 0 && xblastSettings.OSsettings.checkIPConflict == 1);
+    toggleIPConflictCheck(text);
+    CHECK(strcmp(text, "No") == 0 && xblastSettings.OSsettings.checkIPConflict == 0);
 
     xblastSettings.OSsettings.Quickboot = 1;
     toggleQuickboot(text);

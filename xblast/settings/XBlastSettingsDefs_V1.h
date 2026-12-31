@@ -41,7 +41,8 @@ typedef struct {
     uint8_t staticDNS2[4];              // Only useful when useDHCP is set to false.
     uint8_t useUDMA;                    // For hard drives. 0 for PIO, a lot slower
     uint8_t screenSaver;                // Dims the picture after 5 minutes without input
-    uint8_t reserved[135];
+    uint8_t checkIPConflict;            // With DHCP: asks the network if the address is already used, takes a few seconds
+    uint8_t reserved[134];
 } __attribute__((packed)) _OSsettings_V1; // For a total of 256 bytes
 
 typedef struct {

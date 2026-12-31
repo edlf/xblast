@@ -7,6 +7,8 @@ Not released yet
 -The network gets an IP address in the background when XBlast OS starts, so net flash and FTP are ready right away. Their servers are only open while their page is. It can be turned off in the network settings
 -The main menu shows the IP address next to the version, or what is wrong with the network
 -Net flash and FTP: a cable that is connected later works right away
+-With DHCP, the static address isn't used anymore if the router doesn't answer. The console has no address until it does
+-The address from the router is used right away. "Check for IP conflicts" in the network settings, or "checkipconflict" in xblast.cfg, first asks if another device already has it, which takes a few seconds
 -Fixed a possible crash with net flash or FTP after "Restart XBlast OS"
 -Hard drives are read and written with UDMA2. It can be turned off in the system settings.
 -Fixed the last sector before the 137GB limit, which many drives refused to read. With "F: = 120GB, G: takes the rest" it is the first one of G:

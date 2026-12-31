@@ -7,6 +7,7 @@
 
 void toggleNetwork(void* itemStr);
 void toggleUseDHCP(void* itemStr);
+void toggleIPConflictCheck(void* itemStr);
 void editStaticIP(void* itemStr);
 void editStaticMask(void* itemStr);
 void editStaticGateway(void* itemStr);

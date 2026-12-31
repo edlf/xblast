@@ -14,6 +14,7 @@ const SettingInfo settingInfos[] = {
     {      "runbootscript=",    SettingKind_Number, offsetof(XBlastSettings,          OSsettings.runBootScript)},
     {      "enablenetwork=",    SettingKind_Number, offsetof(XBlastSettings,          OSsettings.enableNetwork)},
     {            "usedhcp=",    SettingKind_Number, offsetof(XBlastSettings,                OSsettings.useDHCP)},
+    {    "checkipconflict=",    SettingKind_Number, offsetof(XBlastSettings,        OSsettings.checkIPConflict)},
     {          "enablevga=",    SettingKind_Number, offsetof(XBlastSettings,              OSsettings.enableVGA)},
     {           "enable5v=",    SettingKind_Number, offsetof(XBlastSettings,              LCDsettings.enable5V)},
     {     "displaybootmsg=",    SettingKind_Number, offsetof(XBlastSettings,        LCDsettings.displayMsgBoot)},

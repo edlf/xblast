@@ -19,6 +19,11 @@ void toggleUseDHCP(void* itemStr) {
     setMenuToggleText(itemStr, xblastSettings.OSsettings.useDHCP);
 }
 
+void toggleIPConflictCheck(void* itemStr) {
+    xblastSettings.OSsettings.checkIPConflict = xblastSettings.OSsettings.checkIPConflict ? 0 : 1;
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.checkIPConflict);
+}
+
 void editStaticIP(void* itemStr) {
     editAddress(xblastSettings.OSsettings.staticIP, itemStr);
 }

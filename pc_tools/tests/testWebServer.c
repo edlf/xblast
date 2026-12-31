@@ -180,7 +180,7 @@ static void testStart(void) {
     run(1);
     CHECK(netif_default == &netif && netif_list == &netif);
     run(5);
-    CHECK(happened("lwip;release;inform;http;") && contains(screen, "http://192.168.1.34'") && currentNetworkState == NetworkState_ServerRunning);
+    CHECK(happened("lwip;inform;http;") && contains(screen, "http://192.168.1.34'") && currentNetworkState == NetworkState_ServerRunning);
 
     start(WebServerOps_BIOSFlash, true);
     run(5);
@@ -193,11 +193,18 @@ static void testStart(void) {
     start(WebServerOps_BIOSFlash, true);
     run(2);
     events[0] = '\0';
-    runFor(DHCP_TIMEOUT_MS);
-    CHECK(happened(""));
+    now += ADDRESS_TIMEOUT_MS - 1;
+    run(5);
+    CHECK(contains(screen, "No IP address") == false);
     now++;
     run(5);
-    CHECK(happened("release;inform;http;") && contains(screen, "http://192.168.1.34'"));
+    CHECK(contains(screen, "No IP address"));
+    clearScreen();
+    runFor(ADDRESS_TIMEOUT_MS * 20);
+    CHECK(happened("") && screen[0] == '\0' && currentNetworkState == NetworkState_WaitingForAddress); // Only shown once
+    isAddressGiven = true;
+    run(5);
+    CHECK(happened("http;") && contains(screen, "http://10.0.0.7'"));
     stopNetwork();
     CHECK(happened("closed;release;stopped;") && currentNetworkState == NetworkState_Idle && netif_list == NULL);
     stopNetwork();
@@ -242,16 +249,17 @@ static void testNoCable(void) {
         run(5);
         CHECK(contains(screen, "cable") && contains(screen, "http:") == (useDHCP == 0));
         clearScreen();
-        runFor(DHCP_TIMEOUT_MS * 2);
-        CHECK(contains(screen, "cable") == false); // Only once
+        runFor(ADDRESS_TIMEOUT_MS * 2);
+        CHECK(contains(screen, "cable") == false && contains(screen, "No IP address") == false); // Only once
         CHECK(currentNetworkState == (useDHCP ? NetworkState_WaitingForAddress : NetworkState_ServerRunning));
     }
 
     // Connected later. The router has the whole time to answer.
     hasLink = true;
     run(1);
-    runFor(DHCP_TIMEOUT_MS);
-    CHECK(currentNetworkState == NetworkState_WaitingForAddress);
+    now += ADDRESS_TIMEOUT_MS - 1;
+    run(1);
+    CHECK(currentNetworkState == NetworkState_WaitingForAddress && contains(screen, "No IP address") == false);
     isAddressGiven = true;
     run(5);
     CHECK(contains(screen, "http://10.0.0.7'"));
@@ -317,12 +325,12 @@ static void testSettingsChange(void) {
     reset(true, false);
     updateNetwork();
     run(3);
-    CHECK(happened("lwip;release;inform;") && currentNetworkState == NetworkState_Ready);
+    CHECK(happened("lwip;inform;") && currentNetworkState == NetworkState_Ready);
     xblastSettings.OSsettings.staticIP[3] = 9;
     updateNetwork();
     CHECK(happened("release;stopped;") && currentNetworkState == NetworkState_CardStart);
     run(3);
-    CHECK(happened("lwip;release;inform;") && ip4_addr4(&netif.ip_addr) == 9);
+    CHECK(happened("lwip;inform;") && ip4_addr4(&netif.ip_addr) == 9);
     xblastSettings.OSsettings.useDHCP = 1;
     startNetFlash(WebServerOps_BIOSFlash); // From the same menu
     run(3);
@@ -336,19 +344,6 @@ static void testSettingsChange(void) {
     updateNetwork();
     run(3);
     CHECK(happened("") && currentNetworkState == NetworkState_Idle);
-
-    // The static address is only used until there's another network
-    reset(true, true);
-    updateNetwork();
-    run(3);
-    runFor(DHCP_TIMEOUT_MS + 500);
-    CHECK(happened("lwip;dhcp;release;inform;") && currentNetworkState == NetworkState_Ready);
-    hasLink = false;
-    run(3);
-    CHECK(happened(""));
-    hasLink = true;
-    run(3);
-    CHECK(happened("dhcp;") && currentNetworkState == NetworkState_WaitingForAddress);
 }
 
 static void testStatus(void) {
@@ -365,6 +360,8 @@ static void testStatus(void) {
     hasLink = true;
     run(3);
     CHECK(strcmp(getNetworkStatus(), "Connecting...") == 0);
+    now += ADDRESS_TIMEOUT_MS;
+    CHECK(strcmp(getNetworkStatus(), "No IP address") == 0);
     isAddressGiven = true;
     run(3);
     CHECK(strcmp(getNetworkStatus(), "10.0.0.7") == 0);
@@ -450,7 +447,7 @@ static void testFtpMode(void) {
     startTest("Net flash: FTP server");
     start(WebServerOps_FTP, false);
     run(3);
-    CHECK(happened("lwip;release;inform;ftp;") && contains(screen, "ftp://192.168.1.34'") && contains(screen, "Connections: 0"));
+    CHECK(happened("lwip;inform;ftp;") && contains(screen, "ftp://192.168.1.34'") && contains(screen, "Connections: 0"));
     clearScreen();
     run(3);
     CHECK(contains(screen, "Connections") == false); // Only when it changes
