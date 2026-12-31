@@ -55,7 +55,8 @@
 #define HOST_BRIDGE_RAM_LIMIT 0x84 // Highest RAM address the host bridge decodes
 #define DRAM_PLL              0x6c // Of FUNCTION_DRAM: clock of the RAM and the front side bus
 
-#define ISA_BRIDGE_DEVICES 0x8c // Enables the IDE controller and the network card
+#define ISA_BRIDGE_PM_PORTS 0x84 // Probably where the power management ports are: it gets 0x8001, and they start at 0x8000
+#define ISA_BRIDGE_DEVICES  0x8c // Enables the IDE controller and the network card
 
 // Of the IDE controller. The last byte is for the master, the one before it for the slave.
 #define IDE_PIO_TIMING  0x58

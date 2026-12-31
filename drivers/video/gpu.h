@@ -29,6 +29,10 @@
 
 #define PMC_VERSION (GPU_PMC + 0x000) // The lowest byte is the revision
 
+// Timing of the DQS signal of the RAM. The name is ours, from what our X-codes use it for. Only this bit is known.
+#define PBUS_RAM_DQS       (GPU_PBUS + 0x210)
+#define PBUS_RAM_DQS_EARLY 0x100 // Chips of 256Mbit need it, the original ones aren't stable with it
+
 // How the pins to the RAM are set up, from OXOS. What each one is for isn't known. The Linux driver also reads the 8 on newer
 // GPUs, as 2 groups of 4.
 #define PBUS_RAM_PADS_FIRST   (GPU_PBUS + 0x214)

@@ -16,8 +16,6 @@
 #define LOADER_START  0x00100000 // RAM_CODE in bootrom.ld
 #define COMPRESSED_OS 0x02000000 // A copy of the one in flash
 
-#define NV_PCRTC_START (*(volatile uint32_t*)0xFD600800) // RAM address of the picture
-
 // XBlast OS, at CODE_LOC_START
 static inline void __attribute__((noreturn)) startOS(void) {
     __asm__ __volatile__("cld\n"

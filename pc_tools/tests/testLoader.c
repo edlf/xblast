@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "boot_rom/2bload.h"
+#include "gpu.h"
 #include "memory_layout.h"
 #include "sha1.h"
 #include "tests.h"
@@ -33,18 +34,18 @@ static int      unpackFailures; // That many times, the result is damaged
 
 static uint32_t unpack(const uint8_t* in, uint32_t inSize, uint8_t* out, uint32_t outMax);
 static void     endLoader(void) __attribute__((noreturn));
+static void     writeGPU(uint32_t offset, uint32_t value);
 
 // Instead of the fixed addresses of the Xbox
 #undef CODE_LOC_START
 #undef LPC_FLASH_ADDRESS
 #undef LOADER_START
 #undef COMPRESSED_OS
-#undef NV_PCRTC_START
 #define CODE_LOC_START    (uint32_t)startedOS
 #define LPC_FLASH_ADDRESS (uint32_t)flashChip
 #define LOADER_START      (uint32_t)loaderCopy
 #define COMPRESSED_OS     (uint32_t)compressedOS
-#define NV_PCRTC_START    pictureStart
+#define gpuWrite          writeGPU
 #define _size_code_2bl    loaderCopy[LOADER_SIZE]
 #define unpackLZMA        unpack
 #define startOS           endLoader
@@ -144,6 +145,11 @@ static void outputWord(uint16_t port, uint16_t value) {
     if (port == I2C_STATUS) {
         bus.status &= ~value;
     }
+}
+
+static void writeGPU(uint32_t offset, uint32_t value) {
+    CHECK(offset == PCRTC_START);
+    pictureStart = value;
 }
 
 static uint32_t unpack(const uint8_t* in, uint32_t inSize, uint8_t* out, uint32_t outMax) {

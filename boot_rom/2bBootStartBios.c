@@ -8,6 +8,7 @@
 
 #include "2bload.h"
 #include "ModchipRegisters.h"
+#include "gpu.h"
 #include "memory_layout.h"
 #include "sha1.h"
 #include "smc.h"
@@ -93,7 +94,7 @@ static void __attribute__((noreturn)) restart(uint8_t command) {
 
 void BootStartBiosLoader(void) {
     if (isLoaderGood()) {
-        NV_PCRTC_START = FB_START;
+        gpuWrite(PCRTC_START, FB_START);
         if (loadOS()) {
             // Tells XBlast that it was started from flash (ROM) and not as an XBE. It reads it into start_mode.
             *(uint32_t*)(CODE_LOC_START + OS_START_MODE) = 1;

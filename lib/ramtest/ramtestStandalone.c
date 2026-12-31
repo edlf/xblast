@@ -6,6 +6,7 @@
 
 #include "ramtestStandalone.h"
 #include "fontvga.h"
+#include "gpu.h"
 #include "i2cRegisters.h"
 #include "ramtestEngine.h"
 
@@ -23,9 +24,8 @@
 #define SMC_INT_EJECT      0x20
 #define ACPI_TIMER_IO      0x8008
 #define ACPI_TICKS_PER_MS  3375
-#define TSC_TICKS_PER_MS   2000000                             // Faster than any CPU found in an Xbox, only a fallback for the timer above
-#define NV_PCRTC_START     (*(volatile uint32_t*)(0xFD600800)) // RAM address of the picture
-#define SCREEN_MOVE_MS     100                                 // The video chip can show the old picture until the next frame
+#define TSC_TICKS_PER_MS   2000000 // Faster than any CPU found in an Xbox, only a fallback for the timer above
+#define SCREEN_MOVE_MS     100     // The video chip can show the old picture until the next frame
 
 #define LED_TESTING 0xAA // Blinking orange
 #define LED_GOOD    0x0F // Green
@@ -469,7 +469,7 @@ static void moveScreen(void) {
     // The screen is drawn through another address than the one being tested, neither can stay in the cache
     asm volatile("wbinvd" : : : "memory");
     drawScreen();
-    NV_PCRTC_START = to;
+    gpuWrite(PCRTC_START, to);
     ramtestHold(SCREEN_MOVE_MS);
 }
 

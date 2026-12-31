@@ -63,15 +63,18 @@
 #define WRITE_TO(address)  ((address) << 1)
 #define READ_FROM(address) (((address) << 1) | I2C_ADDRESS_READ)
 
+// For I2C_CONTROL
+#define I2C_START_BYTE (I2C_CONTROL_START | I2C_CONTROL_BYTE)
+
 #define SMBUS_READ_RETRY -4
 
 #define SMB_xcode_Write(addr, value); \
     xcode_outb(I2C_REGISTER, addr); \
     xcode_outb(I2C_DATA, value); \
-    xcode_outb(I2C_CONTROL, 0x0000000a); \
+    xcode_outb(I2C_CONTROL, I2C_START_BYTE); \
     xcode_inb(I2C_STATUS); \
-    xcode_ifngoto(0x00000010,-1); \
-    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_ifngoto(I2C_STATUS_DONE,-1); \
+    xcode_outb(I2C_STATUS, I2C_STATUS_DONE);
 
     .code32
 
@@ -111,7 +114,7 @@
     .long 0x00000c90
 
     // The bytecode interpreter begins here
-    xcode_pciout(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, 0x84), 0x00008001);
+    xcode_pciout(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, ISA_BRIDGE_PM_PORTS), 0x00008001);
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, PCI_BASE_ADDRESS), 0x00008001);
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, PCI_COMMAND), 0x00000003);
     xcode_outb(PM_WATCHDOG_CONTROL, PM_WATCHDOG_HALT);
@@ -187,10 +190,10 @@ common_init_ending: // Ultimately, all of the above code merge back to here.
     xcode_outb(I2C_ADDRESS, WRITE_TO(FOCUS_ADDRESS));
     xcode_outb(I2C_REGISTER, FOCUS_COMMAND);
     xcode_outb(I2C_DATA, 0x00000000);
-    xcode_outb(I2C_CONTROL, 0x0000000a);
+    xcode_outb(I2C_CONTROL, I2C_START_BYTE);
 
     xcode_inb(I2C_STATUS);
-    xcode_ifngoto(0x00000010, 0x00000002);
+    xcode_ifngoto(I2C_STATUS_DONE, 0x00000002);
     xcode_goto_label(focus_init_part2);          // Success!
     xcode_bittoggle(0x00000008, 0x00000000);     // Check fail status
     xcode_ifngoto(0x00000000, SMBUS_READ_RETRY); // No result yet, read again.
@@ -198,28 +201,28 @@ common_init_ending: // Ultimately, all of the above code merge back to here.
     xcode_goto_label(connexant_init); // Abandon focus, go to connexant
 
 focus_init_part2: // focus phase 2
-    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_outb(I2C_STATUS, I2C_STATUS_DONE);
     SMB_xcode_Write(FOCUS_COMMAND + 1, 0x00000020);
     xcode_goto_label(focus_init_part3);
 
 connexant_init: // Connexant init attempt.
-    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_outb(I2C_STATUS, I2C_STATUS_DONE);
     xcode_outb(I2C_ADDRESS, WRITE_TO(CONEXANT_ADDRESS)); // This is the address for connexant.
     xcode_outb(I2C_REGISTER, CONEXANT_DACS);
     xcode_outb(I2C_DATA, 0x0000003f);
-    xcode_outb(I2C_CONTROL, 0x0000000a);
+    xcode_outb(I2C_CONTROL, I2C_START_BYTE);
     xcode_inb(I2C_STATUS);
-    xcode_ifngoto(0x00000010, 0x00000002);       // Write failed, forward 2
+    xcode_ifngoto(I2C_STATUS_DONE, 0x00000002);  // Write failed, forward 2
     xcode_goto_label(connexant_init_part2);      // Success!
     xcode_bittoggle(0x00000008, 0x00000000);     // Check fail status
     xcode_ifngoto(0x00000000, SMBUS_READ_RETRY); // No result yet, read again.
     xcode_outb(I2C_STATUS, 0x000000ff);          // Abandon connexant.
-    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_outb(I2C_STATUS, I2C_STATUS_DONE);
 
     xcode_goto_label(xcalibur_init); // Neither of them answered, so it should be a 1.6
 
 connexant_init_part2: // Connexant phase 2
-    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_outb(I2C_STATUS, I2C_STATUS_DONE);
     SMB_xcode_Write(CONEXANT_TIMING_RESET, 0x00000046);
     SMB_xcode_Write(CONEXANT_AUTOCONFIG, 0x00000000);
     SMB_xcode_Write(CONEXANT_OUTPUT_ROUTING, 0x00000019);
@@ -235,10 +238,10 @@ focus_init_part3: // Connexant, focus common phase 3.
     SMB_xcode_Write(SMC_REG_VERSION, 0x00000000);
     xcode_outb(I2C_ADDRESS, READ_FROM(SMC_ADDRESS)); // Select SMC in read mode
     xcode_outb(I2C_REGISTER, SMC_REG_VERSION);
-    xcode_outb(I2C_CONTROL, 0x0000000a);
+    xcode_outb(I2C_CONTROL, I2C_START_BYTE);
     xcode_inb(I2C_STATUS);
-    xcode_ifngoto(0x00000010, -1); // retry
-    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_ifngoto(I2C_STATUS_DONE, -1); // retry
+    xcode_outb(I2C_STATUS, I2C_STATUS_DONE);
 
     xcode_inb(I2C_DATA); // Nothing uses the answer
 
@@ -248,7 +251,7 @@ focus_init_part3: // Connexant, focus common phase 3.
     xcode_poke(EARLY_GPU(PBUS_RAM_PADS_MEASURE), 0x00000000);
     xcode_poke(EARLY_GPU(PBUS_RAM_PADS_SELECT), 0x00000000);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x264), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x210), 0x00000010);
+    xcode_poke(EARLY_GPU(PBUS_RAM_DQS), 0x00000010);
     xcode_peek(EARLY_GPU(PEXTDEV_STRAPS));
     xcode_bittoggle(0x06000000, 0x00000000);
     xcode_ifngoto(0x00000000, 0x00000004);
@@ -325,10 +328,10 @@ label13:
     SMB_xcode_Write(SMC_REG_VERSION, 0x00000000);
     xcode_outb(I2C_ADDRESS, READ_FROM(SMC_ADDRESS));
     xcode_outb(I2C_REGISTER, SMC_REG_VERSION);
-    xcode_outb(I2C_CONTROL, 0x0000000a);
+    xcode_outb(I2C_CONTROL, I2C_START_BYTE);
     xcode_inb(I2C_STATUS);
-    xcode_ifngoto(0x00000010, -1);
-    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_ifngoto(I2C_STATUS_DONE, -1);
+    xcode_outb(I2C_STATUS, I2C_STATUS_DONE);
     xcode_inb(I2C_DATA);
     xcode_ifngoto(0x00000050, 0x00000002);
     xcode_goto(0x00000002);
@@ -338,7 +341,7 @@ label13:
     xcode_poke(EARLY_GPU(PBUS_RAM_PADS_MEASURE), 0x00000000);
     xcode_poke(EARLY_GPU(PBUS_RAM_PADS_SELECT), 0x00000000);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x264), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x210), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_DQS), 0x00000000);
     xcode_goto_label(xcalibur_init_part3);
 
 xcalibur_init_part2:
@@ -349,7 +352,7 @@ xcalibur_init_part3:
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_USB_1, 0, PCI_INTERRUPT));
     xcode_outb_a(I2C_REGISTER);
     xcode_outb(I2C_STATUS, 0x00000000);
-    xcode_outb(I2C_CONTROL, 0x0000000a);
+    xcode_outb(I2C_CONTROL, I2C_START_BYTE);
     xcode_inb(I2C_STATUS);
     xcode_pciout_a(PCI_ADDRESS(BUS_0, DEV_USB_0, 0, PCI_INTERRUPT));
     xcode_bittoggle(0x00000008, 0x00000000);
@@ -357,7 +360,7 @@ xcalibur_init_part3:
     xcode_goto(SMBUS_READ_RETRY);
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_USB_0, 0, PCI_INTERRUPT));
     xcode_bittoggle(0x000000ff, 0x00000000);
-    xcode_ifngoto_label(0x00000010, xcalibur_init_part3);
+    xcode_ifngoto_label(I2C_STATUS_DONE, xcalibur_init_part3);
     xcode_inb(I2C_DATA);
     xcode_bittoggle(0x000000ff, 0x00000000);
     xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
@@ -554,15 +557,15 @@ endExec:                                  // There is no going back now.
     // Set up RAM configuration
     xcode_poke(EARLY_GPU(PFB_CONFIG_1), 0x11449010); // Assume 256MB (9 column bits + AP on 'A9')
     xcode_poke(0x00001048, 0xCAFEBABE);              // Write to a word that has the A8 column bit set. A standard Xbox won't care about A8 being set
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x210));         // Add early DQS
-    xcode_bittoggle(0xFFFFFFFF, 0x100);              // Add early DQS
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x210));       // Add early DQS - required to ensure accurate reading on 256Mbit RAM
+    xcode_peek(EARLY_GPU(PBUS_RAM_DQS));             // Add early DQS
+    xcode_bittoggle(0xFFFFFFFF, PBUS_RAM_DQS_EARLY); // Add early DQS
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_DQS));           // Add early DQS - required to ensure accurate reading on 256Mbit RAM
     xcode_peek(0x00000048)                           // Read back to see if it was actually written to the same address with A8 = 0
     xcode_ifngoto_label(0xCAFEBABE, ram_256mbit_detected);
     xcode_poke(EARLY_GPU(PFB_CONFIG_1), 0x11448000); // Use normal xbox config
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x210));         // Remove early DQS
-    xcode_bittoggle(0xFFFFFEFF, 0x0);                // Remove early DQS
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x210));       // Remove early DQS - required to stabilise stock RAM
+    xcode_peek(EARLY_GPU(PBUS_RAM_DQS));             // Remove early DQS
+    xcode_bittoggle(~PBUS_RAM_DQS_EARLY, 0x0);       // Remove early DQS
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_DQS));           // Remove early DQS - required to stabilise stock RAM
     xcode_goto_label(ram_setup_exit);
 ram_256mbit_detected:
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_HOST_BRIDGE, 0, HOST_BRIDGE_RAM_LIMIT), 0x0FFFFFFF); // Set 256MB of RAM
@@ -582,7 +585,7 @@ ram_setup_exit:
 
     /* ----  Report Memory Size to PIC scratch register ---- */
     // We emulate Good memory result to PIC
-    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_outb(I2C_STATUS, I2C_STATUS_DONE);
     xcode_outb(I2C_ADDRESS, WRITE_TO(SMC_ADDRESS));
     SMB_xcode_Write(SMC_REG_RAM_RESULT_1, 0x0F);
     SMB_xcode_Write(SMC_REG_RAM_RESULT_2, 0xF0);
@@ -693,15 +696,15 @@ mtrr_loop:
     movb addr, %al; \
     movw $I2C_REGISTER, %dx; \
     outb %al, %dx; \
-    movb $0xA, %al; /*control register */ \
+    movb $I2C_START_BYTE, %al; /*control register */ \
     movw $I2C_CONTROL, %dx; \
     outb %al, %dx; \
     movw $I2C_STATUS, %dx; \
     1:; \
     inb %dx, %al; /*Read status register */ \
-    and $0x36, %al; \
+    and $I2C_STATUS_ENDED, %al; \
     jz 1b; /*Wait for transaction done */ \
-    and $0x10, %al; \
+    and $I2C_STATUS_DONE, %al; \
     jz 2b; /* Retry */ \
     movb $0xFF, %al; /*Clear flags */ \
     movw $I2C_STATUS, %dx; \
@@ -719,15 +722,15 @@ mtrr_loop:
     movb val, %al; \
     movw $I2C_DATA, %dx; \
     outb %al, %dx; \
-    movb $0xA, %al; /*control register */ \
+    movb $I2C_START_BYTE, %al; /*control register */ \
     movw $I2C_CONTROL, %dx; \
     outb %al, %dx; \
     movw $I2C_STATUS, %dx; \
     1:; \
     inb %dx, %al; /*Read status register */ \
-    and $0x36, %al; \
+    and $I2C_STATUS_ENDED, %al; \
     jz 1b; /*Wait for transaction done */ \
-    and $0x10, %al; \
+    and $I2C_STATUS_DONE, %al; \
     jz 2b; /* Retry */ \
     movb $0xFF, %al; /*Clear flags */ \
     movw $I2C_STATUS, %dx; \
@@ -949,7 +952,7 @@ flash_code:
 #if RAMTEST_256MB
     wbinvd
     x86code_poke((GPU_BASE + PFB_CONFIG_1), 0x11449010)
-    x86code_poke((GPU_BASE + GPU_PBUS + 0x210), 0x00000110)
+    x86code_poke((GPU_BASE + PBUS_RAM_DQS), 0x00000110)
     wbinvd
 #endif
 
@@ -1027,15 +1030,15 @@ smbus_send: // Sends ah then al over SMBus
     movw    $I2C_DATA, %dx
     outb    %al, %dx // SMBus second byte (al)
 
-    x86code_outb(I2C_CONTROL, 0x0000000a)
+    x86code_outb(I2C_CONTROL, I2C_START_BYTE)
 1:
     // like xcode_inb(I2C_STATUS)
     movw    $I2C_STATUS, %dx
     inb     %dx, %al
-    // like xcode_ifngoto_label(0x00000010, 1b)
-    cmp     $0x10, %al
+    // like xcode_ifngoto_label(I2C_STATUS_DONE, 1b)
+    cmp     $I2C_STATUS_DONE, %al
     jne     1b
-    x86code_outb(I2C_STATUS, 0x00000010)
+    x86code_outb(I2C_STATUS, I2C_STATUS_DONE)
 
     mov     %esi, %edx
     // return

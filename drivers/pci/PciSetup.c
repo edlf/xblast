@@ -207,9 +207,9 @@ static void setupHostBridge(void) {
         PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0xc8, 0x8f00); // From the 2BL of the 1.1
     }
     PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x48, 0x00000114);
-    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x44, 0x80000000);   // An attempt to get single writes on the TSOP
-    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, 0x87, 3);             // From the kernel
-    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, PCI_DEVICE_ID, 0x42); // From Xbeboot
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x44, 0x80000000);            // An attempt to get single writes on the TSOP
+    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT + 3, 3); // The highest byte, 64MB. From the kernel.
+    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, PCI_DEVICE_ID, 0x42);          // From Xbeboot
 }
 
 static void setupISABridge(void) {

@@ -9,6 +9,7 @@
 #include "cpu.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "drivers/usb/sys/xpad.h"
+#include "gpu.h"
 #include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
 #include "lib/ramtest/ramtestEngine.h"
@@ -25,8 +26,6 @@
 #define MB           (1024 * 1024)
 #define HOLD_MS      2000 // Way past the 64ms in which RAM has to be refreshed
 #define SHOWN_FAULTS 4    // More would run into the progress bar at 480 lines
-
-#define NV_PFB_CFG0 (*(volatile uint32_t*)(0xFD100200)) // Memory controller, enables the second rank
 
 // How much RAM from address 0 is cached, for MSR_MTRR_PHYSMASK(0)
 #define MTRR_MASK_64MB  0xFC000800
@@ -134,16 +133,16 @@ void showMemTest(void* ignored) {
 
 void showMemTest256(void* ignored) {
     uint32_t ramLimit   = PciReadDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT);
-    uint32_t rankConfig = NV_PFB_CFG0;
+    uint32_t rankConfig = gpuRead(PFB_CONFIG_0);
 
     UiHeader("256MB RAM test");
 
     PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT, 256 * MB - 1);
-    NV_PFB_CFG0 = 0x03070103; // Enable 2nd rank, if not enabled already
+    gpuWrite(PFB_CONFIG_0, 0x03070103); // Enable 2nd rank, if not enabled already
 
     testUpperRam(128, 256);
 
-    NV_PFB_CFG0 = rankConfig;
+    gpuWrite(PFB_CONFIG_0, rankConfig);
     PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT, ramLimit);
 
     UIFooter();
