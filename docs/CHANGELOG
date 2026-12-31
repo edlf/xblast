@@ -76,6 +76,8 @@ Not released yet
 -HDD info shows the cable, the sector size and if the drive is IDE or SATA
 -Hold only Start to confirm flashing
 -Don't erase the other banks of a flash chip that can only be erased completely
+-Fixed the size of the flash chip of the Xecuter 3, it's 2MB and not 1MB. Flashing a BIOS never erases the whole chip
+-Same for the SST 49LF160C
 -The hard drive is stopped before the power is turned off, also for a reboot that isn't fast. There's a message while that happens
 -Cancelling "Load C:\XBlast\xblast.cfg" goes back to the menu instead of showing an error
 -Starts even if a DVD drive or a hard drive stops answering, after 31 seconds

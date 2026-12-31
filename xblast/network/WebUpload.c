@@ -5,7 +5,6 @@
 
 #include "WebUpload.h"
 #include "FlashDriver.h"
-#include "FlashLowLevel.h"
 #include "ModchipControl.h"
 #include "WebServerOps.h"
 #include "httpd.h"
@@ -129,7 +128,7 @@ static uint32_t getFlashedBankSize(void) {
     const uint32_t size = getModchipBankSize(currentFlashBank);
 
     if (size == 0 && Flash_ReadDeviceInfo()) {
-        return flashDevice.type.size;
+        return Flash_getBankSize(currentFlashBank);
     }
     return size;
 }

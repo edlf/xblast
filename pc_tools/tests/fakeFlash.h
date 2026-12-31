@@ -13,6 +13,7 @@
 
 #define FLASH_SIZE        (1024 * 1024)
 #define XENIUM_FLASH_SIZE (2 * 1024 * 1024)
+#define X3_FLASH_SIZE     (2 * 1024 * 1024)
 #define MAX_FLASH_SIZE    (16 * 1024 * 1024) // Of a Modxo
 
 // A flash chip that understands the same commands as real ones. Set by resetFlash(), can be changed after.

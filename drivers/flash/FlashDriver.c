@@ -85,10 +85,13 @@ void                   Flash_Init(void) {
     Flash_finish();
 }
 
-static uint32_t getBankSize(FlashBank bank) {
+uint32_t Flash_getBankSize(FlashBank bank) {
     const uint32_t size = getModchipBankSize(bank);
 
-    return size != 0 ? size : flashDevice.type.size;
+    if (size != 0) {
+        return size;
+    }
+    return flashDevice.type.size < sizeof(biosBuffer) ? flashDevice.type.size : sizeof(biosBuffer);
 }
 
 // Settings
@@ -521,7 +524,7 @@ FlashProgress Flash_startReading(FlashBank bank) {
         const bool wholeChip = bank == FlashBank_FullTSOPBank || bank == FlashBank_NoBank;
 
         readSizeIsGuess      = wholeChip && isKnown == false;
-        biosBufferSize       = readSizeIsGuess ? sizeof(biosBuffer) : getBankSize(bank);
+        biosBufferSize       = readSizeIsGuess ? sizeof(biosBuffer) : Flash_getBankSize(bank);
         if (biosBufferSize > sizeof(biosBuffer)) {
             biosBufferSize = sizeof(biosBuffer);
         }
@@ -542,7 +545,7 @@ static void resetErase(FlashBank bank) {
     eraseMethod      = ERASE_SECTOR;
     eraseBusyCount   = 0;
     eraseTries       = 0;
-    chipEraseAllowed = getBankSize(bank) == flashDevice.type.size; // Not if there are other banks
+    chipEraseAllowed = Flash_getBankSize(bank) == flashDevice.type.size; // Not if there are other banks
 }
 
 // An image can be smaller than the bank, if repeating it fills the bank exactly
@@ -569,7 +572,7 @@ static FlashErrorcodes prepareWrite(const uint8_t* image, uint32_t size, FlashBa
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Error! No known flash device. Write protected?\n");
         return isXecuter3() ? FlashErrorcodes_WriteProtect : FlashErrorcodes_UnknownFlash;
     }
-    bankSize = getBankSize(bank);
+    bankSize = Flash_getBankSize(bank);
     if (isImageSizeValid(size, bankSize) == false) {
         return FlashErrorcodes_FileSizeError;
     }

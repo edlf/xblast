@@ -28,7 +28,7 @@ static const FlashType flashTypes[] = {
     {0x01, 0x7b,                "AMD_Am29F004BB",  0x80000,     FLASH_29XXX},
     {0x01, 0xa4,                 "AMD_Am29F040B",  0x80000,     FLASH_29XXX},
     {0x01, 0xab,                "AMD_Am29F400BB",  0x80000,     FLASH_29XXX},
-    {0x01, 0xad,                 "Xecuter 3(CE)", 0x100000,     FLASH_29XXX}, // AMD_Am29F016D
+    {0x01, 0xad,                 "Xecuter 3(CE)", 0x200000,     FLASH_29XXX}, // AMD_Am29F016D
     {0x01, 0xb0,            "AMD_Am29F002BT/NBT",  0x40000,     FLASH_29XXX},
     {0x01, 0xb5,               "AMD_Am29LV004BT",  0x80000,     FLASH_29XXX},
     {0x01, 0xb6,               "AMD_Am29LV004BB",  0x80000,     FLASH_29XXX},
@@ -123,7 +123,7 @@ static const FlashType flashTypes[] = {
     {0xbf, 0x57,                  "SST_49LF002A",  0x40000, FLASH_29XXX_4KB},
     {0xbf, 0x5a,                  "SST_49LF008A", 0x100000, FLASH_29XXX_4KB},
     {0xbf, 0x5b,                  "SST_49LF080A", 0x100000, FLASH_29XXX_4KB},
-    {0xbf, 0x4c,                  "SST_49LF160C", 0x100000, FLASH_29XXX_4KB},
+    {0xbf, 0x4c,                  "SST_49LF160C", 0x200000, FLASH_29XXX_4KB},
     {0xbf, 0x60,                "SST_49LF004A/B",  0x80000, FLASH_29XXX_4KB},
     {0xbf, 0x61,                   "SST_49LF020",  0x40000, FLASH_29XXX_4KB},
     {0xbf, 0xb6,                  "SST_39SF020A",  0x40000, FLASH_29XXX_4KB},

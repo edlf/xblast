@@ -369,6 +369,9 @@ static void testShownBank(void) {
     Flash_Init();
     currentFlashBank = FlashBank_NoBank;
     CHECK(isBankShown("<body>Bank to flash: <b>Active bank</b><br>Size: <b>1024KB</b><br>Size of the file: <b>256KB</b>, <b>512KB</b> or <b>1024KB</b>. A smaller file is repeated to fill the bank.</body>"));
+    flash.size       = X3_FLASH_SIZE; // Only the first MB can be flashed
+    flash.sectorSize = 64 * 1024;
+    CHECK(isBankShown("<body>Bank to flash: <b>Active bank</b><br>Size: <b>1024KB</b><br>Size of the file: <b>256KB</b>, <b>512KB</b> or <b>1024KB</b>. A smaller file is repeated to fill the bank.</body>"));
     flash.isWriteProtected = true;
     CHECK(isBankShown("<body>Bank to flash: <b>Active bank</b><br>Its size is unknown.</body>"));
     flash.isWriteProtected = false;

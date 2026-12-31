@@ -191,6 +191,53 @@ static void testEraseMethods(void) {
     CHECK(memcmp(flashMemory, image, 256 * KB) == 0 && memcmp(&flashMemory[768 * KB], image, 256 * KB) == 0);
 }
 
+// Its chip has 2MB, only the first one is used
+static void testXecuter3(void) {
+    static uint8_t secondMB[1024 * KB];
+    const uint8_t* data;
+
+    startTest("Flash: the 2MB chip of a Xecuter 3");
+    memset(secondMB, 0x3C, sizeof(secondMB));
+    for (int i = 0; i < 2; i++) {
+        resetWithFlash(MODCHIP_ID_X3);
+        makeOSImage(150 * KB);
+        flash.size       = X3_FLASH_SIZE;
+        flash.sectorSize = 64 * KB;
+        memcpy(&flashMemory[1024 * KB], secondMB, sizeof(secondMB));
+        memcpy(before, flashMemory, sizeof(before));
+        CHECK(Flash_ReadDeviceInfo() && flashDevice.type.size == X3_FLASH_SIZE);
+        CHECK(strcmp(flashDevice.type.name, "Xecuter 3(CE)") == 0);
+        CHECK(Flash_getBankSize(FlashBank_NoBank) == 1024 * KB);
+
+        // Erasing the whole chip would also erase the second MB
+        flash.sectorErase = i == 0;
+        flash.blockErase  = i == 0;
+        Flash_startWritingChip(image, 256 * KB);
+        CHECK(finish() == (i == 0 ? FlashErrorcodes_NoError : FlashErrorcodes_FailedErase));
+        for (int copy = 0; copy < 4 && i == 0; copy++) {
+            CHECK(memcmp(&flashMemory[copy * 256 * KB], image, 256 * KB) == 0);
+        }
+        CHECK(i == 0 || isUnchanged(0, 1024 * KB));
+        CHECK(memcmp(&flashMemory[1024 * KB], secondMB, sizeof(secondMB)) == 0);
+    }
+
+    Flash_startReading(FlashBank_NoBank);
+    while (Flash_getProgress().currentFlashOp != FlashOp_Completed) {
+        Flash_doNextStep();
+    }
+    CHECK(getBiosBuffer(&data) == 1024 * KB && memcmp(data, flashMemory, 1024 * KB) == 0);
+    Flash_finish();
+
+    // Another chip of this size
+    resetWithFlash(NO_MODCHIP);
+    flash.size = X3_FLASH_SIZE;
+    CHECK(Flash_ReadDeviceInfo() && flashDevice.type.size == X3_FLASH_SIZE);
+    CHECK(strcmp(flashDevice.type.name, "SST_49LF160C") == 0);
+    Flash_startWritingChip(image, 256 * KB);
+    CHECK(finish() == FlashErrorcodes_NoError && memcmp(&flashMemory[768 * KB], image, 256 * KB) == 0);
+    CHECK(memcmp(&flashMemory[1024 * KB], secondMB, sizeof(secondMB)) == 0);
+}
+
 // The Xbox starts with the first 256KB of a 1MB chip, and loads the rest of the BIOS from the last 256KB
 static bool canBoot(const uint8_t* bios) {
     return memcmp(flashMemory, bios, 256 * KB) == 0 && memcmp(&flashMemory[768 * KB], bios, 256 * KB) == 0;
@@ -719,6 +766,7 @@ void testFlash(void) {
     testUserBanks();
     testEraseBank();
     testEraseMethods();
+    testXecuter3();
     testPowerCut();
     testFlashFailures();
     testBrokenChip();

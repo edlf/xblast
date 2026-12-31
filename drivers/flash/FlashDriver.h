@@ -58,6 +58,10 @@ uint32_t              Flash_getPartSize(void);
 // Fills flashDevice. Returns false if no known chip is found, or during a job.
 bool                  Flash_ReadDeviceInfo(void);
 
+// How much of the bank can be read or written. Without banks it's the first MB at most, even if the chip is bigger, like the
+// one of a Xecuter 3. The chip must be identified first.
+uint32_t              Flash_getBankSize(FlashBank bank);
+
 // Starts a job that reads the bank, that must already be selected
 FlashProgress         Flash_startReading(FlashBank bank);
 // Call once read is over, before Flash_finish(). The buffer stays valid until the next flash operation.

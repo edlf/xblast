@@ -280,6 +280,9 @@ static uint8_t readID(uint32_t address) {
         return flash.is28xxx ? 0x89 : flash.sectorSize != 4 * 1024 ? 0x01
                                                                    : 0xBF;
     }
+    if (address == 1 && flash.size == X3_FLASH_SIZE) {
+        return flash.sectorSize != 4 * 1024 ? 0xAD : 0x4C; // The other one is a SST 49LF160C
+    }
     if (address == 1) {
         return flash.is28xxx ? 0xA6 : flash.sectorSize != 4 * 1024 ? 0xD5
                                   : flash.size == 256 * 1024       ? 0x52
