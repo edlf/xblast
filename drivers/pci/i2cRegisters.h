@@ -19,6 +19,7 @@
 #define I2C_STATUS_ABORTED   0x0001
 #define I2C_STATUS_COLLISION 0x0002
 #define I2C_STATUS_ERROR     0x0004 // No answer for example
+#define I2C_STATUS_BUSY      0x0008 // Our transfer is still running
 #define I2C_STATUS_DONE      0x0010
 #define I2C_STATUS_TIMEOUT   0x0020
 #define I2C_STATUS_BUS_BUSY  0x0800

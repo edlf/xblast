@@ -194,9 +194,9 @@ common_init_ending: // Ultimately, all of the above code merge back to here.
 
     xcode_inb(I2C_STATUS);
     xcode_ifngoto(I2C_STATUS_DONE, 0x00000002);
-    xcode_goto_label(focus_init_part2);          // Success!
-    xcode_bittoggle(0x00000008, 0x00000000);     // Check fail status
-    xcode_ifngoto(0x00000000, SMBUS_READ_RETRY); // No result yet, read again.
+    xcode_goto_label(focus_init_part2);           // Success!
+    xcode_bittoggle(I2C_STATUS_BUSY, 0x00000000); // Still running?
+    xcode_ifngoto(0x00000000, SMBUS_READ_RETRY);  // No result yet, read again.
     xcode_outb(I2C_STATUS, 0x000000ff);
     xcode_goto_label(connexant_init); // Abandon focus, go to connexant
 
@@ -212,11 +212,11 @@ connexant_init: // Connexant init attempt.
     xcode_outb(I2C_DATA, 0x0000003f);
     xcode_outb(I2C_CONTROL, I2C_START_BYTE);
     xcode_inb(I2C_STATUS);
-    xcode_ifngoto(I2C_STATUS_DONE, 0x00000002);  // Write failed, forward 2
-    xcode_goto_label(connexant_init_part2);      // Success!
-    xcode_bittoggle(0x00000008, 0x00000000);     // Check fail status
-    xcode_ifngoto(0x00000000, SMBUS_READ_RETRY); // No result yet, read again.
-    xcode_outb(I2C_STATUS, 0x000000ff);          // Abandon connexant.
+    xcode_ifngoto(I2C_STATUS_DONE, 0x00000002);   // Write failed, forward 2
+    xcode_goto_label(connexant_init_part2);       // Success!
+    xcode_bittoggle(I2C_STATUS_BUSY, 0x00000000); // Still running?
+    xcode_ifngoto(0x00000000, SMBUS_READ_RETRY);  // No result yet, read again.
+    xcode_outb(I2C_STATUS, 0x000000ff);           // Abandon connexant.
     xcode_outb(I2C_STATUS, I2C_STATUS_DONE);
 
     xcode_goto_label(xcalibur_init); // Neither of them answered, so it should be a 1.6
@@ -355,8 +355,8 @@ xcalibur_init_part3:
     xcode_outb(I2C_CONTROL, I2C_START_BYTE);
     xcode_inb(I2C_STATUS);
     xcode_pciout_a(PCI_ADDRESS(BUS_0, DEV_USB_0, 0, PCI_INTERRUPT));
-    xcode_bittoggle(0x00000008, 0x00000000);
-    xcode_ifngoto(0x00000008, 0x00000002);
+    xcode_bittoggle(I2C_STATUS_BUSY, 0x00000000);
+    xcode_ifngoto(I2C_STATUS_BUSY, 0x00000002);
     xcode_goto(SMBUS_READ_RETRY);
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_USB_0, 0, PCI_INTERRUPT));
     xcode_bittoggle(0x000000ff, 0x00000000);
