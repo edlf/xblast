@@ -20,6 +20,9 @@ bool            hasUserBanks(void);
 int             getUserBankCount(void);
 const UserBank* getUserBank(int index);
 
+// If it's one of them. Never true for a modchip without user banks.
+bool            isUserBank(FlashBank bank);
+
 // Also the ones of another modchip. NULL if it isn't a user bank.
 const UserBank* findUserBank(FlashBank bank);
 const UserBank* findUserBankByCFGName(const char* name);

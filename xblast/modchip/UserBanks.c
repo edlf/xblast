@@ -5,6 +5,7 @@
 #include "FlashLowLevel.h"
 #include "ModchipBanks.h"
 #include "ModchipControl.h"
+#include "OSImage.h"
 #include "PrometheOS.h"
 #include "XeniumOS.h"
 #include "string.h"
@@ -24,15 +25,17 @@ static struct {
 } banks[USER_BANK_COUNT_MAX]; // Same order as getUserBank()
 
 static struct {
-    bool isEmpty;
-    bool isStart; // Of a BIOS
+    bool    isEmpty;
+    bool    isStart; // Of a BIOS
+    bool    hasOS;   // XBlast OS, always as big as a block
+    uint8_t osHash[16];
 } blocks[BLOCK_COUNT_MAX];
 
-static bool isSameBlock[BLOCK_COUNT_MAX][BLOCK_COUNT_MAX]; // Only the ones that can be mirrored
-static bool isScanned;
-static bool isListTrusted; // The one of the modchip has all the banks, and is updated
-static bool isSaveFailed;
-static char nextName[NEXT_NAME_SIZE + 1];
+static bool           isSameBlock[BLOCK_COUNT_MAX][BLOCK_COUNT_MAX]; // Only the ones that can be mirrored
+static bool           isScanned;
+static bool           isSaveFailed;
+static PrometheOSList prometheOSList; // Trusted: it has all the banks, and is updated
+static char           nextName[NEXT_NAME_SIZE + 1];
 
 #ifdef DEV_FEATURES
 #define SCAN_BYTES 4
@@ -63,6 +66,10 @@ void UserBanks_addToList(int bank, const char* name) {
     for (int i = 0; i < USER_BANK_NAME_SIZE && name[i] != '\0'; i++) {
         banks[bank].name[i] = (name[i] >= ' ' && name[i] <= '~') ? name[i] : '?';
     }
+}
+
+void UserBanks_clearList(void) {
+    memset(banks, 0, sizeof(banks));
 }
 
 static void setNextName(const char* name, uint32_t length) {
@@ -171,6 +178,17 @@ static bool isBIOSStart(int block) {
     return true;
 }
 
+// The MB of this block has to be selected
+static void checkForOS(int block) {
+    struct BiosIdentifier id;
+
+    for (uint32_t i = 0; i < sizeof(id); i++) {
+        ((uint8_t*)&id)[i] = readBlock(block, BLOCK_SIZE - sizeof(id) + i);
+    }
+    blocks[block].hasOS = OSImage_isXBlastOS(&id);
+    memcpy(blocks[block].osHash, id.MD5Hash, sizeof(id.MD5Hash));
+}
+
 // Only in the same MB
 static void compareBlocks(int first, int second) {
     if (blocks[first].isEmpty || blocks[second].isEmpty) {
@@ -230,7 +248,7 @@ static void checkMB(int firstBlock) {
     selectMB(firstBlock);
     for (int i = firstBlock; i < firstBlock + BLOCKS_PER_MB; i++) {
         blocks[i].isEmpty = isBlockEmpty(i);
-        blocks[i].isStart = blocks[i].isEmpty == false && isBIOSStart(i);
+        blocks[i].isStart = blocks[i].isEmpty == false && (blocks[i].hasOS || isBIOSStart(i));
     }
     compareBlocks(firstBlock, firstBlock + 1);
     compareBlocks(firstBlock + 2, firstBlock + 3);
@@ -238,13 +256,8 @@ static void checkMB(int firstBlock) {
     compareBlocks(firstBlock + 1, firstBlock + 3);
 }
 
-static void checkBlocks(void) {
-    for (int i = 0; i < getBlockCount(); i += BLOCKS_PER_MB) {
-        checkMB(i);
-    }
-    switchOSBank(FlashBank_OSBank);
-
-    // The lists don't know what was flashed by something else.
+// The lists that aren't trusted don't know what was flashed by something else. The blocks have to be checked before.
+static void removeWrongBanks(void) {
     for (int i = 0; i < getUserBankCount(); i++) {
         if (isSingleBIOS(i) == false && isMirrored(i) == false) {
             banks[i].isListed = false;
@@ -252,17 +265,37 @@ static void checkBlocks(void) {
     }
 }
 
-void UserBanks_scan(void) {
-    PrometheOSList list;
+static void checkBlocks(void) {
+    for (int i = 0; i < getBlockCount(); i += BLOCKS_PER_MB) {
+        checkMB(i);
+    }
+    switchOSBank(FlashBank_OSBank);
+    removeWrongBanks();
+}
 
+static bool hasNoList(void) {
+    return prometheOSList == PrometheOSList_None || prometheOSList == PrometheOSList_Damaged;
+}
+
+// If it went wrong at startup, what is flashed wouldn't be saved, and would be missing from the menu after a restart.
+static void retryList(void) {
+    if (hasNoList()) {
+        prometheOSList = PrometheOS_readList();
+        if (prometheOSList == PrometheOSList_Unknown && isScanned) {
+            removeWrongBanks();
+        }
+    }
+}
+
+void UserBanks_scan(void) {
     if (Flash_getProgress().currentFlashOp != FlashOp_Idle) {
         return; // Keep what is already known
     }
 
-    memset(banks, 0, sizeof(banks));
+    UserBanks_clearList();
     memset(isSameBlock, 0, sizeof(isSameBlock));
-    isListTrusted = false;
-    isSaveFailed  = false;
+    prometheOSList = PrometheOSList_None;
+    isSaveFailed   = false;
     UserBanks_setNextName(NULL);
     if (getUserBankCount() == 0) {
         return; // A Modxo with a small flash chip
@@ -276,6 +309,7 @@ void UserBanks_scan(void) {
         selectMB(i);
         blocks[i].isEmpty = areBlockEndsEmpty(i);
         blocks[i].isStart = false;
+        checkForOS(i);
 #ifdef DEV_FEATURES
         for (int j = 0; j < SCAN_BYTES; j++) {
             scanStart[i][j] = readBlock(i, j);
@@ -284,12 +318,11 @@ void UserBanks_scan(void) {
     }
     switchOSBank(FlashBank_OSBank);
 
-    list          = PrometheOS_readList();
-    isListTrusted = list == PrometheOSList_Trusted;
-    if (list == PrometheOSList_None && isXenium()) { // XeniumOS has something else there. Its settings can be left from before.
+    prometheOSList = PrometheOS_readList();
+    if (hasNoList() && isXenium()) { // XeniumOS has something else there. Its settings can be left from before.
         XeniumOS_readList();
     }
-    if (isListTrusted == false) {
+    if (prometheOSList != PrometheOSList_Trusted) {
         checkBlocks();
     }
     isScanned = true;
@@ -305,14 +338,19 @@ void UserBanks_setContent(FlashBank bank, bool hasBIOS) {
         const int first = getFirstBlock(i);
         const int last  = first + getUserBank(i)->size / BLOCK_SIZE - 1;
 
+        retryList();
         for (int block = first; block <= last; block++) {
             blocks[block].isEmpty = hasBIOS == false;
             blocks[block].isStart = hasBIOS && block == first;
+            selectMB(block);
+            checkForOS(block);
             for (int other = 0; other < BLOCK_COUNT_MAX; other++) {
                 isSameBlock[block][other] = false;
                 isSameBlock[other][block] = false;
             }
         }
+
+        switchOSBank(FlashBank_OSBank);
 
         // What was there is gone, with its name
         for (int other = 0; other < getUserBankCount(); other++) {
@@ -320,10 +358,10 @@ void UserBanks_setContent(FlashBank bank, bool hasBIOS) {
                 memset(&banks[other], 0, sizeof(banks[other]));
             }
         }
-        if (isListTrusted) {
-            if (hasBIOS) {
-                UserBanks_addToList(i, nextName);
-            }
+        if (prometheOSList == PrometheOSList_Trusted && hasBIOS) {
+            UserBanks_addToList(i, nextName);
+        }
+        if (prometheOSList == PrometheOSList_Trusted || prometheOSList == PrometheOSList_Damaged) {
             isSaveFailed = PrometheOS_saveList(i, hasBIOS) == false;
         }
         banks[i].isListed = hasBIOS;
@@ -331,7 +369,7 @@ void UserBanks_setContent(FlashBank bank, bool hasBIOS) {
 }
 
 static bool hasBIOS(int bank) {
-    if (banks[bank].isListed || isListTrusted) {
+    if (banks[bank].isListed || prometheOSList == PrometheOSList_Trusted) {
         return banks[bank].isListed;
     }
     if (isMirrored(bank) == false && (isSingleBIOS(bank) == false || isContinuation(getFirstBlock(bank)))) {
@@ -380,9 +418,51 @@ bool UserBanks_hasBIOS(FlashBank bank) {
     return false;
 }
 
-bool UserBanks_isInMenu(FlashBank bank) {
+// XBlast OS and nothing else, repeated in a bigger bank
+static bool isOSBank(int bank) {
+    const int first = getFirstBlock(bank);
+    const int last  = first + getUserBank(bank)->size / BLOCK_SIZE - 1;
+
+    for (int i = first; i <= last; i++) {
+        if (blocks[i].hasOS == false || memcmp(blocks[i].osHash, blocks[first].osHash, sizeof(blocks[i].osHash)) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// XBlast OS is there, but the list doesn't have it
+static bool isMissingOS(int bank) {
+    if (banks[bank].isListed || canStart(bank) == false || isOSBank(bank) == false) {
+        return false;
+    }
     for (int i = 0; i < getUserBankCount(); i++) {
-        if (getUserBank(i)->bank == bank && bank == xblastSettings.OSsettings.activeBank && canStart(i)) {
+        if (i == bank || isOSBank(i) == false) {
+            continue;
+        }
+        // The same one is already reported
+        if (banks[i].isListed && canStart(i) && (isInside(bank, i) || isInside(i, bank))) {
+            return false;
+        }
+        if (isInside(bank, i) && isMissingOS(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool UserBanks_isInMenu(FlashBank bank) {
+    if (isUserBank(bank) && getStartUserBank() == findUserBank(bank)) {
+        return true;
+    }
+    for (int i = 0; i < getUserBankCount(); i++) {
+        if (getUserBank(i)->bank != bank) {
+            continue;
+        }
+        if (bank == xblastSettings.OSsettings.activeBank && canStart(i)) {
+            return true;
+        }
+        if (prometheOSList == PrometheOSList_Trusted && isMissingOS(i)) { // Without this list, hasBIOS() finds it
             return true;
         }
     }
@@ -391,8 +471,14 @@ bool UserBanks_isInMenu(FlashBank bank) {
 
 const char* UserBanks_getName(FlashBank bank) {
     for (int i = 0; i < getUserBankCount(); i++) {
-        if (getUserBank(i)->bank == bank && banks[i].isListed && banks[i].name[0] != '\0') {
+        if (getUserBank(i)->bank != bank) {
+            continue;
+        }
+        if (banks[i].isListed && banks[i].name[0] != '\0') {
             return banks[i].name;
+        }
+        if (isOSBank(i)) {
+            return PROG_NAME;
         }
     }
     return NULL;
@@ -422,7 +508,7 @@ void UserBanks_print(void) {
         return;
     }
 
-    printk("\nChecked:%u  Power button:%02X  XBE:%u  List:%u", isScanned, xblastSettings.OSsettings.activeBank, isXBE(), isListTrusted);
+    printk("\nChecked:%u  Power button:%02X  XBE:%u  List:%u", isScanned, xblastSettings.OSsettings.activeBank, isXBE(), prometheOSList);
     printk("\nBytes that aren't FF, with the 1MB bank and the 256KB one:");
     for (int i = 0; i < getBlockCount(); i++) {
         printk("\n%u %s", i + 1, blocks[i].isEmpty ? "empty" : blocks[i].isStart ? "start"

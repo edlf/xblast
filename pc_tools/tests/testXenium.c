@@ -22,6 +22,7 @@
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/modchip/ModchipBanks.h"
 #include "xblast/modchip/ModchipControl.h"
+#include "xblast/modchip/Modxo.h"
 #include "xblast/modchip/PrometheOS.h"
 #include "xblast/modchip/UserBanks.h"
 #include "xblast/modchip/Xenium.h"
@@ -101,9 +102,12 @@ static void testUserBank(void) {
         CHECK(getStartUserBank() == expected && (expected != NULL) == (value >= 3 && value <= 9));
         Xenium_selectBank(FlashBank_Xenium1MBBank); // It's not about the selected one
         CHECK(getStartUserBank() == expected);
+        CHECK(isUserBank(XENIUM_BANK_FLAG | value) == (value >= 3 && value <= 9));
         startXenium(value, true);
-        CHECK(getStartUserBank() == NULL);
+        CHECK(getStartUserBank() == NULL && isUserBank(XENIUM_BANK_FLAG | value) == (value >= 3 && value <= 9));
     }
+    CHECK(isUserBank(FlashBank_OSBank) == false && isUserBank(FlashBank_FullTSOPBank) == false && isUserBank(FlashBank_NoBank) == false);
+    CHECK(isUserBank(MODXO_256KB_BANK(1)) == false); // Not of this modchip
 }
 
 static void testFlashBanks(void) {
@@ -304,6 +308,7 @@ static void testXeniumMenus(void) {
 
     // Quickboot
     startXenium(1, false);
+    UserBanks_scan();
     CHECK(xblastSettings.OSsettings.activeBank == BNKOS && xblastSettings.OSsettings.altBank == BNKOS);
     for (int i = 0; i < BANK_COUNT; i++) {
         incrementActiveBank(text);
@@ -1016,9 +1021,10 @@ static void testPrometheOSSave(void) {
         }
         UserBanks_scan();
         CHECK(flashBank(FlashBank_Xenium256Bank3, 256 * KB) == FlashErrorcodes_NoError);
-        CHECK(isOnlyChange(0x080000, 256 * KB) && UserBanks_isSaveFailed() == false);
-        CHECK(UserBanks_getName(FlashBank_Xenium256Bank3) == NULL && UserBanks_hasBIOS(FlashBank_Xenium256Bank3));
+        CHECK(isOnlyChange(0x080000, 256 * KB) && UserBanks_isSaveFailed() == (i == 3));                    // The others don't have to be updated
+        CHECK(isNamed(FlashBank_Xenium256Bank3, PROG_NAME) && UserBanks_hasBIOS(FlashBank_Xenium256Bank3)); // Its own one, not from the list
     }
+    CHECK(strncmp(getBankListProblem(), "Can't read it: ", 15) == 0);
 
     // Damaged since the start
     startXenium(1, false);
@@ -1087,6 +1093,166 @@ static void testPrometheOSSave(void) {
     CHECK(isNamed(FlashBank_Xenium512Bank2, "256_1_1") && isListValid(&listFormats[3], "1120"));
     __real_FlashFileFromBuffer(image, 256 * KB, true); // Without a file
     CHECK(isNamed(FlashBank_Xenium512Bank2, "BIOS"));
+}
+
+// The banks that were flashed weren't saved, without a message, and were missing from the menu after a restart
+static void testPrometheOSRetry(void) {
+    const ListFormat* format = &listFormats[3];
+
+    startTest("Xenium: the list of PrometheOS can't be read at first");
+    makeOSImage();
+    for (int tries = 1; tries <= 2; tries++) { // Still at startup
+        startXenium(1, true);
+        fillBlocks("ABCD");
+        savePrometheOS(6, 1553, "1010");
+        flash.lostReads = (tries - 1) * LIST_SIZE + 1;
+        CHECK(isReported("35") && flash.lostReads == 0);
+    }
+
+    for (int hasBIOS = 0; hasBIOS < 2; hasBIOS++) { // Only when a bank is flashed or erased
+        startXenium(1, true);
+        fillBlocks("ABCD");
+        savePrometheOS(6, 1553, "1010");
+        flash.lostReads = 3 * LIST_SIZE;
+        CHECK(isReported("3456") && UserBanks_getName(FlashBank_Xenium256Bank1) == NULL);
+        UserBanks_setNextName("XBlast OS");
+        setBankContent(hasBIOS ? 1 : 2, hasBIOS);
+        CHECK(UserBanks_isSaveFailed() == false && isListValid(format, hasBIOS ? "1110" : "1000") && xeniumBank == 1);
+        for (int restart = 0; restart < 2; restart++) {
+            CHECK(isKnown(hasBIOS ? "345" : "3") && isNamed(FlashBank_Xenium256Bank1, "BIOS number 0 with a"));
+            CHECK(hasBIOS == false || isNamed(FlashBank_Xenium256Bank2, "XBlast OS"));
+            UserBanks_scan();
+        }
+    }
+
+    // It looked damaged at startup
+    startXenium(1, true);
+    fillBlocks("ABCD");
+    savePrometheOS(6, 1553, "1010");
+    flashMemory[LIST_START + 700] ^= 1;
+    CHECK(isReported("3456"));
+    flashMemory[LIST_START + 700] ^= 1;
+    setBankContent(1, true);
+    CHECK(UserBanks_isSaveFailed() == false && isListValid(format, "1110") && isKnown("345"));
+
+    // From a newer version: the names are used, but not for what is no longer there
+    startXenium(1, true);
+    fillBlocks("AB.D");
+    savePrometheOS(7, 1553, "1010");
+    flash.lostReads = 3 * LIST_SIZE;
+    CHECK(isReported("346"));
+    setBankContent(1, true);
+    CHECK(UserBanks_isSaveFailed() == false && isOnlyChange(0x040000, 256 * KB) && isKnown("346"));
+    CHECK(isNamed(FlashBank_Xenium256Bank1, "BIOS number 0 with a"));
+}
+
+// XBlast OS, repeated until the bank is full. The last byte makes it another version.
+static void putOS(int bank, uint8_t version) {
+    for (uint32_t done = 0; done < banks[bank].size; done += 256 * KB) {
+        memcpy(&flashMemory[banks[bank].start + done], image, 256 * KB);
+        flashMemory[banks[bank].start + done + 256 * KB - 1] ^= version;
+    }
+}
+
+// Register values of the banks in the main menu
+static bool isMenu(const char* expected) {
+    char text[20] = "";
+
+    for (int i = 0; i < BANK_COUNT; i++) {
+        if (UserBanks_isInMenu(banks[i].bank)) {
+            sprintf(&text[strlen(text)], "%u", banks[i].value);
+        }
+    }
+    if (strcmp(text, expected) != 0) {
+        print("  The menu has \"%s\" instead of \"%s\"\n", text, expected);
+        return false;
+    }
+    return true;
+}
+
+static void testOSInMenu(void) {
+    static const char* const lists[]  = {NULL, "0000", "1111"}; // Of PrometheOS
+    char                     value[2] = "";
+
+    startTest("Xenium: XBlast OS is always in the main menu");
+    makeOSImage();
+    for (int bank = 0; bank < BANK_COUNT; bank++) {
+        value[0] = '0' + banks[bank].value;
+        for (int options = 0; options < 6; options++) {
+            const char* list  = lists[options / 2];
+            const bool  isXBE = options & 1;
+
+            if (isXBE && list == lists[2]) {
+                continue; // It has other banks at the same place
+            }
+            startXenium(isXBE ? 1 : banks[bank].value, isXBE);
+            fillBlocks("....");
+            putOS(bank, 0);
+            if (list != NULL) {
+                savePrometheOS(6, 1553, list);
+            }
+            UserBanks_scan();
+            if (list != lists[2]) {
+                CHECK(isMenu(value) && strcmp(UserBanks_getName(banks[bank].bank), PROG_NAME) == 0);
+            }
+            CHECK(UserBanks_isInMenu(banks[bank].bank));
+            CHECK(isXBE || UserBanks_hasBIOS(banks[bank].bank) == false); // Still can't be erased
+        }
+    }
+
+    // Next to other ones
+    startXenium(1, true);
+    fillBlocks("A.C.");
+    putOS(1, 0);
+    savePrometheOS(6, 1553, "1010");
+    UserBanks_scan();
+    CHECK(isMenu("345") && isNamed(FlashBank_Xenium256Bank1, "BIOS number 0 with a") && isNamed(FlashBank_Xenium256Bank2, PROG_NAME));
+
+    // In the list, with its name
+    savePrometheOS(6, 1553, "1110");
+    UserBanks_scan();
+    CHECK(isMenu("345") && isNamed(FlashBank_Xenium256Bank2, "BIOS number 1 with a"));
+
+    // Twice the same one, or two versions
+    for (int version = 0; version < 2; version++) {
+        startXenium(1, true);
+        fillBlocks("....");
+        putOS(0, 0);
+        putOS(1, version);
+        savePrometheOS(6, 1553, "1100");
+        UserBanks_scan();
+        CHECK(isMenu("34"));
+        savePrometheOS(6, 1553, "1000");
+        UserBanks_scan();
+        CHECK(isMenu("34"));
+        savePrometheOS(6, 1553, "2000");
+        UserBanks_scan();
+        CHECK(isMenu(version == 0 ? "7" : "347"));
+        savePrometheOS(6, 1553, "0000");
+        UserBanks_scan();
+        CHECK(isMenu(version == 0 ? "7" : "34"));
+    }
+
+    // Half of it is flashed again, then the rest is erased
+    startXenium(1, true);
+    fillBlocks("....");
+    putOS(4, 0);
+    savePrometheOS(6, 1553, "2000");
+    UserBanks_scan();
+    CHECK(isMenu("7"));
+    fillBlocks("A...");
+    putOS(1, 0);
+    UserBanks_setNextName("Other");
+    UserBanks_setContent(FlashBank_Xenium256Bank1, true);
+    for (int restart = 0; restart < 2; restart++) {
+        CHECK(isMenu("34") && isNamed(FlashBank_Xenium256Bank1, "Other") && xeniumBank == 1);
+        UserBanks_scan();
+    }
+    setBankContent(1, false);
+    for (int restart = 0; restart < 2; restart++) {
+        CHECK(isMenu("3"));
+        UserBanks_scan();
+    }
 }
 
 // Seen on a console: the empty banks showed up, as the check was still reading the recovery bank
@@ -1345,6 +1511,8 @@ void testXenium(void) {
     testPrometheOS();
     testScanTime();
     testPrometheOSSave();
+    testPrometheOSRetry();
+    testOSInMenu();
     testStickyRecovery();
     testXeniumOS();
     testSettingsFile();

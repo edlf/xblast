@@ -37,6 +37,7 @@ typedef struct {
     // 2MB behind the bank register of a Xenium. The commands are at other addresses.
     bool     isXenium;
     bool     isRecoverySticky; // Xenium: the first bank selected after the recovery one is ignored
+    uint32_t lostReads;        // Xenium: the next ones of the recovery bank return 0xFF
 
     // Behind the registers of a Modxo. Can't be read while it erases or writes.
     bool     isModxo;

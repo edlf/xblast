@@ -30,21 +30,23 @@ void        UserBanks_setNextName(const char* name);
 void        UserBanks_setNextNameFromFile(const char* fileName); // Without the extension
 const char* UserBanks_getNextName(void);
 
-// If the list of PrometheOS couldn't be updated by the last UserBanks_setContent()
+// If there is a list of PrometheOS, but the last UserBanks_setContent() couldn't update it
 bool        UserBanks_isSaveFailed(void);
 
 // If this bank seems to have a complete BIOS. The ones that XBlast OS runs from are never reported.
 bool        UserBanks_hasBIOS(FlashBank bank);
 
 // If this bank goes in the boot menu. Same thing, but trusts the user for the one that the power button boots, unless it can't start.
+// The ones with XBlast OS are always there, also the one it runs from, or if the list of PrometheOS doesn't have them.
 bool        UserBanks_isInMenu(FlashBank bank);
 
-// The name given in PrometheOS or XeniumOS, NULL if there is none.
+// The name given in PrometheOS or XeniumOS. Without one, it's NULL, except for XBlast OS.
 const char* UserBanks_getName(FlashBank bank);
 
 // For what reads these lists. A bank is its position in getUserBank(), -1 if there is none.
 int         UserBanks_find(uint32_t start, uint32_t size);
 void        UserBanks_addToList(int bank, const char* name); // Ignored if it's already in there
+void        UserBanks_clearList(void);
 
 #ifdef DEV_FEATURES
 // Why each bank is in the boot menu or not, and what is in flash now

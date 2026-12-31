@@ -97,7 +97,7 @@ void BankSelectDynamic(void* bank) {
     } else if (hasUserBanks()) {
         if (target == FlashBank_OSBank && isXBE() == false) {
             sprintf(menuPtr->caption, "Flash menu : %s, in use", getModchipBankName(target));
-        } else if ((findUserBank(target) != NULL || isSystemBank(target)) && isUsedByOS(target) == false) {
+        } else if ((isUserBank(target) || isSystemBank(target)) && isUsedByOS(target) == false) {
             sprintf(menuPtr->caption, "Flash menu : %s", getModchipBankName(target));
         } else {
             strcpy(menuPtr->caption, "UNKNOWN BANK. GO BACK!");

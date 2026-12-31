@@ -430,6 +430,10 @@ uint8_t FlashLowLevel_ReadByte(uint32_t address) {
     case ReadMode_Status:
         return status;
     default:
+        if (flash.isXenium && xeniumBank == 10 && flash.lostReads != 0) {
+            flash.lostReads--;
+            return 0xFF;
+        }
         return flashMemory[getAddress(address)];
     }
 }

@@ -178,6 +178,7 @@ Notable features on Xenium and OpenXenium
 * Boot, flash, save and erase the user banks: 4x 256KB, 2x 512KB or 1MB. They share the same 1MB of flash, so flashing or erasing one also changes the others at the same place.
 * With PrometheOS 1.3 to 1.6, the boot menu shows the banks that are in its list, with their names. What XBlast OS flashes and erases is updated there, and a BIOS gets the name of its file. A BIOS that was flashed by something else, or by an older version of XBlast OS, has to be flashed again to be in the list
 * Otherwise, the boot menu shows the banks that seem to have a complete BIOS, which takes longer to check. The names given in XeniumOS are shown too, but its settings are only read. Same thing for newer versions of PrometheOS
+* A user bank with XBlast OS is always in the boot menu, even if it's the one that is running or if the list of PrometheOS doesn't have it
 * Boot the onboard BIOS
 * From the main bank, settings are saved in flash. From a user bank or the recovery bank, they're only read from `C:\XBlast\xblast.cfg` at startup, and Quickboot, the EEPROM backup and scripts in flash aren't available
 * RGB LED follows the front LED color

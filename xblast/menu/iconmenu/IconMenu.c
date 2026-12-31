@@ -121,7 +121,17 @@ static void listIcons(void) {
     addIcon(advancedMenuIcon);
 }
 
-// Selects the active bank at first. If the selected icon isn't in the list, it's the first one.
+// The first one, but not the bank XBlast OS runs from. The menu is always in the list.
+static ICON* getDefaultIcon(void) {
+    ICON* icon = firstIcon;
+
+    while (isUsedByOS(icon->bankID)) {
+        icon = icon->nextIcon;
+    }
+    return icon;
+}
+
+// Selects the active bank at first, or the default icon if the selected one isn't in the list
 static void checkSelectedIcon(void) {
     ICON* icon = firstIcon;
 
@@ -134,7 +144,7 @@ static void checkSelectedIcon(void) {
             icon = icon->nextIcon;
         }
     }
-    selectedIcon = icon != NULL ? icon : firstIcon;
+    selectedIcon = icon != NULL ? icon : getDefaultIcon();
 }
 
 // Index of the first icon on the screen. The selected one is in the middle, except at both ends of the list.
@@ -272,6 +282,9 @@ static bool isCountdownAllowed(void) {
     const uint8_t bank = xblastSettings.OSsettings.activeBank;
 
     if (xblastSettings.OSsettings.bootTimeout == 0 || isXBE() || bank == BNKOS) {
+        return false;
+    }
+    if (isUsedByOS(bank)) { // It would start itself again and again
         return false;
     }
     // The bank was erased, it would boot another one

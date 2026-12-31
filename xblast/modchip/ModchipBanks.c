@@ -31,6 +31,15 @@ const UserBank* getUserBank(int index) {
     return isModxo() ? &modxoBanks[index] : &xeniumBanks[index];
 }
 
+bool isUserBank(FlashBank bank) {
+    for (int i = 0; i < getUserBankCount(); i++) {
+        if (getUserBank(i)->bank == bank) {
+            return true;
+        }
+    }
+    return false;
+}
+
 const UserBank* findUserBank(FlashBank bank) {
     return getXeniumBank(bank) != NULL ? getXeniumBank(bank) : getModxoBank(bank);
 }
@@ -102,14 +111,9 @@ uint8_t getDefaultBootBank(void) {
     return NOBNKID;
 }
 
-// If this modchip has this user bank, and XBlast OS isn't in it
+// XBlast OS doesn't run from it
 static bool isFreeUserBank(FlashBank bank) {
-    for (int i = 0; i < getUserBankCount(); i++) {
-        if (getUserBank(i)->bank == bank) {
-            return isUsedByOS(bank) == false;
-        }
-    }
-    return false;
+    return isUserBank(bank) && isUsedByOS(bank) == false;
 }
 
 bool isBankOfThisModchip(uint8_t bank) {

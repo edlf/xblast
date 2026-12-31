@@ -14,6 +14,8 @@ Not released yet
 -Xenium: the flash menu shows the name of the bank in use
 -The list of banks to flash has the name of the modchip in its title
 -Xenium: updating the list of PrometheOS after a flash tries again if the chip isn't ready yet, and says what is wrong if it fails
+-Xenium and Modxo: a user bank with XBlast OS is always in the main menu, also the one it runs from
+-The list of PrometheOS is read again if that fails at startup. Before, what was flashed then wasn't saved in it, and was missing from the main menu after a restart
 -Flashing stops with an error when the chip can't be erased or written, instead of trying forever
 -Net flash: the name that was typed also goes in the list of PrometheOS. If there is none, the BIOS gets the name of its file
 -Net flash: the web page fills in the name when a file is chosen, and it can be changed

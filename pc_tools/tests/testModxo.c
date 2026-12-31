@@ -541,7 +541,7 @@ static void testPrometheOS(void) {
         }
         UserBanks_scan();
         CHECK(flashBank(MODXO_256KB_BANK(3), 256 * KB) == FlashErrorcodes_NoError);
-        CHECK(isOnlyChange(0x180000, 256 * KB) && UserBanks_isSaveFailed() == false && UserBanks_hasBIOS(MODXO_256KB_BANK(3)));
+        CHECK(isOnlyChange(0x180000, 256 * KB) && UserBanks_isSaveFailed() == (i == 1) && UserBanks_hasBIOS(MODXO_256KB_BANK(3)));
     }
 
     // The BIOS is fine, but not the list
@@ -577,6 +577,22 @@ static bool loadCFG(void) {
     return true;
 }
 
+static void testOSInMenu(void) {
+    startTest("Modxo: XBlast OS is always in the main menu");
+    makeOSImage();
+    for (int isXBE = 0; isXBE < 2; isXBE++) {
+        startModxo(isXBE ? 0x01 : 0x07, 4 * MB, isXBE); // 256KB bank 4
+        memset(&flashMemory[1 * MB], 0xFF, 3 * MB);
+        memcpy(&flashMemory[0x1C0000], image, 256 * KB);
+        savePrometheOS(6, 1553, "10000000");
+        UserBanks_scan();
+        CHECK(strcmp(getBanksInMenu(), "256KB bank 4;") == 0);
+        CHECK(strcmp(UserBanks_getName(MODXO_256KB_BANK(4)), "XBlast OS") == 0);
+    }
+    CHECK(isUserBank(MODXO_256KB_BANK(4)) && isUserBank(MODXO_1MB_BANK(2)) && isUserBank(MODXO_1MB_BANK(3)) == false);
+    CHECK(isUserBank(FlashBank_ModxoMain) == false && isUserBank(FlashBank_Xenium256Bank1) == false);
+}
+
 static void testSettingsFile(void) {
     startTest("Modxo: xblast.cfg, also from another modchip");
     startModxo(0x01, 4 * MB, false);
@@ -605,5 +621,6 @@ void testModxo(void) {
     testModxoMenus();
     testBankContent();
     testPrometheOS();
+    testOSInMenu();
     testSettingsFile();
 }

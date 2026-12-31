@@ -9,11 +9,12 @@
 
 typedef enum {
     PrometheOSList_None,
+    PrometheOSList_Damaged, // It's there, but with a wrong checksum. Or reading the flash went wrong.
     PrometheOSList_Unknown, // From a newer version. Only its names are used.
     PrometheOSList_Trusted  // Only what it has is reported, and it's updated
 } PrometheOSList;
 
-// Calls UserBanks_addToList() for each bank, and goes back to the bank we were started from
+// If there is a list, replaces the one of UserBanks.c with it. Goes back to the bank we were started from.
 PrometheOSList PrometheOS_readList(void);
 
 // This bank was just flashed or erased. bank is its position in getUserBank().

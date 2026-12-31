@@ -4,6 +4,7 @@
 #include "FlashMenuActions.h"
 #include "fakeFlash.h"
 #include "fakes.h"
+#include "flashImage.h"
 #include "tests.h"
 #include "xblast/PowerManagement.h"
 #include "xblast/settings/xblastSettingsImportExport.h"
@@ -352,6 +353,34 @@ static void testText(void) {
     freeIcons();
 }
 
+// Started from 256KB bank 1
+static void testOwnBank(void) {
+    startTest("Icon menu: the bank XBlast OS runs from");
+    resetXbox(NO_MODCHIP, false);
+    resetXeniumFlash(3);
+    memset(flashMemory, 0xFF, 1024 * KB);
+    makeOSImage();
+    memcpy(flashMemory, image, 256 * KB);
+    memcpy(&flashMemory[256 * KB], image, 256 * KB);
+    flashMemory[512 * KB - 1] ^= 1; // Another version
+    formatDisk();
+    startOS();
+    menuLCD.enable = 0;
+    CHECK(strcmp(runMenu("", 0), "2[2]TM") == 0); // It isn't selected at first
+    CHECK(contains(texts, "XBlast OS at 14;256KB bank 1 at 34;XBlast OS at 14;256KB bank 2 at 34;"));
+    CHECK(strcmp(runMenu("uA", 0), "[2]2TM") == 0 && strcmp(opened, "93 at 5000;") == 0);
+
+    // It would start itself again and again
+    xblastSettings.OSsettings.bootTimeout = 3;
+    xblastSettings.OSsettings.activeBank  = FlashBank_Xenium256Bank1;
+    runMenu("          ", 1000);
+    CHECK(strcmp(opened, "") == 0 && contains(prompt, "(") == false);
+    xblastSettings.OSsettings.activeBank = FlashBank_Xenium256Bank2;
+    runMenu("          ", 1000);
+    CHECK(strcmp(opened, "94 at 8000;") == 0);
+    freeIcons();
+}
+
 static void testLongList(void) {
     startTest("Icon menu: more icons than fit on the screen");
     startMenu(MODCHIP_ID_V1, BNK512, 0);
@@ -448,6 +477,7 @@ void testIconMenu(void) {
     testErasedBank();
     testSelection();
     testText();
+    testOwnBank();
     testLongList();
     testTheme();
     testCountdown();

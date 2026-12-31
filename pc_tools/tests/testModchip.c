@@ -5,6 +5,7 @@
 #include "ioports.h"
 #include "string.h"
 #include "tests.h"
+#include "xblast/modchip/ModchipBanks.h"
 
 static uint8_t readPort(uint16_t port);
 static void    writePort(uint16_t port, uint8_t value);
@@ -144,6 +145,9 @@ static bool writes(const char* expected) {
 
 static void testBanks(void) {
     startTest("Modchip: banks");
+    for (int bank = 0; bank < 256; bank++) {
+        CHECK(isUserBank(bank) == false); // Only a Xenium and a Modxo have some
+    }
     start(MODCHIP_ID_V1, true);
     modchip.writes[0] = '\0';
     switchOSBank(FlashBank_512Bank);

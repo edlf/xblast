@@ -12,7 +12,7 @@
 #define SECTOR_SIZE (4 * 1024)
 #define BLOCK_SIZE  (64 * 1024)
 
-static bool isXBlastOS(const struct BiosIdentifier* id) {
+bool OSImage_isXBlastOS(const struct BiosIdentifier* id) {
     return strncmp(id->Name, PROG_NAME, strlen(PROG_NAME)) == 0;
 }
 
@@ -26,7 +26,7 @@ FlashErrorcodes OSImage_check(const uint8_t* image, uint32_t size) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Incorrect image file size. Aborting.\n");
         return FlashErrorcodes_FileSizeError;
     }
-    if (isXBlastOS(id) == false) {
+    if (OSImage_isXBlastOS(id) == false) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "Not an image of XBlast OS. Aborting.\n");
         return FlashErrorcodes_InvalidUpdateFile;
     }
@@ -64,7 +64,7 @@ uint32_t OSImage_getSettingsOffset(const struct BiosIdentifier* id) {
     if (id->HeaderVersion != HeaderVersionV1 && id->HeaderVersion != HeaderVersionV2) {
         return 0;
     }
-    if (isXBlastOS(id) == false || (id->Option1 & Option1_SaveSettingsLocationBit) == 0 || id->BiosSize >= OS_IMAGE_SIZE) {
+    if (OSImage_isXBlastOS(id) == false || (id->Option1 & Option1_SaveSettingsLocationBit) == 0 || id->BiosSize >= OS_IMAGE_SIZE) {
         return 0;
     }
 

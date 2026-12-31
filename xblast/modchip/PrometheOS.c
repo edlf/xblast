@@ -86,33 +86,49 @@ static bool hasAllEntries(const PrometheOSFormat* format) {
     return format->entryCount >= getUserBankCount() / USER_BANKS_PER_MB * BLOCKS_PER_MB;
 }
 
-// The bank has to be selected. NULL if there are no valid settings.
-static const PrometheOSFormat* loadPrometheOS(uint32_t* size) {
-    for (uint32_t i = 0; i < getSectorSize(); i++) {
-        prometheOS[i] = FlashLowLevel_ReadByte(getOffset() + i);
-    }
-
+// The one of the version in the copy, NULL if it's too old or not a version
+static const PrometheOSFormat* findFormat(void) {
     for (int i = 0; i < sizeof(prometheOSFormats) / sizeof(prometheOSFormats[0]); i++) {
         if (prometheOS[4] == 1 && prometheOS[5] >= prometheOSFormats[i].firstMinor) {
-            *size = getPrometheOSSize(&prometheOSFormats[i]);
-            return *size != 0 && hasAllEntries(&prometheOSFormats[i]) ? &prometheOSFormats[i] : NULL;
+            return &prometheOSFormats[i];
         }
     }
     return NULL;
 }
 
+static bool isNewerVersion(void) {
+    return prometheOS[5] > PROMETHEOS_LAST_MINOR;
+}
+
+// Leaves the bank selected. NULL if there are no valid settings. Their size is 0 if there are none, or if they're damaged.
+static const PrometheOSFormat* loadPrometheOS(uint32_t* size) {
+    const PrometheOSFormat* format = NULL;
+
+    *size                          = 0;
+    for (int tries = 0; tries < READ_TRIES && *size == 0; tries++) {
+        selectBank();
+        for (uint32_t i = 0; i < getSectorSize(); i++) {
+            prometheOS[i] = FlashLowLevel_ReadByte(getOffset() + i);
+        }
+        format = findFormat();
+        *size  = format != NULL ? getPrometheOSSize(format) : 0;
+    }
+    return *size != 0 && hasAllEntries(format) ? format : NULL;
+}
+
 PrometheOSList PrometheOS_readList(void) {
-    const PrometheOSFormat* format;
     uint32_t                size;
+    const PrometheOSFormat* format = loadPrometheOS(&size);
     char                    name[USER_BANK_NAME_SIZE + 1];
 
-    selectBank();
-    format = loadPrometheOS(&size);
     switchOSBank(FlashBank_OSBank);
     if (format == NULL) {
-        return PrometheOSList_None;
+        const bool isDamaged = size == 0 && findFormat() != NULL && isNewerVersion() == false;
+
+        return isDamaged ? PrometheOSList_Damaged : PrometheOSList_None;
     }
 
+    UserBanks_clearList();
     for (int block = 0; block < format->entryCount; block++) {
         const uint8_t* entry = &prometheOS[PROMETHEOS_HEADER_SIZE + block * format->entrySize];
         const int      bank  = UserBanks_find(getUserBank(0)->start + block * BLOCK_SIZE, entry[format->slotsOffset] * BLOCK_SIZE);
@@ -123,7 +139,7 @@ PrometheOSList PrometheOS_readList(void) {
             UserBanks_addToList(bank, name);
         }
     }
-    return prometheOS[5] <= PROMETHEOS_LAST_MINOR ? PrometheOSList_Trusted : PrometheOSList_Unknown;
+    return isNewerVersion() ? PrometheOSList_Unknown : PrometheOSList_Trusted;
 }
 
 static bool waitForFlash(void) {
@@ -248,16 +264,12 @@ static bool updatePrometheOS(const PrometheOSFormat* format, uint32_t size, int 
 }
 
 bool PrometheOS_saveList(int bank, bool hasBIOS) {
-    const PrometheOSFormat* format = NULL;
     uint32_t                size;
+    // Being able to read valid settings is also what proves that the right sector is about to be erased.
+    const PrometheOSFormat* format  = loadPrometheOS(&size);
     bool                    isSaved = false;
 
-    // Being able to read valid settings is also what proves that the right sector is about to be erased.
-    for (int tries = 0; tries < READ_TRIES && format == NULL; tries++) {
-        selectBank();
-        format = loadPrometheOS(&size);
-    }
-    if (format == NULL || prometheOS[5] > PROMETHEOS_LAST_MINOR) {
+    if (format == NULL || isNewerVersion()) {
         sprintf(saveProblem, "Can't read it: %02X %02X %02X %02X, version %u.%u.%u.", prometheOS[0], prometheOS[1], prometheOS[2], prometheOS[3], prometheOS[4], prometheOS[5], prometheOS[6]);
     } else {
         isSaved = updatePrometheOS(format, size, bank, hasBIOS) == false;

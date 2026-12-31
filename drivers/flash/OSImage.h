@@ -5,9 +5,13 @@
 
 #include "BiosIdentifier.h"
 #include "FlashHelpers.h"
+#include <stdbool.h>
 
 // XBlast OS as it's in the flash. A BiosIdentifier is at the very end, and the settings are after the BIOS.
 #define OS_IMAGE_SIZE (256 * 1024)
+
+// If this is the end of an image of XBlast OS, any version
+bool            OSImage_isXBlastOS(const struct BiosIdentifier* id);
 
 // Before an update
 FlashErrorcodes OSImage_check(const uint8_t* image, uint32_t size);
