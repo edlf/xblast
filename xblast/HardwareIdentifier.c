@@ -173,7 +173,7 @@ void identifyXboxHardware(void) {
 
     // GPU revision is the stepping, low byte of NV_PMC_BOOT_0.
     // Known values: 0xA3 (1.0 to 1.4), 0xD3 (1.6).
-    gpuRevision  = gpuRead(GPU_PMC) & 0xFF;
+    gpuRevision  = gpuRead(PMC_VERSION) & 0xFF;
     debugSPIPrint(DEBUG_HW_ID, "MCPX rev: 0x%02X, GPU rev: 0x%02X.\n", mcpxRevision, gpuRevision);
 }
 

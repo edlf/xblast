@@ -20,13 +20,26 @@
 #define CONEXANT_FIRST_REGISTER           0x2E
 #define CONEXANT_HDTV                     0x2E // And the sync signals of the outputs
 #define CONEXANT_INPUT_OPTIONS            0x32 // DRVS, CSC_SEL and IN_MODE[3]
+#define CONEXANT_ADAPTIVE_FILTER          0x34 // ADPT_FF, C_ALTFF and Y_ALTFF. Against flicker, it depends on the picture.
+#define CONEXANT_ADAPTIVE_THRESHOLDS      0x36 // FFRTN, YSELECT, C_THRESH and Y_THRESH
 #define CONEXANT_HIGHEST_BITS             0x38 // Of many others, and PLL_32CLK
 #define CONEXANT_OUTPUT_GAIN_Y            0x3C // MCOMPY, for component video. 0x80 is the original value, also for the next two.
 #define CONEXANT_OUTPUT_GAIN_U            0x3E // MCOMPU
 #define CONEXANT_OUTPUT_GAIN_V            0x40 // MCOMPV
+#define CONEXANT_SECAM_SUBCARRIER         0x42 // MSC_DB, up to 0x48
+#define CONEXANT_SECAM_DR_MAX             0x4A // DR_LIMITP
+#define CONEXANT_SECAM_DR_MIN             0x4C // DR_LIMITN
+#define CONEXANT_SECAM_DR_HIGH_BITS       0x4E // Of DR_LIMITP and DR_LIMITN
+#define CONEXANT_SECAM_DB_MAX             0x50 // DB_LIMITP
+#define CONEXANT_SECAM_DB_MIN             0x52 // DB_LIMITN
+#define CONEXANT_SECAM_DB_HIGH_BITS       0x54 // Of DB_LIMITP and DB_LIMITN
 #define CONEXANT_BRIGHTNESS               0x5A // Y_OFF
-#define CONEXANT_WSS_CLOCK                0x66 // WSSINC, up to 0x6A. For the widescreen signaling.
+#define CONEXANT_CAPTION_LINES            0x5E // XDSSEL and CCSEL, for the closed captions
+#define CONEXANT_WSS_DATA                 0x60 // EWSSF2, EWSSF1 and WSSDAT, up to 0x64. For the widescreen signaling, like the next one.
+#define CONEXANT_WSS_CLOCK                0x66 // WSSINC, up to 0x6A
 #define CONEXANT_TIMING_RESET             0x6C // TIMING_RST, and FLD_MODE, EACTIVE, EN_SCART and EN_REG_RD
+#define CONEXANT_INPUT_HSYNC              0x70 // HSYNWIDTH and HSYNOFFSET, only used when the encoder makes the sync signals
+#define CONEXANT_INPUT_VSYNC              0x74 // VSYNWIDTH, same. Also DATDLY and DATSWP.
 #define CONEXANT_OUTPUT_CLOCKS            0x76 // H_CLKO
 #define CONEXANT_ACTIVE_PIXELS            0x78 // H_ACTIVE, for the input and the output
 #define CONEXANT_HSYNC_WIDTH              0x7A
@@ -54,12 +67,17 @@
 #define CONEXANT_LEVEL_CB                 0xAA // MCB
 #define CONEXANT_LEVEL_Y                  0xAC // MY
 #define CONEXANT_SUBCARRIER               0xAE // MSC, up to 0xB4. The frequency of the color signal.
+#define CONEXANT_SUBCARRIER_PHASE         0xB6 // PHASE_OFF
 #define CONEXANT_AUTOCONFIG               0xB8 // CONFIG. Writing to it changes 0x38, and 0x76 up to 0xB4.
 #define CONEXANT_DACS                     0xBA // Turns each one off, and SLAVER
 #define CONEXANT_OUTPUT                   0xC4 // EN_OUT, and the closed captions
 #define CONEXANT_INPUT_MODE               0xC6 // IN_MODE
+#define CONEXANT_FLICKER_FILTER           0xC8 // DIS_YLPF, DIS_FFILT, F_SELC and F_SELY
+#define CONEXANT_LUMA_FILTER              0xCA // DIS_GMUSHY, DIS_GMSHY, YCORING and YATTENUATE
+#define CONEXANT_CHROMA_FILTER            0xCC // DIS_GMUSHC, DIS_GMSHC, CCORING and CATTENUATE
 #define CONEXANT_OUTPUT_ROUTING           0xCE // OUT_MUXA to OUT_MUXD, what each of the four DACs puts out
 #define CONEXANT_OUTPUT_MODE              0xD6 // OUT_MODE
+#define CONEXANT_MISC                     0xD8 // CHROMA_BW, BY_YCCR, PKFIL_SEL, and the rest is for SECAM
 
 #ifndef __ASSEMBLER__
 

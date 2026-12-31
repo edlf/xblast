@@ -295,8 +295,8 @@ static void setupGPUOutput(bool isRGB) {
     gpuWrite(PRAMDAC_DEBUG_3, 0x10001000);
     gpuWrite(GPU_PRAMDAC + 0x890, 0x10000000);
     gpuWrite(GPU_PRAMDAC + 0x894, 0x10000000);
-    gpuWrite(GPU_PRAMDAC + 0x898, 0x10000000);
-    gpuWrite(GPU_PRAMDAC + 0x89c, 0x10000000);
+    gpuWrite(PRAMDAC_SCALE_HORIZONTAL, 0x10000000);
+    gpuWrite(PRAMDAC_SCALE_VERTICAL, 0x10000000);
     gpuWrite(PRAMDAC_DEBUG_0, video_encoder == ENCODER_XCALIBUR ? 0x21101100 : 0);
 
     gpuWrite(PRAMDAC_COLOR_FORMAT, isRGB ? COLOR_FORMAT_RGB : COLOR_FORMAT_YUV);
@@ -307,7 +307,7 @@ static void setupGPUOutput(bool isRGB) {
     crtcWrite(CRTC_MODE, 0xe3);
     crtcWrite(CRTC_REPAINT_0, 0x10);
     crtcWrite(CRTC_FIFO, 0x05);
-    crtcWrite(0x22, 0xff);
+    crtcWrite(CRTC_MEMORY_LATCH, 0xff);
     crtcWrite(CRTC_LCD, 0x11);
 }
 
@@ -436,7 +436,7 @@ void initVideo(void) {
     enableVerticalInterrupt(GPU_PCRTC);
     enableVerticalInterrupt(GPU_PMC);
     gpuWrite(GPU_PCRTC + 0x8000, FB_START);
-    gpuWrite(GPU_PMC + 0x8000, FB_START);
+    gpuWrite(GPU_PVIDEO, FB_START);
     IoOutputByte(PORT_VIDEO_OUTPUT, VIDEO_OUTPUT_ENABLED);
 
     enableOutput(registers.encoder_regs, isSupported, is720p);

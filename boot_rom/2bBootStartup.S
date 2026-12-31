@@ -57,22 +57,21 @@
 
 #define xcode_END(val1) .byte 0xEE; .long val1 ; .long 0x0;
 
-#define SMBUS              0x0000c000
 #define SMBUS_UNKNOWN_PORT 0x0000c200 // The SMBus controller has these ports too, what they do isn't known
 
-// For SMBUS+4
+// For I2C_ADDRESS
 #define WRITE_TO(address)  ((address) << 1)
 #define READ_FROM(address) (((address) << 1) | I2C_ADDRESS_READ)
 
 #define SMBUS_READ_RETRY -4
 
 #define SMB_xcode_Write(addr, value); \
-    xcode_outb(SMBUS+8, addr); \
-    xcode_outb(SMBUS+6, value); \
-    xcode_outb(SMBUS+2, 0x0000000a); \
-    xcode_inb(SMBUS); \
+    xcode_outb(I2C_REGISTER, addr); \
+    xcode_outb(I2C_DATA, value); \
+    xcode_outb(I2C_CONTROL, 0x0000000a); \
+    xcode_inb(I2C_STATUS); \
     xcode_ifngoto(0x00000010,-1); \
-    xcode_outb(SMBUS, 0x00000010);
+    xcode_outb(I2C_STATUS, 0x00000010);
 
     .code32
 
@@ -170,7 +169,7 @@ common_init_ending: // Ultimately, all of the above code merge back to here.
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x0dc), 0xa0423635);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x0e8), 0x0c6558c6);
     xcode_poke(EARLY_GPU(PFB_CONFIG_0), 0x03070103);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x410), 0x11000016);
+    xcode_poke(EARLY_GPU(PFB_WBC), 0x11000016);
     xcode_poke(EARLY_GPU(GPU_PFB + 0x330), 0x84848888);
     xcode_poke(EARLY_GPU(GPU_PFB + 0x32c), 0xffffcfff);
     xcode_poke(EARLY_GPU(GPU_PFB + 0x328), 0x00000001);
@@ -185,42 +184,42 @@ common_init_ending: // Ultimately, all of the above code merge back to here.
  than later models
  */
     // This is focus...
-    xcode_outb(SMBUS+4, WRITE_TO(FOCUS_ADDRESS));
-    xcode_outb(SMBUS+8, FOCUS_COMMAND);
-    xcode_outb(SMBUS+6, 0x00000000);
-    xcode_outb(SMBUS+2, 0x0000000a);
+    xcode_outb(I2C_ADDRESS, WRITE_TO(FOCUS_ADDRESS));
+    xcode_outb(I2C_REGISTER, FOCUS_COMMAND);
+    xcode_outb(I2C_DATA, 0x00000000);
+    xcode_outb(I2C_CONTROL, 0x0000000a);
 
-    xcode_inb(SMBUS);
+    xcode_inb(I2C_STATUS);
     xcode_ifngoto(0x00000010, 0x00000002);
     xcode_goto_label(focus_init_part2);          // Success!
     xcode_bittoggle(0x00000008, 0x00000000);     // Check fail status
     xcode_ifngoto(0x00000000, SMBUS_READ_RETRY); // No result yet, read again.
-    xcode_outb(SMBUS, 0x000000ff);
+    xcode_outb(I2C_STATUS, 0x000000ff);
     xcode_goto_label(connexant_init); // Abandon focus, go to connexant
 
 focus_init_part2: // focus phase 2
-    xcode_outb(SMBUS, 0x00000010);
+    xcode_outb(I2C_STATUS, 0x00000010);
     SMB_xcode_Write(FOCUS_COMMAND + 1, 0x00000020);
     xcode_goto_label(focus_init_part3);
 
 connexant_init: // Connexant init attempt.
-    xcode_outb(SMBUS, 0x00000010);
-    xcode_outb(SMBUS+4, WRITE_TO(CONEXANT_ADDRESS)); // This is the address for connexant.
-    xcode_outb(SMBUS+8, CONEXANT_DACS);
-    xcode_outb(SMBUS+6, 0x0000003f);
-    xcode_outb(SMBUS+2, 0x0000000a);
-    xcode_inb(SMBUS);
+    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_outb(I2C_ADDRESS, WRITE_TO(CONEXANT_ADDRESS)); // This is the address for connexant.
+    xcode_outb(I2C_REGISTER, CONEXANT_DACS);
+    xcode_outb(I2C_DATA, 0x0000003f);
+    xcode_outb(I2C_CONTROL, 0x0000000a);
+    xcode_inb(I2C_STATUS);
     xcode_ifngoto(0x00000010, 0x00000002);       // Write failed, forward 2
     xcode_goto_label(connexant_init_part2);      // Success!
     xcode_bittoggle(0x00000008, 0x00000000);     // Check fail status
     xcode_ifngoto(0x00000000, SMBUS_READ_RETRY); // No result yet, read again.
-    xcode_outb(SMBUS, 0x000000ff);               // Abandon connexant.
-    xcode_outb(SMBUS, 0x00000010);
+    xcode_outb(I2C_STATUS, 0x000000ff);          // Abandon connexant.
+    xcode_outb(I2C_STATUS, 0x00000010);
 
     xcode_goto_label(xcalibur_init); // Neither of them answered, so it should be a 1.6
 
 connexant_init_part2: // Connexant phase 2
-    xcode_outb(SMBUS, 0x00000010);
+    xcode_outb(I2C_STATUS, 0x00000010);
     SMB_xcode_Write(CONEXANT_TIMING_RESET, 0x00000046);
     SMB_xcode_Write(CONEXANT_AUTOCONFIG, 0x00000000);
     SMB_xcode_Write(CONEXANT_OUTPUT_ROUTING, 0x00000019);
@@ -232,52 +231,52 @@ connexant_init_part2: // Connexant phase 2
 
 focus_init_part3: // Connexant, focus common phase 3.
     // Read the first character of the SMC version
-    xcode_outb(SMBUS+4, WRITE_TO(SMC_ADDRESS)); // Select SMC in write mode
+    xcode_outb(I2C_ADDRESS, WRITE_TO(SMC_ADDRESS)); // Select SMC in write mode
     SMB_xcode_Write(SMC_REG_VERSION, 0x00000000);
-    xcode_outb(SMBUS+4, READ_FROM(SMC_ADDRESS)); // Select SMC in read mode
-    xcode_outb(SMBUS+8, SMC_REG_VERSION);
-    xcode_outb(SMBUS+2, 0x0000000a);
-    xcode_inb(SMBUS);
+    xcode_outb(I2C_ADDRESS, READ_FROM(SMC_ADDRESS)); // Select SMC in read mode
+    xcode_outb(I2C_REGISTER, SMC_REG_VERSION);
+    xcode_outb(I2C_CONTROL, 0x0000000a);
+    xcode_inb(I2C_STATUS);
     xcode_ifngoto(0x00000010, -1); // retry
-    xcode_outb(SMBUS, 0x00000010);
+    xcode_outb(I2C_STATUS, 0x00000010);
 
-    xcode_inb(SMBUS+6); // Nothing uses the answer
+    xcode_inb(I2C_DATA); // Nothing uses the answer
 
     // Not going to add markers in this section. Pointless since self-contained.
     xcode_poke(EARLY_GPU(PRAMDAC_CORE_PLL), 0x00011c01);
     xcode_poke(EARLY_GPU(PRAMDAC_PLL_SELECT), 0x000a0400);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x220), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x228), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS_MEASURE), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS_SELECT), 0x00000000);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x264), 0x00000000);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x210), 0x00000010);
     xcode_peek(EARLY_GPU(PEXTDEV_STRAPS));
     xcode_bittoggle(0x06000000, 0x00000000);
     xcode_ifngoto(0x00000000, 0x00000004);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x214), 0x48480848);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x22c), 0x88888888);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS_FIRST), 0x48480848);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(0)), 0x88888888);
     xcode_goto(0x00000007);
     xcode_ifngoto(0x06000000, 0x00000004);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x214), 0x09090909);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x22c), 0xaaaaaaaa);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS_FIRST), 0x09090909);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(0)), 0xaaaaaaaa);
     xcode_goto(0x00000003);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x214), 0x09090909);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x22c), 0xaaaaaaaa);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x230), 0xffffffff);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x234), 0xaaaaaaaa);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x238), 0xaaaaaaaa);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x23c), 0x8b8b8b8b);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x240), 0xffffffff);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x244), 0x8b8b8b8b);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x248), 0x8b8b8b8b);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS_FIRST), 0x09090909);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(0)), 0xaaaaaaaa);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(1)), 0xffffffff);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(2)), 0xaaaaaaaa);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(3)), 0xaaaaaaaa);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(4)), 0x8b8b8b8b);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(5)), 0xffffffff);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(6)), 0x8b8b8b8b);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(7)), 0x8b8b8b8b);
     xcode_poke(EARLY_GPU(PFB_PRECHARGE), 0x00000001);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c4), 0x00100042);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2cc), 0x00100042);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c0), 0x00000011);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c8), 0x00000011);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c0), 0x00000032);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c8), 0x00000032);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c0), 0x00000232);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c8), 0x00000232);
+    xcode_poke(EARLY_GPU(PFB_RAM_EXTENDED_MODE(0)), 0x00100042);
+    xcode_poke(EARLY_GPU(PFB_RAM_EXTENDED_MODE(1)), 0x00100042);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(0)), 0x00000011);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(1)), 0x00000011);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(0)), 0x00000032);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(1)), 0x00000032);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(0)), 0x00000232);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(1)), 0x00000232);
     xcode_poke(EARLY_GPU(PFB_REFRESH), 0x00000001);
     xcode_poke(EARLY_GPU(PFB_REFRESH), 0x00000001);
     xcode_poke(EARLY_GPU(PFB_REFRESH_CONTROL), 0x80000000);
@@ -300,7 +299,7 @@ focus_init_part3: // Connexant, focus common phase 3.
 
 // The 1.6 has settings of the RAM in its EEPROM, at 0xC0 to 0xC3. The X-codes only have one variable, so registers that
 // nothing uses yet hold the other ones: the interrupt of DEV_USB_1 the address in the EEPROM, the one of DEV_USB_0 the
-// status of the SMBus, and GPU_PBUS + 0x248 the byte.
+// status of the SMBus, and PBUS_RAM_PADS(7) the byte.
 xcalibur_init:
     xcode_outb(SMBUS_UNKNOWN_PORT, 0x00000070);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x0b0), 0x01000010);
@@ -317,27 +316,27 @@ label13:
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x0dc), 0x00000000);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x0e8), 0x04000000);
     xcode_poke(EARLY_GPU(PFB_CONFIG_0), 0x03070103);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x410), 0x11000016);
+    xcode_poke(EARLY_GPU(PFB_WBC), 0x11000016);
     xcode_poke(EARLY_GPU(GPU_PFB + 0x330), 0x84848888);
     xcode_poke(EARLY_GPU(GPU_PFB + 0x32c), 0xffffcfff);
     xcode_poke(EARLY_GPU(GPU_PFB + 0x328), 0x00000001);
     xcode_poke(EARLY_GPU(GPU_PFB + 0x338), 0x000000df);
-    xcode_outb(SMBUS+4, WRITE_TO(SMC_ADDRESS));
+    xcode_outb(I2C_ADDRESS, WRITE_TO(SMC_ADDRESS));
     SMB_xcode_Write(SMC_REG_VERSION, 0x00000000);
-    xcode_outb(SMBUS+4, READ_FROM(SMC_ADDRESS));
-    xcode_outb(SMBUS+8, SMC_REG_VERSION);
-    xcode_outb(SMBUS+2, 0x0000000a);
-    xcode_inb(SMBUS);
+    xcode_outb(I2C_ADDRESS, READ_FROM(SMC_ADDRESS));
+    xcode_outb(I2C_REGISTER, SMC_REG_VERSION);
+    xcode_outb(I2C_CONTROL, 0x0000000a);
+    xcode_inb(I2C_STATUS);
     xcode_ifngoto(0x00000010, -1);
-    xcode_outb(SMBUS, 0x00000010);
-    xcode_inb(SMBUS+6);
+    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_inb(I2C_DATA);
     xcode_ifngoto(0x00000050, 0x00000002);
     xcode_goto(0x00000002);
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_HOST_BRIDGE, FUNCTION_DRAM, DRAM_PLL), 0x01000000);
     xcode_poke(EARLY_GPU(PRAMDAC_CORE_PLL), 0x00011c01);
     xcode_poke(EARLY_GPU(PRAMDAC_PLL_SELECT), 0x000a0400);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x220), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x228), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS_MEASURE), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS_SELECT), 0x00000000);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x264), 0x00000000);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x210), 0x00000000);
     xcode_goto_label(xcalibur_init_part3);
@@ -346,12 +345,12 @@ xcalibur_init_part2:
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_USB_1, 0, PCI_INTERRUPT), 0x000000c3);
 
 xcalibur_init_part3:
-    xcode_outb(SMBUS+4, READ_FROM(EEPROM_ADDRESS));
+    xcode_outb(I2C_ADDRESS, READ_FROM(EEPROM_ADDRESS));
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_USB_1, 0, PCI_INTERRUPT));
-    xcode_outb_a(SMBUS+8);
-    xcode_outb(SMBUS, 0x00000000);
-    xcode_outb(SMBUS+2, 0x0000000a);
-    xcode_inb(SMBUS);
+    xcode_outb_a(I2C_REGISTER);
+    xcode_outb(I2C_STATUS, 0x00000000);
+    xcode_outb(I2C_CONTROL, 0x0000000a);
+    xcode_inb(I2C_STATUS);
     xcode_pciout_a(PCI_ADDRESS(BUS_0, DEV_USB_0, 0, PCI_INTERRUPT));
     xcode_bittoggle(0x00000008, 0x00000000);
     xcode_ifngoto(0x00000008, 0x00000002);
@@ -359,13 +358,13 @@ xcalibur_init_part3:
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_USB_0, 0, PCI_INTERRUPT));
     xcode_bittoggle(0x000000ff, 0x00000000);
     xcode_ifngoto_label(0x00000010, xcalibur_init_part3);
-    xcode_inb(SMBUS+6);
+    xcode_inb(I2C_DATA);
     xcode_bittoggle(0x000000ff, 0x00000000);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_USB_1, 0, PCI_INTERRUPT));
     xcode_bittoggle(0x000000ff, 0x00000000);
     xcode_ifngoto_label(0x000000c3, label11);
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_ifngoto(0x00000042, 0x00000004);
     xcode_peek(EARLY_GPU(PEXTDEV_STRAPS));
     xcode_bittoggle(0xe1f3ffff, 0x800c0000);
@@ -387,40 +386,40 @@ label12:
     xcode_goto_label(xcalibur_init_part3);
 
 label11:
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0x00000001, 0x00000000);
     xcode_ifngoto_label(0x00000000, label14);
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
 
 label14_2:
     xcode_bittoggle(0x00000002, 0x00000000);
     xcode_ifngoto_label(0x00000000, label15)
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
 
 label15_2:
     xcode_bittoggle(0x00000004, 0x00000000);
     xcode_ifngoto_label(0x00000000, label16)
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
 
 label16_2:
     xcode_bittoggle(0x00000008, 0x00000000);
     xcode_ifngoto_label(0x00000000, label17)
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
 
 label17_2:
     xcode_bittoggle(0x00000010, 0x00000000);
     xcode_ifngoto_label(0x00000000, label18)
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
 
 label18_2:
     xcode_bittoggle(0x00000020, 0x00000000);
     xcode_ifngoto_label(0x00000000, label19)
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
 
 label19_2:
     xcode_bittoggle(0x00000040, 0x00000000);
     xcode_ifngoto_label(0x00000000, label20)
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
 
 label20_2:
     xcode_bittoggle(0x00000080, 0x00000000);
@@ -433,7 +432,7 @@ label21_2:
 
     xcode_ifngoto_label(0x000000c2, label22)
 
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffff0000, 0x00000000);
     xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x0b8));
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_USB_1, 0, PCI_INTERRUPT), 0x000000c1);
@@ -445,86 +444,86 @@ label22:
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_USB_1, 0, PCI_INTERRUPT));
     xcode_bittoggle(0x000000ff, 0x00000000);
     xcode_ifngoto_label(0x000000c1, label23)
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x22c));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(0)));
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_USB_1, 0, PCI_INTERRUPT), 0x000000c0);
     xcode_goto_label(xcalibur_init_part3)
 
 label23:
 
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x214));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS_FIRST));
 
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_USB_1, 0, PCI_INTERRUPT), 0x000000c3);
     xcode_goto_label(extendedEndExec)
 
 label14:
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffffffff, 0x01010100);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_goto_label(label14_2);
 
 label15:
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffffffff, 0x02020200);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_goto_label(label15_2);
 
 label16:
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffffffff, 0x04040400);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_goto_label(label16_2);
 
 label17:
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffffffff, 0x08080800);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_goto_label(label17_2);
 
 label18:
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffffffff, 0x10101000);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_goto_label(label18_2);
 
 label19:
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffffffff, 0x20202000);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_goto_label(label19_2);
 
 label20:
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffffffff, 0x40404000);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_goto_label(label20_2);
 
 label21:
-    xcode_peek(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffffffff, 0x80808000);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x248));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_goto_label(label21_2);
 
 extendedEndExec:
 
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x248), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x230), 0xffffffff);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x234), 0xaaaaaaaa);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x238), 0xaaaaaaaa);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x23c), 0x8b8b8b8b);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x240), 0xffffffff);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x244), 0x8b8b8b8b);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x248), 0x8b8b8b8b);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(7)), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(1)), 0xffffffff);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(2)), 0xaaaaaaaa);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(3)), 0xaaaaaaaa);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(4)), 0x8b8b8b8b);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(5)), 0xffffffff);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(6)), 0x8b8b8b8b);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(7)), 0x8b8b8b8b);
     xcode_poke(EARLY_GPU(PFB_PRECHARGE), 0x00000001);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c4), 0x00100000);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2cc), 0x00100000);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c0), 0x00000011);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c8), 0x00000011);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c0), 0x00000032);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c8), 0x00000032);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c0), 0x00000232);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x2c8), 0x00000232);
+    xcode_poke(EARLY_GPU(PFB_RAM_EXTENDED_MODE(0)), 0x00100000);
+    xcode_poke(EARLY_GPU(PFB_RAM_EXTENDED_MODE(1)), 0x00100000);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(0)), 0x00000011);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(1)), 0x00000011);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(0)), 0x00000032);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(1)), 0x00000032);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(0)), 0x00000232);
+    xcode_poke(EARLY_GPU(PFB_RAM_MODE(1)), 0x00000232);
     xcode_poke(EARLY_GPU(PFB_REFRESH), 0x00000001);
     xcode_poke(EARLY_GPU(PFB_REFRESH), 0x00000001);
     xcode_poke(EARLY_GPU(PFB_REFRESH_CONTROL), 0x80000000);
@@ -583,8 +582,8 @@ ram_setup_exit:
 
     /* ----  Report Memory Size to PIC scratch register ---- */
     // We emulate Good memory result to PIC
-    xcode_outb(SMBUS, 0x00000010);
-    xcode_outb(SMBUS+4, WRITE_TO(SMC_ADDRESS));
+    xcode_outb(I2C_STATUS, 0x00000010);
+    xcode_outb(I2C_ADDRESS, WRITE_TO(SMC_ADDRESS));
     SMB_xcode_Write(SMC_REG_RAM_RESULT_1, 0x0F);
     SMB_xcode_Write(SMC_REG_RAM_RESULT_2, 0xF0);
 
@@ -692,12 +691,12 @@ mtrr_loop:
     movl %edx, %ebp; /* Save edx */ \
     2:; \
     movb addr, %al; \
-    movw $(SMBUS+8), %dx; \
+    movw $I2C_REGISTER, %dx; \
     outb %al, %dx; \
     movb $0xA, %al; /*control register */ \
-    movw $(SMBUS+2), %dx; \
+    movw $I2C_CONTROL, %dx; \
     outb %al, %dx; \
-    movw $SMBUS, %dx; \
+    movw $I2C_STATUS, %dx; \
     1:; \
     inb %dx, %al; /*Read status register */ \
     and $0x36, %al; \
@@ -705,9 +704,9 @@ mtrr_loop:
     and $0x10, %al; \
     jz 2b; /* Retry */ \
     movb $0xFF, %al; /*Clear flags */ \
-    movw $SMBUS, %dx; \
+    movw $I2C_STATUS, %dx; \
     outb %al, %dx; \
-    movw $(SMBUS+6), %dx; \
+    movw $I2C_DATA, %dx; \
     inb %dx, %al; /*Read status register */ \
     movl %ebp, %edx; /* Restore edx */
 
@@ -715,15 +714,15 @@ mtrr_loop:
     movl %edx, %ebp; /* Save edx */ \
     2:; \
     movb addr, %al; \
-    movw $(SMBUS+8), %dx; \
+    movw $I2C_REGISTER, %dx; \
     outb %al, %dx; \
     movb val, %al; \
-    movw $(SMBUS+6), %dx; \
+    movw $I2C_DATA, %dx; \
     outb %al, %dx; \
     movb $0xA, %al; /*control register */ \
-    movw $(SMBUS+2), %dx; \
+    movw $I2C_CONTROL, %dx; \
     outb %al, %dx; \
-    movw $SMBUS, %dx; \
+    movw $I2C_STATUS, %dx; \
     1:; \
     inb %dx, %al; /*Read status register */ \
     and $0x36, %al; \
@@ -731,7 +730,7 @@ mtrr_loop:
     and $0x10, %al; \
     jz 2b; /* Retry */ \
     movb $0xFF, %al; /*Clear flags */ \
-    movw $SMBUS, %dx; \
+    movw $I2C_STATUS, %dx; \
     outb %al, %dx; \
     movl %ebp, %edx; /* Restore edx */
 
@@ -740,7 +739,7 @@ mtrr_loop:
     // SMC from giving us any resets. Since the 1.0 SMC is particularly strict, it would time out
     // in some conditions (such as when software bank switching on an Xecuter X3)
     movb    $READ_FROM(SMC_ADDRESS), %al // Select SMC in read mode
-    movw    $(SMBUS+4), %dx
+    movw    $I2C_ADDRESS, %dx
     outb    %al, %dx
 
     SMCReadByte($(SMC_REG_CHALLENGE + 1))
@@ -790,7 +789,7 @@ challenge_loop:
 
     // Send challenge response
     movb    $WRITE_TO(SMC_ADDRESS), %al // Select SMC in write mode
-    movw    $(SMBUS+4), %dx
+    movw    $I2C_ADDRESS, %dx
     outb    %al, %dx
     SMCWriteByte($SMC_REG_CHALLENGE_ANSWER, %ah)
     SMCWriteByte($(SMC_REG_CHALLENGE_ANSWER + 1), %bh)
@@ -799,7 +798,7 @@ challenge_loop:
 #if BUILD_RAMTEST
     // Boot to xblast or ram test? check DVD drive
     movb    $READ_FROM(SMC_ADDRESS), %al // Select SMC in read mode
-    movw    $(SMBUS+4), %dx
+    movw    $I2C_ADDRESS, %dx
     outb    %al, %dx
     SMCReadByte($SMC_REG_TRAY_STATE)
     cmp     $0x01, %al
@@ -925,7 +924,7 @@ flash_code:
     // This is the code that tests the lower half of RAM and reports back if it works or not
 
     x86code_pciout(PCI_ADDRESS(BUS_0, DEV_HOST_BRIDGE, 0, HOST_BRIDGE_RAM_LIMIT), 0x0FFFFFFF) // Allow the full 256MB
-    x86code_outb(SMBUS+4, WRITE_TO(SMC_ADDRESS)) // Select SMC in write mode
+    x86code_outb(I2C_ADDRESS, WRITE_TO(SMC_ADDRESS)) // Select SMC in write mode
 
     SHOW_LED 0x88 // Orange, 25% of the time
 
@@ -1021,22 +1020,22 @@ smbus_send: // Sends ah then al over SMBus
     mov     %edx, %esi
 
     xchg    %al, %ah // Send the upper byte first
-    movw    $(SMBUS+8), %dx
+    movw    $I2C_REGISTER, %dx
     outb    %al, %dx // SMBus first byte (al)
 
     xchg    %al, %ah // Send lower byte
-    movw    $(SMBUS+6), %dx
+    movw    $I2C_DATA, %dx
     outb    %al, %dx // SMBus second byte (al)
 
-    x86code_outb(SMBUS+2, 0x0000000a)
+    x86code_outb(I2C_CONTROL, 0x0000000a)
 1:
-    // like xcode_inb(SMBUS)
-    movw    $SMBUS, %dx
+    // like xcode_inb(I2C_STATUS)
+    movw    $I2C_STATUS, %dx
     inb     %dx, %al
     // like xcode_ifngoto_label(0x00000010, 1b)
     cmp     $0x10, %al
     jne     1b
-    x86code_outb(SMBUS, 0x00000010)
+    x86code_outb(I2C_STATUS, 0x00000010)
 
     mov     %esi, %edx
     // return

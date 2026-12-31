@@ -10,7 +10,8 @@
 // The GPU registers are in memory. These are the parts we use, at their offset from GPU_BASE.
 #define GPU_BASE    0xFD000000
 #define GPU_PMC     0x000000 // Master control
-#define GPU_PBUS    0x001000 // Bus interface. The X-codes set many of its registers, none of those has a known name.
+#define GPU_PBUS    0x001000 // Bus interface. The X-codes set many of its registers, most of them are for the RAM.
+#define GPU_PVIDEO  0x008000 // Overlay
 #define GPU_PVIO    0x0C0000 // VGA registers: sequencer and graphics controller
 #define GPU_PFB     0x100000 // Memory controller
 #define GPU_PEXTDEV 0x101000 // What is connected to the chip
@@ -18,18 +19,33 @@
 #define GPU_PCIO    0x601000 // VGA registers: CRTC and attribute controller
 #define GPU_PRAMDAC 0x680000 // Timing and format of the output
 
-// NVIDIA never documented the registers. What they do is known from the Linux driver (nouveau, dispnv04/nvreg.h), where
-// most of them have shorter names. A register that is only a number in our code has no name there either.
+// NVIDIA never documented the registers. What they do is known from other projects: the Linux driver (nouveau,
+// dispnv04/nvreg.h), where most of them have shorter names, envytools, xemu (hw/xbox/nv2a/nv2a_regs.h) and the specifications
+// of OXOS. A register that is only a number in our code has no name there either.
 
 // In GPU_PMC and GPU_PCRTC, at the same place
 #define GPU_INTERRUPT_STATUS 0x100 // Writing 1 clears it
 #define GPU_INTERRUPT_ENABLE 0x140
 
+#define PMC_VERSION (GPU_PMC + 0x000) // The lowest byte is the revision
+
+// How the pins to the RAM are set up, from OXOS. What each one is for isn't known. The Linux driver also reads the 8 on newer
+// GPUs, as 2 groups of 4.
+#define PBUS_RAM_PADS_FIRST   (GPU_PBUS + 0x214)
+#define PBUS_RAM_PADS(number) (GPU_PBUS + 0x22C + (number) * 4) // 0 to 7
+// To measure them, the retail 2BL uses the result to calculate the settings
+#define PBUS_RAM_PADS_MEASURE (GPU_PBUS + 0x220)
+#define PBUS_RAM_PADS_SELECT  (GPU_PBUS + 0x228)
+
 #define PFB_CONFIG_0        (GPU_PFB + 0x200) // Enables the second rank
 #define PFB_CONFIG_1        (GPU_PFB + 0x204) // How the RAM is addressed: number of column bits...
 #define PFB_REFRESH_CONTROL (GPU_PFB + 0x210) // The highest bit turns on the automatic refresh
-#define PFB_REFRESH         (GPU_PFB + 0x2D0) // Writing 1 does it once
-#define PFB_PRECHARGE       (GPU_PFB + 0x2D4) // Same
+// The mode registers of the RAM chips, the rank is 0 or 1. The Linux driver uses the same ones on newer GPUs.
+#define PFB_RAM_MODE(rank)          (GPU_PFB + 0x2C0 + (rank) * 8)
+#define PFB_RAM_EXTENDED_MODE(rank) (GPU_PFB + 0x2C4 + (rank) * 8)
+#define PFB_REFRESH                 (GPU_PFB + 0x2D0) // Writing 1 does it once
+#define PFB_PRECHARGE               (GPU_PFB + 0x2D4) // Same
+#define PFB_WBC                     (GPU_PFB + 0x410) // The name is from xemu, where bit 16 is a flush
 
 #define PEXTDEV_STRAPS (GPU_PEXTDEV + 0x000) // Settings from resistors on the board. The highest bit replaces them with the written ones.
 
@@ -44,6 +60,9 @@
 #define PRAMDAC_DEBUG_1      (GPU_PRAMDAC + 0x884)
 #define PRAMDAC_DEBUG_2      (GPU_PRAMDAC + 0x888)
 #define PRAMDAC_DEBUG_3      (GPU_PRAMDAC + 0x88C)
+// Size of the source divided by the size on the screen, 0x10000000 is 1. Worked out from the values in the specifications of OXOS.
+#define PRAMDAC_SCALE_HORIZONTAL (GPU_PRAMDAC + 0x898)
+#define PRAMDAC_SCALE_VERTICAL   (GPU_PRAMDAC + 0x89C)
 
 #define COLOR_FORMAT_RGB    0
 #define COLOR_FORMAT_YUV    2
@@ -84,6 +103,7 @@
 #define CRTC_FIFO                 0x1B
 #define CRTC_LOCK                 0x1F
 #define CRTC_FIFO_LOW_LIMIT       0x20
+#define CRTC_MEMORY_LATCH         0x22
 #define CRTC_HIGHEST_BITS         0x25 // Of both directions
 #define CRTC_PIXEL_FORMAT         0x28
 #define CRTC_HORIZONTAL_HIGH_BITS 0x2D // Bit 8
