@@ -185,13 +185,13 @@ static void freeIcons(void) {
         freeTextMenuAllocMem(advancedMenuIcon->actionData);
     }
     freeIcon(&advancedMenuIcon);
-    freeIcon(&icon512BankIcon);
-    freeIcon(&icon256BankIcon);
-    freeIcon(&iconSplitTSOPBank0Icon);
-    freeIcon(&iconSplitTSOPBank1Icon);
-    freeIcon(&iconFullTSOPBankIcon);
+    freeIcon(&bank512KBIcon);
+    freeIcon(&bank256KBIcon);
+    freeIcon(&splitTSOPBank0Icon);
+    freeIcon(&splitTSOPBank1Icon);
+    freeIcon(&fullTSOPBankIcon);
     for (int i = 0; i < USER_BANK_COUNT_MAX; i++) {
-        freeIcon(&iconUserBankIcons[i]);
+        freeIcon(&userBankIcons[i]);
     }
     selectedIcon = NULL;
 }

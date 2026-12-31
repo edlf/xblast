@@ -9,6 +9,7 @@
 
 #include "PciSetup.h"
 #include "boot.h"
+#include "drivers/ethernet/forcedethRegisters.h"
 #include "i2c.h"
 #include "ioports.h"
 #include "lib/time/timeManagement.h"
@@ -240,7 +241,7 @@ static void setupIDE(void) {
 
 static void setupEthernet(void) {
     enableDevice(BUS_0, DEV_ETHERNET);
-    setBaseAddress(DEV_ETHERNET, 0, 0xfef00000);
+    setBaseAddress(DEV_ETHERNET, 0, NIC_BASE);
     setBaseAddress(DEV_ETHERNET, 1, PORT_ADDRESS(0xe000));
     setInterrupt(BUS_0, DEV_ETHERNET, 4);
 }

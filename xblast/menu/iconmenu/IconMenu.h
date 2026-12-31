@@ -23,12 +23,12 @@ typedef struct ICON {
 
 extern ICON* selectedIcon;
 
-extern ICON* icon512BankIcon;
-extern ICON* icon256BankIcon;
-extern ICON* iconUserBankIcons[USER_BANK_COUNT_MAX]; // Same order as getUserBank()
-extern ICON* iconFullTSOPBankIcon;
-extern ICON* iconSplitTSOPBank0Icon;
-extern ICON* iconSplitTSOPBank1Icon;
+extern ICON* bank512KBIcon;
+extern ICON* bank256KBIcon;
+extern ICON* userBankIcons[USER_BANK_COUNT_MAX]; // Same order as getUserBank()
+extern ICON* fullTSOPBankIcon;
+extern ICON* splitTSOPBank0Icon;
+extern ICON* splitTSOPBank1Icon;
 extern ICON* advancedMenuIcon;
 
 // The main menu, on top of what's on the screen. Never returns, except in the tests.

@@ -43,12 +43,12 @@
 static ICON*    firstIcon;
 ICON*           selectedIcon;
 
-ICON*           icon512BankIcon;
-ICON*           icon256BankIcon;
-ICON*           iconUserBankIcons[USER_BANK_COUNT_MAX];
-ICON*           iconFullTSOPBankIcon;
-ICON*           iconSplitTSOPBank0Icon;
-ICON*           iconSplitTSOPBank1Icon;
+ICON*           bank512KBIcon;
+ICON*           bank256KBIcon;
+ICON*           userBankIcons[USER_BANK_COUNT_MAX];
+ICON*           fullTSOPBankIcon;
+ICON*           splitTSOPBank0Icon;
+ICON*           splitTSOPBank1Icon;
 ICON*           advancedMenuIcon;
 
 // Boots the selected icon once it's over
@@ -89,18 +89,18 @@ static void addUserBankIcons(void) {
         const FlashBank bank = getUserBank(i)->bank;
 
         if (UserBanks_isInMenu(bank)) {
-            iconUserBankIcons[i]->name = UserBanks_getName(bank);
-            addIcon(iconUserBankIcons[i]);
+            userBankIcons[i]->name = UserBanks_getName(bank);
+            addIcon(userBankIcons[i]);
         }
     }
 }
 
 static void addTSOPIcons(void) {
     if (isPureXBlast() && xblastSettings.OSsettings.TSOPcontrol) {
-        addBankIcon(iconSplitTSOPBank0Icon, xblastSettings.OSsettings.biosNameTSOPFullSplit0);
-        addBankIcon(iconSplitTSOPBank1Icon, xblastSettings.OSsettings.biosNameTSOPSplit1);
+        addBankIcon(splitTSOPBank0Icon, xblastSettings.OSsettings.biosNameTSOPFullSplit0);
+        addBankIcon(splitTSOPBank1Icon, xblastSettings.OSsettings.biosNameTSOPSplit1);
     } else {
-        addBankIcon(iconFullTSOPBankIcon, xblastSettings.OSsettings.biosNameTSOPFullSplit0);
+        addBankIcon(fullTSOPBankIcon, xblastSettings.OSsettings.biosNameTSOPFullSplit0);
     }
 }
 
@@ -110,8 +110,8 @@ static void listIcons(void) {
 
     if (TSOPRecoveryMode == false) { // Do not try to boot anything if in TSOP recovery.
         if (isXBlastCompatible()) {
-            addBankIcon(icon512BankIcon, xblastSettings.OSsettings.biosName512Bank);
-            addBankIcon(icon256BankIcon, xblastSettings.OSsettings.biosName256Bank);
+            addBankIcon(bank512KBIcon, xblastSettings.OSsettings.biosName512Bank);
+            addBankIcon(bank256KBIcon, xblastSettings.OSsettings.biosName256Bank);
         }
         addUserBankIcons();
         if (xblastSettings.OSsettings.TSOPhide == false) {

@@ -35,15 +35,15 @@ static ICON* createBankIcon(IconPicture picture, uint8_t bank, void (*boot)(void
 }
 
 void IconMenuInit(void) {
-    selectedIcon           = NULL;
+    selectedIcon       = NULL;
 
-    icon512BankIcon        = createBankIcon(ICON_BANK_512KB, BNK512, assertBankScriptExecBankBoot);
-    icon256BankIcon        = createBankIcon(ICON_BANK_256KB, BNK256, assertBankScriptExecBankBoot);
-    iconSplitTSOPBank0Icon = createBankIcon(ICON_TSOP, BNKTSOPSPLIT0, assertBankScriptExecTSOPBoot);
-    iconSplitTSOPBank1Icon = createBankIcon(ICON_TSOP, BNKTSOPSPLIT1, assertBankScriptExecTSOPBoot);
-    iconFullTSOPBankIcon   = createBankIcon(ICON_TSOP, BNKFULLTSOP, assertBankScriptExecTSOPBoot);
+    bank512KBIcon      = createBankIcon(ICON_BANK_512KB, BNK512, assertBankScriptExecBankBoot);
+    bank256KBIcon      = createBankIcon(ICON_BANK_256KB, BNK256, assertBankScriptExecBankBoot);
+    splitTSOPBank0Icon = createBankIcon(ICON_TSOP, BNKTSOPSPLIT0, assertBankScriptExecTSOPBoot);
+    splitTSOPBank1Icon = createBankIcon(ICON_TSOP, BNKTSOPSPLIT1, assertBankScriptExecTSOPBoot);
+    fullTSOPBankIcon   = createBankIcon(ICON_TSOP, BNKFULLTSOP, assertBankScriptExecTSOPBoot);
     for (int i = 0; i < getUserBankCount(); i++) {
-        iconUserBankIcons[i] = createBankIcon(getUserBankPicture(getUserBank(i)->size), getUserBank(i)->bank, assertBankScriptExecBankBoot);
+        userBankIcons[i] = createBankIcon(getUserBankPicture(getUserBank(i)->size), getUserBank(i)->bank, assertBankScriptExecBankBoot);
     }
 
     advancedMenuIcon             = allocateForMenu(sizeof(ICON));

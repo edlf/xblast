@@ -22,6 +22,7 @@
 #include "boot.h"
 #include "config.h"
 #include "cpu.h"
+#include "drivers/ethernet/forcedethRegisters.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
 #include "lib/misc/print.h"
@@ -48,7 +49,7 @@ static void        checkUserBanks(void) {
     saveScreen();
     textColor = getTheme()->text;
     centerScreenPrintk(ICON_MENU_TOP, "\2Checking banks...\2"); // Where the icon menu has its own text
-    Flash_freeFlashFSM();                                       // Nothing is being flashed at this point, and the check is skipped if it looks like it
+    Flash_finish();                                             // Nothing is being flashed at this point, and the check is skipped if it looks like it
     UserBanks_scan();
     restoreScreen();
 }
@@ -224,7 +225,7 @@ static void runBootActions(bool isEjectPressed) {
 }
 
 static void initMACAddress(void) {
-    volatile uint8_t* registers = (uint8_t*)0xfef000a8; // Ethernet MMIO base + MAC register offset (<--thanks to Anders Gustafsson)
+    volatile uint8_t* registers = (uint8_t*)(NIC_BASE + NvRegMacAddrA); // Thanks to Anders Gustafsson
 
     for (int i = 0; i < 6; i++) {
         registers[i] = eeprom.MACAddress[5 - i]; // send it in backwards, its reversed by the driver

@@ -58,24 +58,24 @@ static FlashErrorcodes finish(void) {
     FlashProgress progress = Flash_getProgress();
 
     for (int i = 0; i < 50000000 && progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error; i++) {
-        Flash_executeFlashFSM();
+        Flash_doNextStep();
         progress = Flash_getProgress();
     }
-    Flash_freeFlashFSM();
+    Flash_finish();
     return progress.currentFlashOp == FlashOp_Completed ? FlashErrorcodes_NoError : progress.flashErrorCode;
 }
 
 static FlashErrorcodes flashOS(void) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(FlashBank_OSBank);
-    Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
+    Flash_startWritingOS(image, 256 * KB, FlashBank_OSBank, false);
     return finish();
 }
 
 static FlashErrorcodes flashBank(FlashBank bank, uint32_t size) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(bank);
-    Flash_XBlastUserBankFlash(image, size, bank);
+    Flash_startWritingUserBank(image, size, bank);
     return finish();
 }
 
@@ -154,7 +154,7 @@ static void testEraseBank(void) {
         CHECK(canEraseBank(FlashBank_OSBank) == false && canEraseBank(FlashBank_NoBank) == false);
         CHECK(canEraseBank(FlashBank_FullTSOPBank) == false && canEraseBank(FlashBank_SplitTSOP0Bank) == false);
         memcpy(before, flashMemory, sizeof(before));
-        Flash_eraseUserBank(FlashBank_OSBank);
+        Flash_startErasing(FlashBank_OSBank);
         CHECK(finish() == FlashErrorcodes_WriteProtect && isUnchanged(0, FLASH_SIZE));
     }
 }
@@ -186,7 +186,7 @@ static void testEraseMethods(void) {
     flash.sectorErase = false;
     flash.blockErase  = false;
     memcpy(before, flashMemory, sizeof(before));
-    Flash_SimpleBIOSBankFlash(image, 256 * KB);
+    Flash_startWritingChip(image, 256 * KB);
     CHECK(finish() == FlashErrorcodes_NoError);
     CHECK(memcmp(flashMemory, image, 256 * KB) == 0 && memcmp(&flashMemory[768 * KB], image, 256 * KB) == 0);
 }
@@ -212,9 +212,9 @@ static void testPowerCut(void) {
     memcpy(oldBios, flashMemory, sizeof(oldBios));
     makeOSImage(150 * KB);
 
-    progress = Flash_SimpleBIOSBankFlash(image, 256 * KB);
+    progress = Flash_startWritingChip(image, 256 * KB);
     for (; progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error; steps++) {
-        Flash_executeFlashFSM();
+        Flash_doNextStep();
         progress = Flash_getProgress();
         if (steps % 4096 == 0) {
             int unfinished = 0;
@@ -248,7 +248,7 @@ static void testPowerCut(void) {
         flashMemory[i] = oldBios[i % (256 * KB)];
     }
     flash.brokenByte = 300 * KB;
-    Flash_SimpleBIOSBankFlash(image, 256 * KB);
+    Flash_startWritingChip(image, 256 * KB);
     CHECK(finish() == FlashErrorcodes_FailedVerify);
     CHECK(canBoot(oldBios));
 
@@ -257,7 +257,7 @@ static void testPowerCut(void) {
     flash.sectorErase = false;
     flash.blockErase  = false;
     memset(&flashMemory[256 * KB], 0xFF, 512 * KB);
-    Flash_SimpleBIOSBankFlash(image, 256 * KB);
+    Flash_startWritingChip(image, 256 * KB);
     CHECK(finish() == FlashErrorcodes_NoError);
     CHECK(flashEraseCount == 1);
     for (int part = 0; part < 4; part++) {
@@ -279,7 +279,7 @@ static void testFlashFailures(void) {
 
     resetWithFlash(MODCHIP_ID_X3);
     flash.isWriteProtected = true;
-    Flash_SimpleBIOSBankFlash(image, 256 * KB);
+    Flash_startWritingChip(image, 256 * KB);
     CHECK(finish() == FlashErrorcodes_WriteProtect);
 }
 
@@ -320,19 +320,19 @@ static void testBrokenChip(void) {
     flash.brokenByte                   = -1;
     CHECK(flashOS() == FlashErrorcodes_NoError);
     flash.stuckByte = BANKOS_START + 192 * KB;
-    Flash_SaveXBlastOSSettings();
+    Flash_startSavingSettings();
     CHECK(finish() == FlashErrorcodes_NoError); // Nothing to erase
     xblastSettings.OSsettings.fanSpeed = 99;
-    Flash_SaveXBlastOSSettings();
+    Flash_startSavingSettings();
     CHECK(finish() == FlashErrorcodes_FailedErase);
 
     // The time a job was aborted for doesn't count
     resetWithFlash(MODCHIP_ID_V1);
     switchOSBank(FlashBank_256Bank);
-    Flash_XBlastUserBankFlash(image, 256 * KB, FlashBank_256Bank);
-    Flash_executeFlashFSM();
-    Flash_executeFlashFSM();
-    Flash_freeFlashFSM();
+    Flash_startWritingUserBank(image, 256 * KB, FlashBank_256Bank);
+    Flash_doNextStep();
+    Flash_doNextStep();
+    Flash_finish();
     fakeTime += 1000 * 1000;
     CHECK(flashBank(FlashBank_256Bank, 256 * KB) == FlashErrorcodes_NoError);
 }
@@ -500,10 +500,10 @@ static void testPartSize(void) {
         image[3] = 0xFF;
         memcpy(before, flashMemory, sizeof(before));
 
-        progress = Flash_SimpleBIOSBankFlash(image, size);
+        progress = Flash_startWritingChip(image, size);
         CHECK(Flash_getPartCount() == files[i].partCount && Flash_getPartSize() == size);
         for (int step = 0; progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error; step++) {
-            Flash_executeFlashFSM();
+            Flash_doNextStep();
             progress = Flash_getProgress();
             CHECK(progress.progressInPercent <= 100);
             if (step % 4096 == 0) {
@@ -615,7 +615,7 @@ static void testSaveSettings(void) {
             memcpy(expected, &flashMemory[BANKOS_START], sizeof(expected));
             memcpy(before, flashMemory, sizeof(before));
             xblastSettings.OSsettings.fanSpeed = speed;
-            Flash_SaveXBlastOSSettings();
+            Flash_startSavingSettings();
             CHECK(finish() == FlashErrorcodes_NoError);
             memcpy(&expected[offset], &xblastSettings, sizeof(xblastSettings));
             CHECK(memcmp(&flashMemory[BANKOS_START], expected, sizeof(expected)) == 0);
@@ -631,7 +631,7 @@ static void testSaveSettings(void) {
     flash.sectorErase                  = false;
     flash.blockErase                   = false;
     xblastSettings.OSsettings.fanSpeed = 60;
-    Flash_SaveXBlastOSSettings();
+    Flash_startSavingSettings();
     CHECK(finish() == FlashErrorcodes_FailedErase);
     CHECK(isUnchanged(0, FLASH_SIZE));
 
@@ -648,7 +648,7 @@ static void testSaveSettings(void) {
     flash.sectorErase                  = false;
     flash.blockErase                   = false;
     xblastSettings.OSsettings.fanSpeed = 60;
-    Flash_SaveXBlastOSSettings();
+    Flash_startSavingSettings();
     CHECK(finish() == FlashErrorcodes_NoError);
     CHECK(memcmp(flashMemory, image, 150 * KB) == 0);
     CHECK(bootReadXBlastOSSettings() && xblastSettings.OSsettings.fanSpeed == 60);
@@ -656,7 +656,7 @@ static void testSaveSettings(void) {
     // Another BIOS in this bank
     resetWithFlash(MODCHIP_ID_V1);
     memcpy(before, flashMemory, sizeof(before));
-    Flash_SaveXBlastOSSettings();
+    Flash_startSavingSettings();
     CHECK(finish() == FlashErrorcodes_FlashContentError);
     CHECK(isUnchanged(0, FLASH_SIZE));
 }

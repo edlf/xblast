@@ -52,7 +52,7 @@ void flashFromCD(void* cdromId) {
     browseCDFiles(&biosBrowser, *(int*)cdromId);
 }
 
-// Make a bank readable. Flash_freeFlashFSM() goes back to the one in use.
+// Make a bank readable. Flash_finish() goes back to the one in use.
 static bool switchToBank(const FlashBank bank) {
     if (hasModchipBanks()) {
         if (bank == FlashBank_NoBank) {
@@ -86,11 +86,11 @@ static uint32_t readBank(const FlashBank bank, const uint8_t** data) {
         return 0;
     }
 
-    progress = Flash_ReadBIOSBank(bank);
+    progress = Flash_startReading(bank);
     while (progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error) {
         runBackgroundTasks();
         for (int i = 0; i < 1024; i++) { // Each call reads a single byte at most
-            Flash_executeFlashFSM();
+            Flash_doNextStep();
         }
         progress = Flash_getProgress();
         if (progress.currentFlashOp == FlashOp_ReadInProgress && progress.progressInPercent != lastPercent) {
@@ -102,7 +102,7 @@ static uint32_t readBank(const FlashBank bank, const uint8_t** data) {
         size = getBiosBuffer(data);
     }
 
-    Flash_freeFlashFSM();
+    Flash_finish();
     return size;
 }
 

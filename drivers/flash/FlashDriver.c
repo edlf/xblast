@@ -21,7 +21,7 @@
 #include "xblast/modchip/xblastDebug.h"
 #include "xblast/settings/xblastSettings.h"
 
-// A job goes through these, one byte for each call of Flash_executeFlashFSM():
+// A job goes through these, one byte for each call of Flash_doNextStep():
 //   Write a BIOS:   erase, write and verify each part, then verify everything once more
 //   Erase a bank:   same, but there is nothing to write
 //   Read a BIOS:    read
@@ -82,7 +82,7 @@ static uint32_t        eraseBusyCount;
 void                   Flash_Init(void) {
     debugSPIPrint(DEBUG_FLASH_DRIVER, "init called.\n");
     FlashLowLevel_Init();
-    Flash_freeFlashFSM();
+    Flash_finish();
 }
 
 static uint32_t getBankSize(FlashBank bank) {
@@ -167,7 +167,7 @@ bool bootReadXBlastOSSettings(void) {
     isRead = readSettings(&xblastSettings);
     validateSettings(&xblastSettings);
     memcpy(&savedSettings, &xblastSettings, sizeof(XBlastSettings));
-    Flash_freeFlashFSM();
+    Flash_finish();
     return isRead;
 }
 
@@ -434,7 +434,7 @@ static void readStep(void) {
     }
 }
 
-void Flash_executeFlashFSM(void) {
+void Flash_doNextStep(void) {
     switch (currentFlashOp) {
     case FlashOp_PendingOp:
         start();
@@ -458,8 +458,8 @@ void Flash_executeFlashFSM(void) {
     }
 }
 
-void Flash_freeFlashFSM(void) {
-    debugSPIPrint(DEBUG_FLASH_DRIVER, "Reset flash FSM.\n");
+void Flash_finish(void) {
+    debugSPIPrint(DEBUG_FLASH_DRIVER, "Flash job is over.\n");
     biosBufferSize   = 0;
     currentFlashOp   = FlashOp_Idle;
     flashErrorCode   = FlashErrorcodes_NoError;
@@ -471,11 +471,11 @@ void Flash_freeFlashFSM(void) {
     switchOSBank(FlashBank_OSBank);
 }
 
-void Flash_forceUserAbort(void) {
-    Flash_forceError(FlashErrorcodes_UserAbort);
+void Flash_cancel(void) {
+    Flash_setError(FlashErrorcodes_UserAbort);
 }
 
-void Flash_forceError(FlashErrorcodes errorCode) {
+void Flash_setError(FlashErrorcodes errorCode) {
     currentFlashTask = FlashTask_WriteBios;
     setError(errorCode);
 }
@@ -510,11 +510,11 @@ uint32_t Flash_getPartSize(void) {
 bool Flash_ReadDeviceInfo(void) {
     const bool isFound = currentFlashOp == FlashOp_Idle && FlashLowLevel_ReadDevice();
 
-    Flash_freeFlashFSM();
+    Flash_finish();
     return isFound;
 }
 
-FlashProgress Flash_ReadBIOSBank(FlashBank bank) {
+FlashProgress Flash_startReading(FlashBank bank) {
     if (currentFlashOp == FlashOp_Idle) {
         // A write protected device can't be identified, but it can be read.
         const bool isKnown   = FlashLowLevel_ReadDevice();
@@ -558,7 +558,7 @@ static FlashErrorcodes prepareWrite(const uint8_t* image, uint32_t size, FlashBa
     uint32_t bankSize;
 
     if (currentFlashOp != FlashOp_Idle) {
-        debugSPIPrint(DEBUG_FLASH_DRIVER, "Error! Flash FSM **NOT** idle.\n");
+        debugSPIPrint(DEBUG_FLASH_DRIVER, "Error! There is already a flash job.\n");
         return FlashErrorcodes_UndefinedError;
     }
     if (canWriteBank(bank) == false) {
@@ -596,7 +596,7 @@ static FlashErrorcodes prepareWrite(const uint8_t* image, uint32_t size, FlashBa
 static FlashProgress finishRequest(FlashErrorcodes result) {
     flashErrorCode = result;
     if (result != FlashErrorcodes_NoError && currentFlashOp == FlashOp_Idle) {
-        Flash_forceError(result);
+        Flash_setError(result);
     }
     return Flash_getProgress();
 }
@@ -640,7 +640,7 @@ static void prepareSettings(uint32_t offset, FlashBank bank) {
     }
 }
 
-FlashProgress Flash_XBlastOSBankFlash(const uint8_t* image, uint32_t size, FlashBank bank, bool skipChecks) {
+FlashProgress Flash_startWritingOS(const uint8_t* image, uint32_t size, FlashBank bank, bool skipChecks) {
     FlashErrorcodes result = skipChecks ? FlashErrorcodes_NoError : OSImage_check(image, size);
 
     if (result == FlashErrorcodes_NoError) {
@@ -652,23 +652,23 @@ FlashProgress Flash_XBlastOSBankFlash(const uint8_t* image, uint32_t size, Flash
     return finishRequest(result);
 }
 
-FlashProgress Flash_XBlastUserBankFlash(const uint8_t* image, uint32_t size, FlashBank bank) {
+FlashProgress Flash_startWritingUserBank(const uint8_t* image, uint32_t size, FlashBank bank) {
     if (isSystemBank(bank)) {
-        return finishRequest(FlashErrorcodes_WriteProtect); // Only for Flash_XBlastOSBankFlash()
+        return finishRequest(FlashErrorcodes_WriteProtect); // Only for Flash_startWritingOS()
     }
     return finishRequest(prepareWrite(image, size, bank));
 }
 
-FlashProgress Flash_SimpleBIOSBankFlash(const uint8_t* image, uint32_t size) {
-    return Flash_XBlastUserBankFlash(image, size, FlashBank_NoBank);
+FlashProgress Flash_startWritingChip(const uint8_t* image, uint32_t size) {
+    return Flash_startWritingUserBank(image, size, FlashBank_NoBank);
 }
 
-FlashProgress Flash_eraseUserBank(FlashBank bank) {
+FlashProgress Flash_startErasing(FlashBank bank) {
     if (canEraseBank(bank) == false) {
-        Flash_forceError(FlashErrorcodes_WriteProtect);
+        Flash_setError(FlashErrorcodes_WriteProtect);
         return Flash_getProgress();
     }
-    return Flash_XBlastUserBankFlash(NULL, 256 * KB, bank); // Repeated to fill the bank
+    return Flash_startWritingUserBank(NULL, 256 * KB, bank); // Repeated to fill the bank
 }
 
 static FlashErrorcodes prepareWriteSettings(void) {
@@ -694,7 +694,7 @@ static FlashErrorcodes prepareWriteSettings(void) {
     return FlashErrorcodes_NoError;
 }
 
-FlashProgress Flash_SaveXBlastOSSettings(void) {
+FlashProgress Flash_startSavingSettings(void) {
     if (currentFlashOp == FlashOp_Idle) {
         currentFlashTask             = FlashTask_WriteSettings; // Also needed to report the errors
         const FlashErrorcodes result = prepareWriteSettings();

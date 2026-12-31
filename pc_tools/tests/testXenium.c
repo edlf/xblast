@@ -66,7 +66,7 @@ static void startXenium(uint8_t bootBank, bool isXBE) {
 static FlashErrorcodes flashBank(FlashBank bank, uint32_t size) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(bank);
-    Flash_XBlastUserBankFlash(image, size, bank);
+    Flash_startWritingUserBank(image, size, bank);
     return finishFlash();
 }
 
@@ -141,9 +141,9 @@ static void testProtection(void) {
         // The bank of a BIOS that started the XBE
         startXenium(bootBank, true);
         CHECK(flashBank(FlashBank_OSBank, 256 * KB) == FlashErrorcodes_WriteProtect);
-        Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
+        Flash_startWritingOS(image, 256 * KB, FlashBank_OSBank, false);
         CHECK(finishFlash() == FlashErrorcodes_WriteProtect);
-        Flash_SaveXBlastOSSettings();
+        Flash_startSavingSettings();
         CHECK(finishFlash() == FlashErrorcodes_WriteProtect);
         xblastSettings.OSsettings.fanSpeed = 50;
         CHECK(SaveXBlastOSSettings()); // Nowhere to save, but it doesn't prevent booting
@@ -163,7 +163,7 @@ static void testProtection(void) {
     // The bank to flash wasn't selected
     startXenium(1, false);
     memcpy(before, flashMemory, sizeof(before));
-    Flash_XBlastUserBankFlash(image, 256 * KB, FlashBank_Xenium256Bank1);
+    Flash_startWritingUserBank(image, 256 * KB, FlashBank_Xenium256Bank1);
     CHECK(finishFlash() == FlashErrorcodes_WriteProtect);
     CHECK(isOnlyChange(0, 0));
 
@@ -192,7 +192,7 @@ static void testOSBank(void) {
         memcpy(&defaults, &xblastSettings, sizeof(defaults));
         xblastSettings.OSsettings.fanSpeed = 44;
         memcpy(before, flashMemory, sizeof(before));
-        Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
+        Flash_startWritingOS(image, 256 * KB, FlashBank_OSBank, false);
         CHECK(finishFlash() == FlashErrorcodes_NoError);
         // All the copies are updated, the console starts from the last one
         for (uint32_t done = 0; done < size; done += 256 * KB) {
@@ -208,7 +208,7 @@ static void testOSBank(void) {
         CHECK(SaveXBlastOSSettings()); // Doesn't prevent booting
         if (isUserBank) {
             CHECK(isOnlyChange(0, 0) && flashEraseCount == 0);
-            Flash_SaveXBlastOSSettings();
+            Flash_startSavingSettings();
             CHECK(finishFlash() == FlashErrorcodes_WriteProtect);
             CHECK(isOnlyChange(0, 0) && flashEraseCount == 0);
         } else {
@@ -222,7 +222,7 @@ static void testOSBank(void) {
     makeOSImage();
     startXenium(1, false);
     xblastSettings.OSsettings.fanSpeed = 44;
-    Flash_XBlastOSBankFlash(image, 256 * KB, FlashBank_OSBank, false);
+    Flash_startWritingOS(image, 256 * KB, FlashBank_OSBank, false);
     CHECK(finishFlash() == FlashErrorcodes_NoError);
     memcpy(image, &flashMemory[0x180000], 256 * KB);
     startXenium(3, false);
@@ -517,10 +517,10 @@ static void testBankContent(void) {
     // Can't look while something is being flashed
     startXenium(3, false);
     fillBlocks("A...");
-    Flash_forceUserAbort();
+    Flash_cancel();
     UserBanks_scan();
     CHECK(UserBanks_hasBIOS(FlashBank_Xenium256Bank2) && UserBanks_hasBIOS(FlashBank_Xenium256Bank1) == false);
-    Flash_freeFlashFSM();
+    Flash_finish();
 }
 
 static void testFlashedBanks(void) {
@@ -688,7 +688,7 @@ static void testErase(void) {
         eraseFromMenu(refused[i]);
         CHECK(screen[0] == '\0' && isOnlyChange(0, 0));
         switchOSBank(refused[i]);
-        Flash_eraseUserBank(refused[i]);
+        Flash_startErasing(refused[i]);
         CHECK(finishFlash() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
     }
     eraseFromMenu(FlashBank_Xenium256Bank2);
@@ -699,23 +699,23 @@ static void testErase(void) {
     fillBlocks("AbCd");
     UserBanks_scan();
     eraseFromMenu(FlashBank_Xenium512Bank2);
-    Flash_forceUserAbort();
+    Flash_cancel();
     UserBanks_scan();
     CHECK(isKnown("37"));
-    Flash_freeFlashFSM();
+    Flash_finish();
     startXenium(3, false);
 
     // Two steps, without writing
     uint32_t steps = 0;
     fillBlocks("ABCD");
     switchOSBank(FlashBank_Xenium256Bank2);
-    Flash_eraseUserBank(FlashBank_Xenium256Bank2);
+    Flash_startErasing(FlashBank_Xenium256Bank2);
     for (int i = 0; i < 50000000 && Flash_getProgress().currentFlashOp != FlashOp_Completed; i++) {
-        Flash_executeFlashFSM();
+        Flash_doNextStep();
         steps |= 1u << Flash_getProgress().currentFlashOp;
     }
     CHECK(steps == (1u << FlashOp_EraseInProgress | 1u << FlashOp_VerifyInProgress | 1u << FlashOp_Completed));
-    Flash_freeFlashFSM();
+    Flash_finish();
     CHECK(isErased(0x040000, 256 * KB));
 
     // Flashing after an erase
@@ -1194,7 +1194,7 @@ static void testLPCPages(void) {
 static FlashErrorcodes flashOS(FlashBank bank) {
     memcpy(before, flashMemory, sizeof(before));
     switchOSBank(bank);
-    Flash_XBlastOSBankFlash(image, 256 * KB, bank, false);
+    Flash_startWritingOS(image, 256 * KB, bank, false);
     return finishFlash();
 }
 
@@ -1258,7 +1258,7 @@ static void testSystemBanks(void) {
             CHECK(SaveXBlastOSSettings());
             CHECK(isOnlyChange(start + 192 * KB, isRecovery ? 0 : 64 * KB));
             if (isRecovery) {
-                Flash_SaveXBlastOSSettings();
+                Flash_startSavingSettings();
                 CHECK(finishFlash() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
             }
         }
@@ -1298,7 +1298,7 @@ static void testSystemBanks(void) {
         makeOSImage();
         startXenium(4, false);
         CHECK(flashBank(bank, 256 * KB) == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
-        Flash_XBlastOSBankFlash(image, 256 * KB, bank, false);
+        Flash_startWritingOS(image, 256 * KB, bank, false);
         CHECK(finishFlash() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
         image[1000] ^= 1;
         CHECK(flashOS(bank) == FlashErrorcodes_MD5Mismatch && isOnlyChange(0, 0));

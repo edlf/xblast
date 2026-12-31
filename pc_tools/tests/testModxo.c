@@ -55,14 +55,14 @@ static bool isOnlyChange(uint32_t start, uint32_t size) {
 static FlashErrorcodes flashBank(FlashBank bank, uint32_t size) {
     memcpy(before, flashMemory, flash.size);
     switchOSBank(bank);
-    Flash_XBlastUserBankFlash(image, size, bank);
+    Flash_startWritingUserBank(image, size, bank);
     return finishFlash();
 }
 
 static FlashErrorcodes flashOS(FlashBank bank) {
     memcpy(before, flashMemory, flash.size);
     switchOSBank(bank);
-    Flash_XBlastOSBankFlash(image, 256 * KB, bank, false);
+    Flash_startWritingOS(image, 256 * KB, bank, false);
     return finishFlash();
 }
 
@@ -173,7 +173,7 @@ static void testFlashBanks(void) {
 
         CHECK(canEraseBank(bank->bank));
         switchOSBank(bank->bank);
-        Flash_eraseUserBank(bank->bank);
+        Flash_startErasing(bank->bank);
         CHECK(finishFlash() == FlashErrorcodes_NoError && isOnlyChange(bank->start, bank->size));
         for (uint32_t j = 0; j < bank->size; j++) {
             if (flashMemory[bank->start + j] != 0xFF) {
@@ -225,7 +225,7 @@ static void testProtection(void) {
 
     // The bank to flash wasn't selected
     startModxo(0x01, 4 * MB, false);
-    Flash_XBlastUserBankFlash(image, 256 * KB, MODXO_256KB_BANK(1));
+    Flash_startWritingUserBank(image, 256 * KB, MODXO_256KB_BANK(1));
     CHECK(finishFlash() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
 }
 
@@ -284,7 +284,7 @@ static void testMainBank(void) {
     // Settings are never saved in a user bank
     xblastSettings.OSsettings.fanSpeed = 50;
     CHECK(SaveXBlastOSSettings());
-    Flash_SaveXBlastOSSettings();
+    Flash_startSavingSettings();
     CHECK(finishFlash() == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
 
     // Always asks
@@ -408,7 +408,7 @@ static void testBankContent(void) {
     CHECK(flashBank(MODXO_256KB_BANK(9), 256 * KB) == FlashErrorcodes_NoError);
     CHECK(contains(getBanksInMenu(), "256KB bank 9;") && UserBanks_isSaveFailed() == false && getBankListProblem() == NULL);
     switchOSBank(MODXO_512KB_BANK(2));
-    Flash_eraseUserBank(MODXO_512KB_BANK(2));
+    Flash_startErasing(MODXO_512KB_BANK(2));
     CHECK(finishFlash() == FlashErrorcodes_NoError && contains(getBanksInMenu(), "512KB bank 2;") == false);
 }
 

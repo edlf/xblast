@@ -38,7 +38,7 @@ static bool isJobRunning(FlashProgress progress) {
 
 static FlashProgress doNextStep(void) {
     runBackgroundTasks();
-    Flash_executeFlashFSM();
+    Flash_doNextStep();
     return Flash_getProgress();
 }
 
@@ -86,7 +86,7 @@ static void drawFlashProgress(FlashProgress progress) {
 static void restart(void) {
     debugSPIPrint(DEBUG_FLASH_UI, "Flash update sequence restart system\n");
     inputLED();
-    Flash_freeFlashFSM();
+    Flash_finish();
     printk("\n\nStopping the hard drive...");
     smcRebootSlow();
     while (1)
@@ -195,7 +195,7 @@ static void runFlashJob(void) {
     } else {
         showError(progress.flashErrorCode);
     }
-    Flash_freeFlashFSM();
+    Flash_finish();
     switchOSBank(FlashBank_OSBank);
 }
 
@@ -237,7 +237,7 @@ void EraseUserBank(FlashBank bank) {
         mustRestart = false;
         isErasing   = true;
         switchOSBank(bank); // Goes back to the OS bank once done
-        Flash_eraseUserBank(bank);
+        Flash_startErasing(bank);
         runFlashJob();
         isErasing = false;
     }
@@ -318,7 +318,7 @@ static bool runSettingsJob(void) {
         // Never with a damaged flash, the console may not start again
         canContinue = isFlashDamaged(progress.flashErrorCode) == false && ConfirmDialog("Settings not saved.\n\2Continue anyway?");
     }
-    Flash_freeFlashFSM();
+    Flash_finish();
     return canContinue;
 }
 
@@ -339,7 +339,7 @@ bool SaveXBlastOSSettings(void) {
     }
 
     switchOSBank(FlashBank_OSBank);
-    Flash_SaveXBlastOSSettings();
+    Flash_startSavingSettings();
     return runSettingsJob();
 }
 
@@ -392,20 +392,20 @@ static bool isBiosAccepted(const uint8_t* data) {
 
 static void flashOS(const uint8_t* data, uint32_t size, FlashBank bank) {
     switchOSBank(bank); // Goes back to the OS bank once done
-    if (Flash_XBlastOSBankFlash(data, size, bank, false).flashErrorCode == FlashErrorcodes_DowngradeWarning) {
+    if (Flash_startWritingOS(data, size, bank, false).flashErrorCode == FlashErrorcodes_DowngradeWarning) {
         if (ConfirmDialog("Downgrade XBlast OS version?")) {
-            Flash_freeFlashFSM();
+            Flash_finish();
             switchOSBank(bank);
-            Flash_XBlastOSBankFlash(data, size, bank, true);
+            Flash_startWritingOS(data, size, bank, true);
         } else {
-            Flash_forceUserAbort();
+            Flash_cancel();
         }
     }
 }
 
 static void startOSUpdate(const uint8_t* data, uint32_t size, bool askConfirm) {
     if (askConfirm && ConfirmDialog("Confirm update XBlast OS?") == false) {
-        Flash_forceUserAbort();
+        Flash_cancel();
         return;
     }
     mustRestart = true;
@@ -422,7 +422,7 @@ static void startSystemBankFlash(const uint8_t* data, uint32_t size) {
         question = "Flash XBlast OS to the recovery bank?\n\2XeniumOS or PrometheOS also use it\n\2and may stop working!";
     }
     if (ConfirmDialog(question) == false) {
-        Flash_forceUserAbort();
+        Flash_cancel();
         return;
     }
     flashOS(data, size, currentFlashBank);
@@ -447,11 +447,11 @@ static void startUserBankFlash(const uint8_t* data, uint32_t size, bool askConfi
     }
 
     if (askConfirm && ConfirmDialog(question) == false) {
-        Flash_forceUserAbort();
+        Flash_cancel();
         return;
     }
     switchOSBank(currentFlashBank); // Goes back to the OS bank once done
-    Flash_XBlastUserBankFlash(data, size, currentFlashBank);
+    Flash_startWritingUserBank(data, size, currentFlashBank);
 }
 
 // Running from TSOP with a XBlast mod installed. Always ask for confirmation.
@@ -466,7 +466,7 @@ static void startTSOPFlash(const uint8_t* data, uint32_t size) {
         printk("\nChecking TSOP banks...");
         FlashErrorcodes result = Flash_checkTSOPBanks(target, &verified);
         if (result != FlashErrorcodes_NoError) {
-            Flash_forceError(result);
+            Flash_setError(result);
             return;
         }
 
@@ -486,20 +486,20 @@ static void startTSOPFlash(const uint8_t* data, uint32_t size) {
         } else {
             driveTSOPBank(target);
         }
-        Flash_XBlastUserBankFlash(data, size, target);
+        Flash_startWritingUserBank(data, size, target);
     } else {
-        Flash_forceUserAbort();
+        Flash_cancel();
     }
 }
 
 // No XBlast mod. This can be the TSOP. Always ask, a failed flash could leave the console unable to boot.
 static void startActiveBankFlash(const uint8_t* data, uint32_t size) {
     if (ConfirmDialog("Confirm flash active bank?") == false) {
-        Flash_forceUserAbort();
+        Flash_cancel();
         return;
     }
     mustRestart = true;
-    Flash_SimpleBIOSBankFlash(data, size);
+    Flash_startWritingChip(data, size);
 }
 
 void FlashFileFromBuffer(const uint8_t* fileBuf, uint32_t fileSize, bool askConfirm) {
@@ -510,7 +510,7 @@ void FlashFileFromBuffer(const uint8_t* fileBuf, uint32_t fileSize, bool askConf
 
     mustRestart = false;
     if (isBiosAccepted(fileBuf) == false) {
-        Flash_forceUserAbort();
+        Flash_cancel();
     } else if (hasModchipBanks()) {
         if (currentFlashBank == FlashBank_OSBank) {
             startOSUpdate(fileBuf, fileSize, askConfirm);

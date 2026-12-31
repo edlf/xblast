@@ -33,9 +33,9 @@ FlashErrorcodes finishFlash(void) {
     FlashProgress progress = Flash_getProgress();
 
     for (int i = 0; i < 50000000 && progress.currentFlashOp != FlashOp_Completed && progress.currentFlashOp != FlashOp_Error; i++) {
-        Flash_executeFlashFSM();
+        Flash_doNextStep();
         progress = Flash_getProgress();
     }
-    Flash_freeFlashFSM();
+    Flash_finish();
     return progress.currentFlashOp == FlashOp_Completed ? FlashErrorcodes_NoError : progress.flashErrorCode;
 }
