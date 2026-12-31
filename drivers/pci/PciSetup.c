@@ -159,7 +159,7 @@ static void setupPowerManagementPins(void) {
 
 static void setupHostBridge(void) {
     if (PciReadByte(BUS_0, DEV_ISA_BRIDGE, PCI_REVISION) >= 0xd1) {
-        PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0xc8, 0x8f00); // From the 2BL of the 1.1
+        PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0xc8, 0x8f00); // Unknown, from the 2BL of the 1.1
     }
     PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_AGP_COMMAND, AGP_ENABLE | AGP_FAST_WRITES | AGP_RATE_4X);
     PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_AGP_STATUS, 0x80000000); // Was meant to get single writes on the TSOP. Read only in the AGP standard.
@@ -171,8 +171,9 @@ static void setupISABridge(void) {
     PciWriteDword(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_DEVICE_IRQS, 0x0e065491);
     PciWriteByte(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_PCI_IRQS + 2, 3);      // The video. From the kernel.
     PciWriteDword(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_PM_IRQS, 0x00000b0c); // 12 for the SMC, 11 for the SMBus
-    PciWriteByte(BUS_0, DEV_ISA_BRIDGE, 0x81, PciReadByte(BUS_0, DEV_ISA_BRIDGE, 0x81) | 8);
-    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x4c, 0x000f0000); // May enable the real time clock
+    // From the kernel. What this bit does is unknown.
+    PciWriteByte(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_BOOT_ROM + 1, PciReadByte(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_BOOT_ROM + 1) | 8);
+    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x4c, 0x000f0000); // Unknown. A guess of Cromwell: enables the real time clock
 }
 
 // Has the same registers as the IDE controller of the AMD-766, but 0x10 further. The names are from there.
@@ -222,7 +223,7 @@ static void setupAudio(void) {
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, PCI_CACHE_LINE, 0x00800000);
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, PCI_INTERRUPT, 0x05020106);
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, AUDIO_POWER_CAPABILITY, 0x00020001);
-    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x4c, 0x00000107);
+    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, AUDIO_CONTROL, 0x00000107);
 
     enableDevice(BUS_0, DEV_APU);
     setInterrupt(BUS_0, DEV_APU, 5);

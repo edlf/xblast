@@ -76,12 +76,14 @@
 #define ISA_BRIDGE_PM_IRQS     0x64 // One byte each: power management, SMBus
 #define ISA_BRIDGE_PCI_IRQS    0x68 // One byte for each of the 4 interrupt lines. The third one is for the video.
 #define ISA_BRIDGE_DEVICE_IRQS 0x6c // 4 bits each, from the lowest: USB 0, USB 1, network, APU, audio codec, none, IDE, none
+#define ISA_BRIDGE_BOOT_ROM    0x80 // Bit 1 hides the ROM of the MCPX (OXOS, xemu). The other bits are unknown.
 #define ISA_BRIDGE_PM_PORTS    0x84 // Where the power management ports are. Before the 1.1, PCI_BASE_ADDRESS sets it.
 #define ISA_BRIDGE_DEVICES     0x8c // Enables the IDE controller and the network card
 
 #define USB_PORTS 0x50 // Not confirmed: which ports the controller has, one bit each. No port is on both controllers.
 
 #define AUDIO_POWER_CAPABILITY 0x44 // Standard header of the power management registers
+#define AUDIO_CONTROL          0x4c // The name is ours. Bit 24 enables the S/PDIF interrupt (Linux driver of the nForce).
 
 // Of the IDE controller. The last byte is for the master, the one before it for the slave.
 #define IDE_PIO_TIMING  0x58

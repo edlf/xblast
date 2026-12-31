@@ -120,7 +120,7 @@
     xcode_outb(PM_WATCHDOG_CONTROL, PM_WATCHDOG_HALT);
     xcode_outb(PM_PIN(25), PM_PIN_INPUT);
     xcode_outb(PM_RESUME_ENABLE, PM_RESUME_EXTSMI);
-    xcode_pciout(PCI_ADDRESS(BUS_0, DEV_AGP_BRIDGE, 0, 0x4c), 0x00000001);
+    xcode_pciout(PCI_ADDRESS(BUS_0, DEV_AGP_BRIDGE, 0, 0x4c), 0x00000001); // Unknown
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_AGP_BRIDGE, 0, PCI_BRIDGE_BUSES), 0x00010100);
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_HOST_BRIDGE, 0, HOST_BRIDGE_RAM_LIMIT), 0x07ffffff);
 
@@ -287,6 +287,7 @@ focus_init_part3: // Connexant, focus common phase 3.
     xcode_poke(EARLY_GPU(PBUS_RAM_PADS(9)), 0x0000aa8b);
     xcode_poke(EARLY_GPU(PFB_RAM_TIMING), 0x081205ff);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x218), 0x00010000); // Unknown, the Xbox kernel reads bit 8
+    // Of the ISA bridge and the memory controller. What these registers do is unknown, retail consoles set them too.
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, 0x60));
     xcode_bittoggle(0xffffffff, 0x00000400);
     xcode_pciout_a(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, 0x60));
@@ -535,6 +536,7 @@ extendedEndExec:
     xcode_poke(EARLY_GPU(PFB_RAM_TIMING), 0x081205ff);
     xcode_poke(EARLY_GPU(GPU_PBUS + 0x218), 0x00000000); // Unknown, the Xbox kernel reads bit 8
 
+    // Of the ISA bridge and the memory controller. What these registers do is unknown, retail consoles set them too.
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, 0x60));
     xcode_bittoggle(0xffffffff, 0x00000400);
     xcode_pciout_a(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, 0x60));
