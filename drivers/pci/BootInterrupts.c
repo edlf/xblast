@@ -20,14 +20,12 @@
 #define IRQ_TIMER 0
 #define IRQ_VSYNC 3
 #define IRQ_USB2  9 // The controller at 0xfed08000
-#define IRQ_SMC   12
 #define IRQ_IDE   14
 
 // The first 8 IRQs come from the master interrupt controller, the others from the slave. It's connected to IRQ 2.
-// The missing ones are in BootInterrupts.h, the USB code needs them too.
+// The missing ones are in BootInterrupts.h, the USB and I2C code need them too.
 #define PIC1_COMMAND 0x20
 #define PIC2_COMMAND 0xa0
-#define PIC2_DATA    0xa1
 #define SLAVE_IRQ    2
 
 // Where they are in the table of the CPU, after the exceptions

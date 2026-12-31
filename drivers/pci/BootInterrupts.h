@@ -11,6 +11,10 @@
 
 #define IRQ_USB1 1 // The controller at 0xfed00000
 
+// Same for the slave, that has the IRQs from 8. The I2C code needs it.
+#define PIC2_DATA 0xa1
+#define IRQ_SMC   12
+
 void                     BootInterruptsWriteIdt(void);
 
 extern volatile uint32_t msCount; // Milliseconds since the interrupts were set up

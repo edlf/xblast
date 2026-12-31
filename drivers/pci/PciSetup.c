@@ -173,7 +173,6 @@ static void setupISABridge(void) {
     PciWriteDword(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_PM_IRQS, 0x00000b0c); // 12 for the SMC, 11 for the SMBus
     // From the kernel. What this bit does is unknown.
     PciWriteByte(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_BOOT_ROM + 1, PciReadByte(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_BOOT_ROM + 1) | 8);
-    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x4c, 0x000f0000); // Unknown. A guess of Cromwell: enables the real time clock
 }
 
 // Has the same registers as the IDE controller of the AMD-766, but 0x10 further. The names are from there.

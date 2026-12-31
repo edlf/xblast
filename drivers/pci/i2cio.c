@@ -61,11 +61,24 @@ static uint8_t getTransferType(uint8_t size) {
     }
 }
 
+// The interrupt of the SMC uses the bus too. In the middle of a transfer, both would get wrong answers: a 1.6 can then look
+// like it has another video encoder, and there's no picture. The interrupt controller keeps it until unlockBus().
+static uint8_t lockBus(void) {
+    const uint8_t mask = IoInputByte(PIC2_DATA);
+
+    IoOutputByte(PIC2_DATA, mask | 1 << (IRQ_SMC - 8));
+    return mask;
+}
+
+static void unlockBus(uint8_t mask) {
+    IoOutputByte(PIC2_DATA, mask);
+}
+
 /*
-    i2cWrite() and i2cRead() by Lehner Franz (franz@caos.at)
+    writeRegister() and readRegister() by Lehner Franz (franz@caos.at)
 */
 
-int i2cWrite(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data) {
+static int writeRegister(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data) {
     if (waitWhileBusy() == false) {
         return ERR_I2C_ERROR_TIMEOUT;
     }
@@ -94,7 +107,7 @@ int i2cWrite(const uint8_t address, const uint8_t deviceRegister, const uint8_t 
     return ERR_I2C_ERROR_BUS;
 }
 
-int i2cRead(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data) {
+static int readRegister(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data) {
     int error = ERR_I2C_ERROR_BUS;
 
     if (waitWhileBusy() == false) {
@@ -126,6 +139,22 @@ int i2cRead(const uint8_t address, const uint8_t deviceRegister, const uint8_t s
         break;
     }
     return ERR_SUCCESS;
+}
+
+int i2cWrite(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data) {
+    const uint8_t mask  = lockBus();
+    const int     error = writeRegister(address, deviceRegister, size, data);
+
+    unlockBus(mask);
+    return error;
+}
+
+int i2cRead(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data) {
+    const uint8_t mask  = lockBus();
+    const int     error = readRegister(address, deviceRegister, size, data);
+
+    unlockBus(mask);
+    return error;
 }
 
 // Returns the byte, or ERR_I2C_ERROR_BUS for any error

@@ -80,6 +80,7 @@ static struct {
 
     uint8_t  pic[2][8]; // What was written to each interrupt controller, commands and data
     int      picCount[2];
+    uint8_t  waitingIRQs; // A bit for each one of the slave that has to wait
     int      ideStatusReads;
     uint16_t word8000, word8020;
 } bus;
@@ -102,6 +103,7 @@ static bool hasGivenUp(void) {
 static void transfer(uint8_t command) {
     const bool isRead = bus.address & 1;
 
+    CHECK(bus.waitingIRQs & 1 << (IRQ_SMC - 8)); // It would use the bus in the middle of this transfer
     bus.transferCount++;
     bus.position = 0;
     if (bus.isStuck && hasGivenUp() == false) {
@@ -157,6 +159,8 @@ static uint8_t inputByte(uint16_t port) {
     case 0x1f7:
         bus.ideStatusReads++;
         break;
+    case 0xa1:
+        return bus.waitingIRQs;
     }
     return 0;
 }
@@ -202,10 +206,12 @@ static void outputByte(uint16_t port, uint8_t value) {
     case I2C_BLOCK_DATA:
         bus.data[bus.position++ & 3] = value;
         break;
+    case 0xa1:
+        bus.waitingIRQs = value;
+        // Fall through
     case 0x20:
     case 0x21:
     case 0xa0:
-    case 0xa1:
         bus.pic[port >> 7][bus.picCount[port >> 7]++ & 7] = value;
         break;
     }
@@ -455,6 +461,21 @@ static void testTrayEvents(void) {
     CHECK(getTrayAfter(0x02) == TRAY_NO_EVENT);
 }
 
+// transfer() checks that the SMC has to wait during one
+static void testBusLock(void) {
+    uint32_t value;
+
+    startTest("I2C: the interrupt of the SMC waits during a transfer");
+    start();
+    bus.waitingIRQs = 0xaf; // As an XBE
+    CHECK(i2cWrite(EEPROM_ADDRESS, 1, 1, 5) == ERR_SUCCESS && bus.waitingIRQs == 0xaf);
+    CHECK(i2cRead(EEPROM_ADDRESS, 1, 1, &value) == ERR_SUCCESS && bus.waitingIRQs == 0xaf);
+    bus.errorsLeft = -1;
+    CHECK(i2cRead(EEPROM_ADDRESS, 1, 1, &value) != ERR_SUCCESS && bus.waitingIRQs == 0xaf);
+    bus.isBusy = true;
+    CHECK(i2cWrite(EEPROM_ADDRESS, 1, 1, 5) == ERR_I2C_ERROR_TIMEOUT && bus.waitingIRQs == 0xaf);
+}
+
 static uint32_t getVector(int vector) {
     CHECK(idt[vector][1] == 0x10 && idt[vector][2] == 0x8e00);
     return idt[vector][0] | (uint32_t)idt[vector][3] << 16;
@@ -503,7 +524,11 @@ static void testInterrupts(void) {
         CHECK(usbEventCount == (isHardwareReady && (irq == 1 || irq == 9)) && bus.ideStatusReads == (isHardwareReady && irq == 14));
         CHECK(bus.word8000 == (irq == 12 ? 0 : 0x0105) && bus.word8020 == (irq == 12 ? 0x0210 : 0x0010) && bus.transferCount == (irq == 12));
         CHECK(bus.picCount[0] == 1 && bus.pic[0][0] == (irq < 8 ? 0x20 : 0x62));
-        CHECK(bus.picCount[1] == (irq >= 8) && (irq < 8 || bus.pic[1][0] == 0x60 + irq - 8));
+        if (irq == IRQ_SMC) { // Its I2C transfer makes it wait and lets it through again, only then the interrupt is ended
+            CHECK(bus.picCount[1] == 3 && memcmp(bus.pic[1], "\x10\x00\x64", 3) == 0);
+        } else {
+            CHECK(bus.picCount[1] == (irq >= 8) && (irq < 8 || bus.pic[1][0] == 0x60 + irq - 8));
+        }
     }
 }
 
@@ -529,6 +554,7 @@ void testBus(void) {
     testPowerButton();
     testReboot();
     testTrayEvents();
+    testBusLock();
     testInterruptTable();
     testInterrupts();
     testPci();
