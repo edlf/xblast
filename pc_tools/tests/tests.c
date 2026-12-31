@@ -76,6 +76,7 @@ int main(void) {
     testNetwork();
     testNumbers();
     testRamTest();
+    testThreads();
     testTime();
     testUnpack();
     testUsb();

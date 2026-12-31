@@ -13,6 +13,7 @@
 #include "drivers/usb/core/usb.h"
 #include "drivers/video/ScreenSaver.h"
 #include "ioports.h"
+#include "lib/misc/threads.h"
 #include "usbkey.h"
 #include "usbstorage.h"
 #include "xpad.h"
@@ -27,7 +28,7 @@
 #define USB_BOOT_MS 3000
 
 #ifndef USB_STACK_SIZE
-#define USB_STACK_SIZE 16384
+#define USB_STACK_SIZE THREAD_STACK_SIZE
 #endif
 
 /*
@@ -76,65 +77,41 @@ void USBUnlock(uint8_t mask) {
 /*
  * Devices being plugged and unplugged, and stalled endpoints, take a while: up
  * to many seconds if a device doesn't answer. That can't hold up the menus, so
- * it runs on its own stack. When it has to wait it switches back to the main
- * loop, which later switches to it again to go on from there.
+ * it has its own thread. When it has to wait it goes back to the main loop,
+ * which later runs it again to go on from there.
  *
  * Drivers used by the main loop, like the one for storage, can do transfers in
- * the meantime. To the code on this stack that's only a longer wait, and
- * nothing is unplugged before the main loop switches to it again.
+ * the meantime. To the thread that's only a longer wait, and nothing is
+ * unplugged before the main loop runs it again.
  */
-static uint8_t                               usb_stack[USB_STACK_SIZE] __attribute__((aligned(16)));
-static uint32_t*                             usb_other_stack __attribute__((used)); /* The one that isn't in use */
-static bool                                  usb_on_stack;                          /* usb_stack is in use */
-static bool                                  usb_has_events;                        /* It isn't done yet */
-static int                                   usb_slice;                             /* Milliseconds left until it has to switch back */
+static uint8_t usb_stack[USB_STACK_SIZE] __attribute__((aligned(16)));
+static Thread  usb_thread;
+static bool    usb_has_events; /* It isn't done yet */
+static int     usb_slice;      /* Milliseconds left until it has to go back to the main loop */
 
-static void __attribute__((naked, noinline)) usb_switch_stack(void) {
-    /* The registers that functions have to preserve, everything else is saved by the caller */
-    __asm__("pushl %ebp\n"
-            "pushl %ebx\n"
-            "pushl %esi\n"
-            "pushl %edi\n"
-            "xchgl %esp, usb_other_stack\n"
-            "popl %edi\n"
-            "popl %esi\n"
-            "popl %ebx\n"
-            "popl %ebp\n"
-            "ret\n");
-}
-
-static void usb_events_loop(void) {
+static void    usb_events_loop(void) {
     for (;;) {
         usb_poll();
         usb_hub_events();
         usb_restart_stalled(); /* After that one, so not for devices that are gone */
         usb_has_events = false;
-        usb_switch_stack();
+        yieldThread();
     }
-}
-
-static void usb_init_stack(void) {
-    usb_other_stack    = (uint32_t*)&usb_stack[USB_STACK_SIZE] - 6;
-    usb_other_stack[4] = (uint32_t)usb_events_loop; /* After the registers. It never returns. */
-    usb_other_stack[5] = 0;
-    usb_has_events     = false;
 }
 
 /* Goes on for some time with the events, or looks for new ones */
 static void usb_process_events(int slice) {
     usb_slice      = slice;
     usb_has_events = true;
-    usb_on_stack   = true;
-    usb_switch_stack();
-    usb_on_stack = false;
+    runThread(&usb_thread);
 }
 
-/* Only the code on usb_stack can let the main loop go on. A short pause isn't
+/* Only the thread can let the main loop go on. A short pause isn't
  * worth it as long as there is time left. */
 int usb_pause(bool is_long) {
     uint32_t start;
 
-    if (!usb_on_stack || (usb_slice > 0 && (!is_long || usb_slice > USB_SLICE_MS))) {
+    if (getCurrentThread() != &usb_thread || (usb_slice > 0 && (!is_long || usb_slice > USB_SLICE_MS))) {
         /* Never wait_ms(), that one runs the main loop from here */
         wait_ms_blocking(1);
         usb_slice--;
@@ -142,7 +119,7 @@ int usb_pause(bool is_long) {
     }
 
     start = getMS();
-    usb_switch_stack();
+    yieldThread();
     return getElapsedTimeSince(start);
 }
 
@@ -157,8 +134,9 @@ void BootStartUSB(void) {
     UsbKeyBoardInit();
     UsbStorageInit();
 
-    usb_init_stack();
-    usb_slice = USB_BOOT_MS;
+    startThread(&usb_thread, usb_events_loop, usb_stack, sizeof(usb_stack));
+    usb_has_events = false;
+    usb_slice      = USB_BOOT_MS;
     for (int n = 0; n < 30 && !usb_has_events; n++) {
         usb_process_events(usb_slice);
         wait_ms_blocking(1);

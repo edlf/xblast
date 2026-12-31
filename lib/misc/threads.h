@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+/*
+ * Threads for work that has to wait in the middle of something, while the menus go on. Each has its own stack. They only
+ * switch where they call yieldThread(), runBackgroundTasks(), wait_ms() or takeLock(): nothing else changes in between, except
+ * for what interrupts do. Interrupt handlers can't use anything of this.
+ *
+ * There's no list of threads. Something in runBackgroundTasks() has to call runThread(), like USBPoll() does for USB.
+ */
+
+#ifndef LIB_MISC_THREADS_H_
+#define LIB_MISC_THREADS_H_
+
+#include <stdbool.h>
+#include <stdint.h>
+
+// Interrupts use the stack of the thread too
+#define THREAD_STACK_SIZE (16 * 1024)
+
+typedef struct {
+    uint32_t* otherStack; // Of the thread while it waits, or of what called runThread() while it runs
+    void (*function)(void);
+    bool isRunning;
+    bool hasEnded; // The function returned
+} Thread;
+
+// The stack has to be aligned to 16 bytes, and its size too. The function doesn't run before runThread().
+void    startThread(Thread* thread, void (*function)(void), uint8_t* stack, uint32_t stackSize);
+
+// Until it yields or ends. Does nothing if it already runs or has ended.
+void    runThread(Thread* thread);
+
+// Goes back to what called runThread(), which goes on from here the next time. Does nothing outside of a thread.
+void    yieldThread(void);
+
+// NULL outside of a thread
+Thread* getCurrentThread(void);
+
+// For what only one thread can use at a time, even if it yields in the meantime. Starts as {0}.
+typedef struct {
+    bool    isTaken;
+    Thread* owner; // NULL outside of a thread
+} Lock;
+
+// Runs the owner until it releases the lock. Taking it twice waits forever. Not for the USB thread: only USBPoll() can run it.
+void takeLock(Lock* lock);
+void releaseLock(Lock* lock);
+
+#endif /* LIB_MISC_THREADS_H_ */

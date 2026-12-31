@@ -12,9 +12,16 @@
 #include "drivers/usb/sys/BootUSB.h"
 #include "drivers/video/ScreenSaver.h"
 #include "i2c.h"
+#include "threads.h"
 #include "xblast/modchip/LCDRingBuffer.h"
+#include <stddef.h>
 
 void runBackgroundTasks(void) {
+    if (getCurrentThread() != NULL) { // The main loop does the rest
+        yieldThread();
+        return;
+    }
+
     smcPowerOffIfRequested();
 
     if (currentNetworkState != NetworkState_Idle) {
