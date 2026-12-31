@@ -16,8 +16,10 @@ typedef struct {
     bool                    canSplitTSOP;
     uint8_t                 fanSpeed; // What the SMC reports, and where a new speed goes
     bool                    diskFails;
-    int                     writesLeft; // The drive fails after that many writes, if not negative
-    uint32_t                writeCount; // Commands
+    int                     writesLeft;          // The drive fails after that many writes, if not negative
+    uint32_t                writeCount;          // Commands
+    uint32_t                commandsBeforePower; // The power button is pressed during this one, 0 for never
+    uint32_t                commandsAfterPower;
     uint32_t                writesHash; // Of their sectors and data, in this order
     uint32_t                readCount;  // Same
     uint32_t                flushCount;

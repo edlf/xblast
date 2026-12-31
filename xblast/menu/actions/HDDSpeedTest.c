@@ -3,9 +3,12 @@
 #include "HDDSpeedTest.h"
 #include "BootFATX.h"
 #include "BootIde.h"
+#include "BootInterrupts.h"
 #include "BootVideo.h"
 #include "HDDInfoMenuActions.h"
 #include "MenuActions.h"
+#include "drivers/usb/sys/xpad.h"
+#include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "stdlib.h"
@@ -14,6 +17,7 @@
 
 // Speed test of UDMA2 to 5, first reading, then writing if the user wants to. The data is compared with PIO, that's slow
 // but always right. XBlast OS itself only uses UDMA2.
+// The rest of XBlast OS only runs between two steps, or the speed would be too low.
 
 #define SPEED_TEST_SECTORS 256 // In each read, the most that UDMA can do at once
 #define SPEED_TEST_SIZE    (SPEED_TEST_SECTORS * 512)
@@ -47,6 +51,7 @@ static bool isDataEqual(uint8_t driveId, uint64_t start, uint8_t* pioData, uint8
     for (int i = 0; i < COMPARED_READS; i++) {
         const uint64_t sector = start + i * SPEED_TEST_SECTORS;
 
+        runBackgroundTasks();
         if (readTestSectors(driveId, sector, pioData, false) == false) {
             return false;
         }
@@ -87,10 +92,15 @@ static void printSpeed(uint32_t size, uint32_t time) {
 }
 
 static bool showReadSpeed(uint8_t driveId, uint64_t sector, uint8_t* buffer) {
+    runBackgroundTasks();
+
     const uint32_t start = getMS();
     uint32_t       size = 0, time = 0;
 
     while (time < SPEED_TEST_TIME) {
+        if (isPowerButtonPressed) {
+            runBackgroundTasks(); // Turns off
+        }
         if (readTestSectors(driveId, sector, buffer, true) == false) {
             return false;
         }
@@ -160,6 +170,12 @@ static int runReadTest(uint8_t driveId) {
 #define WRITE_TEST_PARTS 8 // Of SPEED_TEST_SIZE
 #define WRITE_TEST_SIZE  (WRITE_TEST_PARTS * SPEED_TEST_SIZE)
 
+static bool isDataChanged; // The old data on Z: isn't back yet
+
+bool        isTestingWrites(void) {
+    return isDataChanged;
+}
+
 static bool writeTestPart(uint8_t driveId, int part, const uint8_t* area, bool useUDMA) {
     const uint64_t sector = WRITE_TEST_START + part * SPEED_TEST_SECTORS;
     const uint8_t* data   = &area[part * SPEED_TEST_SIZE];
@@ -190,11 +206,13 @@ static bool readTestArea(uint8_t driveId, uint8_t* area) {
 }
 
 static bool showWriteSpeed(uint8_t driveId, const uint8_t* area) {
+    runBackgroundTasks();
+
     const uint32_t start = getMS();
     uint32_t       size = 0, time = 0;
 
     while (time < SPEED_TEST_TIME) {
-        if (writeTestArea(driveId, area, true) == false) {
+        if (isPowerButtonPressed || writeTestArea(driveId, area, true) == false) {
             return false;
         }
         size += (WRITE_TEST_PARTS - 2) * SPEED_TEST_SIZE;
@@ -223,6 +241,7 @@ static bool compareUDMAWrites(uint8_t driveId, const uint8_t* newData, uint8_t* 
 
 // The speed is tested with oldData, so that newData changes every byte again the next time
 static bool testWrites(uint8_t driveId, const uint8_t* oldData, const uint8_t* newData, uint8_t* readBack, int mode) {
+    runBackgroundTasks();
     printk("\nWriting with UDMA%d", mode);
     return BootIdeSetUDMAMode(driveId, mode) && compareUDMAWrites(driveId, newData, readBack, mode) && showWriteSpeed(driveId, oldData);
 }
@@ -230,6 +249,7 @@ static bool testWrites(uint8_t driveId, const uint8_t* oldData, const uint8_t* n
 // All of it, in case something ended up in the wrong place
 static bool restoreTestArea(uint8_t driveId, const uint8_t* oldData, uint8_t* readBack) {
     for (int i = 0; i < WRITE_TEST_PARTS; i++) {
+        runBackgroundTasks();
         if (writeTestPart(driveId, i, oldData, false) == false) {
             return false;
         }
@@ -237,7 +257,8 @@ static bool restoreTestArea(uint8_t driveId, const uint8_t* oldData, uint8_t* re
     return BootIdeFlushCache(driveId) == 0 && readTestArea(driveId, readBack) && memcmp(oldData, readBack, WRITE_TEST_SIZE) == 0;
 }
 
-// Up to the fastest mode that can read
+// Up to the fastest mode that can read. The power button stops it: the old data has to be back before the SMC cuts the
+// power, 5 s later.
 static void runWriteTest(uint8_t driveId, int fastestMode) {
     int      workingMode = 0;
     uint8_t* oldData     = malloc(3 * WRITE_TEST_SIZE);
@@ -256,16 +277,21 @@ static void runWriteTest(uint8_t driveId, int fastestMode) {
         newData[i] += 1 + (i + i / 512) % 255; // Every byte changes, and every sector is different
     }
 
-    for (int mode = UDMA_MODE; mode <= fastestMode; mode++) {
+    isDataChanged = true;
+    for (int mode = UDMA_MODE; mode <= fastestMode && isPowerButtonPressed == false; mode++) {
         if (testWrites(driveId, oldData, newData, readBack, mode) == false) {
-            printModeFailure(driveId, mode);
+            if (isPowerButtonPressed == false) {
+                printModeFailure(driveId, mode);
+            }
             break;
         }
         workingMode = mode;
     }
     BootIdeSetUDMAMode(driveId, UDMA_MODE);
 
-    if (workingMode == 0) {
+    if (isPowerButtonPressed) {
+        printk("\nThe write test was stopped.");
+    } else if (workingMode == 0) {
         printk("\nThe write test failed.");
     } else {
         printk("\nThe data was right up to UDMA%d.", workingMode);
@@ -275,6 +301,7 @@ static void runWriteTest(uint8_t driveId, int fastestMode) {
     } else {
         printk("\nThe old data on Z: couldn't be put back. Please format the cache drives.");
     }
+    isDataChanged = false;
     free(oldData);
 }
 
@@ -303,5 +330,6 @@ void TestHDDSpeed(void* drive) {
             printk("\nUDMA is turned off in the system settings.");
         }
     }
+    ignorePressedButtons(); // Or the result would be gone right away
     UIFooter();
 }

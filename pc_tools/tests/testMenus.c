@@ -3,6 +3,7 @@
 #include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "BootIde.h"
+#include "BootInterrupts.h"
 #include "BootVideo.h"
 #include "DeveloperMenuActions.h"
 #include "EepromEditMenuActions.h"
@@ -1403,6 +1404,74 @@ static void    readCache(uint8_t* data) {
     CHECK(hostReadDisk((SECTOR_CACHE3 + SECTORS_CACHE3 / 2 - 2048) * 512ULL, data, sizeof(cacheBefore)));
 }
 
+static uint32_t speedTestLoops, writingLoops;
+static bool     isTurnedOff;
+
+// Real consoles turn off at the first one with canPowerDown()
+static void     checkSpeedTestLoop(void) {
+    if (isTurnedOff) {
+        return;
+    }
+    speedTestLoops++;
+    writingLoops += isTestingWrites();
+    CHECK(canPowerDown() == (isTestingWrites() == false));
+    if (isPowerButtonPressed && canPowerDown()) {
+        isTurnedOff = true;
+        CHECK(xbox.commandsAfterPower < 2 * 2048 + 100); // The area is read twice at most, sector by sector
+        readCache(cacheAfter);
+        CHECK(memcmp(cacheBefore, cacheAfter, sizeof(cacheBefore)) == 0);
+    }
+}
+
+static void runSpeedTest(uint32_t commandsBeforePower) {
+    uint8_t drive            = 0;
+
+    xbox.commandsBeforePower = commandsBeforePower;
+    xbox.commandsAfterPower  = 0;
+    isPowerButtonPressed     = false;
+    isTurnedOff              = false;
+    speedTestLoops           = 0;
+    writingLoops             = 0;
+    clearScreen();
+    TestHDDSpeed(&drive);
+}
+
+static void testSpeedTestPowerButton(void) {
+    uint32_t commandCount, stopCount = 0;
+
+    startTest("Menus: the power button during the speed test");
+    resetXbox(MODCHIP_ID_V1, false);
+    driveInfo[0].udmaModes = 0x3F;
+    driveInfo[0].hasLBA    = true;
+    driveInfo[0].isFATX    = true;
+    for (int i = 0; i < sizeof(cacheBefore); i++) {
+        cacheBefore[i] = i * 7 + i / 512;
+    }
+    CHECK(hostWriteDisk((SECTOR_CACHE3 + SECTORS_CACHE3 / 2 - 2048) * 512ULL, cacheBefore, sizeof(cacheBefore)));
+    onLoop         = checkSpeedTestLoop;
+
+    // The speeds stay the same, nothing else runs while they are measured
+    buttonsIgnored = 0;
+    runSpeedTest(1000000);
+    CHECK(speedTestLoops > 100 && writingLoops > 10 && isTurnedOff == false && isTestingWrites() == false && buttonsIgnored == 1);
+    CHECK(contains(screen, "Reading with UDMA5 : 131.0 MB/s") && contains(screen, "Writing with UDMA5 : 131.0 MB/s") && contains(screen, "right up to UDMA5. The old data on Z: is back."));
+
+    // During any command. Two modes are enough, each one takes long here.
+    driveInfo[0].udmaModes = 0x0F;
+    runSpeedTest(1000000);
+    commandCount = 1000000 - xbox.commandsBeforePower;
+    for (uint32_t i = 1; i < commandCount; i += i < commandCount - 9000 ? 2999 : 397) {
+        runSpeedTest(i);
+        CHECK(isTurnedOff && contains(screen, "doesn't work") == false && contains(screen, "failed") == false && driveInfo[0].udmaFailures == 0);
+        if (contains(screen, "The write test was stopped. The old data on Z: is back.")) {
+            stopCount++;
+        }
+    }
+    CHECK(stopCount > 10);
+    onLoop               = NULL;
+    isPowerButtonPressed = false;
+}
+
 static void testWrites(void) {
     const uint32_t middle = SECTOR_CACHE3 + SECTORS_CACHE3 / 2;
     uint8_t        drive  = 0;
@@ -1497,6 +1566,7 @@ void testMenus(void) {
     testSpeed();
     testFastModes();
     testWrites();
+    testSpeedTestPowerButton();
 #ifdef DEV_FEATURES
     testRevert();
 #endif

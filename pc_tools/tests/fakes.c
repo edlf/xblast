@@ -4,6 +4,7 @@
 #include "BootEEPROM.h"
 #include "BootFATX.h"
 #include "BootIde.h"
+#include "BootInterrupts.h"
 #include "BootVideo.h"
 #include "ModchipRegisters.h"
 #include "ToolsMenuActions.h"
@@ -438,7 +439,19 @@ uint32_t getElapsedTimeSince(uint32_t start) {
 }
 
 // 5.1 MB/s
+volatile bool isPowerButtonPressed;
+
+// Like the interrupt, in the middle of a command
+static void   countCommand(void) {
+    if (isPowerButtonPressed) {
+        xbox.commandsAfterPower++;
+    } else if (xbox.commandsBeforePower != 0 && --xbox.commandsBeforePower == 0) {
+        isPowerButtonPressed = true;
+    }
+}
+
 int BootIdeReadSector(const int drive, void* buffer, const uint64_t sector, int offset, int size) {
+    countCommand();
     static uint32_t reads;
 
     xbox.readCount++;
@@ -484,6 +497,7 @@ static uint32_t getUDMATime(uint32_t count) {
 int BootIdeReadUDMA(const int drive, void* buffer, const uint64_t sector, const uint32_t count) {
     CHECK(sector + count <= driveInfo[drive].sectorCount);
     xbox.udmaReads++;
+    countCommand();
     if (xbox.badReadMode != 0 && xbox.udmaMode >= xbox.badReadMode) {
         return 1;
     }
@@ -503,6 +517,7 @@ int BootIdeReadUDMA(const int drive, void* buffer, const uint64_t sector, const 
 int BootIdeWriteUDMA(const int drive, const void* buffer, const uint64_t sector, const uint32_t count) {
     CHECK(sector >= SECTOR_CACHE3 && sector + count <= SECTOR_SYSTEM); // Only tests use it
     xbox.udmaWrites++;
+    countCommand();
     if (xbox.badWriteMode != 0 && xbox.udmaMode >= xbox.badWriteMode) {
         hostWriteDisk(sector * 512, "broken", 6);
         return 1;
@@ -528,6 +543,7 @@ static void addToWritesHash(const void* data, uint32_t length) {
 int BootIdeWriteMultiple(const int drive, const void* buffer, const uint64_t sector, uint16_t count, uint8_t retry) {
     CHECK(sector + count <= driveInfo[drive].sectorCount);
     xbox.writeCount++;
+    countCommand();
     addToWritesHash(&sector, sizeof(sector));
     addToWritesHash(buffer, count * 512);
     runningTransfers++;
