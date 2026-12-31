@@ -6,7 +6,11 @@
 #include "BootVideo.h"
 #include "MenuActions.h"
 #include "TextMenu.h"
+#include "drivers/usb/sys/xpad.h"
+#include "drivers/video/ScreenSaver.h"
+#include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
+#include "lib/misc/threads.h"
 #include "statusMessages.h"
 #include "stdlib.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
@@ -17,13 +21,72 @@
 
 bool partitionsReplaced = false;
 
+typedef enum {
+    FormatJob_C,
+    FormatJob_E,
+    FormatJob_Cache,
+    FormatJob_Existing, // Where the partition table says it is
+    FormatJob_New,
+} FormatJobType;
+
+typedef struct {
+    FormatJobType type;
+    uint8_t       driveId;
+    uint8_t       partition;   // Only for the last two
+    uint64_t      start, size; // In sectors, only for a new one
+} FormatJob;
+
+static Thread           formatter;
+static uint8_t          formatterStack[THREAD_STACK_SIZE] __attribute__((aligned(16)));
+static const FormatJob* currentJob; // NULL if there's none
+
+bool                    isFormatting(void) {
+    return currentJob != NULL;
+}
+
+// The thread. It's the only one that prints.
+static void doFormatJob(void) {
+    const FormatJob* const job = currentJob;
+
+    switch (job->type) {
+    case FormatJob_C:
+        FATXFormatDriveC(job->driveId, true);
+        break;
+    case FormatJob_E:
+        FATXFormatDriveE(job->driveId, true);
+        break;
+    case FormatJob_Cache:
+        FATXFormatCacheDrives(job->driveId, true);
+        break;
+    case FormatJob_Existing:
+        FATXFormatExistingDrive(job->driveId, job->partition);
+        break;
+    case FormatJob_New:
+        FATXFormatExtendedDrive(job->driveId, job->partition, job->start, job->size);
+        break;
+    }
+}
+
+// Shows the page until the user leaves it. It can't be left before the drive is done.
+static void showFormatPage(const char* title, const FormatJob* job) {
+    UiHeader(title);
+    currentJob = job;
+    startThread(&formatter, doFormatJob, formatterStack, sizeof(formatterStack));
+    while (formatter.hasEnded == false) {
+        runBackgroundTasks();
+        keepScreenOn();
+        runThread(&formatter);
+    }
+    currentJob = NULL;
+    ignorePressedButtons(); // Or the result would be gone right away
+    UIFooter();
+}
+
 void FormatCacheDrives(void* drive) {
     const uint8_t driveId = *(uint8_t*)drive;
 
     if (ConfirmDialog("Confirm format cache drives?")) {
-        UiHeader("Format cache drives");
-        FATXFormatCacheDrives(driveId, true);
-        UIFooter();
+        showFormatPage("Format cache drives", &(FormatJob){.type = FormatJob_Cache, .driveId = driveId});
     }
 }
 
@@ -31,9 +94,7 @@ void FormatDriveC(void* drive) {
     const uint8_t driveId = *(uint8_t*)drive;
 
     if (ConfirmDialog("Confirm format C: drive?")) {
-        UiHeader("Format C: drive");
-        FATXFormatDriveC(driveId, true);
-        UIFooter();
+        showFormatPage("Format C: drive", &(FormatJob){.type = FormatJob_C, .driveId = driveId});
     }
 }
 
@@ -41,9 +102,7 @@ void FormatDriveE(void* drive) {
     const uint8_t driveId = *(uint8_t*)drive;
 
     if (ConfirmDialog("Confirm format E: drive?")) {
-        UiHeader("Format E: drive");
-        FATXFormatDriveE(driveId, true);
-        UIFooter();
+        showFormatPage("Format E: drive", &(FormatJob){.type = FormatJob_E, .driveId = driveId});
     }
 }
 
@@ -56,22 +115,18 @@ static uint64_t getExtendedSize(uint8_t driveId) {
 
 // G: gets the sectors that F: doesn't use. If there are none, there's only F:.
 static void formatExtendedDrives(uint8_t driveId, uint64_t sizeF, const char* question) {
-    const uint64_t startG = SECTOR_EXTEND + sizeF;
-    const uint64_t sizeG  = getExtendedSize(driveId) - sizeF;
+    const uint64_t  sizeG = getExtendedSize(driveId) - sizeF;
+    const FormatJob jobF  = {.type = FormatJob_New, .driveId = driveId, .partition = PARTITION_F, .start = SECTOR_EXTEND, .size = sizeF};
+    const FormatJob jobG  = {.type = FormatJob_New, .driveId = driveId, .partition = PARTITION_G, .start = SECTOR_EXTEND + sizeF, .size = sizeG};
 
     if (ConfirmDialog(question) == false) {
         return;
     }
 
     partitionsReplaced = true;
-    UiHeader("Format F: drive");
-    FATXFormatExtendedDrive(driveId, PARTITION_F, SECTOR_EXTEND, sizeF);
-    UIFooter();
-
+    showFormatPage("Format F: drive", &jobF);
     if (sizeG != 0) {
-        UiHeader("Format G: drive");
-        FATXFormatExtendedDrive(driveId, PARTITION_G, startG, sizeG);
-        UIFooter();
+        showFormatPage("Format G: drive", &jobG);
     }
 }
 
@@ -101,9 +156,7 @@ void FormatExtendedDrive(void* driveAndPartition) {
     sprintf(text, "Confirm format %c: drive?", FATXGetExtendedLetter(partition));
     if (ConfirmDialog(text)) {
         sprintf(text, "Format %c: drive", FATXGetExtendedLetter(partition));
-        UiHeader(text);
-        FATXFormatExistingDrive(driveId, partition);
-        UIFooter();
+        showFormatPage(text, &(FormatJob){.type = FormatJob_Existing, .driveId = driveId, .partition = partition});
     }
 }
 

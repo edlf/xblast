@@ -8,14 +8,16 @@
 #include "fakeDrive.h"
 #include "fakes.h"
 #include "ioports.h"
+#include "lib/misc/threads.h"
 #include "lib/time/timeManagement.h"
 #include "pci.h"
 #include "string.h"
 #include "tests.h"
 
 static uint32_t pciTimings, ticks;
+static void (*mainLoop)(void); // Runs during wait_ms(), can be NULL
 
-static void     setPciTimings(uint32_t value) {
+static void setPciTimings(uint32_t value) {
     pciTimings = value;
 }
 
@@ -30,6 +32,12 @@ static uint32_t inputTicks(uint16_t port) {
     return ticks += TIMER_TICKS_PER_MS;
 }
 
+static void waitWithMainLoop(void) {
+    if (mainLoop != NULL) {
+        mainLoop();
+    }
+}
+
 #define IoInputByte                            fakeInputByte
 #define IoInputWord                            fakeInputWord
 #define IoInputDword                           inputTicks
@@ -38,7 +46,7 @@ static uint32_t inputTicks(uint16_t port) {
 #define IoOutputDword                          fakeOutputDword
 #define PciWriteDword(bus, device, reg, value) setPciTimings(value)
 #define PciWriteByte(bus, device, reg, value)  setUDMATiming(reg, value)
-#define wait_ms(ms)
+#define wait_ms(ms)                            waitWithMainLoop()
 #define wait_us_blocking(us)
 #define BootIdeReadSector       ideReadSector
 #define BootIdeReadSectorPIO    ideReadSectorPIO
@@ -853,6 +861,143 @@ static void testVendorUnlock(void) {
     CHECK(ideCanVendorUnlock(0) == false && ideVendorUnlock(0) == false);
 }
 
+#define READER_COUNT   2
+#define READER_SECTORS 24 // The drive can only remember 64
+
+static uint8_t readerStacks[READER_COUNT][THREAD_STACK_SIZE] __attribute__((aligned(16)));
+static Thread  readers[READER_COUNT];
+static uint8_t readerData[READER_COUNT][READER_SECTORS * 512 + 1] __attribute__((aligned(4)));
+static int     readerStatus[READER_COUNT];
+static bool    isReadingUDMA; // Or one by one, with PIO
+
+static int     getReader(void) {
+    return getCurrentThread() - readers;
+}
+
+// Each one its own sectors, the second one to an address that isn't aligned
+static void readInThread(void) {
+    const int reader     = getReader();
+    uint8_t*  data       = &readerData[reader][reader];
+
+    readerStatus[reader] = 0;
+    if (isReadingUDMA) {
+        readerStatus[reader] = ideReadMultiple(0, data, 1000 + reader * 100, READER_SECTORS);
+        return;
+    }
+    for (int i = 0; i < READER_SECTORS; i++) {
+        readerStatus[reader] |= ideReadSectorPIO(0, &data[i * 512], 1000 + reader * 100 + i, 0, 512);
+        yieldThread();
+    }
+}
+
+static void startReader(int reader) {
+    memset(readerData[reader], 0, sizeof(readerData[reader]));
+    startThread(&readers[reader], readInThread, readerStacks[reader], THREAD_STACK_SIZE);
+}
+
+static bool hasRead(int reader) {
+    return readers[reader].hasEnded && readerStatus[reader] == 0 && memcmp(&readerData[reader][reader], &written[reader * 512], READER_SECTORS * 512) == 0;
+}
+
+static void startWithReaders(void) {
+    start();
+    BootIdeInit();
+    for (int i = 0; i < READER_COUNT; i++) {
+        CHECK(ideWriteMultiple(0, &written[i * 512], 1000 + i * 100, READER_SECTORS, 1) == 0);
+        startReader(i);
+    }
+    drives[0].udmaCount = 0;
+}
+
+// Returns how many times it had to be run
+static int finishReader(int reader) {
+    int count = 0;
+
+    while (readers[reader].hasEnded == false) {
+        runThread(&readers[reader]);
+        count++;
+    }
+    return count;
+}
+
+// The drive checks that it gets no command while it's busy
+static void testThreadsTogether(void) {
+    startTest("IDE: several threads use the drives");
+    for (int udma = 0; udma < 2; udma++) {
+        int loops     = 0;
+
+        isReadingUDMA = udma;
+        startWithReaders();
+        while (readers[0].hasEnded == false || readers[1].hasEnded == false) {
+            runThread(&readers[0]);
+            runThread(&readers[1]);
+            // The main loop too, with both drives
+            CHECK(ideWriteSector(0, &written[loops % 50 * 512], 5000 + loops % 8, 1) == 0);
+            CHECK(ideReadSector(0, readBack, 5000 + loops % 8, 0, 512) == 0 && memcmp(readBack, &written[loops % 50 * 512], 512) == 0);
+            CHECK(ideReadSector(1, readBack, 5, 0, 2048) == 0);
+            loops++;
+        }
+        CHECK(loops > 1 && hasRead(0) && hasRead(1) && driveLock.count == 0);
+        CHECK(drives[0].resetCount == 0 && ideInfo[0].udmaFailures == 0);
+    }
+}
+
+static void testThreadTimeouts(void) {
+    int count;
+
+    startTest("IDE: the main loop goes on while the drive is busy");
+    isReadingUDMA = true;
+    startWithReaders();
+    count = finishReader(0);
+    CHECK(count > 1 && hasRead(0));
+
+    // The main loop needs longer than the timeouts, but the drive is done after that
+    startReader(0);
+    for (int i = 1; i < count - 1; i++) {
+        runThread(&readers[0]);
+    }
+    CHECK(readers[0].hasEnded == false);
+    ticks += 60000 * TIMER_TICKS_PER_MS;
+    finishReader(0);
+    CHECK(hasRead(0) && drives[0].resetCount == 0 && ideInfo[0].udmaFailures == 0);
+
+    // The drive is stuck for 10 s
+    startReader(0);
+    drives[0].udmaError       = UDMA_STUCK;
+    drives[0].udmaFailures    = 1;
+    const uint32_t startTicks = ticks;
+    count                     = finishReader(0);
+    CHECK(count > 1000 && (ticks - startTicks) / TIMER_TICKS_PER_MS >= 10000);
+    CHECK(hasRead(0) && drives[0].resetCount == 1 && driveLock.count == 0);
+}
+
+static void pressPowerButton(void) {
+    mainLoop = NULL;
+    ideStandby();
+}
+
+static void testThreadStandby(void) {
+    startTest("IDE: standby while something reads");
+    for (int udma = 0; udma < 2; udma++) {
+        isReadingUDMA = udma;
+        startWithReaders();
+        runThread(&readers[0]);
+        CHECK(readers[0].hasEnded == false && driveLock.count > 0 && driveLock.owner == &readers[0]);
+        ideStandby(); // After the transfer
+        CHECK(drives[0].standbyCount == 1 && drives[0].lastCommand == IDE_CMD_STANDBY_IMMEDIATE && driveLock.count == 0);
+        CHECK(drives[0].resetCount == 0);
+        finishReader(0);
+        CHECK(hasRead(0));
+    }
+
+    // The main loop itself uses the drive. It shows a message for some time, and the button is pressed then.
+    start();
+    drives[0].refusedCommand = IDE_CMD_SET_MULTIPLE_MODE;
+    mainLoop                 = pressPowerButton;
+    BootIdeInit();
+    CHECK(mainLoop == NULL && drives[0].standbyCount == 1 && driveLock.count == 0);
+}
+
 void testIde(void) {
     testDetection();
     testBrokenDVDDrive();
@@ -873,4 +1018,7 @@ void testIde(void) {
     testCable();
     testWriteMultiple();
     testWriteFallback();
+    testThreadsTogether();
+    testThreadTimeouts();
+    testThreadStandby();
 }

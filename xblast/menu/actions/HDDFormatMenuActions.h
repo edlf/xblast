@@ -7,6 +7,8 @@
 
 extern bool partitionsReplaced; // The partition table has other partitions now, so the menu has to be opened again
 
+bool        isFormatting(void); // One of these, the power has to stay on
+
 void        FormatCacheDrives(void* drive);
 void        FormatDriveC(void* drive);
 void        FormatDriveE(void* drive);

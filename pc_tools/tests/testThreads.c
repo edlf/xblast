@@ -14,9 +14,8 @@
 #include "xblast/modchip/LCDRingBuffer.h"
 
 #define THREAD_COUNT 3
-#define STACK_SIZE   (512 * 1024) // The checks of the compiler need a lot more
 
-static uint8_t      stacks[THREAD_COUNT][STACK_SIZE] __attribute__((aligned(16)));
+static uint8_t      stacks[THREAD_COUNT][THREAD_STACK_SIZE] __attribute__((aligned(16)));
 static Thread       threads[THREAD_COUNT];
 static char         order[100]; // What ran, a letter for each step
 static uint32_t     mainLoopCount;
@@ -42,7 +41,7 @@ static bool isOrder(const char* expected) {
 }
 
 static void start(int thread, void (*function)(void)) {
-    startThread(&threads[thread], function, stacks[thread], STACK_SIZE);
+    startThread(&threads[thread], function, stacks[thread], THREAD_STACK_SIZE);
 }
 
 // The main loop, with only threads[0] in it. A ms passes each time.
@@ -229,7 +228,7 @@ static void testLocks(void) {
     start(0, runWithLock);
     runThread(&threads[0]);
     takeLock(&lock);
-    CHECK(lock.isTaken && lock.owner == NULL && isOrder("ab"));
+    CHECK(lock.count == 1 && lock.owner == NULL && isOrder("ab"));
     // It has it now
     start(1, runWaiting);
     runThread(&threads[1]);
@@ -237,7 +236,7 @@ static void testLocks(void) {
     CHECK(isOrder("1") && threads[1].hasEnded == false);
     releaseLock(&lock);
     runThread(&threads[1]);
-    CHECK(isOrder("2") && threads[1].hasEnded && lock.isTaken == false);
+    CHECK(isOrder("2") && threads[1].hasEnded && lock.count == 0);
 
     // Another thread needs it. The main loop goes on in the meantime.
     start(0, runWithLock);
@@ -247,7 +246,41 @@ static void testLocks(void) {
         runThread(&threads[1]);
         addStep('-');
     }
-    CHECK(isOrder("a1-b-2-") && threads[1].hasEnded && lock.isTaken == false);
+    CHECK(isOrder("a1-b-2-") && threads[1].hasEnded && lock.count == 0);
+}
+
+static int holdTwice(int depth) {
+    HOLD_LOCK(&lock);
+    CHECK(lock.count == 3 - depth && lock.owner == getCurrentThread());
+    yieldThread();
+    if (depth > 0) {
+        return holdTwice(depth - 1);
+    }
+    return 5;
+}
+
+static void runHolding(void) {
+    CHECK(holdTwice(2) == 5 && lock.count == 0);
+    addStep('a');
+}
+
+static void testNestedLocks(void) {
+    startTest("Threads: taking a lock again");
+    CHECK(holdTwice(2) == 5 && lock.count == 0);
+
+    // The others wait until the last release
+    start(0, runHolding);
+    start(1, runWaiting);
+    runThread(&threads[0]);
+    runThread(&threads[1]);
+    takeLock(&lock);
+    addStep('-');
+    releaseLock(&lock);
+    while (threads[0].hasEnded == false || threads[1].hasEnded == false) {
+        runThread(&threads[0]);
+        runThread(&threads[1]);
+    }
+    CHECK(isOrder("1a-2") && lock.count == 0);
 }
 
 static void runWithBoth(void) {
@@ -277,5 +310,6 @@ void testThreads(void) {
     testRegisters();
     testSleep();
     testLocks();
+    testNestedLocks();
     testLockChain();
 }

@@ -18,6 +18,7 @@ typedef struct {
     bool                    diskFails;
     int                     writesLeft; // The drive fails after that many writes, if not negative
     uint32_t                writeCount; // Commands
+    uint32_t                writesHash; // Of their sectors and data, in this order
     uint32_t                readCount;  // Same
     uint32_t                flushCount;
     uint64_t                badSector;       // Can't be read. 0 if there's none.
@@ -42,6 +43,7 @@ extern uint32_t    scrollBarsDrawn;
 extern const char* watchedText; // Where the last line that has it was drawn
 extern uint32_t    watchedLeft, watchedTop, watchedColor;
 extern uint32_t    fakeTime;          // In ms, what getMS() returns
+extern uint32_t    runningTransfers;  // Of the hard drive, that a thread waits for
 extern uint32_t    loopTime;          // In ms, how long each runBackgroundTasks() takes
 extern char        menusShown[16384]; // "<Title>entry;entry;" for each menu
 extern uint8_t     lastScript[65536];
@@ -80,6 +82,10 @@ bool            endSelect(void);
 
 // Nothing is pressed until the screen was updated that many times.
 extern uint32_t loopsBeforeButtons;
+extern uint32_t buttonsIgnored; // How many times ignorePressedButtons() was called
+
+// Called each time the screen is updated, if not NULL
+extern void (*onLoop)(void);
 
 // Called for each menu, instead of selecting something.
 extern void (*onMenu)(TEXTMENU* menu);

@@ -5,6 +5,7 @@
 #include "BootIde.h"
 #include "BootVideo.h"
 #include "MenuActions.h"
+#include "lib/misc/threads.h"
 #include "string.h"
 #include "video.h"
 
@@ -51,12 +52,14 @@ static const char* getColoredYesNo(bool isYes) {
     return isYes ? TEXT_GREEN "Yes" TEXT_WHITE : TEXT_RED "No" TEXT_WHITE;
 }
 
-// Of the table with the clusters in use, before anything else is done
-#define COUNT_LENGTH 524288
+// Of the table with the clusters in use. One transfer: the page can only be closed between two of them.
+#define COUNT_LENGTH 131072
 
 typedef struct {
     const XboxPartitionTableEntry* entry;
-    FATXPartition*                 fatx; // NULL if its free space isn't being counted, or not anymore
+    FATXPartition*                 fatx;   // NULL if its free space isn't being counted, or not anymore
+    int                            result; // Of FATXGetFreeSpace(), 0 until it's done
+    uint64_t                       freeSpace;
     uint32_t                       line; // On the page
 } ShownPartition;
 
@@ -64,9 +67,15 @@ typedef struct {
     ShownPartition partitions[XboxPartitionTableEntryCount];
     int            count;
     uint32_t       top, left; // Of the first line
+    bool           isClosing;
 } PartitionPage;
 
-static int addPartitionDetails(char* text, const XboxPartitionTableEntry* entry, const char* freeSpace) {
+// Counts the free space while the page is shown, that takes a while on big partitions
+static Thread         counter;
+static uint8_t        counterStack[THREAD_STACK_SIZE] __attribute__((aligned(16)));
+static PartitionPage* countedPage;
+
+static int            addPartitionDetails(char* text, const XboxPartitionTableEntry* entry, const char* freeSpace) {
     const uint64_t size     = FATXGetEntrySize(entry);
     const bool     isActive = entry->Flags == PE_PARTFLAGS_IN_USE;
     int            length   = sprintf(text, "    Active: %s    Size: %uMB", isActive ? "Yes" : "No", (uint32_t)(size / 2048));
@@ -88,35 +97,54 @@ static FATXPartition* openListedPartition(uint8_t driveId, const XboxPartitionTa
     return OpenFATXPartition(driveId, start, size * 512);
 }
 
-// Takes a while on big partitions, so it's done while the page is shown.
-static void countFreeSpace(void* context) {
-    PartitionPage* page = context;
+// The thread. It only uses a partition until it has the result.
+static void countFreeSpace(void) {
+    for (int i = 0; i < countedPage->count; i++) {
+        ShownPartition* partition = &countedPage->partitions[i];
+
+        while (partition->fatx != NULL && partition->result == 0) {
+            if (countedPage->isClosing) {
+                return;
+            }
+            partition->result = FATXGetFreeSpace(partition->fatx, COUNT_LENGTH, &partition->freeSpace);
+            yieldThread();
+        }
+    }
+}
+
+static void showFreeSpace(const PartitionPage* page, const ShownPartition* partition) {
+    const uint32_t top = page->top + partition->line * 16;
     char           text[128], freeSpace[20];
 
+    sprintf(freeSpace, partition->result == 1 ? "%uMB" : "?", (uint32_t)(partition->freeSpace >> 20));
+    addPartitionDetails(text, partition->entry, freeSpace);
+    BootVideoClearScreen(top, top + 16);
+    textColor = getTheme()->text;
+    textX     = page->left;
+    textY     = top;
+    BootVideoChunkedPrint(text);
+}
+
+static void updatePartitionPage(void* context) {
+    PartitionPage* page = context;
+
+    runThread(&counter);
     for (int i = 0; i < page->count; i++) {
         ShownPartition* partition = &page->partitions[i];
-        const uint32_t  top       = page->top + partition->line * 16;
-        uint64_t        size;
-        int             result;
 
-        if (partition->fatx == NULL) {
-            continue;
+        if (partition->fatx != NULL && partition->result != 0) {
+            CloseFATXPartition(partition->fatx);
+            partition->fatx = NULL;
+            showFreeSpace(page, partition);
         }
-        result = FATXGetFreeSpace(partition->fatx, COUNT_LENGTH, &size);
-        if (result == 0) {
-            return;
-        }
-        CloseFATXPartition(partition->fatx);
-        partition->fatx = NULL;
+    }
+}
 
-        sprintf(freeSpace, result == 1 ? "%uMB" : "?", (uint32_t)(size >> 20));
-        addPartitionDetails(text, partition->entry, freeSpace);
-        BootVideoClearScreen(top, top + 16);
-        textColor = getTheme()->text;
-        textX     = page->left;
-        textY     = top;
-        BootVideoChunkedPrint(text);
-        return;
+// The drive could still write to the memory of the thread before that
+static void stopCounting(PartitionPage* page) {
+    page->isClosing = true;
+    while (counter.hasEnded == false) {
+        runThread(&counter);
     }
 }
 
@@ -180,8 +208,11 @@ void DisplayPartitionInfo(void* drive) {
     textColor = getTheme()->text;
     page.top  = textY;
     printCenteredBlock(text);
-    page.left = vmode.xmargin + textLeftMargin;
-    UIFooterWithUpdates(countFreeSpace, &page);
+    page.left   = vmode.xmargin + textLeftMargin;
+    countedPage = &page;
+    startThread(&counter, countFreeSpace, counterStack, sizeof(counterStack));
+    UIFooterWithUpdates(updatePartitionPage, &page);
+    stopCounting(&page);
     for (int i = 0; i < page.count; i++) {
         CloseFATXPartition(page.partitions[i].fatx);
     }

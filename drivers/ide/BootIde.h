@@ -137,6 +137,8 @@ typedef enum {
 // 0x0FFFFFFF sectors without them, so the last one is 0x0FFFFFFE.
 #define IDE_LBA48_START 0x0FFFFFFF
 
+// All of these can be used in a thread. The main loop goes on while the drive is busy, see threads.h.
+
 void BootIdeInit(void);
 
 // These return 0 if it worked

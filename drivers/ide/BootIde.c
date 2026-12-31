@@ -13,6 +13,7 @@
 #include "BootVideo.h"
 #include "ioports.h"
 #include "lib/misc/print.h"
+#include "lib/misc/threads.h"
 #include "lib/time/timeManagement.h"
 #include "pci.h"
 #include "string.h"
@@ -179,6 +180,10 @@ typedef struct {
 
 static volatile DMATableEntry dmaTable[DMA_TABLE_LENGTH] __attribute__((aligned(32)));
 
+// For the registers, and everything else that both drives share. Everything in BootIde.h that uses them holds it: a thread can
+// yield in the middle of a command.
+static Lock                   driveLock;
+
 // Before that, only PIO: if UDMA is stuck, both drives have to be reset, and the slave wouldn't be found after that
 static bool                   isInitDone;
 
@@ -201,6 +206,7 @@ static int                    waitNotBusy(void) {
             debugSPIPrint(DEBUG_IDE_DRIVER, "The drive stays busy, giving up.\n");
             return IDE_NO_ANSWER;
         }
+        yieldThread(); // Right before the status is read again: the main loop can take longer than the timeout
     }
 }
 
@@ -213,6 +219,7 @@ static bool waitUntilIdle(void) {
         if (IoInputDword(TIMER_PORT) - start > IDE_STANDBY_TIMEOUT_TICKS) {
             return false;
         }
+        yieldThread();
     }
     return true;
 }
@@ -675,6 +682,7 @@ static int getBestUDMAMode(const uint8_t conductors) {
 }
 
 void BootIdeInit(void) {
+    HOLD_LOCK(&driveLock);
     isInitDone = false;
     IoOutputByte(IDE_BUS_MASTER_COMMAND, 0x00); // stop bus mastering
     IoOutputByte(IDE_BUS_MASTER_STATUS, BUS_MASTER_BOTH_DRIVES | BUS_MASTER_ERROR);
@@ -719,6 +727,7 @@ static int updateSecurityState(const int driveId) {
 // The drive is locked in high security mode, not in maximum security mode. This means that if the normal (user)
 // password gets lost, the master password can still unlock it.
 int BootIdeSetPassword(const int driveId, const uint8_t* password) {
+    HOLD_LOCK(&driveLock);
     SecurityData master = {.isMaster = 1, .password = "TEAMASSEMBLY"};
     SecurityData user   = {.isMaster = 0};
 
@@ -739,6 +748,7 @@ int BootIdeSetPassword(const int driveId, const uint8_t* password) {
 }
 
 int BootIdeSendPassword(const int driveId, const ide_command_t command, const void* password, const bool isMaster) {
+    HOLD_LOCK(&driveLock);
     SecurityData data   = {.isMaster = isMaster};
     uint32_t     length = DRIVE_PASSWORD_LENGTH;
 
@@ -857,6 +867,7 @@ static int readHardDriveSector(const int driveId, void* buffer, const uint64_t s
 }
 
 int BootIdeReadSectorPIO(const int driveId, void* buffer, const uint64_t sector, int offset, int size) {
+    HOLD_LOCK(&driveLock);
     int status = IDE_DATA_FAILED;
 
     if (isValidDrive(driveId) == false) {
@@ -909,6 +920,7 @@ static bool enableUDMA(const int driveId) {
 }
 
 bool BootIdeSetUDMAMode(const int driveId, const int mode) {
+    HOLD_LOCK(&driveLock);
     return isValidDrive(driveId) && isHardDrive(driveId) && setUDMAMode(driveId, mode);
 }
 
@@ -937,6 +949,7 @@ static bool waitForDMA(void) {
             return false;
         }
         wait_us_blocking(20);
+        yieldThread();
     }
     wait_us_blocking(20); // The controller may still have the end of the data
     return (IoInputByte(IDE_BUS_MASTER_STATUS) & (BUS_MASTER_ACTIVE | BUS_MASTER_ERROR)) == 0;
@@ -1044,6 +1057,7 @@ static bool isAligned(const void* buffer) {
 
 // For the speed test: with a message, and without PIO if it fails. Returns 0 if it worked.
 static int testUDMATransfer(const int driveId, const void* buffer, const uint64_t sector, const uint32_t count, const bool isWrite) {
+    HOLD_LOCK(&driveLock);
     UDMAError error;
 
     if (isValidDrive(driveId) == false || isHardDrive(driveId) == false || driveInfo[driveId].hasLBA == false) {
@@ -1144,6 +1158,7 @@ static int readOneByOne(const int driveId, uint8_t* buffer, const uint64_t secto
 }
 
 int BootIdeReadMultiple(const int driveId, void* buffer, const uint64_t sector, const uint32_t count) {
+    HOLD_LOCK(&driveLock);
     const uint32_t most = getMostSectors(buffer);
     uint8_t*       data = buffer;
     uint32_t       done = 0;
@@ -1172,6 +1187,7 @@ int BootIdeReadMultiple(const int driveId, void* buffer, const uint64_t sector, 
 }
 
 int BootIdeReadSector(const int driveId, void* buffer, const uint64_t sector, int offset, int size) {
+    HOLD_LOCK(&driveLock);
     const bool useUDMA = isInitDone && isValidDrive(driveId) && usesUDMA(driveId);
 
     if (useUDMA && tryUDMA(driveId, alignedBuffer, sector, 1, false)) {
@@ -1244,6 +1260,7 @@ static int writeSectorPIO(const int driveId, const void* buffer, const uint64_t 
 }
 
 int BootIdeWriteMultiplePIO(const int driveId, const void* buffer, const uint64_t sector, uint16_t count, uint8_t tries) {
+    HOLD_LOCK(&driveLock);
     const uint8_t* data   = buffer;
     WriteMethod    method = {IDE_CMD_WRITE_MULTIPLE, false, 0};
 
@@ -1278,6 +1295,7 @@ int BootIdeWriteMultiplePIO(const int driveId, const void* buffer, const uint64_
 }
 
 int BootIdeWriteMultiple(const int driveId, const void* buffer, const uint64_t sector, uint16_t count, uint8_t tries) {
+    HOLD_LOCK(&driveLock);
     const uint32_t most = getMostSectors(buffer);
     const uint8_t* data = buffer;
     uint32_t       done = 0;
@@ -1315,6 +1333,7 @@ static ide_command_t getFlushCommand(const int driveId) {
 
 // Wait until everything written so far is on the disk, not just in the drive's cache.
 int BootIdeFlushCache(const int driveId) {
+    HOLD_LOCK(&driveLock);
     if (isValidDrive(driveId) == false || driveInfo[driveId].exists == false) {
         return 4;
     }
@@ -1347,6 +1366,7 @@ static bool stopDrive(const int driveId) {
 // Write the caches of the hard drives, park their heads and stop them.
 // Errors don't matter: old or locked drives can refuse to flush, and the power goes off anyway.
 void BootIdeStandby(void) {
+    HOLD_LOCK(&driveLock);
     for (int i = 0; i < 2; i++) {
         if (isHardDrive(i) && stopDrive(i) == false) {
             return; // Both drives share the cable, the other one can't be used either
@@ -1367,6 +1387,7 @@ static int sendSMARTCommand(const int driveId, const SMARTCommand command, const
 }
 
 bool driveSetSMART(const int driveId, const bool isEnabled) {
+    HOLD_LOCK(&driveLock);
     uint16_t identify[IDENTIFY_WORDS];
 
     if (sendSMARTCommand(driveId, isEnabled ? SMART_ENABLE : SMART_DISABLE, 0) || identifyDrive(driveId, identify)) {
@@ -1377,6 +1398,7 @@ bool driveSetSMART(const int driveId, const bool isEnabled) {
 }
 
 int driveGetSMARTStatus(const int driveId) {
+    HOLD_LOCK(&driveLock);
     uint16_t signature;
 
     if (sendSMARTCommand(driveId, SMART_RETURN_STATUS, 1)) {
@@ -1400,6 +1422,7 @@ int driveGetSMARTStatus(const int driveId) {
 }
 
 bool driveSMARTReadData(const int driveId, const SMARTCommand command, uint8_t* buffer) {
+    HOLD_LOCK(&driveLock);
     uint8_t checksum = 0;
 
     if (sendSMARTCommand(driveId, command, 1) || readData(buffer, IDE_SECTOR_SIZE)) { // Some drives want the 1 for the thresholds
@@ -1780,6 +1803,7 @@ bool BootIdeCanVendorUnlock(const int driveId) {
 }
 
 bool BootIdeVendorUnlock(const int driveId) {
+    HOLD_LOCK(&driveLock);
     VendorPasswords passwords;
     bool            recovered = false;
 

@@ -64,14 +64,14 @@ Thread* getCurrentThread(void) {
 }
 
 void takeLock(Lock* lock) {
-    while (lock->isTaken) {
+    while (lock->count > 0 && lock->owner != currentThread) {
         runThread(lock->owner); // The main loop may be waiting for this thread, it can't run the owner then
         yieldThread();
     }
-    lock->isTaken = true;
-    lock->owner   = currentThread;
+    lock->count++;
+    lock->owner = currentThread;
 }
 
 void releaseLock(Lock* lock) {
-    lock->isTaken = false;
+    lock->count--;
 }

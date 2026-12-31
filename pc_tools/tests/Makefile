@@ -14,7 +14,7 @@ TESTS := tests testAddress damage fakes fakeDrive fakeFlash fakeLcd flashImage t
 # The code to test
 FIRMWARE := \
 	BootFAT FATFolder BootFATX Drive BootHddKey BootEEPROM rc4 sha1 md5 crc32 vsprintf print string sortHelpers strtol threads \
-	FlashDriver FlashLowLevel OSImage FlashUi HardwareIdentifier xblastScriptEngine \
+	FlashDriver FlashLowLevel OSImage FlashUi HardwareIdentifier PowerManagement xblastScriptEngine \
 	xblastSettings xblastSettingsChangeTracker xblastSettingsDefs xblastSettingsImportExport \
 	ModchipBanks Modxo PrometheOS UserBanks Xenium XeniumOS TextMenu ConfirmDialog ScrollBar DumpFile FileBrowser FileExplorer FileOperations USBDrives usbstorage \
 	BankSelectMenuInit DeveloperMenuInit EepromEditMenuInit HDDMenuInit LCDMenuInit LEDMenuInit \
@@ -35,7 +35,8 @@ WRAP := malloc calloc TextMenu ConfirmDialog ConfirmDialogOnce printk runScript 
 # Also ends the test on undefined behavior, except for what the firmware does on purpose:
 # unaligned access (-fpack-struct) and shifting into the sign bit (1 << 31).
 SANITIZE := -fsanitize=address,undefined -fno-sanitize=alignment,shift-base -fno-sanitize-recover=undefined
-TEST_CFLAGS := $(CFLAGS) -DFAKE_FLASH $(SANITIZE) -g -fno-omit-frame-pointer
+# These checks need a lot more stack
+TEST_CFLAGS := $(CFLAGS) -DFAKE_FLASH -DTHREAD_STACK_SIZE=524288 $(SANITIZE) -g -fno-omit-frame-pointer
 
 OBJECTS := $(patsubst %,$(BUILD)/%.o,$(TESTS) $(FIRMWARE) InterruptStubs host)
 LINK     = $(CC) -m32 -no-pie $(SANITIZE) $(patsubst %,-Wl$(comma)--wrap=%,$(WRAP)) $(OBJECTS)

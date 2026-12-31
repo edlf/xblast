@@ -19,7 +19,8 @@ vpath %.c $(TOPDIR)/pc_tools/tests $(sort $(dir $(shell find $(addprefix $(TOPDI
 
 # Stops at a memory problem or undefined behavior, the same as in pc_tools/tests/Makefile
 SANITIZE := -fsanitize=address,undefined -fno-sanitize=alignment,shift-base -fno-sanitize-recover=undefined
-XBOX_CFLAGS := $(CFLAGS) -DFAKE_FLASH -include $(CURDIR)/hardware.h $(SANITIZE) -g -fno-omit-frame-pointer
+# These checks need a lot more stack
+XBOX_CFLAGS := $(CFLAGS) -DFAKE_FLASH -DTHREAD_STACK_SIZE=524288 -include $(CURDIR)/hardware.h $(SANITIZE) -g -fno-omit-frame-pointer
 PC_CFLAGS := -O1 -g -Wall -Werror -I$(TOPDIR) -DSOURCE_FOLDER='"$(TOPDIR)"' $(DEPEND)
 
 OBJECTS := $(patsubst %,$(BUILD)/%.o,$(XBOX) pc)

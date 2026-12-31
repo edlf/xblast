@@ -15,7 +15,9 @@
 #include <stdint.h>
 
 // Interrupts use the stack of the thread too
+#ifndef THREAD_STACK_SIZE
 #define THREAD_STACK_SIZE (16 * 1024)
+#endif
 
 typedef struct {
     uint32_t* otherStack; // Of the thread while it waits, or of what called runThread() while it runs
@@ -38,12 +40,26 @@ Thread* getCurrentThread(void);
 
 // For what only one thread can use at a time, even if it yields in the meantime. Starts as {0}.
 typedef struct {
-    bool    isTaken;
-    Thread* owner; // NULL outside of a thread
+    uint32_t count; // How many times the owner took it, 0 if it's free
+    Thread*  owner; // NULL outside of a thread
 } Lock;
 
-// Runs the owner until it releases the lock. Taking it twice waits forever. Not for the USB thread: only USBPoll() can run it.
+// Runs the owner until it releases the lock. The owner can take it again, and has to release it as many times. Not for the
+// USB thread: only USBPoll() can run it.
+// A thread that takes it again and again has to yield in between, or what waits for it never gets a turn.
 void takeLock(Lock* lock);
 void releaseLock(Lock* lock);
+
+// Takes it until the end of the block, also when that's left with return
+#define HOLD_LOCK(lock) Lock* const heldLock __attribute__((cleanup(releaseHeldLock))) = takeLockToHold(lock)
+
+static inline Lock* takeLockToHold(Lock* lock) {
+    takeLock(lock);
+    return lock;
+}
+
+static inline void releaseHeldLock(Lock* const* lock) {
+    releaseLock(*lock);
+}
 
 #endif /* LIB_MISC_THREADS_H_ */

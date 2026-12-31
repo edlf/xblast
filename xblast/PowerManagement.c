@@ -13,6 +13,7 @@
 #include "BootIde.h"
 #include "BootVideo.h"
 #include "FlashUi.h"
+#include "HDDFormatMenuActions.h"
 #include "MenuActions.h"
 #include "ModchipRegisters.h"
 #include "WebServerOps.h"
@@ -100,7 +101,7 @@ void BootModBios(FlashBank bank) {
 
 bool canPowerDown(void) {
     FlashProgress progress = Flash_getProgress();
-    return (progress.currentFlashOp == FlashOp_Idle);
+    return progress.currentFlashOp == FlashOp_Idle && isFormatting() == false;
 }
 
 void showStoppingDrive(const char* title) {

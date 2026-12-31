@@ -23,10 +23,12 @@
 #include "host.h"
 #include "i2c.h"
 #include "lib/misc/print.h"
+#include "lib/misc/threads.h"
 #include "misc/ConfirmDialog.h"
 #include "misc/ScrollBar.h"
 #include "string.h"
 #include "tests.h"
+#include "xblast/PowerManagement.h"
 #include "xblast/settings/xblastSettings.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
@@ -263,6 +265,11 @@ static void testPartitionFreeSpace(void) {
 
     // Closed before it's done
     CHECK(findFreeSpace(0, 2, countFreeSpace('G'), &left) == 0 && contains(screen, "Free: ..."));
+    // Also in the middle of a transfer. The drive has to be done with the memory of the page after that.
+    for (uint32_t loops = 1; loops < 40; loops++) {
+        findFreeSpace(0, loops, 0, &left);
+        CHECK(runningTransfers == 0);
+    }
 
     // One that isn't formatted, and one that can't be read
     memset(data, 0, 4096);
@@ -271,6 +278,110 @@ static void testPartitionFreeSpace(void) {
     CHECK(findFreeSpace(0, 1000, countFreeSpace('Z'), &left) != 0 && contains(screen, "Free: ?"));
     CHECK(findFreeSpace(0, 1000, countFreeSpace('Y'), &left) == 0);
     xbox.badSector = 0;
+}
+
+#define FORMAT_START_H 300000000
+#define FORMAT_SIZE_H  1000000
+
+static uint8_t  formatDrive, formatDriveH = 7 << 4;
+static uint32_t formatLoops, resultLoops; // While it formats, and after that
+
+static void     formatCDirectly(void) {
+    FATXFormatDriveC(0, true);
+}
+
+static void formatEDirectly(void) {
+    FATXFormatDriveE(0, true);
+}
+
+static void formatCacheDirectly(void) {
+    FATXFormatCacheDrives(0, true);
+}
+
+static void formatHDirectly(void) {
+    FATXFormatExistingDrive(0, 7);
+}
+
+static void formatSplitDirectly(void) {
+    const uint64_t end  = FATXGetUsableEnd(0);
+    const uint64_t half = (end - SECTOR_EXTEND) / 2 & ~7ULL;
+
+    FATXFormatExtendedDrive(0, 5, SECTOR_EXTEND, half);
+    FATXFormatExtendedDrive(0, 6, SECTOR_EXTEND + half, end - SECTOR_EXTEND - half);
+}
+
+static const struct {
+    void (*direct)(void);
+    void (*action)(void*);
+    void* data;
+    int   pages;
+} formatActions[] = {
+    {    formatCDirectly,        FormatDriveC,  &formatDrive, 1},
+    {    formatEDirectly,        FormatDriveE,  &formatDrive, 1},
+    {formatCacheDirectly,   FormatCacheDrives,  &formatDrive, 1},
+    {    formatHDirectly, FormatExtendedDrive, &formatDriveH, 1},
+    {formatSplitDirectly,    FormatEqualFAndG,  &formatDrive, 2},
+};
+
+static void prepareFormat(bool isFATX) {
+    resetXbox(NO_MODCHIP, false);
+    driveInfo[0].sectorCount = 976773168;
+    FATXFormatExtendedDrive(0, 7, FORMAT_START_H, FORMAT_SIZE_H);
+    driveInfo[0].isFATX = isFATX; // Or the BRFR area is written first
+    xbox.writeCount     = 0;
+    xbox.writesHash     = 0;
+    clearScreen();
+}
+
+// The rest of XBlast OS goes on, but nothing may cut the power
+static void checkFormatLoop(void) {
+    CHECK(getCurrentThread() == NULL && canPowerDown() == (isFormatting() == false));
+    if (isFormatting()) {
+        formatLoops++;
+    } else {
+        CHECK(runningTransfers == 0);
+        resultLoops++;
+    }
+}
+
+static void testFormatThread(void) {
+    startTest("Menus: formatting in a thread writes the same, in the same order");
+    onLoop = checkFormatLoop;
+    for (int i = 0; i < 2 * sizeof(formatActions) / sizeof(formatActions[0]); i++) {
+        const int   action = i / 2;
+        const bool  isFATX = i % 2;
+        uint32_t    writeCount, writesHash;
+        static char text[sizeof(screen)];
+
+        prepareFormat(isFATX);
+        formatActions[action].direct();
+        writeCount = xbox.writeCount;
+        writesHash = xbox.writesHash;
+        strcpy(text, screen);
+        CHECK(writeCount > 0 && contains(text, "[ ok ]") && contains(text, "[ !! ]") == false);
+
+        prepareFormat(isFATX);
+        formatLoops    = 0;
+        resultLoops    = 0;
+        buttonsIgnored = 0;
+        formatActions[action].action(formatActions[action].data);
+        CHECK(xbox.writeCount == writeCount && xbox.writesHash == writesHash);
+        CHECK(formatLoops > writeCount && resultLoops >= formatActions[action].pages && isFormatting() == false);
+        CHECK(buttonsIgnored == formatActions[action].pages); // Pressed while it was busy
+        if (formatActions[action].pages == 1) {
+            CHECK(contains(screen, text)); // After the question and the title
+        }
+    }
+
+    // A drive that fails, at any write
+    for (int writes = 0; writes < 12; writes++) {
+        prepareFormat(true);
+        xbox.writesLeft = writes;
+        FormatDriveE(&formatDrive);
+        CHECK(isFormatting() == false && canPowerDown());
+        CHECK(contains(screen, "[ !! ]") == (xbox.writesLeft == 0 && xbox.writeCount > writes));
+    }
+    onLoop = NULL;
 }
 
 static void testPartitionMenus(void) {
@@ -1361,6 +1472,7 @@ void testMenus(void) {
     testMainMenu();
     testMenuPlaces();
     testDriveEntries();
+    testFormatThread();
     testPartitionMenus();
     testPartitionFreeSpace();
     testRefresh();

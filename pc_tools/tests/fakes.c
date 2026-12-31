@@ -13,6 +13,7 @@
 #include "encoder.h"
 #include "host.h"
 #include "i2c.h"
+#include "lib/misc/threads.h"
 #include "string.h"
 #include "tests.h"
 #include "video.h"
@@ -301,6 +302,12 @@ void initVideo(void) {
 void keepScreenOn(void) {
 }
 
+uint32_t buttonsIgnored;
+
+void     ignorePressedButtons(void) {
+    buttonsIgnored++;
+}
+
 bool isScreenSaverShown(void) {
     return false;
 }
@@ -310,13 +317,18 @@ void wait_ms(uint32_t ms) {
 
 char     progressBar[100][8];
 uint32_t loopTime;
+uint32_t runningTransfers;
+void (*onLoop)(void);
 
-void     runBackgroundTasks(void) {
+void runBackgroundTasks(void) {
     if (loopsBeforeButtons > 0) {
         loopsBeforeButtons--;
     }
     if (loopTime != 0) {
         usb_wait(loopTime, NULL);
+    }
+    if (onLoop != NULL) {
+        onLoop();
     }
     if (buttons != NULL && ++loopsWithoutButton > 1000000) {
         print("  Nothing uses \"%s\"\n", buttons);
@@ -450,6 +462,9 @@ int BootIdeReadMultiple(const int drive, void* buffer, const uint64_t sector, co
         }
     }
     xbox.readCount = readCount + 1; // It's one command
+    runningTransfers++;
+    yieldThread(); // Until the drive is done
+    runningTransfers--;
     return 0;
 }
 
@@ -504,9 +519,20 @@ int BootIdeWriteUDMA(const int drive, const void* buffer, const uint64_t sector,
     return 0;
 }
 
+static void addToWritesHash(const void* data, uint32_t length) {
+    for (uint32_t i = 0; i < length; i++) {
+        xbox.writesHash = (xbox.writesHash ^ ((const uint8_t*)data)[i]) * 16777619;
+    }
+}
+
 int BootIdeWriteMultiple(const int drive, const void* buffer, const uint64_t sector, uint16_t count, uint8_t retry) {
     CHECK(sector + count <= driveInfo[drive].sectorCount);
     xbox.writeCount++;
+    addToWritesHash(&sector, sizeof(sector));
+    addToWritesHash(buffer, count * 512);
+    runningTransfers++;
+    yieldThread(); // Until the drive is done
+    runningTransfers--;
     fakeTime += count / 10;
     if (xbox.writesLeft == 0) {
         hostWriteDisk(sector * 512, buffer, count / 2 * 512); // It stops in the middle
