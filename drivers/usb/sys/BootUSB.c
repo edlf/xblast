@@ -201,7 +201,7 @@ void USBPoll(void) {
 void BootStopUSB(void) {
     uint8_t mask;
 
-    /* No button can do that anymore, and the next BIOS may not expect a dimmed screen */
+    /* No button can do that anymore, and the next BIOS may not expect the screen saver */
     keepScreenOn();
 
     if (!usb_started) {

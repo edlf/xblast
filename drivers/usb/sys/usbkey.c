@@ -57,8 +57,8 @@ static volatile uint32_t last_used_time;
 static volatile uint8_t  held_keys[KBD_NUM_KEYS];
 
 uint8_t                  UsbKeyBoardPeekKey(void) {
-    if (isScreenDimmed()) {
-        return 0; /* It only wakes the screen */
+    if (isScreenSaverShown()) {
+        return 0; /* It only ends the screen saver */
     }
     if (pending_key && getElapsedTimeSince(pending_key_time) > KBD_EVENT_LIFETIME_MS) {
         pending_key = 0;

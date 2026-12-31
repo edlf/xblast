@@ -313,11 +313,6 @@ static void resizeWindow(uint32_t width, uint32_t height) {
     SDL_RenderSetLogicalSize(renderer, width, height);
 }
 
-// What the palette of the GPU does, see drivers/video/ScreenSaver.c
-static uint32_t dimColor(uint32_t color) {
-    return ((color >> 16 & 0xff) / 3) << 16 | ((color >> 8 & 0xff) / 3) << 8 | (color & 0xff) / 3;
-}
-
 static void drawWindow(void) {
     const uint32_t width = shared->width, height = shared->height;
 
@@ -327,9 +322,7 @@ static void drawWindow(void) {
         return;
     }
     resizeWindow(width, height + BAR_HEIGHT);
-    for (uint32_t i = 0; i < width * height; i++) {
-        image[i] = shared->isDimmed ? dimColor(shared->picture[i]) : shared->picture[i];
-    }
+    memcpy(image, shared->isScreenSaver ? shared->screenSaver : shared->picture, width * height * 4);
     drawBar(height);
 
     SDL_UpdateTexture(texture, NULL, image, width * 4);

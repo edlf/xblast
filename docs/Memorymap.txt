@@ -7,7 +7,10 @@ RAM
     0x000A 0000 GDT
     0x000B 0000 IDT
 
-    0x0010 0000 Not used. The full RAM test starts from here
+    0x0010 0000 Picture of the screen saver (4MB), drawn through 0xF010 0000. The full RAM test starts from here
+    0x004F FFFF
+
+    0x0050 0000 Not used
     0x019F FFFF
 
     0x01A0 0000 Heap, for malloc (22MB)

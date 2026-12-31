@@ -41,7 +41,7 @@ Not released yet
 -Titles have another color than the selected line
 -X in the icon menu boots a bank in safe mode, as in PrometheOS. The BIOS has to support it
 -The icon menu is vertical: up and down choose the icon, and each one has the name of its BIOS next to it, with the bank below
--Added a screen saver: the picture is dimmed after 5 minutes without input. The first button or key only brings it back. It can be turned off in the system settings, or with "screensaver" in xblast.cfg
+-Added a screen saver: a starfield is shown after 5 minutes without input. The first button or key only ends it. It can be turned off in the system settings, or with "screensaver" in xblast.cfg
 -The front LED is yellow without saved settings, instead of blinking red and orange, and "Orange" is its default
 -The on-screen keyboard is QWERTY
 -Added editing of the serial number, HDD key and online key in the EEPROM

@@ -301,7 +301,7 @@ void initVideo(void) {
 void keepScreenOn(void) {
 }
 
-bool isScreenDimmed(void) {
+bool isScreenSaverShown(void) {
     return false;
 }
 

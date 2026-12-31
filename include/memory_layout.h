@@ -9,7 +9,7 @@
 #define GDT_LOC 0xA0000
 /* place IDT at 0xB0000 */
 #define IDT_LOC 0xB0000
-/* nothing uses the RAM between these, see docs/Memorymap.txt */
+/* only the screen saver uses the RAM between these, see docs/Memorymap.txt */
 #define FREE_RAM_START 0x00100000
 #define FREE_RAM_END   0x01A00000
 
@@ -25,6 +25,8 @@
 #define FB_SIZE 0x00400000
 /* the start of the framebuffer */
 #define FB_START (0xf0000000 | (RAMSIZE - FB_SIZE))
+/* the picture of the screen saver, same size. The full RAM test overwrites it, but only after a button was pressed */
+#define SCREEN_SAVER_START (0xf0000000 | FREE_RAM_START)
 
 #define LPC_FLASH_ADDRESS 0xFF000000u
 

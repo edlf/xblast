@@ -586,9 +586,9 @@ static void pauseIfPossible(void) {
 void USBPoll(void) {
     readKeys();
     showLCD();
-    shared->width    = vmode.width;
-    shared->height   = vmode.height;
-    shared->isDimmed = isScreenDimmed();
+    shared->width         = vmode.width;
+    shared->height        = vmode.height;
+    shared->isScreenSaver = gpuRead(PCRTC_START) == SCREEN_SAVER_START;
     if (shared->isClosing) {
         endSimulator(EXIT_POWER_OFF);
     }

@@ -18,7 +18,6 @@
 #define GPU_PCRTC   0x600000 // What part of the memory is shown
 #define GPU_PCIO    0x601000 // VGA registers: CRTC and attribute controller
 #define GPU_PRAMDAC 0x680000 // Timing and format of the output
-#define GPU_PRMDIO  0x681000 // VGA registers: palette
 
 // NVIDIA never documented the registers. What they do is known from other projects: the Linux driver (nouveau,
 // dispnv04/nvreg.h), where most of them have shorter names, envytools, xemu (hw/xbox/nv2a/nv2a_regs.h) and the specifications
@@ -67,11 +66,6 @@
 #define PRAMDAC_CORE_PLL   (GPU_PRAMDAC + 0x500) // Clock of the GPU
 #define PRAMDAC_PLL_SELECT (GPU_PRAMDAC + 0x50C) // Which clocks use a PLL that is set by software
 
-// How pixels become colors. What each bit does isn't documented, but with this value they go through the palette: the
-// retail kernel sets it for 32 bits per pixel (OXOS, Cxbx-Reloaded), and nxdk loads its gamma ramp in the palette then.
-#define PRAMDAC_GENERAL_CONTROL (GPU_PRAMDAC + 0x600)
-#define GENERAL_CONTROL_32BPP   0x00100030
-
 #define PRAMDAC_COLOR_FORMAT (GPU_PRAMDAC + 0x630)
 #define PRAMDAC_MARGIN_COLOR (GPU_PRAMDAC + 0x84C) // Outside of the picture
 #define PRAMDAC_DEBUG_0      (GPU_PRAMDAC + 0x880) // This one and the next can scale the picture
@@ -97,9 +91,6 @@
 #define VGA_SEQUENCER_VALUE (GPU_PVIO + 0x3C5)
 #define VGA_GRAPHICS_INDEX  (GPU_PVIO + 0x3CE)
 #define VGA_GRAPHICS_VALUE  (GPU_PVIO + 0x3CF)
-#define VGA_PALETTE_MASK    (GPU_PRMDIO + 0x3C6)
-#define VGA_PALETTE_INDEX   (GPU_PRMDIO + 0x3C8) // Of the first level that is written
-#define VGA_PALETTE_VALUE   (GPU_PRMDIO + 0x3C9) // Red, green and blue, then the ones of the next level
 
 // Registers of the CRTC. They have 8 bits, the other bits of bigger values are in the ones called HIGH_BITS.
 #define CRTC_HORIZONTAL_TOTAL       0x00

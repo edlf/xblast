@@ -9,7 +9,7 @@ This version builds with newer gcc versions, and has some fixes from Cromwell an
 * LBA48 support, can format big HDDs (takes a while). The partition table is also saved at the end of the drive, where BIOSes with the Titan patch look for it
 * Enabled keyboard support. Arrows: move, Enter/A: A, Esc/Backspace/B: B, X/Space: X, Y/Tab: Y, K: Black, W: White, PgUp/PgDn: triggers, Home/End: first/last item of a menu, F1/S: Start, F2/Esc: Back. Text can be typed where the on-screen keyboard is shown (US layout): Enter confirms, Esc cancels
 * Enabled DVD playback remote support. Arrows: move, Select: A, Back: B and Back, Info: X, Play: Start
-* Dims the picture after 5 minutes without input. The first button or key only brings it back. The boot countdown and progress bars keep it on. It can be turned off in the system settings
+* Shows a starfield screen saver after 5 minutes without input. The first button or key only ends it. It never starts during the boot countdown or while a progress bar is shown. It can be turned off in the system settings
 * Sends YUV over the GPU bus to match stock behavior. This fixes the funky colors with digital hdmi mods
 * Uses [arith64](https://github.com/glitchub/arith64/) to get around gcc shenanigans
 

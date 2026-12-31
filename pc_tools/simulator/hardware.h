@@ -32,5 +32,7 @@ void     outputDword(uint16_t port, uint32_t value);
 // The picture goes straight to the window
 #undef FB_START
 #define FB_START ((uint32_t)shared->picture)
+#undef SCREEN_SAVER_START
+#define SCREEN_SAVER_START ((uint32_t)shared->screenSaver)
 
 #endif /* SIMULATOR_HARDWARE_H_ */

@@ -174,9 +174,9 @@ void forgetPressedButtons(void) {
     last_state = 0;
 }
 
-// The menus don't get what's pressed while the screen is dimmed, see ScreenSaver.c
+// The menus don't get what's pressed while the screen saver is shown, see ScreenSaver.c
 bool isButtonPressed(uint8_t button) {
-    if (isScreenDimmed()) {
+    if (isScreenSaverShown()) {
         return false;
     }
     return keyboard_pressed(keyboard_buttons, ARRAY_LENGTH(keyboard_buttons), button) ||
@@ -185,7 +185,7 @@ bool isButtonPressed(uint8_t button) {
 }
 
 bool isStatePressed(uint8_t state) {
-    if (isScreenDimmed()) {
+    if (isScreenSaverShown()) {
         return false;
     }
     if (keyboard_pressed(keyboard_states, ARRAY_LENGTH(keyboard_states), state) ||
