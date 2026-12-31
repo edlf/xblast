@@ -270,6 +270,30 @@ static void setSmartData(void) {
     data[511] = -sum;
 }
 
+// Sends count sectors of the fake service area, for the WD vendor reads
+static void serveServiceArea(FakeDrive* drive, uint32_t count) {
+    uint32_t len = count * 512;
+
+    if (len > sizeof(drive->serviceArea)) {
+        len = sizeof(drive->serviceArea);
+    }
+    memcpy(data, drive->serviceArea, len);
+    startData(len, len, false);
+}
+
+// A whole Seagate terminal command was typed (its Return arrived): prepare the answer. Only the
+// commands that print the password dump answer with anything; the rest just get an empty line.
+static void sgFinishCommand(FakeDrive* drive) {
+    drive->sgResponsePos = 0;
+    if (drive->sgCommandLen == 4 && (memcmp(drive->sgCommand, "B570", 4) == 0 || memcmp(drive->sgCommand, "B0,0", 4) == 0)) {
+        memcpy(drive->sgResponse, drive->serviceArea, drive->serviceAreaLen);
+        drive->sgResponseLen = drive->serviceAreaLen;
+    } else {
+        drive->sgResponseLen = 0;
+    }
+    drive->sgCommandLen = 0;
+}
+
 static void runCommand(FakeDrive* drive) {
     const uint8_t multiple = drive->identify[59] & 0xFF;
 
@@ -384,7 +408,15 @@ static void runCommand(FakeDrive* drive) {
         startData(512, 512, true);
         break;
     case 0xB0:
-        if (lbaMid[0] != 0x4F || lbaHigh[0] != 0xC2) {
+        if (feature == 0xD6) { // WD ROYL seek module: it receives a 512 byte buffer
+            startData(512, 512, true);
+        } else if (feature == 0xD5) { // WD ROYL read module
+            if (drive->wdVscMode) {
+                serveServiceArea(drive, sectorCount[0] ? sectorCount[0] : 1);
+            } else {
+                fail();
+            }
+        } else if (lbaMid[0] != 0x4F || lbaHigh[0] != 0xC2) {
             fail();
         } else if (feature == 0xD0 || feature == 0xD1) {
             setSmartData();
@@ -394,6 +426,52 @@ static void runCommand(FakeDrive* drive) {
         } else if (feature == 0xDA && drive->isFailing) {
             lbaMid[0]  = 0xF4;
             lbaHigh[0] = 0x2C;
+        }
+        break;
+    case 0x8A: // WD enter service mode (module 42)
+        if (feature == 0x57 && sectorCount[0] == 0x44 && lbaLow[0] == 0x43) {
+            drive->wdServiceMode = true;
+        } else {
+            fail();
+        }
+        break;
+    case 0x21: // WD read a module in service mode
+        if (drive->wdServiceMode) {
+            serveServiceArea(drive, sectorCount[0] ? sectorCount[0] : 1);
+        } else {
+            fail();
+        }
+        break;
+    case 0x80: // WD ROYL enable (feature 0x45) or disable (0x44) vendor commands
+        if (feature == 0x45) {
+            drive->wdVscMode = true;
+        } else if (feature == 0x44) {
+            drive->wdVscMode = false;
+        } else {
+            fail();
+        }
+        break;
+    case 0xFE: // Seagate diagnostic terminal: enter it, or type one byte
+        if (sectorCount[0] == 0x44 && lbaLow[0] == 0x69 && lbaMid[0] == 0x61 && lbaHigh[0] == 0x47) {
+            drive->sgState       = 1;
+            drive->sgCommandLen  = 0;
+            drive->sgResponseLen = drive->sgResponsePos = 0;
+        } else if (drive->sgState) {
+            const uint8_t typed = lbaHigh[0];
+
+            if (typed == '\r') {
+                sgFinishCommand(drive);
+            } else if (drive->sgCommandLen < sizeof(drive->sgCommand) - 1) {
+                drive->sgCommand[drive->sgCommandLen++] = typed;
+            }
+        }
+        break;
+    case 0xFF: // Seagate diagnostic terminal: read one byte of the answer
+        if (drive->sgState && drive->sgResponsePos < drive->sgResponseLen) {
+            lbaMid[0] = drive->sgResponse[drive->sgResponsePos++];
+            sectorCount[0] &= ~1; // A byte is ready
+        } else {
+            sectorCount[0] |= 1; // Nothing more to send
         }
         break;
     default:
@@ -465,6 +543,11 @@ static void receiveData(FakeDrive* drive) {
     if (command >= 0xF0) {
         status = STATUS_READY;
         runSecurity(drive);
+        return;
+    }
+    if (command == 0xB0) { // WD ROYL seek: the buffer it receives is ignored here
+        status   = STATUS_READY;
+        dataSize = dataPosition = 0;
         return;
     }
 

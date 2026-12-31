@@ -41,6 +41,18 @@ typedef struct {
     uint8_t  lastCommand;
     int      blocksWritten;
 
+    // Vendor-specific unlock: a fake service area and a fake Seagate diagnostic terminal
+    uint8_t  serviceArea[8192]; // WD: the module. Seagate: the ASCII dump of the "B570"/"B0,0" command.
+    uint32_t serviceAreaLen;
+    bool     wdServiceMode; // After the WD module 42 service command
+    bool     wdVscMode;     // After the WD ROYL enable command
+    int      sgState;       // 1 once in the Seagate diagnostic terminal
+    char     sgCommand[64]; // The terminal command being typed, until its Return
+    uint32_t sgCommandLen;
+    char     sgResponse[2048]; // What the terminal sends back
+    uint32_t sgResponseLen;
+    uint32_t sgResponsePos;
+
     bool     isOnDisk; // What it has is in the file of host.h, instead of here
     uint64_t sectorNumbers[FAKE_SECTORS];
     uint8_t  sectors[FAKE_SECTORS][2048];

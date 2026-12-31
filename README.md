@@ -156,6 +156,7 @@ Notable features available on both versions are:
 * Access the HDD and USB drives over FTP. It only runs while its screen is open, and uses the usual user name and password (`xbox` and `xbox`). FTP isn't encrypted, only use it on a network you trust. Up to 4 connections at once, for clients that browse and transfer several files at the same time.
 * Load the settings from `C:\XBlast\xblast.cfg`. There is an [example](xblast.cfg) with all of them
 * Lock/Unlock HDD, Display HDD info, format drives (64KB clusters supported)
+* Unlock a drive locked with a key that isn't in the EEPROM by reading its password with vendor-specific commands, for Western Digital and the ST310014A/ST310211A Seagate drives. Tried automatically when the normal unlock fails, before the master passwords
 * Boot a bank in safe mode with X instead of A, as in PrometheOS. It only asks the BIOS for it, with a bit in the SMC (0x20 in register 0x1B). A BIOS without support for it starts as usual
 * LCD output supported on all SmartXX/Xecuter3, XBlast mod and Modxo
 

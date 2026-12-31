@@ -151,8 +151,17 @@ bool UnlockHDD(int driveId, bool isInteractive, const EEPROMDATA* source) {
     // The password from the EEPROM of the console was already tried when it started
     needsMaster = isDriveLocked(driveId) && source == &eeprom;
     if (needsMaster) {
-        printk("\n\nSomething's wrong with the drive!\nJumping to Master Password Unlock sequence.");
-        isUnlocked = removePasswordWithMaster(driveId);
+        printk("\n\nSomething's wrong with the drive!");
+        if (BootIdeCanVendorUnlock(driveId)) {
+            printk("\nTrying to read the password from the drive.");
+            isUnlocked = BootIdeVendorUnlock(driveId);
+        }
+        if (isUnlocked) {
+            printk("\nRead the password from the drive and unlocked it.");
+        } else {
+            printk("\nJumping to Master Password Unlock sequence.");
+            isUnlocked = removePasswordWithMaster(driveId);
+        }
     } else if (hasPassword) {
         isUnlocked = removePassword(driveId, password);
     }

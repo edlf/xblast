@@ -1412,3 +1412,393 @@ bool driveSMARTReadData(const int driveId, const SMARTCommand command, uint8_t* 
     }
     return checksum == 0;
 }
+
+
+// Vendor-specific unlock
+//
+// A drive locked with a password that isn't in the console's EEPROM (because the EEPROM was
+// changed, lost or belongs to another console) can't be unlocked the normal way. Many drives
+// keep the ATA passwords in a service area that vendor commands can read. This reads them and
+// then does a normal ATA unlock and disable, as a last resort after the normal unlock failed.
+//
+// Western Digital and two Seagate models are supported. The command sequences are the ones
+// documented by the data recovery community, rewritten here. The Seagate diagnostic terminal in
+// particular is timing sensitive and has only been checked against the simulated drive, so the
+// delays may need tuning on real hardware.
+
+#define VENDOR_PASSWORD_SIZE 32 // The drives store 32 bytes, the Xbox only uses the first 20
+
+// Where the passwords are in the WD "module 42" layout, in bytes from the start of the module
+#define WD_MODULE42_MASTER_OFFSET 0x398
+#define WD_MODULE42_USER_OFFSET   0x3B8
+
+// How long to wait for a byte from the Seagate diagnostic terminal, in loops of about a microsecond
+#define SG_TERMINAL_TIMEOUT 1000000
+
+// The most a WD module or a Seagate terminal answer can be
+#define VENDOR_BUFFER_SIZE 8192
+
+typedef struct {
+    uint8_t user[VENDOR_PASSWORD_SIZE];
+    uint8_t master[VENDOR_PASSWORD_SIZE];
+} VendorPasswords;
+
+// Sends a command with raw register values and waits for the drive, without treating the error
+// bit as a failure: vendor commands often leave it set even when they worked.
+static bool vendorCommand(const int driveId, IdeRegisters registers, const ide_command_t command) {
+    registers.device = (registers.device & ~IDE_DEVICE_SLAVE) | getSlaveBit(driveId);
+    if (startCommand(command, &registers) == false) {
+        return false;
+    }
+    return waitUntilIdle();
+}
+
+// Like startCommand(), but without any wait before or after: for the Seagate terminal, which
+// polls the status itself and where a set error bit is a normal answer.
+static void vendorRawCommand(const int driveId, IdeRegisters registers, const ide_command_t command) {
+    registers.device = (registers.device & ~IDE_DEVICE_SLAVE) | getSlaveBit(driveId);
+    IoOutputByte(IDE_REG_FEATURE, registers.feature);
+    IoOutputByte(IDE_REG_COUNT, registers.count);
+    IoOutputByte(IDE_REG_LBA_LOW, registers.lbaLow);
+    IoOutputByte(IDE_REG_LBA_MID, registers.lbaMid);
+    IoOutputByte(IDE_REG_LBA_HIGH, registers.lbaHigh);
+    IoOutputByte(IDE_REG_DEVICE, registers.device);
+    IoOutputByte(IDE_REG_COMMAND, command);
+}
+
+// Reads one burst of data, ignoring the error bit. Returns false if the drive sends nothing.
+static bool vendorRead(void* buffer, const uint32_t size) {
+    uint16_t* words = buffer;
+
+    if (waitForData() == false) {
+        return false;
+    }
+    for (uint32_t i = 0; i < size / 2; i++) {
+        words[i] = IoInputWord(IDE_REG_DATA);
+    }
+    IoInputByte(IDE_REG_STATUS);
+    return true;
+}
+
+// Writes one burst of data, ignoring the error bit.
+static bool vendorWrite(const void* buffer, const uint32_t size) {
+    if (waitForData() == false) {
+        return false;
+    }
+    writeWords(buffer, size);
+    return waitUntilIdle();
+}
+
+// Sends a recovered 32 bytes password with a security command.
+static int sendVendorSecurity(const int driveId, const ide_command_t command, const uint8_t* password, const bool isMaster) {
+    SecurityData data = {.isMaster = isMaster};
+
+    memcpy(data.password, password, VENDOR_PASSWORD_SIZE);
+    return sendSecurityCommand(driveId, command, &data);
+}
+
+// Unlocks the drive with a recovered password and then removes it. Tries the user password, then
+// the master one. Each wrong try counts against the five the drive allows before it locks out.
+static bool vendorAtaUnlock(const int driveId, const VendorPasswords* passwords) {
+    static const bool asMaster[] = {false, true};
+
+    for (int i = 0; i < 2; i++) {
+        const uint8_t* password = asMaster[i] ? passwords->master : passwords->user;
+
+        if (isDriveLockedOut(driveId)) {
+            return false;
+        }
+        if (sendVendorSecurity(driveId, IDE_CMD_SECURITY_UNLOCK, password, asMaster[i]) == 0) {
+            sendVendorSecurity(driveId, IDE_CMD_SECURITY_DISABLE, password, asMaster[i]);
+            updateSecurityState(driveId);
+            return hasDrivePassword(driveId) == false;
+        }
+        updateSecurityState(driveId);
+    }
+    return false;
+}
+
+// Western Digital "module 42" drives (WD80EB and similar): a service mode command, then a read of
+// the module that holds the passwords.
+static bool wdUnlockModule42(const int driveId, VendorPasswords* passwords) {
+    static uint8_t     buffer[VENDOR_BUFFER_SIZE];
+    const IdeRegisters enterService = {.feature = 0x57, .count = 0x44, .lbaLow = 0x43, .device = IDE_DEVICE_DEFAULT};
+    IdeRegisters       readModule   = {.count = 1, .lbaHigh = 0x0F, .device = IDE_DEVICE_DEFAULT | IDE_DEVICE_LBA};
+
+    if (vendorCommand(driveId, enterService, 0x8A) == false) {
+        return false;
+    }
+    if (vendorCommand(driveId, readModule, 0x21) == false || vendorRead(buffer, IDE_SECTOR_SIZE) == false) {
+        return false;
+    }
+
+    // Word 11, low byte: the number of sectors in the module
+    const uint8_t  sectors = buffer[22];
+    const uint32_t length  = sectors * IDE_SECTOR_SIZE;
+    if (length < WD_MODULE42_USER_OFFSET + VENDOR_PASSWORD_SIZE || length > sizeof(buffer)) {
+        return false;
+    }
+
+    readModule.count = sectors;
+    if (vendorCommand(driveId, readModule, 0x21) == false || vendorRead(buffer, length) == false) {
+        return false;
+    }
+
+    memcpy(passwords->master, buffer + WD_MODULE42_MASTER_OFFSET, VENDOR_PASSWORD_SIZE);
+    memcpy(passwords->user, buffer + WD_MODULE42_USER_OFFSET, VENDOR_PASSWORD_SIZE);
+    return true;
+}
+
+// Newer Western Digital drives (ROYL firmware): enable vendor commands, then read module 02 over
+// the SMART command, which holds a password record.
+static bool wdUnlockRoyl(const int driveId, VendorPasswords* passwords) {
+    static uint8_t     buffer[VENDOR_BUFFER_SIZE];
+    uint8_t            seek[IDE_SECTOR_SIZE] = {0x0B, 0x00, 0x04, 0x00, 0x02};
+    const IdeRegisters enableVsc             = {.feature = 0x45, .count = 0x0B, .lbaMid = 0x44, .lbaHigh = 0x57, .device = IDE_DEVICE_DEFAULT};
+    const IdeRegisters disableVsc            = {.feature = 0x44, .count = 0x0B, .lbaMid = 0x44, .lbaHigh = 0x57, .device = IDE_DEVICE_DEFAULT};
+    const IdeRegisters seekModule            = {.feature = 0xD6, .count = 1, .lbaLow = 0xBE, .lbaMid = 0x4F, .lbaHigh = 0xC2, .device = IDE_DEVICE_DEFAULT};
+    IdeRegisters       readModule            = {.feature = 0xD5, .count = 1, .lbaLow = 0xBF, .lbaMid = 0x4F, .lbaHigh = 0xC2, .device = IDE_DEVICE_DEFAULT};
+    uint32_t           sectorIndex           = 5;    // Word that holds the module length
+    uint32_t           recordIndex           = 0x3D; // Word that points at the password record
+
+    if (vendorCommand(driveId, enableVsc, 0x80) == false) {
+        return false;
+    }
+    if (vendorCommand(driveId, seekModule, 0xB0) == false || vendorWrite(seek, sizeof(seek)) == false) {
+        return false;
+    }
+    if (vendorCommand(driveId, readModule, 0xB0) == false || vendorRead(buffer, IDE_SECTOR_SIZE) == false) {
+        return false;
+    }
+
+    if (memcmp(buffer, "ROYL", 4) != 0) {
+        // Some 2005-ish drives have the record in another place
+        if (memcmp(buffer + 0x8C, "WD-", 3) != 0) {
+            return false; // Not a layout we know. The caller tries module 42 instead.
+        }
+        sectorIndex = 11;
+        recordIndex = 0x31;
+    }
+
+    const uint8_t  sectors = ((const uint16_t*)buffer)[sectorIndex] - 1;
+    const uint32_t length  = sectors * IDE_SECTOR_SIZE;
+    if (length == 0 || IDE_SECTOR_SIZE + length > sizeof(buffer)) {
+        return false;
+    }
+
+    readModule.count = sectors;
+    if (vendorCommand(driveId, readModule, 0xB0) == false || vendorRead(buffer + IDE_SECTOR_SIZE, length) == false) {
+        return false;
+    }
+    vendorCommand(driveId, disableVsc, 0x80);
+
+    // The record points to the passwords. Checked here, unlike in the tools this comes from.
+    const uint16_t record = ((const uint16_t*)buffer)[recordIndex];
+    if ((uint32_t)record + 4 + 2 * VENDOR_PASSWORD_SIZE > IDE_SECTOR_SIZE + length) {
+        return false;
+    }
+    memcpy(passwords->user, buffer + record + 4, VENDOR_PASSWORD_SIZE);
+    memcpy(passwords->master, buffer + record + 4 + VENDOR_PASSWORD_SIZE, VENDOR_PASSWORD_SIZE);
+    return true;
+}
+
+static bool wdRecover(const int driveId, VendorPasswords* passwords) {
+    if (memcmp(driveInfo[driveId].model, "WDC WD80EB", 10) == 0) {
+        return wdUnlockModule42(driveId, passwords);
+    }
+    return wdUnlockRoyl(driveId, passwords) || wdUnlockModule42(driveId, passwords);
+}
+
+// One hex digit, or 0 for anything else
+static uint8_t hexDigit(const char c) {
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F') {
+        return c - 'A' + 10;
+    }
+    return 0;
+}
+
+// Turns the hex dump the Seagate terminal prints into up to 32 bytes. Spaces and carriage returns
+// separate values, a line feed skips the address column at the start of the next line.
+static void sgParseHex(const char* text, uint32_t offset, const uint32_t length, uint8_t* out) {
+    uint32_t n = 0;
+
+    for (uint32_t i = offset; i < offset + length && n < VENDOR_PASSWORD_SIZE;) {
+        const char c = text[i];
+
+        if (c == '\0') {
+            break; // The end of the terminal's answer
+        } else if (c == ' ' || c == '\r') {
+            i++;
+        } else if (c == '\n') {
+            i += 8;
+        } else {
+            out[n++] = (hexDigit(text[i]) << 4) | hexDigit(text[i + 1]);
+            i += 2;
+        }
+    }
+}
+
+// Waits until the drive has a byte of terminal output ready.
+static bool sgWaitReadable(const uint32_t timeoutUs) {
+    for (uint32_t left = timeoutUs; left > 0; left--) {
+        const uint8_t status = IoInputByte(IDE_REG_STATUS_2); // The alt status doesn't disturb anything
+
+        if ((status & IDE_STATUS_BUSY) == 0 && (status & 0x40)) { // Ready, with a byte
+            return true;
+        }
+        wait_us_blocking(1);
+    }
+    return false;
+}
+
+// Enters the Seagate diagnostic mode (".DiaG")
+static bool sgEnterDiagnostics(const int driveId) {
+    const IdeRegisters enter = {.count = 0x44, .lbaLow = 0x69, .lbaMid = 0x61, .lbaHigh = 0x47, .device = IDE_DEVICE_DEFAULT | IDE_DEVICE_LBA};
+
+    vendorRawCommand(driveId, enter, 0xFE);
+    wait_us_blocking(10000);
+    return sgWaitReadable(SG_TERMINAL_TIMEOUT) || true; // The first answer is slow; carry on either way
+}
+
+// Sends one byte to the diagnostic terminal
+static bool sgSendByte(const int driveId, const uint8_t value) {
+    const IdeRegisters send = {.count = 1, .lbaHigh = value, .device = IDE_DEVICE_DEFAULT | IDE_DEVICE_LBA};
+
+    vendorRawCommand(driveId, send, 0xFE);
+    wait_us_blocking(10000);
+    return sgWaitReadable(SG_TERMINAL_TIMEOUT);
+}
+
+// Sends a whole command to the terminal. Returns false if the drive reports an error.
+static bool sgSendCommand(const int driveId, const char* command) {
+    for (; *command != '\0'; command++) {
+        if (sgSendByte(driveId, (uint8_t)*command) == false) {
+            return false;
+        }
+        if (IoInputByte(IDE_REG_STATUS) & IDE_STATUS_ERROR) {
+            return false;
+        }
+        wait_us_blocking(10000);
+    }
+    wait_us_blocking(10000);
+    return true;
+}
+
+// Reads the terminal's answer into buffer, up to expectedLength bytes (0 for as much as it sends).
+static void sgReadResponse(const int driveId, char* buffer, const uint32_t expectedLength, const uint32_t timeoutUs) {
+    const IdeRegisters read  = {.count = 1, .device = IDE_DEVICE_DEFAULT | IDE_DEVICE_LBA};
+    uint32_t           got   = 0;
+    int                empty = 0;
+
+    while (empty < 10 && (expectedLength == 0 || got < expectedLength) && got < VENDOR_BUFFER_SIZE - 1) {
+        vendorRawCommand(driveId, read, 0xFF);
+        wait_us_blocking(1000);
+        if (sgWaitReadable(timeoutUs) == false) {
+            empty++;
+            continue;
+        }
+        if (IoInputByte(IDE_REG_COUNT) & 0x01) { // The drive has no more to send
+            break;
+        }
+        buffer[got++] = IoInputByte(IDE_REG_LBA_MID);
+        empty         = 0;
+    }
+    buffer[got] = '\0';
+}
+
+// Sends a command and reads its echo and then its answer, as the terminal expects.
+static void sgExec(const int driveId, const char* command, char* buffer, const uint32_t expectedLength) {
+    sgSendCommand(driveId, command);
+    sgReadResponse(driveId, buffer, strlen(command), SG_TERMINAL_TIMEOUT);
+    sgSendCommand(driveId, "\r");
+    sgReadResponse(driveId, buffer, expectedLength, SG_TERMINAL_TIMEOUT);
+}
+
+// Returns true if every byte is the same, i.e. the password didn't really come through.
+static bool isAllSame(const uint8_t* data, const uint32_t size) {
+    for (uint32_t i = 1; i < size; i++) {
+        if (data[i] != data[0]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Seagate ST310014A and ST310211A: open the diagnostic terminal, read the sector that holds the
+// passwords and parse them out of its hex dump.
+static bool sgRecover(const int driveId, VendorPasswords* passwords) {
+    static char buffer[VENDOR_BUFFER_SIZE];
+    char        discard[64];
+    uint32_t    masterOffset, userOffset;
+
+    memset(buffer, 0, sizeof(buffer));
+
+    if (sgEnterDiagnostics(driveId) == false) {
+        return false;
+    }
+    sgSendCommand(driveId, "\x1a"); // Ctrl-Z opens the terminal
+    sgReadResponse(driveId, discard, 20, SG_TERMINAL_TIMEOUT);
+
+    if (memcmp(driveInfo[driveId].model, "ST310014A", 9) == 0) {
+        sgExec(driveId, "/2", discard, 4);      // Diagnostic command level 2
+        sgExec(driveId, "S006b", discard, 4);   // Seek to track 6Bh
+        sgExec(driveId, "R20,01", discard, 4);  // Read sector 20h into a buffer
+        sgExec(driveId, "C0,570", discard, 4);  // Copy it to buffer 570h
+        sgExec(driveId, "B570", buffer, 0x5EA); // Print buffer 570h
+        masterOffset = 0xA8;
+        userOffset   = 0xF8;
+    } else {
+        sgExec(driveId, "GFFFFFFF3", discard, 4);
+        sgExec(driveId, "/2", discard, 4);
+        sgExec(driveId, "B0,0", buffer, 0x5E2);
+        masterOffset = 0xA0;
+        userOffset   = 0xF0;
+    }
+
+    sgSendCommand(driveId, "\x03"); // Ctrl-C resets the drive
+    sgReadResponse(driveId, discard, 0x29, SG_TERMINAL_TIMEOUT);
+    wait_us_blocking(100000);
+    resetBothDrives();
+
+    sgParseHex(buffer, masterOffset, 0x50, passwords->master);
+    sgParseHex(buffer, userOffset, 0x50, passwords->user);
+    return isAllSame(passwords->user, VENDOR_PASSWORD_SIZE) == false;
+}
+
+// Returns true if the drive's model is one we can try a vendor unlock on.
+bool BootIdeCanVendorUnlock(const int driveId) {
+    const uint8_t* model = driveInfo[driveId].model;
+
+    return isValidDrive(driveId) && isHardDrive(driveId) &&
+           (memcmp(model, "WDC ", 4) == 0 || memcmp(model, "ST310014A", 9) == 0 || memcmp(model, "ST310211A", 9) == 0);
+}
+
+bool BootIdeVendorUnlock(const int driveId) {
+    VendorPasswords passwords;
+    bool            recovered = false;
+
+    if (BootIdeCanVendorUnlock(driveId) == false || isDriveLocked(driveId) == false) {
+        return false;
+    }
+    memset(&passwords, 0, sizeof(passwords));
+
+    IoOutputByte(IDE_REG_CONTROL, IDE_CONTROL_NO_INTERRUPTS); // Nothing else may touch the drive now
+
+    if (memcmp(driveInfo[driveId].model, "WDC ", 4) == 0) {
+        recovered = wdRecover(driveId, &passwords);
+        resetBothDrives(); // Leave service mode and talk to the drive normally again
+    } else {
+        recovered = sgRecover(driveId, &passwords); // Resets the drives itself
+    }
+
+    if (recovered == false) {
+        return false;
+    }
+    return vendorAtaUnlock(driveId, &passwords);
+}

@@ -169,6 +169,13 @@ int  BootIdeSetPassword(const int driveId, const uint8_t* password);
 // A master password is a text. The other one has DRIVE_PASSWORD_LENGTH bytes.
 int  BootIdeSendPassword(const int driveId, const ide_command_t command, const void* password, const bool isMaster);
 
+// For a drive locked with a key that isn't in the EEPROM. Reads the password from the drive itself
+// with vendor-specific commands (Western Digital and two Seagate models), then unlocks and removes
+// it. Returns true if the drive is now unlocked. BootIdeCanVendorUnlock() says if the model is one
+// that can be tried at all.
+bool BootIdeCanVendorUnlock(const int driveId);
+bool BootIdeVendorUnlock(const int driveId);
+
 // Only for right before the power is cut
 void BootIdeStandby(void);
 

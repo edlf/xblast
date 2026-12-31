@@ -618,6 +618,23 @@ int BootIdeSendPassword(const int driveId, const ide_command_t command, const vo
     return 0;
 }
 
+// The vendor unlock has its own test in testIde.c. Here it's faked: off by default, so the master
+// password flow is reached like before, and turned on to test the menu's success path.
+static bool vendorCanUnlock;
+static bool vendorUnlockWorks;
+
+bool        BootIdeCanVendorUnlock(const int driveId) {
+    return vendorCanUnlock;
+}
+
+bool BootIdeVendorUnlock(const int driveId) {
+    if (vendorUnlockWorks == false) {
+        return false;
+    }
+    driveInfo[driveId].securityState &= ~(DRIVE_SECURITY_LOCKED | DRIVE_SECURITY_ENABLED);
+    return true;
+}
+
 static bool unlock(uint16_t state, const char* password, int attempts, const EEPROMDATA* source) {
     resetXbox(NO_MODCHIP, false);
     formatDisk();
@@ -648,6 +665,12 @@ static void testUnlock(void) {
 
     CHECK(unlock(locked, NULL, 5, own) == false && contains(screen, "No suitable password found."));
     CHECK(isDriveLocked(0) && driveInfo[0].hasPartitionTable == false);
+
+    // A WD or Seagate drive: the password is read from the drive before the master passwords are tried
+    vendorCanUnlock = vendorUnlockWorks = true;
+    CHECK(unlock(locked, NULL, 5, own) && hasDrivePassword(0) == false);
+    CHECK(contains(screen, "Read the password from the drive") && driveInfo[0].hasPartitionTable);
+    vendorCanUnlock = vendorUnlockWorks = false;
     // It has to stop
     CHECK(unlock(locked, NULL, 2, own) == false && contains(screen, "Drive is locked out."));
     CHECK(UnlockHDD(0, true, own) == false && contains(screen, "Drive is now locked out."));

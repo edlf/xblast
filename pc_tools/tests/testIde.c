@@ -51,6 +51,8 @@ static uint32_t inputTicks(uint16_t port) {
 #define BootIdeWriteMultiplePIO ideWritePIO
 #define BootIdeFlushCache       ideFlushCache
 #define BootIdeStandby          ideStandby
+#define BootIdeCanVendorUnlock  ideCanVendorUnlock
+#define BootIdeVendorUnlock     ideVendorUnlock
 
 // Used in BootIde.c before they're defined there
 bool ideCalculatePassword(const int driveId, uint8_t* password, const EEPROMDATA* source);
@@ -761,6 +763,96 @@ static void testWriteFallback(void) {
     CHECK(ideWriteMultiple(0, written, 100, 20, 1) == 4 && ideInfo[0].exists == false);
 }
 
+// Puts a model string into the words of the IDENTIFY answer, as a real drive would
+static void setModel(FakeDrive* drive, const char* model) {
+    char text[41];
+
+    memset(text, ' ', 40);
+    memcpy(text, model, strlen(model));
+    for (int i = 0; i < 40; i++) {
+        uint16_t* word = &drive->identify[27 + i / 2];
+
+        if (i % 2 == 0) {
+            *word = (*word & 0x00FF) | ((uint8_t)text[i] << 8);
+        } else {
+            *word = (*word & 0xFF00) | (uint8_t)text[i];
+        }
+    }
+}
+
+// Writes bytes as the ASCII hex the Seagate terminal would print
+static void putHex(uint8_t* buffer, const uint8_t* bytes, int count) {
+    static const char digits[] = "0123456789abcdef";
+
+    for (int i = 0; i < count; i++) {
+        buffer[i * 2]     = digits[bytes[i] >> 4];
+        buffer[i * 2 + 1] = digits[bytes[i] & 0x0F];
+    }
+}
+
+static void testVendorUnlock(void) {
+    const uint16_t locked = DRIVE_SECURITY_SUPPORTED | DRIVE_SECURITY_ENABLED | DRIVE_SECURITY_LOCKED;
+    uint8_t        user[32], master[32], parsed[32] = {0};
+
+    for (int i = 0; i < 32; i++) {
+        user[i]   = i + 1;
+        master[i] = 0x80 + i;
+    }
+
+    startTest("IDE: vendor-specific unlock");
+
+    // Western Digital, the "module 42" drives. The passwords are read straight from the module.
+    start();
+    setModel(&drives[0], "WDC WD80EB-00CGC0");
+    drives[0].identify[128] = locked;
+    memcpy(drives[0].password, user, 32);
+    memcpy(drives[0].masterPassword, master, 32);
+    drives[0].serviceArea[22] = 2; // Word 11, low byte: two sectors in the module
+    memcpy(drives[0].serviceArea + 0x398, master, 32);
+    memcpy(drives[0].serviceArea + 0x3B8, user, 32);
+    BootIdeInit(); // The EEPROM password is wrong, so the drive stays locked
+    CHECK(isDriveLocked(0) && ideCanVendorUnlock(0));
+    CHECK(ideVendorUnlock(0) && hasDrivePassword(0) == false);
+
+    // Western Digital, the newer ROYL drives. A record in module 02 points at the passwords.
+    start();
+    setModel(&drives[0], "WDC WD2500BB-00GUA0");
+    drives[0].identify[128] = locked;
+    memcpy(drives[0].password, user, 32);
+    memcpy(drives[0].serviceArea, "ROYL", 4);
+    drives[0].serviceArea[10]   = 2;    // Word 5: the module is this many sectors, plus one
+    drives[0].serviceArea[0x7A] = 0x00; // Word 0x3d: the password record is at 0x100
+    drives[0].serviceArea[0x7B] = 0x01;
+    memcpy(drives[0].serviceArea + 0x104, user, 32);   // record + 4
+    memcpy(drives[0].serviceArea + 0x124, master, 32); // record + 4 + 32
+    BootIdeInit();
+    CHECK(ideVendorUnlock(0) && hasDrivePassword(0) == false);
+
+    // Seagate, read through the diagnostic terminal's hex dump
+    start();
+    setModel(&drives[0], "ST310014A");
+    drives[0].identify[128] = locked;
+    memcpy(drives[0].password, user, 32);
+    memset(drives[0].serviceArea, 'x', 0x140);
+    putHex(drives[0].serviceArea + 0xA8, master, 32);
+    putHex(drives[0].serviceArea + 0xF8, user, 32);
+    drives[0].serviceAreaLen = 0x140;
+    BootIdeInit();
+    CHECK(ideCanVendorUnlock(0));
+    CHECK(ideVendorUnlock(0) && hasDrivePassword(0) == false);
+
+    // The hex parser on its own: the leading spaces are the terminal's address column
+    sgParseHex("    010203ff05", 4, 0x50, parsed);
+    CHECK(parsed[0] == 1 && parsed[2] == 3 && parsed[3] == 0xFF && parsed[4] == 5);
+
+    // A model that isn't supported is left alone
+    start();
+    setModel(&drives[0], "SAMSUNG SP0802N");
+    drives[0].identify[128] = locked;
+    BootIdeInit();
+    CHECK(ideCanVendorUnlock(0) == false && ideVendorUnlock(0) == false);
+}
+
 void testIde(void) {
     testDetection();
     testBrokenDVDDrive();
@@ -768,6 +860,7 @@ void testIde(void) {
     testStandby();
     testErrors();
     testPasswords();
+    testVendorUnlock();
     testSMART();
     testDVD();
     testUDMA();
