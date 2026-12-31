@@ -78,6 +78,8 @@
 #define CONEXANT_OUTPUT_ROUTING           0xCE // OUT_MUXA to OUT_MUXD, what each of the four DACs puts out
 #define CONEXANT_OUTPUT_MODE              0xD6 // OUT_MODE
 #define CONEXANT_MISC                     0xD8 // CHROMA_BW, BY_YCCR, PKFIL_SEL, and the rest is for SECAM
+#define CONEXANT_COPY_PROTECTION          0xDA // Up to 0xFA. Not in the datasheet, this is from the OXOS project.
+#define CONEXANT_COPY_PROTECTION_ENABLE   0xFC // Same. We leave it off.
 
 #ifndef __ASSEMBLER__
 

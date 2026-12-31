@@ -17,7 +17,8 @@
 #define FOCUS_REGISTER_COUNT 0xC4
 
 // Registers of the encoder. The names in capitals are the ones of the FS453/4 datasheet (hardware reference, table 5). The ones
-// that are bigger than 8 bits start with the lowest byte. A register that is only a number in our code isn't in that table.
+// that are bigger than 8 bits start with the lowest byte. A register that is only a number in our code isn't in that table, and
+// the Linux drivers for this chip don't have a name for it either.
 #define FOCUS_INPUT_WIDTH      0x04 // IHW
 #define FOCUS_VERTICAL_SCALE   0x06 // VSC
 #define FOCUS_SHRINK           0x08 // Lower half of HSC, horizontally

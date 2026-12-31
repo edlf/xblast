@@ -16,13 +16,7 @@
 
 /* There is no public datasheet for this chip. Some of the HDTV values are from the retail BIOS, as documented by the
  * OXOS project (https://github.com/kooscode/oxos, GPLv2).
- * The ones with 0xFFFFFFFF are the same in all tables, they probably don't exist. */
-
-// The registers we know. Each one is there twice, the second one is SECOND_SET further.
-#define TOTALS        0x50
-#define ACTIVE_LINES  0x51
-#define ACTIVE_PIXELS 0x52
-#define SECOND_SET    4
+ * The ones with 0xFFFFFFFF are the same in all tables. They probably don't exist, or can only be written. */
 
 static const uint32_t ntscRegisters[XCALIBUR_REGISTER_COUNT] = {
     /*0x00*/ 0x00000002, 0x03408010, 0x00000000, 0x00000000, 0x00000004, 0x558252EA, 0x00EBC524, 0x03030000,
@@ -91,41 +85,41 @@ typedef struct {
 
 // What is different from 480p
 static const Register hdtv720pRegisters[] = {
-    {                      0x01, 0x00400030},
-    {                      0x1B, 0x01000001},
-    {                      0x31, 0x00000000},
-    {                      0x32, 0x011A0000},
-    {                      0x33, 0x00000000},
-    {                      0x34, 0x00000000},
-    {                      0x35, 0x00000000},
-    {                      0x36, 0x011A0000},
-    {                      0x37, 0x00000000},
-    {                      0x38, 0x00000000},
-    {                      0x3A, 0x00000000},
-    {                      0x3B, 0x00F00000},
-    {                      0x3C, 0x00000000},
-    {                      0x3D, 0x00000000},
-    {                      0x3E, 0x00000000},
-    {                      0x3F, 0x00F00000},
-    {                      0x40, 0x00000000},
-    {                      0x41, 0x00000000},
-    {                      0x42, 0x00000000},
-    {                      0x45, 0x00000000},
-    {                    TOTALS, 0x067202EE},
-    {              ACTIVE_LINES, 0x2D00681A},
-    {             ACTIVE_PIXELS, 0x501000D2},
-    {       TOTALS + SECOND_SET, 0x067202EE},
-    { ACTIVE_LINES + SECOND_SET, 0x2D00681A},
-    {ACTIVE_PIXELS + SECOND_SET, 0x50100104},
-    {                      0x5A, 0x00000034},
-    {                      0x5B, 0x002EE2EE},
-    {                      0x61, 0x00000040},
-    {                      0x62, 0x00000040},
-    {                      0x63, 0x00000040},
-    {                      0x64, 0x00000040},
-    {                      0x65, 0x00000040},
-    {                      0x66, 0x00000040},
-    {                      0x80, 0x0000000B},
+    {         XCALIBUR_TV_STANDARD, 0x00400030},
+    {                XCALIBUR_HDTV, 0x01000001},
+    {        XCALIBUR_FILTER_2 + 1, 0x00000000},
+    {        XCALIBUR_FILTER_2 + 2, 0x011A0000},
+    {        XCALIBUR_FILTER_2 + 3, 0x00000000},
+    {        XCALIBUR_FILTER_2 + 4, 0x00000000},
+    {        XCALIBUR_FILTER_2 + 5, 0x00000000},
+    {        XCALIBUR_FILTER_2 + 6, 0x011A0000},
+    {        XCALIBUR_FILTER_2 + 7, 0x00000000},
+    {        XCALIBUR_FILTER_2 + 8, 0x00000000},
+    {        XCALIBUR_FILTER_3 + 1, 0x00000000},
+    {        XCALIBUR_FILTER_3 + 2, 0x00F00000},
+    {        XCALIBUR_FILTER_3 + 3, 0x00000000},
+    {        XCALIBUR_FILTER_3 + 4, 0x00000000},
+    {        XCALIBUR_FILTER_3 + 5, 0x00000000},
+    {        XCALIBUR_FILTER_3 + 6, 0x00F00000},
+    {        XCALIBUR_FILTER_3 + 7, 0x00000000},
+    {        XCALIBUR_FILTER_3 + 8, 0x00000000},
+    {            XCALIBUR_FILTER_4, 0x00000000},
+    {            XCALIBUR_FILTER_5, 0x00000000},
+    {       XCALIBUR_OUTPUT_TOTALS, 0x067202EE},
+    { XCALIBUR_OUTPUT_ACTIVE_LINES, 0x2D00681A},
+    {XCALIBUR_OUTPUT_ACTIVE_PIXELS, 0x501000D2},
+    {        XCALIBUR_INPUT_TOTALS, 0x067202EE},
+    {  XCALIBUR_INPUT_ACTIVE_LINES, 0x2D00681A},
+    { XCALIBUR_INPUT_ACTIVE_PIXELS, 0x50100104},
+    {                         0x5A, 0x00000034},
+    {                         0x5B, 0x002EE2EE},
+    {  XCALIBUR_FLICKER_FILTER + 1, 0x00000040},
+    {  XCALIBUR_FLICKER_FILTER + 2, 0x00000040},
+    {  XCALIBUR_FLICKER_FILTER + 3, 0x00000040},
+    {  XCALIBUR_FLICKER_FILTER + 4, 0x00000040},
+    {  XCALIBUR_FLICKER_FILTER + 5, 0x00000040},
+    {  XCALIBUR_FLICKER_FILTER + 6, 0x00000040},
+    {                         0x80, 0x0000000B},
 };
 
 // NULL if there is no memory left
