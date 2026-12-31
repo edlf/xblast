@@ -210,7 +210,7 @@ void DisplayPartitionInfo(void* drive) {
     printCenteredBlock(text);
     page.left   = vmode.xmargin + textLeftMargin;
     countedPage = &page;
-    startThread(&counter, countFreeSpace, counterStack, sizeof(counterStack));
+    startThread(&counter, "Free space count", countFreeSpace, counterStack, sizeof(counterStack));
     UIFooterWithUpdates(updatePartitionPage, &page);
     stopCounting(&page);
     for (int i = 0; i < page.count; i++) {

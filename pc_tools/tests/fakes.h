@@ -84,6 +84,10 @@ bool            endSelect(void);
 
 // Nothing is pressed until the screen was updated that many times.
 extern uint32_t loopsBeforeButtons;
+// stopWithError() returns here
+extern uint32_t errorsShown;
+extern char     lastError[100];
+
 extern uint32_t buttonsIgnored; // How many times ignorePressedButtons() was called
 
 // Called each time the screen is updated, if not NULL

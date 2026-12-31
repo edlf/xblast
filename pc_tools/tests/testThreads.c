@@ -4,6 +4,7 @@
 #include "WebServerOps.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "drivers/video/ScreenSaver.h"
+#include "fakes.h"
 #include "i2c.h"
 #include "ioports.h"
 #include "lib/misc/backgroundTasks.h"
@@ -41,7 +42,7 @@ static bool isOrder(const char* expected) {
 }
 
 static void start(int thread, void (*function)(void)) {
-    startThread(&threads[thread], function, stacks[thread], THREAD_STACK_SIZE);
+    startThread(&threads[thread], "Test", function, stacks[thread], THREAD_STACK_SIZE);
 }
 
 // The main loop, with only threads[0] in it. A ms passes each time.
@@ -283,6 +284,94 @@ static void testNestedLocks(void) {
     CHECK(isOrder("1a-2") && lock.count == 0);
 }
 
+// Uses that much, but only writes to the start and the end of it
+static void __attribute__((noinline)) useStack(uint32_t size) {
+    volatile uint8_t data[size];
+
+    data[0]        = 1;
+    data[size - 1] = 1;
+    yieldThread();
+    CHECK(data[0] == 1 && data[size - 1] == 1);
+}
+
+static void useLittle(void) {
+    yieldThread();
+}
+
+static void use100KB(void) {
+    useStack(100 * 1024);
+}
+
+static uint32_t countThreads(const Thread* thread) {
+    uint32_t count = 0;
+
+    for (const Thread* other = getFirstThread(); other != NULL; other = other->next) {
+        count += other == thread;
+    }
+    return count;
+}
+
+static void testFreeStack(void) {
+    static uint8_t stack[THREAD_STACK_SIZE] __attribute__((aligned(16)));
+    static Thread  thread;
+    uint32_t       free;
+
+    startTest("Threads: free stack");
+    CHECK(countThreads(&thread) == 0);
+    startThread(&thread, "Little", useLittle, stack, sizeof(stack));
+    CHECK(countThreads(&thread) == 1 && getFirstThread() == &thread && strcmp(thread.name, "Little") == 0);
+    CHECK(getFreeStack(&thread) >= sizeof(stack) - 32); // Only what startThread() puts there
+    runThread(&thread);
+    free = getFreeStack(&thread);
+    CHECK(free < sizeof(stack) - 32 && free > sizeof(stack) - 10 * 1024);
+
+    startThread(&thread, "100KB", use100KB, stack, sizeof(stack));
+    runThread(&thread);
+    free = getFreeStack(&thread);
+    CHECK(free <= sizeof(stack) - 100 * 1024 && free > sizeof(stack) - 110 * 1024);
+    runThread(&thread);
+    CHECK(thread.hasEnded && getFreeStack(&thread) <= free);
+    free = getFreeStack(&thread);
+
+    // The least it ever had, also of the last time
+    startThread(&thread, "Little", useLittle, stack, sizeof(stack));
+    runThread(&thread);
+    CHECK(getFreeStack(&thread) == free && countThreads(&thread) == 1 && errorsShown == 0);
+}
+
+static uint8_t* overflowStack;
+
+static void     damageEnd(void) {
+    overflowStack[4] = 0;
+    yieldThread();
+}
+
+static void testStackOverflow(void) {
+    static uint8_t memory[THREAD_STACK_SIZE] __attribute__((aligned(16))); // The stack is only the end of it
+    static Thread  thread;
+    const uint32_t size = 64 * 1024;
+
+    startTest("Threads: stops when a stack is too small");
+    overflowStack = &memory[sizeof(memory) - size];
+    startThread(&thread, "Fits", useLittle, overflowStack, size);
+    runThread(&thread);
+    runThread(&thread);
+    CHECK(thread.hasEnded && errorsShown == 0);
+
+    startThread(&thread, "Damaged", damageEnd, overflowStack, size);
+    CHECK(errorsShown == 0);
+    runThread(&thread);
+    CHECK(errorsShown == 1 && strcmp(lastError, "The thread \"Damaged\" needs more stack.") == 0);
+
+    // Goes past the end without writing anything there
+    startThread(&thread, "Too big", use100KB, overflowStack, size);
+    runThread(&thread);
+    CHECK(errorsShown == 2 && strcmp(lastError, "The thread \"Too big\" needs more stack.") == 0);
+    CHECK(getCurrentThread() == NULL);
+    startThread(&thread, "Unused", useLittle, overflowStack, size);
+    errorsShown = 0;
+}
+
 static void runWithBoth(void) {
     takeLock(&otherLock);
     addStep('1');
@@ -311,5 +400,7 @@ void testThreads(void) {
     testSleep();
     testLocks();
     testNestedLocks();
+    testFreeStack();
+    testStackOverflow();
     testLockChain();
 }

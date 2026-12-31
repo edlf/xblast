@@ -892,7 +892,7 @@ static void readInThread(void) {
 
 static void startReader(int reader) {
     memset(readerData[reader], 0, sizeof(readerData[reader]));
-    startThread(&readers[reader], readInThread, readerStacks[reader], THREAD_STACK_SIZE);
+    startThread(&readers[reader], "Reader", readInThread, readerStacks[reader], THREAD_STACK_SIZE);
 }
 
 static bool hasRead(int reader) {

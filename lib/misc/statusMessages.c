@@ -8,8 +8,10 @@
 #include "statusMessages.h"
 #include "BootVideo.h"
 #include "LED.h"
+#include "drivers/video/ScreenSaver.h"
 #include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
+#include "video.h"
 
 static void errorLED(void) {
     setLED("rxxx");
@@ -60,4 +62,18 @@ void printSuccessMark(void) {
     printk("ok");
     textColor = getTheme()->dimText;
     printk(" ]\n");
+}
+
+void stopWithError(const char* format, const char* text) {
+    errorLED();
+    keepScreenOn();
+    BootVideoClearScreen(0, 0xffff);
+    textColor = getTheme()->bad;
+    centerScreenPrintk(120, "XBlast OS had to stop.\n");
+    textColor = getTheme()->text;
+    printk("\n");
+    printk(format, text);
+    printk("\n\nPlease turn the console off, and report this.");
+    while (1)
+        ;
 }

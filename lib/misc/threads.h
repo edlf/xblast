@@ -19,24 +19,37 @@
 #define THREAD_STACK_SIZE (16 * 1024)
 #endif
 
-typedef struct {
-    uint32_t* otherStack; // Of the thread while it waits, or of what called runThread() while it runs
+typedef struct Thread {
+    const char* name;
+    uint32_t*   otherStack; // Of the thread while it waits, or of what called runThread() while it runs
+    uint32_t*   stackEnd;   // It grows down to there
+    uint32_t    stackSize;
+    uint32_t    lastStackUse; // Before it was started again
     void (*function)(void);
-    bool isRunning;
-    bool hasEnded; // The function returned
+    bool           isRunning;
+    bool           hasEnded; // The function returned
+    struct Thread* next;     // In the list of getFirstThread()
 } Thread;
 
-// The stack has to be aligned to 16 bytes, and its size too. The function doesn't run before runThread().
-void    startThread(Thread* thread, void (*function)(void), uint8_t* stack, uint32_t stackSize);
+// The stack has to be aligned to 16 bytes, and its size too. The function doesn't run before runThread(). Thread and stack
+// can be used again, but never be freed.
+void          startThread(Thread* thread, const char* name, void (*function)(void), uint8_t* stack, uint32_t stackSize);
 
-// Until it yields or ends. Does nothing if it already runs or has ended.
-void    runThread(Thread* thread);
+// Until it yields or ends. Does nothing if it already runs or has ended. If it used more than its stack, something else in
+// memory was overwritten: XBlast OS stops there, with a message.
+void          runThread(Thread* thread);
 
 // Goes back to what called runThread(), which goes on from here the next time. Does nothing outside of a thread.
-void    yieldThread(void);
+void          yieldThread(void);
 
 // NULL outside of a thread
-Thread* getCurrentThread(void);
+Thread*       getCurrentThread(void);
+
+// Every one that was ever started, or NULL
+const Thread* getFirstThread(void);
+
+// In bytes, at the time it had the least
+uint32_t      getFreeStack(const Thread* thread);
 
 // For what only one thread can use at a time, even if it yields in the meantime. Starts as {0}.
 typedef struct {

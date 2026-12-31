@@ -16,4 +16,6 @@ void printBiosIdentifier(void* ignored);
 
 void printUserBanks(void* ignored);
 
+void printFreeStacks(void* ignored); // Of the threads
+
 #endif

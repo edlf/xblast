@@ -134,7 +134,7 @@ void BootStartUSB(void) {
     UsbKeyBoardInit();
     UsbStorageInit();
 
-    startThread(&usb_thread, usb_events_loop, usb_stack, sizeof(usb_stack));
+    startThread(&usb_thread, "USB", usb_events_loop, usb_stack, sizeof(usb_stack));
     usb_has_events = false;
     usb_slice      = USB_BOOT_MS;
     for (int n = 0; n < 30 && !usb_has_events; n++) {

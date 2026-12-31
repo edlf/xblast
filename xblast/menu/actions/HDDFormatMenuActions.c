@@ -71,7 +71,7 @@ static void doFormatJob(void) {
 static void showFormatPage(const char* title, const FormatJob* job) {
     UiHeader(title);
     currentJob = job;
-    startThread(&formatter, doFormatJob, formatterStack, sizeof(formatterStack));
+    startThread(&formatter, "Format", doFormatJob, formatterStack, sizeof(formatterStack));
     while (formatter.hasEnded == false) {
         runBackgroundTasks();
         keepScreenOn();

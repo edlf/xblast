@@ -568,6 +568,22 @@ static void testToggles(void) {
     CHECK(strcmp(text, "No") == 0 && xblastSettings.OSsettings.Quickboot == 0);
 }
 
+static void testFreeStacks(void) {
+    uint8_t drive = 0;
+    char    text[100];
+
+    startTest("Developer tools: free stack of the threads");
+    resetXbox(NO_MODCHIP, false);
+    FormatDriveC(&drive);
+    clearScreen();
+    printFreeStacks(NULL);
+    for (const Thread* thread = getFirstThread(); thread != NULL; thread = thread->next) {
+        sprintf(text, "%s: %u of %u free", thread->name, getFreeStack(thread), THREAD_STACK_SIZE);
+        CHECK(contains(screen, text) || thread->stackSize != THREAD_STACK_SIZE);
+    }
+    CHECK(contains(screen, "Format: "));
+}
+
 #ifdef DEV_FEATURES
 static uint32_t menusOpened;
 
@@ -1567,6 +1583,7 @@ void testMenus(void) {
     testFastModes();
     testWrites();
     testSpeedTestPowerButton();
+    testFreeStacks();
 #ifdef DEV_FEATURES
     testRevert();
 #endif

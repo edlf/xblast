@@ -391,6 +391,14 @@ void printWarningMark(void) {
     append(screen, sizeof(screen), "[ !! ]\n");
 }
 
+uint32_t errorsShown;
+char     lastError[100];
+
+void     stopWithError(const char* format, const char* text) {
+    errorsShown++;
+    sprintf(lastError, format, text);
+}
+
 void printErrorMark(void) {
 }
 

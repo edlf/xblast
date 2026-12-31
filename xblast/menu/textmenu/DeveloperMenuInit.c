@@ -19,6 +19,7 @@ TEXTMENU* DeveloperMenuInit(void) {
     }
     addMenuItem(menuPtr, "Print BIOS Identifier", printBiosIdentifier, NULL);
     addMenuItem(menuPtr, "Print settings values", settingsPrintData, NULL);
+    addMenuItem(menuPtr, "Print free thread space", printFreeStacks, NULL);
 
     return menuPtr;
 }

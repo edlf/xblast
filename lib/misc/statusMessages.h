@@ -13,4 +13,7 @@ void dots(void);
 void printErrorMark(void);
 void printWarningMark(void);
 void printSuccessMark(void);
+
+// For what should never happen, when going on could do damage. Never returns. The power button still works.
+void stopWithError(const char* format, const char* text);
 #endif

@@ -8,6 +8,7 @@
 #include "i2c.h"
 #include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
+#include "lib/misc/threads.h"
 #include "string.h"
 #include "video.h"
 #include "xblast/modchip/ModchipControl.h"
@@ -355,5 +356,15 @@ void printUserBanks(void* ignored) {
 #ifdef DEV_FEATURES
     UserBanks_print();
 #endif
+    UIFooter();
+}
+
+void printFreeStacks(void* ignored) {
+    UiHeader("Free thread space");
+    textColor = getTheme()->text;
+    printk("\n\nThe least each stack ever had, in bytes.\nOnly the threads that were used since XBlast OS started.\n");
+    for (const Thread* thread = getFirstThread(); thread != NULL; thread = thread->next) {
+        printk("\n%s: %u of %u free", thread->name, getFreeStack(thread), thread->stackSize);
+    }
     UIFooter();
 }
