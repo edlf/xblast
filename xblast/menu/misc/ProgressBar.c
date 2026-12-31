@@ -2,6 +2,7 @@
 
 #include "ProgressBar.h"
 #include "BootVideo.h"
+#include "drivers/video/ScreenSaver.h"
 #include "memory_layout.h"
 
 // Where the bar ends on the screen
@@ -17,6 +18,7 @@ void DisplayTwoColorProgressBar(int doneVal, int currentVal, int maxVal, uint32_
     int       x, y, l, w, h, m, doneEnd;
     uint32_t* fb = (uint32_t*)FB_START;
 
+    keepScreenOn(); // The work can take longer than the screen saver waits
     if (maxVal < 2) {
         return;
     }

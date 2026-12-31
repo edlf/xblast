@@ -2,6 +2,7 @@
 
 #include "drivers/usb/core/usb.h"
 #include "drivers/usb/sys/xpad.h"
+#include "drivers/video/ScreenSaver.h"
 #include "usbkey.h"
 #include "xremote.h"
 
@@ -133,43 +134,36 @@ static bool    is_direction_held(uint8_t button) {
     return false;
 }
 
+static bool is_trigger(uint8_t button) {
+    return button == TRIGGER_XPAD_TRIGGER_LEFT || button == TRIGGER_XPAD_TRIGGER_RIGHT;
+}
+
+static bool is_controller_button_held(uint8_t button) {
+    if (button <= TRIGGER_XPAD_KEY_WHITE) {
+        return XPAD_current.keys[button] > KEY_THRESHOLD;
+    }
+    if (is_trigger(button)) {
+        return (button == TRIGGER_XPAD_TRIGGER_LEFT ? XPAD_current.trig_left : XPAD_current.trig_right) > TRIGGER_THRESHOLD;
+    }
+    return is_direction_held(button);
+}
+
+static bool is_controller_button_released(uint8_t button) {
+    if (button <= TRIGGER_XPAD_KEY_WHITE) {
+        return XPAD_current.keys[button] == 0;
+    }
+    return is_controller_button_held(button) == false;
+}
+
 static bool controller_pressed(uint8_t button) {
-    bool is_pressed, is_released;
-
-    switch (button) {
-    case TRIGGER_XPAD_TRIGGER_RIGHT:
-        return XPAD_current.trig_right > TRIGGER_THRESHOLD;
-    case TRIGGER_XPAD_TRIGGER_LEFT:
-        return XPAD_current.trig_left > TRIGGER_THRESHOLD;
-
-    case TRIGGER_XPAD_KEY_A:
-    case TRIGGER_XPAD_KEY_B:
-    case TRIGGER_XPAD_KEY_X:
-    case TRIGGER_XPAD_KEY_Y:
-    case TRIGGER_XPAD_KEY_BLACK:
-    case TRIGGER_XPAD_KEY_WHITE:
-        is_pressed  = XPAD_current.keys[button] > KEY_THRESHOLD;
-        is_released = XPAD_current.keys[button] == 0;
-        break;
-
-    case TRIGGER_XPAD_PAD_UP:
-    case TRIGGER_XPAD_PAD_DOWN:
-    case TRIGGER_XPAD_PAD_LEFT:
-    case TRIGGER_XPAD_PAD_RIGHT:
-    case TRIGGER_XPAD_STICK_UP:
-    case TRIGGER_XPAD_STICK_DOWN:
-        is_pressed  = is_direction_held(button);
-        is_released = is_pressed == false;
-        break;
-
-    default:
+    if (button >= ARRAY_LENGTH(was_pressed)) {
         return false;
     }
 
-    if (is_released) {
+    if (is_controller_button_released(button)) {
         was_pressed[button] = false;
-    } else if (is_pressed && was_pressed[button] == false) {
-        was_pressed[button] = true;
+    } else if (is_controller_button_held(button) && was_pressed[button] == false) {
+        was_pressed[button] = is_trigger(button) == false; // These are true for as long as they're held
         return true;
     }
     return false;
@@ -180,13 +174,20 @@ void forgetPressedButtons(void) {
     last_state = 0;
 }
 
+// The menus don't get what's pressed while the screen is dimmed, see ScreenSaver.c
 bool isButtonPressed(uint8_t button) {
+    if (isScreenDimmed()) {
+        return false;
+    }
     return keyboard_pressed(keyboard_buttons, ARRAY_LENGTH(keyboard_buttons), button) ||
            remote_pressed(remote_buttons, ARRAY_LENGTH(remote_buttons), button) ||
            controller_pressed(button);
 }
 
 bool isStatePressed(uint8_t state) {
+    if (isScreenDimmed()) {
+        return false;
+    }
     if (keyboard_pressed(keyboard_states, ARRAY_LENGTH(keyboard_states), state) ||
         remote_pressed(remote_states, ARRAY_LENGTH(remote_states), state)) {
         return true;
@@ -249,4 +250,28 @@ bool isButtonRepeated(void) {
 
 void stopButtonRepeat(void) {
     repeat_button = REPEAT_NO_BUTTON;
+}
+
+static bool is_stick_moved(int16_t position) {
+    return position > STICK_THRESHOLD || position < -STICK_THRESHOLD;
+}
+
+bool isAnythingPressed(void) {
+    for (uint8_t button = 0; button < ARRAY_LENGTH(was_pressed); button++) {
+        if (is_controller_button_held(button)) {
+            return true;
+        }
+    }
+    return XPAD_current.state != 0 || is_stick_moved(XPAD_current.stick_left_x) || is_stick_moved(XPAD_current.stick_right_x) ||
+           is_stick_moved(XPAD_current.stick_right_y) || UsbKeyBoardWasUsed() || getElapsedTimeSince(remoteKeyTime) <= REMOTE_KEY_LIFETIME_MS;
+}
+
+void ignorePressedButtons(void) {
+    for (uint8_t button = 0; button < ARRAY_LENGTH(was_pressed); button++) {
+        was_pressed[button] = is_controller_button_released(button) == false;
+    }
+    last_state         = XPAD_current.state;
+    current_remote_key = 0;
+    UsbKeyBoardConsumeKey();
+    stopButtonRepeat();
 }

@@ -94,10 +94,10 @@ static void testShownSettings(void) {
     clearScreen();
     settingsPrintData(NULL);
     CHECK(contains(screen, "\nquickboot=1tsopcontrol="));
-    CHECK(contains(screen, "\nstaticip=192.168.0.77staticgateway="));
-    CHECK(contains(screen, "512kbname=My BIOS\n256kbname="));
-    CHECK(contains(screen, "activebank=BNK256\naltbank=BNKXENIUM256_3"));
-    CHECK(contains(screen, "ledcolor=Orange") && contains(screen, "\nlcdtype=Error!lcdaddress=0x27"));
+    CHECK(contains(screen, "staticip=192.168.0.77\nstaticgateway="));
+    CHECK(contains(screen, "\n512kbname=My BIOS256kbname="));
+    CHECK(contains(screen, "\nactivebank=BNK256altbank=BNKXENIUM256_3"));
+    CHECK(contains(screen, "\nledcolor=Orangelcdtype=Error!\nlcdaddress=0x27"));
 
     // The longest texts still fit on the screen
     for (int i = 0; i < SETTING_COUNT; i++) {
@@ -199,6 +199,10 @@ static void testLoadedValues(void) {
     savedSettings.OSsettings.useUDMA = 0xFF; // Saved by an older version
     CHECK(loadText("fanspeed=20\n") && loaded->OSsettings.useUDMA == 1);
     savedSettings.OSsettings.useUDMA = 1;
+    CHECK(loadText("screensaver=no\n") && loaded->OSsettings.screenSaver == 0 && countChanges() == 1);
+    savedSettings.OSsettings.screenSaver = 0xFF; // Same here
+    CHECK(loadText("fanspeed=20\n") && loaded->OSsettings.screenSaver == 1);
+    savedSettings.OSsettings.screenSaver = 1;
     CHECK(loadText("lcdaddress=0x28\n") && loaded->LCDsettings.i2cAddress == 0x27); // No display can have it
 
     CHECK(loadText("fanspeed=0x20\nboottimeout=300\ncontrast=\nbacklight=-5\nusedhcp=maybe\n"));

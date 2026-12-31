@@ -5,6 +5,7 @@
 #include "drivers/usb/core/usb.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "drivers/usb/sys/xpad.h"
+#include "gpu.h"
 #include "ioports.h"
 #include "tests.h"
 #include <stdlib.h>
@@ -14,8 +15,10 @@ static void     writeRegister(uint32_t value, uint32_t address);
 static void*    allocate(uint32_t size, uint32_t alignment);
 static void*    allocateCleared(uint32_t count, uint32_t size);
 static void     release(void* memory);
+static uint32_t readGPU(uint32_t offset);
+static void     writeGPU(uint32_t offset, uint32_t value);
 
-// All the USB code except for most drivers, that talks to the controller below. The makefile hides everything defined
+// All the USB code except for most drivers, and the screen saver, that waits for its input. It talks to the controller below. The makefile hides everything defined
 // here from the other tests.
 #undef readl
 #undef writel
@@ -25,6 +28,9 @@ static void     release(void* memory);
 #define calloc(count, size)       allocateCleared(count, size)
 #define free(memory)              release(memory)
 #define dma_address(memory)       ((uint32_t)(memory))
+#define gpuRead(offset)           readGPU(offset)
+#define gpuWrite(offset, value)   writeGPU(offset, value)
+#define gpuWrite8(offset, value)  writeGPU(offset, value)
 #define USB_STACK_SIZE            (512 * 1024) // The checks of the compiler need a lot more
 #define IoInputByte(port)         0
 #define IoOutputByte(port, value) ((void)(value))
@@ -45,6 +51,7 @@ static void     release(void* memory);
 #include "drivers/usb/sys/usbkey.c"
 #include "drivers/usb/sys/xpad.c"
 #include "drivers/usb/sys/xremote.c"
+#include "drivers/video/ScreenSaver.c"
 #undef malloc
 #undef calloc
 #undef free
@@ -1715,6 +1722,246 @@ static void testLeftStick(void) {
     CHECK(isButtonPressed(TRIGGER_XPAD_HOME) == 0 && isButtonPressed(TRIGGER_XPAD_END) == 1);
 }
 
+// ---- Screen saver ----
+
+#define OLD_CONTROL 0x12345678
+
+static struct {
+    uint32_t control;
+    uint8_t  palette[256 * 3];
+    uint32_t position; // In palette
+} gpu;
+
+static uint32_t readGPU(uint32_t offset) {
+    CHECK(offset == 0x680600);
+    return gpu.control;
+}
+
+static void writeGPU(uint32_t offset, uint32_t value) {
+    switch (offset) {
+    case 0x680600:
+        gpu.control = value;
+        break;
+    case 0x6813C6:
+        CHECK(value == 0xFF);
+        break;
+    case 0x6813C8:
+        gpu.position = value * 3;
+        break;
+    case 0x6813C9:
+        CHECK(gpu.position < sizeof(gpu.palette));
+        gpu.palette[gpu.position++ % sizeof(gpu.palette)] = value;
+        break;
+    default:
+        CHECK(false);
+    }
+}
+
+static bool isPictureDimmed(void) {
+    const uint32_t divisor = gpu.control == OLD_CONTROL ? 1 : 3;
+
+    CHECK(gpu.control == OLD_CONTROL || gpu.control == 0x00100030);
+    CHECK(isScreenDimmed() == (divisor == 3));
+    for (int i = 0; i < sizeof(gpu.palette); i++) {
+        if (gpu.palette[i] != i / 3 / divisor) {
+            CHECK(false);
+            break;
+        }
+    }
+    return divisor == 3;
+}
+
+// Like the menus, in ms
+static void waitInMenu(uint32_t ms) {
+    for (uint32_t i = 0; i < ms; i += 50) {
+        now += 50 * 1000;
+        updateScreenSaver();
+    }
+}
+
+// Nothing is pressed, and nothing was for a while
+static void startScreenSaver(bool mustDim) {
+    memset(&XPAD_current, 0, sizeof(XPAD_current));
+    forgetPressedButtons();
+    xblastSettings.OSsettings.screenSaver = 1;
+    now                                   = 1000 * 1000; // It's in microseconds, and would start again from 0 in the middle of a test
+    last_used_time                        = 0;
+    remoteKeyTime                         = 0;
+    pending_key                           = 0;
+    current_remote_key                    = 0;
+    updateScreenSaver();
+    keepScreenOn();
+    if (mustDim) {
+        waitInMenu(5 * 60 * 1000);
+        CHECK(isPictureDimmed());
+    }
+}
+
+static void pressKeyboard(uint8_t modifiers, uint8_t key) {
+    static struct usb_kbd_info keyboard;
+
+    memset(&keyboard, 0, sizeof(keyboard));
+    keyboard.buffer[0] = modifiers;
+    keyboard.buffer[2] = key;
+    usb_kbd_process_report(&keyboard, 8);
+}
+
+static bool isAnyButtonUsed(void) {
+    bool isUsed = UsbKeyBoardGetCharacter() != 0;
+
+    for (int button = TRIGGER_XPAD_KEY_A; button <= TRIGGER_XPAD_END; button++) {
+        isUsed = isButtonPressedOrRepeated(button) || isUsed;
+    }
+    return isStatePressed(XPAD_STATE_START) || isStatePressed(XPAD_STATE_BACK) || isUsed;
+}
+
+static void testScreenSaverTime(void) {
+    startTest("Screen saver: 5 minutes without input");
+    gpu.control = OLD_CONTROL;
+    loadPalette(1);
+    startScreenSaver(false);
+    waitInMenu(5 * 60 * 1000 - 50);
+    CHECK(isPictureDimmed() == false);
+    waitInMenu(50);
+    CHECK(isPictureDimmed());
+    waitInMenu(20 * 60 * 1000);
+    CHECK(isPictureDimmed());
+    keepScreenOn();
+    CHECK(isPictureDimmed() == false);
+
+    // Work with a progress bar
+    startScreenSaver(false);
+    for (int i = 0; i < 20; i++) {
+        waitInMenu(60 * 1000);
+        keepScreenOn();
+        CHECK(isPictureDimmed() == false);
+    }
+
+    // Work that doesn't call runBackgroundTasks(). The result is shown for 5 minutes.
+    startScreenSaver(false);
+    waitInMenu(4 * 60 * 1000);
+    now += 10 * 60 * 1000 * 1000;
+    waitInMenu(5 * 60 * 1000);
+    CHECK(isPictureDimmed() == false);
+    waitInMenu(50);
+    CHECK(isPictureDimmed());
+
+    // Turned off, then on again
+    startScreenSaver(false);
+    xblastSettings.OSsettings.screenSaver = 0;
+    waitInMenu(20 * 60 * 1000);
+    CHECK(isPictureDimmed() == false);
+    xblastSettings.OSsettings.screenSaver = 1;
+    waitInMenu(5 * 60 * 1000 - 50);
+    CHECK(isPictureDimmed() == false);
+    waitInMenu(50);
+    CHECK(isPictureDimmed());
+
+    // The time starts again at 0 when XBlast OS is restarted
+    BootStopUSB();
+    CHECK(isPictureDimmed() == false);
+    now = 0;
+    waitInMenu(4 * 60 * 1000);
+    CHECK(isPictureDimmed() == false);
+}
+
+static void testScreenSaverController(void) {
+    static const struct xpad_data inputs[] = {
+        {.keys = {0xFF}},
+        {.keys = {0, 0x31}},
+        {.keys = {0, 0, 0, 0, 0, 0xFF}},
+        {.pad = XPAD_PAD_UP},
+        {.pad = XPAD_PAD_RIGHT},
+        {.state = XPAD_STATE_START},
+        {.state = XPAD_STATE_BACK},
+        {.state = XPAD_STATE_LEFT},
+        {.trig_left = 0xFF},
+        {.trig_right = 0xFF},
+        {.stick_left_y = 32767},
+        {.stick_left_y = -32768},
+        {.stick_left_x = -32768},
+        {.stick_right_x = 32767},
+        {.stick_right_y = -32768},
+    };
+    static const struct xpad_data small = {.stick_left_x = 8000, .stick_right_y = -8000, .trig_left = 20, .keys = {3}};
+    static const struct xpad_data none;
+
+    startTest("Screen saver: the controller only wakes the screen");
+    for (int i = 0; i < sizeof(inputs) / sizeof(inputs[0]); i++) {
+        const bool isButton = inputs[i].state != XPAD_STATE_LEFT && inputs[i].stick_left_x == 0 && inputs[i].stick_right_x == 0 && inputs[i].stick_right_y == 0;
+
+        startScreenSaver(true);
+        XPAD_current = inputs[i];
+        CHECK(isAnyButtonUsed() == false && isPictureDimmed()); // Received after the last update
+        waitInMenu(50);
+        CHECK(isPictureDimmed() == false);
+        for (int j = 0; j < 20; j++) { // Still held
+            CHECK(isAnyButtonUsed() == false);
+            waitInMenu(50);
+        }
+        XPAD_current = none;
+        CHECK(isAnyButtonUsed() == false);
+        XPAD_current = inputs[i];
+        CHECK(isAnyButtonUsed() == isButton);
+    }
+
+    // Any use keeps it on
+    startScreenSaver(false);
+    for (int i = 0; i < 5; i++) {
+        waitInMenu(4 * 60 * 1000);
+        XPAD_current.pad = XPAD_PAD_DOWN;
+        waitInMenu(50);
+        XPAD_current.pad = 0;
+        CHECK(isPictureDimmed() == false);
+    }
+
+    // Sticks and triggers that aren't quite in the middle
+    startScreenSaver(false);
+    XPAD_current = small;
+    waitInMenu(5 * 60 * 1000);
+    CHECK(isPictureDimmed());
+    XPAD_current = none;
+}
+
+static void testScreenSaverKeys(void) {
+    startTest("Screen saver: the keyboard and the DVD remote only wake the screen");
+    for (int key = 0; key <= 0x63; key++) {
+        if (key > 0 && key < 4) {
+            continue; // Not a key
+        }
+        startScreenSaver(true);
+        pressKeyboard(key == 0 ? 0x02 : 0, key); // Shift for 0
+        CHECK(isAnyButtonUsed() == false && isPictureDimmed());
+        waitInMenu(50);
+        CHECK(isPictureDimmed() == false && isAnyButtonUsed() == false);
+    }
+    pressKeyboard(0, 0x28); // Enter again
+    CHECK(isAPressed());
+    pressKeyboard(0, 0);
+
+    startScreenSaver(true);
+    current_remote_key = RC_KEY_SELECT;
+    remotekeyIsRepeat  = false;
+    remoteKeyTime      = getMS();
+    CHECK(isAnyButtonUsed() == false && isPictureDimmed());
+    waitInMenu(50);
+    CHECK(isPictureDimmed() == false && isAnyButtonUsed() == false);
+    current_remote_key = RC_KEY_SELECT;
+    remoteKeyTime      = getMS();
+    CHECK(isAPressed());
+}
+
+static void testScreenSaver(void) {
+    const uint32_t start = now;
+
+    newController(false);
+    testScreenSaverTime();
+    testScreenSaverController();
+    testScreenSaverKeys();
+    startScreenSaver(false);
+    now = start;
+}
+
 static void testStalledRemote(void) {
     startTest("USB: DVD remote with a stalled endpoint");
     newController(true);
@@ -2005,6 +2252,7 @@ void testUsb(void) {
     testStalledKeyboard();
     testRemoteButtons();
     testLeftStick();
+    testScreenSaver();
     testStalledRemote();
     testMuteDevice();
     testStopWhileStarting();

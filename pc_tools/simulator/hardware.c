@@ -586,8 +586,9 @@ static void pauseIfPossible(void) {
 void USBPoll(void) {
     readKeys();
     showLCD();
-    shared->width  = vmode.width;
-    shared->height = vmode.height;
+    shared->width    = vmode.width;
+    shared->height   = vmode.height;
+    shared->isDimmed = isScreenDimmed();
     if (shared->isClosing) {
         endSimulator(EXIT_POWER_OFF);
     }

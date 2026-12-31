@@ -11,6 +11,7 @@
 #include "../core/hcd.h"
 #include "drivers/pci/BootInterrupts.h"
 #include "drivers/usb/core/usb.h"
+#include "drivers/video/ScreenSaver.h"
 #include "ioports.h"
 #include "usbkey.h"
 #include "usbstorage.h"
@@ -199,6 +200,9 @@ void USBPoll(void) {
 
 void BootStopUSB(void) {
     uint8_t mask;
+
+    /* No button can do that anymore, and the next BIOS may not expect a dimmed screen */
+    keepScreenOn();
 
     if (!usb_started) {
         return;

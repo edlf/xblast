@@ -75,6 +75,10 @@ bool               isButtonRepeated(void);
 void               stopButtonRepeat(void);
 // Forgets what was pressed
 void               forgetPressedButtons(void);
+// On the controllers, the keyboard or the remote. Also what has no use in the menus.
+bool               isAnythingPressed(void);
+// What's pressed now does nothing, it has to be released and pressed again
+void               ignorePressedButtons(void);
 
 // True once each time it gets pressed
 static inline bool isAPressed(void) {

@@ -20,6 +20,7 @@ const SettingInfo settingInfos[] = {
     {     "customtextboot=",    SettingKind_Number, offsetof(XBlastSettings,        LCDsettings.customTextBoot)},
     {"displaybiosnameboot=",    SettingKind_Number, offsetof(XBlastSettings,   LCDsettings.displayBIOSNameBoot)},
     {            "useudma=",    SettingKind_Number, offsetof(XBlastSettings,                OSsettings.useUDMA)},
+    {        "screensaver=",    SettingKind_Number, offsetof(XBlastSettings,            OSsettings.screenSaver)},
     {         "colortheme=",     SettingKind_Theme, offsetof(XBlastSettings,                  OSsettings.theme)},
     {           "fanspeed=",    SettingKind_Number, offsetof(XBlastSettings,               OSsettings.fanSpeed)},
     {        "boottimeout=",    SettingKind_Number, offsetof(XBlastSettings,            OSsettings.bootTimeout)},

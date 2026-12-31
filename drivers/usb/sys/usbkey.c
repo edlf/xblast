@@ -6,6 +6,7 @@
 
 #include "usbkey.h"
 #include "drivers/usb/core/usb.h"
+#include "drivers/video/ScreenSaver.h"
 #include <stdlib.h>
 
 /* HID class requests, see HID 1.11 section 7.2 */
@@ -49,10 +50,16 @@ static volatile uint8_t  pending_key;
 static volatile uint32_t pending_key_time;
 static volatile bool     pending_key_shift;
 
+/* When any key was pressed, for the screen saver */
+static volatile uint32_t last_used_time;
+
 /* Keys down in the last report received */
 static volatile uint8_t  held_keys[KBD_NUM_KEYS];
 
 uint8_t                  UsbKeyBoardPeekKey(void) {
+    if (isScreenDimmed()) {
+        return 0; /* It only wakes the screen */
+    }
     if (pending_key && getElapsedTimeSince(pending_key_time) > KBD_EVENT_LIFETIME_MS) {
         pending_key = 0;
     }
@@ -91,6 +98,10 @@ char UsbKeyBoardGetCharacter(void) {
     return character;
 }
 
+bool UsbKeyBoardWasUsed(void) {
+    return getElapsedTimeSince(last_used_time) <= KBD_EVENT_LIFETIME_MS;
+}
+
 bool UsbKeyBoardIsKeyHeld(uint8_t key) {
     for (int i = 0; i < KBD_NUM_KEYS; i++) {
         if (key && held_keys[i] == key) {
@@ -118,6 +129,10 @@ static void usb_kbd_process_report(struct usb_kbd_info* kbd, int length) {
     }
     memcpy(keys, &kbd->buffer[KBD_FIRST_KEY], length - KBD_FIRST_KEY);
 
+    if (kbd->buffer[0]) { /* Shift, Ctrl and Alt aren't in the list of keys */
+        last_used_time = getMS();
+    }
+
     /* Too many keys pressed, the report doesn't tell which ones */
     if (keys[0] && keys[0] < KBD_FIRST_VALID_USAGE) {
         return;
@@ -138,6 +153,7 @@ static void usb_kbd_process_report(struct usb_kbd_info* kbd, int length) {
         }
         if (!held) {
             pending_key_time  = getMS();
+            last_used_time    = pending_key_time;
             pending_key_shift = (kbd->buffer[0] & KBD_SHIFT_MASK) != 0;
             pending_key       = keys[i];
         }

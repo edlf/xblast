@@ -10,6 +10,7 @@ void incrementFanSpeed(void* itemStr);
 void decrementFanSpeed(void* itemStr);
 
 void toggleUDMA(void* itemStr);
+void toggleScreenSaver(void* itemStr);
 
 void incrementGameRegion(void* itemStr);
 void decrementGameRegion(void* itemStr);

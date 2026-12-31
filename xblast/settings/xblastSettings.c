@@ -59,6 +59,7 @@ void populateSettingsStructWithDefault(XBlastSettings* settings) {
     os->enableNetwork = 1;
     os->useDHCP       = 1;
     os->useUDMA       = 1;
+    os->screenSaver   = 1;
     setIPAddress(os->staticIP, 192, 168, 0, 250);
     setIPAddress(os->staticGateway, 192, 168, 0, 1);
     setIPAddress(os->staticMask, 255, 255, 255, 0);
@@ -92,6 +93,9 @@ void validateSettings(XBlastSettings* settings) {
     }
     if (settings->OSsettings.useUDMA > 1) { // 0xFF if saved by a version that didn't have this setting
         settings->OSsettings.useUDMA = 1;
+    }
+    if (settings->OSsettings.screenSaver > 1) { // Same here
+        settings->OSsettings.screenSaver = 1;
     }
     if (settings->OSsettings.theme >= THEME_COUNT) {
         settings->OSsettings.theme = 0;

@@ -23,6 +23,7 @@ static TEXTMENU* newSystemMenu(void) {
     addMenuSlider(menuPtr, "Fan speed : ", value, decrementFanSpeed, incrementFanSpeed);
     addMenuToggle(menuPtr, "Use UDMA for hard drives : ", xblastSettings.OSsettings.useUDMA, toggleUDMA);
     addMenuSetting(menuPtr, "Theme : ", getTheme()->name, nextTheme, previousTheme, nextTheme);
+    addMenuToggle(menuPtr, "Screen saver : ", xblastSettings.OSsettings.screenSaver, toggleScreenSaver);
 #ifdef DEV_FEATURES
     addMenuItem(menuPtr, "Save C:\\XBlast\\xblast.cfg", saveXBlastcfg, NULL);
 #endif

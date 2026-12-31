@@ -440,6 +440,11 @@ static void testToggles(void) {
     CHECK(strcmp(text, "No") == 0 && xblastSettings.OSsettings.useUDMA == 0);
     toggleUDMA(text);
     CHECK(strcmp(text, "Yes") == 0 && xblastSettings.OSsettings.useUDMA == 1);
+    CHECK(xblastSettings.OSsettings.screenSaver == 1);
+    toggleScreenSaver(text);
+    CHECK(strcmp(text, "No") == 0 && xblastSettings.OSsettings.screenSaver == 0);
+    toggleScreenSaver(text);
+    CHECK(strcmp(text, "Yes") == 0 && xblastSettings.OSsettings.screenSaver == 1);
 
     xblastSettings.OSsettings.Quickboot = 1;
     toggleQuickboot(text);

@@ -41,6 +41,7 @@ static bool        isScreenSaved;
 static bool        isSafeModeSet;
 static uint8_t     themeFromMenu; // Chosen while the menu was open
 static uint32_t    headersDrawn;
+static uint32_t    keptOnCount; // How often the screen saver was held back
 static intptr_t    afterMenu[5];
 
 static void        nextStep(void) {
@@ -153,10 +154,15 @@ static void drawFakeHeader(void) {
     headersDrawn++;
 }
 
+static void keepMenuOn(void) {
+    keptOnCount++;
+}
+
 static LCDState menuLCD;
 
 #define runBackgroundTasks           nextStep
 #define printMainMenuHeader          drawFakeHeader
+#define keepScreenOn                 keepMenuOn
 #define getMS                        getMenuTime
 #define drawIcon                     drawFakeIcon
 #define drawScrollBar                drawFakeScrollBar
@@ -421,6 +427,13 @@ static void testCountdown(void) {
     CHECK(contains(prompt, "(2)") && strcmp(lcdLines[2], "Auto boot in 2s") == 0);
     runMenu("  ", 1499);
     CHECK(contains(prompt, "(1)") && strcmp(opened, "") == 0);
+
+    // The screen stays on until it's over
+    keptOnCount = 0;
+    runMenu("  ", 1000);
+    CHECK(keptOnCount == 2);
+    runMenu("u         ", 1000);
+    CHECK(keptOnCount == 2);
 
     // Only once, even if it doesn't boot
     runMenu("          ", 1000);

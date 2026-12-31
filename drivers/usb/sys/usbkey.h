@@ -16,6 +16,9 @@ void    UsbKeyBoardConsumeKey(void);
  * Only consumes the key when it types something. */
 char    UsbKeyBoardGetCharacter(void);
 
+/* A key was just pressed, even if it was consumed. Also Shift, Ctrl and Alt. */
+bool    UsbKeyBoardWasUsed(void);
+
 /* True for as long as the key is held down. */
 bool    UsbKeyBoardIsKeyHeld(uint8_t key);
 

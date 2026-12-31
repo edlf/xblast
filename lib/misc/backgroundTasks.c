@@ -10,6 +10,7 @@
 #include "backgroundTasks.h"
 #include "WebServerOps.h"
 #include "drivers/usb/sys/BootUSB.h"
+#include "drivers/video/ScreenSaver.h"
 #include "i2c.h"
 #include "xblast/modchip/LCDRingBuffer.h"
 
@@ -23,4 +24,5 @@ void runBackgroundTasks(void) {
     updateLCDRingBuffer();
 
     USBPoll();
+    updateScreenSaver();
 }

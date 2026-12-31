@@ -30,6 +30,7 @@ typedef struct {
 
     // From XBlast OS
     volatile uint32_t width, height; // 0 until there's a picture
+    volatile uint32_t isDimmed;      // By the screen saver
     volatile uint32_t ledSequence;   // 4 steps, red in the upper half and green in the lower half
     volatile uint32_t lcdLines;      // 0 if it's off
     volatile uint32_t lcdLength;

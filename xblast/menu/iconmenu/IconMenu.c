@@ -12,6 +12,7 @@
 #include "boot.h"
 #include "config.h"
 #include "drivers/usb/sys/xpad.h"
+#include "drivers/video/ScreenSaver.h"
 #include "gitHash.h"
 #include "i2c.h"
 #include "lib/misc/backgroundTasks.h"
@@ -350,6 +351,7 @@ void IconMenu(void) {
         if (isCountingDown) {
             const uint32_t elapsed = getMS() - startTime;
 
+            keepScreenOn();
             if (elapsed >= countdownTime) {
                 isOpened = true;
             } else {

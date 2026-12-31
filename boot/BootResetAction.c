@@ -25,6 +25,7 @@
 #include "cpu.h"
 #include "drivers/ethernet/forcedethRegisters.h"
 #include "drivers/usb/sys/BootUSB.h"
+#include "drivers/video/ScreenSaver.h"
 #include "i2c.h"
 #include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
@@ -364,6 +365,7 @@ static void updateMicrocode(void) {
 static void initScreen(void) {
     memset((void*)FB_START, 0x00, FB_SIZE);
     initVideo();
+    keepScreenOn(); // The time starts again at 0 when XBlast OS is restarted
 }
 
 static void initDrives(void) {

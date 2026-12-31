@@ -56,6 +56,11 @@ void toggleUDMA(void* itemStr) {
     setMenuToggleText(itemStr, xblastSettings.OSsettings.useUDMA);
 }
 
+void toggleScreenSaver(void* itemStr) {
+    xblastSettings.OSsettings.screenSaver = xblastSettings.OSsettings.screenSaver ? 0 : 1;
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.screenSaver);
+}
+
 static void changeGameRegion(char* text, int direction) {
     static const uint32_t regions[] = {EEPROM_XBERegionNorthAmerica, EEPROM_XBERegionJapan, EEPROM_XBERegionEuropeAustralia};
     uint32_t              region;

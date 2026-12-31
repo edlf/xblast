@@ -298,6 +298,13 @@ void stopButtonRepeat(void) {
 void initVideo(void) {
 }
 
+void keepScreenOn(void) {
+}
+
+bool isScreenDimmed(void) {
+    return false;
+}
+
 void wait_ms(uint32_t ms) {
 }
 
