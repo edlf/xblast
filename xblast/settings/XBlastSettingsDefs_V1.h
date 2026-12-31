@@ -32,7 +32,7 @@ typedef struct {
     char    biosName256Bank[21];        // 256KB bank name
     char    biosNameTSOPFullSplit0[21]; // Reserved for future use.
     char    biosNameTSOPSplit1[21];     // Reserved for future use.
-    uint8_t enableNetwork;              // Future use. For now, network is enabled only by NetFlash or WebUpdate
+    uint8_t enableNetwork;              // Gets an address when XBlast OS starts. Net flash and FTP also work without it.
     uint8_t useDHCP;                    // Self Explanatory
     uint8_t staticIP[4];                // Only useful when useDHCP is set to false.
     uint8_t staticGateway[4];           // Only useful when useDHCP is set to false.

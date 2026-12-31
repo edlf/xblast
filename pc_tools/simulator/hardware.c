@@ -597,11 +597,15 @@ void USBPoll(void) {
 
 // ---- Network: a card without a cable ----
 
-char forcedeth_hw_addr[6];
+char          forcedeth_hw_addr[6];
 
-int  eth_start(void) {
+EthernetStart eth_start(void) {
     memcpy(forcedeth_hw_addr, eeprom.MACAddress, sizeof(forcedeth_hw_addr));
-    return 1;
+    return EthernetStart_Done;
+}
+
+bool eth_has_link(void) {
+    return false;
 }
 
 void eth_stop(void) {

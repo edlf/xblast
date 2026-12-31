@@ -9,7 +9,6 @@
 #include "ModchipRegisters.h"
 #include "WebServerOps.h"
 #include "config.h"
-#include "drivers/ethernet/forcedeth.h"
 #include "drivers/usb/sys/xpad.h"
 #include "lib/misc/backgroundTasks.h"
 #include "lib/misc/print.h"
@@ -160,27 +159,12 @@ void eraseBank(void* bank) {
 // Until the user leaves, or a file was uploaded and used
 static void runServer(const WebServerOps operation) {
     BootVideoClearScreen(0, 0xffff);
-    printk("\n\nStarting network interface.");
     textColor = getTheme()->dimText;
 
-    if (eth_start()) {
-        printSuccessMark();
-        debugSPIPrint(DEBUG_GENERAL_UI, "Starting network service\n");
-        startNetFlash(operation);
-        while (true) {
-            runBackgroundTasks();
-            if (netflashPostProcess()) {
-                debugSPIPrint(DEBUG_GENERAL_UI, "Killing network service\n");
-                break;
-            }
-        }
-
-    } else {
-        printk("\n\nStarting network interface failed.\nPress B or Back to return (keyboard: Esc).");
-        while (isCancelPressed() == false) {
-            runBackgroundTasks();
-        }
-    }
+    startNetFlash(operation);
+    do {
+        runBackgroundTasks();
+    } while (netflashPostProcess() == false);
 }
 
 void enableNetflash(void* flashType) {

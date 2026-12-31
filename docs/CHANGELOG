@@ -4,6 +4,10 @@ Not released yet
 -Save the BIOS and the EEPROM to any folder of the hard drive or a USB drive
 -Added a file explorer with two panels, to copy, move and delete files on the hard drive and USB drives, one or several at once. Same buttons as UnleashX
 -Added an FTP server for C:, E:, F:, G: and USB drives, in the main menu. Up to 4 connections at once
+-The network gets an IP address in the background when XBlast OS starts, so net flash and FTP are ready right away. Their servers are only open while their page is. It can be turned off in the network settings
+-The main menu shows the IP address next to the version, or what is wrong with the network
+-Net flash and FTP: a cable that is connected later works right away
+-Fixed a possible crash with net flash or FTP after "Restart XBlast OS"
 -Hard drives are read and written with UDMA2. It can be turned off in the system settings.
 -Fixed the last sector before the 137GB limit, which many drives refused to read. With "F: = 120GB, G: takes the rest" it is the first one of G:
 -Modxo: boot, flash, save and erase its banks. XBlast OS can be flashed to the main bank too

@@ -7,7 +7,6 @@
 #include "MenuActions.h"
 #include "boot.h"
 #include "cpu.h"
-#include "drivers/usb/sys/BootUSB.h"
 #include "drivers/usb/sys/xpad.h"
 #include "gpu.h"
 #include "lib/misc/backgroundTasks.h"
@@ -220,7 +219,7 @@ static void startFullRamTest(void) {
     // XBlast OS is there now, but nothing of it is needed once the test starts
     params.otherFbStart = fbStart - FB_SIZE;
 
-    BootStopUSB();
+    stopDevices();
     asm volatile("cli");
     stopBusMasters();
     if (xbox_ram > 128) {

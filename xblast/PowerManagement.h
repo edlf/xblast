@@ -19,6 +19,9 @@ void BootModBios(FlashBank bank);
 
 bool canPowerDown(void);
 
+// Before a reboot, or before something else uses the RAM. Nothing writes to it behind our back after this.
+void stopDevices(void);
+
 // For right before a function that stops the hard drive, that can take several seconds
 void showStoppingDrive(const char* title);
 

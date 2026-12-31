@@ -155,8 +155,23 @@ static void start(void) {
     card.hasLink   = true;
     card.linkModes = LPA_100FULL;
     setMac();
-    isFound   = false;
-    isRunning = false;
+    isFound        = false;
+    isRunning      = false;
+    isResettingPhy = false;
+}
+
+// Until it's over. The menus have to go on meanwhile.
+static bool startCard(void) {
+    EthernetStart result = EthernetStart_Busy;
+
+    for (int i = 0; i < 10000 && result == EthernetStart_Busy; i++) {
+        const uint32_t startTime = card.time;
+
+        result                   = eth_start();
+        CHECK(card.time - startTime < 5000);
+        fakeDelay(1000);
+    }
+    return result == EthernetStart_Done;
 }
 
 static void sendPacket(char content) {
@@ -177,8 +192,8 @@ static void testSessions(void) {
     startTest("Network: started and stopped several times");
     start();
     for (int i = 0; i < 5; i++) {
-        CHECK(eth_start());
-        CHECK(eth_start()); // Already running
+        CHECK(startCard());
+        CHECK(startCard()); // Already running
         CHECK(isMacCorrect() && memcmp(forcedeth_hw_addr, mac, 6) == 0);
         for (int n = 0; n < RX_RING * 2 + 3; n++) {
             CHECK(canReceive(i * 16 + n));
@@ -204,7 +219,7 @@ static void testStopped(void) {
     eth_stop(); // Never started
     CHECK(eth_poll_into(buffer, &length) == 0);
 
-    CHECK(eth_start());
+    CHECK(startCard());
     CHECK(receivePacket(1)); // Nobody reads this one
     eth_stop();
     memcpy(oldBuffers, rxBuffers, sizeof(rxBuffers));
@@ -217,7 +232,7 @@ static void testStopped(void) {
     CHECK(card.sentCount == 0);
 
     setMac(); // "Restart XBlast OS" does it
-    CHECK(eth_start() && isMacCorrect());
+    CHECK(startCard() && isMacCorrect());
     CHECK(canReceive(4));
 }
 
@@ -227,7 +242,7 @@ static void testNoLink(void) {
     startTest("Network: no cable or no card");
     start();
     card.hasLink = false;
-    CHECK(eth_start());
+    CHECK(startCard() && card.time < 1000000 && eth_has_link() == false);
     sendPacket(1);
     startTime = card.time;
     eth_stop();
@@ -235,19 +250,65 @@ static void testNoLink(void) {
     CHECK((REGISTER(NvRegReceiverControl) | REGISTER(NvRegTransmitterControl)) == 0);
 
     card.hasLink = true;
-    CHECK(eth_start());
+    CHECK(startCard());
     sendPacket(2);
     fakeDelay(1000);
     CHECK(card.sentCount == 1 && card.lastSent[50] == 2); // Not the old one
+    CHECK(eth_has_link());
     eth_stop();
 
     start();
     card.exists = false;
-    CHECK(eth_start() == 0);
+    CHECK(startCard() == false);
     eth_stop();
     card.exists = true;
-    CHECK(eth_start() && canReceive(5));
+    CHECK(startCard() && canReceive(5));
     eth_stop();
+}
+
+static bool isLinkSeen(void) {
+    char buffer[MAX_FRAME_SIZE];
+    int  length;
+
+    fakeDelay(600000);
+    eth_poll_into(buffer, &length);
+    return eth_has_link();
+}
+
+static void testLateLink(void) {
+    startTest("Network: the cable is connected later");
+    start();
+    card.hasLink = false;
+    CHECK(startCard() && isLinkSeen() == false);
+    card.hasLink = true;
+    CHECK(isLinkSeen() && canReceive(1));
+    CHECK(REGISTER(NvRegLinkSpeed) == (NVREG_LINKSPEED_FORCE | NVREG_LINKSPEED_100));
+    sendPacket(2);
+    fakeDelay(1000);
+    CHECK(card.lastSent[50] == 2);
+    card.hasLink = false;
+    CHECK(isLinkSeen() == false);
+    eth_stop();
+    card.hasLink = true;
+    CHECK(eth_has_link() == false);
+}
+
+static void testStoppedEarly(void) {
+    startTest("Network: stopped before it was started completely");
+    start();
+    CHECK(eth_start() == EthernetStart_Busy);
+    fakeDelay(100000);
+    CHECK(eth_start() == EthernetStart_Busy);
+    eth_stop();
+    CHECK((REGISTER(NvRegReceiverControl) | REGISTER(NvRegTransmitterControl)) == 0);
+    fakeDelay(1000000);
+    CHECK(eth_start() == EthernetStart_Busy); // The reset starts over
+    CHECK(startCard() && canReceive(1));
+    eth_stop();
+
+    start();
+    memset(&REGISTER(NvRegMacAddrA), 0, 8);
+    CHECK(eth_start() == EthernetStart_InvalidMac);
 }
 
 static void testLinkModes(void) {
@@ -271,7 +332,7 @@ static void testLinkModes(void) {
 
         // The cable is moved to another switch
         card.linkModes    = links[i].modes;
-        CHECK(eth_start());
+        CHECK(startCard());
         fakeDelay(1000000);
         eth_poll_into(buffer, &length);
         CHECK(REGISTER(NvRegLinkSpeed) == (NVREG_LINKSPEED_FORCE | links[i].speed));
@@ -284,7 +345,7 @@ static void testLinkModes(void) {
     // Nothing is written to it after a failed read
     start();
     card.isPhyBroken = true;
-    CHECK(eth_start() && card.phyWrites == 0);
+    CHECK(startCard() && card.phyWrites == 0);
     eth_stop();
 }
 
@@ -293,4 +354,6 @@ void testNetwork(void) {
     testSessions();
     testStopped();
     testNoLink();
+    testLateLink();
+    testStoppedEarly();
 }

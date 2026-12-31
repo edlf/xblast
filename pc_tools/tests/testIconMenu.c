@@ -30,10 +30,13 @@
 static char        icons[200];  // "[" and "]" around the selected one. If there are more: index of the first one, "/" and how many.
 static char        prompt[100]; // Above the icons
 static char        hint[100];   // Below it
-static char        texts[500];  // Next to the icons: "text at position;", from the top of the icon
+static char        footer[100];
+static const char* networkStatus = "";
+static uint32_t    drawCount;
+static char        texts[500]; // Next to the icons: "text at position;", from the top of the icon
 static char        lcdLines[4][30];
 static char        opened[100];  // Everything that was opened, and when
-static const char* presses;      // One for each step: u, d, A, X, S (start), or a space for none
+static const char* presses;      // One for each step: u, d, A, X, S (start), n (network is ready), or a space for none
 static uint32_t    menuTime;     // In ms
 static uint32_t    stepTime;     // Added for each step
 static uint32_t    iconPosition; // Top of the last one
@@ -41,13 +44,17 @@ static bool        isScreenSaved;
 static bool        isSafeModeSet;
 static uint8_t     themeFromMenu; // Chosen while the menu was open
 static uint32_t    headersDrawn;
-static uint32_t    keptOnCount; // How often the screen saver was held back
+static uint32_t    networkCount; // How often the network was updated
+static uint32_t    keptOnCount;  // How often the screen saver was held back
 static intptr_t    afterMenu[5];
 
 static void        nextStep(void) {
     menuTime += stepTime;
     if (*presses == '\0') {
         __builtin_longjmp(afterMenu, 1); // Only ends in the tests
+    }
+    if (*presses == 'n') {
+        networkStatus = "192.168.100.200";
     }
     presses++;
 }
@@ -103,6 +110,10 @@ static void printPrompt(int y, const char* format, ...) {
         prompt[0] = '\0';
         hint[0]   = '\0';
         texts[0]  = '\0';
+        drawCount++;
+        va_start(arguments, format);
+        vsprintf(footer, format, arguments);
+        va_end(arguments);
         return;
     }
     CHECK(y == PROMPT_TOP || y == vmode.height - 54);
@@ -158,9 +169,19 @@ static void keepMenuOn(void) {
     keptOnCount++;
 }
 
+static void updateMenuNetwork(void) {
+    networkCount++;
+}
+
+static const char* getMenuNetworkStatus(void) {
+    return networkStatus;
+}
+
 static LCDState menuLCD;
 
 #define runBackgroundTasks           nextStep
+#define updateNetwork                updateMenuNetwork
+#define getNetworkStatus             getMenuNetworkStatus
 #define printMainMenuHeader          drawFakeHeader
 #define keepScreenOn                 keepMenuOn
 #define getMS                        getMenuTime
@@ -418,6 +439,21 @@ static void testTheme(void) {
     themeFromMenu = 0;
 }
 
+static void testNetworkStatus(void) {
+    startTest("Icon menu: network status");
+    startMenu(MODCHIP_ID_V1, BNK256, 0);
+    networkStatus = "";
+    runMenu("  ", 1000);
+    CHECK(footer[0] == 'v' && contains(footer, "      ") == false); // No gap for it
+
+    // It changes while the menu is on the screen. Only drawn again then.
+    drawCount = 0;
+    runMenu("  n   ", 1000);
+    CHECK(contains(footer, "   192.168.100.200") && drawCount == 2);
+    networkStatus = "";
+    freeIcons();
+}
+
 static void testCountdown(void) {
     startTest("Icon menu: countdown");
     startMenu(MODCHIP_ID_V1, BNK256, 3);
@@ -429,11 +465,12 @@ static void testCountdown(void) {
     CHECK(contains(prompt, "(1)") && strcmp(opened, "") == 0);
 
     // The screen stays on until it's over
-    keptOnCount = 0;
+    keptOnCount  = 0;
+    networkCount = 0;
     runMenu("  ", 1000);
-    CHECK(keptOnCount == 2);
+    CHECK(keptOnCount == 2 && networkCount == 0); // The network only starts if no bank is booted
     runMenu("u         ", 1000);
-    CHECK(keptOnCount == 2);
+    CHECK(keptOnCount == 2 && networkCount == 9);
 
     // Only once, even if it doesn't boot
     runMenu("          ", 1000);
@@ -494,5 +531,6 @@ void testIconMenu(void) {
     testLongList();
     testTheme();
     testCountdown();
+    testNetworkStatus();
     testSafeMode();
 }

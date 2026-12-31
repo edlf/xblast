@@ -15,12 +15,13 @@
 
 typedef enum {
     NetworkState_Idle,
-    NetworkState_Init,
-    NetworkState_DHCPStart, // Waits for an address
-    NetworkState_ServerInit,
+    NetworkState_CardStart,
+    NetworkState_CardFailed,
+    // The card is used by lwIP from here on
+    NetworkState_WaitingForAddress,
+    NetworkState_Ready, // Has an address, but no server is open
     NetworkState_ServerRunning,
-    NetworkState_ServerShuttingDown, // Waits for the connections to close
-    NetworkState_Cleanup             // Waits for the flash
+    NetworkState_ServerShuttingDown // Waits for the connections to close
 } NetworkState;
 
 typedef enum {
@@ -32,10 +33,17 @@ typedef enum {
     WebServerOps_NoOp        = 0xFF
 } WebServerOps;
 
-void                startNetFlash(WebServerOps flashType);
+// Turns the network on or off in the background, like the settings say. Also after they changed. Can be called all the time.
+void                updateNetwork(void);
+// A few words for the main menu, or the IP address. Empty if the network is off. Only valid until the next call.
+const char*         getNetworkStatus(void);
+// Without waiting for open connections. Has to be called before anything else gets the console or the RAM.
 void                stopNetwork(void);
+// Opens a server, once there's an address. Shows on the screen what is going on.
+void                startNetFlash(WebServerOps flashType);
 // Keeps a copy of the file for netflashPostProcess(). Returns false if it can't.
 bool                newPostProcessData(const uint8_t* buf, uint32_t size);
+// Uses the file. Returns false until the user leaves or a file was uploaded.
 bool                netflashPostProcess(void);
 void                run_lwip(void);
 

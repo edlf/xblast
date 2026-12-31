@@ -36,7 +36,7 @@ typedef struct {
 
 static Client       clients[FTP_MAX_SESSIONS + 1];
 static uint8_t      content[4][DATA_SIZE];
-static uint32_t     currentTime;
+uint32_t            currentTime;
 static int          lostPackets; // One of that many is lost, 0 for none
 
 static struct netif card;

@@ -15,6 +15,7 @@
 #include "FlashUi.h"
 #include "MenuActions.h"
 #include "ModchipRegisters.h"
+#include "WebServerOps.h"
 #include "XBlastScriptMenuActions.h"
 #include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
@@ -24,6 +25,11 @@
 #include "xblast/modchip/ModchipControl.h"
 #include "xblast/scriptEngine/xblastScriptEngine.h"
 #include <stdlib.h>
+
+void stopDevices(void) {
+    stopNetwork();
+    BootStopUSB();
+}
 
 // The script gets the number of the bank that's about to boot
 static void runBankScript(int bank) {
@@ -53,7 +59,7 @@ void assertBankScriptExecTSOPBoot(void* data) {
 void BootOriginalBios(FlashBank bank) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
-        BootStopUSB();
+        stopDevices();
 
         if (isXBlastCompatible()) {
             if (getMotherboardRevision() == XboxMotherboardRevision_1_6 || getMotherboardRevision() == XboxMotherboardRevision_UNKNOWN) {
@@ -80,7 +86,7 @@ void BootModBios(FlashBank bank) {
         assertWriteEEPROM();
         switchBootBank(bank);
 
-        BootStopUSB();
+        stopDevices();
 
         if (isXBE() == false || isXBlastOnTSOP()) {
             smcSkipBootAnimation(false);

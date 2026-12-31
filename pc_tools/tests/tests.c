@@ -64,6 +64,7 @@ int main(void) {
     testFlash();
     testFtp();
     testUpload();
+    testAddress();
     testHeap();
     testIde();
     testIso();

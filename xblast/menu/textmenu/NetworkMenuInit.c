@@ -16,6 +16,7 @@ TEXTMENU* NetworkMenuInit(void) {
     TEXTMENU* menuPtr       = newTextMenu("Network Settings Menu");
 
     menuPtr->hasValueColumn = true;
+    addMenuToggle(menuPtr, "Connect at startup ", xblastSettings.OSsettings.enableNetwork, toggleNetwork);
     addMenuToggle(menuPtr, "Use DHCP ", xblastSettings.OSsettings.useDHCP, toggleUseDHCP);
     addAddress(menuPtr, "Static IP ", xblastSettings.OSsettings.staticIP, editStaticIP);
     addAddress(menuPtr, "Static Mask ", xblastSettings.OSsettings.staticMask, editStaticMask);

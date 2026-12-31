@@ -191,6 +191,9 @@ a lot of data that needs to be copied, this should be set high. */
 #define LWIP_NETCONN                    0
 #define LWIP_SOCKET                     0
 
+// Only adds a few functions, WebServerOps.c needs sys_timeouts_get_next_timeout()
+#define LWIP_TESTMODE                   1
+
 /* ---------- Web server options ---------- */
 #define LWIP_HTTPD_SUPPORT_POST         1
 #define LWIP_HTTPD_DYNAMIC_HEADERS      1

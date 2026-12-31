@@ -3,8 +3,8 @@
 /*
  * WebServerOps.c
  *
- * Net flash: starts and stops the network and the web server, then uses the file that was uploaded.
- * Also starts and stops the FTP server.
+ * The network: gets an address in the background, and keeps it until XBlast OS is left.
+ * Net flash and FTP open their server on it, and close it again. Net flash then uses the file that was uploaded.
  * Was a part of ethernetif.c of lwIP.
  */
 
@@ -25,10 +25,11 @@
 #include "lib/misc/print.h"
 #include "lwip/dhcp.h"
 #include "lwip/init.h"
+#include "lwip/ip4_frag.h"
 #include "lwip/priv/tcp_priv.h"
 #include "lwip/sys.h"
 #include "lwip/timeouts.h"
-#include "netif/etharp.h"
+#include "netif/ethernet.h"
 #include "statusMessages.h"
 #include "stdlib.h"
 #include "string.h"
@@ -40,35 +41,49 @@
 
 #define DHCP_TIMEOUT_MS 60000
 
+// It can take 3 seconds to come up
+#define LINK_TIMEOUT_MS 4000
+
 // Time given to the browser to receive the end of the last page
 #define SERVER_SHUTDOWN_TIMEOUT_MS 1000
 
 // Several clients send at the same time, as much as the network card can keep
 #define FTP_PACKETS_PER_LOOP 16
 
-WebServerOps        currentWebServerOp;
-NetworkState        currentNetworkState = NetworkState_Idle;
+WebServerOps    currentWebServerOp;
+NetworkState    currentNetworkState = NetworkState_Idle;
 
-static bool         netFlashOver;   // The user wants to leave, or a file was uploaded
-static uint8_t*     postProcessBuf; // The file, NULL if there's none
-static uint32_t     postProcessBufSize;
+static bool     isPageOpen; // The user waits for a server, or uses it
+static bool     isLinkMissingShown;
+static uint32_t pageStartTime;
+static bool     netFlashOver;   // The user wants to leave, or a file was uploaded
+static uint8_t* postProcessBuf; // The file, NULL if there's none
+static uint32_t postProcessBufSize;
 
-static struct netif netif;
-static uint32_t     dhcpStartTime;
-static uint32_t     shutdownStartTime;
-static uint32_t     connectionsTop; // Where the number of FTP connections is on the screen
-static int          connectionsShown;
+// From the settings, when the network was started
+typedef struct {
+    uint8_t useDHCP;
+    uint8_t ip[4];
+    uint8_t mask[4];
+    uint8_t gateway[4];
+} AddressSettings;
 
-static void         setState(NetworkState state) {
+static AddressSettings usedSettings;
+static struct netif    netif;
+static bool            isDhcpMissing; // The static address is used instead
+static uint32_t        networkStartTime;
+static uint32_t        dhcpStartTime;
+static uint32_t        shutdownStartTime;
+static uint32_t        connectionsTop; // Where the number of FTP connections is on the screen
+static int             connectionsShown;
+
+static void            setState(NetworkState state) {
     currentNetworkState = state;
     debugSPIPrint(DEBUG_LWIP, "Network state: %u\n", state);
 }
 
-static void checkQuitButtons(void) {
-    if (isCancelPressed()) {
-        netFlashOver       = true;
-        currentWebServerOp = WebServerOps_NoOp; // Don't attempt to flash anything
-    }
+static bool isCardUsed(void) {
+    return currentNetworkState >= NetworkState_WaitingForAddress;
 }
 
 static void startFtpServer(void) {
@@ -98,10 +113,14 @@ static void updateFtpServer(void) {
     }
 }
 
-static void startServerShutdown(void) {
-    ftpServerStop();
-    shutdownStartTime = sys_now();
-    setState(NetworkState_ServerShuttingDown);
+static AddressSettings getAddressSettings(void) {
+    AddressSettings result;
+
+    result.useDHCP = xblastSettings.OSsettings.useDHCP != 0;
+    memcpy(result.ip, xblastSettings.OSsettings.staticIP, sizeof(result.ip));
+    memcpy(result.mask, xblastSettings.OSsettings.staticMask, sizeof(result.mask));
+    memcpy(result.gateway, xblastSettings.OSsettings.staticGateway, sizeof(result.gateway));
+    return result;
 }
 
 static ip4_addr_t toAddress(const uint8_t bytes[4]) {
@@ -113,54 +132,107 @@ static ip4_addr_t toAddress(const uint8_t bytes[4]) {
 
 // The one from the settings, without DHCP or when it doesn't answer
 static void useStaticAddress(void) {
-    const ip4_addr_t ip      = toAddress(xblastSettings.OSsettings.staticIP);
-    const ip4_addr_t mask    = toAddress(xblastSettings.OSsettings.staticMask);
-    const ip4_addr_t gateway = toAddress(xblastSettings.OSsettings.staticGateway);
+    const ip4_addr_t ip      = toAddress(usedSettings.ip);
+    const ip4_addr_t mask    = toAddress(usedSettings.mask);
+    const ip4_addr_t gateway = toAddress(usedSettings.gateway);
 
     dhcp_stop(&netif); // Not necessary, but polite
     netif_set_addr(&netif, &ip, &mask, &gateway);
     dhcp_inform(&netif);
 }
 
-static void startInterface(void) {
-    printk("\nTCP/IP initialization. ");
-    lwip_init();
-    printSuccessMark();
+static void startDhcp(void) {
+    isDhcpMissing = false;
+    dhcpStartTime = sys_now();
+    dhcp_start(&netif); // Waits for the link
+    setState(NetworkState_WaitingForAddress);
+}
 
-    etharp_cleanup_netif(&netif); // What it knew about the network in the last session
+static void startInterface(void) {
+    lwip_init();
     // The addresses are set later
     netif_add(&netif, IP4_ADDR_ANY4, IP4_ADDR_ANY4, IP4_ADDR_ANY4, NULL, ethernetif_init, ethernet_input);
+    netif_set_default(&netif);
+    netif_set_link_down(&netif); // Until checkLink() sees one
     netif_set_up(&netif);
 
-    if (xblastSettings.OSsettings.useDHCP) {
-        printk("\nStarting DHCP. ");
-        dhcp_start(&netif);
-        printSuccessMark();
-        printk("\nPress B or Back to cancel (keyboard: Esc).");
-        printk("\nAcquiring IP address. ");
-        dhcpStartTime = sys_now();
-        setState(NetworkState_DHCPStart);
+    if (usedSettings.useDHCP) {
+        startDhcp();
     } else {
         useStaticAddress();
-        setState(NetworkState_ServerInit);
+        setState(NetworkState_Ready);
     }
-    netif_set_default(&netif);
+}
+
+static void startCard(void) {
+    switch (eth_start()) {
+    case EthernetStart_Busy:
+        break;
+    case EthernetStart_Done:
+        startInterface();
+        break;
+    case EthernetStart_InvalidMac:
+        if (isPageOpen) {
+            const uint8_t* mac = (const uint8_t*)forcedeth_hw_addr;
+
+            printk("\n\nInvalid MAC address: %02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+        }
+        // Fall through
+    default:
+        if (isPageOpen) {
+            printk("\n\nStarting network interface failed.\nPress B or Back to return (keyboard: Esc).");
+        }
+        setState(NetworkState_CardFailed);
+        break;
+    }
+}
+
+// Tells lwIP when the cable is connected or disconnected. DHCP then asks for an address right away.
+static void checkLink(void) {
+    if (eth_has_link() == (netif_is_link_up(&netif) != 0)) {
+        return;
+    }
+    if (eth_has_link() == false) {
+        netif_set_link_down(&netif);
+        return;
+    }
+
+    netif_set_link_up(&netif);
+    dhcpStartTime = sys_now();
+    if (isDhcpMissing && currentNetworkState == NetworkState_Ready) { // Maybe it's another network
+        startDhcp();
+    }
 }
 
 static void waitForAddress(void) {
-    ethernetif_input(&netif);
-    checkQuitButtons();
-
-    if (netFlashOver) {
-        startServerShutdown();
-    } else if (dhcp_supplied_address(&netif)) {
-        printSuccessMark();
-        setState(NetworkState_ServerInit);
-    } else if (sys_now() - dhcpStartTime > DHCP_TIMEOUT_MS) {
+    if (dhcp_supplied_address(&netif)) {
+        setState(NetworkState_Ready);
+    } else if (netif_is_link_up(&netif) && sys_now() - dhcpStartTime > DHCP_TIMEOUT_MS) {
         useStaticAddress();
-        printWarningMark();
-        setState(NetworkState_ServerInit);
+        isDhcpMissing = true;
+        setState(NetworkState_Ready);
     }
+}
+
+// The router can take the address back, or it's another one after the cable was connected again
+static void checkAddress(void) {
+    if (usedSettings.useDHCP && isDhcpMissing == false && dhcp_supplied_address(&netif) == false) {
+        dhcpStartTime = sys_now();
+        setState(NetworkState_WaitingForAddress);
+    }
+}
+
+// The network can come up while the page is open. Returns false if it's too early to say that there's no cable.
+static bool checkMissingLink(void) {
+    if (netif_is_link_up(&netif) || isLinkMissingShown) {
+        return true;
+    }
+    if (sys_now() - pageStartTime < LINK_TIMEOUT_MS) {
+        return false;
+    }
+    isLinkMissingShown = true;
+    printk("\nNo link yet, is the cable connected? ");
+    return true;
 }
 
 static void startWebServer(void) {
@@ -170,6 +242,11 @@ static void startWebServer(void) {
 }
 
 static void startServer(void) {
+    if (isDhcpMissing || netif_is_link_up(&netif) == false) {
+        printWarningMark();
+    } else {
+        printSuccessMark();
+    }
     if (currentWebServerOp == WebServerOps_FTP) {
         startFtpServer();
     } else {
@@ -178,104 +255,192 @@ static void startServer(void) {
     setState(NetworkState_ServerRunning);
 }
 
-static void updateServer(void) {
-    ethernetif_input(&netif);
-    checkQuitButtons();
-    if (webUploadIsOver()) {
-        netFlashOver = true;
-    }
-
-    if (netFlashOver) {
-        startServerShutdown();
-    } else if (currentWebServerOp == WebServerOps_FTP) {
-        updateFtpServer();
+static void closeListeners(void) {
+    while (tcp_listen_pcbs.pcbs != NULL) {
+        tcp_close(tcp_listen_pcbs.pcbs);
     }
 }
 
-static void shutDownServer(void) {
-    // dhcp_stop() releases the address, which resets the connections that are still open.
-    ethernetif_input(&netif);
-    if (tcp_active_pcbs != NULL && sys_now() - shutdownStartTime < SERVER_SHUTDOWN_TIMEOUT_MS) {
-        return;
-    }
-    // Nothing else frees them once the network is stopped
+// Nothing else frees them
+static void dropConnections(void) {
     while (tcp_active_pcbs != NULL) {
         tcp_abort(tcp_active_pcbs);
     }
     while (tcp_tw_pcbs != NULL) {
         tcp_abort(tcp_tw_pcbs);
     }
-
-    dhcp_stop(&netif);
-    eth_stop();
-    setState(NetworkState_Cleanup);
 }
 
-static void waitForFlash(void) {
-    if (currentWebServerOp != WebServerOps_BIOSFlash || Flash_getProgress().currentFlashOp == FlashOp_Idle) {
-        setState(NetworkState_Idle);
+static void startServerShutdown(void) {
+    ftpServerStop();
+    closeListeners();
+    shutdownStartTime = sys_now();
+    setState(NetworkState_ServerShuttingDown);
+}
+
+static void closePage(void) {
+    isPageOpen   = false;
+    netFlashOver = true;
+    if (currentNetworkState == NetworkState_ServerRunning) {
+        startServerShutdown();
+    } else if (xblastSettings.OSsettings.enableNetwork == 0) {
+        stopNetwork();
+    }
+}
+
+static void updatePage(void) {
+    if (isCancelPressed()) {
+        currentWebServerOp = WebServerOps_NoOp; // Don't attempt to flash anything
+        closePage();
+    } else if (currentNetworkState == NetworkState_WaitingForAddress) {
+        checkMissingLink();
+    } else if (currentNetworkState == NetworkState_Ready) {
+        if (checkMissingLink()) {
+            startServer();
+        }
+    } else if (currentNetworkState == NetworkState_ServerRunning) {
+        if (webUploadIsOver()) {
+            closePage();
+        } else if (currentWebServerOp == WebServerOps_FTP) {
+            updateFtpServer();
+        }
+    }
+}
+
+static void shutDownServer(void) {
+    if (tcp_active_pcbs != NULL && sys_now() - shutdownStartTime < SERVER_SHUTDOWN_TIMEOUT_MS) {
+        return;
+    }
+    dropConnections();
+    if (xblastSettings.OSsettings.enableNetwork) {
+        setState(NetworkState_Ready);
+    } else {
+        stopNetwork();
     }
 }
 
 // One step. runBackgroundTasks() calls it all the time while the network is used.
 void run_lwip(void) {
-    switch (currentNetworkState) {
-    case NetworkState_Idle:
-        break;
-    case NetworkState_Init:
-        startInterface();
-        break;
-    case NetworkState_DHCPStart:
-        waitForAddress();
-        break;
-    case NetworkState_ServerInit:
-        startServer();
-        break;
-    case NetworkState_ServerRunning:
-        updateServer();
-        break;
-    case NetworkState_ServerShuttingDown:
-        shutDownServer();
-        break;
-    case NetworkState_Cleanup:
-        waitForFlash();
-        break;
+    // Flashing gets all the time. Only the browser still has to receive the end of the last page.
+    if (currentNetworkState != NetworkState_ServerShuttingDown && Flash_getProgress().currentFlashOp != FlashOp_Idle) {
+        return;
     }
 
-    sys_check_timeouts();
+    if (isCardUsed()) {
+        ethernetif_input(&netif);
+        checkLink();
+    }
+
+    if (currentNetworkState == NetworkState_CardStart) {
+        startCard();
+    } else if (currentNetworkState == NetworkState_WaitingForAddress) {
+        waitForAddress();
+    } else if (currentNetworkState == NetworkState_Ready) {
+        checkAddress();
+    } else if (currentNetworkState == NetworkState_ServerShuttingDown) {
+        shutDownServer();
+    }
+
+    if (isPageOpen) {
+        updatePage();
+    }
+
+    if (isCardUsed()) {
+        sys_check_timeouts();
+    }
 }
 
-// Without waiting for open connections. For when the console isn't reset, everything else is.
+// lwIP keeps these in the heap, which starts over when XBlast OS is restarted
+static void freeTimersAndFragments(void) {
+    struct sys_timeo** const first = sys_timeouts_get_next_timeout();
+
+    for (int i = 0; i <= IP_REASS_MAXAGE; i++) { // They are all too old after this
+        ip_reass_tmr();
+    }
+    while (*first != NULL) {
+        sys_untimeout((*first)->h, (*first)->arg);
+    }
+}
+
 void stopNetwork(void) {
-    ftpServerStop();
-    if (currentNetworkState != NetworkState_Idle) {
-        dhcp_stop(&netif);
+    if (currentNetworkState == NetworkState_Idle) {
+        return;
+    }
+
+    if (isCardUsed()) {
+        ftpServerStop();
+        closeListeners();
+        dropConnections();
+        dhcp_stop(&netif); // Tries to give the address back
+        dhcp_cleanup(&netif);
+        netif_remove(&netif);
+        freeTimersAndFragments();
     }
     eth_stop();
-    currentNetworkState = NetworkState_Idle;
+    isPageOpen    = false;
+    isDhcpMissing = false;
+    setState(NetworkState_Idle);
+}
+
+static void startNetwork(void) {
+    const AddressSettings settings = getAddressSettings();
+
+    if (memcmp(&settings, &usedSettings, sizeof(settings)) != 0) {
+        stopNetwork();
+    }
+    if (currentNetworkState == NetworkState_Idle) {
+        usedSettings     = settings;
+        networkStartTime = sys_now();
+        setState(NetworkState_CardStart);
+    }
+}
+
+void updateNetwork(void) {
+    if (currentNetworkState == NetworkState_ServerShuttingDown) { // Not over yet
+        return;
+    }
+    if (xblastSettings.OSsettings.enableNetwork) {
+        startNetwork();
+    } else {
+        stopNetwork();
+    }
+}
+
+const char* getNetworkStatus(void) {
+    if (currentNetworkState == NetworkState_Idle) {
+        return "";
+    }
+    if (currentNetworkState == NetworkState_CardFailed) {
+        return "Network error";
+    }
+    if (isCardUsed() && netif_is_link_up(&netif) == false && sys_now() - networkStartTime >= LINK_TIMEOUT_MS) {
+        return "No network cable";
+    }
+    if (currentNetworkState <= NetworkState_WaitingForAddress || netif_is_link_up(&netif) == false) {
+        return "Connecting...";
+    }
+    return ip4addr_ntoa(&netif.ip_addr);
 }
 
 void startNetFlash(WebServerOps flashType) {
-    if (currentNetworkState != NetworkState_Idle) {
-        // Previous session is not completely stopped yet.
-        dhcp_stop(&netif);
+    if (currentNetworkState == NetworkState_ServerShuttingDown) { // The last page was left just now
+        dropConnections();
+        setState(NetworkState_Ready);
+    } else if (currentNetworkState == NetworkState_CardFailed) { // Try again
+        stopNetwork();
     }
+    startNetwork();
 
-    // lwIP expects these to be NULL when it starts, but doesn't do it again for a second session
-    tcp_bound_pcbs              = NULL;
-    tcp_listen_pcbs.listen_pcbs = NULL;
-    tcp_active_pcbs             = NULL;
-    tcp_tw_pcbs                 = NULL;
-    netif_list                  = NULL;
-    netif_default               = NULL;
-    udp_pcbs                    = NULL;
-
-    currentWebServerOp          = flashType;
-    postProcessBuf              = NULL;
-    postProcessBufSize          = 0;
-    netFlashOver                = false;
+    currentWebServerOp = flashType;
+    postProcessBuf     = NULL;
+    postProcessBufSize = 0;
+    netFlashOver       = false;
     webUploadReset();
-    setState(NetworkState_Init);
+
+    isPageOpen         = true;
+    isLinkMissingShown = false;
+    pageStartTime      = sys_now();
+    printk("\n\nPress B or Back to cancel (keyboard: Esc).\nAcquiring IP address. ");
 }
 
 bool newPostProcessData(const uint8_t* buf, uint32_t size) {

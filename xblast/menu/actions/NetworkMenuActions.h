@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+void toggleNetwork(void* itemStr);
 void toggleUseDHCP(void* itemStr);
 void editStaticIP(void* itemStr);
 void editStaticMask(void* itemStr);

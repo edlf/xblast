@@ -31,7 +31,6 @@
 #include "forcedeth.h"
 #include "forcedethRegisters.h"
 #include "ioports.h"
-#include "lib/misc/print.h"
 #include "lib/time/timeManagement.h"
 #include "pci.h"
 #include "string.h"
@@ -52,6 +51,10 @@
 
 #define LINK_CHECK_TICKS (500 * TIMER_TICKS_PER_MS)
 
+// The PHY doesn't answer before the first one is over
+#define PHY_RESET_TICKS   (500 * TIMER_TICKS_PER_MS)
+#define PHY_TIMEOUT_TICKS (1510 * TIMER_TICKS_PER_MS)
+
 // In microseconds
 #define STOP_POLL_DELAY   10
 #define STOP_TIMEOUT      500000
@@ -71,13 +74,17 @@ static uint32_t                nextTx, nextRx; // Descriptors that the driver us
 
 static uint32_t                linkSpeed; // NVREG_LINKSPEED_...
 static bool                    isFullDuplex;
+static bool                    hasLink;
 static uint32_t                lastLinkCheck;
 static int                     phyAddress;
 static uint32_t                phyManufacturer;
+static uint32_t                oldPhyInterface; // Before the reset
+static uint32_t                resetStartTime;
 
 static uint32_t                originalMac[2]; // As it was in the registers
 char                           forcedeth_hw_addr[MAC_LENGTH];
 
+static bool                    isResettingPhy;
 static bool                    isFound, isRunning;
 
 // Makes sure that the card got everything that was written before
@@ -171,21 +178,6 @@ static bool findPhy(void) {
     return false;
 }
 
-static bool resetPhy(void) {
-    if (setPhyBits(MII_BMCR, BMCR_RESET) == false) {
-        return false;
-    }
-
-    wait_us_blocking(500000);
-    for (int i = 0; i < 101; i++) {
-        wait_us_blocking(10000);
-        if ((readPhy(MII_BMCR) & BMCR_RESET) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool setupCicadaPhy(const uint32_t phyInterface) {
     if (phyInterface & PHY_RGMII) {
         if (changePhyBits(MII_RESV1, PHY_CICADA_RESV1_CLEAR, PHY_CICADA_RESV1_SET) == false || setPhyBits(MII_NCONFIG, PHY_CICADA_NCONFIG_SET) == false) {
@@ -195,21 +187,40 @@ static bool setupCicadaPhy(const uint32_t phyInterface) {
     return setPhyBits(MII_SREVISION, PHY_CICADA_SREVISION_SET);
 }
 
-// Starts looking for a link
-static bool setupPhy(void) {
-    uint32_t phyInterface;
-
+// Takes at least half a second, finishPhyReset() does the rest
+static bool startPhyReset(void) {
     if (setPhyBits(MII_ADVERTISE, LPA_10HALF | LPA_10FULL | LPA_100HALF | LPA_100FULL | LPA_PAUSE_CAP | LPA_PAUSE_ASYM) == false) {
         return false;
     }
-    phyInterface = nicRead(NvRegPhyInterface);
-    if (resetPhy() == false) {
-        return false;
-    }
-    if (phyManufacturer == PHY_OUI_CICADA && setupCicadaPhy(phyInterface) == false) {
+    oldPhyInterface = nicRead(NvRegPhyInterface);
+    resetStartTime  = IoInputDword(TIMER_PORT);
+    return setPhyBits(MII_BMCR, BMCR_RESET);
+}
+
+// Starts looking for a link
+static bool setupPhy(void) {
+    if (phyManufacturer == PHY_OUI_CICADA && setupCicadaPhy(oldPhyInterface) == false) {
         return false;
     }
     return setPhyBits(MII_BMCR, BMCR_ANRESTART | BMCR_ANENABLE);
+}
+
+// Returns false if it has to be called again
+static bool finishPhyReset(void) {
+    const uint32_t elapsed = IoInputDword(TIMER_PORT) - resetStartTime;
+
+    if (elapsed < PHY_RESET_TICKS) {
+        return false;
+    }
+    if (readPhy(MII_BMCR) & BMCR_RESET) { // Also if it can't be read
+        if (elapsed < PHY_TIMEOUT_TICKS) {
+            return false;
+        }
+        debugSPIPrint(DEBUG_ETHERNET, "PHY reset failed\n");
+    } else if (setupPhy() == false) {
+        debugSPIPrint(DEBUG_ETHERNET, "PHY setup failed\n");
+    }
+    return true;
 }
 
 // Starting and stopping
@@ -228,7 +239,7 @@ static void startReceiver(void) {
 static void stopReceiver(void) {
     nicWrite(NvRegReceiverControl, 0);
     if (waitForRegister(NvRegReceiverStatus, NVREG_RCVSTAT_BUSY, 0, STOP_POLL_DELAY, STOP_TIMEOUT) == false) {
-        printk("stop_rx: ReceiverStatus remained busy");
+        debugSPIPrint(DEBUG_ETHERNET, "ReceiverStatus remained busy\n");
     }
     wait_us_blocking(STOP_DELAY);
     nicWrite(NvRegLinkSpeed, 0);
@@ -242,7 +253,7 @@ static void startTransmitter(void) {
 static void stopTransmitter(void) {
     nicWrite(NvRegTransmitterControl, 0);
     if (waitForRegister(NvRegTransmitterStatus, NVREG_XMITSTAT_BUSY, 0, STOP_POLL_DELAY, STOP_TIMEOUT) == false) {
-        printk("stop_tx: TransmitterStatus remained busy");
+        debugSPIPrint(DEBUG_ETHERNET, "TransmitterStatus remained busy\n");
     }
     wait_us_blocking(STOP_DELAY);
     nicWrite(NvRegTransmitPoll, 0);
@@ -298,17 +309,18 @@ static void applyLinkSettings(void) {
     flushWrites();
 }
 
-// Uses the best mode that both ends of the cable can do. Returns false if there's no link, or if it's still negotiating:
-// checkLink() tries again later.
-static bool updateLink(void) {
+// Uses the best mode that both ends of the cable can do. There's no link yet while they negotiate: checkLink() tries again
+// later.
+static void updateLink(void) {
     int      status, modes;
     uint32_t newSpeed;
     bool     newDuplex;
 
     readPhy(MII_BMSR); // Remembers that the link was lost until it's read, we want the current value
-    status = readPhy(MII_BMSR);
-    if (status < 0 || (status & BMSR_LSTATUS) == 0 || (status & BMSR_ANEGCOMPLETE) == 0) {
-        return false;
+    status  = readPhy(MII_BMSR);
+    hasLink = status >= 0 && (status & BMSR_LSTATUS) && (status & BMSR_ANEGCOMPLETE);
+    if (hasLink == false) {
+        return;
     }
 
     modes = readPhy(MII_ADVERTISE);
@@ -329,7 +341,6 @@ static bool updateLink(void) {
         applyLinkSettings();
         startReceiver();
     }
-    return true;
 }
 
 // Interrupts are not used, so this has to be called regularly. The link can take more than
@@ -341,17 +352,6 @@ static void checkLink(void) {
         lastLinkCheck = now;
         updateLink();
     }
-}
-
-// Up to 3 seconds
-static void waitForLink(void) {
-    for (int i = 0; i < 30; i++) {
-        if (updateLink()) {
-            return;
-        }
-        wait_us_blocking(100000);
-    }
-    printk("no link yet, is the cable connected?\n");
 }
 
 // Setup of the card. The order of the registers comes from the Linux driver, better not to change it.
@@ -460,7 +460,8 @@ static void setupCard(void) {
 
     nicRead(NvRegMIIStatus);
     nicWrite(NvRegMIIStatus, NVREG_MIISTAT_MASK);
-    waitForLink();
+    lastLinkCheck = IoInputDword(TIMER_PORT);
+    updateLink(); // Not there yet after a reset of the PHY
     startTransmitter();
 }
 
@@ -493,36 +494,39 @@ static bool readMacAddress(void) {
     return (forcedeth_hw_addr[0] & 1) == 0 && memcmp(forcedeth_hw_addr, zeros, MAC_LENGTH) != 0;
 }
 
-// Only done once, it takes long. Returns false if there's no card that can be used.
-static bool initCard(void) {
-    if (findCard() == false) {
-        return false;
-    }
-    if (readMacAddress() == false) {
-        const uint8_t* mac = (const uint8_t*)forcedeth_hw_addr;
-
-        printk("Invalid MAC address: %02X:%02X:%02X:%02X:%02X:%02X\n", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-        return false;
-    }
-    if (findPhy() && setupPhy() == false) {
-        debugSPIPrint(DEBUG_ETHERNET, "PHY setup failed\n");
-    }
-    return true;
-}
-
-int eth_start(void) {
+EthernetStart eth_start(void) {
     if (isRunning) {
-        return 1;
+        return EthernetStart_Done;
     }
-    if (isFound == false) {
-        isFound = initCard();
+
+    if (isResettingPhy) {
+        if (finishPhyReset() == false) {
+            return EthernetStart_Busy;
+        }
+        isResettingPhy = false;
+        isFound        = true; // Everything until here is only done once, it takes long
+    } else if (isFound == false) {
+        if (findCard() == false) {
+            return EthernetStart_NoCard;
+        }
+        if (readMacAddress() == false) {
+            return EthernetStart_InvalidMac;
+        }
+        if (findPhy() && startPhyReset()) {
+            isResettingPhy = true;
+            return EthernetStart_Busy;
+        }
+        debugSPIPrint(DEBUG_ETHERNET, "Can't use the PHY\n");
+        isFound = true;
     }
-    if (isFound == false) {
-        return 0;
-    }
+
     setupCard();
     isRunning = true;
-    return 1;
+    return EthernetStart_Done;
+}
+
+bool eth_has_link(void) {
+    return isRunning && hasLink;
 }
 
 static bool isSending(void) {
@@ -535,6 +539,7 @@ static bool isSending(void) {
 }
 
 void eth_stop(void) {
+    isResettingPhy = false; // Starts over the next time
     if (isRunning == false) {
         return;
     }

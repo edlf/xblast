@@ -8,7 +8,13 @@
 
 static void editAddress(uint8_t address[4], char* itemStr);
 
-void        toggleUseDHCP(void* itemStr) {
+// The main menu starts or stops it
+void        toggleNetwork(void* itemStr) {
+    xblastSettings.OSsettings.enableNetwork = xblastSettings.OSsettings.enableNetwork ? 0 : 1;
+    setMenuToggleText(itemStr, xblastSettings.OSsettings.enableNetwork);
+}
+
+void toggleUseDHCP(void* itemStr) {
     (xblastSettings.OSsettings.useDHCP) = (xblastSettings.OSsettings.useDHCP) ? 0 : 1;
     setMenuToggleText(itemStr, xblastSettings.OSsettings.useDHCP);
 }

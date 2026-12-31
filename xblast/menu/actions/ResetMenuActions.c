@@ -3,9 +3,7 @@
 #include "ResetMenuActions.h"
 #include "BootEEPROM.h"
 #include "FlashUi.h"
-#include "WebServerOps.h"
 #include "boot.h"
-#include "drivers/usb/sys/BootUSB.h"
 #include "i2c.h"
 #include "xblast/HardwareIdentifier.h"
 #include "xblast/PowerManagement.h"
@@ -15,7 +13,7 @@
 void SlowReboot(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
-        BootStopUSB();
+        stopDevices();
         showStoppingDrive("Power cycle");
         smcRebootSlow();
     }
@@ -24,7 +22,7 @@ void SlowReboot(void* ignored) {
 void QuickReboot(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
-        BootStopUSB();
+        stopDevices();
         smcRebootQuick();
     }
 }
@@ -38,13 +36,13 @@ void PowerOff(void* ignored) {
 }
 
 void SlowRebootNoSave(void* ignored) {
-    BootStopUSB();
+    stopDevices();
     showStoppingDrive("Power cycle");
     smcRebootSlow();
 }
 
 void QuickRebootNoSave(void* ignored) {
-    BootStopUSB();
+    stopDevices();
     smcRebootQuick();
 }
 
@@ -52,7 +50,7 @@ void QuickRebootNoSave(void* ignored) {
 void ReturnToDashboard(void* ignored) {
     if (canPowerDown() && SaveXBlastOSSettings()) {
         assertWriteEEPROM();
-        BootStopUSB();
+        stopDevices();
 
         if (isXBlastOnLPC()) {
             // The modchip is on the XBlast OS bank since boot. The XBE can only have been started from one of the 2 others.
@@ -72,7 +70,6 @@ void PowerOffNoSave(void* ignored) {
 }
 
 void Restart_Xblast(void* ignored) {
-    stopNetwork();
-    BootStopUSB();
+    stopDevices();
     BootResetAction();
 }

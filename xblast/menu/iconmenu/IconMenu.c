@@ -9,6 +9,7 @@
 
 #include "IconMenu.h"
 #include "BootVideo.h"
+#include "WebServerOps.h"
 #include "boot.h"
 #include "config.h"
 #include "drivers/usb/sys/xpad.h"
@@ -55,6 +56,8 @@ ICON*           advancedMenuIcon;
 // Boots the selected icon once it's over
 static bool     isCountingDown;
 static uint32_t secondsLeft;
+
+static char     shownNetworkStatus[20];
 
 // NULL if there are none
 static ICON*    getLastIcon(void) {
@@ -216,13 +219,14 @@ static void drawIcons(void) {
 
 static void drawFooter(void) {
     const uint8_t uncommittedChanges = countUncommittedChanges();
+    char          changes[40]        = "";
 
-    textColor                        = getTheme()->dimText;
     if (uncommittedChanges > 0) {
-        centerScreenPrintk(vmode.height - 30, "v" VERSION GIT_HASH "   Uncommitted changes: %u", uncommittedChanges);
-    } else {
-        centerScreenPrintk(vmode.height - 30, "v" VERSION GIT_HASH);
+        sprintf(changes, "   Uncommitted changes: %u", uncommittedChanges);
     }
+    strcpy(shownNetworkStatus, getNetworkStatus());
+    textColor = getTheme()->dimText;
+    centerScreenPrintk(vmode.height - 30, "v" VERSION GIT_HASH "%s%s%s", shownNetworkStatus[0] != '\0' ? "   " : "", shownNetworkStatus, changes);
 }
 
 static void showOnLCD(void) {
@@ -330,6 +334,12 @@ void IconMenu(void) {
         bool isChanged = false, isOpened = false, isSafeMode = false;
 
         runBackgroundTasks();
+        if (isCountingDown == false) { // Otherwise a bank is about to boot
+            updateNetwork();
+        }
+        if (strcmp(shownNetworkStatus, getNetworkStatus()) != 0) {
+            isChanged = true;
+        }
 
         // They go around at the ends of the list, and stop the countdown
         if (isDownPressed()) {
