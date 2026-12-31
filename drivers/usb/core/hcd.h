@@ -20,7 +20,7 @@
 #define wmb() __asm__ __volatile__("" : : : "memory")
 
 /* The controller uses physical addresses: the CPU's without the top bits. */
-static inline uint32_t dma_address(void* ptr) {
+static inline uint32_t dma_address(const void* ptr) {
     return (uint32_t)ptr & 0xfffffff;
 }
 
@@ -77,9 +77,9 @@ extern void               ohci_disable(void);
 extern void               ohci_finish_unlinks(void);
 extern int                ohci_urb_enqueue(struct urb* urb);
 extern void               ohci_urb_dequeue(struct urb* urb);
-extern void               ohci_endpoint_disable(struct usb_device* dev, int ep);
+extern void               ohci_endpoint_disable(struct usb_device* dev, int endpoint);
 extern int                ohci_hub_status_data(uint8_t* buf);
-extern int                ohci_hub_control(uint16_t typeReq, uint16_t wValue, uint16_t wIndex, uint8_t* buf);
+extern int                ohci_hub_control(uint16_t request, uint16_t value, uint16_t index, uint8_t* buf);
 
 /* -------------------------------------------------------------------------- */
 
@@ -99,7 +99,7 @@ extern int                usb_new_device(struct usb_device* dev);
 extern void               usb_disconnect(struct usb_device** pdev);
 
 extern int                usb_read_configurations(struct usb_device* dev);
-extern void               usb_free_configurations(struct usb_device* dev);
+extern void               usb_free_configurations(const struct usb_device* dev);
 
 /* use this only before the device's address has been set */
 #define usb_snddefctrl(dev) ((PIPE_CONTROL << 30))

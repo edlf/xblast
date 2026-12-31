@@ -78,6 +78,11 @@ struct usb_hub_status {
 
 #define USB_DT_HUB (USB_TYPE_CLASS | 0x09)
 
+/* wHubCharacteristics */
+#define HUB_CHAR_PORT_POWER       0x0001 /* Each port is switched on by itself */
+#define HUB_CHAR_PORT_OVERCURRENT 0x0008 /* It can tell which port had an overcurrent */
+#define HUB_CHAR_NO_OVERCURRENT   0x0010 /* It doesn't notice an overcurrent */
+
 struct usb_hub_descriptor {
     uint8_t  bDescLength;
     uint8_t  bDescriptorType;

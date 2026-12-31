@@ -7,6 +7,8 @@
  * (C) Copyright 2000-2002 David Brownell <dbrownell@users.sourceforge.net>
  */
 
+#include "ohci.h"
+#include <stdlib.h>
 
 /*
  * There's basically three types of memory:
@@ -20,71 +22,65 @@
  * No memory seen by this driver is pagable.
  */
 
+static struct td** td_hash_entry(uint32_t td_dma) {
+    return &ohci.td_hash[(td_dma ^ td_dma >> 6) % TD_HASH_SIZE];
+}
 
-/* ohci "done list" processing needs this mapping */
-static inline struct td*
-dma_to_td(uint32_t td_dma) {
+/* So that dma_to_td() finds it */
+void td_remember(struct td* td) {
+    struct td** entry = td_hash_entry(td->td_dma);
+
+    td->td_hash       = *entry;
+    *entry            = td;
+}
+
+/* The controller gives the addresses of the TDs that are done, this is the TD behind one. NULL if it's unknown. */
+struct td* dma_to_td(uint32_t td_dma) {
     struct td* td;
 
     td_dma &= TD_MASK;
-    td = ohci.td_hash[TD_HASH_FUNC(td_dma)];
+    td = *td_hash_entry(td_dma);
     while (td && td->td_dma != td_dma) {
         td = td->td_hash;
     }
     return td;
 }
 
-/* TDs ... */
-static struct td*
-td_alloc(void) {
-    uint32_t   dma;
-    struct td* td;
+struct td* td_alloc(void) {
+    struct td* td = calloc(1, sizeof(*td));
 
-    td = malloc(sizeof *td);
     if (td) {
-        dma = dma_address(td);
         /* in case hc fetches it, make it look dead */
-        memset(td, 0, sizeof *td);
-        td->hwNextTD = dma;
-        td->td_dma   = dma;
-        /* hashed in td_fill */
+        td->td_dma   = dma_address(td);
+        td->hwNextTD = td->td_dma;
     }
     return td;
 }
 
-static void
-td_free(struct td* td) {
-    struct td** prev = &ohci.td_hash[TD_HASH_FUNC(td->td_dma)];
+void td_free(struct td* td) {
+    struct td** prev = td_hash_entry(td->td_dma);
 
     while (*prev && *prev != td) {
         prev = &(*prev)->td_hash;
     }
     if (*prev) {
         *prev = td->td_hash;
-    } else if ((td->hwINFO & TD_DONE) != 0) {
+    } else if (td->hwINFO & TD_DONE) {
         usbprintk("no hash for td %p\n", td);
     }
     free(td);
 }
 
+struct ed* ed_alloc(void) {
+    struct ed* ed = calloc(1, sizeof(*ed));
 
-/* EDs ... */
-static struct ed*
-ed_alloc(void) {
-    uint32_t   dma;
-    struct ed* ed;
-
-    ed = malloc(sizeof *ed);
     if (ed) {
-        dma = dma_address(ed);
-        memset(ed, 0, sizeof(*ed));
         INIT_LIST_HEAD(&ed->td_list);
-        ed->dma = dma;
+        ed->dma = dma_address(ed);
     }
     return ed;
 }
 
-static void
-ed_free(struct ed* ed) {
+void ed_free(struct ed* ed) {
     free(ed);
 }

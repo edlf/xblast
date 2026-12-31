@@ -7,12 +7,13 @@
  * (C) Copyright 2000-2002 David Brownell <dbrownell@users.sourceforge.net>
  */
 
+/* Prints the state of the controller */
+
+#include "ohci.h"
 
 #ifdef SPITRACE
 
-static void ohci_dump_intr_mask(
-    const char* label,
-    uint32_t    mask) {
+static void ohci_dump_intr_mask(const char* label, uint32_t mask) {
     usbprintk("%s 0x%08x%s%s%s%s%s%s%s%s%s\n",
               label,
               mask,
@@ -27,15 +28,13 @@ static void ohci_dump_intr_mask(
               (mask & OHCI_INTR_SO) ? " SO" : "");
 }
 
-static void maybe_print_eds(
-    const char* label,
-    uint32_t    value) {
+static void maybe_print_eds(const char* label, uint32_t value) {
     if (value) {
         usbprintk("%s %08x\n", label, value);
     }
 }
 
-static const char* hcfs2string(int state) {
+const char* hcfs2string(uint32_t state) {
     switch (state) {
     case OHCI_USB_RESET:
         return "reset";
@@ -50,8 +49,7 @@ static const char* hcfs2string(int state) {
 }
 
 // dump control and status registers
-static void
-ohci_dump_status(void) {
+static void ohci_dump_status(void) {
     uint32_t temp;
 
     temp = readl(&OHCI_REGS->revision) & 0xff;
@@ -103,14 +101,31 @@ ohci_dump_status(void) {
                     readl(&OHCI_REGS->donehead));
 }
 
-static void ohci_dump_roothub(void) {
-    uint32_t temp, ndp, i;
+void ohci_dump_port(const char* label, int port, uint32_t status) {
+    usbprintk("%s roothub.portstatus [%d] = 0x%08x%s%s%s%s%s%s%s%s%s%s%s%s\n",
+              label, port, status,
+              (status & RH_PS_PRSC) ? " PRSC" : "",
+              (status & RH_PS_OCIC) ? " OCIC" : "",
+              (status & RH_PS_PSSC) ? " PSSC" : "",
+              (status & RH_PS_PESC) ? " PESC" : "",
+              (status & RH_PS_CSC) ? " CSC" : "",
+              (status & RH_PS_LSDA) ? " LSDA" : "",
+              (status & RH_PS_PPS) ? " PPS" : "",
+              (status & RH_PS_PRS) ? " PRS" : "",
+              (status & RH_PS_POCI) ? " POCI" : "",
+              (status & RH_PS_PSS) ? " PSS" : "",
+              (status & RH_PS_PES) ? " PES" : "",
+              (status & RH_PS_CCS) ? " CCS" : "");
+}
 
-    temp = roothub_a();
-    if (temp == ~(uint32_t)0) {
+static void ohci_dump_roothub(void) {
+    uint32_t temp = roothub_a();
+    int      ndp;
+
+    if (temp == NO_ANSWER) {
         return;
     }
-    ndp = (temp & RH_A_NDP);
+    ndp = temp & RH_A_NDP;
 
     usbprintk("roothub.a %08x POTPGT=%d%s%s%s%s%s NDP=%d\n", temp,
               ((temp & RH_A_POTPGT) >> 24) & 0xff,
@@ -135,13 +150,12 @@ static void ohci_dump_roothub(void) {
               (temp & RH_HS_OCI) ? " OCI" : "",
               (temp & RH_HS_LPS) ? " LPS" : "");
 
-    for (i = 0; i < ndp; i++) {
-        temp = roothub_portstatus(i);
-        dbg_port("dump", i, temp);
+    for (int i = 0; i < ndp; i++) {
+        ohci_dump_port("dump", i, roothub_portstatus(i));
     }
 }
 
-static void ohci_dump(void) {
+void ohci_dump(void) {
     usbprintk("OHCI controller state\n");
 
     // dumps some of the state we know about
@@ -151,8 +165,5 @@ static void ohci_dump(void) {
     }
     ohci_dump_roothub();
 }
-
-#else
-static inline void ohci_dump(void) {}
 
 #endif /* SPITRACE */

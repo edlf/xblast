@@ -31,7 +31,7 @@
 
 #define KB 1024
 
-void           __real_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm);
+void           __real_FlashFileFromBuffer(const uint8_t* buffer, uint32_t size, bool askConfirm);
 
 static uint8_t before[XENIUM_FLASH_SIZE];
 

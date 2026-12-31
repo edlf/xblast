@@ -22,7 +22,7 @@
 #define KB 1024
 
 // The original. The other tests only check what gets flashed.
-void           __real_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm);
+void           __real_FlashFileFromBuffer(const uint8_t* buffer, uint32_t size, bool askConfirm);
 
 static uint8_t image[1024 * KB];
 static uint8_t before[1024 * KB];

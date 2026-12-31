@@ -29,6 +29,6 @@ CFGResult saveSettingsFile(void);
 // Makes the line of a setting in the file, setting is its index in settingInfos. Without the end of the line. Returns false if the value isn't a valid one.
 bool getCFGLine(XBlastSettings* settings, int setting, char line[CFG_LINE_SIZE]);
 
-void importNewSettingsFromCFGLoad(XBlastSettings* newSettings);
+void importNewSettingsFromCFGLoad(const XBlastSettings* newSettings);
 
 #endif /* XBLASTSETTINGSIMPORTEXPORT_H_ */

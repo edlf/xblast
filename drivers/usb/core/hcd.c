@@ -102,7 +102,7 @@ static void rh_answer(struct urb* urb, const uint8_t* answer, int length) {
 
 /* Control transfers to the root hub are finished right away */
 static void rh_call_control(struct urb* urb) {
-    const struct usb_ctrlrequest* setup   = (const struct usb_ctrlrequest*)urb->setup_packet;
+    const struct usb_ctrlrequest* setup   = urb->setup_packet;
     const uint16_t                request = setup->bRequestType << 8 | setup->bRequest;
 
     urb->status                           = 0;
@@ -188,6 +188,13 @@ static void rh_status_dequeue(struct urb* urb) {
 }
 
 
+/* In nanoseconds, from section 5.11.3 of the USB 2.0 spec */
+#define FULL_SPEED_TIME       9107
+#define LOW_SPEED_INPUT_TIME  64060
+#define LOW_SPEED_OUTPUT_TIME 64107
+#define HUB_LOW_SPEED_SETUP   333  /* 4 full-speed bit times (est.) */
+#define HOST_DELAY            1000 /* Time the controller needs, there's no exact value */
+
 /**
  * usb_calc_bus_time - approximate periodic transaction time in nanoseconds
  * @speed: from dev->speed; USB_SPEED_{LOW,FULL}
@@ -198,31 +205,19 @@ static void rh_status_dequeue(struct urb* urb) {
  * See USB 2.0 spec section 5.11.3; only periodic transfers need to be
  * scheduled in software, this function is only used for such scheduling.
  */
-#define BW_HOST_DELAY   1000L /* nanoseconds */
-#define BW_HUB_LS_SETUP 333L  /* nanoseconds, 4 full-speed bit times (est.) */
-
-/* With the average number of stuffed bits, not with the worst case */
-#define BitTime(bytecount) (7 * 8 * bytecount / 6)
-
 int32_t usb_calc_bus_time(int speed, int is_input, int bytecount) {
-    uint32_t tmp;
+    /* With the average number of stuffed bits, not with the worst case */
+    const int bits         = 7 * 8 * bytecount / 6;
+    const int tenths       = 31 + 10 * bits; /* of a bit, with 3.1 for the rest of the packet */
+    const int hub_and_host = 2 * HUB_LOW_SPEED_SETUP + HOST_DELAY;
 
-    switch (speed) {
-    case USB_SPEED_LOW: /* INTR only */
-        if (is_input) {
-            tmp = (67667L * (31L + 10L * BitTime(bytecount))) / 1000L;
-            return (64060L + (2 * BW_HUB_LS_SETUP) + BW_HOST_DELAY + tmp);
-        } else {
-            tmp = (66700L * (31L + 10L * BitTime(bytecount))) / 1000L;
-            return (64107L + (2 * BW_HUB_LS_SETUP) + BW_HOST_DELAY + tmp);
-        }
-    case USB_SPEED_FULL: /* INTR only */
-        tmp = (8354L * (31L + 10L * BitTime(bytecount))) / 1000L;
-        return (9107L + BW_HOST_DELAY + tmp);
-    default:
-        usbprintk("bogus device speed!\n");
-        return -1;
+    if (speed == USB_SPEED_FULL) {
+        return FULL_SPEED_TIME + HOST_DELAY + 8354 * tenths / 1000;
     }
+    if (is_input) {
+        return LOW_SPEED_INPUT_TIME + hub_and_host + 67667 * tenths / 1000;
+    }
+    return LOW_SPEED_OUTPUT_TIME + hub_and_host + 66700 * tenths / 1000;
 }
 
 /* Gives a transfer to the controller. Only for usb_submit_urb(), which checks
@@ -271,7 +266,8 @@ static void start_unlink(struct urb* urb) {
     }
 }
 
-struct completion_splice { // modified urb context:
+/* What the urb has as its context while usb_unlink_urb() waits for it */
+struct completion_splice {
     /* did we complete? */
     int            done;
 
@@ -281,13 +277,11 @@ struct completion_splice { // modified urb context:
 };
 
 static void unlink_complete(struct urb* urb) {
-    struct completion_splice* splice;
-
-    splice        = (struct completion_splice*)urb->context;
+    struct completion_splice* splice = urb->context;
 
     /* issue original completion call */
-    urb->complete = splice->complete;
-    urb->context  = splice->context;
+    urb->complete                    = splice->complete;
+    urb->context                     = splice->context;
     urb->complete(urb);
 
     /* then let the synchronous unlink call complete */
@@ -353,7 +347,7 @@ int usb_unlink_urb(struct urb* urb) {
 }
 
 /* The next pending transfer of an endpoint */
-static struct urb* find_pending_urb(struct usb_device* dev, int endpoint, int is_out) {
+static struct urb* find_pending_urb(const struct usb_device* dev, int endpoint, int is_out) {
     struct urb* urb;
 
     list_for_each_entry(urb, &dev->urb_list, urb_list) {

@@ -35,7 +35,11 @@ static void     release(void* memory);
 #include "drivers/usb/core/urb.c"
 #include "drivers/usb/core/usb-debug.c"
 #include "drivers/usb/core/usb.c"
+#include "drivers/usb/host/ohci-dbg.c"
 #include "drivers/usb/host/ohci-hcd.c"
+#include "drivers/usb/host/ohci-hub.c"
+#include "drivers/usb/host/ohci-mem.c"
+#include "drivers/usb/host/ohci-q.c"
 #include "drivers/usb/sys/BootUSB.c"
 #include "drivers/usb/sys/risefall.c"
 #include "drivers/usb/sys/usbkey.c"
@@ -58,6 +62,8 @@ static void     release(void* memory);
 #define CC_STALL           4
 #define CC_UNDERRUN        9
 #define SENT_MAX           32
+#define BULK_ENDPOINT      5 // Of a device that gives back what it was sent
+#define BULK_SIZE          (20 * 1024)
 
 typedef enum {
     GAMEPAD_ORIGINAL,
@@ -122,6 +128,9 @@ static struct {
     int         sentCount;
     uint32_t    sentLengths[SENT_MAX];
     uint8_t     sent[SENT_MAX][64]; // To the gamepad
+    uint8_t     bulk[BULK_SIZE];
+    uint32_t    bulkLength, bulkPosition;
+    bool        isBulkWaiting;
 } controller;
 
 static uint32_t      now;         // In microseconds
@@ -391,6 +400,32 @@ static void receivePacket(const uint8_t* packet, uint32_t length) {
     }
 }
 
+// Same result as transfer()
+static int transferBulk(struct td* td, uint32_t length, bool isOut) {
+    if (controller.isBulkWaiting) {
+        return -1;
+    }
+    CHECK(length <= 4096 && (td->hwINFO & TD_DP) == (isOut ? TD_DP_OUT : TD_DP_IN));
+    if (isOut) {
+        CHECK(controller.bulkLength + length <= BULK_SIZE);
+        memcpy(&controller.bulk[controller.bulkLength], (const void*)td->hwCBP, length);
+        controller.bulkLength += length;
+    } else {
+        const uint32_t left = controller.bulkLength - controller.bulkPosition;
+
+        if (length > left) {
+            memcpy((void*)td->hwCBP, &controller.bulk[controller.bulkPosition], left);
+            controller.bulkPosition += left;
+            td->hwCBP += left;
+            return td->hwINFO & TD_R ? TD_CC_NOERROR : CC_UNDERRUN;
+        }
+        memcpy((void*)td->hwCBP, &controller.bulk[controller.bulkPosition], length);
+        controller.bulkPosition += length;
+    }
+    td->hwCBP = 0;
+    return TD_CC_NOERROR;
+}
+
 // Returns the condition code, or -1 if there's no answer yet
 static int transfer(struct ed* ed, struct td* td) {
     const uint32_t endpoint = ed->hwINFO >> 7 & 0xF;
@@ -418,6 +453,15 @@ static int transfer(struct ed* ed, struct td* td) {
     controller.waited = endpoint == 0 ? 0 : controller.waited;
     if (endpoint != 0 && device->isStalled[isOut]) {
         return CC_STALL;
+    }
+    if (endpoint == BULK_ENDPOINT) {
+        const int code = transferBulk(td, length, isOut);
+
+        if (code == TD_CC_NOERROR) {
+            CHECK((ed->hwHeadP & ED_C) == device->toggle[isOut][endpoint]);
+            device->toggle[isOut][endpoint] ^= ED_C;
+        }
+        return code;
     }
     if (endpoint != 0 && isOut) {
         CHECK(device == &controller.gamepad && !controller.hasNoOutput);
@@ -481,7 +525,10 @@ static int transfer(struct ed* ed, struct td* td) {
     return td->hwINFO & TD_R ? TD_CC_NOERROR : CC_UNDERRUN;
 }
 
-static void runList(uint32_t first) {
+// Returns true if there was something to do
+static bool runList(uint32_t first) {
+    bool isBusy = false;
+
     for (struct ed* ed = (struct ed*)first; ed != NULL; ed = (struct ed*)ed->hwNextED) {
         CHECK(controller.lastEdCount < 64);
         controller.lastEds[controller.lastEdCount++ % 64] = ed;
@@ -489,10 +536,11 @@ static void runList(uint32_t first) {
             struct td* const td = (struct td*)(ed->hwHeadP & ~0xF);
             int              code;
 
+            isBusy = true;
             if (controller.transfersUntilDead != 0 && --controller.transfersUntilDead == 0) {
                 controller.isDead = true;
                 REGISTER(intrstatus) |= OHCI_INTR_UE;
-                return;
+                return isBusy;
             }
             code = transfer(ed, td);
             if (code < 0) {
@@ -504,6 +552,7 @@ static void runList(uint32_t first) {
             controller.doneList = (uint32_t)td;
         }
     }
+    return isBusy;
 }
 
 static void runFrame(void) {
@@ -522,8 +571,12 @@ static void runFrame(void) {
     if (control & OHCI_CTRL_PLE) {
         runList(hcca->int_table[hcca->frame_no % NUM_INTS]);
     }
-    if ((control & OHCI_CTRL_CLE) && !controller.isDead) {
-        runList(REGISTER(ed_controlhead));
+    // It only looks at these when it was told that there's something, and forgets that once it doesn't find anything
+    if ((control & OHCI_CTRL_CLE) && (REGISTER(cmdstatus) & OHCI_CLF) && !controller.isDead && !runList(REGISTER(ed_controlhead))) {
+        REGISTER(cmdstatus) &= ~OHCI_CLF;
+    }
+    if ((control & OHCI_CTRL_BLE) && (REGISTER(cmdstatus) & OHCI_BLF) && !controller.isDead && !runList(REGISTER(ed_bulkhead))) {
+        REGISTER(cmdstatus) &= ~OHCI_BLF;
     }
     if (controller.doneList != 0 && hcca->done_head == 0) {
         hcca->done_head     = controller.doneList;
@@ -1831,6 +1884,101 @@ static void testOutputFirst(void) {
     stop();
 }
 
+static void countCompletion(struct urb* urb) {
+    (*(int*)urb->context)++;
+}
+
+// The way USB drives are used
+static void testBulk(void) {
+    static const uint8_t config[] = {
+        9, USB_DT_CONFIG, 32, 0, 1, 1, 0, 0x80, 50,
+        9, USB_DT_INTERFACE, 0, 0, 2, 0xFF, 0, 0, 0,
+        7, USB_DT_ENDPOINT, BULK_ENDPOINT, USB_ENDPOINT_XFER_BULK, 64, 0, 0,
+        7, USB_DT_ENDPOINT, USB_DIR_IN | BULK_ENDPOINT, USB_ENDPOINT_XFER_BULK, 64, 0, 0};
+    static const int       lengths[] = {1, 64, 512, 4095, 4096, 4097, 8192, 10000, 16384};
+    static uint8_t         data[BULK_SIZE], copy[BULK_SIZE];
+    struct usb_ctrlrequest setup = {USB_DIR_IN, USB_REQ_GET_DESCRIPTOR, USB_DT_DEVICE << 8, 0, sizeof(deviceDescriptor)};
+    struct usb_device*     device;
+    struct urb *           bulk, *request;
+    uint32_t               in, out;
+    int                    length, bulkCount = 0, requestCount = 0;
+    uint8_t                mask;
+
+    startTest("USB: bulk transfers");
+    newController(true);
+    setConfig(config, sizeof(config));
+    BootStartUSB();
+    runFor(1000);
+    device = usb_hcd.root_hub->children[0];
+    CHECK(device != NULL && device->state == USB_STATE_CONFIGURED && USBLock(&mask));
+    in  = usb_rcvbulkpipe(device, BULK_ENDPOINT);
+    out = usb_sndbulkpipe(device, BULK_ENDPOINT);
+    for (int i = 0; i < BULK_SIZE; i++) {
+        data[i] = i * 7 + i / 256;
+    }
+
+    for (int i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+        controller.bulkLength = controller.bulkPosition = 0;
+        CHECK(usb_bulk_msg(device, out, data, lengths[i], &length, 1000) == 0 && length == lengths[i]);
+        memset(copy, 0, sizeof(copy));
+        CHECK(usb_bulk_msg(device, in, copy, lengths[i], &length, 1000) == 0 && length == lengths[i]);
+        CHECK(memcmp(copy, data, lengths[i]) == 0 && copy[lengths[i]] == 0);
+    }
+
+    // Less than what was asked for, also if that ends one of the first parts
+    for (int i = 0; i < 9000; i += 100) {
+        controller.bulkLength   = i;
+        controller.bulkPosition = 0;
+        CHECK(usb_bulk_msg(device, in, copy, 10000, &length, 1000) == 0 && length == i);
+    }
+    CHECK(usb_bulk_msg(device, out, data, 0, &length, 1000) == 0 && length == 0);
+
+    // Doesn't answer, but works again afterwards
+    for (int i = 0; i < 20; i++) {
+        controller.isBulkWaiting = true;
+        CHECK(usb_bulk_msg(device, i % 2 ? in : out, copy, 10000, &length, 5 + i) == -ETIMEDOUT);
+        controller.isBulkWaiting = false;
+        controller.bulkLength = controller.bulkPosition = 0;
+        CHECK(usb_bulk_msg(device, out, data, 5000, &length, 1000) == 0 && length == 5000);
+        CHECK(usb_bulk_msg(device, in, copy, 5000, &length, 1000) == 0 && length == 5000 && memcmp(copy, data, 5000) == 0);
+    }
+
+    // One is cancelled while the other list is in use too
+    bulk    = usb_alloc_urb();
+    request = usb_alloc_urb();
+    for (int i = 0; i < 10; i++) {
+        controller.isBulkWaiting = true;
+        controller.slowness      = 10;
+        usb_fill_bulk_urb(bulk, device, in, copy, 5000, countCompletion, &bulkCount);
+        usb_fill_control_urb(request, device, usb_rcvctrlpipe(device, 0), (void*)&setup, data + 10000, sizeof(deviceDescriptor), countCompletion, &requestCount);
+        CHECK(usb_submit_urb(bulk) == 0 && usb_submit_urb(request) == 0);
+        usb_wait(i, NULL);
+        CHECK(usb_unlink_urb(bulk) == 0 && bulk->status == -ENOENT && bulkCount == i + 1 && requestCount == i);
+        usb_wait(100, NULL);
+        CHECK(requestCount == i + 1 && request->status == 0 && request->actual_length == sizeof(deviceDescriptor));
+        CHECK(memcmp(data + 10000, deviceDescriptor, sizeof(deviceDescriptor)) == 0);
+    }
+    usb_free_urb(bulk);
+    usb_free_urb(request);
+    controller.isBulkWaiting = false;
+    controller.slowness      = 0;
+
+    // Stalls
+    for (int isOut = 0; isOut < 2; isOut++) {
+        const uint32_t pipe                 = isOut ? out : in;
+
+        controller.gamepad.isStalled[isOut] = true;
+        CHECK(usb_bulk_msg(device, pipe, copy, 10000, &length, 1000) == -EPIPE && length == 0);
+        CHECK(usb_bulk_msg(device, pipe, copy, 10, &length, 1000) == -EPIPE);
+        CHECK(usb_clear_halt(device, pipe) == 0);
+        controller.bulkLength   = isOut ? 0 : 5000;
+        controller.bulkPosition = 0;
+        CHECK(usb_bulk_msg(device, pipe, copy, 5000, &length, 1000) == 0 && length == 5000);
+    }
+    USBUnlock(mask);
+    stop();
+}
+
 void testUsb(void) {
     testStart();
     testName();
@@ -1862,4 +2010,5 @@ void testUsb(void) {
     testStopWhileStarting();
     testBusyMainLoop();
     testOutputFirst();
+    testBulk();
 }

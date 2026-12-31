@@ -47,9 +47,9 @@ static void xremote_received(struct urb* urb) {
 }
 
 static int xremote_probe(struct usb_interface* intf, const struct usb_device_id* id) {
-    struct usb_device*              udev     = interface_to_usbdev(intf);
-    struct usb_endpoint_descriptor* endpoint = usb_find_int_endpoint(&intf->altsetting[0], USB_DIR_IN);
-    struct xremote_info*            xri;
+    struct usb_device*                    udev     = interface_to_usbdev(intf);
+    const struct usb_endpoint_descriptor* endpoint = usb_find_int_endpoint(&intf->altsetting[0], USB_DIR_IN);
+    struct xremote_info*                  xri;
 
     if (endpoint == NULL) {
         return -ENODEV;
@@ -88,7 +88,7 @@ static void xremote_disconnect(struct usb_interface* intf) {
     free(xri);
 }
 
-static struct usb_device_id xremote_id_table[] = {
+static const struct usb_device_id xremote_id_table[] = {
     {USB_DEVICE(0x040b, 0x6521)}, // Gamester Xbox DVD Movie Playback Kit IR
     {USB_DEVICE(0x045e, 0x0284)}, // Microsoft Xbox DVD Movie Playback Kit IR
     {}                            /* Terminating entry */

@@ -11,7 +11,7 @@ BUILD := $(TOPDIR)/output/obj/simulator-$(shell echo '$(CFLAGS) $(DEPEND)' | cks
 
 # What hardware.c does instead
 REPLACED := BootStartup BootInterrupts InterruptStubs PciSetup cputools microcode Heap RamTestMenuActions ramtestEngine \
-	ramtestBlob arith64 config hcd hub message ohci-hcd urb usb-debug usb BootUSB xpad xremote usbkey usbstorage forcedeth
+	ramtestBlob arith64 config hcd hub message ohci-hcd ohci-hub ohci-mem ohci-q ohci-dbg urb usb-debug usb BootUSB xpad xremote usbkey usbstorage forcedeth
 
 XBOX := hardware fakeDrive fakeLcd $(filter-out $(REPLACED),$(FIRMWARE))
 

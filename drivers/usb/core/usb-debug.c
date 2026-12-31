@@ -6,7 +6,7 @@
 
 #ifdef SPITRACE
 
-static void usb_show_device_descriptor(struct usb_device_descriptor* desc) {
+static void usb_show_device_descriptor(const struct usb_device_descriptor* desc) {
     usbprintk("  Length              = %2d%s\n", desc->bLength,
               desc->bLength == USB_DT_DEVICE_SIZE ? "" : " (!!!)");
     usbprintk("  DescriptorType      = %02x\n", desc->bDescriptorType);
@@ -52,7 +52,7 @@ static void usb_show_device_descriptor(struct usb_device_descriptor* desc) {
     }
 }
 
-static void usb_show_config_descriptor(struct usb_config_descriptor* desc) {
+static void usb_show_config_descriptor(const struct usb_config_descriptor* desc) {
     usbprintk("Configuration:");
     usbprintk("  bLength             = %4d%s\n", desc->bLength,
               desc->bLength == USB_DT_CONFIG_SIZE ? "" : " (!!!)");
@@ -65,7 +65,7 @@ static void usb_show_config_descriptor(struct usb_config_descriptor* desc) {
     usbprintk("  bMaxPower            = %4dmA\n", desc->bMaxPower * 2);
 }
 
-static void usb_show_interface_descriptor(struct usb_interface_descriptor* desc) {
+static void usb_show_interface_descriptor(const struct usb_interface_descriptor* desc) {
     usbprintk("  Alternate Setting: %2d\n", desc->bAlternateSetting);
     usbprintk("    bLength             = %4d%s\n", desc->bLength,
               desc->bLength == USB_DT_INTERFACE_SIZE ? "" : " (!!!)");
@@ -78,7 +78,7 @@ static void usb_show_interface_descriptor(struct usb_interface_descriptor* desc)
     usbprintk("    iInterface          =   %02x\n", desc->iInterface);
 }
 
-static void usb_show_endpoint_descriptor(struct usb_endpoint_descriptor* desc) {
+static void usb_show_endpoint_descriptor(const struct usb_endpoint_descriptor* desc) {
     static const char* const types[4] = {"Control", "Isochronous", "Bulk", "Interrupt"};
 
     usbprintk("    Endpoint:\n");
@@ -97,14 +97,14 @@ static void usb_show_endpoint_descriptor(struct usb_endpoint_descriptor* desc) {
     usbprintk("      bInterval           =   %02x\n", desc->bInterval);
 }
 
-static void usb_show_interface(struct usb_host_interface* altsetting) {
+static void usb_show_interface(const struct usb_host_interface* altsetting) {
     usb_show_interface_descriptor(&altsetting->desc);
     for (int i = 0; i < altsetting->desc.bNumEndpoints; i++) {
         usb_show_endpoint_descriptor(&altsetting->endpoint[i]);
     }
 }
 
-static void usb_show_config(struct usb_host_config* config) {
+static void usb_show_config(const struct usb_host_config* config) {
     usb_show_config_descriptor(&config->desc);
     for (int i = 0; i < config->desc.bNumInterfaces; i++) {
         usbprintk("\n  Interface: %d\n", i);
@@ -114,7 +114,7 @@ static void usb_show_config(struct usb_host_config* config) {
     }
 }
 
-void usb_show_device(struct usb_device* dev) {
+void usb_show_device(const struct usb_device* dev) {
     usbprintk("%s (%s)\n", dev->name, dev->devpath);
     usb_show_device_descriptor(&dev->descriptor);
     for (int i = 0; i < dev->descriptor.bNumConfigurations; i++) {

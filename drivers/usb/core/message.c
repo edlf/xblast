@@ -76,7 +76,7 @@ int usb_control_msg(struct usb_device* dev, uint32_t pipe, uint8_t request, uint
     setup->wIndex       = index;
     setup->wLength      = size;
 
-    usb_fill_control_urb(urb, dev, pipe, (uint8_t*)setup, data, size, usb_blocking_complete, NULL);
+    usb_fill_control_urb(urb, dev, pipe, setup, data, size, usb_blocking_complete, NULL);
     status = usb_start_wait_urb(urb, timeout, &length);
     free(setup);
 
@@ -314,6 +314,54 @@ int usb_set_configuration(struct usb_device* dev, int configuration) {
     return 0;
 }
 
+#define MAX_STRING_DESCRIPTOR 256
+
+/* Finds out which languages its strings have, and uses the first one. Returns 0 or a negative error number. */
+static int read_language(struct usb_device* dev, uint8_t* buffer) {
+    int length;
+
+    if (dev->have_langid) {
+        return 0;
+    }
+
+    length = usb_get_string(dev, 0, 0, buffer, 4);
+    if (length < 0) {
+        usbprintk("error getting string descriptor 0 (error=%d)\n", length);
+        return length;
+    }
+    if (length < 4 || buffer[0] < 4) {
+        usbprintk("string descriptor 0 too short\n");
+        return -EINVAL;
+    }
+
+    dev->have_langid   = true;
+    dev->string_langid = buffer[2] | buffer[3] << 8;
+    return 0;
+}
+
+/* Returns its length or a negative error number */
+static int read_string_descriptor(struct usb_device* dev, int index, uint8_t* buffer) {
+    /* It starts with its length */
+    const int length = usb_get_string(dev, dev->string_langid, index, buffer, 2);
+
+    if (length < 2) {
+        return length < 0 ? length : -EINVAL;
+    }
+    return usb_get_string(dev, dev->string_langid, index, buffer, buffer[0]);
+}
+
+/* From UTF-16LE, that starts after the length and type of the descriptor. Returns the length of the text. */
+static int copy_string(char* text, int size, const uint8_t* descriptor, int descriptor_length) {
+    int length = 0;
+
+    for (int i = 2; i + 1 < descriptor_length && length < size - 1; i += 2) {
+        text[length] = descriptor[i + 1] == 0 ? descriptor[i] : '?'; /* non ISO-8859-1 character */
+        length++;
+    }
+    text[length] = 0;
+    return length;
+}
+
 /**
  * usb_string - returns ISO 8859-1 version of a string descriptor
  * @dev: the device whose string descriptor is being retrieved
@@ -330,69 +378,25 @@ int usb_set_configuration(struct usb_device* dev, int configuration) {
  * Returns length of the string (>= 0) or usb_control_msg status (< 0).
  */
 int usb_string(struct usb_device* dev, int index, char* buf, size_t size) {
-    uint8_t* tbuf;
-    int      err, len;
-    uint32_t u, idx;
+    uint8_t* descriptor;
+    int      result;
 
-    if (size <= 0 || !buf || !index) {
+    if (size == 0 || !buf || index == 0) {
         return -EINVAL;
     }
-    buf[0] = 0;
-    tbuf   = malloc(256);
-    if (!tbuf) {
+    buf[0]     = 0;
+    descriptor = malloc(MAX_STRING_DESCRIPTOR);
+    if (!descriptor) {
         return -ENOMEM;
     }
 
-    /* get langid for strings if it's not yet known */
-    if (!dev->have_langid) {
-        err = usb_get_string(dev, 0, 0, tbuf, 4);
-        if (err < 0) {
-            usbprintk("error getting string descriptor 0 (error=%d)\n", err);
-            goto errout;
-        }
-        if (err < 4 || tbuf[0] < 4) {
-            usbprintk("string descriptor 0 too short\n");
-            err = -EINVAL;
-            goto errout;
-        }
-        /* always use the first langid listed */
-        dev->have_langid   = true;
-        dev->string_langid = tbuf[2] | (tbuf[3] << 8);
+    result = read_language(dev, descriptor);
+    if (result == 0) {
+        result = read_string_descriptor(dev, index, descriptor);
     }
-
-    /*
-     * ask for the length of the string
-     */
-
-    err = usb_get_string(dev, dev->string_langid, index, tbuf, 2);
-    if (err < 2) {
-        if (err >= 0) {
-            err = -EINVAL;
-        }
-        goto errout;
+    if (result >= 0) {
+        result = copy_string(buf, size, descriptor, result);
     }
-    len = tbuf[0];
-
-    err = usb_get_string(dev, dev->string_langid, index, tbuf, len);
-    if (err < 0) {
-        goto errout;
-    }
-
-    size--; /* leave room for trailing NULL char in output buffer */
-    for (idx = 0, u = 2; u + 1 < err; u += 2) {
-        if (idx >= size) {
-            break;
-        }
-        if (tbuf[u + 1]) {    /* high byte */
-            buf[idx++] = '?'; /* non ISO-8859-1 character */
-        } else {
-            buf[idx++] = tbuf[u];
-        }
-    }
-    buf[idx] = 0;
-    err      = idx;
-
-errout:
-    free(tbuf);
-    return err;
+    free(descriptor);
+    return result;
 }

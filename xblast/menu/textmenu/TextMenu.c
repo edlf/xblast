@@ -230,7 +230,7 @@ static void drawUncommittedChanges(void) {
 }
 
 // The value goes on its own line. What's after a ':' in the caption isn't shown, except in the first characters: "F: drive" stays complete.
-static void textMenuLCDPrint(TEXTMENU* menu, TEXTMENUITEM* selectedItem) {
+static void textMenuLCDPrint(const TEXTMENU* menu, const TEXTMENUITEM* selectedItem) {
     const char* caption = selectedItem->caption;
     bool        isOver  = false;
 

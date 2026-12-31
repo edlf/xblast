@@ -179,7 +179,7 @@ static void initEEPROM(void) {
     debugSPIPrint(DEBUG_BOOT_LOG, "Initial EEprom read.\n");
 }
 
-static void runBootScript(uint8_t* script, uint32_t size) {
+static void runBootScript(const uint8_t* script, uint32_t size) {
     int bank = BNKOS;
 
     runScript(script, size, 1, &bank);

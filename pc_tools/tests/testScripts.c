@@ -8,7 +8,7 @@
 #include <stdlib.h>
 
 // The one of the script engine. runScript() only remembers the script, for the other tests.
-void        __real_runScript(uint8_t* file, uint32_t fileSize, int paramCount, int* param);
+void        __real_runScript(const uint8_t* file, uint32_t fileSize, int paramCount, const int* param);
 
 static char waits[500]; // Value of each WAIT that was run, and text of each LCDW
 static int  linesLeft;

@@ -104,7 +104,7 @@ static void loadText(char* setting, const char* text) {
     setting[SETTING_TEXT_LENGTH] = '\0';
 }
 
-static void loadSetting(XBlastSettings* settings, int setting, char* text) {
+static void loadSetting(XBlastSettings* settings, int setting, const char* text) {
     void* value = getSetting(settings, setting);
 
     switch (settingInfos[setting].kind) {
@@ -134,8 +134,8 @@ static void loadSetting(XBlastSettings* settings, int setting, char* text) {
 }
 
 // "name=value". Only the first line of a setting counts.
-static void loadLine(XBlastSettings* settings, bool isLoaded[SETTING_COUNT], char* line) {
-    char* equalSign = strchr(line, '=');
+static void loadLine(XBlastSettings* settings, bool isLoaded[SETTING_COUNT], const char* line) {
+    const char* equalSign = strchr(line, '=');
 
     if (line[0] == '#' || equalSign == NULL || equalSign - line < MIN_NAME_LENGTH) {
         return;
@@ -283,7 +283,7 @@ CFGResult saveSettingsFile(void) {
     return written ? CFGResult_OK : CFGResult_WriteError;
 }
 
-void importNewSettingsFromCFGLoad(XBlastSettings* newSettings) {
+void importNewSettingsFromCFGLoad(const XBlastSettings* newSettings) {
     uint8_t vgaAlreadyset = xblastSettings.OSsettings.enableVGA;
 
     memcpy(&xblastSettings, newSettings, sizeof(XBlastSettings));

@@ -193,7 +193,7 @@ void prevA19controlModBootValue(void* itemPtr) {
 }
 
 // Drives have to be unlocked with the old HDD key, and locked again with the new one
-void replaceEEPROMContentFromBuffer(EEPROMDATA* eepromPtr) {
+void replaceEEPROMContentFromBuffer(const EEPROMDATA* eepromPtr) {
     bool mustLock[2]   = {false, false};
     bool isStillLocked = false;
     bool isConfirmed   = true;

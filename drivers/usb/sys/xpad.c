@@ -289,12 +289,12 @@ static xpad_type xpad_get_type(const struct usb_device_id* id) {
 }
 
 static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id) {
-    struct usb_device*              udev    = interface_to_usbdev(intf);
-    struct usb_host_interface*      setting = &intf->altsetting[0];
-    struct usb_endpoint_descriptor* in      = usb_find_int_endpoint(setting, USB_DIR_IN);
-    struct usb_endpoint_descriptor* out     = NULL;
-    struct xpad_info*               xpi;
-    const xpad_type                 type = xpad_get_type(id);
+    struct usb_device*                    udev    = interface_to_usbdev(intf);
+    const struct usb_host_interface*      setting = &intf->altsetting[0];
+    const struct usb_endpoint_descriptor* in      = usb_find_int_endpoint(setting, USB_DIR_IN);
+    const struct usb_endpoint_descriptor* out     = NULL;
+    struct xpad_info*                     xpi;
+    const xpad_type                       type = xpad_get_type(id);
 
     if (type != XPAD_ORIGINAL) { // Nothing is sent to that one
         out = usb_find_int_endpoint(setting, USB_DIR_OUT);
@@ -363,7 +363,7 @@ static void xpad_disconnect(struct usb_interface* intf) {
 }
 
 /* The original ones come from the source code of X-Changer 2.5 */
-static struct usb_device_id xpad_ids[] = {
+static const struct usb_device_id xpad_ids[] = {
     // Xbox 360 controllers of any maker
     {USB_INTERFACE_INFO(USB_CLASS_VENDOR_SPEC, XPAD_360_SUBCLASS, 0x01)},
     // Same for Xbox One and Series X|S

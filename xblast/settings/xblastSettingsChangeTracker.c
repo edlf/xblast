@@ -69,7 +69,7 @@ static bool isChanged(int setting, const void* original, const void* current) {
     return memcmp(original, current, getSettingSize(setting)) != 0;
 }
 
-static void addChange(OSSettingsChangeList* list, int setting, void* original, void* current) {
+static void addChange(OSSettingsChangeList* list, int setting, const void* original, void* current) {
     OSSettingsChangeEntry_t* change = calloc(1, sizeof(OSSettingsChangeEntry_t));
     char                     originalText[SETTING_TEXT_SIZE + 2], currentText[SETTING_TEXT_SIZE + 2]; // With the quotes
 
@@ -100,8 +100,8 @@ uint8_t listSettingsChanges(OSSettingsChangeList* list) {
     uint8_t count = 0;
 
     for (int i = 0; i < SETTING_COUNT; i++) {
-        void* original = getSetting(&savedSettings, i);
-        void* current  = getSetting(&xblastSettings, i);
+        const void* original = getSetting(&savedSettings, i);
+        void*       current  = getSetting(&xblastSettings, i);
 
         if (isChanged(i, original, current)) {
             count++;

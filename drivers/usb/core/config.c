@@ -232,21 +232,21 @@ int usb_read_configurations(struct usb_device* dev) {
     return result;
 }
 
-static void free_interface(struct usb_interface* interface) {
+static void free_interface(const struct usb_interface* interface) {
     for (int i = 0; i < interface->num_altsetting; i++) {
         free(interface->altsetting[i].endpoint);
     }
     free(interface->altsetting);
 }
 
-void usb_free_configurations(struct usb_device* dev) {
+void usb_free_configurations(const struct usb_device* dev) {
     if (!dev->config) {
         return;
     }
 
     /* What wasn't read is 0 */
     for (int i = 0; i < dev->descriptor.bNumConfigurations; i++) {
-        struct usb_host_config* config = &dev->config[i];
+        const struct usb_host_config* config = &dev->config[i];
 
         if (config->interface) {
             for (int j = 0; j < config->desc.bNumInterfaces; j++) {

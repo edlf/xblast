@@ -973,7 +973,7 @@ static bool runLine(ScriptState* state) {
     return parseArguments(state, line) && runArguments(state);
 }
 
-void runScript(uint8_t* file, uint32_t fileSize, int paramCount, int* param) {
+void runScript(const uint8_t* file, uint32_t fileSize, int paramCount, const int* param) {
     ScriptState state;
 
     memset(&state, 0, sizeof(state));

@@ -15,7 +15,6 @@
 #define EPIPE  32 /* Broken pipe */
 
 #define ENOSR       63  /* Out of streams resources */
-#define ENOLINK     67  /* Link has been severed */
 #define ECOMM       70  /* Communication error on send */
 #define EPROTO      71  /* Protocol error */
 #define EOVERFLOW   75  /* Value too large for defined data type */

@@ -118,7 +118,7 @@ static void hub_status_received(struct urb* urb) {
     }
 }
 
-static void hub_power_on(struct usb_hub* hub) {
+static void hub_power_on(const struct usb_hub* hub) {
     struct usb_device* dev = interface_to_usbdev(hub->intf);
 
     for (int i = 0; i < dev->maxchild; i++) {
@@ -127,7 +127,7 @@ static void hub_power_on(struct usb_hub* hub) {
     usb_wait(hub->descriptor.bPwrOn2PwrGood * 2, NULL);
 }
 
-static int hub_configure(struct usb_hub* hub, struct usb_endpoint_descriptor* endpoint) {
+static int hub_configure(struct usb_hub* hub, const struct usb_endpoint_descriptor* endpoint) {
     struct usb_device* dev = interface_to_usbdev(hub->intf);
     uint16_t           status, change;
     uint32_t           pipe;
@@ -188,9 +188,9 @@ static void hub_disconnect(struct usb_interface* intf) {
 }
 
 static int hub_probe(struct usb_interface* intf, const struct usb_device_id* id) {
-    struct usb_host_interface*      setting  = &intf->altsetting[0];
-    struct usb_endpoint_descriptor* endpoint = usb_find_int_endpoint(setting, USB_DIR_IN);
-    struct usb_hub*                 hub;
+    const struct usb_host_interface*      setting  = &intf->altsetting[0];
+    const struct usb_endpoint_descriptor* endpoint = usb_find_int_endpoint(setting, USB_DIR_IN);
+    struct usb_hub*                       hub;
 
     /* Some hubs have a subclass of 1. It isn't defined, but works. */
     if (setting->desc.bInterfaceSubClass > 1 || setting->desc.bNumEndpoints != 1 || endpoint == NULL) {
@@ -279,7 +279,7 @@ static void port_disable(struct usb_device* hub, int port) {
 }
 
 /* The port of its hub that a device is connected to, -1 if it isn't there anymore */
-static int find_port(struct usb_device* dev) {
+static int find_port(const struct usb_device* dev) {
     for (int i = 0; i < dev->parent->maxchild; i++) {
         if (dev->parent->children[i] == dev) {
             return i;
@@ -545,7 +545,7 @@ void usb_hub_events(void) {
     }
 }
 
-static struct usb_device_id hub_id_table[] = {
+static const struct usb_device_id hub_id_table[] = {
     {.match_flags  = USB_DEVICE_ID_MATCH_DEV_CLASS,
      .bDeviceClass = USB_CLASS_HUB},
     {.match_flags     = USB_DEVICE_ID_MATCH_INT_CLASS,

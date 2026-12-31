@@ -7,6 +7,13 @@
  * (C) Copyright 2000-2002 David Brownell <dbrownell@users.sourceforge.net>
  */
 
+#ifndef USB_HOST_OHCI_H_
+#define USB_HOST_OHCI_H_
+
+/* Only for the files of this folder. What the rest of the USB code uses is in hcd.h. */
+
+#include "drivers/usb/core/hcd.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 
@@ -19,18 +26,9 @@
  */
 struct ed {
     /* first fields are hardware-specified, le32 */
-    uint32_t hwINFO; /* endpoint config bitmap */
-    /* info bits defined by hcd */
-#define ED_DEQUEUE (1 << 27)
-    /* info bits defined by the hardware */
-#define ED_SKIP     (1 << 14)
-#define ED_LOWSPEED (1 << 13)
-#define ED_OUT      (0x01 << 11)
-#define ED_IN       (0x02 << 11)
-    uint32_t hwTailP;          /* tail of TD list */
-    uint32_t hwHeadP;          /* head of TD list (hc r/w) */
-#define ED_C 0x02              /* toggle carry */
-#define ED_H 0x01              /* halted */
+    uint32_t         hwINFO;   /* endpoint config bitmap, ED_* */
+    uint32_t         hwTailP;  /* tail of TD list */
+    uint32_t         hwHeadP;  /* head of TD list (hc r/w), with ED_C and ED_H */
     uint32_t         hwNextED; /* next ED in list */
 
     /* rest are purely for the driver's use */
@@ -46,21 +44,35 @@ struct ed {
      * usually:  OPER --> UNLINK --> (IDLE | OPER) --> ...
      * some special cases :  OPER --> IDLE ...
      */
-    uint8_t          state; /* ED_{IDLE,UNLINK,OPER} */
-#define ED_IDLE   0x00      /* NOT linked to HC */
-#define ED_UNLINK 0x01      /* being unlinked from hc */
-#define ED_OPER   0x02      /* IS linked to hc */
+    enum {
+        ED_IDLE,   /* NOT linked to HC */
+        ED_UNLINK, /* being unlinked from hc */
+        ED_OPER,   /* IS linked to hc */
+    } state;
 
     uint8_t  type; /* PIPE_{BULK,...} */
 
     /* periodic scheduling params (for intr) */
-    uint8_t  branch;
-    uint16_t interval;
-    uint16_t load;
+    uint8_t  branch;   /* The first frame it's in */
+    uint16_t interval; /* and the number of frames until the next one */
+    uint16_t load;     /* Microseconds of the frame that it can take */
 
     /* HC may see EDs on rm_list until next frame (frame_no == tick) */
     uint16_t tick;
 } __attribute__((aligned(16)));
+
+/* hwINFO. The lowest bits are the address of the device. */
+#define ED_NUMBER_SHIFT     7 /* number of the endpoint */
+#define ED_OUT              (0x01 << 11)
+#define ED_IN               (0x02 << 11)
+#define ED_LOWSPEED         (1 << 13)
+#define ED_SKIP             (1 << 14)
+#define ED_MAX_PACKET_SHIFT 16
+#define ED_DEQUEUE          (1 << 27) /* only for the driver */
+
+/* hwHeadP */
+#define ED_H 0x01 /* halted */
+#define ED_C 0x02 /* toggle carry */
 
 
 /*
@@ -69,24 +81,7 @@ struct ed {
  */
 struct td {
     /* first fields are hardware-specified, le32 */
-    uint32_t hwINFO; /* transfer info bitmask */
-
-#define TD_CC           0xf0000000 /* condition code */
-#define TD_CC_GET(td_p) ((td_p >> 28) & 0x0f)
-#define TD_DI_SET(X)    (((X) & 0x07) << 21)
-    /* this bit is available for definition/use by HCDs */
-#define TD_DONE 0x00020000 /* retired to donelist */
-
-#define TD_T_DATA0  0x02000000 /* DATA0 */
-#define TD_T_DATA1  0x03000000 /* DATA1 */
-#define TD_T_TOGGLE 0x00000000 /* uses ED_C */
-#define TD_DP       0x00180000 /* direction/pid */
-#define TD_DP_SETUP 0x00000000 /* SETUP pid */
-#define TD_DP_IN    0x00100000 /* IN pid */
-#define TD_DP_OUT   0x00080000 /* OUT pid */
-                               /* 0x00180000 rsvd */
-#define TD_R 0x00040000        /* round: short packets OK? */
-
+    uint32_t         hwINFO;   /* transfer info bitmask, TD_* */
     uint32_t         hwCBP;    /* Current Buffer Pointer (or 0) */
     uint32_t         hwNextTD; /* Next TD Pointer */
     uint32_t         hwBE;     /* Memory Buffer End Pointer */
@@ -106,32 +101,31 @@ struct td {
 
 #define TD_MASK ((uint32_t)~0x1f) /* strip hw status in low addr bits */
 
+/* It could be 8K, but only if the buffer starts at a multiple of 4K */
+#define TD_MAX_LENGTH 4096
+
+/* hwINFO */
+#define TD_DONE         0x00020000 /* retired to donelist, only for the driver */
+#define TD_R            0x00040000 /* round: short packets OK? */
+#define TD_DP           0x00180000 /* direction/pid */
+#define TD_DP_SETUP     0x00000000 /* SETUP pid */
+#define TD_DP_OUT       0x00080000 /* OUT pid */
+#define TD_DP_IN        0x00100000 /* IN pid */
+#define TD_DI_LATE      0x00C00000 /* Up to 6 frames can pass before the interrupt */
+#define TD_T_TOGGLE     0x00000000 /* uses ED_C */
+#define TD_T_DATA0      0x02000000 /* DATA0 */
+#define TD_T_DATA1      0x03000000 /* DATA1 */
+#define TD_CC           0xf0000000 /* condition code */
+#define TD_CC_GET(info) ((info) >> 28 & 0x0f)
+
+
 /*
- * Hardware transfer status codes -- CC from td->hwINFO or td->hwPSW
+ * Hardware transfer status codes -- CC from td->hwINFO
  */
-#define TD_CC_NOERROR   0x00
-#define TD_CC_STALL     0x04
-#define TD_DATAUNDERRUN 0x09
-
-
-/* map OHCI TD status codes (CC) to errno values */
-static const int cc_to_error[16] = {
-    /* No  Error  */ 0,
-    /* CRC Error  */ -EILSEQ,
-    /* Bit Stuff  */ -EPROTO,
-    /* Data Togg  */ -EILSEQ,
-    /* Stall      */ -EPIPE,
-    /* DevNotResp */ -ETIMEDOUT,
-    /* PIDCheck   */ -EPROTO,
-    /* UnExpPID   */ -EPROTO,
-    /* DataOver   */ -EOVERFLOW,
-    /* DataUnder  */ -EREMOTEIO,
-    /* (for hw)   */ -EIO,
-    /* (for hw)   */ -EIO,
-    /* BufferOver */ -ECOMM,
-    /* BuffUnder  */ -ENOSR,
-    /* (for HCD)  */ -EALREADY,
-    /* (for HCD)  */ -EALREADY};
+#define TD_CC_NOERROR      0x00
+#define TD_CC_STALL        0x04
+#define TD_DATAUNDERRUN    0x09
+#define TD_CC_NOT_ACCESSED 0x0E /* This one and 0x0F: the controller didn't get to it */
 
 
 /*
@@ -139,8 +133,9 @@ static const int cc_to_error[16] = {
  * structure defined section 4.4.1 of the OHCI spec. The HC is
  * told the base address of it.  It must be 256-byte aligned.
  */
-struct ohci_hcca {
 #define NUM_INTS 32
+
+struct ohci_hcca {
     uint32_t int_table[NUM_INTS]; /* periodic schedule */
     uint16_t frame_no;            /* current frame number */
     uint16_t pad1;                /* set to 0 on each frame_no change */
@@ -257,6 +252,9 @@ struct ohci_regs {
 #define RH_PS_OCIC 0x00080000 /* over current indicator change */
 #define RH_PS_PRSC 0x00100000 /* port reset status change */
 
+/* What changed since it was cleared */
+#define RH_PS_CHANGES (RH_PS_CSC | RH_PS_PESC | RH_PS_PSSC | RH_PS_OCIC | RH_PS_PRSC)
+
 /* roothub.status bits */
 #define RH_HS_LPS  0x00000001 /* local power status */
 #define RH_HS_OCI  0x00000002 /* over current indicator */
@@ -264,6 +262,8 @@ struct ohci_regs {
 #define RH_HS_LPSC 0x00010000 /* local power status change */
 #define RH_HS_OCIC 0x00020000 /* over current indicator change */
 #define RH_HS_CRWE 0x80000000 /* clear remote wakeup enable */
+
+#define RH_HS_CHANGES (RH_HS_LPSC | RH_HS_OCIC)
 
 /* roothub.b masks */
 #define RH_B_DR   0x0000ffff /* device removable flags */
@@ -280,27 +280,39 @@ struct ohci_regs {
 
 
 /* hcd-private per-urb state */
-typedef struct urb_priv {
+struct urb_priv {
     struct ed* ed;
-    uint16_t   length; // # tds in this request
-    uint16_t   td_cnt; // tds already serviced
-    int        state;
-    struct td* td[0]; // all TDs in this request
+    bool       is_cancelled;
+    uint16_t   length; /* Number of TDs in this request */
+    uint16_t   td_cnt; /* The ones that are already done */
+    struct td* td[];   /* All of them */
+};
 
-} urb_priv_t;
-
-#define URB_DEL 1
-
-#define TD_HASH_SIZE 64 /* power'o'two */
-// sizeof (struct td) ~= 64 == 2^6 ...
-#define TD_HASH_FUNC(td_dma) ((td_dma ^ (td_dma >> 6)) % TD_HASH_SIZE)
+#define TD_HASH_SIZE 64
 
 
 /* I/O memory used to communicate with the HC */
 #define OHCI_REGS ((struct ohci_regs*)0xfed00000)
 
+/* What every register is if the controller is gone */
+#define NO_ANSWER 0xffffffff
+
+/* Reading any register makes sure that the controller got everything written before */
+static inline void flush_writes(void) {
+    (void)readl(&OHCI_REGS->control);
+}
+
+/* The control and the bulk endpoints each have a list, that the controller goes through all the time */
+struct ed_list {
+    struct ed* last;    /* NULL if it's empty */
+    uint32_t*  head;    /* Its register for the first one */
+    uint32_t*  current; /* and for the one it's at */
+    uint32_t   enable;  /* Its bit in the control register */
+    uint32_t   filled;  /* and in the command register, for when there's something new */
+};
+
 /* The state of the controller, usb_hcd has the rest */
-static struct {
+struct ohci {
 
     /*
      * main memory used to communicate with the HC (dma-consistent).
@@ -311,8 +323,8 @@ static struct {
 
     struct ed*        ed_rm_list; /* to be removed */
 
-    struct ed*        ed_bulktail;        /* last in bulk list */
-    struct ed*        ed_controltail;     /* last in ctrl list */
+    struct ed_list    control_list;
+    struct ed_list    bulk_list;
     struct ed*        periodic[NUM_INTS]; /* shadow int_table */
 
     /*
@@ -323,8 +335,45 @@ static struct {
     /*
      * driver state
      */
-    int               disabled; /* e.g. got a UE, we're hung */
-    int               load[NUM_INTS];
-    uint32_t          hc_control; /* copy of hc control reg */
+    bool              disabled;       /* e.g. got a UE, we're hung */
+    int               load[NUM_INTS]; /* Reserved microseconds of each frame */
+    uint32_t          hc_control;     /* copy of hc control reg */
+};
 
-} ohci;
+extern struct ohci ohci;
+
+
+/* ohci-hub.c */
+extern uint32_t    roothub_a(void);
+extern uint32_t    roothub_b(void);
+extern uint32_t    roothub_status(void);
+extern uint32_t    roothub_portstatus(int port);
+
+/* ohci-mem.c */
+extern struct td*  td_alloc(void);
+extern void        td_free(struct td* td);
+extern void        td_remember(struct td* td);
+extern struct td*  dma_to_td(uint32_t td_dma);
+extern struct ed*  ed_alloc(void);
+extern void        ed_free(struct ed* ed);
+
+/* ohci-q.c */
+extern void        urb_free_priv(struct urb_priv* urb_priv);
+extern void        finish_urb(struct urb* urb);
+extern struct ed*  ed_get(struct usb_device* dev, uint32_t pipe, int interval);
+extern int         ed_schedule(struct ed* ed);
+extern void        start_urb_unlink(struct ed* ed);
+extern void        td_submit_urb(struct urb* urb);
+extern void        handle_done_list(void);
+
+/* ohci-dbg.c */
+#ifdef SPITRACE
+extern const char* hcfs2string(uint32_t state);
+extern void        ohci_dump(void);
+extern void        ohci_dump_port(const char* label, int port, uint32_t status);
+#else
+static inline void ohci_dump(void) {}
+static inline void ohci_dump_port(const char* label, int port, uint32_t status) {}
+#endif
+
+#endif /* USB_HOST_OHCI_H_ */

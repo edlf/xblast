@@ -74,7 +74,7 @@ static bool usb_is_match(const struct usb_device_descriptor*    device,
 }
 
 /* The first one in the table of the driver that fits, NULL if there's none */
-static const struct usb_device_id* usb_match_id(struct usb_interface* interface, const struct usb_device_id* id) {
+static const struct usb_device_id* usb_match_id(const struct usb_interface* interface, const struct usb_device_id* id) {
     for (; id->match_flags; id++) {
         if (usb_is_match(&interface->usb_dev->descriptor, &interface->altsetting[0].desc, id)) {
             return id;
@@ -84,9 +84,9 @@ static const struct usb_device_id* usb_match_id(struct usb_interface* interface,
 }
 
 /* Its first interrupt endpoint of that direction, NULL if there's none */
-struct usb_endpoint_descriptor* usb_find_int_endpoint(struct usb_host_interface* setting, uint8_t direction) {
+const struct usb_endpoint_descriptor* usb_find_int_endpoint(const struct usb_host_interface* setting, uint8_t direction) {
     for (int i = 0; i < setting->desc.bNumEndpoints; i++) {
-        struct usb_endpoint_descriptor* endpoint = &setting->endpoint[i];
+        const struct usb_endpoint_descriptor* endpoint = &setting->endpoint[i];
 
         if ((endpoint->bEndpointAddress & USB_DIR_IN) == direction &&
             (endpoint->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_INT) {

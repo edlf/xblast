@@ -741,7 +741,7 @@ static void runPORT(Session* session, char* argument) {
     reply(session, "200 OK.");
 }
 
-static void sendList(Session* session, char* argument, const ListFormat format) {
+static void sendList(Session* session, const char* argument, const ListFormat format) {
     char    path[FTP_PATH_MAX];
     FtpFile file;
 
@@ -910,7 +910,7 @@ static void runRETR(Session* session, char* argument) {
 }
 
 // At the end of the file with APPE, or after REST. Otherwise it's replaced.
-static void receiveFile(Session* session, char* argument, const bool isAppended) {
+static void receiveFile(Session* session, const char* argument, const bool isAppended) {
     char     path[FTP_PATH_MAX];
     FtpFile  file;
     uint32_t offset = session->restartOffset;

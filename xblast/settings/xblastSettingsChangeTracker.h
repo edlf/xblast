@@ -17,7 +17,7 @@ typedef struct OSSettingsChangeEntry {
     const char*                   label;
     char                          changeString[20 + 20 + 9]; // "old" -> "new"
     void*                         newSetting;
-    void*                         origSettings;
+    const void*                   origSettings;
     uint8_t                       settingSize;
     struct OSSettingsChangeEntry* nextChange;
 } OSSettingsChangeEntry_t;

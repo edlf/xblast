@@ -158,7 +158,7 @@ static bool prepareVGA(xbox_av_type avType, GPUMode* gpuMode, struct riva_regs* 
     return video_encoder == ENCODER_CONEXANT && conexant_calc_vga_mode(avType, getPLL(36000), &registers->encoder_regs);
 }
 
-static bool calculateSDTVMode(xbox_video_mode* mode, struct riva_regs* registers) {
+static bool calculateSDTVMode(const xbox_video_mode* mode, struct riva_regs* registers) {
     switch (video_encoder) {
     case ENCODER_CONEXANT:
         return conexant_calc_mode(mode, registers);

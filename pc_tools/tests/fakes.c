@@ -556,14 +556,14 @@ void selectFlashBank(FlashBank bank) {
 
 // Where files end up
 
-void __wrap_runScript(uint8_t* file, uint32_t size, int paramCount, int* params) {
+void __wrap_runScript(const uint8_t* file, uint32_t size, int paramCount, const int* params) {
     CHECK(size <= sizeof(lastScript));
     memcpy(lastScript, file, size);
     lastScriptSize = size;
 }
 
-void __real_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm);
-void __wrap_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm) {
+void __real_FlashFileFromBuffer(const uint8_t* buffer, uint32_t size, bool askConfirm);
+void __wrap_FlashFileFromBuffer(const uint8_t* buffer, uint32_t size, bool askConfirm) {
     lastFlashedSize = size;
     if (isFlashingAllowed) {
         __real_FlashFileFromBuffer(buffer, size, askConfirm);

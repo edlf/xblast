@@ -665,17 +665,17 @@ int UsbStorageFlush(uint32_t drive) {
  */
 
 static int storage_probe(struct usb_interface* intf, const struct usb_device_id* id) {
-    struct usb_device*              udev       = interface_to_usbdev(intf);
-    struct usb_host_interface*      altsetting = intf->altsetting;
-    struct usb_endpoint_descriptor* ep_in      = NULL;
-    struct usb_endpoint_descriptor* ep_out     = NULL;
-    struct us_data*                 us;
-    int                             drive;
+    struct usb_device*                    udev       = interface_to_usbdev(intf);
+    const struct usb_host_interface*      altsetting = intf->altsetting;
+    const struct usb_endpoint_descriptor* ep_in      = NULL;
+    const struct usb_endpoint_descriptor* ep_out     = NULL;
+    struct us_data*                       us;
+    int                                   drive;
 
     /* We are expecting a minimum of 2 endpoints - in and out (bulk).
      * We will ignore any others. */
     for (int i = 0; i < altsetting->desc.bNumEndpoints; i++) {
-        struct usb_endpoint_descriptor* ep = &altsetting->endpoint[i];
+        const struct usb_endpoint_descriptor* ep = &altsetting->endpoint[i];
 
         if ((ep->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_BULK) {
             if (ep->bEndpointAddress & USB_DIR_IN) {
@@ -736,7 +736,7 @@ static void storage_disconnect(struct usb_interface* intf) {
     free(us);
 }
 
-static struct usb_device_id storage_usb_ids[] = {
+static const struct usb_device_id storage_usb_ids[] = {
     {USB_INTERFACE_INFO(US_CLASS_MASS_STORAGE, US_SC_SCSI, US_PR_BULK)},
     {USB_INTERFACE_INFO(US_CLASS_MASS_STORAGE, US_SC_XBOX_MU, US_PR_BULK)},
     {} /* Terminating entry */

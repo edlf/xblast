@@ -502,7 +502,7 @@ static void startActiveBankFlash(const uint8_t* data, uint32_t size) {
     Flash_SimpleBIOSBankFlash(data, size);
 }
 
-void FlashFileFromBuffer(uint8_t* fileBuf, uint32_t fileSize, bool askConfirm) {
+void FlashFileFromBuffer(const uint8_t* fileBuf, uint32_t fileSize, bool askConfirm) {
     debugSPIPrint(DEBUG_FLASH_UI, "New image to flash. size=%u\n", fileSize);
     if (Flash_getProgress().currentFlashOp != FlashOp_Idle) {
         return;

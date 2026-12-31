@@ -29,7 +29,7 @@
 
 #define MAIN_START 0x40000
 
-void           __real_FlashFileFromBuffer(uint8_t* buffer, uint32_t size, bool askConfirm);
+void           __real_FlashFileFromBuffer(const uint8_t* buffer, uint32_t size, bool askConfirm);
 
 static uint8_t before[MAX_FLASH_SIZE];
 
