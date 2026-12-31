@@ -3,9 +3,11 @@
 #ifndef DRIVERS_PCI_PCI_H_
 #define DRIVERS_PCI_PCI_H_
 
+#ifndef __ASSEMBLER__
 #include <stdint.h>
+#endif
 
-// The devices of the Xbox. Each one only has function 0.
+// The devices of the Xbox. The functions below only use function 0 of each one.
 #define BUS_0 0
 #define BUS_1 1 // AGP
 
@@ -20,6 +22,13 @@
 #define DEV_AGP_BRIDGE  0x1e
 #define DEV_GPU         0x00 // On BUS_1
 
+// Only the X-codes use other functions
+#define FUNCTION_DRAM  3 // Of DEV_HOST_BRIDGE: the memory controller
+#define FUNCTION_SMBUS 1 // Of DEV_ISA_BRIDGE, see i2cRegisters.h
+
+// What selects a register, for the hardware and the X-codes
+#define PCI_ADDRESS(bus, device, function, reg) (0x80000000 | ((bus) << 16) | ((device) << 11) | ((function) << 8) | (reg))
+
 // Registers that every device has
 #define PCI_DEVICE_ID     0x00 // The vendor is in the lower half
 #define PCI_COMMAND       0x04
@@ -32,15 +41,25 @@
 #define PCI_COMMAND_MEMORY     0x02
 #define PCI_COMMAND_BUS_MASTER 0x04
 
+// Registers of bridges, from the PCI standard. For the ranges, the upper half is the end and the lower half the start.
+#define PCI_BRIDGE_BUSES           0x18 // From the lowest byte: the bus it is on, the one behind it, the last one behind it
+#define PCI_BRIDGE_MEMORY          0x20 // Addresses of the devices behind it
+#define PCI_BRIDGE_PREFETCH_MEMORY 0x24 // Same, for memory that can be read in advance
+
 #define HOST_BRIDGE_RAM_LIMIT 0x84 // Highest RAM address the host bridge decodes
+#define DRAM_PLL              0x6c // Of FUNCTION_DRAM: clock of the RAM and the front side bus
 
 // Of the IDE controller. The last byte is for the master, the one before it for the slave.
 #define IDE_PIO_TIMING  0x58
 #define IDE_UDMA_TIMING 0x60
 
+#ifndef __ASSEMBLER__
+
 uint8_t  PciReadByte(uint32_t bus, uint32_t device, uint32_t reg);
 void     PciWriteByte(uint32_t bus, uint32_t device, uint32_t reg, uint8_t value);
 uint32_t PciReadDword(uint32_t bus, uint32_t device, uint32_t reg);
 void     PciWriteDword(uint32_t bus, uint32_t device, uint32_t reg, uint32_t value);
+
+#endif // __ASSEMBLER__
 
 #endif /* DRIVERS_PCI_PCI_H_ */

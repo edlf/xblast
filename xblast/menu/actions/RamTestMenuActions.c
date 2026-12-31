@@ -28,10 +28,9 @@
 
 #define NV_PFB_CFG0 (*(volatile uint32_t*)(0xFD100200)) // Memory controller, enables the second rank
 
-#define MSR_MTRR_PHYSMASK0 0x201 // How much RAM from address 0 is cached
-#define MSR_MTRR_DEF_TYPE  0x2FF
-#define MTRR_MASK_64MB     0xFC000800
-#define MTRR_MASK_256MB    0xF0000800
+// How much RAM from address 0 is cached, for MSR_MTRR_PHYSMASK(0)
+#define MTRR_MASK_64MB  0xFC000800
+#define MTRR_MASK_256MB 0xF0000800
 
 static bool drawProgress;
 
@@ -56,8 +55,8 @@ static uint32_t setCachedRamMask(uint32_t mask) {
 
     cache_disable();
     asm volatile("wrmsr" : : "c"(MSR_MTRR_DEF_TYPE), "a"(0), "d"(0));
-    asm volatile("rdmsr" : "=a"(oldMask), "=d"(high) : "c"(MSR_MTRR_PHYSMASK0));
-    asm volatile("wrmsr" : : "c"(MSR_MTRR_PHYSMASK0), "a"(mask), "d"(high));
+    asm volatile("rdmsr" : "=a"(oldMask), "=d"(high) : "c"(MSR_MTRR_PHYSMASK(0)));
+    asm volatile("wrmsr" : : "c"(MSR_MTRR_PHYSMASK(0)), "a"(mask), "d"(high));
     asm volatile("wbinvd" : : : "memory");
     asm volatile("wrmsr" : : "c"(MSR_MTRR_DEF_TYPE), "a"(0x800), "d"(0));
     cache_enable();

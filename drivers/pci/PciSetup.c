@@ -167,18 +167,16 @@ static void setupClock(void) {
     rtcRead(RTC_REG_C); // Clears its interrupts
 }
 
-// Power management. The names are the ones of the AMD-766, that has the same registers. Two more are in PciSetup.h.
+// Power management. The names are the ones of the AMD-766, that has the same registers. More are in PciSetup.h.
 
 #define PM_ENABLE_1        0x8002
 #define PM_CONTROL         0x8004
 #define PM_ENABLE_2        0x8022
 #define PM_GLOBAL_STATUS   0x8028
 #define PM_INACTIVITY_IRQS 0x80b4
-#define PM_PIN(pin)        (0x80c0 + (pin))
 
-#define PM_ENABLE_1_TIMER   0x01
-#define PM_CONTROL_SCI      0x01
-#define PM_PIN_USE_FUNCTION 0x08 // Instead of an input or output that is controlled from here
+#define PM_ENABLE_1_TIMER 0x01
+#define PM_CONTROL_SCI    0x01
 
 // The SMC uses the EXTSMI pin to tell that something happened. Makes the interrupt controller get it.
 static void setupSMCInterrupt(void) {

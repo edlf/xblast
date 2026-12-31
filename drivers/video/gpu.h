@@ -3,12 +3,17 @@
 #ifndef GPU_H
 #define GPU_H
 
+#ifndef __ASSEMBLER__
 #include <stdint.h>
+#endif
 
 // The GPU registers are in memory. These are the parts we use, at their offset from GPU_BASE.
 #define GPU_BASE    0xFD000000
 #define GPU_PMC     0x000000 // Master control
+#define GPU_PBUS    0x001000 // Bus interface. The X-codes set many of its registers, none of those has a known name.
 #define GPU_PVIO    0x0C0000 // VGA registers: sequencer and graphics controller
+#define GPU_PFB     0x100000 // Memory controller
+#define GPU_PEXTDEV 0x101000 // What is connected to the chip
 #define GPU_PCRTC   0x600000 // What part of the memory is shown
 #define GPU_PCIO    0x601000 // VGA registers: CRTC and attribute controller
 #define GPU_PRAMDAC 0x680000 // Timing and format of the output
@@ -20,7 +25,18 @@
 #define GPU_INTERRUPT_STATUS 0x100 // Writing 1 clears it
 #define GPU_INTERRUPT_ENABLE 0x140
 
+#define PFB_CONFIG_0        (GPU_PFB + 0x200) // Enables the second rank
+#define PFB_CONFIG_1        (GPU_PFB + 0x204) // How the RAM is addressed: number of column bits...
+#define PFB_REFRESH_CONTROL (GPU_PFB + 0x210) // The highest bit turns on the automatic refresh
+#define PFB_REFRESH         (GPU_PFB + 0x2D0) // Writing 1 does it once
+#define PFB_PRECHARGE       (GPU_PFB + 0x2D4) // Same
+
+#define PEXTDEV_STRAPS (GPU_PEXTDEV + 0x000) // Settings from resistors on the board. The highest bit replaces them with the written ones.
+
 #define PCRTC_START (GPU_PCRTC + 0x800) // Address of the picture
+
+#define PRAMDAC_CORE_PLL   (GPU_PRAMDAC + 0x500) // Clock of the GPU
+#define PRAMDAC_PLL_SELECT (GPU_PRAMDAC + 0x50C) // Which clocks use a PLL that is set by software
 
 #define PRAMDAC_COLOR_FORMAT (GPU_PRAMDAC + 0x630)
 #define PRAMDAC_MARGIN_COLOR (GPU_PRAMDAC + 0x84C) // Outside of the picture
@@ -78,6 +94,8 @@
 #define CRTC_MODE_SYNC_ON 0x80
 #define CRTC_LOCK_OPEN    0x57 // Allows changing the registers that aren't standard VGA
 
+#ifndef __ASSEMBLER__
+
 static inline void gpuWrite(uint32_t offset, uint32_t value) {
     *(volatile uint32_t*)(GPU_BASE + offset) = value;
 }
@@ -103,5 +121,7 @@ static inline uint8_t crtcRead(uint8_t index) {
     gpuWrite8(VGA_CRTC_INDEX, index);
     return gpuRead8(VGA_CRTC_VALUE);
 }
+
+#endif // __ASSEMBLER__
 
 #endif

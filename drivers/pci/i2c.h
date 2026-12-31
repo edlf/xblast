@@ -11,8 +11,10 @@
 #define INCLUDE_I2C_H_
 
 #include "smc.h"
+#ifndef __ASSEMBLER__
 #include <stdbool.h>
 #include <stdint.h>
+#endif
 
 // Addresses on the bus. The one of the SMC is in smc.h.
 #define CONEXANT_ADDRESS    0x45
@@ -20,6 +22,8 @@
 #define EEPROM_ADDRESS      0x54
 #define FOCUS_ADDRESS       0x6A
 #define XCALIBUR_ADDRESS    0x70
+
+#ifndef __ASSEMBLER__
 
 // Error codes, all have b31 set
 
@@ -46,5 +50,7 @@ void    smcSetFanSpeed(uint8_t speed);
 uint8_t detectMotherboardRevision(void);
 void    smcSkipBootAnimation(bool skip);
 void    smcSetSafeMode(bool isSafeMode);
+
+#endif // __ASSEMBLER__
 
 #endif /* INCLUDE_I2C_H_ */

@@ -8,8 +8,10 @@
 #ifndef DRIVERS_PCI_SMC_H_
 #define DRIVERS_PCI_SMC_H_
 
+#ifndef __ASSEMBLER__
 #include <stdbool.h>
 #include <stdint.h>
+#endif
 
 #define SMC_ADDRESS 0x10 // On the I2C bus
 
@@ -27,9 +29,13 @@
 #define SMC_REG_RESPONSE         0x0D // Our answer to an event
 #define SMC_REG_FAN_READBACK     0x10
 #define SMC_REG_INTERRUPT_REASON 0x11 // SMC_EVENT_ bits
+#define SMC_REG_RAM_RESULT_2     0x12 // Only the X-codes use these two, to tell that the RAM is good
+#define SMC_REG_RAM_RESULT_1     0x13
 #define SMC_REG_RESET_ON_EJECT   0x19
 #define SMC_REG_INTERRUPT_ENABLE 0x1A // Can't be disabled again
 #define SMC_REG_SCRATCH          0x1B // Tells the Xbox kernel what to do, it's kept during a reset
+#define SMC_REG_CHALLENGE        0x1C // 4 random bytes, up to 0x1F. Without the right answer, the SMC resets the Xbox.
+#define SMC_REG_CHALLENGE_ANSWER 0x20 // 2 bytes, this one has to be written first
 
 // SMC_REG_POWER
 #define SMC_POWER_RESET 0x01
@@ -66,6 +72,8 @@
 #define SMC_SCRATCH_RUN_DASHBOARD  0x08 // Even if there is a disc
 #define SMC_SCRATCH_SAFE_MODE      0x20 // From PrometheOS. The BIOS that starts next has to support it, the stock one doesn't.
 
+#ifndef __ASSEMBLER__
+
 // For any device on the bus. They are in i2cio.c. The 2BL has its own i2cWriteByte(), and can't read.
 int               i2cReadByte(const uint8_t address, const uint8_t deviceRegister); // The byte, or ERR_I2C_ERROR_BUS for any error
 int               i2cWriteByte(const uint8_t address, const uint8_t deviceRegister, const uint8_t value);
@@ -81,5 +89,7 @@ static inline int smcRead(const uint8_t smcRegister) {
 
 // Returns false if it can't be read, and leaves the value as it was
 bool smcTryRead(const uint8_t smcRegister, uint8_t* value);
+
+#endif // __ASSEMBLER__
 
 #endif /* DRIVERS_PCI_SMC_H_ */
