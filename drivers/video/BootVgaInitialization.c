@@ -293,7 +293,7 @@ static void setupGPUOutput(bool isRGB) {
     gpuWrite(PRAMDAC_DEBUG_1, 0x0);
     gpuWrite(PRAMDAC_DEBUG_2, 0x0);
     gpuWrite(PRAMDAC_DEBUG_3, 0x10001000);
-    gpuWrite(GPU_PRAMDAC + 0x890, 0x10000000);
+    gpuWrite(GPU_PRAMDAC + 0x890, 0x10000000); // Unknown, this one and the next are from Cromwell
     gpuWrite(GPU_PRAMDAC + 0x894, 0x10000000);
     gpuWrite(PRAMDAC_SCALE_HORIZONTAL, 0x10000000);
     gpuWrite(PRAMDAC_SCALE_VERTICAL, 0x10000000);
@@ -301,7 +301,7 @@ static void setupGPUOutput(bool isRGB) {
 
     gpuWrite(PRAMDAC_COLOR_FORMAT, isRGB ? COLOR_FORMAT_RGB : COLOR_FORMAT_YUV);
     gpuWrite(PRAMDAC_MARGIN_COLOR, isRGB ? 0x0 : 0x00801080); // Black
-    gpuWrite(GPU_PRAMDAC + 0x8c4, isRGB ? 0x0 : 0x40801080);
+    gpuWrite(PRAMDAC_BLACK_COLOR, isRGB ? 0x0 : 0x40801080);
 
     crtcWrite(CRTC_UNDERLINE, 0x00);
     crtcWrite(CRTC_MODE, 0xe3);
@@ -435,7 +435,7 @@ void initVideo(void) {
     IoOutputByte(PM_PIN(22), PM_PIN_HIGH);
     enableVerticalInterrupt(GPU_PCRTC);
     enableVerticalInterrupt(GPU_PMC);
-    gpuWrite(GPU_PCRTC + 0x8000, FB_START);
+    gpuWrite(GPU_PCRTC + 0x8000, FB_START); // From Cromwell. Not a register of the CRTC, probably PCRTC_START was meant.
     gpuWrite(GPU_PVIDEO, FB_START);
     IoOutputByte(PORT_VIDEO_OUTPUT, VIDEO_OUTPUT_ENABLED);
 

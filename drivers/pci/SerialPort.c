@@ -45,7 +45,8 @@
 
 #define SEND_TRIES 100000 // Each one takes about 1 us, and a byte 87 us
 
-static bool isSerialPortReady;
+static bool isSerialPortFound;
+static bool isSerialPortReady; // Not anymore after it stopped responding
 
 static void lpcSelect(uint8_t reg) {
     IoOutputByte(LPC_INDEX_PORT, reg);
@@ -79,6 +80,7 @@ static bool enableSerialDevice(void) {
 }
 
 void initSerialPort(void) {
+    isSerialPortFound = false;
     isSerialPortReady = false;
     if (enableSerialDevice() == false) {
         return;
@@ -90,11 +92,12 @@ void initSerialPort(void) {
     IoOutputByte(SERIAL_FIFO_CONTROL, FIFO_ENABLE_AND_CLEAR);
     IoOutputByte(SERIAL_MODEM_CONTROL, MODEM_CONTROL_DTR_RTS);
     IoOutputByte(SERIAL_ENABLE_IRQS, 0);
-    isSerialPortReady = IoInputByte(SERIAL_LINE_STATUS) != NOTHING_THERE;
+    isSerialPortFound = IoInputByte(SERIAL_LINE_STATUS) != NOTHING_THERE;
+    isSerialPortReady = isSerialPortFound;
 }
 
 bool hasSerialPort(void) {
-    return isSerialPortReady;
+    return isSerialPortFound;
 }
 
 // If it's stuck or was unplugged, nothing more is sent. Waiting for every byte would make everything slow.

@@ -137,15 +137,15 @@
     xcode_goto_label(common_init);
 
 common_init:
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0b0), 0x07633461);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0cc), 0x66660000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(0)), 0x07633461);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(7)), 0x66660000);
     xcode_peek(EARLY_GPU(PEXTDEV_STRAPS));
     xcode_bittoggle(0x000c0000, 0x00000000);
     xcode_ifngoto_label(0x00000000, common_init_alt1);
     xcode_peek(EARLY_GPU(PEXTDEV_STRAPS));
     xcode_bittoggle(0xe1f3ffff, 0x80000000);
     xcode_poke_a(EARLY_GPU(PEXTDEV_STRAPS));
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0b8), 0xeeee0000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(2)), 0xeeee0000);
     xcode_goto_label(common_init_ending);
 
 common_init_alt1:
@@ -153,30 +153,30 @@ common_init_alt1:
     xcode_peek(EARLY_GPU(PEXTDEV_STRAPS));
     xcode_bittoggle(0xe1f3ffff, 0x860c0000);
     xcode_poke_a(EARLY_GPU(PEXTDEV_STRAPS));
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0b8), 0xffff0000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(2)), 0xffff0000);
     xcode_goto_label(common_init_ending);
 
 common_init_alt2:
     xcode_peek(EARLY_GPU(PEXTDEV_STRAPS));
     xcode_bittoggle(0xe1f3ffff, 0x820c0000);
     xcode_poke_a(EARLY_GPU(PEXTDEV_STRAPS));
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0b8), 0x11110000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(2)), 0x11110000);
 
 common_init_ending: // Ultimately, all of the above code merge back to here.
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0d4), 0x00000009);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0b4), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0bc), 0x00005866);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0c4), 0x0351c858);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0c8), 0x30007d67);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0d8), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0dc), 0xa0423635);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0e8), 0x0c6558c6);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(9)), 0x00000009);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(1)), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(3)), 0x00005866);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(5)), 0x0351c858);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(6)), 0x30007d67);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(10)), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(11)), 0xa0423635);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(14)), 0x0c6558c6);
     xcode_poke(EARLY_GPU(PFB_CONFIG_0), 0x03070103);
     xcode_poke(EARLY_GPU(PFB_WBC), 0x11000016);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x330), 0x84848888);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x32c), 0xffffcfff);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x328), 0x00000001);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x338), 0x000000df);
+    xcode_poke(EARLY_GPU(PFB_RAM_CONTROLLER(2)), 0x84848888);
+    xcode_poke(EARLY_GPU(PFB_RAM_CONTROLLER(1)), 0xffffcfff);
+    xcode_poke(EARLY_GPU(PFB_RAM_CONTROLLER(0)), 0x00000001);
+    xcode_poke(EARLY_GPU(PFB_RAM_CONTROLLER(4)), 0x000000df);
     xcode_outb(SMBUS_UNKNOWN_PORT, 0x00000070);
 
 // VIDEO INIT CODE
@@ -250,7 +250,7 @@ focus_init_part3: // Connexant, focus common phase 3.
     xcode_poke(EARLY_GPU(PRAMDAC_PLL_SELECT), 0x000a0400);
     xcode_poke(EARLY_GPU(PBUS_RAM_PADS_MEASURE), 0x00000000);
     xcode_poke(EARLY_GPU(PBUS_RAM_PADS_SELECT), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x264), 0x00000000);
+    xcode_poke(EARLY_GPU(GPU_PBUS + 0x264), 0x00000000); // Unknown
     xcode_poke(EARLY_GPU(PBUS_RAM_DQS), 0x00000010);
     xcode_peek(EARLY_GPU(PEXTDEV_STRAPS));
     xcode_bittoggle(0x06000000, 0x00000000);
@@ -283,10 +283,10 @@ focus_init_part3: // Connexant, focus common phase 3.
     xcode_poke(EARLY_GPU(PFB_REFRESH), 0x00000001);
     xcode_poke(EARLY_GPU(PFB_REFRESH), 0x00000001);
     xcode_poke(EARLY_GPU(PFB_REFRESH_CONTROL), 0x80000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x24c), 0xaa8baa8b);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x250), 0x0000aa8b);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x228), 0x081205ff);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x218), 0x00010000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(8)), 0xaa8baa8b);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(9)), 0x0000aa8b);
+    xcode_poke(EARLY_GPU(PFB_RAM_TIMING), 0x081205ff);
+    xcode_poke(EARLY_GPU(GPU_PBUS + 0x218), 0x00010000); // Unknown, the Xbox kernel reads bit 8
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, 0x60));
     xcode_bittoggle(0xffffffff, 0x00000400);
     xcode_pciout_a(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, 0x60));
@@ -305,25 +305,25 @@ focus_init_part3: // Connexant, focus common phase 3.
 // status of the SMBus, and PBUS_RAM_PADS(7) the byte.
 xcalibur_init:
     xcode_outb(SMBUS_UNKNOWN_PORT, 0x00000070);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0b0), 0x01000010);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0cc), 0x66660000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(0)), 0x01000010);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(7)), 0x66660000);
     xcode_goto_label(xcalibur_init_part2);
 
 label13:
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0d4), 0x0000000f);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0b4), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0bc), 0x00005860);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0c4), 0xaaaa0000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0c8), 0x00007d67);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0d8), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0dc), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x0e8), 0x04000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(9)), 0x0000000f);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(1)), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(3)), 0x00005860);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(5)), 0xaaaa0000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(6)), 0x00007d67);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(10)), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(11)), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_INTERFACE(14)), 0x04000000);
     xcode_poke(EARLY_GPU(PFB_CONFIG_0), 0x03070103);
     xcode_poke(EARLY_GPU(PFB_WBC), 0x11000016);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x330), 0x84848888);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x32c), 0xffffcfff);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x328), 0x00000001);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x338), 0x000000df);
+    xcode_poke(EARLY_GPU(PFB_RAM_CONTROLLER(2)), 0x84848888);
+    xcode_poke(EARLY_GPU(PFB_RAM_CONTROLLER(1)), 0xffffcfff);
+    xcode_poke(EARLY_GPU(PFB_RAM_CONTROLLER(0)), 0x00000001);
+    xcode_poke(EARLY_GPU(PFB_RAM_CONTROLLER(4)), 0x000000df);
     xcode_outb(I2C_ADDRESS, WRITE_TO(SMC_ADDRESS));
     SMB_xcode_Write(SMC_REG_VERSION, 0x00000000);
     xcode_outb(I2C_ADDRESS, READ_FROM(SMC_ADDRESS));
@@ -340,7 +340,7 @@ label13:
     xcode_poke(EARLY_GPU(PRAMDAC_PLL_SELECT), 0x000a0400);
     xcode_poke(EARLY_GPU(PBUS_RAM_PADS_MEASURE), 0x00000000);
     xcode_poke(EARLY_GPU(PBUS_RAM_PADS_SELECT), 0x00000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x264), 0x00000000);
+    xcode_poke(EARLY_GPU(GPU_PBUS + 0x264), 0x00000000); // Unknown
     xcode_poke(EARLY_GPU(PBUS_RAM_DQS), 0x00000000);
     xcode_goto_label(xcalibur_init_part3);
 
@@ -437,7 +437,7 @@ label21_2:
 
     xcode_peek(EARLY_GPU(PBUS_RAM_PADS(7)));
     xcode_bittoggle(0xffff0000, 0x00000000);
-    xcode_poke_a(EARLY_GPU(GPU_PBUS + 0x0b8));
+    xcode_poke_a(EARLY_GPU(PBUS_RAM_INTERFACE(2)));
     xcode_pciout(PCI_ADDRESS(BUS_0, DEV_USB_1, 0, PCI_INTERRUPT), 0x000000c1);
 
     xcode_goto_label(label13)
@@ -530,10 +530,10 @@ extendedEndExec:
     xcode_poke(EARLY_GPU(PFB_REFRESH), 0x00000001);
     xcode_poke(EARLY_GPU(PFB_REFRESH), 0x00000001);
     xcode_poke(EARLY_GPU(PFB_REFRESH_CONTROL), 0x80000000);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x24c), 0xaa8baa8b);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x250), 0x00005474);
-    xcode_poke(EARLY_GPU(GPU_PFB + 0x228), 0x081205ff);
-    xcode_poke(EARLY_GPU(GPU_PBUS + 0x218), 0x00000000);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(8)), 0xaa8baa8b);
+    xcode_poke(EARLY_GPU(PBUS_RAM_PADS(9)), 0x00005474);
+    xcode_poke(EARLY_GPU(PFB_RAM_TIMING), 0x081205ff);
+    xcode_poke(EARLY_GPU(GPU_PBUS + 0x218), 0x00000000); // Unknown, the Xbox kernel reads bit 8
 
     xcode_pciin_a(PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, 0x60));
     xcode_bittoggle(0xffffffff, 0x00000400);

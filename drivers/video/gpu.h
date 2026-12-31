@@ -29,14 +29,18 @@
 
 #define PMC_VERSION (GPU_PMC + 0x000) // The lowest byte is the revision
 
+// Settings of the connection to the RAM, from OXOS: 0 is 0x0B0, 14 is 0x0E8. What each one is for isn't known. With wrong values in
+// 0 or 3 the dashboard is drawn garbled, and 2 depends on the type of RAM chips.
+#define PBUS_RAM_INTERFACE(number) (GPU_PBUS + 0x0B0 + (number) * 4)
+
 // Timing of the DQS signal of the RAM. The name is ours, from what our X-codes use it for. Only this bit is known.
 #define PBUS_RAM_DQS       (GPU_PBUS + 0x210)
 #define PBUS_RAM_DQS_EARLY 0x100 // Chips of 256Mbit need it, the original ones aren't stable with it
 
-// How the pins to the RAM are set up, from OXOS. What each one is for isn't known. The Linux driver also reads the 8 on newer
-// GPUs, as 2 groups of 4.
+// How the pins to the RAM are set up, from OXOS. What each one is for isn't known. The Linux driver also reads the first
+// 8 on newer GPUs, as 2 groups of 4. The retail 2BL doesn't change the last two.
 #define PBUS_RAM_PADS_FIRST   (GPU_PBUS + 0x214)
-#define PBUS_RAM_PADS(number) (GPU_PBUS + 0x22C + (number) * 4) // 0 to 7
+#define PBUS_RAM_PADS(number) (GPU_PBUS + 0x22C + (number) * 4) // 0 to 9
 // To measure them, the retail 2BL uses the result to calculate the settings
 #define PBUS_RAM_PADS_MEASURE (GPU_PBUS + 0x220)
 #define PBUS_RAM_PADS_SELECT  (GPU_PBUS + 0x228)
@@ -44,12 +48,16 @@
 #define PFB_CONFIG_0        (GPU_PFB + 0x200) // Enables the second rank
 #define PFB_CONFIG_1        (GPU_PFB + 0x204) // How the RAM is addressed: number of column bits...
 #define PFB_REFRESH_CONTROL (GPU_PFB + 0x210) // The highest bit turns on the automatic refresh
+// Not confirmed: OXOS lists it with the refresh and timing, and it's one of the RAM timings on newer GPUs (envytools)
+#define PFB_RAM_TIMING (GPU_PFB + 0x228)
 // The mode registers of the RAM chips, the rank is 0 or 1. The Linux driver uses the same ones on newer GPUs.
 #define PFB_RAM_MODE(rank)          (GPU_PFB + 0x2C0 + (rank) * 8)
 #define PFB_RAM_EXTENDED_MODE(rank) (GPU_PFB + 0x2C4 + (rank) * 8)
 #define PFB_REFRESH                 (GPU_PFB + 0x2D0) // Writing 1 does it once
 #define PFB_PRECHARGE               (GPU_PFB + 0x2D4) // Same
-#define PFB_WBC                     (GPU_PFB + 0x410) // The name is from xemu, where bit 16 is a flush
+// Setup of the RAM controller, from OXOS: 0 is 0x328, 4 is 0x338. What each one is for isn't known.
+#define PFB_RAM_CONTROLLER(number) (GPU_PFB + 0x328 + (number) * 4)
+#define PFB_WBC                    (GPU_PFB + 0x410) // The name is from xemu, where bit 16 is a flush
 
 #define PEXTDEV_STRAPS (GPU_PEXTDEV + 0x000) // Settings from resistors on the board. The highest bit replaces them with the written ones.
 
@@ -64,6 +72,8 @@
 #define PRAMDAC_DEBUG_1      (GPU_PRAMDAC + 0x884)
 #define PRAMDAC_DEBUG_2      (GPU_PRAMDAC + 0x888)
 #define PRAMDAC_DEBUG_3      (GPU_PRAMDAC + 0x88C)
+// The name is ours: it's always set to black in the format of the output, like the margin. In YUV with bit 30, that is unknown.
+#define PRAMDAC_BLACK_COLOR (GPU_PRAMDAC + 0x8C4)
 // Size of the source divided by the size on the screen, 0x10000000 is 1. Worked out from the values in the specifications of OXOS.
 #define PRAMDAC_SCALE_HORIZONTAL (GPU_PRAMDAC + 0x898)
 #define PRAMDAC_SCALE_VERTICAL   (GPU_PRAMDAC + 0x89C)

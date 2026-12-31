@@ -163,7 +163,7 @@ static void testFailures(void) {
     chip.isStuck = true;
     sendTextSerial("Text\n");
     CHECK(chip.statusReads <= SEND_TRIES + 1); // Only waits once
-    CHECK(hasSerialPort() == false);
+    CHECK(hasSerialPort());                    // The messages don't go to the Arduino instead
     chip.isStuck     = false;
     chip.statusReads = 0;
     sendTextSerial("Text\n");
