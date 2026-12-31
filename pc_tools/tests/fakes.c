@@ -392,7 +392,7 @@ void printWarningMark(void) {
 }
 
 uint32_t errorsShown;
-char     lastError[100];
+char     lastError[200];
 
 void     stopWithError(const char* format, const char* text) {
     errorsShown++;

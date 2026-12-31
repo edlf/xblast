@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "threads.h"
+#include "FlashDriver.h"
 #include "statusMessages.h"
 #include <stddef.h>
 
@@ -12,6 +13,7 @@
 
 static Thread*                            currentThread;
 static Thread*                            firstThread;
+static const char*                        overflowedThread; // Its name, or NULL
 
 // Continues on the other stack, and leaves this one there. noipa: the compiler must not expect anything to be the same after it.
 static void __attribute__((naked, noipa)) switchStack(uint32_t** otherStack __attribute__((unused))) {
@@ -105,9 +107,33 @@ void startThread(Thread* thread, const char* name, void (*function)(void), uint8
     thread->hasEnded   = false;
 }
 
+// While flashing, it waits for the end of the job: the console may not start with half a BIOS
+static void stopUnlessFlashing(void) {
+    const char* const name   = overflowedThread;
+    const char*       format = "The thread \"%s\" needs more stack.";
+
+    switch (Flash_getProgress().currentFlashOp) {
+    case FlashOp_Idle:
+        break;
+    case FlashOp_Completed:
+        format = "The thread \"%s\" needs more stack.\n\nThe flash job was finished first, it's complete.";
+        break;
+    case FlashOp_Error:
+        format = "The thread \"%s\" needs more stack.\n\nThe flash job failed!";
+        break;
+    default:
+        return;
+    }
+    overflowedThread = NULL;
+    stopWithError(format, name);
+}
+
 void runThread(Thread* thread) {
     Thread* const previous = currentThread;
 
+    if (overflowedThread != NULL) {
+        stopUnlessFlashing();
+    }
     if (thread == NULL || thread->isRunning || thread->hasEnded) {
         return;
     }
@@ -122,7 +148,9 @@ void runThread(Thread* thread) {
     currentThread     = previous;
     thread->isRunning = false;
     if (thread->otherStack < stackEnd + MARKER_LENGTH || hasMarker(stackEnd) == false) {
-        stopWithError("The thread \"%s\" needs more stack.", name);
+        thread->hasEnded = true; // Never runs again
+        overflowedThread = name;
+        stopUnlessFlashing();
     }
 }
 

@@ -11,6 +11,7 @@
 #include "config.h"
 #include "fakeFlash.h"
 #include "fakes.h"
+#include "lib/misc/threads.h"
 #include "md5.h"
 #include "string.h"
 #include "tests.h"
@@ -434,6 +435,77 @@ static void testErrorScreen(void) {
     CHECK(contains(screen, "Verification failed, please reflash.") && contains(screen, "Chip status") == false);
 }
 
+static uint8_t  smallStack[THREAD_STACK_SIZE] __attribute__((aligned(16)));
+static Thread   overflowing;
+static FlashOp  overflowOp; // When it happens
+static uint32_t overflowRuns, loopsAfterOverflow;
+static bool     isStoppedEarly;
+
+static void     overflow(void) {
+    while (true) {
+        overflowRuns++;
+        smallStack[0] = 0;
+        yieldThread();
+    }
+}
+
+// Like USBPoll()
+static void pollOverflowing(void) {
+    const FlashOp op = Flash_getProgress().currentFlashOp;
+
+    if (op == overflowOp || overflowRuns > 0) {
+        runThread(&overflowing);
+        loopsAfterOverflow++;
+    }
+    if (errorsShown > 0 && op != FlashOp_Completed && op != FlashOp_Error) {
+        isStoppedEarly = true;
+    }
+}
+
+static void flashWithOverflow(FlashOp op) {
+    overflowOp         = op;
+    overflowRuns       = 0;
+    loopsAfterOverflow = 0;
+    isStoppedEarly     = false;
+    errorsShown        = 0;
+    startThread(&overflowing, "USB", overflow, smallStack, sizeof(smallStack));
+    onLoop = pollOverflowing;
+    flashOnScreen();
+    onLoop = NULL;
+}
+
+static void testStackOverflow(void) {
+    static const FlashOp ops[] = {FlashOp_PendingOp, FlashOp_EraseInProgress, FlashOp_WriteInProgress, FlashOp_VerifyInProgress};
+
+    startTest("Flash: finishes when a thread runs out of stack");
+    for (int i = 0; i < sizeof(ops) / sizeof(ops[0]); i++) {
+        resetWithFlash(MODCHIP_ID_V1);
+        makeOSImage(150 * KB);
+        memset(&flashMemory[BANK256_START], 0x25, 256 * KB);
+        flashWithOverflow(ops[i]);
+        CHECK(overflowRuns == 1 && loopsAfterOverflow > 1000); // Not again, but the flash job goes on
+        CHECK(memcmp(&flashMemory[BANK256_START], image, 256 * KB) == 0 && contains(screen, "Flashing successful"));
+        CHECK(errorsShown == 1 && isStoppedEarly == false);
+        CHECK(strcmp(lastError, "The thread \"USB\" needs more stack.\n\nThe flash job was finished first, it's complete.") == 0);
+    }
+
+    // A chip that fails
+    memset(&flashMemory[BANK256_START], 0x25, 256 * KB);
+    flash.brokenByte = BANK256_START + 1000;
+    flashWithOverflow(FlashOp_EraseInProgress);
+    CHECK(overflowRuns == 1 && errorsShown == 1 && isStoppedEarly == false);
+    CHECK(contains(screen, "please reflash.") && contains(lastError, "The flash job failed!"));
+
+    // Without a job, right away
+    errorsShown = 0;
+    startThread(&overflowing, "USB", overflow, smallStack, sizeof(smallStack));
+    runThread(&overflowing);
+    CHECK(errorsShown == 1 && strcmp(lastError, "The thread \"USB\" needs more stack.") == 0);
+    runThread(&overflowing);
+    CHECK(errorsShown == 1);
+    errorsShown = 0;
+}
+
 // Returns true if this is asked, and if nothing gets flashed after refusing
 static bool isCancelled(bool askConfirm, const char* question) {
     memcpy(before, flashMemory, sizeof(before));
@@ -771,6 +843,7 @@ void testFlash(void) {
     testFlashFailures();
     testBrokenChip();
     testErrorScreen();
+    testStackOverflow();
     testCancel();
     testProgressBar();
     testPartSize();

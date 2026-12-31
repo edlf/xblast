@@ -86,7 +86,7 @@ bool            endSelect(void);
 extern uint32_t loopsBeforeButtons;
 // stopWithError() returns here
 extern uint32_t errorsShown;
-extern char     lastError[100];
+extern char     lastError[200];
 
 extern uint32_t buttonsIgnored; // How many times ignorePressedButtons() was called
 

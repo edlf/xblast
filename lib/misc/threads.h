@@ -36,7 +36,7 @@ typedef struct Thread {
 void          startThread(Thread* thread, const char* name, void (*function)(void), uint8_t* stack, uint32_t stackSize);
 
 // Until it yields or ends. Does nothing if it already runs or has ended. If it used more than its stack, something else in
-// memory was overwritten: XBlast OS stops there, with a message.
+// memory was overwritten: XBlast OS stops there, with a message. If something is being flashed, once that's done.
 void          runThread(Thread* thread);
 
 // Goes back to what called runThread(), which goes on from here the next time. Does nothing outside of a thread.
