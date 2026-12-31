@@ -41,6 +41,9 @@
 
 #define DHCP_TIMEOUT_MS 60000
 
+// Something else took longer than this, like unlocking a drive. The router had no chance to answer.
+#define LONG_WORK_MS 1000
+
 // It can take 3 seconds to come up
 #define LINK_TIMEOUT_MS 4000
 
@@ -72,7 +75,7 @@ static AddressSettings usedSettings;
 static struct netif    netif;
 static bool            isDhcpMissing; // The static address is used instead
 static uint32_t        networkStartTime;
-static uint32_t        dhcpStartTime;
+static uint32_t        dhcpStartTime, lastDhcpCheck;
 static uint32_t        shutdownStartTime;
 static uint32_t        connectionsTop; // Where the number of FTP connections is on the screen
 static int             connectionsShown;
@@ -141,9 +144,14 @@ static void useStaticAddress(void) {
     dhcp_inform(&netif);
 }
 
+static void restartDhcpTimeout(void) {
+    dhcpStartTime = sys_now();
+    lastDhcpCheck = dhcpStartTime;
+}
+
 static void startDhcp(void) {
     isDhcpMissing = false;
-    dhcpStartTime = sys_now();
+    restartDhcpTimeout();
     dhcp_start(&netif); // Waits for the link
     setState(NetworkState_WaitingForAddress);
 }
@@ -198,13 +206,20 @@ static void checkLink(void) {
     }
 
     netif_set_link_up(&netif);
-    dhcpStartTime = sys_now();
+    restartDhcpTimeout();
     if (isDhcpMissing && currentNetworkState == NetworkState_Ready) { // Maybe it's another network
         startDhcp();
     }
 }
 
 static void waitForAddress(void) {
+    const uint32_t elapsed = sys_now() - lastDhcpCheck;
+
+    lastDhcpCheck += elapsed;
+    if (elapsed > LONG_WORK_MS) {
+        dhcpStartTime += elapsed; // Doesn't count
+    }
+
     if (dhcp_supplied_address(&netif)) {
         setState(NetworkState_Ready);
     } else if (netif_is_link_up(&netif) && sys_now() - dhcpStartTime > DHCP_TIMEOUT_MS) {
@@ -217,7 +232,7 @@ static void waitForAddress(void) {
 // The router can take the address back, or it's another one after the cable was connected again
 static void checkAddress(void) {
     if (usedSettings.useDHCP && isDhcpMissing == false && dhcp_supplied_address(&netif) == false) {
-        dhcpStartTime = sys_now();
+        restartDhcpTimeout();
         setState(NetworkState_WaitingForAddress);
     }
 }

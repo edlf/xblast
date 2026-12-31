@@ -139,6 +139,14 @@ static void run(int count) {
     }
 }
 
+// Like the menus do, without long work in between
+static void runFor(uint32_t ms) {
+    for (uint32_t i = 0; i < ms; i += 500) {
+        now += 500;
+        run(1);
+    }
+}
+
 // Nothing is open yet
 static void reset(bool isEnabled, bool useDHCP) {
     stopNetwork();
@@ -185,8 +193,7 @@ static void testStart(void) {
     start(WebServerOps_BIOSFlash, true);
     run(2);
     events[0] = '\0';
-    now += DHCP_TIMEOUT_MS;
-    run(5);
+    runFor(DHCP_TIMEOUT_MS);
     CHECK(happened(""));
     now++;
     run(5);
@@ -235,8 +242,7 @@ static void testNoCable(void) {
         run(5);
         CHECK(contains(screen, "cable") && contains(screen, "http:") == (useDHCP == 0));
         clearScreen();
-        now += DHCP_TIMEOUT_MS * 2;
-        run(5);
+        runFor(DHCP_TIMEOUT_MS * 2);
         CHECK(contains(screen, "cable") == false); // Only once
         CHECK(currentNetworkState == (useDHCP ? NetworkState_WaitingForAddress : NetworkState_ServerRunning));
     }
@@ -244,8 +250,7 @@ static void testNoCable(void) {
     // Connected later. The router has the whole time to answer.
     hasLink = true;
     run(1);
-    now += DHCP_TIMEOUT_MS;
-    run(5);
+    runFor(DHCP_TIMEOUT_MS);
     CHECK(currentNetworkState == NetworkState_WaitingForAddress);
     isAddressGiven = true;
     run(5);
@@ -336,8 +341,7 @@ static void testSettingsChange(void) {
     reset(true, true);
     updateNetwork();
     run(3);
-    now += DHCP_TIMEOUT_MS + 1;
-    run(3);
+    runFor(DHCP_TIMEOUT_MS + 500);
     CHECK(happened("lwip;dhcp;release;inform;") && currentNetworkState == NetworkState_Ready);
     hasLink = false;
     run(3);

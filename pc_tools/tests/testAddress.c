@@ -231,6 +231,29 @@ static void testStaticAddress(void) {
     CHECK(isAllFreed());
 }
 
+// Unlocking a drive can take minutes, and nothing else runs meanwhile
+static void testLongWork(void) {
+    startTest("Network: long work while it waits for an address");
+    for (int start = 0; start < 12; start++) {
+        begin(true, true);
+        runFor(start);
+        currentTime += 5 * 60 * 1000;
+        runFor(20);
+        CHECK(hasAddress("10.0.0.7"));
+    }
+
+    // The rest of the time still counts
+    begin(true, false);
+    runFor(30);
+    currentTime += 5 * 60 * 1000;
+    runFor(28);
+    CHECK(currentNetworkState == NetworkState_WaitingForAddress);
+    runFor(4);
+    CHECK(hasAddress("192.168.1.34"));
+    stopNetwork();
+    CHECK(isAllFreed());
+}
+
 static void testPages(void) {
     startTest("Network: net flash is opened again and again");
     begin(true, true);
@@ -260,5 +283,6 @@ void testAddress(void) {
     testDhcp();
     testLateCable();
     testStaticAddress();
+    testLongWork();
     testPages();
 }
