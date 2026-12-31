@@ -4,6 +4,7 @@
  *  BIOS ROM Startup Assembler
  */
 
+#include "cpu.h"
 #include "memory_layout.h"
 
     .code32
@@ -161,44 +162,44 @@ reload_cs:
     mov     %eax, %cr3
 
     // Clear Mmeory Type register
-    movl    $0x2ff, %ecx
+    movl    $MSR_MTRR_DEF_TYPE, %ecx
     xor     %eax, %eax
     xor     %edx, %edx
     wrmsr
 
     // MTRR for RAM
     // from address 0, Writeback Caching, 128MB range
-    movl    $0x200, %ecx
+    movl    $MSR_MTRR_PHYSBASE(0), %ecx
     movl    $0x00000000, %edx
     movl    $0x00000006, %eax // == WB_CACHE == 6
     wrmsr
 
     // MASK0 set to 0xf8000[000] == 128M
-    movl    $0x201, %ecx
+    movl    $MSR_MTRR_PHYSMASK(0), %ecx
     movl    $0x0000000f, %edx
     movl    $0xf8000800, %eax
     wrmsr
 
     // MTRR for shadow RAM
     // from address 0xf0000000, Write-combining Caching, 128MB range
-    movl    $0x202, %ecx
+    movl    $MSR_MTRR_PHYSBASE(1), %ecx
     movl    $0x00000000, %edx
     movl    $0xf0000001, %eax // Write-Combining == 1
     wrmsr
 
     // MASK0 set to 0xf8000[000] == 128M
-    movl    $0x203, %ecx
+    movl    $MSR_MTRR_PHYSMASK(1), %ecx
     movl    $0x0000000f, %edx
     movl    $0xf8000800, %eax
     wrmsr
 
     // MTRR for FLASH
-    movl    $0x204, %ecx
+    movl    $MSR_MTRR_PHYSBASE(2), %ecx
     movl    $0x00000000, %edx
     movl    $0xFff00000, %eax // We set to Uncacheable
     wrmsr
 
-    movl    $0x205, %ecx
+    movl    $MSR_MTRR_PHYSMASK(2), %ecx
     movl    $0x0000000f, %edx
     movl    $0xfff00800, %eax
     wrmsr
@@ -206,35 +207,35 @@ reload_cs:
     xor     %eax, %eax
     xor     %edx, %edx
 
-    movl    $0x206, %ecx // IA32_MTRR_PHYS Base 3
+    movl    $MSR_MTRR_PHYSBASE(3), %ecx
     wrmsr
-    movl    $0x207, %ecx // IA32_MTRR_PHYS_MASK 3
-    wrmsr
-
-    movl    $0x208, %ecx // IA32_MTRR_PHYS Base 4
-    wrmsr
-    movl    $0x209, %ecx // IA32_MTRR_PHYS_MASK 4
+    movl    $MSR_MTRR_PHYSMASK(3), %ecx
     wrmsr
 
-    movl    $0x20a, %ecx // IA32_MTRR_PHYS Base 5
+    movl    $MSR_MTRR_PHYSBASE(4), %ecx
     wrmsr
-    movl    $0x20b, %ecx // IA32_MTRR_PHYS_MASK 5
-    wrmsr
-
-    movl    $0x20c, %ecx // IA32_MTRR_PHYS Base 6
-    wrmsr
-    movl    $0x20d, %ecx // IA32_MTRR_PHYS_MASK 6
+    movl    $MSR_MTRR_PHYSMASK(4), %ecx
     wrmsr
 
-    movl    $0x20e, %ecx // IA32_MTRR_PHYS Base 7
+    movl    $MSR_MTRR_PHYSBASE(5), %ecx
     wrmsr
-    movl    $0x20f, %ecx // IA32_MTRR_PHYS_MASK 7
+    movl    $MSR_MTRR_PHYSMASK(5), %ecx
+    wrmsr
+
+    movl    $MSR_MTRR_PHYSBASE(6), %ecx
+    wrmsr
+    movl    $MSR_MTRR_PHYSMASK(6), %ecx
+    wrmsr
+
+    movl    $MSR_MTRR_PHYSBASE(7), %ecx
+    wrmsr
+    movl    $MSR_MTRR_PHYSMASK(7), %ecx
     wrmsr
 
     // Ok, we tell now the processor, we finished Memory Type definitions
     // We set the Default Memory Type in the Box now to Type == 0 .. Means UC .. Uncacheable
 
-    movl    $0x2ff, %ecx
+    movl    $MSR_MTRR_DEF_TYPE, %ecx
     xor     %edx, %edx
     movl    $0x800, %eax // Enable MTRRs
     wrmsr

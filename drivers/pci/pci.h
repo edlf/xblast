@@ -33,6 +33,7 @@
 #define PCI_DEVICE_ID     0x00 // The vendor is in the lower half
 #define PCI_COMMAND       0x04
 #define PCI_REVISION      0x08
+#define PCI_CACHE_LINE    0x0c
 #define PCI_LATENCY_TIMER 0x0d
 #define PCI_BASE_ADDRESS  0x10 // The first one of 6
 #define PCI_INTERRUPT     0x3c
@@ -43,11 +44,18 @@
 
 // Registers of bridges, from the PCI standard. For the ranges, the upper half is the end and the lower half the start.
 #define PCI_BRIDGE_BUSES           0x18 // From the lowest byte: the bus it is on, the one behind it, the last one behind it
+#define PCI_BRIDGE_PORTS           0x1c // Ports of the devices behind it. Its upper half is a status.
 #define PCI_BRIDGE_MEMORY          0x20 // Addresses of the devices behind it
 #define PCI_BRIDGE_PREFETCH_MEMORY 0x24 // Same, for memory that can be read in advance
+#define PCI_BRIDGE_PREFETCH_START  0x28 // Upper 32 bits, for addresses of 64 bits
+#define PCI_BRIDGE_PREFETCH_END    0x2c // Same
+#define PCI_BRIDGE_PORTS_HIGH      0x30 // Upper 16 bits of both ports
+#define PCI_BRIDGE_ROM             0x38
 
 #define HOST_BRIDGE_RAM_LIMIT 0x84 // Highest RAM address the host bridge decodes
 #define DRAM_PLL              0x6c // Of FUNCTION_DRAM: clock of the RAM and the front side bus
+
+#define ISA_BRIDGE_DEVICES 0x8c // Enables the IDE controller and the network card
 
 // Of the IDE controller. The last byte is for the master, the one before it for the slave.
 #define IDE_PIO_TIMING  0x58

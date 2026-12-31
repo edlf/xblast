@@ -18,16 +18,16 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
-/* The names in capitals are the ones of the CX25870/871 datasheet. "Input" is the picture that the GPU sends, "output" is
- * the signal for the TV. A clock is a pixel for the input, and half a pixel for the output. */
+/* "Input" is the picture that the GPU sends, "output" is the signal for the TV. A clock is a pixel for the input, and half
+ * a pixel for the output. */
 
 #define REGISTER_COUNT 0x69
-#define ADR(x)         ((x) / 2 - 0x17) // Only the even registers exist, from 0x2E
+#define ADR(x)         (((x) - CONEXANT_FIRST_REGISTER) / 2)
 
 #define PLL_BASE 13.5e6 // Hz
 #define PLL_MAX  36     // 36 / 6 * 13.5 MHz = 81 MHz, just above the limit
 
-// Register 0x2E
+// CONEXANT_HDTV
 #define HDTV_EN               0x80
 #define RPR_SYNC_DIS          0x20
 #define GY_SYNC_DIS           0x10
@@ -35,34 +35,34 @@
 #define HD_SYNC_EDGE          0x04
 #define RASTER_SEL(selection) (selection)
 
-// Register 0x38
+// CONEXANT_HIGHEST_BITS
 #define EN_32CLK 0x20 // 3:2 clocking mode
 
-// Register 0x6C
+// CONEXANT_RESET
 #define FLD_MODE  0x40
 #define EACTIVE   0x04
 #define EN_REG_RD 0x02
 #define EN_SCART  0x08
 
-// Register 0xA2
+// CONEXANT_TV_STANDARD
 #define PAL_MD    0x20
 #define VSYNC_DUR 0x08
 #define LINES_625 0x04
 #define SETUP     0x02
 
-// Register 0xBA
+// CONEXANT_DACS
 #define SLAVER  0x20
 #define DACDISD 0x08
 #define DACDISC 0x04
 
-// Register 0xC6, IN_MODE
+// CONEXANT_INPUT_MODE
 #define IN_MODE_RGB 0x98 // 24 bits, multiplexed
 #define IN_MODE_YUV 0x9C // Same, with the same gains as RGB per datasheet appendix C
 
-// Register 0xCE: what each of the four DACs puts out
+// CONEXANT_OUTPUT_ROUTING
 #define OUT_MUX(a, b, c, d) ((a) | (b) << 2 | (c) << 4 | (d) << 6)
 
-// Register 0xD6, OUT_MODE
+// CONEXANT_OUTPUT_MODE
 #define OUT_MODE_CVBS       0x00
 #define OUT_MODE_COMPONENTS 0x0C // RGB, SCART and HDTV
 
@@ -77,7 +77,7 @@ typedef struct {
     double   blankBeginToHsync;
     uint32_t activeLines; // Per field, a picture has two of them
     double   totalLines;
-    uint8_t  mode; // Register 0xA2
+    uint8_t  mode; // CONEXANT_TV_STANDARD
 } TVStandard;
 
 static const TVStandard standards[] = {
@@ -90,7 +90,7 @@ static const TVStandard standards[] = {
     [TV_ENC_PAL60]    = {4433619.49, 0.0000053, 0.00000755, 0.0000047, 0.000063555, 0.0000105, 0.000036407, 0.0000015, 243, 262.5,                     PAL_MD | VSYNC_DUR},
 };
 
-// From register 0x2E
+// From CONEXANT_FIRST_REGISTER
 static const uint8_t defaultRegisters[REGISTER_COUNT] = {
     0x00,
     0x00, 0x28, 0x80, 0xE4, 0x00, 0x00, 0x80, 0x80,
@@ -157,16 +157,16 @@ static uint8_t* createDirectRegisters(uint8_t pll, uint8_t inputMode) {
     } else if (pll == 0) {
         pll = 1;
     }
-    regs[ADR(0x32)] = 0x48; // DRVS = 2, IN_MODE[3] = 1
-    regs[ADR(0x3c)] = 0x80; // MCOMPY
-    regs[ADR(0x3e)] = 0x80; // MCOMPU, unity gain
-    regs[ADR(0x40)] = 0x80; // MCOMPV, unity gain
-    regs[ADR(0x6c)] = FLD_MODE | EACTIVE | EN_REG_RD;
-    regs[ADR(0xa0)] = pll; // PLL_INT. PLL_FRACT stays 0.
-    regs[ADR(0xba)] = SLAVER | DACDISD;
-    regs[ADR(0xc6)] = inputMode;
-    regs[ADR(0xce)] = OUT_MUX(1, 0, 2, 3);
-    regs[ADR(0xd6)] = OUT_MODE_COMPONENTS;
+    regs[ADR(CONEXANT_INPUT_OPTIONS)]  = 0x48; // DRVS = 2, IN_MODE[3] = 1
+    regs[ADR(CONEXANT_INPUT_GAIN_Y)]   = 0x80;
+    regs[ADR(CONEXANT_INPUT_GAIN_U)]   = 0x80;
+    regs[ADR(CONEXANT_INPUT_GAIN_V)]   = 0x80;
+    regs[ADR(CONEXANT_RESET)]          = FLD_MODE | EACTIVE | EN_REG_RD;
+    regs[ADR(CONEXANT_PLL)]            = pll; // CONEXANT_PLL_FRACTION stays 0
+    regs[ADR(CONEXANT_DACS)]           = SLAVER | DACDISD;
+    regs[ADR(CONEXANT_INPUT_MODE)]     = inputMode;
+    regs[ADR(CONEXANT_OUTPUT_ROUTING)] = OUT_MUX(1, 0, 2, 3);
+    regs[ADR(CONEXANT_OUTPUT_MODE)]    = OUT_MODE_COMPONENTS;
     return regs;
 }
 
@@ -176,9 +176,9 @@ bool conexant_calc_vga_mode(xbox_av_type av_type, uint8_t pll_int, void** reg_pt
     if (regs == NULL) {
         return false;
     }
-    regs[ADR(0x2e)] = HDTV_EN | RPR_SYNC_DIS | BPB_SYNC_DIS | HD_SYNC_EDGE | RASTER_SEL(1);
+    regs[ADR(CONEXANT_HDTV)] = HDTV_EN | RPR_SYNC_DIS | BPB_SYNC_DIS | HD_SYNC_EDGE | RASTER_SEL(1);
     if (av_type == AV_VGA) { // It has its own sync signals, the other cable needs sync on green
-        regs[ADR(0x2e)] |= GY_SYNC_DIS;
+        regs[ADR(CONEXANT_HDTV)] |= GY_SYNC_DIS;
     }
     *reg_ptr = regs;
     return true;
@@ -197,20 +197,20 @@ bool conexant_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, uint8_t pll_int, void** r
     if (regs == NULL) {
         return false;
     }
-    regs[ADR(0x2e)] = HDTV_EN | RPR_SYNC_DIS | BPB_SYNC_DIS;
+    regs[ADR(CONEXANT_HDTV)] = HDTV_EN | RPR_SYNC_DIS | BPB_SYNC_DIS;
     switch (hdtv_mode) {
     case HDTV_480p:
-        regs[ADR(0x2e)] |= HD_SYNC_EDGE | RASTER_SEL(1);
+        regs[ADR(CONEXANT_HDTV)] |= HD_SYNC_EDGE | RASTER_SEL(1);
         break;
     case HDTV_720p:
-        regs[ADR(0x2e)] |= RASTER_SEL(2);
-        regs[ADR(0x32)] |= 0x01; // CSC_SEL
+        regs[ADR(CONEXANT_HDTV)] |= RASTER_SEL(2);
+        regs[ADR(CONEXANT_INPUT_OPTIONS)] |= 0x01; // CSC_SEL
         break;
     case HDTV_1080i: // Nothing uses this yet
-        regs[ADR(0x2e)] |= RASTER_SEL(3);
-        regs[ADR(0x32)] |= 0x01; // CSC_SEL
-        regs[ADR(0x3e)] = 0x48;  // MCOMPU
-        regs[ADR(0x40)] = 0x5b;  // MCOMPV
+        regs[ADR(CONEXANT_HDTV)] |= RASTER_SEL(3);
+        regs[ADR(CONEXANT_INPUT_OPTIONS)] |= 0x01; // CSC_SEL
+        regs[ADR(CONEXANT_INPUT_GAIN_U)] = 0x48;
+        regs[ADR(CONEXANT_INPUT_GAIN_V)] = 0x5b;
         break;
     }
     *reg_ptr = regs;
@@ -391,38 +391,28 @@ static void setTimingRegisters(uint8_t* regs, const xbox_video_mode* mode, const
     const uint32_t outputActiveLines = timing->outputActiveLines + (is625Lines(standard) ? 2 : 1);
     const uint32_t activeClocks      = mode->xres + 5;
 
-    // H_CLKI
-    regs[ADR(0x8a)]                  = timing->inputClocks;
-    setBits(regs, 0x8e, 0x07, timing->inputClocks >> 8);
-    // H_CLKO
-    regs[ADR(0x76)] = timing->outputClocks;
-    setBits(regs, 0x86, 0x0f, timing->outputClocks >> 8);
-    // V_LINESI
-    regs[ADR(0x90)] = timing->inputLines;
-    setBits(regs, 0x96, 0x03, timing->inputLines >> 8);
-    setBits(regs, 0x38, 0x02, timing->inputLines >> 9);
-    // V_ACTIVEO
-    regs[ADR(0x84)] = outputActiveLines;
-    setBits(regs, 0x86, 0x80, outputActiveLines >> 1);
-    // H_ACTIVE
-    regs[ADR(0x78)] = activeClocks;
-    setBits(regs, 0x86, 0x70, activeClocks >> 4);
-    // V_ACTIVEI
-    regs[ADR(0x94)] = mode->yres;
-    setBits(regs, 0x96, 0x0c, mode->yres >> 6);
-    // H_BLANKI
-    regs[ADR(0x8c)] = timing->inputLineBlank;
-    setBits(regs, 0x8e, 0x08, timing->inputLineBlank >> 5);
-    setBits(regs, 0x38, 0x01, timing->inputLineBlank >> 9);
-    // H_BLANKO
-    regs[ADR(0x80)] = timing->outputLineBlank;
-    setBits(regs, 0x9a, 0xc0, timing->outputLineBlank >> 2);
-    // V_SCALE
-    regs[ADR(0x98)] = timing->verticalScale;
-    setBits(regs, 0x9a, 0x3f, timing->verticalScale >> 8);
-    // V_BLANKO and V_BLANKI
-    regs[ADR(0x82)] = timing->outputFieldBlank;
-    regs[ADR(0x92)] = timing->inputFieldBlank;
+    regs[ADR(CONEXANT_INPUT_CLOCKS)] = timing->inputClocks;
+    setBits(regs, CONEXANT_INPUT_CLOCKS_HIGH_BITS, 0x07, timing->inputClocks >> 8);
+    regs[ADR(CONEXANT_OUTPUT_CLOCKS)] = timing->outputClocks;
+    setBits(regs, CONEXANT_OUTPUT_HIGH_BITS, 0x0f, timing->outputClocks >> 8);
+    regs[ADR(CONEXANT_INPUT_LINES)] = timing->inputLines;
+    setBits(regs, CONEXANT_INPUT_LINES_HIGH_BITS, 0x03, timing->inputLines >> 8);
+    setBits(regs, CONEXANT_HIGHEST_BITS, 0x02, timing->inputLines >> 9);
+    regs[ADR(CONEXANT_OUTPUT_ACTIVE_LINES)] = outputActiveLines;
+    setBits(regs, CONEXANT_OUTPUT_HIGH_BITS, 0x80, outputActiveLines >> 1);
+    regs[ADR(CONEXANT_OUTPUT_ACTIVE_CLOCKS)] = activeClocks;
+    setBits(regs, CONEXANT_OUTPUT_HIGH_BITS, 0x70, activeClocks >> 4);
+    regs[ADR(CONEXANT_INPUT_ACTIVE_LINES)] = mode->yres;
+    setBits(regs, CONEXANT_INPUT_LINES_HIGH_BITS, 0x0c, mode->yres >> 6);
+    regs[ADR(CONEXANT_INPUT_LINE_BLANK)] = timing->inputLineBlank;
+    setBits(regs, CONEXANT_INPUT_CLOCKS_HIGH_BITS, 0x08, timing->inputLineBlank >> 5);
+    setBits(regs, CONEXANT_HIGHEST_BITS, 0x01, timing->inputLineBlank >> 9);
+    regs[ADR(CONEXANT_OUTPUT_LINE_BLANK)] = timing->outputLineBlank;
+    setBits(regs, CONEXANT_VERTICAL_SCALE_HIGH_BITS, 0xc0, timing->outputLineBlank >> 2);
+    regs[ADR(CONEXANT_VERTICAL_SCALE)] = timing->verticalScale;
+    setBits(regs, CONEXANT_VERTICAL_SCALE_HIGH_BITS, 0x3f, timing->verticalScale >> 8);
+    regs[ADR(CONEXANT_OUTPUT_FIELD_BLANK)] = timing->outputFieldBlank;
+    regs[ADR(CONEXANT_INPUT_FIELD_BLANK)]  = timing->inputFieldBlank;
 }
 
 // What depends on the clock of the encoder: colors (burst and subcarrier), sync and widescreen signaling (WSS)
@@ -430,56 +420,55 @@ static void setClockRegisters(uint8_t* regs, const TVStandard* standard, const T
     const uint32_t pll        = (int)(6.0 * ((double)timing->outputClocks / standard->linePeriod) * timing->clockRatio * 0x10000 / PLL_BASE + 0.5);
     const double   frequency  = ((double)(pll >> 16) + (double)(pll & 0xffff) / 65536.0) / (6 * timing->clockRatio / PLL_BASE);
     const uint32_t burstStart = standard->burstStart * frequency + 0.5;
-    const uint32_t burstEnd   = max((uint32_t)(standard->burstEnd * frequency + 0.5), 128) - 128; // The hardware adds 128
+    const uint32_t burstEnd   = max((uint32_t)(standard->burstEnd * frequency + 0.5), 128) - 128;
     const uint32_t subcarrier = (uint32_t)((65536.0 * 65536.0) * (standard->burstFrequency * standard->linePeriod / (double)timing->outputClocks) + 0.5);
     const double   wssPeriod  = (standard->mode & PAL_MD) ? 0.0000002 : 0.000002234;
     const uint32_t wss        = (uint32_t)(1048576.0 / (wssPeriod * frequency) + 0.5);
 
-    // PLL_INT and PLL_FRACT
-    setBits(regs, 0xa0, 0x3f, pll >> 16);
-    regs[ADR(0x9e)] = pll >> 8;
-    regs[ADR(0x9c)] = pll;
-    setBits(regs, 0x38, EN_32CLK, timing->clockRatio > 1.1 ? EN_32CLK : 0);
+    setBits(regs, CONEXANT_PLL, 0x3f, pll >> 16);
+    regs[ADR(CONEXANT_PLL_FRACTION + 2)] = pll >> 8;
+    regs[ADR(CONEXANT_PLL_FRACTION)]     = pll;
+    setBits(regs, CONEXANT_HIGHEST_BITS, EN_32CLK, timing->clockRatio > 1.1 ? EN_32CLK : 0);
 
-    regs[ADR(0x7c)] = burstStart;
-    setBits(regs, 0x38, 0x04, burstStart >> 6);
-    regs[ADR(0x7e)] = burstEnd;
-    setBits(regs, 0x38, 0x08, burstEnd >> 5);
-    regs[ADR(0x7a)] = (uint32_t)(standard->hsyncWidth * frequency + 0.5);
+    regs[ADR(CONEXANT_BURST_START)] = burstStart;
+    setBits(regs, CONEXANT_HIGHEST_BITS, 0x04, burstStart >> 6);
+    regs[ADR(CONEXANT_BURST_END)] = burstEnd;
+    setBits(regs, CONEXANT_HIGHEST_BITS, 0x08, burstEnd >> 5);
+    regs[ADR(CONEXANT_HSYNC_WIDTH)]    = (uint32_t)(standard->hsyncWidth * frequency + 0.5);
 
-    regs[ADR(0xae)] = subcarrier;
-    regs[ADR(0xb0)] = subcarrier >> 8;
-    regs[ADR(0xb2)] = subcarrier >> 16;
-    regs[ADR(0xb4)] = subcarrier >> 24;
+    regs[ADR(CONEXANT_SUBCARRIER)]     = subcarrier;
+    regs[ADR(CONEXANT_SUBCARRIER + 2)] = subcarrier >> 8;
+    regs[ADR(CONEXANT_SUBCARRIER + 4)] = subcarrier >> 16;
+    regs[ADR(CONEXANT_SUBCARRIER + 6)] = subcarrier >> 24;
 
-    regs[ADR(0x66)] = wss;
-    regs[ADR(0x68)] = wss >> 8;
-    regs[ADR(0x6a)] = (wss >> 16) & 0xf;
+    regs[ADR(CONEXANT_WSS_CLOCK)]      = wss;
+    regs[ADR(CONEXANT_WSS_CLOCK + 2)]  = wss >> 8;
+    regs[ADR(CONEXANT_WSS_CLOCK + 4)]  = (wss >> 16) & 0xf;
 }
 
 static void setOutputRegisters(uint8_t* regs, xbox_av_type avType) {
-    regs[ADR(0xc6)] = IN_MODE_RGB;
+    regs[ADR(CONEXANT_INPUT_MODE)] = IN_MODE_RGB;
 
     switch (avType) {
     case AV_COMPOSITE:
     case AV_SVIDEO:
-        regs[ADR(0xc6)] = IN_MODE_YUV;
-        regs[ADR(0x6c)] = FLD_MODE | EACTIVE | EN_REG_RD;
-        regs[ADR(0x5a)] = 0x00; // Y_OFF (Brightness)
-        regs[ADR(0xa4)] = 0xe5; // SYNC_AMP
-        regs[ADR(0xa6)] = 0x74; // BST_AMP
-        regs[ADR(0xba)] = SLAVER | DACDISC;
-        regs[ADR(0xce)] = OUT_MUX(1, 2, 1, 0);
-        regs[ADR(0xd6)] = OUT_MODE_CVBS;
+        regs[ADR(CONEXANT_INPUT_MODE)]     = IN_MODE_YUV;
+        regs[ADR(CONEXANT_RESET)]          = FLD_MODE | EACTIVE | EN_REG_RD;
+        regs[ADR(CONEXANT_BRIGHTNESS)]     = 0x00;
+        regs[ADR(CONEXANT_SYNC_LEVEL)]     = 0xe5;
+        regs[ADR(CONEXANT_BURST_LEVEL)]    = 0x74;
+        regs[ADR(CONEXANT_DACS)]           = SLAVER | DACDISC;
+        regs[ADR(CONEXANT_OUTPUT_ROUTING)] = OUT_MUX(1, 2, 1, 0);
+        regs[ADR(CONEXANT_OUTPUT_MODE)]    = OUT_MODE_CVBS;
         break;
     case AV_SCART_RGB:
-        regs[ADR(0x6c)] = FLD_MODE | EACTIVE | EN_SCART | EN_REG_RD;
-        regs[ADR(0x5a)] = 0xff;   // Y_OFF (Brightness)
-        regs[ADR(0xa4)] = 0xe7;   // SYNC_AMP
-        regs[ADR(0xa6)] = 0x77;   // BST_AMP
-        regs[ADR(0xba)] = SLAVER; // All DACs are on
-        regs[ADR(0xce)] = OUT_MUX(1, 0, 2, 3);
-        regs[ADR(0xd6)] = OUT_MODE_COMPONENTS;
+        regs[ADR(CONEXANT_RESET)]          = FLD_MODE | EACTIVE | EN_SCART | EN_REG_RD;
+        regs[ADR(CONEXANT_BRIGHTNESS)]     = 0xff;
+        regs[ADR(CONEXANT_SYNC_LEVEL)]     = 0xe7;
+        regs[ADR(CONEXANT_BURST_LEVEL)]    = 0x77;
+        regs[ADR(CONEXANT_DACS)]           = SLAVER; // All DACs are on
+        regs[ADR(CONEXANT_OUTPUT_ROUTING)] = OUT_MUX(1, 0, 2, 3);
+        regs[ADR(CONEXANT_OUTPUT_MODE)]    = OUT_MODE_COMPONENTS;
         break;
     default:
         break;
@@ -501,8 +490,8 @@ bool conexant_calc_mode(const xbox_video_mode* mode, struct riva_regs* riva_out)
         return false;
     }
     memcpy(regs, defaultRegisters, REGISTER_COUNT);
-    regs[ADR(0x32)] = 0x28; // DRVS = 1, IN_MODE[3] = 1
-    setBits(regs, 0xa2, PAL_MD | SETUP | LINES_625 | VSYNC_DUR, standard->mode);
+    regs[ADR(CONEXANT_INPUT_OPTIONS)] = 0x28; // DRVS = 1, IN_MODE[3] = 1
+    setBits(regs, CONEXANT_TV_STANDARD, PAL_MD | SETUP | LINES_625 | VSYNC_DUR, standard->mode);
     setTimingRegisters(regs, mode, standard, &timing);
     setClockRegisters(regs, standard, &timing);
     setOutputRegisters(regs, mode->av_type);

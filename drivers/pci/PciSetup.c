@@ -207,9 +207,9 @@ static void setupHostBridge(void) {
         PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0xc8, 0x8f00); // From the 2BL of the 1.1
     }
     PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x48, 0x00000114);
-    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x44, 0x80000000); // An attempt to get single writes on the TSOP
-    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, 0x87, 3);           // From the kernel
-    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, 0x00, 0x42);        // From Xbeboot
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x44, 0x80000000);   // An attempt to get single writes on the TSOP
+    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, 0x87, 3);             // From the kernel
+    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, PCI_DEVICE_ID, 0x42); // From Xbeboot
 }
 
 static void setupISABridge(void) {
@@ -228,8 +228,8 @@ static void setupIDE(void) {
     setPciBits(BUS_0, DEV_IDE, PCI_COMMAND, PCI_COMMAND_IO | PCI_COMMAND_BUS_MASTER);
     // Both channels in compatibility mode
     PciWriteDword(BUS_0, DEV_IDE, IDE_PROGRAMMING_INTERFACE, PciReadDword(BUS_0, DEV_IDE, IDE_PROGRAMMING_INTERFACE) & 0xfffffaff);
-    PciWriteDword(BUS_0, DEV_IDE, 0x10, 0x2f0);       // Commands
-    PciWriteDword(BUS_0, DEV_IDE, 0x14, 0x4f6);       // Control
+    setBaseAddress(DEV_IDE, 0, 0x2f0);                // Commands
+    setBaseAddress(DEV_IDE, 1, 0x4f6);                // Control
     setBaseAddress(DEV_IDE, 4, PORT_ADDRESS(0xff60)); // Bus master
     // Enables the first channel, with its buffers for reading and writing. These need 32 bit accesses.
     PciWriteDword(BUS_0, DEV_IDE, IDE_CONFIGURATION, 0x0000C002);
@@ -263,8 +263,8 @@ static void setupAudio(void) {
     setBaseAddress(DEV_AUDIO_CODEC, 2, 0xfec00000);
 
     // From a working Linux driver
-    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x08, 0x040100b1);
-    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x0c, 0x00800000);
+    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, PCI_REVISION, 0x040100b1);
+    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, PCI_CACHE_LINE, 0x00800000);
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, PCI_INTERRUPT, 0x05020106);
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x44, 0x00020001);
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x4c, 0x00000107);
@@ -276,21 +276,21 @@ static void setupAudio(void) {
 
 static void setupAGPBridge(void) {
     enableDevice(BUS_0, DEV_AGP_BRIDGE);
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x18, PciReadDword(BUS_0, DEV_AGP_BRIDGE, 0x18) & 0xffffff00);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BRIDGE_BUSES, PciReadDword(BUS_0, DEV_AGP_BRIDGE, PCI_BRIDGE_BUSES) & 0xffffff00);
     PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_INTERRUPT, 7); // For the video
 
     // What these have when XBlast OS starts from a modchip, for when it starts as an XBE. They control the requests for
-    // areas of the memory.
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x0c, 0xff019ee7);
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x10, 0xbcfaf7e7);
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x14, 0x0101fafa);
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x1c, 0x02a000f0); // May be the address of the video
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x20, 0xfdf0fd00);
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x24, 0xf7f0f000);
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x28, 0x8e7ffcff);
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x2c, 0xf8bfef87);
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x30, 0xdf758fa3);
-    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, 0x38, 0xb785fccc);
+    // areas of the memory. The names are the ones of the PCI standard, but not all of the values make sense for them.
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_CACHE_LINE, 0xff019ee7);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BASE_ADDRESS, 0xbcfaf7e7);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BASE_ADDRESS + 4, 0x0101fafa);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BRIDGE_PORTS, 0x02a000f0); // May be the address of the video
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BRIDGE_MEMORY, 0xfdf0fd00);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BRIDGE_PREFETCH_MEMORY, 0xf7f0f000);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BRIDGE_PREFETCH_START, 0x8e7ffcff);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BRIDGE_PREFETCH_END, 0xf8bfef87);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BRIDGE_PORTS_HIGH, 0xdf758fa3);
+    PciWriteDword(BUS_0, DEV_AGP_BRIDGE, PCI_BRIDGE_ROM, 0xb785fccc);
 }
 
 static void setupGPU(void) {
@@ -299,8 +299,8 @@ static void setupGPU(void) {
     PciWriteDword(BUS_1, DEV_GPU, 0x4c, 0x00000114);
 
     // Same as in setupAGPBridge()
-    PciWriteDword(BUS_1, DEV_GPU, 0x0c, 0x00);
-    PciWriteDword(BUS_1, DEV_GPU, 0x18, 0x08);
+    PciWriteDword(BUS_1, DEV_GPU, PCI_CACHE_LINE, 0x00);
+    PciWriteDword(BUS_1, DEV_GPU, PCI_BASE_ADDRESS + 8, 0x08);
 }
 
 void BootPciPeripheralInitialization(void) {
@@ -309,10 +309,10 @@ void BootPciPeripheralInitialization(void) {
     setupHostBridge();
 
     lpcSelect(LPC_CONFIGURATION_START);
-    lpcSelect(0x26);          // Nothing is written to it
-    IoOutputByte(0x61, 0xff); // System control
-    IoOutputByte(0x92, 0x01);
-    IoOutputByte(0xcf9, 0x00); // Reset port
+    lpcSelect(0x26); // Nothing is written to it
+    IoOutputByte(SYSTEM_CONTROL_PORT, 0xff);
+    IoOutputByte(SYSTEM_CONTROL_PORT_2, 0x01);
+    IoOutputByte(RESET_PORT, 0x00);
 
     setupTimers();
     setupDMA();
@@ -325,7 +325,7 @@ void BootPciPeripheralInitialization(void) {
     setupEthernet();
     setupUSB();
     setupAudio();
-    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x8c, (PciReadDword(BUS_0, DEV_ISA_BRIDGE, 0x8c) & 0xfbffffff) | 0x08000000);
+    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_DEVICES, (PciReadDword(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_DEVICES) & 0xfbffffff) | 0x08000000);
     setupPowerManagementPins();
     setupAGPBridge();
     setupGPU();

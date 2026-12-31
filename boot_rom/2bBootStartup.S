@@ -17,7 +17,9 @@
     Xcalibur support by Lehner Franz (franz@caos.at)
 */
 
+#include "conexant.h"
 #include "cpu.h"
+#include "focus.h"
 #include "gpu.h"
 #include "i2c.h"
 #include "i2cRegisters.h"
@@ -30,9 +32,8 @@
 #define EARLY_GPU_BASE    0x0f000000
 #define EARLY_GPU(offset) (EARLY_GPU_BASE + (offset))
 
-#define PCI_ADDRESS_PORT    0xcf8
-#define PCI_DATA_PORT       0xcfc
-#define SYSTEM_CONTROL_PORT 0x61
+#define PCI_ADDRESS_PORT 0xcf8
+#define PCI_DATA_PORT    0xcfc
 
 #define xcode_peek(val1) .byte 0x2; .long val1 ; .long 0x0 ;
 #define xcode_poke(val1,val2) .byte 0x3; .long val1 ; .long val2 ;
@@ -185,7 +186,7 @@ common_init_ending: // Ultimately, all of the above code merge back to here.
  */
     // This is focus...
     xcode_outb(SMBUS+4, WRITE_TO(FOCUS_ADDRESS));
-    xcode_outb(SMBUS+8, 0x0000000c);
+    xcode_outb(SMBUS+8, FOCUS_COMMAND);
     xcode_outb(SMBUS+6, 0x00000000);
     xcode_outb(SMBUS+2, 0x0000000a);
 
@@ -199,13 +200,13 @@ common_init_ending: // Ultimately, all of the above code merge back to here.
 
 focus_init_part2: // focus phase 2
     xcode_outb(SMBUS, 0x00000010);
-    SMB_xcode_Write(0x0000000d, 0x00000020);
+    SMB_xcode_Write(FOCUS_COMMAND + 1, 0x00000020);
     xcode_goto_label(focus_init_part3);
 
 connexant_init: // Connexant init attempt.
     xcode_outb(SMBUS, 0x00000010);
     xcode_outb(SMBUS+4, WRITE_TO(CONEXANT_ADDRESS)); // This is the address for connexant.
-    xcode_outb(SMBUS+8, 0x000000ba);
+    xcode_outb(SMBUS+8, CONEXANT_DACS);
     xcode_outb(SMBUS+6, 0x0000003f);
     xcode_outb(SMBUS+2, 0x0000000a);
     xcode_inb(SMBUS);
@@ -220,12 +221,12 @@ connexant_init: // Connexant init attempt.
 
 connexant_init_part2: // Connexant phase 2
     xcode_outb(SMBUS, 0x00000010);
-    SMB_xcode_Write(0x0000006c, 0x00000046);
-    SMB_xcode_Write(0x000000b8, 0x00000000);
-    SMB_xcode_Write(0x000000ce, 0x00000019);
-    SMB_xcode_Write(0x000000c6, 0x0000009c);
-    SMB_xcode_Write(0x00000032, 0x00000008);
-    SMB_xcode_Write(0x000000c4, 0x00000001);
+    SMB_xcode_Write(CONEXANT_RESET, 0x00000046);
+    SMB_xcode_Write(CONEXANT_AUTOCONFIG, 0x00000000);
+    SMB_xcode_Write(CONEXANT_OUTPUT_ROUTING, 0x00000019);
+    SMB_xcode_Write(CONEXANT_INPUT_MODE, 0x0000009c);
+    SMB_xcode_Write(CONEXANT_INPUT_OPTIONS, 0x00000008);
+    SMB_xcode_Write(CONEXANT_OUTPUT, 0x00000001);
 
 // The video encoder is done
 
@@ -1116,7 +1117,7 @@ reload_cs:
     out     %al, %dx
 
     // Enable IDE and NIC
-    mov     $PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, 0x8c), %eax
+    mov     $PCI_ADDRESS(BUS_0, DEV_ISA_BRIDGE, 0, ISA_BRIDGE_DEVICES), %eax
     movw    $PCI_ADDRESS_PORT, %dx
     outl    %eax, %dx
     movw    $PCI_DATA_PORT, %dx

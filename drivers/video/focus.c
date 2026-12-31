@@ -23,242 +23,242 @@ typedef struct {
 // (https://github.com/kooscode/oxos, GPLv2), except for the position of the picture, the scaler and the commands
 static const Register palRegisters[] = {
     // The input and the scaler. SDTV calculates the scaler.
-    {0x04, 0x80},
-    {0x05, 0x02},
-    {0x06, 0xAA},
-    {0x07, 0x0A},
-    {0x09, 0x10},
+    {         FOCUS_INPUT_WIDTH, 0x80},
+    {     FOCUS_INPUT_WIDTH + 1, 0x02},
+    {      FOCUS_VERTICAL_SCALE, 0xAA},
+    {  FOCUS_VERTICAL_SCALE + 1, 0x0A},
+    {             FOCUS_ENLARGE, 0x10},
     // Commands, and the input interface
-    {0x0c, 0x03},
-    {0x0d, 0x21},
-    {0x0e, 0x15},
-    {0x0f, 0x04},
+    {             FOCUS_COMMAND, 0x03},
+    {         FOCUS_COMMAND + 1, 0x21},
+    {                FOCUS_MISC, 0x15},
+    {            FOCUS_MISC + 1, 0x04},
     // Flicker filter
-    {0x26, 0x10},
+    {      FOCUS_FLICKER_FILTER, 0x10},
     // FIFO latency
-    {0x38, 0xA4},
+    {        FOCUS_FIFO_LATENCY, 0xA4},
     // Chroma frequency: 4.43361875 MHz
-    {0x40, 0x2A},
-    {0x41, 0x09},
-    {0x42, 0x8A},
-    {0x43, 0xCB},
-    {0x46, 0x8D}, // Miscellaneous
+    {    FOCUS_CHROMA_FREQUENCY, 0x2A},
+    {FOCUS_CHROMA_FREQUENCY + 1, 0x09},
+    {FOCUS_CHROMA_FREQUENCY + 2, 0x8A},
+    {FOCUS_CHROMA_FREQUENCY + 3, 0xCB},
+    {             FOCUS_MISC_46, 0x8D}, // Miscellaneous
     // HSync width, burst width, back porch, burst amplitude
-    {0x48, 0x7C},
-    {0x49, 0x3C},
-    {0x4a, 0x9A},
-    {0x4b, 0x2F},
-    {0x4c, 0x21},
-    {0x4d, 0x01}, // Miscellaneous
+    {         FOCUS_HSYNC_WIDTH, 0x7C},
+    {         FOCUS_BURST_WIDTH, 0x3C},
+    {          FOCUS_BACK_PORCH, 0x9A},
+    {            FOCUS_BURST_CB, 0x2F},
+    {            FOCUS_BURST_CR, 0x21},
+    {             FOCUS_MISC_4D, 0x01}, // Miscellaneous
     // Black, blank and white level
-    {0x4e, 0x3F},
-    {0x50, 0x3E},
-    {0x51, 0x03},
-    {0x5e, 0xC8},
+    {         FOCUS_BLACK_LEVEL, 0x3F},
+    {         FOCUS_BLANK_LEVEL, 0x3E},
+    {     FOCUS_BLANK_LEVEL + 1, 0x03},
+    {         FOCUS_WHITE_LEVEL, 0xC8},
     // Colour saturation
-    {0x60, 0x9D},
-    {0x62, 0x9D},
+    {             FOCUS_GAIN_CB, 0x9D},
+    {             FOCUS_GAIN_CR, 0x9D},
     // Breezeway, front porch, first line
-    {0x69, 0x1A},
-    {0x6c, 0x1E},
-    {0x73, 0x15},
-    {0x74, 0x49}, // Miscellaneous
+    {           FOCUS_BREEZEWAY, 0x1A},
+    {         FOCUS_FRONT_PORCH, 0x1E},
+    {          FOCUS_FIRST_LINE, 0x15},
+    {             FOCUS_MISC_74, 0x49}, // Miscellaneous
     // Sync level, blank level outside of the picture
-    {0x75, 0x10},
-    {0x7c, 0x3E},
-    {0x7d, 0x03},
+    {          FOCUS_SYNC_LEVEL, 0x10},
+    {     FOCUS_VBI_BLANK_LEVEL, 0x3E},
+    { FOCUS_VBI_BLANK_LEVEL + 1, 0x03},
     // WSS (aspect ratio signal): setup, 4:3 for both fields, lines, level
-    {0x80, 0x57},
-    {0x81, 0x2F},
-    {0x82, 0x07},
-    {0x85, 0x08},
-    {0x88, 0x08},
-    {0x89, 0x16},
-    {0x8a, 0x16},
-    {0x8b, 0x9C},
-    {0x8c, 0x03},
+    {          FOCUS_WSS_CONFIG, 0x57},
+    {           FOCUS_WSS_CLOCK, 0x2F},
+    {       FOCUS_WSS_CLOCK + 1, 0x07},
+    {      FOCUS_WSS_DATA_1 + 2, 0x08},
+    {      FOCUS_WSS_DATA_0 + 2, 0x08},
+    {          FOCUS_WSS_LINE_1, 0x16},
+    {          FOCUS_WSS_LINE_0, 0x16},
+    {           FOCUS_WSS_LEVEL, 0x9C},
+    {       FOCUS_WSS_LEVEL + 1, 0x03},
     // YUV input, SVIDEO/COMPOSITE, YUV matrix bypass
-    {0x92, 0xC4},
-    {0x93, 0x48},
-    {0x9b, 0x80},
+    {       FOCUS_VIDEO_CONTROL, 0xC4},
+    {   FOCUS_VIDEO_CONTROL + 1, 0x48},
+    {                      0x9b, 0x80},
     // DAC routing, SDTV clock
-    {0x9e, 0xE4},
-    {0xa1, 0x02},
+    {         FOCUS_DAC_CONTROL, 0xE4},
+    {           FOCUS_POWER + 1, 0x02},
     // Closed captions
-    {0xb2, 0xD7},
-    {0xb3, 0x05},
-    {0xb6, 0xF0},
+    {     FOCUS_CAPTION_CONTROL, 0xD7},
+    { FOCUS_CAPTION_CONTROL + 1, 0x05},
+    {    FOCUS_CAPTION_BLANKING, 0xF0},
     // Luma bandwidth
-    {0xc2, 0xEE},
+    {      FOCUS_LUMA_BANDWIDTH, 0xEE},
     // The retail BIOS doesn't write these, they are from Cromwell
-    {0x28, 0x0C},
-    {0x29, 0x01},
-    {0x2e, 0x08},
-    {0x2f, 0x11},
-    {0x31, 0x0F},
-    {0x32, 0x05},
-    {0x33, 0xFE},
-    {0x34, 0x0B},
-    {0x35, 0x80},
-    {0x52, 0x17},
-    {0x53, 0x21},
-    {0x54, 0x1B},
-    {0x55, 0x1B},
-    {0x56, 0x24},
-    {0x57, 0x9C},
-    {0x58, 0x01},
-    {0x59, 0x3E},
-    {0x5a, 0x0F},
-    {0x5b, 0x0F},
-    {0x5c, 0x60},
-    {0x5d, 0x05},
-    {0x61, 0x04},
-    {0x63, 0x01},
-    {0x64, 0x02},
-    {0x66, 0x0A},
-    {0x67, 0x05},
-    {0x6a, 0xFF},
-    {0x6b, 0x03},
-    {0x6d, 0x0F},
-    {0x6e, 0x78},
-    {0x71, 0xB1},
-    {0x72, 0x04},
-    {0x77, 0xA3},
-    {0x78, 0xC8},
-    {0x79, 0x15},
-    {0x7a, 0x05},
-    {0x7b, 0x15},
-    {0x7f, 0x20},
+    {                FOCUS_GPIO, 0x0C},
+    {            FOCUS_GPIO + 1, 0x01},
+    {                      0x2e, 0x08},
+    {                      0x2f, 0x11},
+    {                      0x31, 0x0F},
+    {                  FOCUS_ID, 0x05},
+    {              FOCUS_ID + 1, 0xFE},
+    {              FOCUS_STATUS, 0x0B},
+    {          FOCUS_STATUS + 1, 0x80},
+    {                      0x52, 0x17},
+    {                      0x53, 0x21},
+    {                      0x54, 0x1B},
+    {                      0x55, 0x1B},
+    {                      0x56, 0x24},
+    {          FOCUS_LINE_COUNT, 0x9C},
+    {      FOCUS_LINE_COUNT + 1, 0x01},
+    {                      0x59, 0x3E},
+    {                      0x5a, 0x0F},
+    {                      0x5b, 0x0F},
+    {                      0x5c, 0x60},
+    {                      0x5d, 0x05},
+    {                      0x61, 0x04},
+    {                      0x63, 0x01},
+    {                      0x64, 0x02},
+    {                      0x66, 0x0A},
+    {                      0x67, 0x05},
+    {                      0x6a, 0xFF},
+    {                      0x6b, 0x03},
+    {                      0x6d, 0x0F},
+    {                      0x6e, 0x78},
+    {         FOCUS_PIXEL_COUNT, 0xB1},
+    {     FOCUS_PIXEL_COUNT + 1, 0x04},
+    {                      0x77, 0xA3},
+    {                      0x78, 0xC8},
+    {                      0x79, 0x15},
+    {                      0x7a, 0x05},
+    {                      0x7b, 0x15},
+    {             FOCUS_VERSION, 0x20},
 };
 
 // What NTSC needs on top of palRegisters, also from the retail BIOS (5838, 640x480 NTSC-M)
 static const Register ntscRegisters[] = {
-    {0x0d, 0x20},
+    {         FOCUS_COMMAND + 1, 0x20},
     // Chroma frequency: 3.579545 MHz
-    {0x40, 0x21},
-    {0x41, 0xF0},
-    {0x42, 0x7C},
-    {0x43, 0x1F},
-    {0x46, 0x89}, // Miscellaneous
+    {    FOCUS_CHROMA_FREQUENCY, 0x21},
+    {FOCUS_CHROMA_FREQUENCY + 1, 0xF0},
+    {FOCUS_CHROMA_FREQUENCY + 2, 0x7C},
+    {FOCUS_CHROMA_FREQUENCY + 3, 0x1F},
+    {             FOCUS_MISC_46, 0x89}, // Miscellaneous
     // Burst width, back porch, burst amplitude
-    {0x49, 0x40},
-    {0x4a, 0x80},
-    {0x4b, 0x3E},
-    {0x4c, 0x00},
+    {         FOCUS_BURST_WIDTH, 0x40},
+    {          FOCUS_BACK_PORCH, 0x80},
+    {            FOCUS_BURST_CB, 0x3E},
+    {            FOCUS_BURST_CR, 0x00},
     // Black and blank level
-    {0x4e, 0x46},
-    {0x4f, 0x02},
-    {0x50, 0x3C},
-    {0x51, 0x00},
+    {         FOCUS_BLACK_LEVEL, 0x46},
+    {     FOCUS_BLACK_LEVEL + 1, 0x02},
+    {         FOCUS_BLANK_LEVEL, 0x3C},
+    {     FOCUS_BLANK_LEVEL + 1, 0x00},
     // Number of lines: 525. The retail BIOS doesn't write it, this is the default of the datasheet
-    {0x57, 0x83},
+    {          FOCUS_LINE_COUNT, 0x83},
     // Colour saturation
-    {0x60, 0x91},
-    {0x62, 0x91},
+    {             FOCUS_GAIN_CB, 0x91},
+    {             FOCUS_GAIN_CR, 0x91},
     // Breezeway, front porch, first line
-    {0x69, 0x19},
-    {0x6c, 0x24},
-    {0x73, 0x14},
-    {0x74, 0x04}, // Miscellaneous
+    {           FOCUS_BREEZEWAY, 0x19},
+    {         FOCUS_FRONT_PORCH, 0x24},
+    {          FOCUS_FIRST_LINE, 0x14},
+    {             FOCUS_MISC_74, 0x04}, // Miscellaneous
     // Blank level outside of the picture
-    {0x7c, 0x3C},
-    {0x7d, 0x00},
+    {     FOCUS_VBI_BLANK_LEVEL, 0x3C},
+    { FOCUS_VBI_BLANK_LEVEL + 1, 0x00},
     // WSS (aspect ratio signal): setup, 4:3 and its checksum for both fields, lines
-    {0x80, 0x67},
-    {0x81, 0x21},
-    {0x82, 0x0C},
-    {0x83, 0x18},
-    {0x85, 0x00},
-    {0x86, 0x18},
-    {0x88, 0x00},
-    {0x89, 0x13},
-    {0x8a, 0x13},
-    {0x9b, 0x00},
+    {          FOCUS_WSS_CONFIG, 0x67},
+    {           FOCUS_WSS_CLOCK, 0x21},
+    {       FOCUS_WSS_CLOCK + 1, 0x0C},
+    {          FOCUS_WSS_DATA_1, 0x18},
+    {      FOCUS_WSS_DATA_1 + 2, 0x00},
+    {          FOCUS_WSS_DATA_0, 0x18},
+    {      FOCUS_WSS_DATA_0 + 2, 0x00},
+    {          FOCUS_WSS_LINE_1, 0x13},
+    {          FOCUS_WSS_LINE_0, 0x13},
+    {                      0x9b, 0x00},
     // Closed captions
-    {0xb2, 0x55},
+    {     FOCUS_CAPTION_CONTROL, 0x55},
 };
 
 static const Register hdtv480pRegisters[] = {
-    {0x0a, 0x10}, // Bridge bypass
-    // HDTV, progressive, YUV input. With the matrix bypass bit (0x93 bit 6) set by palRegisters this gives 0x483e, which is
-    // what a retail 1.4 uses for 480p
-    {0x92, 0x3E},
+    {             FOCUS_BYPASS, 0x10}, // Bridge bypass
+    // HDTV, progressive, YUV input. With the matrix bypass bit (bit 6 of FOCUS_VIDEO_CONTROL + 1) set by palRegisters this
+    // gives 0x483e, which is what a retail 1.4 uses for 480p
+    {      FOCUS_VIDEO_CONTROL, 0x3E},
     // Porches/HSync width/Luma offset
-    {0x94, 0x3F},
-    {0x95, 0x2D},
-    {0x96, 0x3B},
-    {0x97, 0x00},
-    {0x98, 0x1B},
-    {0x99, 0x03},
+    {      FOCUS_HD_SYNC_PORCH, 0x3F},
+    {  FOCUS_HD_SYNC_PORCH + 1, 0x2D},
+    {    FOCUS_HD_PORCH_OFFSET, 0x3B},
+    {FOCUS_HD_PORCH_OFFSET + 1, 0x00},
+    {      FOCUS_HD_SYNC_DELAY, 0x1B},
+    {  FOCUS_HD_SYNC_DELAY + 1, 0x03},
     // Colour scaling
-    {0xA2, 0x4D},
-    {0xA4, 0x96},
-    {0xA6, 0x1D},
-    {0xA8, 0x58},
-    {0xAA, 0x8A},
-    {0xAC, 0x4A},
+    {         FOCUS_MATRIX_RED, 0x4D},
+    {       FOCUS_MATRIX_GREEN, 0x96},
+    {        FOCUS_MATRIX_BLUE, 0x1D},
+    {          FOCUS_SCALE_RED, 0x58},
+    {        FOCUS_SCALE_GREEN, 0x8A},
+    {         FOCUS_SCALE_BLUE, 0x4A},
     // Horizontal start
-    {0xB8, 0xBE},
+    {     FOCUS_HD_FIRST_PIXEL, 0xBE},
 };
 
 // Retail BIOS values, as documented by the OXOS project (https://github.com/kooscode/oxos, GPLv2)
 static const Register hdtv720pRegisters[] = {
-    {0x0d, 0x20},
+    {        FOCUS_COMMAND + 1, 0x20},
     // HDTV, progressive, YUV input
-    {0x92, 0x2E},
-    {0x93, 0x58},
+    {      FOCUS_VIDEO_CONTROL, 0x2E},
+    {  FOCUS_VIDEO_CONTROL + 1, 0x58},
     // Porches/HSync width/Luma offset
-    {0x94, 0x28},
-    {0x95, 0x46},
-    {0x96, 0xDC},
-    {0x97, 0x00},
-    {0x98, 0x2C},
-    {0x99, 0x06},
-    {0x9A, 0x00},
-    {0x9B, 0x40},
+    {      FOCUS_HD_SYNC_PORCH, 0x28},
+    {  FOCUS_HD_SYNC_PORCH + 1, 0x46},
+    {    FOCUS_HD_PORCH_OFFSET, 0xDC},
+    {FOCUS_HD_PORCH_OFFSET + 1, 0x00},
+    {      FOCUS_HD_SYNC_DELAY, 0x2C},
+    {  FOCUS_HD_SYNC_DELAY + 1, 0x06},
+    {                     0x9A, 0x00},
+    {                     0x9B, 0x40},
     // Colour matrix is bypassed, only the scaling is used
-    {0xA2, 0x00},
-    {0xA3, 0x00},
-    {0xA4, 0x00},
-    {0xA5, 0x00},
-    {0xA6, 0x00},
-    {0xA7, 0x00},
-    {0xA8, 0x9D},
-    {0xAA, 0xA5},
-    {0xAC, 0x9D},
-    {0xB2, 0x00},
-    {0xB3, 0x00},
+    {         FOCUS_MATRIX_RED, 0x00},
+    {     FOCUS_MATRIX_RED + 1, 0x00},
+    {       FOCUS_MATRIX_GREEN, 0x00},
+    {   FOCUS_MATRIX_GREEN + 1, 0x00},
+    {        FOCUS_MATRIX_BLUE, 0x00},
+    {    FOCUS_MATRIX_BLUE + 1, 0x00},
+    {          FOCUS_SCALE_RED, 0x9D},
+    {        FOCUS_SCALE_GREEN, 0xA5},
+    {         FOCUS_SCALE_BLUE, 0x9D},
+    {    FOCUS_CAPTION_CONTROL, 0x00},
+    {FOCUS_CAPTION_CONTROL + 1, 0x00},
     // Horizontal start (370), active pixels (1280), vertical start (24), active lines (720)
-    {0xB8, 0x72},
-    {0xB9, 0x01},
-    {0xBA, 0x00},
-    {0xBB, 0x05},
-    {0xBC, 0x18},
-    {0xBD, 0x00},
-    {0xBE, 0xD0},
-    {0xBF, 0x02},
+    {     FOCUS_HD_FIRST_PIXEL, 0x72},
+    { FOCUS_HD_FIRST_PIXEL + 1, 0x01},
+    {           FOCUS_HD_WIDTH, 0x00},
+    {       FOCUS_HD_WIDTH + 1, 0x05},
+    {      FOCUS_HD_FIRST_LINE, 0x18},
+    {  FOCUS_HD_FIRST_LINE + 1, 0x00},
+    {          FOCUS_HD_HEIGHT, 0xD0},
+    {      FOCUS_HD_HEIGHT + 1, 0x02},
 };
 
 // Nothing uses this yet
 static const Register hdtv1080iRegisters[] = {
-    {0x0a, 0x10}, // Bridge bypass
-    {0x92, 0xBE}, // HDTV, interlaced, YUV input
+    {             FOCUS_BYPASS, 0x10}, // Bridge bypass
+    {      FOCUS_VIDEO_CONTROL, 0xBE}, // HDTV, interlaced, YUV input
     // Porches/HSync width/Luma offset
-    {0x94, 0x2C},
-    {0x95, 0x2C},
-    {0x96, 0x58},
-    {0x97, 0x00},
-    {0x98, 0x6C},
-    {0x99, 0x08},
+    {      FOCUS_HD_SYNC_PORCH, 0x2C},
+    {  FOCUS_HD_SYNC_PORCH + 1, 0x2C},
+    {    FOCUS_HD_PORCH_OFFSET, 0x58},
+    {FOCUS_HD_PORCH_OFFSET + 1, 0x00},
+    {      FOCUS_HD_SYNC_DELAY, 0x6C},
+    {  FOCUS_HD_SYNC_DELAY + 1, 0x08},
     // Colour scaling
-    {0xA2, 0x36},
-    {0xA4, 0xB7},
-    {0xA6, 0x13},
-    {0xA8, 0x58},
-    {0xAA, 0x8A},
-    {0xAC, 0x4A},
+    {         FOCUS_MATRIX_RED, 0x36},
+    {       FOCUS_MATRIX_GREEN, 0xB7},
+    {        FOCUS_MATRIX_BLUE, 0x13},
+    {          FOCUS_SCALE_RED, 0x58},
+    {        FOCUS_SCALE_GREEN, 0x8A},
+    {         FOCUS_SCALE_BLUE, 0x4A},
     // Horizontal start
-    {0xB8, 0xBE},
+    {     FOCUS_HD_FIRST_PIXEL, 0xBE},
 };
 
 static void setRegisters(uint8_t* regs, const Register* values, int count) {
@@ -297,15 +297,15 @@ static uint8_t* createRegisters(void) {
 #define REFERENCE_CLOCK 27000000 // Hz
 
 static void setNCO(uint8_t* regs, uint32_t numerator, uint32_t denominator) {
-    setRegister32(regs, 0x10, numerator);
-    setRegister32(regs, 0x14, denominator);
+    setRegister32(regs, FOCUS_NCO_NUMERATOR, numerator);
+    setRegister32(regs, FOCUS_NCO_DENOMINATOR, denominator);
 }
 
 static void setPLL(uint8_t* regs, int m, int n, int p) {
-    setRegister16(regs, 0x18, m - 17);
-    setRegister16(regs, 0x1A, n - 1);
-    regs[0x1C] = p - 1;
-    regs[0x1D] = p - 1;
+    setRegister16(regs, FOCUS_PLL_M, m - 17);
+    setRegister16(regs, FOCUS_PLL_N, n - 1);
+    regs[FOCUS_PLL_P]     = p - 1;
+    regs[FOCUS_PLL_P + 1] = p - 1;
 }
 
 // The picture of the GPU has to take exactly as long as the one of the TV, so the clocks have the same ratio as the number
@@ -347,9 +347,9 @@ bool focus_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, void** encoder_regs) {
     }
 
     // Uncomment for HDTV 480p colour bars
-    // regs[0x0d] |= 0x02;
+    // regs[FOCUS_COMMAND + 1] |= 0x02;
 
-    regs[0xa1] = 0x04; // Turn on the HDTV clock, and turn off the SDTV one
+    regs[FOCUS_POWER + 1] = 0x04; // Turn on the HDTV clock, and turn off the SDTV one
     setNCO(regs, 0, 0);
 
     switch (hdtv_mode) {
@@ -359,8 +359,8 @@ bool focus_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, void** encoder_regs) {
         break;
     case HDTV_720p:
         SET_REGISTERS(regs, hdtv720pRegisters);
-        setPLL(regs, 297, 27, 4); // 74.25 MHz
-        regs[0x19] |= 0x40;       // Straight from the reference clock, without the NCO
+        setPLL(regs, 297, 27, 4);      // 74.25 MHz
+        regs[FOCUS_PLL_M + 1] |= 0x40; // Straight from the reference clock, without the NCO
         break;
     case HDTV_1080i:
         SET_REGISTERS(regs, hdtv1080iRegisters);
@@ -375,40 +375,40 @@ bool focus_calc_hdtv_mode(xbox_hdtv_mode hdtv_mode, void** encoder_regs) {
 static void setScale(uint8_t* regs, int width, int gpuLines, int tvActivePixels, int tvLines) {
     const int horizontalScale = 128 * (tvActivePixels - width) / width;
 
-    setRegister16(regs, 0x04, width + 64);
+    setRegister16(regs, FOCUS_INPUT_WIDTH, width + 64);
 
     // 65536 is the original size. That bit isn't in the register: it only has what comes after the point.
-    setRegister16(regs, 0x06, tvLines * 65536 / gpuLines);
+    setRegister16(regs, FOCUS_VERTICAL_SCALE, tvLines * 65536 / gpuLines);
     if (tvLines > gpuLines) {
-        regs[0x38] = 0x82; // FIFO_LAT (FIFO latency), for making it bigger
+        regs[FOCUS_FIFO_LATENCY] = 0x82; // For making it bigger
     }
 
     // One register for making it smaller, and one for making it bigger
-    regs[0x08] = tvActivePixels > width ? 0 : horizontalScale;
-    regs[0x09] = tvActivePixels > width ? horizontalScale : 0;
+    regs[FOCUS_SHRINK]  = tvActivePixels > width ? 0 : horizontalScale;
+    regs[FOCUS_ENLARGE] = tvActivePixels > width ? horizontalScale : 0;
 }
 
 static void setOutput(uint8_t* regs, xbox_av_type avType) {
     if (avType == AV_SVIDEO || avType == AV_COMPOSITE) {
-        regs[0x92] = 0xC4;  // YUV input, SVIDEO/COMPOSITE
-        regs[0x93] |= 0x40; // YUV matrix bypass
+        regs[FOCUS_VIDEO_CONTROL] = 0xC4;      // YUV input, SVIDEO/COMPOSITE
+        regs[FOCUS_VIDEO_CONTROL + 1] |= 0x40; // YUV matrix bypass
 
         // Colour scaling. 0x100 is the original value, the input is already YUV
-        setRegister16(regs, 0xA8, 0x100);
-        setRegister16(regs, 0xAA, 0x100);
-        setRegister16(regs, 0xAC, 0x100);
+        setRegister16(regs, FOCUS_SCALE_RED, 0x100);
+        setRegister16(regs, FOCUS_SCALE_GREEN, 0x100);
+        setRegister16(regs, FOCUS_SCALE_BLUE, 0x100);
     } else {
-        regs[0x92] = 0xC1; // RGB input
-        regs[0x93] &= ~0x40;
+        regs[FOCUS_VIDEO_CONTROL] = 0xC1; // RGB input
+        regs[FOCUS_VIDEO_CONTROL + 1] &= ~0x40;
 
         // Colour matrix, RGB to YUV
-        regs[0xA2] = 0x4D;
-        regs[0xA4] = 0x96;
-        regs[0xA6] = 0x1D;
+        regs[FOCUS_MATRIX_RED]   = 0x4D;
+        regs[FOCUS_MATRIX_GREEN] = 0x96;
+        regs[FOCUS_MATRIX_BLUE]  = 0x1D;
         // Colour scaling
-        regs[0xA8] = 0xA0;
-        regs[0xAA] = 0xDB;
-        regs[0xAC] = 0x7E;
+        regs[FOCUS_SCALE_RED]    = 0xA0;
+        regs[FOCUS_SCALE_GREEN]  = 0xDB;
+        regs[FOCUS_SCALE_BLUE]   = 0x7E;
     }
 }
 
@@ -429,7 +429,7 @@ bool focus_calc_mode(const xbox_video_mode* mode, struct riva_regs* riva_out) {
     }
 
     // Uncomment for SDTV colour bars
-    // regs[0x45] = 0x02;
+    // regs[FOCUS_MISC_45] = 0x02;
 
     if (isNTSC) {
         SET_REGISTERS(regs, ntscRegisters);

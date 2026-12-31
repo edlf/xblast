@@ -169,12 +169,15 @@ bool getBoardTemperature(int* temperature) {
     return true;
 }
 
+#define TEMP_SENSOR_CPU          0x01
+#define XCALIBUR_CPU_TEMPERATURE 0xC1
+
 // Returns false if it can't be read
 bool getCPUTemperature(int* temperature) {
     uint32_t value, sum = 0;
 
     if (getMotherboardRevision() != XboxMotherboardRevision_1_6) {
-        if (i2cRead(TEMP_SENSOR_ADDRESS, 0x01, 1, &value) != ERR_SUCCESS) {
+        if (i2cRead(TEMP_SENSOR_ADDRESS, TEMP_SENSOR_CPU, 1, &value) != ERR_SUCCESS) {
             return false;
         }
         *temperature = value;
@@ -183,7 +186,7 @@ bool getCPUTemperature(int* temperature) {
 
     // The 1.6 gets it from the Xcalibur. It's very jumpy, so this is the average of 10 samples.
     for (int i = 0; i < 10; i++) {
-        if (i2cRead(XCALIBUR_ADDRESS, 0xC1, 4, &value) != ERR_SUCCESS) {
+        if (i2cRead(XCALIBUR_ADDRESS, XCALIBUR_CPU_TEMPERATURE, 4, &value) != ERR_SUCCESS) {
             return false;
         }
         sum += value & 0xffff; // In 1/256 degrees

@@ -19,7 +19,14 @@
 
 // PM_PIN
 #define PM_PIN_INPUT        0x00 // Active low
+#define PM_PIN_LOW          0x04
+#define PM_PIN_HIGH         0x05
 #define PM_PIN_USE_FUNCTION 0x08 // Instead of an input or output that is controlled from here
+
+// Standard PC ports
+#define SYSTEM_CONTROL_PORT   0x61
+#define SYSTEM_CONTROL_PORT_2 0x92
+#define RESET_PORT            0xcf9
 
 #ifndef __ASSEMBLER__
 

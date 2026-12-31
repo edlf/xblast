@@ -90,13 +90,15 @@ static bool isSmartXX(uint16_t id) {
            id == MODCHIP_ID_XX3;
 }
 
-// It has no ID, but something answers at address 0x51 of the SMBus. By my own experimentation, that address isn't used
+#define X3_EEPROM_ADDRESS 0x51
+
+// It has no ID, but something answers at this address of the SMBus. By my own experimentation, that address isn't used
 // by the Xbox: offset 0 will return either 0xff or an error. Any other value will be assumed coming from the (encrypted?)
 // X3 eeprom.
 // More tests will be needed to verify and confirm this theory.
 // Tests have been done on NTSC-U 1.0 and 1.6(a) Xboxes so far.
 static bool isXecuter3Found(void) {
-    const uint32_t value = i2cReadByte(0x51, 0x0);
+    const uint32_t value = i2cReadByte(X3_EEPROM_ADDRESS, 0x0);
 
     debugSPIPrint(DEBUG_HW_ID, "Probing for X3 EEprom. Result: 0x%08X\n", value);
     return value != 0xff && value != ERR_I2C_ERROR_BUS && value != ERR_I2C_ERROR_TIMEOUT;

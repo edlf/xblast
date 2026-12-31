@@ -11,6 +11,7 @@
 
 #include "BootEEPROM.h"
 #include "BootVideo.h"
+#include "PciSetup.h"
 #include "VideoInitialization.h"
 #include "conexant.h"
 #include "config.h"
@@ -32,18 +33,12 @@
 
 // The encoder turns the picture of the GPU into the signal for the TV. Which one is used depends on the motherboard.
 
-#define CONEXANT_FIRST_REGISTER 0x2E // Only the even ones exist
-#define CONEXANT_RESET          0x6C
-#define CONEXANT_AUTOCONFIG     0xB8
-#define CONEXANT_OUTPUT         0xC4
-#define CONEXANT_LEVELS         0xA8 // Of the output, also 0xAA and 0xAC. The picture is black when they are 0.
-
 #define XCALIBUR_OUTPUT 0x00
 #define XCALIBUR_DACS   0x04
 
-#define PORT_VIDEO_OUTPUT     0x80D3
-#define VIDEO_OUTPUT_ENABLED  4 // Composite needs this
-#define VIDEO_OUTPUT_DISABLED 5
+#define PORT_VIDEO_OUTPUT     PM_PIN(19)
+#define VIDEO_OUTPUT_ENABLED  PM_PIN_LOW // Composite needs this
+#define VIDEO_OUTPUT_DISABLED PM_PIN_HIGH
 
 static void detectVideoEncoder(void) {
     if (i2cReadByte(CONEXANT_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
@@ -373,13 +368,13 @@ static void enableOutput(const void* registers, bool isSupported, bool is720p) {
         setConexantLevels(0x81, 0x49, 0x8C);
         break;
     case ENCODER_FOCUS:
-        value = i2cReadByte(FOCUS_ADDRESS, 0x0c) & ~0x01;
+        value = i2cReadByte(FOCUS_ADDRESS, FOCUS_COMMAND) & ~0x01;
         if (is720p) {
             value &= ~0x02; // The PLL runs straight from the 27 MHz clock, without the NCO
         }
-        i2cWriteByte(FOCUS_ADDRESS, 0x0c, value);
-        value = i2cReadByte(FOCUS_ADDRESS, 0x0d);
-        i2cWriteByte(FOCUS_ADDRESS, 0x0d, value);
+        i2cWriteByte(FOCUS_ADDRESS, FOCUS_COMMAND, value);
+        value = i2cReadByte(FOCUS_ADDRESS, FOCUS_COMMAND + 1);
+        i2cWriteByte(FOCUS_ADDRESS, FOCUS_COMMAND + 1, value);
         break;
     case ENCODER_XCALIBUR:
         // Give the encoder three frames to settle before turning the DACs on
@@ -433,8 +428,8 @@ void initVideo(void) {
     }
 
     setupVGARegisters();
-    IoOutputByte(0x80D8, 4); // The Linux kernel writes these two as well, what they do is unknown
-    IoOutputByte(0x80D6, 5);
+    IoOutputByte(PM_PIN(24), PM_PIN_LOW); // The Linux kernel writes these two as well, what they are connected to is unknown
+    IoOutputByte(PM_PIN(22), PM_PIN_HIGH);
     enableVerticalInterrupt(GPU_PCRTC);
     enableVerticalInterrupt(GPU_PMC);
     gpuWrite(GPU_PCRTC + 0x8000, FB_START);
