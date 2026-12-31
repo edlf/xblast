@@ -478,7 +478,7 @@ void cache_disable(void) {
 void cache_enable(void) {
 }
 
-void display_cpuid_update_microcode(void) {
+void loadMicrocodeUpdate(void) {
 }
 
 void cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx) {

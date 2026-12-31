@@ -23,7 +23,7 @@ void cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx) {
 uint32_t getCPUPlatformMask(void) {
     uint32_t low, high;
 
-    rdmsr(0x17, low, high);
+    rdmsr(MSR_PLATFORM_ID, low, high);
     return 1 << ((high >> 18) & 7);
 }
 
@@ -33,19 +33,18 @@ uint32_t getMicrocodeRevision(void) {
     uint32_t low, high;
 
     // CPUID only writes the revision if an update is loaded
-    wrmsr(0x8B, 0, 0);
+    wrmsr(MSR_MICROCODE_REVISION, 0, 0);
     cpuid(1, &eax, &ebx, &ecx, &edx);
-    rdmsr(0x8B, low, high);
+    rdmsr(MSR_MICROCODE_REVISION, low, high);
     return high;
 }
 
-void intel_interrupts_on(void) {
+// The interrupt controller inside the CPU. Without it, the interrupts of the one in the chipset get to the CPU directly.
+void disableAPIC(void) {
     uint32_t low, high;
 
-    // This is so interrupts work. This is very limited scope -- linux will do better later, we hope ...
-    rdmsr(0x1b, low, high);
-    low &= ~0x800;
-    wrmsr(0x1b, low, high);
+    rdmsr(MSR_APIC_BASE, low, high);
+    wrmsr(MSR_APIC_BASE, low & ~APIC_BASE_ENABLE, high);
 }
 
 void cache_disable(void) {

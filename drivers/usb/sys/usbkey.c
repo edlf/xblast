@@ -170,16 +170,37 @@ static int usb_kbd_set_request(struct usb_device* udev, uint8_t request, uint16_
                            USB_TYPE_CLASS | USB_RECIP_INTERFACE, value, ifnum, NULL, 0, 1000);
 }
 
-static int usb_kbd_probe(struct usb_interface* intf, const struct usb_device_id* id) {
-    struct usb_device*                    udev    = interface_to_usbdev(intf);
-    const struct usb_host_interface*      setting = intf->altsetting;
-    const struct usb_endpoint_descriptor* ep_irq_in;
-    struct usb_kbd_info*                  usbk;
-    uint32_t                              pipe;
-    int                                   length;
+static void usb_kbd_free(struct usb_kbd_info* usbk) {
+    usb_free_urb(usbk->urb);
+    free(usbk);
+}
 
-    ep_irq_in = usb_find_int_endpoint(setting, USB_DIR_IN);
-    if (!ep_irq_in) {
+/* Returns 0 if it worked */
+static int usb_kbd_start(struct usb_kbd_info* usbk, struct usb_device* udev, int ifnum, const struct usb_endpoint_descriptor* endpoint) {
+    const uint32_t pipe   = usb_rcvintpipe(udev, endpoint->bEndpointAddress);
+    int            length = usb_maxpacket(udev, pipe, usb_pipeout(pipe));
+
+    if (length > KBD_BUFFER_LENGTH) {
+        length = KBD_BUFFER_LENGTH;
+    }
+
+    /* Keyboards start in report protocol, where the report layout is up to the
+     * manufacturer. Boot protocol is the one with the fixed 8 byte report. */
+    usb_kbd_set_request(udev, HID_REQ_SET_PROTOCOL, HID_BOOT_PROTOCOL, ifnum);
+    /* Only report changes. Optional for the device, so failing is fine. */
+    usb_kbd_set_request(udev, HID_REQ_SET_IDLE, 0, ifnum);
+
+    usb_fill_int_urb(usbk->urb, udev, pipe, usbk->buffer, length, usb_kbd_received,
+                     usbk, endpoint->bInterval ? endpoint->bInterval : 8);
+    return usb_submit_urb(usbk->urb);
+}
+
+static int usb_kbd_probe(struct usb_interface* intf, const struct usb_device_id* id) {
+    const struct usb_host_interface*      setting  = intf->altsetting;
+    const struct usb_endpoint_descriptor* endpoint = usb_find_int_endpoint(setting, USB_DIR_IN);
+    struct usb_kbd_info*                  usbk;
+
+    if (!endpoint) {
         return -ENODEV;
     }
 
@@ -187,40 +208,20 @@ static int usb_kbd_probe(struct usb_interface* intf, const struct usb_device_id*
     if (!usbk) {
         return -ENOMEM;
     }
-
     usbk->urb = usb_alloc_urb();
     if (!usbk->urb) {
-        free(usbk);
+        usb_kbd_free(usbk);
         return -ENOMEM;
     }
-
-    /* Keyboards start in report protocol, where the report layout is up to the
-     * manufacturer. Boot protocol is the one with the fixed 8 byte report. */
-    usb_kbd_set_request(udev, HID_REQ_SET_PROTOCOL, HID_BOOT_PROTOCOL, setting->desc.bInterfaceNumber);
-    /* Only report changes. Optional for the device, so failing is fine. */
-    usb_kbd_set_request(udev, HID_REQ_SET_IDLE, 0, setting->desc.bInterfaceNumber);
-
-    pipe   = usb_rcvintpipe(udev, ep_irq_in->bEndpointAddress);
-    length = usb_maxpacket(udev, pipe, usb_pipeout(pipe));
-    if (length > KBD_BUFFER_LENGTH) {
-        length = KBD_BUFFER_LENGTH;
-    }
-
-    usb_fill_int_urb(usbk->urb, udev, pipe, usbk->buffer, length, usb_kbd_received,
-                     usbk, ep_irq_in->bInterval ? ep_irq_in->bInterval : 8);
-
-    usb_set_intfdata(intf, usbk);
-    if (usb_submit_urb(usbk->urb)) {
-        usb_set_intfdata(intf, NULL);
-        usb_free_urb(usbk->urb);
-        free(usbk);
+    if (usb_kbd_start(usbk, interface_to_usbdev(intf), setting->desc.bInterfaceNumber, endpoint)) {
+        usb_kbd_free(usbk);
         return -EIO;
     }
 
+    usb_set_intfdata(intf, usbk);
     usbprintk("USB Keyboard Connected\n");
     return 0;
 }
-
 
 static void usb_kbd_disconnect(struct usb_interface* intf) {
     struct usb_kbd_info* usbk = usb_get_intfdata(intf);
@@ -232,8 +233,7 @@ static void usb_kbd_disconnect(struct usb_interface* intf) {
 
     usb_set_intfdata(intf, NULL);
     usb_unlink_urb(usbk->urb);
-    usb_free_urb(usbk->urb);
-    free(usbk);
+    usb_kbd_free(usbk);
     pending_key = 0;
     usb_kbd_set_held_keys(NULL);
 }

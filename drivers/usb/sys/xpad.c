@@ -288,13 +288,57 @@ static xpad_type xpad_get_type(const struct usb_device_id* id) {
     }
 }
 
+/* NULL if there isn't enough memory */
+static struct xpad_info* xpad_alloc(xpad_type type, bool has_output) {
+    struct xpad_info* xpi = calloc(1, sizeof(struct xpad_info));
+
+    if (!xpi) {
+        return NULL;
+    }
+
+    xpi->type = type;
+    xpi->urb  = usb_alloc_urb();
+    if (has_output) {
+        xpi->out_urb = usb_alloc_urb();
+    }
+    if (!xpi->urb || (has_output && !xpi->out_urb)) {
+        xpad_free(xpi);
+        return NULL;
+    }
+    return xpi;
+}
+
+/* Returns 0 if it worked */
+static int xpad_start_receiving(struct xpad_info* xpi, struct usb_device* udev, const struct usb_endpoint_descriptor* in) {
+    const int length   = in->wMaxPacketSize > XPAD_PACKET_SIZE ? XPAD_PACKET_SIZE_MAX : XPAD_PACKET_SIZE;
+    const int interval = xpi->type == XPAD_ORIGINAL || in->bInterval == 0 ? XPAD_POLL_INTERVAL_MS : in->bInterval;
+
+    if (xpi->type == XPAD_360) {
+        /* Some copies don't start before they are asked for this. The others may not know about it. */
+        usb_control_msg(udev, usb_rcvctrlpipe(udev, 0), 0x01, USB_DIR_IN | USB_TYPE_VENDOR | USB_RECIP_INTERFACE,
+                        0x100, 0, xpi->data, 20, 25);
+    }
+
+    usb_fill_int_urb(xpi->urb, udev, usb_rcvintpipe(udev, in->bEndpointAddress),
+                     xpi->data, length, xpad_received, xpi, interval);
+    return usb_submit_urb(xpi->urb);
+}
+
+static void xpad_start_sending(struct xpad_info* xpi, struct usb_device* udev, const struct usb_endpoint_descriptor* out) {
+    const int interval = out->bInterval == 0 ? XPAD_POLL_INTERVAL_MS : out->bInterval;
+
+    usb_fill_int_urb(xpi->out_urb, udev, usb_sndintpipe(udev, out->bEndpointAddress),
+                     xpi->out_data, 0, xpad_sent, xpi, interval);
+    xpad_send_next(xpi);
+}
+
 static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id) {
     struct usb_device*                    udev    = interface_to_usbdev(intf);
     const struct usb_host_interface*      setting = &intf->altsetting[0];
     const struct usb_endpoint_descriptor* in      = usb_find_int_endpoint(setting, USB_DIR_IN);
     const struct usb_endpoint_descriptor* out     = NULL;
+    const xpad_type                       type    = xpad_get_type(id);
     struct xpad_info*                     xpi;
-    const xpad_type                       type = xpad_get_type(id);
 
     if (type != XPAD_ORIGINAL) { // Nothing is sent to that one
         out = usb_find_int_endpoint(setting, USB_DIR_OUT);
@@ -307,42 +351,16 @@ static int xpad_probe(struct usb_interface* intf, const struct usb_device_id* id
         return -ENODEV;
     }
 
-    xpi = calloc(1, sizeof(struct xpad_info));
+    xpi = xpad_alloc(type, out != NULL);
     if (!xpi) {
         return -ENOMEM;
     }
-
-    xpi->type = type;
-    xpi->urb  = usb_alloc_urb();
-    if (out != NULL) {
-        xpi->out_urb = usb_alloc_urb();
-    }
-    if (!xpi->urb || (out != NULL && !xpi->out_urb)) {
-        xpad_free(xpi);
-        return -ENOMEM;
-    }
-
-    if (type == XPAD_360) {
-        /* Some copies don't start before they are asked for this. The others may not know about it. */
-        usb_control_msg(udev, usb_rcvctrlpipe(udev, 0), 0x01, USB_DIR_IN | USB_TYPE_VENDOR | USB_RECIP_INTERFACE,
-                        0x100, 0, xpi->data, 20, 25);
-    }
-
-    usb_fill_int_urb(xpi->urb, udev,
-                     usb_rcvintpipe(udev, in->bEndpointAddress),
-                     xpi->data, in->wMaxPacketSize > XPAD_PACKET_SIZE ? XPAD_PACKET_SIZE_MAX : XPAD_PACKET_SIZE, xpad_received,
-                     xpi, type == XPAD_ORIGINAL || in->bInterval == 0 ? XPAD_POLL_INTERVAL_MS : in->bInterval);
-    if (usb_submit_urb(xpi->urb) != 0) {
+    if (xpad_start_receiving(xpi, udev, in) != 0) {
         xpad_free(xpi);
         return -EIO;
     }
-
     if (out != NULL) {
-        usb_fill_int_urb(xpi->out_urb, udev,
-                         usb_sndintpipe(udev, out->bEndpointAddress),
-                         xpi->out_data, 0, xpad_sent,
-                         xpi, out->bInterval == 0 ? XPAD_POLL_INTERVAL_MS : out->bInterval);
-        xpad_send_next(xpi);
+        xpad_start_sending(xpi, udev, out);
     }
 
     usb_set_intfdata(intf, xpi);

@@ -5,6 +5,14 @@
 
 #include <stdint.h>
 
+// Registers for rdmsr and wrmsr. The names are the ones of the Intel manual, only longer.
+#define MSR_PLATFORM_ID        0x17
+#define MSR_APIC_BASE          0x1B
+#define MSR_MICROCODE_UPDATE   0x79 // Writing the address of an update loads it
+#define MSR_MICROCODE_REVISION 0x8B
+
+#define APIC_BASE_ENABLE 0x800
+
 #define rdtsc(low, high) \
     __asm__ __volatile__("rdtsc" : "=a"(low), "=d"(high))
 
@@ -35,13 +43,13 @@ static inline void restoreInterrupts(uint32_t flags) {
     __asm__ __volatile__("pushl %0; popfl" : : "r"(flags) : "memory", "cc");
 }
 
-void     intel_interrupts_on(void);
+void     disableAPIC(void);
 void     cache_disable(void);
 void     cache_enable(void);
 void     cpuid(int op, uint32_t* eax, uint32_t* ebx, uint32_t* ecx, uint32_t* edx);
 uint32_t getCPUFreq(void);
 uint32_t getCPUPlatformMask(void);
 uint32_t getMicrocodeRevision(void);
-void     display_cpuid_update_microcode(void);
+void     loadMicrocodeUpdate(void);
 
 #endif

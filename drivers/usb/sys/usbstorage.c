@@ -664,51 +664,62 @@ int UsbStorageFlush(uint32_t drive) {
  * Plugging and unplugging
  */
 
-static int storage_probe(struct usb_interface* intf, const struct usb_device_id* id) {
-    struct usb_device*                    udev       = interface_to_usbdev(intf);
-    const struct usb_host_interface*      altsetting = intf->altsetting;
-    const struct usb_endpoint_descriptor* ep_in      = NULL;
-    const struct usb_endpoint_descriptor* ep_out     = NULL;
-    struct us_data*                       us;
-    int                                   drive;
+/* We are expecting a minimum of 2 endpoints - in and out (bulk).
+ * We will ignore any others. Returns false if one is missing. */
+static bool storage_find_endpoints(const struct usb_host_interface* setting, uint8_t* in, uint8_t* out) {
+    bool has_in  = false;
+    bool has_out = false;
 
-    /* We are expecting a minimum of 2 endpoints - in and out (bulk).
-     * We will ignore any others. */
-    for (int i = 0; i < altsetting->desc.bNumEndpoints; i++) {
-        const struct usb_endpoint_descriptor* ep = &altsetting->endpoint[i];
+    for (int i = 0; i < setting->desc.bNumEndpoints; i++) {
+        const struct usb_endpoint_descriptor* ep = &setting->endpoint[i];
 
-        if ((ep->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) == USB_ENDPOINT_XFER_BULK) {
-            if (ep->bEndpointAddress & USB_DIR_IN) {
-                ep_in = ep;
-            } else {
-                ep_out = ep;
-            }
+        if ((ep->bmAttributes & USB_ENDPOINT_XFERTYPE_MASK) != USB_ENDPOINT_XFER_BULK) {
+            continue;
+        }
+        if (ep->bEndpointAddress & USB_DIR_IN) {
+            *in    = ep->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK;
+            has_in = true;
+        } else {
+            *out    = ep->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK;
+            has_out = true;
         }
     }
-    if (!ep_in || !ep_out) {
+    return has_in && has_out;
+}
+
+/* Place for a new one in us_drives, -1 if there is none */
+static int storage_find_place(void) {
+    for (int i = 0; i < USB_STORAGE_MAX_DRIVES; i++) {
+        if (!us_drives[i]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int storage_probe(struct usb_interface* intf, const struct usb_device_id* id) {
+    struct usb_device*               udev    = interface_to_usbdev(intf);
+    const struct usb_host_interface* setting = intf->altsetting;
+    const int                        drive   = storage_find_place();
+    struct us_data*                  us;
+    uint8_t                          in, out;
+
+    if (!storage_find_endpoints(setting, &in, &out)) {
         return -ENODEV;
     }
-
-    for (drive = 0; drive < USB_STORAGE_MAX_DRIVES; drive++) {
-        if (!us_drives[drive]) {
-            break;
-        }
-    }
-    if (drive == USB_STORAGE_MAX_DRIVES) {
+    if (drive < 0) {
         return -ENOMEM;
     }
 
-    us = malloc(sizeof(struct us_data));
+    us = calloc(1, sizeof(struct us_data));
     if (!us) {
         return -ENOMEM;
     }
-    memset(us, 0, sizeof(struct us_data));
-
     us->pusb_dev          = udev;
-    us->ifnum             = altsetting->desc.bInterfaceNumber;
-    us->send_bulk_pipe    = usb_sndbulkpipe(udev, ep_out->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK);
-    us->recv_bulk_pipe    = usb_rcvbulkpipe(udev, ep_in->bEndpointAddress & USB_ENDPOINT_NUMBER_MASK);
-    us->info.isMemoryUnit = altsetting->desc.bInterfaceSubClass == US_SC_XBOX_MU;
+    us->ifnum             = setting->desc.bInterfaceNumber;
+    us->send_bulk_pipe    = usb_sndbulkpipe(udev, out);
+    us->recv_bulk_pipe    = usb_rcvbulkpipe(udev, in);
+    us->info.isMemoryUnit = setting->desc.bInterfaceSubClass == US_SC_XBOX_MU;
 
     /* No command is sent yet. A drive that is slow to start would hold up the
      * boot, even if nobody is going to use it. */

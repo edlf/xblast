@@ -128,14 +128,14 @@ static bool prepareHDTV(xbox_hdtv_mode hdtvMode, GPUMode* gpuMode, struct riva_r
     setVideoMode(gpuMode->width, gpuMode->height, 0);
 
     // Make sure the GPU scans out progressive, whatever ran before us may have left interlace on
-    crtcWrite(0x39, 0xff);
+    crtcWrite(CRTC_INTERLACE, 0xff);
 
     if (is720p) {
-        gpuWrite(GPU_PRAMDAC + 0x630, 0x3); // YUV output, HD variant
+        gpuWrite(PRAMDAC_COLOR_FORMAT, COLOR_FORMAT_YUV_HD);
 
         // Display FIFO setup, 720p reads almost three times as much memory per second as 480p
-        crtcWrite(0x1b, video_encoder == ENCODER_XCALIBUR ? 0x85 : 0x05);
-        crtcWrite(0x20, 0x80);
+        crtcWrite(CRTC_FIFO, video_encoder == ENCODER_XCALIBUR ? 0x85 : 0x05);
+        crtcWrite(CRTC_FIFO_LOW_LIMIT, 0x80);
     }
 
     switch (video_encoder) {
@@ -289,34 +289,35 @@ static void loadEncoder(const void* registers, bool isHDTV) {
 }
 
 // ----------------------------------------------------------------------------
-// GPU. It isn't documented: what the registers without a comment do is unknown.
+// GPU
 
 static void setupGPUOutput(bool isRGB) {
-    gpuWrite(GPU_PRAMDAC + 0x884, 0x0);
-    gpuWrite(GPU_PRAMDAC + 0x888, 0x0);
-    gpuWrite(GPU_PRAMDAC + 0x88c, 0x10001000);
+    gpuWrite(PRAMDAC_DEBUG_1, 0x0);
+    gpuWrite(PRAMDAC_DEBUG_2, 0x0);
+    gpuWrite(PRAMDAC_DEBUG_3, 0x10001000);
     gpuWrite(GPU_PRAMDAC + 0x890, 0x10000000);
     gpuWrite(GPU_PRAMDAC + 0x894, 0x10000000);
     gpuWrite(GPU_PRAMDAC + 0x898, 0x10000000);
     gpuWrite(GPU_PRAMDAC + 0x89c, 0x10000000);
-    gpuWrite(GPU_PRAMDAC + 0x880, video_encoder == ENCODER_XCALIBUR ? 0x21101100 : 0);
+    gpuWrite(PRAMDAC_DEBUG_0, video_encoder == ENCODER_XCALIBUR ? 0x21101100 : 0);
 
-    // RGB or YUV
-    gpuWrite(GPU_PRAMDAC + 0x630, isRGB ? 0x0 : 0x2);
-    gpuWrite(GPU_PRAMDAC + 0x84c, isRGB ? 0x0 : 0x00801080);
+    gpuWrite(PRAMDAC_COLOR_FORMAT, isRGB ? COLOR_FORMAT_RGB : COLOR_FORMAT_YUV);
+    gpuWrite(PRAMDAC_MARGIN_COLOR, isRGB ? 0x0 : 0x00801080); // Black
     gpuWrite(GPU_PRAMDAC + 0x8c4, isRGB ? 0x0 : 0x40801080);
 
-    crtcWrite(0x14, 0x00);
-    crtcWrite(0x17, 0xe3); // CRTC mode register
-    crtcWrite(0x19, 0x10);
-    crtcWrite(0x1b, 0x05); // arbitration0
+    crtcWrite(CRTC_UNDERLINE, 0x00);
+    crtcWrite(CRTC_MODE, 0xe3);
+    crtcWrite(CRTC_REPAINT_0, 0x10);
+    crtcWrite(CRTC_FIFO, 0x05);
     crtcWrite(0x22, 0xff);
-    crtcWrite(0x33, 0x11);
+    crtcWrite(CRTC_LCD, 0x11);
 }
 
+#define SEQUENCER_CLOCK 0x01 // Also turns the screen off
+
 static void writeSequencer(uint8_t index, uint8_t value) {
-    gpuWrite8(GPU_PVIO + 0x3C4, index);
-    gpuWrite8(GPU_PVIO + 0x3C5, value);
+    gpuWrite8(VGA_SEQUENCER_INDEX, index);
+    gpuWrite8(VGA_SEQUENCER_VALUE, value);
 }
 
 // The standard VGA registers, for 32 bits per pixel
@@ -326,29 +327,28 @@ static void setupVGARegisters(void) {
     static const uint8_t attribute[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a,
                                         0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x01, 0x4a, 0x0f, 0x00, 0x00};
 
-    // No palette. After this read, the attribute controller expects an index first.
-    gpuRead8(GPU_PCIO + 0x3DA);
-    gpuWrite8(GPU_PCIO + 0x3C0, 0x20);
+    gpuRead8(VGA_STATUS);
+    gpuWrite8(VGA_ATTRIBUTE, 0x20); // No palette
 
-    crtcWrite(0x44, 0x03);
+    crtcWrite(CRTC_HEAD, 0x03);
     for (int i = 0; i < sizeof(sequencer); i++) {
         writeSequencer(i, sequencer[i]);
     }
     for (int i = 0; i < sizeof(graphics); i++) {
-        gpuWrite8(GPU_PVIO + 0x3CE, i);
-        gpuWrite8(GPU_PVIO + 0x3CF, graphics[i]);
+        gpuWrite8(VGA_GRAPHICS_INDEX, i);
+        gpuWrite8(VGA_GRAPHICS_VALUE, graphics[i]);
     }
-    crtcWrite(0x44, 0x00);
-    for (int i = 0; i < sizeof(attribute); i++) { // The index and the value have the same address
-        gpuWrite8(GPU_PCIO + 0x3C0, i);
-        gpuWrite8(GPU_PCIO + 0x3C0, attribute[i]);
+    crtcWrite(CRTC_HEAD, 0x00);
+    for (int i = 0; i < sizeof(attribute); i++) {
+        gpuWrite8(VGA_ATTRIBUTE, i);
+        gpuWrite8(VGA_ATTRIBUTE, attribute[i]);
     }
 }
 
 static void enableVerticalInterrupt(uint32_t block) {
-    gpuWrite(block + 0x140, 1);
-    gpuWrite(block + 0x100, 1);
-    gpuWrite(block + 0x140, 1);
+    gpuWrite(block + GPU_INTERRUPT_ENABLE, 1);
+    gpuWrite(block + GPU_INTERRUPT_STATUS, 1);
+    gpuWrite(block + GPU_INTERRUPT_ENABLE, 1);
 }
 
 // ----------------------------------------------------------------------------
@@ -366,7 +366,7 @@ static void enableOutput(const void* registers, bool isSupported, bool is720p) {
         setConexantLevels(0, 0, 0);
     }
 
-    writeSequencer(0x01, 0x01); // The GPU turns the screen back on
+    writeSequencer(SEQUENCER_CLOCK, 0x01); // The GPU turns the screen back on
 
     switch (video_encoder) {
     case ENCODER_CONEXANT:
@@ -414,9 +414,9 @@ void initVideo(void) {
     debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Encoder: %s\n", VideoEncoderName());
     debugSPIPrint(DEBUG_VIDEO_DRIVER, "Detected Video Cable: %s\n", AvCableName());
 
-    gpuWrite(GPU_PCRTC + 0x800, FB_START & 0x0FFFFFFF);
-    crtcWrite(0x1f, 0x57); // Unlocks the registers that aren't standard VGA
-    gpuWrite(GPU_PCRTC + 0x800, FB_START);
+    gpuWrite(PCRTC_START, FB_START & 0x0FFFFFFF);
+    crtcWrite(CRTC_LOCK, CRTC_LOCK_OPEN);
+    gpuWrite(PCRTC_START, FB_START);
     IoOutputByte(PORT_VIDEO_OUTPUT, VIDEO_OUTPUT_DISABLED);
     setupGPUOutput(isRGB);
 

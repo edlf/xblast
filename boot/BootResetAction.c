@@ -355,7 +355,7 @@ static void initDevices(void) {
 
 static void updateMicrocode(void) {
     cache_disable();
-    display_cpuid_update_microcode();
+    loadMicrocodeUpdate();
     cache_enable();
 }
 

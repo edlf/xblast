@@ -18,15 +18,14 @@
 #define IRQ_COUNT       16
 
 #define IRQ_TIMER 0
-#define IRQ_USB1  1 // The controller at 0xfed00000
 #define IRQ_VSYNC 3
 #define IRQ_USB2  9 // The controller at 0xfed08000
 #define IRQ_SMC   12
 #define IRQ_IDE   14
 
 // The first 8 IRQs come from the master interrupt controller, the others from the slave. It's connected to IRQ 2.
+// The missing ones are in BootInterrupts.h, the USB code needs them too.
 #define PIC1_COMMAND 0x20
-#define PIC1_DATA    0x21
 #define PIC2_COMMAND 0xa0
 #define PIC2_DATA    0xa1
 #define SLAVE_IRQ    2
@@ -101,7 +100,7 @@ void BootInterruptsWriteIdt(void) {
     }
 
     setupInterruptControllers();
-    intel_interrupts_on();
+    disableAPIC();
 }
 
 static void updateAVMode(void) {
@@ -175,7 +174,7 @@ void handleInterrupt(const uint32_t irq) {
         break;
 
     case IRQ_VSYNC:
-        gpuWrite(GPU_PCRTC + 0x100, 1); // Seen
+        gpuWrite(GPU_PCRTC + GPU_INTERRUPT_STATUS, 1); // Seen
         break;
 
     case IRQ_SMC:

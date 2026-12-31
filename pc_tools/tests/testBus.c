@@ -41,9 +41,9 @@ static uint16_t idt[256][4]; // Instead of the table of the CPU
 static bool     areInterruptsOn;
 static int      usbEventCount;
 #undef IDT_LOC
-#define IDT_LOC               idt
-#define intel_interrupts_on() (areInterruptsOn = true)
-#define USBGetEvents          countUsbEvents
+#define IDT_LOC       idt
+#define disableAPIC() (areInterruptsOn = true)
+#define USBGetEvents  countUsbEvents
 
 static void countUsbEvents(void) {
     usbEventCount++;

@@ -198,7 +198,6 @@ bool I2CGetCPUTemperature(int* temperature) {
     return true;
 }
 
-// Whether the Xbox kernel shows its animation after the next reset
 // The other bits stay as they are
 static void setScratchBit(uint8_t bit, bool isSet) {
     const uint8_t scratch = smcRead(SMC_REG_SCRATCH);
@@ -206,6 +205,7 @@ static void setScratchBit(uint8_t bit, bool isSet) {
     smcWrite(SMC_REG_SCRATCH, isSet ? scratch | bit : scratch & ~bit);
 }
 
+// Whether the Xbox kernel shows its animation after the next reset
 void smcSkipBootAnimation(const bool skip) {
     setScratchBit(SMC_SCRATCH_SKIP_ANIMATION, skip);
 }

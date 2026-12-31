@@ -9,6 +9,7 @@
 
 #include "BootUSB.h"
 #include "../core/hcd.h"
+#include "drivers/pci/BootInterrupts.h"
 #include "drivers/usb/core/usb.h"
 #include "ioports.h"
 #include "usbkey.h"
@@ -28,9 +29,6 @@
 #define USB_STACK_SIZE 16384
 #endif
 
-#define PIC1_MASK_PORT 0x21
-#define PIC1_USB_IRQ   (1 << 1)
-
 /*
  * The stack is not reentrant: enumerating a device means waiting for transfers
  * and modifying lists shared with everything else. The USB interrupt must not
@@ -47,14 +45,14 @@ static uint8_t       usb_enter(void) {
     uint8_t mask;
 
     usb_busy = true;
-    mask     = IoInputByte(PIC1_MASK_PORT);
-    IoOutputByte(PIC1_MASK_PORT, mask | PIC1_USB_IRQ);
+    mask     = IoInputByte(PIC1_DATA);
+    IoOutputByte(PIC1_DATA, mask | (1 << IRQ_USB1));
     return mask;
 }
 
 static void usb_leave(uint8_t mask) {
     usb_busy = false;
-    IoOutputByte(PIC1_MASK_PORT, mask);
+    IoOutputByte(PIC1_DATA, mask);
 }
 
 /*
@@ -216,5 +214,5 @@ void BootStopUSB(void) {
     usb_hcd_stop();
 
     /* usb_busy stays set, there is nothing left to process events for */
-    IoOutputByte(PIC1_MASK_PORT, mask);
+    IoOutputByte(PIC1_DATA, mask);
 }
