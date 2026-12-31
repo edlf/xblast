@@ -168,10 +168,10 @@ static void drawIconText(const ICON* icon, int left, int top) {
     }
 }
 
-static void drawIcon(const ICON* icon, int left, int top) {
+static void drawMenuIcon(const ICON* icon, int left, int top) {
     const bool isSelected = icon == selectedIcon;
 
-    BootVideoDrawIcon(icon->picture, left, top, isSelected ? SELECTED : NOT_SELECTED);
+    drawIcon(icon->picture, left, top, isSelected ? SELECTED : NOT_SELECTED);
     drawIconText(icon, left + ICON_WIDTH + CAPTION_GAP, top);
 }
 
@@ -197,7 +197,7 @@ static void drawIcons(void) {
     drawScrollBar(vmode.width - left - SCROLL_BAR_WIDTH, LIST_TOP, visibleCount * ICON_HEIGHT, first, visibleCount, count);
     for (const ICON* icon = firstIcon; icon != NULL; icon = icon->nextIcon) {
         if (index >= first && index < first + visibleCount) {
-            drawIcon(icon, left, LIST_TOP + (index - first) * ICON_HEIGHT);
+            drawMenuIcon(icon, left, LIST_TOP + (index - first) * ICON_HEIGHT);
         }
         index++;
     }

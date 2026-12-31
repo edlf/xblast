@@ -3,7 +3,7 @@
 #ifndef _ICONMENU_H_
 #define _ICONMENU_H_
 
-#include "drivers/video/video.h"
+#include "Icons.h"
 #include "xblast/modchip/UserBanks.h"
 #include <stdbool.h>
 #include <stdint.h>

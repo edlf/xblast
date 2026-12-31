@@ -7,7 +7,6 @@
 
 #include "BootVideo.h"
 #include "ModchipRegisters.h"
-#include "defaulticons.h"
 #include "fontvga.h"
 #include "memory_layout.h"
 #include "string.h"
@@ -18,7 +17,7 @@
 #define TOGGLE_BIG_LETTERS '\2' // In a text. Big letters are twice the size, until the next one or the end of the line.
 #define TAB_WIDTH          32
 
-static uint32_t* getPixel(uint32_t x, uint32_t y) {
+uint32_t* getPixel(uint32_t x, uint32_t y) {
     return (uint32_t*)FB_START + vmode.width * y + x;
 }
 
@@ -118,45 +117,7 @@ void BootVideoChunkedPrint(const char* text) {
 }
 
 // ----------------------------------------------------------------------------
-// The background and icons
-
-// 0 if it's transparent
-static uint32_t getIconColor(char symbol) {
-    if (symbol == ICON_SELECTED_SYMBOL) {
-        return getTheme()->selected;
-    }
-    for (int i = 0; i < sizeof(defaultIconColors) / sizeof(defaultIconColors[0]); i++) {
-        if (defaultIconColors[i].symbol == symbol) {
-            return defaultIconColors[i].color;
-        }
-    }
-    return 0;
-}
-
-static uint32_t mixColors(uint8_t front, uint8_t back, uint8_t opacity) {
-    return (front * opacity + back * (255 - opacity)) >> 8;
-}
-
-void BootVideoDrawIcon(IconPicture picture, int left, int top, uint8_t opacity) {
-    const uint32_t background = getTheme()->background;
-    uint32_t*      line       = getPixel(left, top);
-
-    for (int y = 0; y < ICON_HEIGHT; y++) {
-        const char* symbols = defaultIcons[picture][y * DEFAULT_ICON_SIZE / ICON_HEIGHT];
-
-        for (int x = 0; x < ICON_WIDTH; x++) {
-            const uint32_t color = getIconColor(symbols[x * DEFAULT_ICON_SIZE / ICON_WIDTH]);
-
-            if (color != 0) {
-                line[x] = 0xff000000 |
-                          mixColors(color >> 16, background >> 16, opacity) << 16 |
-                          mixColors(color >> 8, background >> 8, opacity) << 8 |
-                          mixColors(color, background, opacity);
-            }
-        }
-        line += vmode.width;
-    }
-}
+// Rectangles
 
 void BootVideoClearScreen(int startLine, int endLine) {
     textLeftMargin = PAGE_MARGIN;

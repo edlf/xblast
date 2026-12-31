@@ -9,9 +9,9 @@
 
 #include "xblastSettingsChangeTracker.h"
 #include "BootEEPROM.h"
-#include "drivers/video/Theme.h"
 #include "stdlib.h"
 #include "string.h"
+#include "xblast/menu/Theme.h"
 #include "xblastSettings.h"
 #include <stddef.h>
 

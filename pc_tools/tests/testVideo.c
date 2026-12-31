@@ -11,6 +11,7 @@ static uint8_t framebuffer[FB_SIZE];
 #undef FB_START
 #define FB_START framebuffer
 #include "drivers/video/BootVideoHelpers.c"
+#include "xblast/menu/iconmenu/Icons.c"
 
 static uint32_t getShownPixel(uint32_t x, uint32_t y) {
     return ((const uint32_t*)framebuffer)[y * vmode.width + x];
@@ -36,7 +37,7 @@ static void testThemes(void) {
         CHECK(theme->title != theme->selected && theme->text != theme->selected && theme->text != theme->title);
         BootVideoClearScreen(0, 0xffff);
         CHECK(getShownPixel(0, 0) == theme->background && isShown(theme->selected) == false);
-        BootVideoDrawIcon(ICON_MENU, 100, 100, 0xff);
+        drawIcon(ICON_MENU, 100, 100, 0xff);
         CHECK(getShownPixel(100, 100) == theme->background); // Transparent
         // The highlighted row, mixing the colors makes them a bit darker
         CHECK(getShownPixel(100 + 32, 100 + 20) == 0xff000000 + (mixColors(theme->selected >> 16, 0, 0xff) << 16) +
@@ -55,7 +56,7 @@ static void testSavedScreen(void) {
     BootVideoClearScreen(0, 0xffff);
     textColor = getTheme()->text;
     BootVideoChunkedPrint("\2XBlast OS\2\nModchip");
-    BootVideoDrawIcon(ICON_MENU, 100, 100, 0xff);
+    drawIcon(ICON_MENU, 100, 100, 0xff);
     memcpy(shown, framebuffer, FB_SIZE);
     saveScreen();
     BootVideoClearScreen(0, 0xffff);

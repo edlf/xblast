@@ -8,7 +8,6 @@
 #include "IconMenu.h"
 #include "MenuActions.h"
 #include "MenuInits.h"
-#include "video.h"
 #include "xblast/PowerManagement.h"
 #include "xblast/modchip/ModchipBanks.h"
 #include <stddef.h>

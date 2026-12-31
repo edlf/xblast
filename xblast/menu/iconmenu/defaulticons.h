@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Default icons, drawn at half their size (each pixel becomes a 2x2 block).
-// They are in the same order as IconPicture in video.h. A dot is transparent.
+// They are in the same order as IconPicture in Icons.h. A dot is transparent.
 
 #ifndef _DEFAULTICONS_H_
 #define _DEFAULTICONS_H_
 
-#include "video.h"
+#include "Icons.h"
 #include <stdint.h>
 
 #define DEFAULT_ICON_SIZE 32

@@ -10,6 +10,7 @@
 
 // What IconMenu.c uses, to replace some of it
 #include "BootVideo.h"
+#include "Icons.h"
 #include "MenuActions.h"
 #include "drivers/usb/sys/xpad.h"
 #include "lib/misc/backgroundTasks.h"
@@ -156,7 +157,7 @@ static LCDState menuLCD;
 #define runBackgroundTasks           nextStep
 #define printMainMenuHeader          drawFakeHeader
 #define getMS                        getMenuTime
-#define BootVideoDrawIcon            drawFakeIcon
+#define drawIcon                     drawFakeIcon
 #define drawScrollBar                drawFakeScrollBar
 #define centerScreenPrintk           printPrompt
 #define printk                       printText

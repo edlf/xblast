@@ -12,10 +12,10 @@
 #include "ModchipRegisters.h"
 #include "config.h"
 #include "drivers/usb/sys/xpad.h"
-#include "drivers/video/Theme.h"
 #include "i2c.h"
 #include "string.h"
 #include "xblast/HardwareIdentifier.h"
+#include "xblast/menu/Theme.h"
 #include "xblast/modchip/ModchipBanks.h"
 #include "xblast/modchip/UserBanks.h"
 
