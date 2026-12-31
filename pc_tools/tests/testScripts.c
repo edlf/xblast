@@ -153,6 +153,7 @@ static void testTexts(void) {
     // Nothing after the "
     CHECK(isResult("WAIT(1)\n LCDW(0, \"\n WAIT(2)", "1 [] 2 "));
     CHECK(isResult("WAIT(1)\n LCDW(0, \"\")\n LCDW(0, \"a b\")", "1 [] [a b] "));
+    CHECK(isResult("LCDW(0, \"Bank #1\") # Comment\n WAIT(2)", "[Bank #1] 2 "));
     // An IF without ENDIF that isn't true stops the script
     CHECK(isResult("WAIT(1)\n IF(1 == 2)\n WAIT(2)", "1 "));
 }
@@ -203,6 +204,7 @@ static void testTrim(void) {
     startTest("Scripts: comments and spaces");
     CHECK(isTrimmed("  WAIT ( 1 )  # Comment\n\n\t# Another one\nEND", "WAIT(1)\nEND"));
     CHECK(isTrimmed("LCDW(0, \"a \tb\")\n", "LCDW(0,\"a  b\")"));
+    CHECK(isTrimmed("LCDW(0, \"Bank #1\") # \"Comment\"\nEND", "LCDW(0,\"Bank #1\")\nEND"));
     CHECK(isTrimmed("WAIT(1)\r\n\r\n  \r\nEND\r\n", "WAIT(1)\nEND")); // Made with Windows
     CHECK(isTrimmed("\r\n# Comment\n  \n", ""));
     CHECK(isTrimmed("", ""));

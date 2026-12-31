@@ -1004,7 +1004,10 @@ static int trimLine(uint8_t* trimmed, const uint8_t* line, int length) {
     }
 
     // The rest of a line that's too long isn't needed, runScript() refuses it
-    for (int i = 0; i < length && line[i] != '#' && line[i] != '\0' && newLength < MAXINSTRUCTIONLENGTH; i++) {
+    for (int i = 0; i < length && line[i] != '\0' && newLength < MAXINSTRUCTIONLENGTH; i++) {
+        if (line[i] == '#' && isInsideText == false) { // Comment
+            break;
+        }
         if (line[i] == '\"') {
             isInsideText = !isInsideText;
         }

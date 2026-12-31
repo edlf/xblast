@@ -40,6 +40,7 @@ IF (count != 5)
     LCDP(1)
     LCDW(0, "Hello, (world)", 14)
     LCDW(count, "Hello")
+    LCDW(0, "Bank #1") # Only the second one starts a comment
     WAIT(100)
     BOOT(BNK512)
     END

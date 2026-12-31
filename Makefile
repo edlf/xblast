@@ -134,11 +134,25 @@ $(sort $(OBJECTS-CROM) $(OBJECTS-ROMBOOT)): cromsubdirs 2blsubdirs ;
 
 dummy:
 
+# Copies each example of the guide to a file. Empty lines before it keep the line numbers of the guide.
+define FIND_GUIDE_SCRIPTS
+/^```/ { isInside = 0 }
+isInside { print > file }
+/^```script/ {
+    isInside = 1
+    file = "output/obj/guide-" NR ".script"
+    for (i = 0; i < NR; i++) print "" > file
+}
+endef
+export FIND_GUIDE_SCRIPTS
+
 # Test parts of the firmware on this computer
 test: scriptchecker $(GIT_HASH_H)
 	@$(MAKE) --no-print-directory CFLAGS="$(CFLAGS) $(CROM_CFLAGS)" -C pc_tools/tests
 	bin/scriptChecker pc_tools/scriptChecker/good.script
-	for script in docs/example_scripts/*.script; do bin/scriptChecker $$script || exit 1; done
+	rm -f output/obj/guide-*.script
+	awk "$$FIND_GUIDE_SCRIPTS" docs/Scripts.md
+	for script in docs/example_scripts/*.script output/obj/guide-*.script; do bin/scriptChecker $$script || exit 1; done
 	bin/scriptChecker pc_tools/scriptChecker/bad.script | diff pc_tools/scriptChecker/bad.expected -
 
 clean:

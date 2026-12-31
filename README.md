@@ -117,7 +117,7 @@ There are no controllers, USB drives, discs, RAM tests or network connections, a
 
 ### PC tools ###
 
-* Script checker: `make scriptchecker`, then `bin/scriptChecker file.script`. Lists the mistakes in a script with their line number. There are examples in `docs/example_scripts`
+* Script checker: `make scriptchecker`, then `bin/scriptChecker file.script`. Lists the mistakes in a script with their line number. The commands are in the [guide for scripts](docs/Scripts.md), and more examples in `docs/example_scripts`
 * X-code decoder: `make xdecoder`, then `bin/xdecoder bios.bin`. Lists the X-codes of a 256KB BIOS in `bios_xcode.txt`, with the macros of `boot_rom/2bBootStartup.S`
 
 ### Who do I talk to? ###
