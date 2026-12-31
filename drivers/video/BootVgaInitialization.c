@@ -46,9 +46,9 @@
 #define VIDEO_OUTPUT_DISABLED 5
 
 static void detectVideoEncoder(void) {
-    if (I2CTransmitByteGetReturn(CONEXANT_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
+    if (i2cReadByte(CONEXANT_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
         video_encoder = ENCODER_CONEXANT;
-    } else if (I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
+    } else if (i2cReadByte(FOCUS_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
         video_encoder = ENCODER_FOCUS;
     } else {
         video_encoder = ENCODER_XCALIBUR;
@@ -227,7 +227,7 @@ static void loadConexant(const uint8_t* registers, bool isHDTV) {
             value &= ~0x01;
         }
         if (i != CONEXANT_AUTOCONFIG) {
-            I2CWriteBytetoRegister(CONEXANT_ADDRESS, i, value);
+            i2cWriteByte(CONEXANT_ADDRESS, i, value);
         }
         wait_us_blocking(500);
     }
@@ -237,31 +237,31 @@ static void loadConexant(const uint8_t* registers, bool isHDTV) {
         wait_ms_blocking(75);
     }
 
-    value = I2CTransmitByteGetReturn(CONEXANT_ADDRESS, CONEXANT_RESET);
-    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_RESET, value | 0x80);
-    value = I2CTransmitByteGetReturn(CONEXANT_ADDRESS, CONEXANT_OUTPUT);
-    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_OUTPUT, value | 0x01);
+    value = i2cReadByte(CONEXANT_ADDRESS, CONEXANT_RESET);
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_RESET, value | 0x80);
+    value = i2cReadByte(CONEXANT_ADDRESS, CONEXANT_OUTPUT);
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_OUTPUT, value | 0x01);
 }
 
 static void loadFocus(const uint8_t* registers) {
     for (int i = 0; i < FOCUS_REGISTER_COUNT; i++) {
-        I2CWriteBytetoRegister(FOCUS_ADDRESS, i, registers[i]);
+        i2cWriteByte(FOCUS_ADDRESS, i, registers[i]);
         wait_us_blocking(500);
     }
 }
 
 static void writeXcalibur(const uint32_t* registers, uint8_t index) {
-    WriteToSMBus(XCALIBUR_ADDRESS, index, 4, registers[index]);
+    i2cWrite(XCALIBUR_ADDRESS, index, 4, registers[index]);
 }
 
 // Leaves the DACs off, enableOutput() turns them on
 static void loadXcalibur(const uint32_t* registers, bool isHDTV) {
     uint32_t unused;
 
-    ReadfromSMBus(XCALIBUR_ADDRESS, XCALIBUR_DACS, 4, &unused);
-    WriteToSMBus(XCALIBUR_ADDRESS, XCALIBUR_DACS, 4, 0x0000000F); // All off
-    ReadfromSMBus(XCALIBUR_ADDRESS, XCALIBUR_OUTPUT, 4, &unused);
-    WriteToSMBus(XCALIBUR_ADDRESS, XCALIBUR_OUTPUT, 4, 0x00000000);
+    i2cRead(XCALIBUR_ADDRESS, XCALIBUR_DACS, 4, &unused);
+    i2cWrite(XCALIBUR_ADDRESS, XCALIBUR_DACS, 4, 0x0000000F); // All off
+    i2cRead(XCALIBUR_ADDRESS, XCALIBUR_OUTPUT, 4, &unused);
+    i2cWrite(XCALIBUR_ADDRESS, XCALIBUR_OUTPUT, 4, 0x00000000);
 
     for (int i = 1; i < XCALIBUR_REGISTER_COUNT; i++) {
         // The retail BIOS never writes 5 and 6 for HDTV, and the only values we have are from other modes
@@ -354,9 +354,9 @@ static void enableVerticalInterrupt(uint32_t block) {
 // ----------------------------------------------------------------------------
 
 static void setConexantLevels(uint8_t first, uint8_t second, uint8_t third) {
-    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_LEVELS, first);
-    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_LEVELS + 2, second);
-    I2CWriteBytetoRegister(CONEXANT_ADDRESS, CONEXANT_LEVELS + 4, third);
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_LEVELS, first);
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_LEVELS + 2, second);
+    i2cWriteByte(CONEXANT_ADDRESS, CONEXANT_LEVELS + 4, third);
 }
 
 static void enableOutput(const void* registers, bool isSupported, bool is720p) {
@@ -373,13 +373,13 @@ static void enableOutput(const void* registers, bool isSupported, bool is720p) {
         setConexantLevels(0x81, 0x49, 0x8C);
         break;
     case ENCODER_FOCUS:
-        value = I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x0c) & ~0x01;
+        value = i2cReadByte(FOCUS_ADDRESS, 0x0c) & ~0x01;
         if (is720p) {
             value &= ~0x02; // The PLL runs straight from the 27 MHz clock, without the NCO
         }
-        I2CWriteBytetoRegister(FOCUS_ADDRESS, 0x0c, value);
-        value = I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x0d);
-        I2CWriteBytetoRegister(FOCUS_ADDRESS, 0x0d, value);
+        i2cWriteByte(FOCUS_ADDRESS, 0x0c, value);
+        value = i2cReadByte(FOCUS_ADDRESS, 0x0d);
+        i2cWriteByte(FOCUS_ADDRESS, 0x0d, value);
         break;
     case ENCODER_XCALIBUR:
         // Give the encoder three frames to settle before turning the DACs on

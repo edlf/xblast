@@ -243,19 +243,19 @@ static void testTransfers(void) {
     startTest("I2C: reads and writes");
     start();
     bus.registers[0x20] = 0x89ABCDEF;
-    CHECK(ReadfromSMBus(0x10, 0x20, 1, &value) == ERR_SUCCESS && value == 0xEF);
-    CHECK(ReadfromSMBus(0x10, 0x20, 2, &value) == ERR_SUCCESS && value == 0xCDEF);
-    CHECK(ReadfromSMBus(0x10, 0x20, 4, &value) == ERR_SUCCESS && value == 0x89ABCDEF);
-    CHECK(I2CTransmitByteGetReturn(0x10, 0x20) == 0xEF);
-    CHECK(WriteToSMBus(0x10, 0x20, 4, 0x12345678) == ERR_SUCCESS && memcmp(bus.lastWrite, "\x78\x56\x34\x12", 4) == 0);
-    CHECK(WriteToSMBus(0x10, 0x20, 1, 0x55) == ERR_SUCCESS && bus.lastWrite[0] == 0x55);
+    CHECK(i2cRead(0x10, 0x20, 1, &value) == ERR_SUCCESS && value == 0xEF);
+    CHECK(i2cRead(0x10, 0x20, 2, &value) == ERR_SUCCESS && value == 0xCDEF);
+    CHECK(i2cRead(0x10, 0x20, 4, &value) == ERR_SUCCESS && value == 0x89ABCDEF);
+    CHECK(i2cReadByte(0x10, 0x20) == 0xEF);
+    CHECK(i2cWrite(0x10, 0x20, 4, 0x12345678) == ERR_SUCCESS && memcmp(bus.lastWrite, "\x78\x56\x34\x12", 4) == 0);
+    CHECK(i2cWrite(0x10, 0x20, 1, 0x55) == ERR_SUCCESS && bus.lastWrite[0] == 0x55);
 
     bus.errorsLeft = 3; // Tries again
-    CHECK(ReadfromSMBus(0x10, 0x20, 1, &value) == ERR_SUCCESS && value == 0xEF);
+    CHECK(i2cRead(0x10, 0x20, 1, &value) == ERR_SUCCESS && value == 0xEF);
     bus.errorsLeft = -1;
-    CHECK(ReadfromSMBus(0x10, 0x20, 1, &value) == ERR_I2C_ERROR_BUS);
-    CHECK(WriteToSMBus(0x10, 0x20, 1, 0) == ERR_I2C_ERROR_BUS);
-    CHECK(I2CTransmitByteGetReturn(0x10, 0x20) == ERR_I2C_ERROR_BUS);
+    CHECK(i2cRead(0x10, 0x20, 1, &value) == ERR_I2C_ERROR_BUS);
+    CHECK(i2cWrite(0x10, 0x20, 1, 0) == ERR_I2C_ERROR_BUS);
+    CHECK(i2cReadByte(0x10, 0x20) == ERR_I2C_ERROR_BUS);
 }
 
 static void testStuck(void) {
@@ -266,15 +266,15 @@ static void testStuck(void) {
         start();
         bus.isBusy  = i == 0;
         bus.isStuck = i == 1;
-        CHECK(ReadfromSMBus(0x10, 0x20, 1, &value) == ERR_I2C_ERROR_TIMEOUT);
+        CHECK(i2cRead(0x10, 0x20, 1, &value) == ERR_I2C_ERROR_TIMEOUT);
         CHECK(elapsedMS() >= 35 && elapsedMS() < 100);
-        CHECK(WriteToSMBus(0x10, 0x20, 1, 0) == ERR_I2C_ERROR_TIMEOUT);
-        CHECK(I2CTransmitByteGetReturn(0x10, 0x20) == ERR_I2C_ERROR_BUS); // The callers only know this one
+        CHECK(i2cWrite(0x10, 0x20, 1, 0) == ERR_I2C_ERROR_TIMEOUT);
+        CHECK(i2cReadByte(0x10, 0x20) == ERR_I2C_ERROR_BUS); // The callers only know this one
         CHECK(elapsedMS() < 300);
         CHECK(bus.transferCount == (bus.isStuck ? 3 : 0));
 
         bus.isBusy = bus.isStuck = false;
-        CHECK(ReadfromSMBus(0x10, 0x20, 1, &value) == ERR_SUCCESS);
+        CHECK(i2cRead(0x10, 0x20, 1, &value) == ERR_SUCCESS);
     }
 }
 
@@ -285,21 +285,21 @@ static void testTemperatures(void) {
     start();
     bus.registers[0x01] = 45;
     bus.registers[0x0A] = 40;
-    CHECK(I2CGetCPUTemperature(&temperature) && temperature == 45);
-    CHECK(I2CGetBoardTemperature(&temperature) && temperature == 40);
+    CHECK(getCPUTemperature(&temperature) && temperature == 45);
+    CHECK(getBoardTemperature(&temperature) && temperature == 40);
 
     revision            = XboxMotherboardRevision_1_6;
     bus.registers[0xC1] = 0xFFFF3780; // 55.5 degrees
-    CHECK(I2CGetCPUTemperature(&temperature) && temperature == 55);
-    CHECK(I2CGetBoardTemperature(&temperature) && temperature == 40);
+    CHECK(getCPUTemperature(&temperature) && temperature == 55);
+    CHECK(getBoardTemperature(&temperature) && temperature == 40);
 
     for (int i = 0; i < 4; i++) {
         start();
         revision       = (i & 1) ? XboxMotherboardRevision_1_6 : XboxMotherboardRevision_1_1;
         bus.isStuck    = i & 2;
         bus.errorsLeft = -1;
-        CHECK(I2CGetCPUTemperature(&temperature) == false);
-        CHECK(I2CGetBoardTemperature(&temperature) == false);
+        CHECK(getCPUTemperature(&temperature) == false);
+        CHECK(getBoardTemperature(&temperature) == false);
         CHECK(elapsedMS() < 300);
     }
 }
@@ -314,7 +314,7 @@ static uint8_t revisionOf(const char* smcVersion, bool hasFocus) {
     strcpy(bus.smcVersion, smcVersion);
     bus.versionPosition = 1; // Someone has read a part of it
     bus.missingAddress  = hasFocus ? 0 : FOCUS_ADDRESS;
-    return I2CGetXboxMBRev();
+    return detectMotherboardRevision();
 }
 
 static void testMotherboardRevision(void) {
@@ -330,7 +330,7 @@ static void testMotherboardRevision(void) {
 
     start();
     bus.errorsLeft = -1;
-    CHECK(I2CGetXboxMBRev() == XboxMotherboardRevision_UNKNOWN);
+    CHECK(detectMotherboardRevision() == XboxMotherboardRevision_UNKNOWN);
 }
 
 static void testSMC(void) {
@@ -413,11 +413,11 @@ static void testReboot(void) {
     startTest("I2C: reboot and power off");
     start();
     isFlashing = true;
-    CHECK(isPowerCutBy(I2CRebootSlow, SMC_POWER_CYCLE) == false && isDriveStopped == false);
+    CHECK(isPowerCutBy(smcRebootSlow, SMC_POWER_CYCLE) == false && isDriveStopped == false);
     isFlashing = false;
-    CHECK(isPowerCutBy(I2CRebootSlow, SMC_POWER_CYCLE) && isDriveStopped); // Before the SMC gets the command
-    CHECK(isPowerCutBy(I2CRebootQuick, SMC_POWER_RESET) && isDriveStopped == false);
-    CHECK(isPowerCutBy(I2CPowerOff, SMC_POWER_OFF) && isDriveStopped);
+    CHECK(isPowerCutBy(smcRebootSlow, SMC_POWER_CYCLE) && isDriveStopped); // Before the SMC gets the command
+    CHECK(isPowerCutBy(smcRebootQuick, SMC_POWER_RESET) && isDriveStopped == false);
+    CHECK(isPowerCutBy(smcPowerOff, SMC_POWER_OFF) && isDriveStopped);
 }
 
 static TRAY_STATE getTrayAfter(uint8_t events) {

@@ -290,7 +290,7 @@ void importNewSettingsFromCFGLoad(const XBlastSettings* newSettings) {
     validateSettings(&xblastSettings);
 
     xblastSettings.OSsettings.fanSpeed = limitFanSpeed(xblastSettings.OSsettings.fanSpeed); // The file can hold anything
-    I2CSetFanSpeed(xblastSettings.OSsettings.fanSpeed);
+    smcSetFanSpeed(xblastSettings.OSsettings.fanSpeed);
     initialSetLED(xblastSettings.OSsettings.LEDColor);
     // Stuff to do right after loading persistent settings from file.
     if (isLCDSupported()) {

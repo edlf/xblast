@@ -18,7 +18,7 @@
 #define EEPROM_VIDEO_STANDARD_NTSC 0x40
 
 xbox_tv_encoding detectVideoStandard(void) {
-    const uint8_t standard = I2CTransmitByteGetReturn(EEPROM_ADDRESS, EEPROM_VIDEO_STANDARD);
+    const uint8_t standard = i2cReadByte(EEPROM_ADDRESS, EEPROM_VIDEO_STANDARD);
 
     return standard == EEPROM_VIDEO_STANDARD_NTSC ? TV_ENC_NTSC : TV_ENC_PALBDGHI;
 }

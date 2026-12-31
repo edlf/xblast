@@ -96,7 +96,7 @@ static bool isSmartXX(uint16_t id) {
 // More tests will be needed to verify and confirm this theory.
 // Tests have been done on NTSC-U 1.0 and 1.6(a) Xboxes so far.
 static bool isXecuter3Found(void) {
-    const uint32_t value = I2CTransmitByteGetReturn(0x51, 0x0);
+    const uint32_t value = i2cReadByte(0x51, 0x0);
 
     debugSPIPrint(DEBUG_HW_ID, "Probing for X3 EEprom. Result: 0x%08X\n", value);
     return value != 0xff && value != ERR_I2C_ERROR_BUS && value != ERR_I2C_ERROR_TIMEOUT;
@@ -162,7 +162,7 @@ void identifyXboxHardware(void) {
     cpuid(1, &cpuSignature, &ebx, &ecx, &edx);
     debugSPIPrint(DEBUG_HW_ID, "CPUID: 0x%03X, platform: 0x%02X, microcode: 0x%X.\n", cpuSignature, getCPUPlatformMask(), getMicrocodeRevision());
 
-    mbVersion = I2CGetXboxMBRev();
+    mbVersion = detectMotherboardRevision();
     debugSPIPrint(DEBUG_HW_ID, "Xbox motherboad rev: %s.\n", xbox_mb_rev[mbVersion]);
 
     // MCPX revision is the PCI revision ID of the LPC bridge.

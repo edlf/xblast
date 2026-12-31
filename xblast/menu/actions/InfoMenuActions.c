@@ -65,10 +65,10 @@ static void printTemperature(const char* label, bool isRead, int temperature) {
 
 static void printTemperatures(void) {
     int  temperature = 0;
-    bool isRead      = I2CGetCPUTemperature(&temperature);
+    bool isRead      = getCPUTemperature(&temperature);
 
     printTemperature("CPU temperature", isRead, temperature);
-    isRead = I2CGetBoardTemperature(&temperature);
+    isRead = getBoardTemperature(&temperature);
     printTemperature("Board temperature", isRead, temperature);
 }
 

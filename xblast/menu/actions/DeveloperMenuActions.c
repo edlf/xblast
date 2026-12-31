@@ -227,7 +227,7 @@ static void drawSMBusPage(const SMBusPage* page) {
 static void readSMBusRegisters(SMBusPage* page) {
     page->hasResult = true;
     for (int i = 0; i < page->count; i++) {
-        page->error = ReadfromSMBus(page->address, page->firstRegister + i, 1, &page->data[i]);
+        page->error = i2cRead(page->address, page->firstRegister + i, 1, &page->data[i]);
         if (page->error != ERR_SUCCESS) {
             break;
         }

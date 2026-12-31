@@ -62,11 +62,10 @@ static uint8_t getTransferType(uint8_t size) {
 }
 
 /*
-    WriteToSMBus()    by Lehner Franz (franz@caos.at)
-    ReadfromSMBus() by Lehner Franz (franz@caos.at)
+    i2cWrite() and i2cRead() by Lehner Franz (franz@caos.at)
 */
 
-int WriteToSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data) {
+int i2cWrite(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data) {
     if (waitWhileBusy() == false) {
         return ERR_I2C_ERROR_TIMEOUT;
     }
@@ -95,7 +94,7 @@ int WriteToSMBus(const uint8_t address, const uint8_t deviceRegister, const uint
     return ERR_I2C_ERROR_BUS;
 }
 
-int ReadfromSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data) {
+int i2cRead(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data) {
     int error = ERR_I2C_ERROR_BUS;
 
     if (waitWhileBusy() == false) {
@@ -130,41 +129,36 @@ int ReadfromSMBus(const uint8_t address, const uint8_t deviceRegister, const uin
 }
 
 // Returns the byte, or ERR_I2C_ERROR_BUS for any error
-int I2CTransmitByteGetReturn(const uint8_t address, const uint8_t deviceRegister) {
+int i2cReadByte(const uint8_t address, const uint8_t deviceRegister) {
     uint32_t value;
 
-    if (ReadfromSMBus(address, deviceRegister, 1, &value) != ERR_SUCCESS) {
+    if (i2cRead(address, deviceRegister, 1, &value) != ERR_SUCCESS) {
         return ERR_I2C_ERROR_BUS;
     }
     return value;
 }
 
-int I2CWriteBytetoRegister(const uint8_t address, const uint8_t deviceRegister, const uint8_t value) {
-    return WriteToSMBus(address, deviceRegister, 1, value);
-}
-
-// The register in the high byte, and its value
-int I2CTransmitWord(const uint8_t address, const uint16_t registerAndValue) {
-    return I2CWriteBytetoRegister(address, registerAndValue >> 8, registerAndValue & 0xff);
+int i2cWriteByte(const uint8_t address, const uint8_t deviceRegister, const uint8_t value) {
+    return i2cWrite(address, deviceRegister, 1, value);
 }
 
 bool smcTryRead(const uint8_t smcRegister, uint8_t* value) {
     uint32_t data;
 
-    if (ReadfromSMBus(SMC_ADDRESS, smcRegister, 1, &data) != ERR_SUCCESS) {
+    if (i2cRead(SMC_ADDRESS, smcRegister, 1, &data) != ERR_SUCCESS) {
         return false;
     }
     *value = data;
     return true;
 }
 
-void I2cSetFrontpanelLed(const uint8_t sequence) {
+void smcSetLED(const uint8_t sequence) {
     smcWrite(SMC_REG_LED_SEQUENCE, sequence); // sequencing thanks to Jarin the Penguin!
     smcWrite(SMC_REG_LED_MODE, SMC_MODE_CUSTOM);
 }
 
 // Returns false if it can't be read
-bool I2CGetBoardTemperature(int* temperature) {
+bool getBoardTemperature(int* temperature) {
     uint8_t value;
 
     if (smcTryRead(SMC_REG_BOARD_TEMP, &value) == false) {
@@ -176,11 +170,11 @@ bool I2CGetBoardTemperature(int* temperature) {
 }
 
 // Returns false if it can't be read
-bool I2CGetCPUTemperature(int* temperature) {
+bool getCPUTemperature(int* temperature) {
     uint32_t value, sum = 0;
 
     if (getMotherboardRevision() != XboxMotherboardRevision_1_6) {
-        if (ReadfromSMBus(TEMP_SENSOR_ADDRESS, 0x01, 1, &value) != ERR_SUCCESS) {
+        if (i2cRead(TEMP_SENSOR_ADDRESS, 0x01, 1, &value) != ERR_SUCCESS) {
             return false;
         }
         *temperature = value;
@@ -189,7 +183,7 @@ bool I2CGetCPUTemperature(int* temperature) {
 
     // The 1.6 gets it from the Xcalibur. It's very jumpy, so this is the average of 10 samples.
     for (int i = 0; i < 10; i++) {
-        if (ReadfromSMBus(XCALIBUR_ADDRESS, 0xC1, 4, &value) != ERR_SUCCESS) {
+        if (i2cRead(XCALIBUR_ADDRESS, 0xC1, 4, &value) != ERR_SUCCESS) {
             return false;
         }
         sum += value & 0xffff; // In 1/256 degrees
@@ -216,7 +210,7 @@ void smcSetSafeMode(bool isSafeMode) {
 }
 
 // The power stays on, so the hard drive keeps spinning
-void I2CRebootQuick(void) {
+void smcRebootQuick(void) {
     if (canPowerDown()) {
         smcWrite(SMC_REG_POWER, SMC_POWER_RESET);
         while (1)
@@ -226,7 +220,7 @@ void I2CRebootQuick(void) {
 
 
 // Turns the power off and on again. Unlike a reset, modchips then start from their first bank.
-void I2CRebootSlow(void) {
+void smcRebootSlow(void) {
     if (canPowerDown()) {
         BootIdeStandby(); // Only parking the heads is faster, but then they can be heard when the power goes off
         smcWrite(SMC_REG_POWER, SMC_POWER_CYCLE);
@@ -235,7 +229,7 @@ void I2CRebootSlow(void) {
     }
 }
 
-void I2CPowerOff(void) {
+void smcPowerOff(void) {
     if (canPowerDown()) {
         BootIdeStandby();
         smcWrite(SMC_REG_POWER, SMC_POWER_OFF);
@@ -256,11 +250,11 @@ void smcPowerOffIfRequested(void) {
     }
 }
 
-uint8_t I2CGetFanSpeed(void) {
+uint8_t smcGetFanSpeed(void) {
     return (smcRead(SMC_REG_FAN_READBACK) << 1);
 }
 
-void I2CSetFanSpeed(const uint8_t speed) {
+void smcSetFanSpeed(const uint8_t speed) {
     smcWrite(SMC_REG_FAN_SPEED, speed >> 1); // Send new speed to PIC, divide incoming value by 2.
     wait_us_blocking(5);
 
@@ -272,7 +266,7 @@ void I2CSetFanSpeed(const uint8_t speed) {
 
 // Return coded Xbox revision. See XboxMotherboardRevision
 // Thanks XBMC team for the code.
-uint8_t I2CGetXboxMBRev(void) {
+uint8_t detectMotherboardRevision(void) {
     static const struct {
         char    version[4];
         uint8_t revision;
@@ -304,7 +298,7 @@ uint8_t I2CGetXboxMBRev(void) {
         }
     }
     // Same SMC, but another video encoder
-    if (revision == XboxMotherboardRevision_1_2 && I2CTransmitByteGetReturn(FOCUS_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
+    if (revision == XboxMotherboardRevision_1_2 && i2cReadByte(FOCUS_ADDRESS, 0x00) != ERR_I2C_ERROR_BUS) {
         revision = XboxMotherboardRevision_1_4;
     }
     return revision;

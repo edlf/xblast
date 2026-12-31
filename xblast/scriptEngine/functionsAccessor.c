@@ -58,7 +58,7 @@ bool bootFunction(FlashBank bank) {
 }
 bool fanFunction(uint8_t value) {
     if (value >= 10 && value <= 100) {
-        I2CSetFanSpeed(value);
+        smcSetFanSpeed(value);
     }
     return true;
 }

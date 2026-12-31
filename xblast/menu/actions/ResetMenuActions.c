@@ -17,7 +17,7 @@ void SlowReboot(void* ignored) {
         assertWriteEEPROM();
         BootStopUSB();
         showStoppingDrive("Power cycle");
-        I2CRebootSlow();
+        smcRebootSlow();
     }
 }
 
@@ -25,7 +25,7 @@ void QuickReboot(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
         BootStopUSB();
-        I2CRebootQuick();
+        smcRebootQuick();
     }
 }
 
@@ -33,19 +33,19 @@ void PowerOff(void* ignored) {
     if (SaveXBlastOSSettings()) {
         assertWriteEEPROM();
         showStoppingDrive("Power off");
-        I2CPowerOff();
+        smcPowerOff();
     }
 }
 
 void SlowRebootNoSave(void* ignored) {
     BootStopUSB();
     showStoppingDrive("Power cycle");
-    I2CRebootSlow();
+    smcRebootSlow();
 }
 
 void QuickRebootNoSave(void* ignored) {
     BootStopUSB();
-    I2CRebootQuick();
+    smcRebootQuick();
 }
 
 // Only makes sense when started from the XBE. The kernel is gone by now, so reboot into the BIOS we came from.
@@ -62,13 +62,13 @@ void ReturnToDashboard(void* ignored) {
         }
 
         smcWrite(SMC_REG_SCRATCH, SMC_SCRATCH_SKIP_ANIMATION | SMC_SCRATCH_RUN_DASHBOARD);
-        I2CRebootQuick();
+        smcRebootQuick();
     }
 }
 
 void PowerOffNoSave(void* ignored) {
     showStoppingDrive("Power off");
-    I2CPowerOff();
+    smcPowerOff();
 }
 
 void Restart_Xblast(void* ignored) {

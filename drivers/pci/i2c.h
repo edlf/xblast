@@ -30,21 +30,20 @@ enum {
 };
 
 // The size is 1, 2 or 4 bytes. They return one of the error codes above.
-// I2CTransmitWord() and I2CTransmitByteGetReturn() are in smc.h.
-int     WriteToSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data);
-int     ReadfromSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data);
-int     I2CWriteBytetoRegister(const uint8_t address, const uint8_t deviceRegister, const uint8_t value);
+// For a single byte there are also i2cReadByte() and i2cWriteByte(), in smc.h.
+int     i2cWrite(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, const uint32_t data);
+int     i2cRead(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data);
 
-void    I2cSetFrontpanelLed(const uint8_t sequence);
-bool    I2CGetBoardTemperature(int* temperature);
-bool    I2CGetCPUTemperature(int* temperature);
-void    I2CRebootQuick(void);
-void    I2CRebootSlow(void);
-void    I2CPowerOff(void);
+void    smcSetLED(const uint8_t sequence);
+bool    getBoardTemperature(int* temperature);
+bool    getCPUTemperature(int* temperature);
+void    smcRebootQuick(void);
+void    smcRebootSlow(void);
+void    smcPowerOff(void);
 void    smcPowerOffIfRequested(void);
-uint8_t I2CGetFanSpeed(void);
-void    I2CSetFanSpeed(uint8_t speed);
-uint8_t I2CGetXboxMBRev(void);
+uint8_t smcGetFanSpeed(void);
+void    smcSetFanSpeed(uint8_t speed);
+uint8_t detectMotherboardRevision(void);
 void    smcSkipBootAnimation(bool skip);
 void    smcSetSafeMode(bool isSafeMode);
 

@@ -88,7 +88,7 @@ static void restart(void) {
     inputLED();
     Flash_freeFlashFSM();
     printk("\n\nStopping the hard drive...");
-    I2CRebootSlow();
+    smcRebootSlow();
     while (1)
         ;
 }

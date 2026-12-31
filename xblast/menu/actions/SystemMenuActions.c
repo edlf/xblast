@@ -28,7 +28,7 @@ void previousTheme(void* itemStr) {
 
 static void updateFanSpeed(char* text) {
     sprintf(text, "%d%%", xblastSettings.OSsettings.fanSpeed);
-    I2CSetFanSpeed(xblastSettings.OSsettings.fanSpeed); // Send new speed to PIC
+    smcSetFanSpeed(xblastSettings.OSsettings.fanSpeed); // Send new speed to PIC
 }
 
 void incrementFanSpeed(void* itemStr) {

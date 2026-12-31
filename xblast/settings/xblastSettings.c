@@ -205,7 +205,7 @@ void followSMCFanSpeed(void) {
         return; // Set by the user
     }
 
-    fanSpeed                           = limitFanSpeed(I2CGetFanSpeed());
+    fanSpeed                           = limitFanSpeed(smcGetFanSpeed());
     xblastSettings.OSsettings.fanSpeed = fanSpeed;
     savedSettings.OSsettings.fanSpeed  = fanSpeed;
 }

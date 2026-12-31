@@ -124,7 +124,7 @@ static void initFanSpeed(void) {
     } else {
         // Make sure fan speed is always within normal values.
         xblastSettings.OSsettings.fanSpeed = limitFanSpeed(xblastSettings.OSsettings.fanSpeed);
-        I2CSetFanSpeed(xblastSettings.OSsettings.fanSpeed); // Else we're booting in ROM mode and have a fan speed to set.
+        smcSetFanSpeed(xblastSettings.OSsettings.fanSpeed); // Else we're booting in ROM mode and have a fan speed to set.
     }
     debugSPIPrint(DEBUG_BOOT_LOG, "Fan speed adjustment if needed.\n");
 }

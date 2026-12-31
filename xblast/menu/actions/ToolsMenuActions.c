@@ -98,6 +98,7 @@ void wipeEEPromUserSettings(void* ignored) {
     }
 }
 
+// I2CTransmitWord() is now i2cWriteByte(), I2CTransmitByteGetReturn() is i2cReadByte(), and I2CRebootQuick() is smcRebootQuick().
 /*
 void TSOPRecoveryReboot(void *ignored){
     if (ConfirmDialog("Confirm reboot in TSOP recovery mode?")) {

@@ -70,7 +70,7 @@ void BootOriginalBios(FlashBank bank) {
             smcSkipBootAnimation(true);
         }
 
-        I2CRebootQuick();
+        smcRebootQuick();
     }
 }
 
@@ -88,7 +88,7 @@ void BootModBios(FlashBank bank) {
             smcSkipBootAnimation(true);
         }
 
-        I2CRebootQuick();
+        smcRebootQuick();
     }
 }
 

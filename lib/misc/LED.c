@@ -43,6 +43,6 @@ void setLED(const char* pattern) {
             }
             x++;
         }
-        I2cSetFrontpanelLed(((r << 4) & 0xF0) + (g & 0xF));
+        smcSetLED(((r << 4) & 0xF0) + (g & 0xF));
     }
 }

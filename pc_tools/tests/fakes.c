@@ -542,11 +542,11 @@ bool __wrap_isTSOPSplitCapable(void) {
     return isPureXBlast() && xbox.canSplitTSOP;
 }
 
-uint8_t I2CGetFanSpeed(void) {
+uint8_t smcGetFanSpeed(void) {
     return xbox.fanSpeed;
 }
 
-void I2CSetFanSpeed(uint8_t speed) {
+void smcSetFanSpeed(uint8_t speed) {
     xbox.fanSpeed = speed;
 }
 

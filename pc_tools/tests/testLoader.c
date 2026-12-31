@@ -251,7 +251,7 @@ static void testRestarting(void) {
             prepareFlash(0);
             bus.modchipId  = xblastIds[i];
             bus.bank       = isOSBank ? 0x0C : 0x04;
-            bus.errorsLeft = 1000; // More than I2CTransmitWord() tries
+            bus.errorsLeft = 1000; // More than i2cWriteByte() tries
             CHECK(runLoader() == false);
             CHECK(isOSBank ? isRestartedWith(0x01, 0x84) : isRestartedWith(0x40, 0));
         }
@@ -268,25 +268,25 @@ void testLoader(void) {
 
     startTest("Loader: restart command");
     start();
-    CHECK(I2CTransmitWord(0x10, 0x0240) == ERR_SUCCESS);
+    CHECK(i2cWriteByte(0x10, 0x02, 0x40) == ERR_SUCCESS);
     CHECK(bus.address == 0x20 && bus.reg == 0x02 && bus.data == 0x40 && bus.transferCount == 1);
 
     start();
     bus.errorsLeft = 3; // Tries again
-    CHECK(I2CTransmitWord(0x10, 0x0240) == ERR_SUCCESS && bus.transferCount == 4);
+    CHECK(i2cWriteByte(0x10, 0x02, 0x40) == ERR_SUCCESS && bus.transferCount == 4);
     bus.errorsLeft = 1000;
-    CHECK(I2CTransmitWord(0x10, 0x0240) == ERR_I2C_ERROR_BUS);
+    CHECK(i2cWriteByte(0x10, 0x02, 0x40) == ERR_I2C_ERROR_BUS);
 
     startTest("Loader: stuck bus");
     start();
     bus.isBusy = true;
-    CHECK(I2CTransmitWord(0x10, 0x0240) == ERR_I2C_ERROR_TIMEOUT && bus.transferCount == 0);
+    CHECK(i2cWriteByte(0x10, 0x02, 0x40) == ERR_I2C_ERROR_TIMEOUT && bus.transferCount == 0);
     CHECK(elapsedMS() >= 35 && elapsedMS() < 100);
 
     start();
     bus.stuckLeft = 2;
-    CHECK(I2CTransmitWord(0x10, 0x0240) == ERR_I2C_ERROR_TIMEOUT);
+    CHECK(i2cWriteByte(0x10, 0x02, 0x40) == ERR_I2C_ERROR_TIMEOUT);
     CHECK(elapsedMS() >= 35 && elapsedMS() < 100);
-    CHECK(I2CTransmitWord(0x10, 0x0240) == ERR_I2C_ERROR_TIMEOUT);
-    CHECK(I2CTransmitWord(0x10, 0x0240) == ERR_SUCCESS && bus.doneCount == 1); // How the loader uses it
+    CHECK(i2cWriteByte(0x10, 0x02, 0x40) == ERR_I2C_ERROR_TIMEOUT);
+    CHECK(i2cWriteByte(0x10, 0x02, 0x40) == ERR_SUCCESS && bus.doneCount == 1); // How the loader uses it
 }

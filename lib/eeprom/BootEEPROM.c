@@ -26,7 +26,7 @@ void BootEepromReadEntireEEPROM() {
     uint8_t* bytes = (uint8_t*)&eeprom;
 
     for (int i = 0; i < sizeof(EEPROMDATA); i++) {
-        bytes[i] = I2CTransmitByteGetReturn(EEPROM_ADDRESS, i);
+        bytes[i] = i2cReadByte(EEPROM_ADDRESS, i);
     }
 }
 
@@ -40,7 +40,7 @@ void assertWriteEEPROM(void) {
 
     for (int i = 0; i < sizeof(EEPROMDATA); i++) {
         if (newBytes[i] != origBytes[i]) {
-            WriteToSMBus(EEPROM_ADDRESS, i, 1, newBytes[i]);
+            i2cWriteByte(EEPROM_ADDRESS, i, newBytes[i]);
         }
     }
 }

@@ -479,7 +479,7 @@ static void testRevert(void) {
 static uint32_t smbusReads;
 static uint8_t  failingRegister; // 0 if they all work
 
-int             ReadfromSMBus(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data) {
+int             i2cRead(const uint8_t address, const uint8_t deviceRegister, const uint8_t size, uint32_t* data) {
     CHECK(size == 1);
     smbusReads++;
     if (failingRegister != 0 && deviceRegister == failingRegister) {

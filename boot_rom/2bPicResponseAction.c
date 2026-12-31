@@ -16,8 +16,7 @@ static bool isTimeout(uint32_t startTicks) {
     return IoInputDword(TIMER_PORT) - startTicks > I2C_TIMEOUT_MS * TIMER_TICKS_PER_MS;
 }
 
-// Writes a register of a device: the register is in the high byte, and its value in the low one
-int I2CTransmitWord(uint8_t address, uint16_t registerAndValue) {
+int i2cWriteByte(const uint8_t address, const uint8_t deviceRegister, const uint8_t value) {
     uint32_t start = IoInputDword(TIMER_PORT);
 
     // Franz's spin while bus busy with any master traffic
@@ -31,8 +30,8 @@ int I2CTransmitWord(uint8_t address, uint16_t registerAndValue) {
         uint8_t status;
 
         IoOutputByte(I2C_ADDRESS, address << 1);
-        IoOutputByte(I2C_REGISTER, registerAndValue >> 8);
-        IoOutputByte(I2C_DATA, registerAndValue & 0xff);
+        IoOutputByte(I2C_REGISTER, deviceRegister);
+        IoOutputByte(I2C_DATA, value);
         IoOutputWord(I2C_STATUS, 0xffff); // clear down all preexisting errors
         IoOutputByte(I2C_CONTROL, I2C_CONTROL_WRITE | I2C_CONTROL_START | I2C_CONTROL_BYTE);
 

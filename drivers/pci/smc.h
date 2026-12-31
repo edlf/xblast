@@ -66,17 +66,17 @@
 #define SMC_SCRATCH_RUN_DASHBOARD  0x08 // Even if there is a disc
 #define SMC_SCRATCH_SAFE_MODE      0x20 // From PrometheOS. The BIOS that starts next has to support it, the stock one doesn't.
 
-// In i2cio.c. The 2BL has its own I2CTransmitWord(), and can't read.
-int               I2CTransmitWord(const uint8_t address, const uint16_t registerAndValue);
-int               I2CTransmitByteGetReturn(const uint8_t address, const uint8_t deviceRegister);
+// For any device on the bus. They are in i2cio.c. The 2BL has its own i2cWriteByte(), and can't read.
+int               i2cReadByte(const uint8_t address, const uint8_t deviceRegister); // The byte, or ERR_I2C_ERROR_BUS for any error
+int               i2cWriteByte(const uint8_t address, const uint8_t deviceRegister, const uint8_t value);
 
 static inline int smcWrite(const uint8_t smcRegister, const uint8_t value) {
-    return I2CTransmitWord(SMC_ADDRESS, smcRegister << 8 | value);
+    return i2cWriteByte(SMC_ADDRESS, smcRegister, value);
 }
 
 // Returns the byte, or ERR_I2C_ERROR_BUS for any error
 static inline int smcRead(const uint8_t smcRegister) {
-    return I2CTransmitByteGetReturn(SMC_ADDRESS, smcRegister);
+    return i2cReadByte(SMC_ADDRESS, smcRegister);
 }
 
 // Returns false if it can't be read, and leaves the value as it was

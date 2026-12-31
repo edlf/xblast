@@ -95,7 +95,7 @@ void quickboot(uint8_t bank) {
     switchBootBank(bank);
     smcSkipBootAnimation(false);
     BootStopUSB();
-    I2CRebootQuick();
+    smcRebootQuick();
     while (1)
         ;
 }

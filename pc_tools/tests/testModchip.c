@@ -15,8 +15,8 @@ static bool    readFlashID(void);
 #define IoInputByte(port)         readPort(port)
 #define IoOutputByte(port, value) writePort(port, value)
 #include "xblast/modchip/ModchipControl.c"
-#define I2CTransmitByteGetReturn(address, offset) readX3(address, offset)
-#define Flash_ReadDeviceInfo                      readFlashID
+#define i2cReadByte(address, offset) readX3(address, offset)
+#define Flash_ReadDeviceInfo         readFlashID
 #include "xblast/HardwareIdentifier.c"
 
 static struct {
