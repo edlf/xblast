@@ -206,16 +206,16 @@ static void setupHostBridge(void) {
     if (PciReadByte(BUS_0, DEV_ISA_BRIDGE, PCI_REVISION) >= 0xd1) {
         PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0xc8, 0x8f00); // From the 2BL of the 1.1
     }
-    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x48, 0x00000114);
-    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x44, 0x80000000);            // An attempt to get single writes on the TSOP
-    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT + 3, 3); // The highest byte, 64MB. From the kernel.
-    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, PCI_DEVICE_ID, 0x42);          // From Xbeboot
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_AGP_COMMAND, AGP_ENABLE | AGP_FAST_WRITES | AGP_RATE_4X);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_AGP_STATUS, 0x80000000); // Was meant to get single writes on the TSOP. Read only in the AGP standard.
+    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_RAM_LIMIT + 3, 3);        // The highest byte, 64MB. From the kernel.
+    PciWriteByte(BUS_0, DEV_HOST_BRIDGE, PCI_DEVICE_ID, 0x42);                 // From Xbeboot
 }
 
 static void setupISABridge(void) {
-    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x6c, 0x0e065491);
-    PciWriteByte(BUS_0, DEV_ISA_BRIDGE, 0x6a, 0x03); // From the kernel. May be the interrupt of the video.
-    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x64, 0x00000b0c);
+    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_DEVICE_IRQS, 0x0e065491);
+    PciWriteByte(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_PCI_IRQS + 2, 3);      // The video. From the kernel.
+    PciWriteDword(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_PM_IRQS, 0x00000b0c); // 12 for the SMC, 11 for the SMBus
     PciWriteByte(BUS_0, DEV_ISA_BRIDGE, 0x81, PciReadByte(BUS_0, DEV_ISA_BRIDGE, 0x81) | 8);
     PciWriteDword(BUS_0, DEV_ISA_BRIDGE, 0x4c, 0x000f0000); // May enable the real time clock
 }
@@ -248,12 +248,12 @@ static void setupUSB(void) {
     enableDevice(BUS_0, DEV_USB_0);
     setBaseAddress(DEV_USB_0, 0, 0xfed00000);
     setInterrupt(BUS_0, DEV_USB_0, 1);
-    PciWriteDword(BUS_0, DEV_USB_0, 0x50, 0x0000000f);
+    PciWriteDword(BUS_0, DEV_USB_0, USB_PORTS, 0x0000000f);
 
     enableDevice(BUS_0, DEV_USB_1);
     setBaseAddress(DEV_USB_1, 0, 0xfed08000);
     setInterrupt(BUS_0, DEV_USB_1, 9);
-    PciWriteDword(BUS_0, DEV_USB_1, 0x50, 0x00000030);
+    PciWriteDword(BUS_0, DEV_USB_1, USB_PORTS, 0x00000030);
 }
 
 static void setupAudio(void) {
@@ -266,7 +266,7 @@ static void setupAudio(void) {
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, PCI_REVISION, 0x040100b1);
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, PCI_CACHE_LINE, 0x00800000);
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, PCI_INTERRUPT, 0x05020106);
-    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x44, 0x00020001);
+    PciWriteDword(BUS_0, DEV_AUDIO_CODEC, AUDIO_POWER_CAPABILITY, 0x00020001);
     PciWriteDword(BUS_0, DEV_AUDIO_CODEC, 0x4c, 0x00000107);
 
     enableDevice(BUS_0, DEV_APU);
@@ -296,7 +296,7 @@ static void setupAGPBridge(void) {
 static void setupGPU(void) {
     enableDevice(BUS_1, DEV_GPU);
     setInterrupt(BUS_1, DEV_GPU, 0x0103);
-    PciWriteDword(BUS_1, DEV_GPU, 0x4c, 0x00000114);
+    PciWriteDword(BUS_1, DEV_GPU, GPU_AGP_COMMAND, AGP_ENABLE | AGP_FAST_WRITES | AGP_RATE_4X);
 
     // Same as in setupAGPBridge()
     PciWriteDword(BUS_1, DEV_GPU, PCI_CACHE_LINE, 0x00);
@@ -335,14 +335,14 @@ void BootPciPeripheralInitialization(void) {
 }
 
 void BootAGPBUSInitialization(void) {
-    setPciBits(BUS_0, DEV_ISA_BRIDGE, 0x54, 0x88000000);
-    setPciBits(BUS_0, DEV_HOST_BRIDGE, 0x64, 0x88000000);
+    setPciBits(BUS_0, DEV_ISA_BRIDGE, ISA_BRIDGE_LINK, 0x88000000);
+    setPciBits(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_LINK, 0x88000000);
 
-    const uint32_t value = PciReadDword(BUS_0, DEV_HOST_BRIDGE, 0x6C);
-    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x6C, value & 0xFFFFFFFE);
-    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x6C, value);
+    const uint32_t value = PciReadDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_HALT_TIMING);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_HALT_TIMING, value & 0xFFFFFFFE);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_HALT_TIMING, value);
 
-    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, 0x80, 0x00000100);
+    PciWriteDword(BUS_0, DEV_HOST_BRIDGE, HOST_BRIDGE_AGP_MEMORY, AGP_MEMORY_TRANSLATION);
 }
 
 // RAM size

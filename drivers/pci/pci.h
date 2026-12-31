@@ -52,11 +52,36 @@
 #define PCI_BRIDGE_PORTS_HIGH      0x30 // Upper 16 bits of both ports
 #define PCI_BRIDGE_ROM             0x38
 
-#define HOST_BRIDGE_RAM_LIMIT 0x84 // Highest RAM address the host bridge decodes
-#define DRAM_PLL              0x6c // Of FUNCTION_DRAM: clock of the RAM and the front side bus
+// There's no public documentation of the chipset. These are from the PCI, AGP and HyperTransport standards, with the register
+// dumps of https://xboxdevwiki.net/PCI, from the Linux drivers of similar chipsets, and from xemu (hw/xbox/xbox_pci.c).
+#define HOST_BRIDGE_AGP_STATUS  0x44 // What it can do
+#define HOST_BRIDGE_AGP_COMMAND 0x48 // AGP_ bits
+#define HOST_BRIDGE_LINK        0x64 // HyperTransport link to the ISA bridge: control, and configuration in the upper half
+#define HOST_BRIDGE_HALT_TIMING 0x6c // Not confirmed: on the nForce2, how the CPU is disconnected when it halts
+#define HOST_BRIDGE_AGP_MEMORY  0x80 // Size of the AGP memory, and AGP_MEMORY_TRANSLATION
+#define HOST_BRIDGE_RAM_LIMIT   0x84 // Highest RAM address the host bridge decodes
 
-#define ISA_BRIDGE_PM_PORTS 0x84 // Probably where the power management ports are: it gets 0x8001, and they start at 0x8000
-#define ISA_BRIDGE_DEVICES  0x8c // Enables the IDE controller and the network card
+#define AGP_MEMORY_TRANSLATION 0x100 // Uses the table with the addresses of its pages (GART)
+
+#define DRAM_PLL 0x6c // Of FUNCTION_DRAM: clock of the RAM and the front side bus
+
+#define GPU_AGP_COMMAND 0x4c // Same as HOST_BRIDGE_AGP_COMMAND, both sides need the same settings
+
+// HOST_BRIDGE_AGP_COMMAND and GPU_AGP_COMMAND
+#define AGP_RATE_4X     0x004
+#define AGP_FAST_WRITES 0x010
+#define AGP_ENABLE      0x100
+
+#define ISA_BRIDGE_LINK        0x54 // The other end of HOST_BRIDGE_LINK
+#define ISA_BRIDGE_PM_IRQS     0x64 // One byte each: power management, SMBus
+#define ISA_BRIDGE_PCI_IRQS    0x68 // One byte for each of the 4 interrupt lines. The third one is for the video.
+#define ISA_BRIDGE_DEVICE_IRQS 0x6c // 4 bits each, from the lowest: USB 0, USB 1, network, APU, audio codec, none, IDE, none
+#define ISA_BRIDGE_PM_PORTS    0x84 // Where the power management ports are. Before the 1.1, PCI_BASE_ADDRESS sets it.
+#define ISA_BRIDGE_DEVICES     0x8c // Enables the IDE controller and the network card
+
+#define USB_PORTS 0x50 // Not confirmed: which ports the controller has, one bit each. No port is on both controllers.
+
+#define AUDIO_POWER_CAPABILITY 0x44 // Standard header of the power management registers
 
 // Of the IDE controller. The last byte is for the master, the one before it for the slave.
 #define IDE_PIO_TIMING  0x58

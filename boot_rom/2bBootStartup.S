@@ -1126,12 +1126,12 @@ reload_cs:
     movl    $0x40000000, %eax
     outl    %eax, %dx
 
-    // Another setting of the chipset, what it does isn't documented
-    mov     $PCI_ADDRESS(BUS_0, DEV_HOST_BRIDGE, 0, 0x80), %eax
+    // Let the GPU use the page table of the AGP memory
+    mov     $PCI_ADDRESS(BUS_0, DEV_HOST_BRIDGE, 0, HOST_BRIDGE_AGP_MEMORY), %eax
     movw    $PCI_ADDRESS_PORT, %dx
     outl    %eax, %dx
     movw    $PCI_DATA_PORT, %dx
-    movl    $0x100, %eax
+    movl    $AGP_MEMORY_TRANSLATION, %eax
     outl    %eax, %dx
 
     jmp     BootStartBiosLoader // In 2bBootStartBios.c
