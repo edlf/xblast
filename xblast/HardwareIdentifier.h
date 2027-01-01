@@ -25,7 +25,32 @@ typedef enum {
     XboxMotherboardRevision_UNKNOWN  = 0x07  // dafuk?
 } XboxMotherboardRevision;
 
+// What the user can pick. Saved in flash: new ones go at the end.
+typedef enum {
+    ModchipChoice_Auto,
+    ModchipChoice_Xenium,
+    ModchipChoice_Modxo,
+    ModchipChoice_XBlast,
+    ModchipChoice_Aladdin,
+    ModchipChoice_SmartXX,
+    ModchipChoice_SmartXXOPX,
+    ModchipChoice_SmartXX3,
+    ModchipChoice_Xecuter3,
+    ModchipChoice_Other, // Not one of these
+    ModchipChoice_COUNT
+} ModchipChoice;
+
+// Uses the choice that's saved in the bank we were started from, if any
 void                    identifyModchipHardware(void);
+
+// Once the settings are read, they can come from somewhere else. Returns true if the modchip was identified again.
+// A choice is only for what can't be detected for sure: writing to the banks of the wrong modchip would erase XBlast OS. It isn't
+// used if the modchip has proven to be another one, or if its banks can't be selected.
+bool                    useModchipChoice(uint8_t choice);
+const char*             getModchipChoiceName(uint8_t choice); // Same in xblast.cfg. NULL if it's not a valid value.
+uint8_t                 getTriedModchipChoice(void);          // The one this start was made with, also if it couldn't be used
+bool                    isModchipChoiceUsed(uint8_t choice);  // If it's what we have. Always true for ModchipChoice_Auto.
+
 void                    identifyXboxHardware(void);
 
 bool                    isXBlastOnLPC(void);      // The console started from an XBlast

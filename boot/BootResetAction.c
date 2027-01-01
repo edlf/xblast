@@ -144,6 +144,7 @@ static bool loadSettingsFromFlash(void) {
 
     debugSPIPrint(DEBUG_BOOT_LOG, "Read persistent OS settings from flash.\n");
     isLoaded = bootReadXBlastOSSettings();
+    useModchipChoice(xblastSettings.OSsettings.modchip); // With the XBE, they can be in another bank than the one we started from
     if (isLoaded == false) {
         debugSPIPrint(DEBUG_BOOT_LOG, "No persistent OS settings found on flash. Created default settings.\n");
         LEDOrange(NULL);
@@ -272,6 +273,9 @@ static void loadSettingsFromHDD(void) {
     debugSPIPrint(DEBUG_BOOT_LOG, "Trying to load settings from cfg file on HDD.\n");
     if (readSettingsFile(&settings) != CFGResult_OK) {
         return;
+    }
+    if (useModchipChoice(settings.OSsettings.modchip)) {
+        debugSPIPrint(DEBUG_BOOT_LOG, "Modchip of the cfg file: %s\n", getModchipName());
     }
     importNewSettingsFromCFGLoad(&settings);
     printMainMenuHeader(); // With the theme of the file

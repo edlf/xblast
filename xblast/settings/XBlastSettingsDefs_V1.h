@@ -42,7 +42,8 @@ typedef struct {
     uint8_t useUDMA;                    // For hard drives. 0 for PIO, a lot slower
     uint8_t screenSaver;                // Shows stars after 5 minutes without input
     uint8_t checkIPConflict;            // With DHCP: asks the network if the address is already used, takes a few seconds
-    uint8_t reserved[134];
+    uint8_t modchip;                    // ModchipChoice, for when it isn't detected. 0xFF if saved by a version without it.
+    uint8_t reserved[133];
 } __attribute__((packed)) _OSsettings_V1; // For a total of 256 bytes
 
 typedef struct {

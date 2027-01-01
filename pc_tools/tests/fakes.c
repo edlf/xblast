@@ -97,6 +97,11 @@ void            setModchip(uint16_t id, bool isPreEdition) {
     isPreEditionFound = isPreEdition;
 }
 
+// Nothing else answers on the SMBus, like the EEPROM of an Xecuter 3
+int i2cReadByte(uint8_t address, uint8_t offset) {
+    return ERR_I2C_ERROR_BUS;
+}
+
 void formatDisk(void) {
     FATXFormatDriveC(0, false);
     FATXFormatDriveE(0, false);

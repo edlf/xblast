@@ -99,6 +99,14 @@ static void loadTheme(uint8_t* setting, const char* text) {
     }
 }
 
+static void loadModchip(uint8_t* setting, const char* text) {
+    for (int choice = 0; choice < ModchipChoice_COUNT; choice++) {
+        if (strcmp(text, getModchipChoiceName(choice)) == 0) {
+            *setting = choice;
+        }
+    }
+}
+
 static void loadText(char* setting, const char* text) {
     strncpy(setting, text, SETTING_TEXT_LENGTH);
     setting[SETTING_TEXT_LENGTH] = '\0';
@@ -129,6 +137,9 @@ static void loadSetting(XBlastSettings* settings, int setting, const char* text)
         break;
     case SettingKind_Theme:
         loadTheme(value, text);
+        break;
+    case SettingKind_Modchip:
+        loadModchip(value, text);
         break;
     }
 }
@@ -246,6 +257,9 @@ bool getCFGLine(XBlastSettings* settings, int setting, char line[CFG_LINE_SIZE])
         break;
     case SettingKind_Theme:
         valueName = getThemeName(value[0]);
+        break;
+    case SettingKind_Modchip:
+        valueName = getModchipChoiceName(value[0]);
         break;
     default:
         valueName = NULL;

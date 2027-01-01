@@ -160,6 +160,7 @@ bool bootReadXBlastOSSettings(void) {
     bool isRead;
 
     populateSettingsStructWithDefault(&xblastSettings);
+    xblastSettings.OSsettings.modchip = getTriedModchipChoice(); // Was found in flash, even if the rest can't be used
 
     if (isXBE() == false && areSettingsInFlash() == false) {
         debugSPIPrint(DEBUG_FLASH_DRIVER, "No settings in this bank. They are read from the HDD later.\n");
@@ -172,6 +173,15 @@ bool bootReadXBlastOSSettings(void) {
     memcpy(&savedSettings, &xblastSettings, sizeof(XBlastSettings));
     Flash_finish();
     return isRead;
+}
+
+uint8_t Flash_readModchipChoice(void) {
+    static XBlastSettings settings; // Too big for the stack
+
+    if (readBankSettings(&settings) == false || settings.OSsettings.modchip >= ModchipChoice_COUNT) {
+        return ModchipChoice_Auto;
+    }
+    return settings.OSsettings.modchip;
 }
 
 // The steps of a job

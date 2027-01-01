@@ -80,6 +80,10 @@ FlashProgress         Flash_startErasing(FlashBank bank);
 // Into xblastSettings. Returns false if there are none, it has the default ones then.
 bool                  bootReadXBlastOSSettings(void);
 
+// The modchip in these settings, from the bank that's readable when the console starts. ModchipChoice_Auto if there are none.
+// Works before the modchip and the flash chip are known.
+uint8_t               Flash_readModchipChoice(void);
+
 FlashProgress         Flash_startSavingSettings(void);
 
 struct BiosIdentifier getBiosIdentifierFromFlash(void);

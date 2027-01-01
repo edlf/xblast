@@ -9,6 +9,11 @@ void previousTheme(void* itemStr);
 void incrementFanSpeed(void* itemStr);
 void decrementFanSpeed(void* itemStr);
 
+// Also says if it isn't used yet, or can't be
+void getModchipChoiceText(char* text);
+void nextModchip(void* itemStr);
+void previousModchip(void* itemStr);
+
 void toggleUDMA(void* itemStr);
 void toggleScreenSaver(void* itemStr);
 

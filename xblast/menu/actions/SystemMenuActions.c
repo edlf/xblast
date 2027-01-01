@@ -8,6 +8,7 @@
 #include "i2c.h"
 #include "lib/misc/print.h"
 #include "string.h"
+#include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/misc/ConfirmDialog.h"
 #include "xblast/settings/xblastSettingsDefs.h"
 
@@ -49,6 +50,33 @@ void decrementFanSpeed(void* itemStr) {
         xblastSettings.OSsettings.fanSpeed += 1;
     }
     updateFanSpeed(itemStr);
+}
+
+void getModchipChoiceText(char* text) {
+    const uint8_t choice = xblastSettings.OSsettings.modchip;
+    const char*   state  = "";
+
+    if (choice != getTriedModchipChoice()) {
+        state = " (after a restart)";
+    } else if (isModchipChoiceUsed(choice) == false) {
+        state = " (not found)";
+    }
+    sprintf(text, "%s%s", getModchipChoiceName(choice), state);
+}
+
+static void changeModchip(int direction, char* text) {
+    uint8_t* choice = &xblastSettings.OSsettings.modchip;
+
+    *choice         = (*choice + direction + ModchipChoice_COUNT) % ModchipChoice_COUNT;
+    getModchipChoiceText(text);
+}
+
+void nextModchip(void* itemStr) {
+    changeModchip(1, itemStr);
+}
+
+void previousModchip(void* itemStr) {
+    changeModchip(-1, itemStr);
 }
 
 void toggleUDMA(void* itemStr) {

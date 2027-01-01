@@ -16,11 +16,18 @@ extern const UserBank xeniumBanks[XENIUM_BANK_COUNT];
 // NULL if it's not one of the user banks
 const UserBank*       getXeniumBank(FlashBank bank);
 
-// Only looks at the ports, the flash chip has to be checked too.
+// Writes two banks to the register, reads them back, and selects the first one again. Nothing is written if it doesn't have a valid
+// bank. Like the next one, only before the flash chip is used: the register can't always be read after that.
+bool                  Xenium_hasBankRegister(void);
+
+// Same, and the other bits that never change have to be right. Doesn't depend on the flash chip.
 bool                  Xenium_isDetected(void);
 
 // Remember which bank we were started from. To call once, before selecting another one or using the flash chip.
 void                  Xenium_init(void);
+
+// It's not the chip we know how to write. Only the banks can be selected and started. Until the next Xenium_init().
+void                  Xenium_setFlashUnknown(void);
 
 // The bank we were started from, or the one of the BIOS that was running before the XBE
 FlashBank             Xenium_getStartBank(void);
@@ -43,10 +50,10 @@ void                  Xenium_selectBootBank(FlashBank bank);
 // True if XBlast OS was started from this bank, or from one that shares a part of it.
 bool                  Xenium_isUsedByOS(FlashBank bank);
 
-// False for the bank of XeniumOS, if it would overwrite XBlast OS, or if the bank isn't the one that is selected.
+// False for the bank of XeniumOS, for an unknown flash chip, if it would overwrite XBlast OS, or if the bank isn't the one that is selected.
 bool                  Xenium_canWrite(FlashBank bank);
 
-// Only if XBlast OS was started from the main bank, or the one of XeniumOS
+// Only if XBlast OS was started from the main bank, or the one of XeniumOS, and the flash chip is known
 bool                  Xenium_canSaveSettings(void);
 
 // Same colors as the front LED

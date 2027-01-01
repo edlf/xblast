@@ -93,11 +93,11 @@ static void testShownSettings(void) {
 
     clearScreen();
     settingsPrintData(NULL);
-    CHECK(contains(screen, "\nquickboot=1tsopcontrol="));
+    CHECK(contains(screen, "quickboot=1tsopcontrol="));
     CHECK(contains(screen, "\nstaticip=192.168.0.77staticgateway="));
     CHECK(contains(screen, "512kbname=My BIOS\n256kbname="));
     CHECK(contains(screen, "activebank=BNK256\naltbank=BNKXENIUM256_3"));
-    CHECK(contains(screen, "ledcolor=Orange") && contains(screen, "\nlcdtype=Error!lcdaddress=0x27"));
+    CHECK(contains(screen, "ledcolor=Orange") && contains(screen, "\nlcdtype=Error!modchip=Auto\nlcdaddress=0x27"));
 
     // The longest texts still fit on the screen
     for (int i = 0; i < SETTING_COUNT; i++) {
@@ -166,6 +166,9 @@ static void testExampleFile(void) {
     startTest("xblast.cfg: the example lists what can be chosen");
     for (int i = 0; i < THEME_COUNT; i++) {
         CHECK(contains(text, getThemeName(i)));
+    }
+    for (int i = 0; i < ModchipChoice_COUNT; i++) {
+        CHECK(contains(text, getModchipChoiceName(i)));
     }
     for (int i = 0; i < LCDTYPE_COUNT; i++) {
         CHECK(contains(text, getLCDTypeName(i)));
@@ -350,6 +353,36 @@ static void testTheme(void) {
     CHECK(xblastSettings.OSsettings.theme == 0);
 }
 
+static void testModchipSetting(void) {
+    char text[80];
+
+    startTest("Settings: modchip");
+    resetXbox(NO_MODCHIP, false);
+    formatDisk();
+    useModchipChoice(ModchipChoice_Auto);
+    CHECK(xblastSettings.OSsettings.modchip == ModchipChoice_Auto && countChanges() == 0);
+    for (int i = 0; i < ModchipChoice_COUNT; i++) {
+        sprintf(text, "modchip=%s\n", getModchipChoiceName(i));
+        CHECK(loadText(text) && xblastSettings.OSsettings.modchip == i && strlen(getModchipChoiceName(i)) <= SETTING_TEXT_LENGTH);
+    }
+    CHECK(getModchipChoiceName(ModchipChoice_COUNT) == NULL);
+    CHECK(loadText("modchip=Something\n") && countChanges() == 0);
+
+    xblastSettings.OSsettings.modchip = 0xFF; // Saved by an older version
+    validateSettings(&xblastSettings);
+    CHECK(xblastSettings.OSsettings.modchip == ModchipChoice_Auto);
+
+    // The menu says what is used
+    nextModchip(text);
+    CHECK(xblastSettings.OSsettings.modchip == ModchipChoice_Xenium && strcmp(text, "Xenium (after a restart)") == 0 && countChanges() == 1);
+    previousModchip(text);
+    CHECK(strcmp(text, "Auto") == 0);
+    previousModchip(text);
+    CHECK(strcmp(text, "Other (after a restart)") == 0);
+    nextModchip(text);
+    CHECK(strcmp(text, "Auto") == 0 && countChanges() == 0);
+}
+
 static void testFanSpeedOfSMC(void) {
     startTest("Fan speed: only a change made by the user is one");
     resetXbox(NO_MODCHIP, true);
@@ -492,6 +525,7 @@ void testSettings(void) {
     testLoadedLines();
     testFanLimits();
     testTheme();
+    testModchipSetting();
     testFanSpeedOfSMC();
     testLongNames();
     testChangeList();

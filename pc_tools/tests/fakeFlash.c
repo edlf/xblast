@@ -176,7 +176,7 @@ uint8_t ReadFromIO(uint16_t port) {
         return readModxo(port);
     }
     if (flash.isXenium && port == 0xEE) {
-        return 0x55;
+        return flash.hasOtherLED ? 0xFF : 0x55;
     }
     if (flash.isXenium && port == 0xEF) {
         return isBankUnreadable ? 0xFF : 0x80 | xeniumBank; // Recovery switch open
@@ -261,6 +261,9 @@ void WriteToIO(uint16_t port, uint8_t value) {
     } else if (port == 0xEF) {
         CHECK((value & 0xF0) == 0); // LCD connector
         isBankUnreadable = false;
+        if (flash.isBankStuck) {
+            return;
+        }
         if (flash.isRecoverySticky && xeniumBank == 10 && isLeavingRecovery == false) {
             isLeavingRecovery = true;
             return;
@@ -273,8 +276,8 @@ void WriteToIO(uint16_t port, uint8_t value) {
 // Chips from flashtypes.h
 static uint8_t readID(uint32_t address) {
     if (flash.isXenium) {
-        return address == 0 ? 0x01 : address == 2 ? 0xC4
-                                                  : 0;
+        return address == 0 ? (flash.hasOtherChip ? 0xC2 : 0x01) : address == 2 ? 0xC4
+                                                                                : 0;
     }
     if (address == 0) {
         return flash.is28xxx ? 0x89 : flash.sectorSize != 4 * 1024 ? 0x01

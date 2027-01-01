@@ -41,7 +41,8 @@ typedef enum {
     SettingKind_LEDColor,
     SettingKind_LCDType,
     SettingKind_Hex, // Written in hexadecimal
-    SettingKind_Theme
+    SettingKind_Theme,
+    SettingKind_Modchip
 } SettingKind;
 
 #define SETTING_TEXT_LENGTH 20
@@ -53,7 +54,7 @@ typedef struct {
     uint32_t    offset; // In XBlastSettings
 } SettingInfo;
 
-#define SETTING_COUNT 40
+#define SETTING_COUNT 41
 
 // In the order they are saved and shown. To add a setting: a line there, one more in SETTING_COUNT, and its default value.
 extern const SettingInfo settingInfos[SETTING_COUNT];

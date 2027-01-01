@@ -319,7 +319,9 @@ void settingsPrintData(void* ignored) {
             textX   = secondColumn;
             hasRoom = false;
         } else {
-            printk("\n");
+            if (i != 0) { // No empty line above, all of them only just fit
+                printk("\n");
+            }
             hasRoom = true;
         }
         printk("%s", line);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "BiosIdentifier.h"
 #include "fakeFlash.h"
 #include "fakes.h"
 #include "ioports.h"
@@ -7,10 +8,11 @@
 #include "tests.h"
 #include "xblast/modchip/ModchipBanks.h"
 
-static uint8_t readPort(uint16_t port);
-static void    writePort(uint16_t port, uint8_t value);
-static int     readX3(uint8_t address, uint8_t offset);
-static bool    readFlashID(void);
+static uint8_t               readPort(uint16_t port);
+static void                  writePort(uint16_t port, uint8_t value);
+static int                   readX3(uint8_t address, uint8_t offset);
+static bool                  readFlashID(void);
+static struct BiosIdentifier readImageEnd(void);
 
 // The makefile hides everything defined here from the other tests
 #define IoInputByte(port)         readPort(port)
@@ -18,6 +20,7 @@ static bool    readFlashID(void);
 #include "xblast/modchip/ModchipControl.c"
 #define i2cReadByte(address, offset) readX3(address, offset)
 #define Flash_ReadDeviceInfo         readFlashID
+#define getBiosIdentifierFromFlash   readImageEnd
 #include "xblast/HardwareIdentifier.c"
 
 static struct {
@@ -25,6 +28,8 @@ static struct {
     uint8_t pins;
     int     x3Reply;
     bool    isStartedFromIt;
+    bool    hasBanks;    // Its bank register works. Always true with a known ID.
+    uint8_t bank;        // Last one that was selected
     char    writes[200]; // "port=value " for each one
 } modchip;
 
@@ -39,6 +44,9 @@ static uint8_t readPort(uint16_t port) {
 static void writePort(uint16_t port, uint8_t value) {
     if (port == XBLAST_IO) {
         modchip.pins = (value & 0xF1) | (modchip.pins & 0x0E); // The inputs and A19 can't be written
+    }
+    if (port == XBLAST_CONTROL && modchip.hasBanks) {
+        modchip.bank = value;
     }
     sprintf(&modchip.writes[strlen(modchip.writes)], "%X=%X ", port, value);
 }
@@ -55,6 +63,17 @@ static bool readFlashID(void) {
     return true;
 }
 
+// XBlast OS is only in its own bank
+static struct BiosIdentifier readImageEnd(void) {
+    struct BiosIdentifier id;
+
+    memset(&id, modchip.bank, sizeof(id));
+    if (modchip.bank == FlashBank_OSBank) {
+        strcpy(id.Name, PROG_NAME);
+    }
+    return id;
+}
+
 static void start(uint8_t id, bool isStartedFromIt) {
     resetXbox(NO_MODCHIP, false);
     resetFlash();
@@ -64,6 +83,7 @@ static void start(uint8_t id, bool isStartedFromIt) {
     modchip.x3Reply         = ERR_I2C_ERROR_BUS;
     modchip.pins            = 0xA2;
     modchip.isStartedFromIt = isStartedFromIt;
+    modchip.bank            = FlashBank_OSBank;
     modchipId               = 0;
     TSOPRecoveryMode        = true;
     A19controlModBoot       = BNKFULLTSOP;
@@ -113,6 +133,60 @@ static void testDetection(void) {
     modchip.x3Reply = 0xFF;
     identifyModchipHardware();
     CHECK(modchipId == 0);
+}
+
+static void testChoices(void) {
+    static const struct {
+        uint8_t  id;
+        bool     isStartedFromIt, hasBanks;
+        uint8_t  choice;
+        uint16_t hardware;
+    } consoles[] = {
+        // Nothing is known about these
+        {                     0xFF, false, false,   ModchipChoice_Xecuter3,      MODCHIP_ID_X3},
+        {                     0xFF, false, false,    ModchipChoice_SmartXX,     MODCHIP_ID_XX2},
+        {                     0xFF, false, false, ModchipChoice_SmartXXOPX,   MODCHIP_ID_XXOPX},
+        {                     0xFF, false, false,   ModchipChoice_SmartXX3,     MODCHIP_ID_XX3},
+        {                     0xFF, false, false,      ModchipChoice_Other, MODCHIP_ID_UNKNOWN},
+        {                     0xFF, false, false,     ModchipChoice_Xenium, MODCHIP_ID_UNKNOWN},
+        {                     0xFF, false, false,      ModchipChoice_Modxo, MODCHIP_ID_UNKNOWN},
+        {           MODCHIP_ID_XX1, false, false,   ModchipChoice_SmartXX3,     MODCHIP_ID_XX3},
+        // Only if the banks can be selected
+        {                     0xFF,  true,  true,     ModchipChoice_XBlast,      MODCHIP_ID_V1},
+        {                     0xFF,  true,  true,    ModchipChoice_Aladdin,      MODCHIP_ID_XT},
+        {                     0xFF,  true, false,     ModchipChoice_XBlast, MODCHIP_ID_UNKNOWN},
+        {                     0xFF,  true, false,    ModchipChoice_Aladdin, MODCHIP_ID_UNKNOWN},
+        {                     0xFF, false,  true,     ModchipChoice_XBlast, MODCHIP_ID_UNKNOWN},
+        // These have the same banks
+        {            MODCHIP_ID_V1,  true,  true,    ModchipChoice_Aladdin,      MODCHIP_ID_XT},
+        {            MODCHIP_ID_XT,  true,  true,     ModchipChoice_XBlast,      MODCHIP_ID_V1},
+        {            MODCHIP_ID_XT, false,  true,     ModchipChoice_XBlast, MODCHIP_ID_V1_TSOP},
+        {MODCHIP_ID_V1_PRE_EDITION,  true,  true,     ModchipChoice_XBlast,      MODCHIP_ID_V1},
+        // For sure
+        {            MODCHIP_ID_V1,  true,  true,   ModchipChoice_Xecuter3,      MODCHIP_ID_V1},
+        {            MODCHIP_ID_XT,  true,  true,      ModchipChoice_Other,      MODCHIP_ID_XT},
+        {            MODCHIP_ID_V1,  true,  true,     ModchipChoice_Xenium,      MODCHIP_ID_V1},
+    };
+
+    startTest("Modchip: picked by the user");
+    for (int i = 0; i < sizeof(consoles) / sizeof(consoles[0]); i++) {
+        start(consoles[i].id, consoles[i].isStartedFromIt);
+        modchip.hasBanks = consoles[i].hasBanks;
+        CHECK(useModchipChoice(consoles[i].choice));
+        if (modchipId != consoles[i].hardware) {
+            print("  console %d is 0x%04X\n", i, modchipId);
+            CHECK(false);
+        }
+        CHECK(modchip.bank == FlashBank_OSBank);
+        CHECK(isPreEdition() == (consoles[i].id == MODCHIP_ID_V1_PRE_EDITION));
+        CHECK(useModchipChoice(ModchipChoice_Auto)); // As before
+    }
+
+    // It isn't an Xecuter 3 if the user says so
+    start(0xFF, false);
+    modchip.x3Reply = 0x12;
+    CHECK(useModchipChoice(ModchipChoice_Other) && isXecuter3() == false);
+    CHECK(useModchipChoice(ModchipChoice_Auto) && isXecuter3());
 }
 
 static void testPins(void) {
@@ -178,6 +252,7 @@ static void testBanks(void) {
 
 void testModchip(void) {
     testDetection();
+    testChoices();
     testPins();
     testBanks();
 }

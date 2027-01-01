@@ -24,6 +24,8 @@ static TEXTMENU* newSystemMenu(void) {
     addMenuToggle(menuPtr, "Use UDMA for hard drives : ", xblastSettings.OSsettings.useUDMA, toggleUDMA);
     addMenuSetting(menuPtr, "Theme : ", getTheme()->name, nextTheme, previousTheme, nextTheme);
     addMenuToggle(menuPtr, "Screen saver : ", xblastSettings.OSsettings.screenSaver, toggleScreenSaver);
+    getModchipChoiceText(value);
+    addMenuSetting(menuPtr, "Modchip : ", value, nextModchip, previousModchip, nextModchip);
 #ifdef DEV_FEATURES
     addMenuItem(menuPtr, "Save C:\\XBlast\\xblast.cfg", saveXBlastcfg, NULL);
 #endif

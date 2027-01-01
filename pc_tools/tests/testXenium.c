@@ -93,6 +93,108 @@ static void testDetection(void) {
     CHECK(Xenium_isDetected() == false);
 }
 
+static void restart(void) {
+    Flash_Init();
+    setModchip(NO_MODCHIP, false);
+    identifyModchipHardware();
+}
+
+static void testBankRegister(void) {
+    startTest("Xenium: detection with the bank register");
+    for (int bank = 1; bank <= 10; bank++) {
+        startXenium(bank, false); // Checks that the bank is the same after
+        flash.isRecoverySticky = true;
+        restart();
+        CHECK(isXenium() && xeniumBank == bank && Xenium_getStartBank() == (XENIUM_BANK_FLAG | bank));
+    }
+
+    // Something else that returns 0x55
+    startXenium(4, false);
+    flash.isBankStuck = true;
+    restart();
+    CHECK(isXenium() == false && xeniumBank == 4);
+
+    startTest("Xenium: another flash chip is never written");
+    startXenium(1, false);
+    flash.hasOtherChip = true;
+    restart();
+    CHECK(isXenium() && hasUserBanks() && areSettingsInFlash() == false && xeniumBank == 1);
+    CHECK(flashBank(FlashBank_Xenium256Bank2, 256 * KB) != FlashErrorcodes_NoError && isOnlyChange(0, 0));
+    for (int i = 0; i < BANK_COUNT; i++) {
+        Xenium_selectBank(banks[i].bank);
+        CHECK(xeniumBank == banks[i].value && canWriteBank(banks[i].bank) == false);
+    }
+    startXenium(1, false); // The usual one again
+    CHECK(areSettingsInFlash());
+}
+
+// XBlast OS in the main bank, with this choice in its settings
+static void startWithChoice(uint8_t choice) {
+    makeOSImage();
+    startXenium(1, false);
+    xblastSettings.OSsettings.modchip = choice;
+    Flash_startWritingOS(image, 256 * KB, FlashBank_OSBank, false);
+    CHECK(finishFlash() == FlashErrorcodes_NoError);
+}
+
+static void testModchipChoice(void) {
+    startTest("Xenium: picked by the user, and saved in flash");
+    startWithChoice(ModchipChoice_Auto);
+    flash.hasOtherLED = true;
+    restart();
+    CHECK(isXenium() == false && xeniumBank == 1);
+
+    startWithChoice(ModchipChoice_Xenium);
+    flash.hasOtherLED = true;
+    restart();
+    CHECK(isXenium() && xeniumBank == 1 && isModchipChoiceUsed(ModchipChoice_Xenium));
+    CHECK(bootReadXBlastOSSettings() && xblastSettings.OSsettings.modchip == ModchipChoice_Xenium && areSettingsInFlash());
+    CHECK(useModchipChoice(xblastSettings.OSsettings.modchip) == false && isXenium());
+    CHECK(flashBank(FlashBank_Xenium256Bank2, 256 * KB) == FlashErrorcodes_NoError && isOnlyChange(0x40000, 256 * KB));
+
+    // Changed in the menu
+    xblastSettings.OSsettings.modchip = ModchipChoice_Auto;
+    Flash_startSavingSettings();
+    CHECK(finishFlash() == FlashErrorcodes_NoError);
+    restart();
+    CHECK(isXenium() == false && getTriedModchipChoice() == ModchipChoice_Auto);
+
+    // The choice can be read, even if the other settings can't be used
+    startWithChoice(ModchipChoice_Xenium);
+    flash.hasOtherLED  = true;
+    flash.hasOtherChip = true;
+    restart();
+    CHECK(isXenium() && bootReadXBlastOSSettings() && xblastSettings.OSsettings.modchip == ModchipChoice_Xenium);
+    CHECK(savedSettings.OSsettings.modchip == ModchipChoice_Xenium && useModchipChoice(xblastSettings.OSsettings.modchip) == false && isXenium());
+
+    startTest("Xenium: another choice isn't used, it would write to the wrong bank");
+    for (int choice = 0; choice < ModchipChoice_COUNT; choice++) {
+        startWithChoice(choice);
+        restart();
+        CHECK(isXenium() && xeniumBank == 1 && bootReadXBlastOSSettings());
+        CHECK(useModchipChoice(xblastSettings.OSsettings.modchip) == false && isXenium() && getTriedModchipChoice() == choice);
+        CHECK(isModchipChoiceUsed(choice) == (choice == ModchipChoice_Auto || choice == ModchipChoice_Xenium));
+    }
+
+    startTest("Xenium: picked in xblast.cfg");
+    startXenium(4, false);
+    flash.hasOtherLED = true;
+    restart();
+    CHECK(isXenium() == false && useModchipChoice(ModchipChoice_Auto) == false);
+    CHECK(useModchipChoice(ModchipChoice_Xenium) && isXenium() && xeniumBank == 4);
+    CHECK(useModchipChoice(ModchipChoice_Xenium) == false && isXenium());
+    CHECK(useModchipChoice(ModchipChoice_SmartXX3) && isXenium() == false && isModchipChoiceUsed(ModchipChoice_SmartXX3));
+
+    // It isn't there. Nothing is written to its registers, the fake ones would fail.
+    resetXbox(NO_MODCHIP, false);
+    resetFlash();
+    restart();
+    useModchipChoice(ModchipChoice_Xenium);
+    CHECK(hasUserBanks() == false && isModchipChoiceUsed(ModchipChoice_Xenium) == false);
+    useModchipChoice(ModchipChoice_Modxo);
+    CHECK(hasUserBanks() == false && isModchipChoiceUsed(ModchipChoice_Modxo) == false);
+}
+
 static void testUserBank(void) {
     startTest("Xenium: the user bank XBlast OS was started from");
     for (int value = 1; value <= 10; value++) {
@@ -1498,6 +1600,8 @@ static void testSystemBanks(void) {
 
 void testXenium(void) {
     testDetection();
+    testBankRegister();
+    testModchipChoice();
     testUserBank();
     testFlashBanks();
     testProtection();

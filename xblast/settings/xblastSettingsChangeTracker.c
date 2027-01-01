@@ -11,6 +11,7 @@
 #include "BootEEPROM.h"
 #include "stdlib.h"
 #include "string.h"
+#include "xblast/HardwareIdentifier.h"
 #include "xblast/menu/Theme.h"
 #include "xblastSettings.h"
 #include <stddef.h>
@@ -58,6 +59,9 @@ static void getSettingText(int setting, const uint8_t* value, char* text) {
         break;
     case SettingKind_Theme:
         sprintf(text, "\"%s\"", getThemeName(value[0]));
+        break;
+    case SettingKind_Modchip:
+        sprintf(text, "\"%s\"", getModchipChoiceName(value[0]));
         break;
     }
 }

@@ -13,6 +13,7 @@
 #define XENIUM_BANK_LOADER   0x01u
 #define XENIUM_BANK_RECOVERY 0x0Au
 #define XENIUM_BANK_NONE     0x0Fu // Not a bank
+#define XENIUM_CONTROL_ZERO  0x40u // Always reads 0
 
 #define XENIUM_LED_RED   0x01u
 #define XENIUM_LED_GREEN 0x02u
@@ -29,6 +30,7 @@ const UserBank xeniumBanks[XENIUM_BANK_COUNT] = {
 
 static uint8_t  bootBank;     // Register value
 static uint8_t  selectedBank; // Last one that was written
+static bool     isFlashUnknown;
 
 const UserBank* getXeniumBank(FlashBank bank) {
     for (int i = 0; i < XENIUM_BANK_COUNT; i++) {
@@ -59,13 +61,36 @@ static uint8_t readBankRegister(void) {
     return value;
 }
 
+static bool isBankKept(uint8_t value) {
+    writeBankRegister(value);
+    return (ReadFromIO(XENIUM_CONTROL) & XENIUM_BANK_MASK) == value;
+}
+
+bool Xenium_hasBankRegister(void) {
+    const uint8_t bank = ReadFromIO(XENIUM_CONTROL) & XENIUM_BANK_MASK;
+    bool          isKept;
+
+    if (bank < XENIUM_BANK_LOADER || bank > XENIUM_BANK_RECOVERY) {
+        return false; // Nothing was written, there would be no bank to go back to
+    }
+    selectedBank = bank;
+    isKept       = isBankKept(FlashBank_Xenium256Bank4 & XENIUM_BANK_MASK) && isBankKept(FlashBank_Xenium1MBBank & XENIUM_BANK_MASK); // All the bits change
+    writeBankRegister(bank);
+    return isKept;
+}
+
 bool Xenium_isDetected(void) {
-    return ReadFromIO(XENIUM_LED) == XENIUM_LED_READ_VALUE;
+    return ReadFromIO(XENIUM_LED) == XENIUM_LED_READ_VALUE && (ReadFromIO(XENIUM_CONTROL) & XENIUM_CONTROL_ZERO) == 0 && Xenium_hasBankRegister();
 }
 
 void Xenium_init(void) {
-    bootBank     = ReadFromIO(XENIUM_CONTROL) & XENIUM_BANK_MASK;
-    selectedBank = bootBank;
+    bootBank       = ReadFromIO(XENIUM_CONTROL) & XENIUM_BANK_MASK;
+    selectedBank   = bootBank;
+    isFlashUnknown = false;
+}
+
+void Xenium_setFlashUnknown(void) {
+    isFlashUnknown = true;
 }
 
 FlashBank Xenium_getStartBank(void) {
@@ -117,6 +142,9 @@ bool Xenium_isUsedByOS(FlashBank bank) {
 }
 
 bool Xenium_canWrite(FlashBank bank) {
+    if (isFlashUnknown) {
+        return false;
+    }
     if (bank == FlashBank_OSBank) {
         // Started from the XBE, this is the bank of the BIOS that was running. Could be XeniumOS.
         return isXBE() == false && readBankRegister() == bootBank;
@@ -128,7 +156,7 @@ bool Xenium_canWrite(FlashBank bank) {
 }
 
 bool Xenium_canSaveSettings(void) {
-    return isXBE() == false && getXeniumBank(Xenium_getStartBank()) == NULL && Xenium_isRecoveryBank(FlashBank_OSBank) == false;
+    return isXBE() == false && isFlashUnknown == false && getXeniumBank(Xenium_getStartBank()) == NULL && Xenium_isRecoveryBank(FlashBank_OSBank) == false;
 }
 
 void Xenium_setLED(uint8_t ledColor) {

@@ -46,6 +46,7 @@ const SettingInfo settingInfos[] = {
     {            "altbank=",      SettingKind_Bank, offsetof(XBlastSettings,                OSsettings.altBank)},
     {           "ledcolor=",  SettingKind_LEDColor, offsetof(XBlastSettings,               OSsettings.LEDColor)},
     {            "lcdtype=",   SettingKind_LCDType, offsetof(XBlastSettings,               LCDsettings.lcdType)},
+    {            "modchip=",   SettingKind_Modchip, offsetof(XBlastSettings,                OSsettings.modchip)},
     {         "lcdaddress=",       SettingKind_Hex, offsetof(XBlastSettings,            LCDsettings.i2cAddress)},
 };
 

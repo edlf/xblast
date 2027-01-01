@@ -61,6 +61,7 @@ void populateSettingsStructWithDefault(XBlastSettings* settings) {
     os->useUDMA         = 1;
     os->screenSaver     = 1;
     os->checkIPConflict = 0;
+    os->modchip         = ModchipChoice_Auto;
     setIPAddress(os->staticIP, 192, 168, 0, 250);
     setIPAddress(os->staticGateway, 192, 168, 0, 1);
     setIPAddress(os->staticMask, 255, 255, 255, 0);
@@ -100,6 +101,9 @@ void validateSettings(XBlastSettings* settings) {
     }
     if (settings->OSsettings.checkIPConflict > 1) {
         settings->OSsettings.checkIPConflict = 0;
+    }
+    if (settings->OSsettings.modchip >= ModchipChoice_COUNT) {
+        settings->OSsettings.modchip = ModchipChoice_Auto;
     }
     if (settings->OSsettings.theme >= THEME_COUNT) {
         settings->OSsettings.theme = 0;
