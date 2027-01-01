@@ -201,10 +201,10 @@ static void testUserBank(void) {
         const UserBank* expected = getXeniumBank(XENIUM_BANK_FLAG | value);
 
         startXenium(value, false);
-        CHECK(getStartUserBank() == expected && (expected != NULL) == (value >= 3 && value <= 9));
+        CHECK(getStartUserBank() == expected && (expected != NULL) == (value >= 2 && value <= 9));
         Xenium_selectBank(FlashBank_Xenium1MBBank); // It's not about the selected one
         CHECK(getStartUserBank() == expected);
-        CHECK(isUserBank(XENIUM_BANK_FLAG | value) == (value >= 3 && value <= 9));
+        CHECK(isUserBank(XENIUM_BANK_FLAG | value) == (value >= 2 && value <= 9));
         startXenium(value, true);
         CHECK(getStartUserBank() == NULL && isUserBank(XENIUM_BANK_FLAG | value) == (value >= 3 && value <= 9));
     }
@@ -240,6 +240,9 @@ static void testProtection(void) {
     for (uint8_t bootBank = 1; bootBank <= 10; bootBank++) {
         startXenium(bootBank, false);
         for (int i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
+            if (bootBank == 1 && others[i] == FlashBank_Xenium512Bank3) {
+                continue; // The only case where XeniumOS is gone
+            }
             CHECK(flashBank(others[i], 256 * KB) == FlashErrorcodes_WriteProtect);
             CHECK(isOnlyChange(0, 0) && xeniumBank == bootBank);
         }
@@ -288,9 +291,9 @@ static void testOSBank(void) {
 
     startTest("Xenium: updates, and settings that are never saved in the user banks");
     for (int i = 0; i < sizeof(bootBanks); i++) {
-        const uint32_t size       = bootBanks[i] == 9 ? 1024 * KB : bootBanks[i] >= 7 ? 512 * KB
-                                                                                      : 256 * KB;
-        const bool     isUserBank = bootBanks[i] >= 3;
+        const uint32_t size       = bootBanks[i] == 9 ? 1024 * KB : bootBanks[i] >= 7 || bootBanks[i] == 2 ? 512 * KB
+                                                                                                           : 256 * KB;
+        const bool     isUserBank = bootBanks[i] != 1;
 
         makeOSImage();
         startXenium(bootBanks[i], false);
@@ -373,7 +376,7 @@ static void testXeniumMenus(void) {
     startTest("Xenium: menus");
     startXenium(1, false);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "<Select Xenium flash bank>256KB bank 1;256KB bank 2;256KB bank 3;256KB bank 4;512KB bank 1;512KB bank 2;1MB bank;Main bank, in use;Recovery bank;"));
+    CHECK(contains(menusShown, "<Select Xenium flash bank>256KB bank 1;256KB bank 2;256KB bank 3;256KB bank 4;512KB bank 1;512KB bank 2;1MB bank;512KB bank 3;Main bank, in use;Recovery bank;"));
     CHECK(contains(menusShown, "Boot settings;") && contains(menusShown, "LCD settings;") == false);
     SELECT("Flash menu|512KB bank 2", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(contains(menusShown, "<Flash menu : 512KB bank 2>") && currentFlashBank == FlashBank_Xenium512Bank2);
@@ -404,9 +407,9 @@ static void testXeniumMenus(void) {
     CHECK(currentFlashBank == FlashBank_OSBank && contains(menusShown, "Boot settings") == false);
     SELECT("Flash menu|Main bank", ResetDrawChildTextMenu(TextMenuInit()));
     CHECK(currentFlashBank == FlashBank_XeniumMain && contains(menusShown, "<Flash menu : Main bank>") && contains(menusShown, "Erase bank") == false);
-    startXenium(2, false); // Where XeniumOS is
+    startXenium(2, false);
     SELECT("Flash menu", ResetDrawChildTextMenu(TextMenuInit()));
-    CHECK(contains(menusShown, "1MB bank;XBlast OS bank, in use;Main bank;Recovery bank;"));
+    CHECK(contains(menusShown, "1MB bank;512KB bank 3, in use;Main bank;Recovery bank;"));
 
     // Quickboot
     startXenium(1, false);
@@ -418,12 +421,14 @@ static void testXeniumMenus(void) {
         CHECK(strcmp(getLCDBankName(banks[i].bank), xeniumBanks[i].name) == 0);
     }
     incrementActiveBank(text);
+    CHECK(xblastSettings.OSsettings.activeBank == FlashBank_Xenium512Bank3 && strcmp(text, "512KB bank 3") == 0);
+    incrementActiveBank(text);
     CHECK(xblastSettings.OSsettings.activeBank == BNKFULLTSOP);
     incrementActiveBank(text);
     CHECK(xblastSettings.OSsettings.activeBank == BNKOS);
     decrementActiveBank(text);
     decrementActiveBank(text);
-    CHECK(xblastSettings.OSsettings.activeBank == FlashBank_Xenium1MBBank);
+    CHECK(xblastSettings.OSsettings.activeBank == FlashBank_Xenium512Bank3);
     startXenium(5, false);
     for (int i = 0; i < 3; i++) {
         incrementAltBank(text);
@@ -1440,6 +1445,102 @@ static void testSettingsFile(void) {
     CHECK(xblastSettings.OSsettings.activeBank == BNKOS);
 }
 
+#define LAST_BANK_START 0x100000
+
+static void testLastBank(void) {
+    FlashBank      bank = FlashBank_Xenium512Bank3;
+    FATXPartition* partition;
+    FATXFILEINFO   file;
+
+    startTest("Xenium: the third 512KB bank, only without XeniumOS");
+    for (int value = 1; value <= 10; value++) {
+        for (int isXBE = 0; isXBE < 2; isXBE++) {
+            const bool isThere = isXBE == 0 && value <= 2;
+
+            startXenium(value, isXBE);
+            CHECK(getUserBankCount() == (isThere ? 8 : 7) && isUserBank(bank) == isThere && isBankOfThisModchip(bank) == (isThere && value == 1));
+            switchOSBank(bank);
+            CHECK(xeniumBank == (isThere ? 2 : value));
+            switchOSBank(FlashBank_OSBank);
+            Xenium_selectBootBank(bank); // As a script does
+            CHECK(xeniumBank == (isThere ? 2 : value));
+        }
+    }
+    startXenium(1, false);
+    CHECK(getModchipBankSize(bank) == 512 * KB && canEraseBank(bank) && isUsedByOS(bank) == false);
+    xblastSettings.OSsettings.activeBank = bank;
+    validateSettings(&xblastSettings);
+    CHECK(xblastSettings.OSsettings.activeBank == bank);
+    startXenium(4, false);
+    xblastSettings.OSsettings.activeBank = bank;
+    validateSettings(&xblastSettings);
+    CHECK(xblastSettings.OSsettings.activeBank == BNKOS);
+
+    startTest("Xenium: flashing and erasing the third 512KB bank");
+    makeOSImage();
+    for (int i = 0; i < 256 * KB; i++) {
+        image[256 * KB + i] = i * 5;
+    }
+    memcpy(image, "\x03\x00\x00\xFF\x08\x00\x00\xFF", 8);
+    for (int hasList = 0; hasList < 2; hasList++) {
+        static uint8_t list[8 * KB];
+
+        startXenium(1, false);
+        fillBlocks("A.B.");
+        if (hasList) {
+            savePrometheOS(6, 1553, "1010");
+        }
+        memcpy(list, &flashMemory[0x1F8000], sizeof(list));
+        UserBanks_scan(); // There is something in it, as XeniumOS leaves it
+        CHECK(isKnown("35") && UserBanks_isInMenu(bank) == false);
+
+        CHECK(flashBank(bank, 1024 * KB) == FlashErrorcodes_FileSizeError && isOnlyChange(0, 0));
+        CHECK(flashBank(bank, 512 * KB) == FlashErrorcodes_NoError);
+        CHECK(memcmp(&flashMemory[LAST_BANK_START], image, 512 * KB) == 0 && isOnlyChange(LAST_BANK_START, 512 * KB) && xeniumBank == 1);
+        updateBankList(bank, true);
+        CHECK(UserBanks_isInMenu(bank) && isKnown("35") && getBankListProblem() == NULL);
+        CHECK(UserBanks_getName(bank) == NULL); // It can't be saved
+        UserBanks_scan();                       // After a restart
+        CHECK(UserBanks_isInMenu(bank) && isKnown("35") && xeniumBank == 1);
+
+        memcpy(before, flashMemory, sizeof(before));
+        switchOSBank(bank);
+        Flash_startErasing(bank);
+        CHECK(finishFlash() == FlashErrorcodes_NoError && isOnlyChange(LAST_BANK_START, 512 * KB));
+        updateBankList(bank, false);
+        CHECK(UserBanks_isInMenu(bank) == false && isKnown("35"));
+        UserBanks_scan();
+        CHECK(UserBanks_isInMenu(bank) == false && isKnown("35"));
+        CHECK(memcmp(list, &flashMemory[0x1F8000], sizeof(list)) == 0);
+    }
+
+    // PrometheOS could use the entry after its own 4 for something else
+    startXenium(1, false);
+    savePrometheOS(6, 1553, "1010");
+    flashMemory[0x1F8000 + 8 + 4 * 68 + 1] = 2;
+    UserBanks_scan();
+    CHECK(UserBanks_isInMenu(bank) == false);
+
+    startTest("Xenium: XBlast OS in the third 512KB bank");
+    makeOSImage();
+    startXenium(1, false);
+    CHECK(flashBank(bank, 256 * KB) == FlashErrorcodes_NoError); // Twice
+    UserBanks_scan();
+    CHECK(UserBanks_isInMenu(bank) && isNamed(bank, PROG_NAME));
+    startXenium(2, false);
+    CHECK(getStartUserBank() == findUserBank(bank) && isUsedByOS(bank) && canEraseBank(bank) == false && areSettingsInFlash() == false);
+    CHECK(flashBank(bank, 256 * KB) == FlashErrorcodes_WriteProtect && isOnlyChange(0, 0));
+
+    startXenium(1, false);
+    formatDisk();
+    SELECT("E:|Save in \\XBlast\\bios", dumpBank(&bank));
+    partition = FATXOpenDrive(0, 'E');
+    CHECK(LoadFATXFile(partition, "\\XBlast\\bios\\512_3_1.bin", &file));
+    CHECK(file.fileSize == 512 * KB && memcmp(file.buffer, &flashMemory[LAST_BANK_START], 512 * KB) == 0);
+    free(file.buffer);
+    CloseFATXPartition(partition);
+}
+
 static void testLPCPages(void) {
     startTest("Developer tools: read and write LPC registers");
     resetXbox(NO_MODCHIP, false);
@@ -1620,6 +1721,7 @@ void testXenium(void) {
     testStickyRecovery();
     testXeniumOS();
     testSettingsFile();
+    testLastBank();
     testLPCPages();
     testSystemBanks();
 }

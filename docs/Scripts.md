@@ -150,7 +150,7 @@ There are 4 outputs, GPO 0 to 3, and 2 inputs, GPI 0 and 1.
 ### Banks
 
 * XBlast mod: `BNK512`, `BNK256`, and `BNKTSOPSPLIT0` and `BNKTSOPSPLIT1` if the TSOP is split
-* Xenium: `BNKXENIUM256_1` to `BNKXENIUM256_4`, `BNKXENIUM512_1`, `BNKXENIUM512_2` and `BNKXENIUM1MB`
+* Xenium: `BNKXENIUM256_1` to `BNKXENIUM256_4`, `BNKXENIUM512_1` to `BNKXENIUM512_3` and `BNKXENIUM1MB`. `BNKXENIUM512_3` is only there if XBlast OS runs from the main bank
 * Modxo: `BNKMODXO256_1` to `BNKMODXO256_16`, `BNKMODXO512_1` to `BNKMODXO512_8` and `BNKMODXO1MB_1` to `BNKMODXO1MB_4`. Smaller flash chips have less of them
 * All of them: `BNKFULLTSOP` for the BIOS of the console, and `BNKOS` for XBlast OS
 

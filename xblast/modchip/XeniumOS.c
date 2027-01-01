@@ -2,6 +2,7 @@
 
 #include "XeniumOS.h"
 #include "FlashLowLevel.h"
+#include "ModchipBanks.h"
 #include "UserBanks.h"
 #include "Xenium.h"
 #include "md5.h"
@@ -102,7 +103,7 @@ static void readXeniumOSList(void) {
     }
 
     for (int i = 0; i < XENIUMOS_ITEM_COUNT; i++) {
-        for (int bank = 0; bank < XENIUM_BANK_COUNT; bank++) {
+        for (int bank = 0; bank < getUserBankCount(); bank++) {
             // The other half of 4MB modchips has bigger values
             if (items[i].type == XENIUMOS_TYPE_FLASH && items[i].bank == xeniumBanks[bank].bank - XENIUM_BANK_FLAG) {
                 UserBanks_addToList(bank, items[i].name);

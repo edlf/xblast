@@ -216,6 +216,7 @@ static void addFirstVariables(ScriptState* state, int paramCount, const int* par
         {"BNKXENIUM256_4",   FlashBank_Xenium256Bank4},
         {"BNKXENIUM512_1",   FlashBank_Xenium512Bank1},
         {"BNKXENIUM512_2",   FlashBank_Xenium512Bank2},
+        {"BNKXENIUM512_3",   FlashBank_Xenium512Bank3},
         {  "BNKXENIUM1MB",    FlashBank_Xenium1MBBank},
         {         "xpadA",     TRIGGER_XPAD_KEY_A + 1},
         {         "xpadB",     TRIGGER_XPAD_KEY_B + 1},

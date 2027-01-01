@@ -156,6 +156,7 @@ typedef enum {
     FlashBank_SplitTSOP0Bank = BNKTSOPSPLIT0,
     FlashBank_SplitTSOP1Bank = BNKTSOPSPLIT1,
     FlashBank_XeniumMain     = XENIUM_BANK_FLAG | 0x1u, // Starts when the console is turned on
+    FlashBank_Xenium512Bank3 = XENIUM_BANK_FLAG | 0x2u, // The rest of XeniumOS, see Xenium_getUserBankCount()
     FlashBank_Xenium256Bank1 = XENIUM_BANK_FLAG | 0x3u,
     FlashBank_Xenium256Bank2 = XENIUM_BANK_FLAG | 0x4u,
     FlashBank_Xenium256Bank3 = XENIUM_BANK_FLAG | 0x5u,

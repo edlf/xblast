@@ -9,8 +9,9 @@
 
 // Xenium and OpenXenium modchips. The registers are described in the VHDL of OpenXenium.
 // The 2MB of flash are always seen through one of the banks. The 256KB, 512KB and 1MB user banks share the same first MB.
+// The last one is in the second MB, next to the main and recovery banks.
 
-#define XENIUM_BANK_COUNT 7
+#define XENIUM_BANK_COUNT 8
 extern const UserBank xeniumBanks[XENIUM_BANK_COUNT];
 
 // NULL if it's not one of the user banks
@@ -40,6 +41,10 @@ bool                  Xenium_isRecoveryBank(FlashBank bank);
 
 // Size of one of these, of a user bank or of the bank we were started from. 0 for the others.
 uint32_t              Xenium_getBankSize(FlashBank bank);
+
+// Without the last one, unless XBlast OS runs from the main bank or from this one. XeniumOS could still need it.
+// It can't be selected or started then, a script could ask for it.
+int                   Xenium_getUserBankCount(void);
 
 // Make one of these banks readable.
 void                  Xenium_selectBank(FlashBank bank);

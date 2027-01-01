@@ -12,6 +12,8 @@
 // - XeniumOS has a list too. The user can change it, so it's only used for the names, and never written.
 // - Without the list of PrometheOS, the content of the banks is checked. A BIOS has a startup table at its start, so the banks without one are a part of a bigger BIOS.
 // When there is no way to tell, all the possible banks are reported.
+// PrometheOS and XeniumOS don't have the last bank of a Xenium in their lists. Its content is always checked, and it needs a startup
+// table: what's left of XeniumOS is there.
 
 #define USER_BANKS_PER_MB   7
 #define USER_BANK_COUNT_MAX 28

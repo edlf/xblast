@@ -19,7 +19,7 @@ bool hasUserBanks(void) {
 
 int getUserBankCount(void) {
     if (isXenium()) {
-        return XENIUM_BANK_COUNT;
+        return Xenium_getUserBankCount();
     }
     if (isModxo()) {
         return Modxo_getUserBankCount();

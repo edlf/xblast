@@ -81,9 +81,14 @@ static uint32_t getPrometheOSSize(const PrometheOSFormat* format) {
     return 0;
 }
 
-// If there is an entry for each block of this modchip
+// Only the groups of 7 banks. PrometheOS doesn't know the last bank of a Xenium.
+static int getListedBlockCount(void) {
+    return getUserBankCount() / USER_BANKS_PER_MB * BLOCKS_PER_MB;
+}
+
+// If there is an entry for each of them
 static bool hasAllEntries(const PrometheOSFormat* format) {
-    return format->entryCount >= getUserBankCount() / USER_BANKS_PER_MB * BLOCKS_PER_MB;
+    return format->entryCount >= getListedBlockCount();
 }
 
 // The one of the version in the copy, NULL if it's too old or not a version
@@ -129,7 +134,7 @@ PrometheOSList PrometheOS_readList(void) {
     }
 
     UserBanks_clearList();
-    for (int block = 0; block < format->entryCount; block++) {
+    for (int block = 0; block < getListedBlockCount(); block++) {
         const uint8_t* entry = &prometheOS[PROMETHEOS_HEADER_SIZE + block * format->entrySize];
         const int      bank  = UserBanks_find(getUserBank(0)->start + block * BLOCK_SIZE, entry[format->slotsOffset] * BLOCK_SIZE);
 

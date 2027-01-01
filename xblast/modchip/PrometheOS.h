@@ -17,7 +17,7 @@ typedef enum {
 // If there is a list, replaces the one of UserBanks.c with it. Goes back to the bank we were started from.
 PrometheOSList PrometheOS_readList(void);
 
-// This bank was just flashed or erased. bank is its position in getUserBank().
+// This bank was just flashed or erased. bank is its position in getUserBank(), never the last one of a Xenium.
 bool           PrometheOS_saveList(int bank, bool hasBIOS);
 
 const char*    PrometheOS_getSaveProblem(void); // Why, only if it has failed

@@ -14,7 +14,7 @@
 #include "lib/misc/print.h"
 #endif
 
-// The user banks are in groups of 1MB, with 7 banks in each one. A block is the smallest bank.
+// The user banks are in groups of 1MB, with 7 banks in each one. A Xenium can have one more, of 512KB. A block is the smallest bank.
 #define BLOCK_SIZE      (256 * 1024)
 #define BLOCKS_PER_MB   4
 #define BLOCK_COUNT_MAX 16
@@ -115,22 +115,40 @@ bool UserBanks_isSaveFailed(void) {
     return isSaveFailed;
 }
 
-static int getBlockCount(void) {
-    return getUserBankCount() / USER_BANKS_PER_MB * BLOCKS_PER_MB;
-}
-
 // Counted from the first user bank
 static int getFirstBlock(int bank) {
     return (getUserBank(bank)->start - getUserBank(0)->start) / BLOCK_SIZE;
+}
+
+static int getBlockCount(void) {
+    const int last = getUserBankCount() - 1; // Nothing is after it
+
+    return getFirstBlock(last) + getUserBank(last)->size / BLOCK_SIZE;
+}
+
+// If PrometheOS and XeniumOS can have it in their lists
+static bool canBeListed(int bank) {
+    return getUserBank(bank)->bank != FlashBank_Xenium512Bank3;
+}
+
+// Then the bank has a BIOS only if the list says so
+static bool isListTrusted(int bank) {
+    return prometheOSList == PrometheOSList_Trusted && canBeListed(bank);
 }
 
 static int findBankAt(int firstBlock, int blockCount) {
     return UserBanks_find(getUserBank(0)->start + firstBlock * BLOCK_SIZE, blockCount * BLOCK_SIZE);
 }
 
-// The 1MB bank that has this block
+// The biggest bank that has this block
 static void selectMB(int block) {
-    switchOSBank(getUserBank(findBankAt(block / BLOCKS_PER_MB * BLOCKS_PER_MB, BLOCKS_PER_MB))->bank);
+    const int firstBlock = block / BLOCKS_PER_MB * BLOCKS_PER_MB;
+    int       bank       = findBankAt(firstBlock, BLOCKS_PER_MB);
+
+    if (bank < 0) {
+        bank = findBankAt(firstBlock, BLOCKS_PER_MB / 2); // The last one of a Xenium
+    }
+    switchOSBank(getUserBank(bank)->bank);
 }
 
 // The MB of this block has to be selected
@@ -265,8 +283,9 @@ static void removeWrongBanks(void) {
     }
 }
 
+// Not the last bank of a Xenium. It has no smaller ones, so UserBanks_scan() already knows enough.
 static void checkBlocks(void) {
-    for (int i = 0; i < getBlockCount(); i += BLOCKS_PER_MB) {
+    for (int i = 0; i + BLOCKS_PER_MB <= getBlockCount(); i += BLOCKS_PER_MB) {
         checkMB(i);
     }
     switchOSBank(FlashBank_OSBank);
@@ -308,8 +327,8 @@ void UserBanks_scan(void) {
     for (int i = 0; i < getBlockCount(); i++) {
         selectMB(i);
         blocks[i].isEmpty = areBlockEndsEmpty(i);
-        blocks[i].isStart = false;
         checkForOS(i);
+        blocks[i].isStart = blocks[i].isEmpty == false && (blocks[i].hasOS || isBIOSStart(i));
 #ifdef DEV_FEATURES
         for (int j = 0; j < SCAN_BYTES; j++) {
             scanStart[i][j] = readBlock(i, j);
@@ -358,10 +377,10 @@ void UserBanks_setContent(FlashBank bank, bool hasBIOS) {
                 memset(&banks[other], 0, sizeof(banks[other]));
             }
         }
-        if (prometheOSList == PrometheOSList_Trusted && hasBIOS) {
+        if (isListTrusted(i) && hasBIOS) {
             UserBanks_addToList(i, nextName);
         }
-        if (prometheOSList == PrometheOSList_Trusted || prometheOSList == PrometheOSList_Damaged) {
+        if (canBeListed(i) && (prometheOSList == PrometheOSList_Trusted || prometheOSList == PrometheOSList_Damaged)) {
             isSaveFailed = PrometheOS_saveList(i, hasBIOS) == false;
         }
         banks[i].isListed = hasBIOS;
@@ -369,8 +388,11 @@ void UserBanks_setContent(FlashBank bank, bool hasBIOS) {
 }
 
 static bool hasBIOS(int bank) {
-    if (banks[bank].isListed || prometheOSList == PrometheOSList_Trusted) {
+    if (banks[bank].isListed || isListTrusted(bank)) {
         return banks[bank].isListed;
+    }
+    if (canBeListed(bank) == false) {
+        return blocks[getFirstBlock(bank)].isStart; // Without that, it can be what's left of XeniumOS
     }
     if (isMirrored(bank) == false && (isSingleBIOS(bank) == false || isContinuation(getFirstBlock(bank)))) {
         return false;
@@ -515,8 +537,10 @@ void UserBanks_print(void) {
                                                                                  : "data ");
         selectMB(i);
         printContent("1MB", i % BLOCKS_PER_MB * BLOCK_SIZE);
-        switchOSBank(getUserBank(findBankAt(i, 1))->bank);
-        printContent("256KB", 0);
+        if (findBankAt(i, 1) >= 0) { // The last bank of a Xenium has no smaller ones
+            switchOSBank(getUserBank(findBankAt(i, 1))->bank);
+            printContent("256KB", 0);
+        }
     }
     switchOSBank(FlashBank_OSBank);
 

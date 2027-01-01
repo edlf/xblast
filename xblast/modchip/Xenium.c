@@ -26,6 +26,7 @@ const UserBank xeniumBanks[XENIUM_BANK_COUNT] = {
     {FlashBank_Xenium512Bank1, 0x000000,  512 * 1024, "512KB bank 1", "BNKXENIUM512_1", "512_1"},
     {FlashBank_Xenium512Bank2, 0x080000,  512 * 1024, "512KB bank 2", "BNKXENIUM512_2", "512_2"},
     { FlashBank_Xenium1MBBank, 0x000000, 1024 * 1024,     "1MB bank",   "BNKXENIUM1MB",   "1mb"},
+    {FlashBank_Xenium512Bank3, 0x100000,  512 * 1024, "512KB bank 3", "BNKXENIUM512_3", "512_3"},
 };
 
 static uint8_t  bootBank;     // Register value
@@ -97,6 +98,12 @@ FlashBank Xenium_getStartBank(void) {
     return XENIUM_BANK_FLAG | bootBank;
 }
 
+int Xenium_getUserBankCount(void) {
+    const bool isXeniumOSGone = isXBE() == false && (Xenium_getStartBank() == FlashBank_XeniumMain || Xenium_getStartBank() == FlashBank_Xenium512Bank3);
+
+    return isXeniumOSGone ? XENIUM_BANK_COUNT : XENIUM_BANK_COUNT - 1;
+}
+
 bool Xenium_isSystemBank(FlashBank bank) {
     return bank == FlashBank_XeniumMain || bank == FlashBank_XeniumRecovery;
 }
@@ -121,7 +128,7 @@ uint32_t Xenium_getBankSize(FlashBank bank) {
 void Xenium_selectBank(FlashBank bank) {
     if (bank == FlashBank_OSBank) {
         writeBankRegister(bootBank);
-    } else if (getXeniumBank(bank) != NULL || Xenium_isSystemBank(bank)) {
+    } else if (isUserBank(bank) || Xenium_isSystemBank(bank)) {
         writeBankRegister(bank & XENIUM_BANK_MASK);
     }
 }
@@ -149,7 +156,7 @@ bool Xenium_canWrite(FlashBank bank) {
         // Started from the XBE, this is the bank of the BIOS that was running. Could be XeniumOS.
         return isXBE() == false && readBankRegister() == bootBank;
     }
-    if (getXeniumBank(bank) == NULL && Xenium_isSystemBank(bank) == false) {
+    if (isUserBank(bank) == false && Xenium_isSystemBank(bank) == false) {
         return false;
     }
     return Xenium_isUsedByOS(bank) == false && readBankRegister() == (bank & XENIUM_BANK_MASK);
