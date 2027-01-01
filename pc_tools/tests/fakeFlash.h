@@ -39,7 +39,7 @@ typedef struct {
     bool     isXenium;
     bool     isRecoverySticky; // Xenium: the first bank selected after the recovery one is ignored
     bool     hasOtherLED;      // Xenium: its LED register doesn't return the usual value
-    bool     hasOtherChip;     // Xenium: with a flash chip that isn't in flashtypes.h
+    bool     hasOtherChip;     // Xenium: with a flash chip that isn't its usual one
     bool     isBankStuck;      // Xenium: the bank register can be read, but not changed
     uint32_t lostReads;        // Xenium: the next ones of the recovery bank return 0xFF
 
