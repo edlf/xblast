@@ -50,6 +50,12 @@ static bool isFlashFound(uint8_t manufacturerId, uint8_t deviceId) {
     return Flash_ReadDeviceInfo() && flashDevice.type.manufacturerId == manufacturerId && flashDevice.type.deviceId == deviceId;
 }
 
+// The usual chip of a Xenium is from AMD or Spansion. OpenXeniums also have the same one from others: 2MB, with the small sectors at
+// the end. It has to be in flashtypes.h.
+static bool isXeniumFlashFound(void) {
+    return Flash_ReadDeviceInfo() && flashDevice.type.deviceId == 0xC4 && flashDevice.type.size == 2 * 1024 * 1024 && flashDevice.type.kind == FLASH_29XXX;
+}
+
 // If it's chosen, only what we need has to work
 static bool identifyXenium(bool isChosen) {
     if ((isChosen ? Xenium_hasBankRegister() : Xenium_isDetected()) == false) {
@@ -58,8 +64,8 @@ static bool identifyXenium(bool isChosen) {
 
     Xenium_init(); // Before the flash chip is used
     FlashLowLevel_SetByteMode(true);
-    if (isFlashFound(0x01, 0xC4) == false) {
-        debugSPIPrint(DEBUG_HW_ID, "Found a Xenium, but NOT its usual flash chip. It won't be written.\n");
+    if (isXeniumFlashFound() == false) {
+        debugSPIPrint(DEBUG_HW_ID, "Found a Xenium, but NOT a flash chip that we know. It won't be written.\n");
         Xenium_setFlashUnknown();
     }
 

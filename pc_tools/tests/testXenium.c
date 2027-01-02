@@ -114,7 +114,15 @@ static void testBankRegister(void) {
     restart();
     CHECK(isXenium() == false && xeniumBank == 4);
 
-    startTest("Xenium: another flash chip is never written");
+    startTest("Xenium: the same flash chip from Macronix");
+    startXenium(1, false);
+    flash.hasMacronixChip = true;
+    restart();
+    CHECK(isXenium() && flashDevice.type.manufacturerId == 0xC2 && areSettingsInFlash() && xeniumBank == 1);
+    CHECK(flashBank(FlashBank_Xenium256Bank2, 256 * KB) == FlashErrorcodes_NoError && isOnlyChange(0x40000, 256 * KB));
+    CHECK(memcmp(&flashMemory[0x40000], image, 256 * KB) == 0);
+
+    startTest("Xenium: an unknown flash chip is never written");
     startXenium(1, false);
     flash.hasOtherChip = true;
     restart();

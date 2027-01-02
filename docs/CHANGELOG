@@ -15,7 +15,8 @@ Not released yet
 -Modxo: boot, flash, save and erase its banks. XBlast OS can be flashed to the main bank too
 -Modxo: the list of banks of PrometheOS is used, and updated with what XBlast OS flashes and erases
 -Modxo: an LCD connected with I2C can be used, with "lcdaddress" as its address. "lcdtype" can also be US2066, for OLED displays
--Xenium: detected by its bank register instead of its flash chip. With another flash chip its banks can be started, but not flashed
+-Xenium: detected by its bank register instead of its flash chip. With an unknown flash chip its banks can be started, but not flashed
+-Xenium: OpenXeniums with a Macronix MX29LV160T flash chip can be flashed
 -Xenium: one more bank of 512KB if XBlast OS runs from the main bank, where the rest of XeniumOS was. PrometheOS doesn't have it in its list, so the name of its BIOS isn't saved
 -The modchip can be picked in the system settings if it isn't detected, or with "modchip" in xblast.cfg. It's saved with the other settings
 -Xenium: the main menu shows the bank that XBlast OS was started from, if it is a user bank
