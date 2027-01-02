@@ -276,8 +276,11 @@ void WriteToIO(uint16_t port, uint8_t value) {
 // Chips from flashtypes.h
 static uint8_t readID(uint32_t address) {
     if (flash.isXenium) {
-        return address == 0 ? (flash.hasOtherChip ? 0xC2 : 0x01) : address == 2 ? 0xC4
-                                                                                : 0;
+        if (address == 0) {
+            return flash.hasOtherChip ? 0xEE : flash.hasMacronixChip ? 0xC2
+                                                                     : 0x01;
+        }
+        return address == 2 ? 0xC4 : 0;
     }
     if (address == 0) {
         return flash.is28xxx ? 0x89 : flash.sectorSize != 4 * 1024 ? 0x01

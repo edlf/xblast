@@ -95,6 +95,8 @@ Run `make`. The finished files are in `output/`:
 * `XBlast OS habibi.xbe`: the same, signed with the habibi key
 * `XBlast OS.bin`: 256KB BIOS image to flash
 
+Then `scripts/makeXeniumImage.sh` makes `XBlast OS 2MB.bin`, an image of the whole chip of a Xenium or OpenXenium for "Write a Raw 2MB Flash Dump" of [Xenium-Tools](https://github.com/Ryzee119/Xenium-Tools). XBlast OS is in the main and recovery banks, the user banks are empty. It replaces everything on the chip, also the other BIOSes and the EEPROM backup, so dump the flash first.
+
 Only what changed is compiled again, also after changing options like `DEBUG=1`. `make -j4` is faster, `make clean` starts over.
 
 ### Debug messages ###
